@@ -145,3 +145,21 @@ fn a_message_listed_twice_is_selected_on_the_row_next_to_the_one_removed() {
     assert_eq!(s.sel.messages, [c]);
     assert_eq!(s.sel.focus_copy(), 0);
 }
+
+#[test]
+fn a_shift_range_after_it_runs_from_the_row_selected_not_the_first_copy() {
+    // Rows [a, c, d] under Blue and [a, b] under Red: deleting b goes up to a's row under Red.
+    let (mut s, [a, b, c, d]) = two_rows_of_a();
+    run(&mut s, "file.options", json!({"afterRemoval": "above"}));
+    run(&mut s, "mail.select", json!({"id": b}));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.focus_copy(), 1);
+    // Shift-click on d: from a's row under Red up to d, so c, above d, is left out.
+    run(&mut s, "mail.select", json!({"id": d, "range": true}));
+    let mut picked = s.sel.messages.clone();
+    picked.sort_unstable();
+    let mut want = vec![a, d];
+    want.sort_unstable();
+    assert_eq!(picked, want, "not c, between a's first row and d");
+    assert!(!s.sel.messages.contains(&c));
+}

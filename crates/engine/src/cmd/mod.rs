@@ -539,9 +539,11 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         // switch that expands the group and stands for no message (#929): the focus goes there,
         // so the keyboard carries on from it, and no command acts on it.
         s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
-        // The row it is on: its own row under its open conversation, or the copy of it found.
+        // The row it is on, which a Shift range then runs from: its own row under its open
+        // conversation, or the copy of it found.
         if row.under.is_some() || row.copy != 0 {
             s.sel.focus_row = Some((row.id, row.copy));
+            s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
     }
