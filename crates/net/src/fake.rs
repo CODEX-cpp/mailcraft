@@ -444,6 +444,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) deny_relay: bool,
     /// What to answer once a message is in, instead of taking it: a refusal of it (`550 …`, `451 …`).
     pub(crate) after_data: String,
+    /// Answer every sign-in with a temporary failure ("454 4.7.0"), whatever it carries.
+    pub(crate) busy_sign_in: bool,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -1192,6 +1194,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             drop(world);
             pretend_tls(&mut out, &mut reader, "220 go ahead\r\n");
             return;
+        } else if world.busy_sign_in && upper.starts_with("AUTH ") {
+            "454 4.7.0 Temporary authentication failure".to_string()
         } else if let Some(payload) = line.strip_prefix("AUTH PLAIN ") {
             let decoded = mailcraft_charset::base64::STANDARD.decode(payload).unwrap_or_default();
             let decoded = String::from_utf8_lossy(&decoded).into_owned();
