@@ -96,3 +96,52 @@ fn the_choice_is_kept_and_a_wrong_one_changes_nothing() {
     run(&mut s, "file.options", json!({"afterRemoval": "below"}));
     assert_eq!(s.prefs.after_removal, AfterRemoval::Below);
 }
+
+/// The inbox arranged by categories (#327), the rows `[a, c, d]` under Blue and `[a, b]` under
+/// Red: a is listed twice, its second row under Red.
+fn two_rows_of_a() -> (Session, [Id; 4]) {
+    let (mut s, _) = inbox();
+    let every: Vec<Id> = s.mailbox.messages.keys().copied().collect();
+    for id in every {
+        s.mailbox.message_mut(id).unwrap().categories.clear();
+    }
+    let ids: Vec<Id> = s.rows().iter().map(|r| r.id).filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.pinned)).take(4).collect();
+    let ids = [ids[0], ids[1], ids[2], ids[3]];
+    let cats: [&[&str]; 4] = [&["Red category", "Blue category"], &["Red category"], &["Blue category"], &["Blue category"]];
+    for (k, (id, names)) in ids.iter().zip(cats).enumerate() {
+        let m = s.mailbox.message_mut(*id).unwrap();
+        m.received = now() + 1000 - k as i64;
+        m.categories = names.iter().map(|c| c.to_string()).collect();
+    }
+    run(&mut s, "view.sort", json!({"by": "categories"}));
+    let [a, b, c, d] = ids;
+    let rows: Vec<(Id, u16)> = s.rows().iter().filter(|r| ids.contains(&r.id)).map(|r| (r.id, r.copy)).collect();
+    assert_eq!(rows, [(a, 0), (c, 0), (d, 0), (a, 1), (b, 0)]);
+    (s, ids)
+}
+
+#[test]
+fn a_message_listed_twice_is_selected_on_the_row_next_to_the_one_removed() {
+    // Above: b's row is under a's second one, not its first.
+    let (mut s, [a, b, ..]) = two_rows_of_a();
+    run(&mut s, "file.options", json!({"afterRemoval": "above"}));
+    run(&mut s, "mail.select", json!({"id": b}));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [a]);
+    assert_eq!(s.sel.focus_copy(), 1, "a's row under Red, just above b's");
+
+    // Below: d's row is over a's second one.
+    let (mut s, [a, _, _, d]) = two_rows_of_a();
+    run(&mut s, "mail.select", json!({"id": d}));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [a]);
+    assert_eq!(s.sel.focus_copy(), 1, "a's row under Red, just below d's");
+
+    // A message listed once keeps going to its only row.
+    let (mut s, [_, _, c, d]) = two_rows_of_a();
+    run(&mut s, "file.options", json!({"afterRemoval": "above"}));
+    run(&mut s, "mail.select", json!({"id": d}));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [c]);
+    assert_eq!(s.sel.focus_copy(), 0);
+}
