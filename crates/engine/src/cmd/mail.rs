@@ -955,6 +955,8 @@ fn mark_read(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn mark_unread(s: &mut Session, v: &Value) -> CmdResult {
+    let ids = targets(s, v)?;
+    keep_unread(s, &ids);
     each(s, v, |m| m.read = false)
 }
 
@@ -962,7 +964,18 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
     // Like the ribbon button: if anything is unread, mark all read; else mark all unread.
     let ids = targets(s, v)?;
     let any_unread = ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| !m.read);
+    if !any_unread {
+        keep_unread(s, &ids);
+    }
     each(s, v, |m| m.read = any_unread)
+}
+
+/// A message marked unread on purpose stays unread: it no longer waits to be marked read when
+/// its seconds in the reading pane are up (#1757).
+fn keep_unread(s: &mut Session, ids: &[Id]) {
+    if s.waiting_read.is_some_and(|(id, _)| ids.contains(&id)) {
+        s.waiting_read = None;
+    }
 }
 
 fn mark_all_read(s: &mut Session, v: &Value) -> CmdResult {

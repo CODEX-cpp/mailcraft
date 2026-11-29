@@ -79,8 +79,8 @@ fn without_a_delay_nothing_waits() {
 }
 
 /// The seconds count only while the message is in sight, through the window's own commands: not
-/// while Calendar is in view, nor while a reply is written in the reading pane. They start again
-/// when it is back.
+/// while Calendar is in view, nor while File is open, nor while a reply is written in the reading
+/// pane. They start again when it is back.
 #[test]
 fn the_seconds_count_only_while_it_is_in_sight() {
     let (mut app, a, _) = app(5);
@@ -95,15 +95,23 @@ fn the_seconds_count_only_while_it_is_in_sight() {
     app.run("view.mail", json!({})).unwrap();
     at(&ctx, &mut app, 10.0);
     at(&ctx, &mut app, 12.0);
-    app.run("mail.reply", json!({})).unwrap();
+    app.run("ui.backstage", json!({"value": true})).unwrap();
+    assert!(app.ui.backstage);
     at(&ctx, &mut app, 13.0);
-    assert!(crate::windows::compose_window::pane_compose(&app).is_some(), "the reply is in the reading pane");
     at(&ctx, &mut app, 20.0);
+    assert!(!read(&app, a), "File open over the mail");
+    app.run("ui.backstage", json!({"value": false})).unwrap();
+    at(&ctx, &mut app, 21.0);
+    at(&ctx, &mut app, 23.0);
+    app.run("mail.reply", json!({})).unwrap();
+    at(&ctx, &mut app, 24.0);
+    assert!(crate::windows::compose_window::pane_compose(&app).is_some(), "the reply is in the reading pane");
+    at(&ctx, &mut app, 31.0);
     assert!(!read(&app, a), "a reply in the reading pane");
     app.run("compose.discard", json!({})).unwrap();
-    at(&ctx, &mut app, 21.0);
-    at(&ctx, &mut app, 25.9);
+    at(&ctx, &mut app, 32.0);
+    at(&ctx, &mut app, 36.9);
     assert!(!read(&app, a), "4.9 seconds back in sight");
-    at(&ctx, &mut app, 26.1);
+    at(&ctx, &mut app, 37.1);
     assert!(read(&app, a));
 }

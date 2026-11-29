@@ -161,3 +161,26 @@ fn leaving_the_message_some_other_way_marks_nothing() {
         assert!(!read(&s, a), "{name}: selected {:?}", s.sel.messages);
     }
 }
+
+#[test]
+fn marking_it_unread_on_purpose_ends_its_wait() {
+    let (mut s, a, b) = with(10);
+    run(&mut s, "mail.select", json!({"id": a}));
+    run(&mut s, "mail.markUnread", json!({"ids": [b]}));
+    assert_eq!(s.read_waiting().map(|(id, _)| id), Some(a), "another message marked unread changes nothing");
+    run(&mut s, "mail.markUnread", json!({"ids": [a]}));
+    assert_eq!(s.read_waiting(), None);
+    run(&mut s, "mail.markShownRead", json!({}));
+    assert!(!read(&s, a), "the time running out doesn't undo Mark as Unread");
+
+    // Unread/ Read: marking it read leaves nothing to wait for; turning it back to unread ends
+    // the wait too.
+    let (mut s, a, _) = with(10);
+    run(&mut s, "mail.select", json!({"id": a}));
+    run(&mut s, "mail.toggleRead", json!({"ids": [a]}));
+    assert!(read(&s, a));
+    run(&mut s, "mail.toggleRead", json!({"ids": [a]}));
+    assert!(!read(&s, a));
+    run(&mut s, "mail.markShownRead", json!({}));
+    assert!(!read(&s, a));
+}
