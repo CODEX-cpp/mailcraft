@@ -871,8 +871,9 @@ msgstr "そのページへのリンクを添えた短いメモ。メールやチ
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "A sign-in with your own identity provider is never sent to Microsoft's or Google's mail servers: change the servers above to your own."
-msgstr ""
+msgstr "独自の ID プロバイダーによるサインインは、Microsoft や Google のメール サーバーには送信されません。上のサーバーを独自のものに変更してください。"
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -1446,8 +1447,9 @@ msgstr "予定一覧"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
-msgstr ""
+msgstr "ID プロバイダーのドメイン外のアドレスに同意するか、別のアドレスを入力してください"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -2309,8 +2311,9 @@ msgstr "先に確認"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Asked for besides openid email offline_access"
-msgstr ""
+msgstr "openid email offline_access に加えて要求するもの"
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -2535,8 +2538,9 @@ msgstr "自動"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
-msgstr ""
+msgstr "自動 (OAUTHBEARER、なければ XOAUTH2)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3854,18 +3858,21 @@ msgstr "クリックして{name}を選択、ダブルクリックして開きま
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Client ID"
-msgstr ""
+msgstr "クライアント ID"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Client secret (optional)"
-msgstr ""
+msgstr "クライアント シークレット (省略可能)"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Client secret sent"
-msgstr ""
+msgstr "クライアント シークレットの送信方法"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -5152,8 +5159,9 @@ msgstr "破棄"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Discover"
-msgstr ""
+msgstr "検出"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
@@ -6203,8 +6211,9 @@ msgstr "外部"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Extra scopes"
-msgstr ""
+msgstr "追加のスコープ"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -6374,8 +6383,9 @@ msgstr "次のスペル ミスを検索"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Find the sign-in and token addresses from the identity provider's address. Only that address is sent."
-msgstr ""
+msgstr "ID プロバイダーのアドレスから、サインインとトークンのアドレスを検出します。送信されるのはそのアドレスだけです。"
 
 #. interface
 #: crates/ui-egui/src/find_replace.rs
@@ -6385,13 +6395,15 @@ msgstr "検索する文字列"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Find your identity provider's addresses with Discover, or enter them"
-msgstr ""
+msgstr "「検出」で ID プロバイダーのアドレスを見つけるか、入力してください"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Finding the addresses stopped unexpectedly"
-msgstr ""
+msgstr "アドレスの検出が予期せず停止しました"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -6725,8 +6737,9 @@ msgstr "信頼済み証明書を消去"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Forget the client secret"
-msgstr ""
+msgstr "クライアント シークレットを削除"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
@@ -6838,8 +6851,9 @@ msgstr[0] "{n} 件のフォルダーが見つかりました"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Found: sign-in at {signIn}, tokens from {token}."
-msgstr ""
+msgstr "検出結果: サインインは {signIn}、トークンは {token} から。"
 
 #. name
 #: crates/model/src/calendar.rs
@@ -7201,8 +7215,9 @@ msgstr "Google"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Google (built in)"
-msgstr ""
+msgstr "Google (組み込み)"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -7656,8 +7671,9 @@ msgstr "コピーを確保しました: 置き換える"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "I trust these addresses"
-msgstr ""
+msgstr "これらのアドレスを信頼する"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -7679,13 +7695,15 @@ msgstr "アイコン"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Identity provider"
-msgstr ""
+msgstr "ID プロバイダー"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Identity provider (issuer)"
-msgstr ""
+msgstr "ID プロバイダー (発行者)"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -7755,8 +7773,9 @@ msgstr "行わない場合、何も送信されません。サーバーは、サ
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "If you go on, you sign in on your identity provider's page and the access token it gives is sent to {hosts}. Go on only if you know it is your provider's."
-msgstr ""
+msgstr "続行すると、ID プロバイダーのページでサインインし、発行されたアクセス トークンが {hosts} に送信されます。それが自分のプロバイダーのものだと分かっている場合にのみ続行してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8085,8 +8104,9 @@ msgstr "行内"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "In the Authorization header (client_secret_basic)"
-msgstr ""
+msgstr "Authorization ヘッダー内 (client_secret_basic)"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -8108,8 +8128,9 @@ msgstr "フォルダー ウィンドウの順"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "In the form (client_secret_post)"
-msgstr ""
+msgstr "フォーム内 (client_secret_post)"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8377,8 +8398,9 @@ msgstr "次回の送受信時に送信されます。その後、リストから
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "It hands out no refresh tokens: you'll be asked to sign in again each time a sign-in runs out."
-msgstr ""
+msgstr "更新トークンを発行しないため、サインインの有効期限が切れるたびに再度サインインを求められます。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8737,8 +8759,9 @@ msgstr "{address}のサーバーに保持"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Keep the built-in settings"
-msgstr ""
+msgstr "組み込みの設定を維持"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -8832,8 +8855,9 @@ msgstr "このブラウザーのストレージに保存され、操作のたび
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Kept in your system's credential store, never in the mailbox. A desktop program can't really keep it secret from you."
-msgstr ""
+msgstr "メールボックスではなく、システムの資格情報ストアに保管されます。デスクトップ プログラムでは、ユーザー本人から完全に秘密にすることはできません。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -8873,8 +8897,9 @@ msgstr "このコンピューターにのみ保存されます。招待と定期
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Kept: type a new one to replace it"
-msgstr ""
+msgstr "保存済み: 置き換えるには新しい値を入力してください"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -9973,8 +9998,9 @@ msgstr "5月"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Mechanism"
-msgstr ""
+msgstr "メカニズム"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
@@ -10179,8 +10205,9 @@ msgstr "Microsoft 365 のメールは Microsoft アカウントとして追加�
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
-msgstr ""
+msgstr "Microsoft 365 または Outlook.com (組み込み)"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -11317,8 +11344,9 @@ msgstr "どのアカウントのサーバーにも、ここに予定表がまだ
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "No addresses found: {reason}"
-msgstr ""
+msgstr "アドレスが見つかりません: {reason}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -12282,13 +12310,15 @@ msgstr "段落番号"
 
 #. command label
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "OAuth Built-in Settings"
-msgstr ""
+msgstr "OAuth の組み込み設定"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "OAuth settings"
-msgstr ""
+msgstr "OAuth の設定"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
@@ -12550,8 +12580,9 @@ msgstr "誰も返信しない場合のみ"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Only if your provider gave one"
-msgstr ""
+msgstr "プロバイダーから提供された場合のみ"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14153,8 +14184,9 @@ msgstr "赤の分類"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Redirect port"
-msgstr ""
+msgstr "リダイレクト ポート"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -14194,8 +14226,9 @@ msgstr "証明書と鍵の再読み込み"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Register http://127.0.0.1 with any port (or the one above) as the redirect address."
-msgstr ""
+msgstr "リダイレクト アドレスとして、任意のポート (または上のポート) の http://127.0.0.1 を登録してください。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14597,8 +14630,9 @@ msgstr "サインインを更新しています…"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Renewing the sign-in… If it can't be renewed, sign in on the page that opens in your browser."
-msgstr ""
+msgstr "サインインを更新しています… 更新できない場合は、ブラウザーで開くページでサインインしてください。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs
@@ -14836,8 +14870,9 @@ msgstr "再起動して更新できるのは所有者だけです。"
 
 #. command label
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "Restore Default OAuth Settings"
-msgstr ""
+msgstr "OAuth の設定を既定に戻す"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -14905,8 +14940,9 @@ msgstr "証明書の確認…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Revocation address (optional)"
-msgstr ""
+msgstr "失効アドレス (省略可能)"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -15448,8 +15484,9 @@ msgstr "ユーザーと組織の管理者にできることを表示します。
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Scopes"
-msgstr ""
+msgstr "スコープ"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -16953,13 +16990,15 @@ msgstr "他の人の空き時間を確認するには、送受信でサインイ
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Sign in with your identity provider (OAuth 2.0) instead"
-msgstr ""
+msgstr "代わりに ID プロバイダー (OAuth 2.0) でサインイン"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Sign-in address"
-msgstr ""
+msgstr "サインイン アドレス"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18645,18 +18684,21 @@ msgstr "証明書は、このコンピューターが信頼する認証機関に
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "The client secret can only be letters, digits and punctuation"
-msgstr ""
+msgstr "クライアント シークレットには、英字、数字、記号のみを使用できます"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
-msgstr ""
+msgstr "{account}のクライアント シークレットはこのコンピューターに保存されていません。アカウント設定 (ファイル › 情報) で再度入力してください"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "The client secret is kept for the settings as they were: enter it again to use it with these, or it is forgotten when you save."
-msgstr ""
+msgstr "クライアント シークレットは変更前の設定用に保存されています。この設定で使用するには再度入力してください。入力しない場合は、保存時に削除されます。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19273,8 +19315,9 @@ msgstr "ファイル › オプションにあるもの"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "The one registered for MailCraft"
-msgstr ""
+msgstr "MailCraft 用に登録したもの"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19404,8 +19447,9 @@ msgstr "範囲には開始日が必要です"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
-msgstr ""
+msgstr "リダイレクト ポートは 1 ～ 65535 の数値です。空欄にすると空いているポートが使われます"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -19883,8 +19927,9 @@ msgstr "サインインに失敗しました。もう一度お試しください
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "The sign-in is only sent to: {servers}"
-msgstr ""
+msgstr "サインイン情報の送信先は次のサーバーだけです: {servers}"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -20230,8 +20275,9 @@ msgstr "類語辞典"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "These addresses are outside your identity provider's domain: {hosts}"
-msgstr ""
+msgstr "次のアドレスは ID プロバイダーのドメイン外です: {hosts}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20265,8 +20311,9 @@ msgstr "これらを削除できませんでした。手動で削除してくだ
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "These settings will no longer be {provider}'s: MailCraft will treat this account as one with your own identity provider, starting from the values above, and you'll sign in again."
-msgstr ""
+msgstr "これらの設定は {provider} のものではなくなります。MailCraft はこのアカウントを、上の値を初期値として独自の ID プロバイダーを使うアカウントとして扱い、再度サインインが必要になります。"
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -21506,8 +21553,9 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "To sign in with your own identity provider, first change the incoming and outgoing servers to your own: a sign-in from it is never sent to {provider}'s servers."
-msgstr ""
+msgstr "独自の ID プロバイダーでサインインするには、まず受信サーバーと送信サーバーを独自のものに変更してください。そのサインインは {provider} のサーバーには送信されません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21553,8 +21601,9 @@ msgstr "今日を読み取れませんでした。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Token address"
-msgstr ""
+msgstr "トークン アドレス"
 
 #. android, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -22046,8 +22095,9 @@ msgstr "Google アカウントの通常のパスワードではなく、Google �
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Use a password instead"
-msgstr ""
+msgstr "代わりにパスワードを使用"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs
@@ -22069,13 +22119,15 @@ msgstr "代わりに https:// を使用"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Use it"
-msgstr ""
+msgstr "使用する"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Use my own identity provider"
-msgstr ""
+msgstr "独自の ID プロバイダーを使用"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -22097,8 +22149,9 @@ msgstr "「システム設定を使用」は、Windows の設定の「アニメ�
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Use your own identity provider instead…"
-msgstr ""
+msgstr "代わりに独自の ID プロバイダーを使用…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22246,8 +22299,9 @@ msgstr "他の添付ファイルのプレビューが終わるまでお待ちく
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Wait for your identity provider's addresses"
-msgstr ""
+msgstr "ID プロバイダーのアドレスを待っています"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -22269,8 +22323,9 @@ msgstr "承認の待機が予期せず停止しました"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Waiting for the system's credential store…"
-msgstr ""
+msgstr "システムの資格情報ストアを待っています…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22962,8 +23017,9 @@ msgstr "データが削除されました"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Your domain names {issuer} for signing in."
-msgstr ""
+msgstr "ドメインは、サインイン用に {issuer} を指定しています。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -23183,8 +23239,9 @@ msgstr "自分の証明書と鍵は MailCraft のデスクトップ プログラ
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "Your own identity provider"
-msgstr ""
+msgstr "独自の ID プロバイダー"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -23572,28 +23629,33 @@ msgstr "共有メールボックスのルールは独自のものです。この
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
-msgstr ""
+msgstr "ID プロバイダーによるサインインは、Microsoft や Google のメール サーバーには送信されません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "a sign-in with your identity provider is only sent to a mail server on this computer in a test"
-msgstr ""
+msgstr "ID プロバイダーによるサインインがこのコンピューター上のメール サーバーに送信されるのは、テストの場合だけです"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "a sign-in with your identity provider is only used with this account's own mail servers"
-msgstr ""
+msgstr "ID プロバイダーによるサインインは、このアカウント自身のメール サーバーでのみ使用されます"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
+#, fuzzy
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
-msgstr ""
+msgstr "独自の ID プロバイダーによるサインインはメール専用で、Microsoft Graph には使用できません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
+#, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr ""
+msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -23621,8 +23683,9 @@ msgstr "タスクにはタイトルが必要です"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "access was refused on the sign-in page"
-msgstr ""
+msgstr "サインイン ページでアクセスが拒否されました"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23870,8 +23933,9 @@ msgstr "{host}へのセキュリティで保護された接続を確立できま
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
+#, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
-msgstr ""
+msgstr "サインインの戻り先となるポートをこのコンピューターで開けませんでした"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs
@@ -23911,13 +23975,15 @@ msgstr "サインインするにはユーザー名を入力してください"
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "enter the client id registered for MailCraft at your identity provider"
-msgstr ""
+msgstr "ID プロバイダーで MailCraft 用に登録したクライアント ID を入力してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "enter your identity provider's address (its issuer)"
-msgstr ""
+msgstr "ID プロバイダーのアドレス (発行者) を入力してください"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -23933,8 +23999,9 @@ msgstr "期待する内容と置換後の内容は、それぞれ 1 行にして
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
-msgstr ""
+msgstr "ID プロバイダーのサインイン アドレスを見つける (検出) か、入力してください"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24996,8 +25063,9 @@ msgstr "Web 上の画像はダウンロードされません。画像を保存�
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
+#, fuzzy
 msgid "port {port} on this computer is in use: choose another redirect port, or automatic"
-msgstr ""
+msgstr "このコンピューターのポート {port} は使用中です。別のリダイレクト ポートを選ぶか、自動にしてください"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25055,8 +25123,9 @@ msgstr "返信先に指定できるアドレスは最大 {n} 件です"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "revocation"
-msgstr ""
+msgstr "失効"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -25202,8 +25271,9 @@ msgstr "先に{who}にサインインしてください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "sign-in"
-msgstr ""
+msgstr "サインイン"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -25345,8 +25415,9 @@ msgstr "そのメッセージは送信トレイで待機していません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
+#, fuzzy
 msgid "that redirect port can't be used: choose another, or automatic"
-msgstr ""
+msgstr "そのリダイレクト ポートは使用できません。別のポートを選ぶか、自動にしてください"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -25560,13 +25631,15 @@ msgstr "確認が予期せず停止しました"
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "the client id can only be letters, digits and punctuation, at most 200 of them"
-msgstr ""
+msgstr "クライアント ID には、英字、数字、記号のみを最大 200 文字まで使用できます"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "the client secret can only be letters, digits and punctuation"
-msgstr ""
+msgstr "クライアント シークレットには、英字、数字、記号のみを使用できます"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -25732,73 +25805,87 @@ msgstr "読み取り中にフォルダーの番号が振り直されました"
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "the identity provider (issuer) address can't have a query or a fragment"
-msgstr ""
+msgstr "ID プロバイダー (発行者) のアドレスにクエリやフラグメントは使用できません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr ""
+msgstr "ID プロバイダーが通常のアドレスで構成情報を公開していません。サインイン アドレスを入力してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider sent its description on through too many redirects"
-msgstr ""
+msgstr "ID プロバイダーが構成情報をリダイレクトした回数が多すぎます"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider sent its description on to an address on this computer, a private network or without https"
-msgstr ""
+msgstr "ID プロバイダーが構成情報を、このコンピューター上、プライベート ネットワーク上、または https でないアドレスにリダイレクトしました"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's address can't have a query or a fragment"
-msgstr ""
+msgstr "ID プロバイダーのアドレスにクエリやフラグメントは使用できません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's address {why}"
-msgstr ""
+msgstr "ID プロバイダーのアドレスは{why}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description couldn't be fetched: {other}"
-msgstr ""
+msgstr "ID プロバイダーの構成情報を取得できませんでした: {other}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description gives a {what} address that {why}"
-msgstr ""
+msgstr "ID プロバイダーの構成情報にある{what}アドレスは{why}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description has no {what} address"
-msgstr ""
+msgstr "ID プロバイダーの構成情報に{what}アドレスがありません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description is too long"
-msgstr ""
+msgstr "ID プロバイダーの構成情報が長すぎます"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description isn't the JSON it should be"
-msgstr ""
+msgstr "ID プロバイダーの構成情報が正しい JSON ではありません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
-msgstr ""
+msgstr "ID プロバイダーの構成情報に、入力したアドレスとは別の発行者が記載されています。アドレスを 1 文字ずつ確認してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description says it doesn't sign people in on its page (authorization code)"
-msgstr ""
+msgstr "ID プロバイダーの構成情報によると、このプロバイダーは自身のページでのサインイン (authorization code) に対応していません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "the identity provider's description says it doesn't take the protected sign-in (PKCE with S256) MailCraft uses"
-msgstr ""
+msgstr "ID プロバイダーの構成情報によると、このプロバイダーは MailCraft が使う保護されたサインイン (PKCE と S256) に対応していません"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -25820,8 +25907,9 @@ msgstr "インポートを中止しました"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
 msgid "the incoming and outgoing servers above"
-msgstr ""
+msgstr "上の受信サーバーと送信サーバー"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -25849,8 +25937,9 @@ msgstr "一覧にはすべてのアカウントのフォルダーが表示され
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server's name can't be sent with a sign-in"
-msgstr ""
+msgstr "メール サーバーの名前をサインインと一緒に送信できません"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -26004,8 +26093,9 @@ msgstr "提案された終了が提案された開始より後になっていま
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "the redirect port must be between 1 and 65535, or automatic"
-msgstr ""
+msgstr "リダイレクト ポートは 1 ～ 65535 の範囲か、自動にする必要があります"
 
 #. what a command says
 #: crates/model/src/mailbox_followup.rs
@@ -26033,8 +26123,9 @@ msgstr "結果 {why}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "the revocation address {why}"
-msgstr ""
+msgstr "失効アドレスは{why}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -26260,13 +26351,15 @@ msgstr "サーバーは、この接続ではパスワードを受け付けませ
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "the server doesn't take a token with OAUTHBEARER, which this account's OAuth settings ask for"
-msgstr ""
+msgstr "サーバーは OAUTHBEARER によるトークンを受け付けませんが、このアカウントの OAuth の設定ではそれを指定しています"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"
-msgstr ""
+msgstr "サーバーは XOAUTH2 によるトークンを受け付けませんが、このアカウントの OAuth の設定ではそれを指定しています"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26318,8 +26411,9 @@ msgstr "サーバーにアクセス トークンでサインインする方法�
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "the server offers no way to sign in with an access token (neither OAUTHBEARER nor XOAUTH2)"
-msgstr ""
+msgstr "サーバーにはアクセス トークンでサインインする方法がありません (OAUTHBEARER も XOAUTH2 もありません)"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -26461,13 +26555,15 @@ msgstr "サーバーの応答が長すぎます"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "the sign-in came back from another identity provider than the one asked: nothing of it was used"
-msgstr ""
+msgstr "要求したものとは別の ID プロバイダーからサインインが戻りました。その内容は一切使用されていません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "the sign-in came back without your identity provider's name, which it says it always gives: nothing of it was used"
-msgstr ""
+msgstr "常に含めるとしている ID プロバイダーの名前がないままサインインが戻りました。その内容は一切使用されていません"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -26633,8 +26729,9 @@ msgstr "削除するアカウントがありません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "there is no earlier sign-in to renew"
-msgstr ""
+msgstr "更新できる以前のサインインがありません"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26710,8 +26807,9 @@ msgstr "この送受信は、以前に指定された {name}のサーバーの�
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "this account doesn't sign in with your own identity provider"
-msgstr ""
+msgstr "このアカウントは独自の ID プロバイダーでサインインしません"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -26939,8 +27037,9 @@ msgstr "宛先: {recipient}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
+#, fuzzy
 msgid "token"
-msgstr ""
+msgstr "トークン"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
@@ -26974,8 +27073,9 @@ msgstr "サーバーから予期しない応答がありました: {reason}"
 
 #. what a command says
 #: crates/model/src/oauth.rs
+#, fuzzy
 msgid "use common, consumers, organizations, or a directory's id or domain as the tenant"
-msgstr ""
+msgstr "テナントには common、consumers、organizations、またはディレクトリの ID かドメインを指定してください"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27139,43 +27239,51 @@ msgstr "you@example.org"
 
 #. name
 #: crates/model/src/mailbox.rs
+#, fuzzy
 msgid "your identity provider"
-msgstr ""
+msgstr "ID プロバイダー"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider answered with status {status}"
-msgstr ""
+msgstr "ID プロバイダーがステータス {status} で応答しました"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider can't sign anybody in just now: try again later"
-msgstr ""
+msgstr "ID プロバイダーは現在サインインを受け付けられません。しばらくしてからもう一度お試しください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider doesn't know this client id, or its client secret: check the OAuth settings"
-msgstr ""
+msgstr "ID プロバイダーがこのクライアント ID またはクライアント シークレットを認識していません。OAuth の設定を確認してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider no longer takes this sign-in: sign in again"
-msgstr ""
+msgstr "ID プロバイダーがこのサインインを受け付けなくなりました。再度サインインしてください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider refused the sign-in"
-msgstr ""
+msgstr "ID プロバイダーがサインインを拒否しました"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider won't give what was asked for: check the extra scopes in the OAuth settings"
-msgstr ""
+msgstr "ID プロバイダーが要求されたものを提供しません。OAuth の設定の追加のスコープを確認してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
+#, fuzzy
 msgid "your identity provider's addresses must start with https://"
-msgstr ""
+msgstr "ID プロバイダーのアドレスは https:// で始まる必要があります"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -27372,8 +27480,9 @@ msgstr "{day} {time}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
-msgstr ""
+msgstr "{domain} によると、そのメールは ID プロバイダー (OAuth 2.0) でサインインします。"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
