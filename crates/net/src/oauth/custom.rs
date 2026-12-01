@@ -108,7 +108,7 @@ pub(super) fn sign_in_custom_refused(
     ];
     let authorization = client_authentication(&used, client_secret, &mut fields);
     let secrets = [code.as_str(), verifier.as_str(), client_secret, credentials(&authorization)];
-    trade_custom(&token_endpoint, &fields, authorization.as_deref(), "", &secrets).map_err(Refused::from)
+    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(&used), "", &secrets).map_err(Refused::from)
 }
 
 /// How the client proves who it is to the token or revocation address (RFC 6749 §2.3.1, §3.2.1):
@@ -238,7 +238,7 @@ pub fn refresh_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) -
     let mut fields = vec![("grant_type", "refresh_token"), ("refresh_token", refresh_token)];
     let authorization = client_authentication(&used, client_secret, &mut fields);
     let secrets = [refresh_token, client_secret, credentials(&authorization)];
-    trade_custom(&token_endpoint, &fields, authorization.as_deref(), refresh_token, &secrets)
+    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(&used), refresh_token, &secrets)
 }
 
 /// Give a refresh token back to the identity provider (RFC 7009), when it names where: what is
@@ -273,6 +273,12 @@ pub fn revoke_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) ->
     })
 }
 
+/// Who an identity token that comes with the tokens has to be from and for: the issuer the
+/// settings name, and the client id registered there ([`super::vouched`]).
+fn expected(used: &mailcraft_model::OAuthDefaults) -> Expected<'_> {
+    Expected { provider: OAuthProvider::Custom, client_id: &used.client_id, issuer: &used.issuer }
+}
+
 /// POST the form to the token endpoint and read the tokens out of the answer, the refusal by its
 /// code alone, with the client's credentials in the `Authorization` header when it sends them so.
 /// `secrets` are the parts of the request that must not come back in an error.
@@ -280,6 +286,7 @@ fn trade_custom(
     endpoint: &Url,
     fields: &[(&str, &str)],
     authorization: Option<&str>,
+    expected: Expected,
     earlier_refresh: &str,
     secrets: &[&str],
 ) -> Result<Tokens, NetError> {
@@ -293,5 +300,5 @@ fn trade_custom(
     if answer.status >= 500 {
         return Err(NetError::Proto(ProtoError::Rejected(said!("your identity provider answered with status {status}", status = answer.status))));
     }
-    tokens_from(&answer, earlier_refresh, mailcraft_time::now(), secrets).map_err(|refused| refused.error)
+    tokens_from(&answer, earlier_refresh, expected, mailcraft_time::now(), secrets).map_err(|refused| refused.error)
 }

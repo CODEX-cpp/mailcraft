@@ -27,17 +27,28 @@ fn own(server: &FakeHttp) -> OAuth {
     }
 }
 
-fn jwt(address: &str) -> String {
-    let claims = serde_json::json!({ "email": address, "name": "Alice Example" });
+/// An identity token from the provider `own` names on the fake at `host`, for its client.
+fn jwt(host: &str, address: &str) -> String {
+    let now = mailcraft_time::now();
+    let claims = serde_json::json!({
+        "iss": format!("http://{host}/realms/mail"),
+        "aud": "mailcraft-desktop",
+        "iat": now - 60,
+        "exp": now + 3_540,
+        "email": address,
+        "name": "Alice Example",
+    });
     format!("header.{}.signature", URL_SAFE_NO_PAD.encode(claims.to_string().as_bytes()))
 }
 
-fn good(refresh: &str) -> Vec<u8> {
+/// The token address's good answer to `request` (whose `Host` names the fake it came to).
+fn good(request: &str, refresh: &str) -> Vec<u8> {
+    let host = request.lines().find_map(|line| line.strip_prefix("Host: ").or_else(|| line.strip_prefix("host: "))).unwrap_or("").trim();
     let mut body = serde_json::json!({
         "token_type": "Bearer",
         "expires_in": 300,
         "access_token": "fake-access",
-        "id_token": jwt("alice@example.org"),
+        "id_token": jwt(host, "alice@example.org"),
     });
     if !refresh.is_empty() {
         body["refresh_token"] = serde_json::json!(refresh);
@@ -87,7 +98,7 @@ fn page_args(seen: &Seen) -> HashMap<String, String> {
 
 #[test]
 fn a_whole_sign_in_against_the_providers_own_addresses() {
-    let server = FakeHttp::answering(good("fake-refresh"));
+    let server = FakeHttp::start(|_, request| good(request, "fake-refresh"));
     let (open, seen) = browser(true);
     let cancel = AtomicBool::new(false);
     let tokens = sign_in_custom(&own(&server), "", "alice@example.org", &open, &cancel).unwrap();
@@ -125,7 +136,7 @@ fn a_client_secret_goes_to_the_token_address_alone_and_never_into_an_error() {
 
 #[test]
 fn a_code_with_the_wrong_state_is_never_traded() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let (open, _) = browser(false);
     let cancel = AtomicBool::new(false);
     let outcome = custom::sign_in_custom_refused(&own(&server), "", "", &open, &cancel, Duration::from_millis(1_500));
@@ -136,7 +147,7 @@ fn a_code_with_the_wrong_state_is_never_traded() {
 #[test]
 fn a_fixed_redirect_port_is_the_one_used() {
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let (open, seen) = browser(true);
     let cancel = AtomicBool::new(false);
     sign_in_custom(&OAuth { redirect_port: Some(port), ..own(&server) }, "", "", &open, &cancel).unwrap();
@@ -150,7 +161,7 @@ fn a_fixed_redirect_port_is_the_one_used() {
 
 #[test]
 fn settings_that_cant_sign_in_are_refused_before_the_page_opens() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let opened = Arc::new(Mutex::new(false));
     let flag = opened.clone();
     let open = move |_: &str| *flag.lock().unwrap() = true;
@@ -173,7 +184,7 @@ fn settings_that_cant_sign_in_are_refused_before_the_page_opens() {
 
 #[test]
 fn refreshing_keeps_the_newest_refresh_token() {
-    let server = FakeHttp::start(|n, _| if n == 0 { good("rotated") } else { good("") });
+    let server = FakeHttp::start(|n, request| if n == 0 { good(request, "rotated") } else { good(request, "") });
     let first = refresh_custom(&own(&server), SECRET, "original").unwrap();
     assert_eq!(first.refresh, "rotated");
     let trade = form(&server, 0);
@@ -202,7 +213,7 @@ fn a_refused_refresh_says_sign_in_again_and_a_provider_that_cant_say_doesnt() {
     let gone = OAuth { token: format!("http://127.0.0.1:{port}/token"), ..own(&down) };
     assert!(matches!(refresh_custom(&gone, "", "old"), Err(NetError::Connect { .. })));
     // No refresh token: nothing to renew, and nothing asked.
-    let quiet = FakeHttp::answering(good("r"));
+    let quiet = FakeHttp::start(|_, request| good(request, "r"));
     assert!(refresh_custom(&own(&quiet), "", "").unwrap_err().is_refused_sign_in());
     assert_eq!(quiet.asked(), 0);
 }
@@ -237,7 +248,7 @@ fn revoking_gives_the_refresh_token_back_where_the_provider_says() {
 
 #[test]
 fn the_endpoints_of_an_own_provider_are_its_settings() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let ends = Endpoints::of(&own(&server));
     assert_eq!((ends.authorize, ends.token), (server.url("/auth"), server.url("/token")));
     assert_eq!(ends.scope, "openid email offline_access mail");
@@ -259,7 +270,7 @@ fn basic(id: &str, secret: &str) -> String {
 
 #[test]
 fn a_secret_goes_in_the_header_and_the_form_names_no_client() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let (open, _) = browser(true);
     sign_in_custom(&own(&server), SECRET, "", &open, &AtomicBool::new(false)).unwrap();
     let trade = form(&server, 0);
@@ -270,7 +281,8 @@ fn a_secret_goes_in_the_header_and_the_form_names_no_client() {
 
 #[test]
 fn the_header_form_encodes_the_id_and_secret_before_base64() {
-    let server = FakeHttp::answering(good("r"));
+    // (No identity token: the one `good` gives is for the usual client id.)
+    let server = FakeHttp::answering(json_answer("200 OK", r#"{"token_type":"Bearer","expires_in":300,"access_token":"fake-access"}"#));
     let oauth = OAuth { client_id: "desk:top".into(), ..own(&server) };
     refresh_custom(&oauth, "a:b+c%d/e", "old").unwrap();
     let sent = authorization(&server, 0).unwrap();
@@ -281,7 +293,7 @@ fn the_header_form_encodes_the_id_and_secret_before_base64() {
 
 #[test]
 fn a_provider_that_takes_only_the_form_gets_the_secret_there() {
-    let server = FakeHttp::start(|_, _| good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let oauth = OAuth { client_auth: ClientAuth::Post, ..own(&server) };
     refresh_custom(&oauth, SECRET, "old").unwrap();
     let trade = form(&server, 0);
@@ -294,7 +306,7 @@ fn a_provider_that_takes_only_the_form_gets_the_secret_there() {
 
 #[test]
 fn a_public_client_names_itself_in_the_form_and_sends_no_header() {
-    let server = FakeHttp::start(|_, _| good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     for oauth in [own(&server), OAuth { client_auth: ClientAuth::Post, ..own(&server) }] {
         let n = server.asked();
         refresh_custom(&oauth, "", "old").unwrap();
@@ -318,11 +330,11 @@ fn the_header_never_comes_back_in_an_error() {
 #[test]
 fn an_answer_naming_the_issuer_is_taken_and_one_naming_another_never_traded() {
     // RFC 9207 §2.4.
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let issuer = own(&server).issuer;
     let (open, _) = browser_adding(true, &format!("&iss={}", http::encode(&issuer)));
     assert!(sign_in_custom(&own(&server), "", "", &open, &AtomicBool::new(false)).is_ok());
-    let other = FakeHttp::answering(good("r"));
+    let other = FakeHttp::start(|_, request| good(request, "r"));
     let (open, _) = browser_adding(true, "&iss=https%3A%2F%2Fevil.example%2Frealms%2Fmail");
     let error = sign_in_custom(&own(&other), "", "", &open, &AtomicBool::new(false)).unwrap_err();
     assert!(format!("{error}").contains("another identity provider"), "{error}");
@@ -331,7 +343,7 @@ fn an_answer_naming_the_issuer_is_taken_and_one_naming_another_never_traded() {
 
 #[test]
 fn an_answer_without_the_name_a_provider_promised_is_refused() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let promised = OAuth { issuer_in_response: true, ..own(&server) };
     let (open, _) = browser(true);
     let error = sign_in_custom(&promised, "", "", &open, &AtomicBool::new(false)).unwrap_err();
@@ -362,7 +374,7 @@ fn a_five_minute_token_is_used_as_it_comes_not_renewed_again_at_once() {
 /// name the owner or the organisation, reach neither the error nor anything traded (#1844 review).
 #[test]
 fn a_no_from_the_page_is_said_in_fixed_words_never_the_providers() {
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let (open, _) = browser_adding(true, "&error=access_denied&error_description=Private%20text%20about%20ada%40example.org");
     let error = sign_in_custom(&own(&server), "", "", &open, &AtomicBool::new(false)).unwrap_err();
     let said = format!("{error} {error:?}");
@@ -380,12 +392,12 @@ fn a_no_from_the_page_is_said_in_fixed_words_never_the_providers() {
 #[test]
 fn the_owners_no_on_the_page_is_declined() {
     for code in ["access_denied", "consent_required"] {
-        let server = FakeHttp::answering(good("r"));
+        let server = FakeHttp::start(|_, request| good(request, "r"));
         let (open, _) = browser_adding(true, &format!("&error={code}&error_description=Private"));
         let end = sign_in_custom_explained(&own(&server), "", "", &open, &AtomicBool::new(false)).unwrap_err();
         assert!(matches!(end, SignInEnd::Declined), "{code}: {end:?}");
     }
-    let server = FakeHttp::answering(good("r"));
+    let server = FakeHttp::start(|_, request| good(request, "r"));
     let (open, _) = browser_adding(true, "&error=server_error");
     assert!(!matches!(sign_in_custom_explained(&own(&server), "", "", &open, &AtomicBool::new(false)), Err(SignInEnd::Declined)));
 }
