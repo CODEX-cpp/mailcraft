@@ -26141,8 +26141,9 @@ msgstr "de lijst toont de map van elk account: open de map van één account, of
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "de mailserver zegt dat de aanmelding MailCraft de e-mail niet laat gebruiken: meld u opnieuw aan en sta alles toe waarom gevraagd wordt"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

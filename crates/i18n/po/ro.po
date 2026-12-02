@@ -26848,8 +26848,9 @@ msgstr "lista arată dosarul fiecărui cont: deschideți dosarul unui singur con
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "serverul de e-mail spune că autentificarea nu îi permite lui MailCraft să folosească e-mailul: autentificați-vă din nou și permiteți tot ce se cere"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

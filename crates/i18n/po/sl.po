@@ -26908,8 +26908,9 @@ msgstr "seznam prikazuje mape vseh računov: odprite mapo enega računa ali poim
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "poštni strežnik pravi, da prijava MailCraftu ne dovoli uporabe pošte: znova se prijavite in dovolite vse, kar zahteva"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

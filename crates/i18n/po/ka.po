@@ -26802,8 +26802,9 @@ msgstr "სია აჩვენებს ყველა ანგარიშ
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "ფოსტის სერვერი ამბობს, რომ შესვლა MailCraft-ს ფოსტის გამოყენების უფლებას არ აძლევს: ხელახლა შედით და დაუშვით ყველაფერი, რასაც ითხოვს"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

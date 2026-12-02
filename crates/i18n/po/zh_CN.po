@@ -26738,8 +26738,9 @@ msgstr "列表显示每个账户的文件夹：请打开某个账户的文件夹
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "邮件服务器表示此登录不允许 MailCraft 使用邮件：请重新登录，并允许其请求的所有权限"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

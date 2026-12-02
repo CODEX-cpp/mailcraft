@@ -25363,8 +25363,9 @@ msgstr "die Liste zeigt die Ordner aller Konten: Öffnen Sie den Ordner eines Ko
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "der Mailserver sagt, dass die Anmeldung MailCraft den Zugriff auf die E-Mails nicht erlaubt: Melden Sie sich erneut an und erlauben Sie alles, worum gebeten wird"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

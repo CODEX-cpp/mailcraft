@@ -26761,8 +26761,9 @@ msgstr "a lista minden fiók mappáját mutatja: nyissa meg egy fiók mappáját
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "a levelezőkiszolgáló szerint a bejelentkezés nem engedi, hogy a MailCraft használja a leveleket: jelentkezzen be újra, és engedélyezzen mindent, amit kér"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

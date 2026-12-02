@@ -26853,8 +26853,9 @@ msgstr "seznam zobrazuje složky všech účtů: otevřete složku jednoho účt
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "poštovní server říká, že přihlášení MailCraftu nedovoluje používat poštu: přihlaste se znovu a povolte vše, oč žádá"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

@@ -26743,8 +26743,9 @@ msgstr "一覧にはすべてのアカウントのフォルダーが表示され
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "メール サーバーによると、このサインインでは MailCraft がメールを使用できません。もう一度サインインし、求められるすべてを許可してください"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

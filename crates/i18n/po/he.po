@@ -26801,8 +26801,9 @@ msgstr "הרשימה מציגה את התיקייה של כל חשבון: יש �
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "שרת הדואר אומר שההתחברות אינה מאפשרת ל-MailCraft להשתמש בדואר: התחברו שוב ואשרו את כל מה שמתבקש"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs

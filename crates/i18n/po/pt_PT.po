@@ -26798,8 +26798,9 @@ msgstr "a lista mostra a pasta de todas as contas: abra a pasta de uma conta ou 
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
+#, fuzzy
 msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
-msgstr ""
+msgstr "o servidor de correio diz que o início de sessão não permite que o MailCraft use o correio: inicie sessão novamente e permita tudo o que for pedido"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
