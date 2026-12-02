@@ -303,6 +303,9 @@ pub(crate) struct ImapWorld {
     pub(crate) token: String,
     /// With `token`: take it with OAUTHBEARER (RFC 7628) too.
     pub(crate) oauthbearer: bool,
+    /// With `oauthbearer`: refuse a token that isn't `token` saying it doesn't cover mail
+    /// (`insufficient_scope`, RFC 7628 §3.2.2) rather than that it is no good.
+    pub(crate) scope_missing: bool,
     /// With `token`: don't take it with XOAUTH2.
     pub(crate) no_xoauth2: bool,
     /// Say the token may come with the command (SASL-IR).
@@ -448,6 +451,9 @@ pub(crate) struct SmtpWorld {
     pub(crate) token: String,
     /// With `token`: take it with OAUTHBEARER (RFC 7628) too.
     pub(crate) oauthbearer: bool,
+    /// With `oauthbearer`: refuse a token that isn't `token` saying it doesn't cover mail
+    /// (`insufficient_scope`, RFC 7628 §3.2.2) rather than that it is no good.
+    pub(crate) scope_missing: bool,
     /// With `token`: don't take it with XOAUTH2.
     pub(crate) no_xoauth2: bool,
     /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
@@ -539,6 +545,10 @@ const REASONS: &str = "eyJzdGF0dXMiOiI0MDEifQ==";
 /// What a server writes in place of its reasons for refusing an OAUTHBEARER token:
 /// `{"status":"invalid_token","openid-configuration":"https://id.example.org/.well-known/openid-configuration"}`.
 const BEARER_REASONS: &str = "eyJzdGF0dXMiOiJpbnZhbGlkX3Rva2VuIiwib3BlbmlkLWNvbmZpZ3VyYXRpb24iOiJodHRwczovL2lkLmV4YW1wbGUub3JnLy53ZWxsLWtub3duL29wZW5pZC1jb25maWd1cmF0aW9uIn0=";
+
+/// What a server writes in place of its reasons for refusing an OAUTHBEARER token that doesn't
+/// cover mail: `{"status":"insufficient_scope","scope":"mail"}`.
+const SCOPE_REASONS: &str = "eyJzdGF0dXMiOiJpbnN1ZmZpY2llbnRfc2NvcGUiLCJzY29wZSI6Im1haWwifQ==";
 
 /// The user, host, port and token of an OAUTHBEARER message (`n,a=…,^Ahost=…^Aport=…^Aauth=Bearer …^A^A`
 /// in base64); empty when it isn't one.
@@ -800,7 +810,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 if world.token.is_empty() || !takes {
                     reply.extend(format!("{tag} NO [CANNOT] no such way to sign in\r\n").bytes());
                 } else {
-                    let (user, token) = (world.user.clone(), world.token.clone());
+                    let (user, token, scope_missing) = (world.user.clone(), world.token.clone(), world.scope_missing);
                     let caps = world.capabilities(secured);
                     // The rest of the exchange is read without holding the state.
                     drop(world);
@@ -824,7 +834,11 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     } else {
                         // The reasons, and after the client's answer the verdict. A careless
                         // server: it repeats the token it was sent.
-                        let reasons = if bearer { BEARER_REASONS } else { REASONS };
+                        let reasons = match (bearer, scope_missing) {
+                            (true, true) => SCOPE_REASONS,
+                            (true, false) => BEARER_REASONS,
+                            (false, _) => REASONS,
+                        };
                         let _ = reader.get_mut().write_all(format!("+ {reasons}\r\n").as_bytes());
                         let Some(line) = read_line(&mut reader) else { return };
                         shared.lock().unwrap().log.push(line);
@@ -1258,7 +1272,7 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             if world.token.is_empty() || !world.oauthbearer {
                 "504 5.5.4 no such way to sign in".to_string()
             } else {
-                let (user, token) = (world.user.clone(), world.token.clone());
+                let (user, token, scope_missing) = (world.user.clone(), world.token.clone(), world.scope_missing);
                 drop(world);
                 let with_command = line.get("AUTH OAUTHBEARER ".len()..).unwrap_or("");
                 let payload = if with_command.is_empty() {
@@ -1275,7 +1289,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                     shared.lock().unwrap().sign_ins += 1;
                     let _ = out.write_all(b"235 2.7.0 welcome\r\n");
                 } else {
-                    let _ = out.write_all(format!("334 {BEARER_REASONS}\r\n").as_bytes());
+                    let reasons = if scope_missing { SCOPE_REASONS } else { BEARER_REASONS };
+                    let _ = out.write_all(format!("334 {reasons}\r\n").as_bytes());
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line);
                     let _ = out.write_all(b"535 5.7.8 refused\r\n");

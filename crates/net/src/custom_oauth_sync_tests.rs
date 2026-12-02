@@ -159,3 +159,38 @@ fn starttls_missing_is_refused_before_any_token_is_sent() {
     assert!(matches!(send(&a, TOKEN, &hello()), Err(NetError::Tls { .. })));
     assert!(!smtp.world().log.iter().any(|l| l.starts_with("AUTH")));
 }
+
+/// A server that says the token doesn't cover mail is told apart from one that says it is no
+/// good: the run says so, and doesn't call it a refused token, so the window doesn't renew it and
+/// try again for nothing; it is signed in again (#1844 review).
+#[test]
+fn a_token_that_doesnt_cover_mail_is_no_refused_token() {
+    let inbox =
+        FakeMailbox { raw: "INBOX".into(), flags: "\\HasNoChildren".into(), uid_validity: 1, messages: Vec::new(), refuse_open: false, next_uid: 0 };
+    let imap = Fake::imap(ImapWorld {
+        user: USER.into(),
+        token: TOKEN.into(),
+        oauthbearer: true,
+        scope_missing: true,
+        mailboxes: vec![inbox],
+        ..Default::default()
+    });
+    let smtp = Fake::smtp(SmtpWorld { user: USER.into(), token: TOKEN.into(), oauthbearer: true, scope_missing: true, ..Default::default() });
+    let a = account(&imap, &smtp, SaslChoice::OAuthBearer);
+    let error = test_account(&a, "eyJ.narrow.token").unwrap_err();
+    assert!(error.is_scope_missing() && error.is_refused_sign_in(), "{error:?}");
+    let error = send(&a, "eyJ.narrow.token", &hello()).unwrap_err();
+    assert!(error.is_scope_missing(), "{error:?}");
+    let folders: Vec<FolderState> =
+        FolderKind::STANDARD.iter().zip(100..).map(|(kind, id)| FolderState { id, kind: *kind, ..Default::default() }).collect();
+    let request = SyncRequest { account: a.clone(), access_token: "eyJ.narrow.token".into(), folders, outbox: vec![hello()], ..Default::default() };
+    let result = sync(&request);
+    assert_eq!(result.auth_refused, Some(false), "{result:?}");
+    assert!(result.errors.iter().any(|e| e.contains("allow all it asks for")), "{:?}", result.errors);
+    assert!(!format!("{result:?}").contains("eyJ.narrow.token"));
+    // A token that is no good is still a refused one.
+    let (imap, smtp) = servers(true, false);
+    let a = account(&imap, &smtp, SaslChoice::OAuthBearer);
+    let request = SyncRequest { account: a, access_token: "eyJ.stale.token".into(), ..Default::default() };
+    assert_eq!(sync(&request).auth_refused, Some(true));
+}

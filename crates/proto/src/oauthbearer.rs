@@ -106,15 +106,26 @@ impl SaslFailure {
         Some(SaslFailure { status: status.into(), scope: scope.into(), openid_configuration: config.into() })
     }
 
-    /// Whether the server says the token is no good (expired, or revoked): a fresh one may do.
-    pub fn token_rejected(&self) -> bool {
-        self.status == "invalid_token"
-    }
-
     /// Whether the server says the token doesn't cover mail: a fresh one won't do, a fresh sign-in may.
     pub fn scope_missing(&self) -> bool {
         self.status == "insufficient_scope"
     }
+}
+
+/// What a token sign-in the server refused says: when the server's reasons (`failure`) are that
+/// the token doesn't cover mail, that, in words of our own ([`ProtoError::is_scope_missing`]
+/// tells it from anything a server can write: renewing the token is no cure, #1844 review);
+/// else `otherwise`, the server's refusal.
+pub(crate) fn refusal(failure: Option<&SaslFailure>, otherwise: ProtoError) -> ProtoError {
+    if failure.is_some_and(SaslFailure::scope_missing) {
+        return ProtoError::Auth(scope_missing_said());
+    }
+    otherwise
+}
+
+/// Why a sign-in failed when the mail server says the token doesn't cover mail.
+pub(crate) fn scope_missing_said() -> mailcraft_i18n::Text {
+    said!("the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for")
 }
 
 #[cfg(test)]

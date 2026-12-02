@@ -57,6 +57,13 @@ impl ProtoError {
         }
     }
 
+    /// Whether the server refused a token sign-in because the token doesn't cover mail (RFC 7628
+    /// §3.2.2's `insufficient_scope`): a renewed token won't either, only a fresh sign-in that
+    /// allows it. Told by our own words, never by anything the server wrote.
+    pub fn is_scope_missing(&self) -> bool {
+        matches!(self, ProtoError::Auth(why) if why.template == oauthbearer::scope_missing_said().template)
+    }
+
     /// Why, without the kind of trouble before it.
     pub fn reason(&self) -> &Text {
         match self {

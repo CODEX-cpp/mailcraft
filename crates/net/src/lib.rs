@@ -249,6 +249,13 @@ mod native {
             matches!(self, NetError::Proto(mailcraft_proto::ProtoError::Auth(_)))
         }
 
+        /// Whether the mail server refused a token because it doesn't cover mail
+        /// ([`mailcraft_proto::ProtoError::is_scope_missing`]): a renewed token won't either, so
+        /// it isn't renewed for it; the owner signs in again (#1844 review).
+        pub fn is_scope_missing(&self) -> bool {
+            matches!(self, NetError::Proto(e) if e.is_scope_missing())
+        }
+
         /// A Google refresh grant was explicitly revoked or expired; a transient failure
         /// or a denied browser consent must never make us erase an otherwise usable token.
         pub fn is_revoked_google_refresh(&self) -> bool {

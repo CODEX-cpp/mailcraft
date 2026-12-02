@@ -87,7 +87,9 @@ fn imap_answers_the_reasons_with_0x01_and_keeps_them() {
     let failure = imap.sasl_failure().unwrap().clone();
     drop(imap);
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE OAUTHBEARER {}\r\nAQ==\r\n", message()));
-    assert!(failure.token_rejected() && !failure.scope_missing());
+    assert!(failure.status == "invalid_token" && !failure.scope_missing());
+    // A token that ran out is not a scope missing: renewing it may do.
+    assert!(!err.is_scope_missing());
     assert_eq!(
         (failure.scope.as_str(), failure.openid_configuration.as_str()),
         ("openid mail", "https://id.example.org/.well-known/openid-configuration")
@@ -139,6 +141,24 @@ fn smtp_answers_the_reasons_with_0x01_then_takes_the_refusal() {
     assert!(s.sent().ends_with("AQ==\r\n"), "{}", s.sent());
     assert!(failure.scope_missing());
     assert_eq!(failure.scope, "mail");
+    // Said as a scope missing: a renewed token won't cover mail either (#1844 review).
+    assert!(err.is_scope_missing(), "{err:?}");
+}
+
+/// A token refused because it doesn't cover mail is said as such over IMAP too, and only when
+/// the server's reasons say so: a server's own words that copy ours are its words (#1844 review).
+#[test]
+fn imap_says_a_missing_scope_as_one_and_a_server_cant_pretend_it() {
+    let why = reasons(r#"{"status":"insufficient_scope","scope":"mail"}"#);
+    let mut s = Script::new(format!("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=OAUTHBEARER] ready\r\n+ {why}\r\nA0001 NO not for mail\r\n"));
+    let mut imap = Imap::connect(&mut s).unwrap();
+    let err = imap.authenticate_oauthbearer("alice@example.org", "mail.example.org", 993, TOKEN).unwrap_err();
+    assert!(err.is_scope_missing(), "{err:?}");
+    assert!(!format!("{err} {err:?}").contains(TOKEN));
+    let ours = crate::oauthbearer::scope_missing_said().to_string();
+    let mut s = Script::new(format!("+ \r\nA0001 NO {ours}\r\n"));
+    let err = Imap::resume(&mut s).authenticate_oauthbearer("alice", "mail.example.org", 993, TOKEN).unwrap_err();
+    assert!(matches!(&err, ProtoError::Auth(_)) && !err.is_scope_missing(), "{err:?}");
 }
 
 #[test]

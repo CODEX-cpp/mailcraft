@@ -25,7 +25,8 @@ pub struct Smtp<S> {
     wire: Wire<S>,
     ext: Extensions,
     secrets: Secrets,
-    /// Why the last token sign-in was refused, when the server said ([`Smtp::sasl_failure`]).
+    /// Why the last token sign-in was refused, when the server said: a refusal for want of a
+    /// scope is said as one.
     sasl_failure: Option<SaslFailure>,
 }
 
@@ -175,8 +176,8 @@ impl<S: Read + Write> Smtp<S> {
 
     /// AUTH OAUTHBEARER (RFC 7628): an OAuth access token in place of a password, the standard
     /// way. `host` and `port` are the server's, as connected to. A server that doesn't offer it
-    /// isn't shown the token. 535 and friends → `ProtoError::Auth`, with the server's reasons,
-    /// when it gave them, in [`Smtp::sasl_failure`].
+    /// isn't shown the token. 535 and friends → `ProtoError::Auth`; when the server's reasons
+    /// say the token doesn't cover mail, one that says so ([`ProtoError::is_scope_missing`]).
     pub fn auth_oauthbearer(&mut self, user: &str, host: &str, port: u16, token: &str) -> Result<(), ProtoError> {
         let payload = oauthbearer(user, host, port, token)?;
         let offered = self.ext.auth_oauthbearer;
@@ -184,7 +185,10 @@ impl<S: Read + Write> Smtp<S> {
     }
 
     /// Why the server refused the last token sign-in, when it said in the way RFC 7628 has it.
-    pub fn sasl_failure(&self) -> Option<&SaslFailure> {
+    /// (What the sign-in does with it: a refusal for want of a scope is said as one,
+    /// [`ProtoError::is_scope_missing`].)
+    #[cfg(test)]
+    pub(crate) fn sasl_failure(&self) -> Option<&SaslFailure> {
         self.sasl_failure.as_ref()
     }
 
@@ -224,7 +228,10 @@ impl<S: Read + Write> Smtp<S> {
                         let _ = self.command("*");
                         Err(ProtoError::Auth(said!("the server asked for more than a user name and access token")))
                     }
-                    _ => Err(self.sign_in_failed(&verdict)),
+                    _ => {
+                        let refused = self.sign_in_failed(&verdict);
+                        Err(crate::oauthbearer::refusal(self.sasl_failure.as_ref(), refused))
+                    }
                 }
             }
             _ => Err(self.sign_in_failed(&reply)),

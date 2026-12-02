@@ -23,7 +23,8 @@ real mailbox.
   - a *public* client (no secret), with PKCE required, method `S256`;
   - the redirect address `http://127.0.0.1` with any port (RFC 8252 §7.3). A provider that can't
     take "any port" gets a fixed one, such as `http://127.0.0.1:53682/`, and the same port in
-    MailCraft's **Redirect port**;
+    MailCraft's **Redirect port** (an own provider's setting alone: Microsoft's and Google's
+    sign-ins always take any free port);
   - the standard flow (authorization code) on; nothing else is needed.
 
   A provider that insists on a confidential client gives it a secret: enter it in **Client secret**.
@@ -47,7 +48,10 @@ refuse a scope it doesn't know (RFC 6749 §3.3). `offline_access` brings a refre
 that you aren't asked to sign in again each time a token runs out; a provider that won't give one
 is said to when you press Discover. When a mail server turns a token down in the middle of a
 Send/Receive (it ran out early, or the provider withdrew it), MailCraft renews it with the refresh
-token and goes on with the same Send/Receive, once: a second refusal waits for the next one.
+token and goes on with the same Send/Receive, once: a second refusal waits for the next one. A
+server that says the token doesn't cover mail (`insufficient_scope`, RFC 7628) isn't asked again
+with a renewed one, which wouldn't either: MailCraft says so, and you sign in again, allowing what
+the page asks for (and check **Extra scopes**).
 
 When the provider's page sends you back to MailCraft it may say which provider it is (`iss`,
 RFC 9207; Keycloak does). MailCraft then checks it is the issuer in the settings, and uses nothing
@@ -148,6 +152,9 @@ them on the submission port too: nothing else to set.
   port, or set the same fixed port in both places.
 - **"the server offers no way to sign in with an access token"**: the mail server offers neither
   OAUTHBEARER nor XOAUTH2 (Dovecot's `auth_mechanisms`).
+- **"the mail server says the sign-in doesn't allow MailCraft to use the mail"**: the token
+  doesn't carry the scope your mail servers look for. Add it to **Extra scopes** if it isn't
+  there, then sign in again and allow everything the provider's page asks for.
 - **"your identity provider no longer takes this sign-in: sign in again"**: the refresh token
   expired or was revoked at the provider. Send/Receive asks you to sign in again; your mail stays.
 

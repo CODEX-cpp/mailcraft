@@ -138,7 +138,8 @@ pub struct Imap<S> {
     /// What followed the `+` of the last go-ahead the server sent, capped: the reasons a token
     /// sign-in is refused for come there.
     go_ahead: Vec<u8>,
-    /// Why the last token sign-in was refused, when the server said ([`Imap::sasl_failure`]).
+    /// Why the last token sign-in was refused, when the server said: a refusal for want of a
+    /// scope is said as one.
     sasl_failure: Option<crate::SaslFailure>,
 }
 
@@ -858,8 +859,9 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// AUTHENTICATE OAUTHBEARER (RFC 7628): an OAuth access token in place of a password, the
-    /// standard way. `host` and `port` are the server's, as connected to. NO → `ProtoError::Auth`,
-    /// with the server's reasons, when it gave them, in [`Imap::sasl_failure`].
+    /// standard way. `host` and `port` are the server's, as connected to. NO → `ProtoError::Auth`;
+    /// when the server's reasons say the token doesn't cover mail, one that says so
+    /// ([`ProtoError::is_scope_missing`]).
     ///
     /// As for [`Imap::authenticate_xoauth2`], the token goes with the command only to a server
     /// that listed `SASL-IR` and `AUTH=OAUTHBEARER`; any other is asked first.
@@ -875,7 +877,10 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// Why the server refused the last token sign-in, when it said in the way RFC 7628 has it.
-    pub fn sasl_failure(&self) -> Option<&crate::SaslFailure> {
+    /// (What the sign-in does with it: a refusal for want of a scope is said as one,
+    /// [`ProtoError::is_scope_missing`].)
+    #[cfg(test)]
+    pub(crate) fn sasl_failure(&self) -> Option<&crate::SaslFailure> {
         self.sasl_failure.as_ref()
     }
 
@@ -926,7 +931,7 @@ impl<S: Read + Write> Imap<S> {
                 self.sasl_failure = None;
                 self.signed_in(&line)
             }
-            Status::No => Err(ProtoError::Auth(self.refusal(&line))),
+            Status::No => Err(crate::oauthbearer::refusal(self.sasl_failure.as_ref(), ProtoError::Auth(self.refusal(&line)))),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
     }
