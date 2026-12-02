@@ -34,10 +34,12 @@ impl Mailbox {
     }
 
     /// The account whose mailbox `archive` is the online archive of: an Exchange server account
-    /// that is no archive itself. `None` for an account that isn't an archive, and for one whose
-    /// owner is gone or can't be one (a file may say anything).
+    /// that is no archive itself. `None` for an account that isn't an archive, for one whose
+    /// owner is gone or can't be one, and for one that isn't an Exchange server account itself,
+    /// which would reach servers of its own that Confirm servers doesn't list (a file may say
+    /// anything; [`Mailbox::repair`] then takes it away).
     pub fn archive_owner(&self, archive: Id) -> Option<&Account> {
-        let owner = self.account(archive)?.archive_of.filter(|owner| *owner != archive)?;
+        let owner = self.account(archive).filter(|a| a.kind == AccountKind::Exchange)?.archive_of.filter(|owner| *owner != archive)?;
         self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_archive() && !o.is_shared())
     }
 

@@ -467,3 +467,26 @@ fn an_account_a_file_numbers_0_gives_no_rule_away() {
     mb.repair();
     assert_eq!(mb.rules.iter().map(|r| r.account).collect::<Vec<_>>(), [0], "every account's still");
 }
+
+/// A file whose archive has the id of another account: the archive is judged once the ids are
+/// put right, never by the other account that had its id, which stays with its mail.
+#[test]
+fn an_archive_with_another_accounts_id_never_takes_that_account_away() {
+    let (mut mb, owner) = mailbox();
+    let folder = mb.add_folder(owner, None, "Projects").unwrap();
+    let id = mb.alloc_id();
+    mb.messages.insert(id, Arc::new(Message { id, account: owner, folder, subject: "Plan".into(), ..Default::default() }));
+    // (An archive of an account the file doesn't have, under the owner's own id.)
+    mb.accounts.push(Account {
+        id: owner,
+        email: "ada@corp.example.org".into(),
+        kind: AccountKind::Exchange,
+        archive_of: Some(9999),
+        ..Default::default()
+    });
+    mb.repair();
+    let kept = mb.account(owner).unwrap();
+    assert!(!kept.is_archive() && kept.ews.is_some(), "the owner's own account stays");
+    assert!(mb.messages.contains_key(&id), "with its mail");
+    assert!(!mb.accounts.iter().any(Account::is_archive), "the archive that can't be one goes");
+}
