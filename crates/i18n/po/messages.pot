@@ -9220,7 +9220,7 @@ msgid "NBSP"
 msgstr ""
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 msgid "Name"
 msgstr ""
 
@@ -12315,8 +12315,8 @@ msgstr ""
 msgid "Remove from Dictionary"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 msgid "Remove from Favorites"
 msgstr ""
 
@@ -12983,6 +12983,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/signature.rs
 msgid "Save Signature"
+msgstr ""
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+msgid "Save as a favorite"
 msgstr ""
 
 #. interface
@@ -13839,6 +13844,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/senders.rs
 msgid "Set Sender Addresses"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+msgid "Set a filter first"
 msgstr ""
 
 #. name
@@ -21194,6 +21204,11 @@ msgstr ""
 msgid "no rule with id {id}"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+msgid "no saved search has that id"
+msgstr ""
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 msgid "no shared mailbox is open"
@@ -21749,6 +21764,11 @@ msgid "that redirect port can't be used: choose another, or automatic"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+msgid "that search is already in Favorites"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 msgid "that series has no day to select"
 msgstr ""
@@ -22201,6 +22221,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/proto/src/oauthbearer.rs
+msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -22831,6 +22856,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "their own calendars"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+msgid "there are already 50 saved searches"
 msgstr ""
 
 #. what a command says

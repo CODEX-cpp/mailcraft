@@ -11119,7 +11119,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "שם"
@@ -14862,8 +14862,8 @@ msgstr "הסרה מלוח השנה"
 msgid "Remove from Dictionary"
 msgstr "הסרה מהמילון"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "הסרה מהמועדפים"
@@ -15681,6 +15681,12 @@ msgstr "שמירת פריט שנשלח ב"
 #, fuzzy
 msgid "Save Signature"
 msgstr "שמירת חתימה"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "שמירה כמועדף"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16713,6 +16719,12 @@ msgstr "שרת: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "הגדרת כתובות שולח"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "יש להגדיר מסנן קודם"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25565,6 +25577,12 @@ msgstr "לא הוכנסה להודעה זו תמונה {id}"
 msgid "no rule with id {id}"
 msgstr "אין כלל עם המזהה {id}"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "אין חיפוש שמור עם המזהה הזה"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -26230,6 +26248,12 @@ msgid "that redirect port can't be used: choose another, or automatic"
 msgstr "לא ניתן להשתמש ביציאת הפניה זו: יש לבחור אחרת, או אוטומטית"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "החיפוש הזה כבר נמצא במועדפים"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -26774,6 +26798,11 @@ msgstr "לא ניתן למחוק את לוח השנה האחרון"
 #, fuzzy
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
 msgstr "הרשימה מציגה את התיקייה של כל חשבון: יש לפתוח את התיקייה של חשבון אחד, או לציין את שם התיקייה"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/oauthbearer.rs
+msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
@@ -27530,6 +27559,12 @@ msgstr "לוח השנה שלהם"
 #, fuzzy
 msgid "their own calendars"
 msgstr "לוחות השנה שלהם עצמם"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "כבר יש 50 חיפושים שמורים"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
