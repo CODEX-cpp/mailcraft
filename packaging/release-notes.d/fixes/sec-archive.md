@@ -1,0 +1,1 @@
+- A mailbox file can no longer make another account stand in as an online archive.
