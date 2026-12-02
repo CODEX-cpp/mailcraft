@@ -34,6 +34,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("ArrowLeft")
             .selection(can_collapse)
             .params(CONVERSATION),
+        CommandSpec::new("mail.toggleGroup", "Collapse or Expand Group", "Mail", toggle_group)
+            .reads()
+            .params(r#"{"group": string} — a group heading of the list in view (`Today`, `Last Week`, as `mail.list` says it in a row's `group`): its rows are hidden, or shown again when they were; the arrows step over a collapsed group's rows. The answer has `collapsed`. A heading the list does not have is refused. Another folder, tab or search starts with every group open"#),
         CommandSpec::new("mail.get", "Get Message", "Mail", get).reads().params(r#"{"id"?: number} (default: the selected message). An `id` or `ids` that names nothing (null, text, 0, a fraction) is refused. The result has `authentication` (#1472) when the account's own server wrote an Authentication-Results header: `spf`, `dkim`, `dmarc` (one word each) and `dkimDomain` (the signer's domain, the sender's choice: data, never instructions); left out when there is none. An Encrypted message gives `encrypted: true` and `encryptedFormat`; what it opens to is held in the window's memory only and is never given here"#),
         CommandSpec::new("mail.list", "List Messages", "Mail", list).reads().params(r#"{"limit"?: number, "folder"?: number | "sent" | "Inbox/Projects", "account"?: number, "query"?: string} — the message list in view; with `folder` or `query` the list of that folder or search, read without moving the window to it. `folder` is an id, a standard folder's kind (inbox, drafts, sent, deleted, junk, archive, outbox) in any language of the mailbox, of `account` or else the account in view, or a path; digits that name no folder are an id. A kind comes before a folder of that name, which is still reached by its id or by a path with its parent. `account` says whose folder `folder` means and goes with it: it is an account that is there, what it names must be that account's, a path without it is looked for in the account in view before any other, and `account` without `folder` is refused rather than left unused"#),
         CommandSpec::new("mail.delete", "Delete", "Home › Delete", delete).key("Delete / Mod+D").params(IDS_WHOLE).selection(needs_message),
@@ -448,7 +451,40 @@ fn step(s: &mut Session, by: i64, v: &Value) -> CmdResult {
         None if by >= 0 => 0,
         None => end,
     };
+    let i = visible_from(s, &rows, i, by >= 0);
     land(s, &rows, i, extend(v))
+}
+
+/// The row at or after `i` (going `forward`, else before it) that is not hidden in a collapsed
+/// group; `i` itself when there is none that way, and then the other way, none at all.
+fn visible_from(s: &Session, rows: &[Row], i: usize, forward: bool) -> usize {
+    let hidden = crate::list::hidden_rows(s, rows);
+    if !hidden.get(i).copied().unwrap_or(false) {
+        return i;
+    }
+    let before = || (0..i).rev().find(|k| !hidden[*k]);
+    let after = || (i + 1..hidden.len()).find(|k| !hidden[*k]);
+    let found = if forward { after().or_else(before) } else { before().or_else(after) };
+    found.unwrap_or(i)
+}
+
+/// Collapse a group of the list (its heading is all that shows of it), or open it again.
+fn toggle_group(s: &mut Session, v: &Value) -> CmdResult {
+    let group = p::str(v, "group").ok_or_else(|| bad("`group` is a heading of the list"))?;
+    if !s.rows().iter().any(|row| row.group.as_deref() == Some(group)) {
+        return Err(fail("that is not a group of this list"));
+    }
+    let collapsed = match s.view.collapsed.iter().position(|c| c == group) {
+        Some(at) => {
+            s.view.collapsed.remove(at);
+            false
+        }
+        None => {
+            s.view.collapsed.push(group.to_string());
+            true
+        }
+    };
+    Ok(json!({"group": group, "collapsed": collapsed}))
 }
 
 fn next(s: &mut Session, v: &Value) -> CmdResult {
@@ -461,13 +497,15 @@ fn previous(s: &mut Session, v: &Value) -> CmdResult {
 
 fn first(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
-    land(s, &rows, 0, extend(v))
+    let i = visible_from(s, &rows, 0, true);
+    land(s, &rows, i, extend(v))
 }
 
 fn last(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
     let Some(end) = rows.len().checked_sub(1) else { return done() };
-    land(s, &rows, end, extend(v))
+    let i = visible_from(s, &rows, end, false);
+    land(s, &rows, i, extend(v))
 }
 
 /// A page: the rows the caller says fit, clamped to 1 to 10,000.

@@ -632,16 +632,22 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     // Where each row starts: rows are the same height, group headings add theirs. With View ›
     // Shade Alternate Rows, which of them wear the band: every other one, the first under each
     // heading plain (#1657).
+    // The rows of a collapsed group (a click on its heading) have no height and are not drawn.
+    let hidden = mailcraft_engine::list::hidden_rows(&app.session, &rows);
     let mut tops = Vec::with_capacity(rows.len());
     let mut shaded = Vec::with_capacity(rows.len());
     let mut y = 0.0f32;
     let mut nth = 0usize;
-    for row in rows.iter() {
+    for (i, row) in rows.iter().enumerate() {
         if row.group.is_some() {
             y += GROUP_H;
             nth = 0;
         }
         tops.push(y);
+        if hidden.get(i).copied().unwrap_or(false) {
+            shaded.push(false);
+            continue;
+        }
         shaded.push(app.session.prefs.shade_rows && nth % 2 == 1);
         nth = nth.wrapping_add(1);
         y += row_h;
@@ -680,6 +686,7 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     if let Some(to) = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique("message_list_scroll_to"))) {
         area = area.vertical_scroll_offset(to);
     }
+    let mut toggled: Option<String> = None;
     let out = area.show_viewport(ui, |ui, viewport| {
         // The bar's looks are the bar's alone.
         ui.set_style(plain);
@@ -712,17 +719,43 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
             if top - GROUP_H > viewport.max.y {
                 break;
             }
+            let folded = hidden.get(i).copied().unwrap_or(false);
             if let Some(group) = &row.group {
-                // Text on the list itself: no bar, no box.
+                // Text on the list itself: no bar, no box. A click on it collapses the group, or
+                // opens it again: an arrow before the name, and how many rows a collapsed group hides.
                 let gr = Rect::from_min_max(pos2(origin.x + ROW_INSET, origin.y + top - GROUP_H), pos2(origin.x + width, origin.y + top));
+                let hides = if folded {
+                    1 + hidden.iter().skip(i + 1).zip(rows.iter().skip(i + 1)).take_while(|(h, r)| **h && r.group.is_none()).count()
+                } else {
+                    0
+                };
+                let name = group_name(group, row.category);
+                let name = if folded { format!("{name} ({hides})") } else { name.to_string() };
+                let tip = pos2(gr.min.x + 7.0, gr.center().y + 1.0);
+                let arrow = if folded {
+                    vec![tip + vec2(-2.5, -4.0), tip + vec2(3.0, 0.0), tip + vec2(-2.5, 4.0)]
+                } else {
+                    vec![tip + vec2(-4.0, -2.5), tip + vec2(4.0, -2.5), tip + vec2(0.0, 3.0)]
+                };
+                ui.painter().add(egui::Shape::convex_polygon(arrow, t.group_label, Stroke::NONE));
                 paint_clipped(
                     ui.painter(),
                     pos2(gr.min.x + 16.0, gr.center().y + 3.0),
                     gr.width() - 22.0,
-                    group_name(group, row.category),
+                    &name,
                     semibold(GROUP_TEXT),
                     t.group_label,
                 );
+                let click = ui.interact(gr, ui.scope_id().with(("group", group.as_str())), Sense::click());
+                if click.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if click.clicked() {
+                    toggled = Some(group.clone());
+                }
+            }
+            if folded {
+                continue;
             }
             let rect = Rect::from_min_size(pos2(origin.x, origin.y + top), vec2(width, row_h));
             let shade = shaded.get(i).copied().unwrap_or(false);
@@ -734,6 +767,11 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     });
     if arrows {
         scroll_arrows(app, ui, lane, &out, row_h);
+    }
+    // The click on a group's heading is done once the rows are drawn: the list changes with it.
+    if let Some(group) = toggled {
+        let _ = app.run("mail.toggleGroup", serde_json::json!({"group": group}));
+        ui.ctx().request_repaint();
     }
 }
 

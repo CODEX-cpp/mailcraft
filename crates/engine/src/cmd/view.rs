@@ -147,6 +147,7 @@ fn all_accounts(s: &mut Session, v: &Value) -> CmdResult {
         s.view.module = Module::Mail;
         s.view.gmail = None;
         s.view.open.clear();
+        s.view.collapsed.clear();
         s.sel.messages.clear();
     }
     // A search belongs to the list it was typed in.

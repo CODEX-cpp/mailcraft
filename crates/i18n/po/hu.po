@@ -4127,6 +4127,12 @@ msgid "Collapse Conversation"
 msgstr "Összeomlik a beszélgetés"
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Collapse or Expand Group"
+msgstr "Csoport összecsukása vagy kibontása"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
@@ -26556,6 +26562,11 @@ msgstr "ez a fiók nem online archívum"
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "Ez az esemény nem ismétlődik meg."
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+msgid "that is not a group of this list"
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/message.rs

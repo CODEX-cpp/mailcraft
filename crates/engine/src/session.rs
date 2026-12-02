@@ -298,6 +298,11 @@ pub struct ViewState {
     /// write subjects of mail into them.
     #[serde(skip)]
     pub open: Vec<(Id, mailcraft_model::ThreadKey)>,
+    /// The groups of the list (`Yesterday`, `Last Week`) that are collapsed, each by its heading:
+    /// their rows are not shown and the arrows step over them ([`crate::list::hidden_rows`]).
+    /// Another folder, tab or search starts with all of them open. Not kept with the view's settings.
+    #[serde(skip)]
+    pub collapsed: Vec<String>,
     pub filter: Filter,
     /// The Gmail category of the folder in view the list shows (#911): that Inbox's mail Gmail
     /// put in it. Only while that folder is in view (`folder.select` with `gmail`); `None` for
@@ -372,6 +377,7 @@ impl Default for ViewState {
             sort_descending: true,
             conversations: false,
             open: Vec::new(),
+            collapsed: Vec::new(),
             filter: Filter::All,
             gmail: None,
             gmail_tabs: false,
@@ -3854,6 +3860,7 @@ impl Session {
         self.view.search.clear();
         // Another mailbox starts with every conversation closed, though its folder has the same id.
         self.view.open.clear();
+        self.view.collapsed.clear();
         // An account's id means another account there, or none.
         self.view.task_account = AccountChoice::All;
         self.view.people_account = AccountChoice::All;
@@ -4849,6 +4856,7 @@ impl Session {
                 // with every conversation closed (#503).
                 if list_before != self.list_of() {
                     self.view.open.clear();
+                    self.view.collapsed.clear();
                     self.keep_shown();
                 }
                 // A message is picked as its conversation only while it is selected: let go of in

@@ -147,6 +147,7 @@ const SAFE: &[&str] = &[
     "mail.pageUp",
     "mail.expandConversation",
     "mail.collapseConversation",
+    "mail.toggleGroup",
     "mail.get",
     "mail.list",
     "mail.delete",

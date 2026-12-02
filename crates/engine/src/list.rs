@@ -159,6 +159,22 @@ pub fn shown_preview_within(s: &crate::Session, m: &Message, max_chars: usize, b
     }
 }
 
+/// For each of `rows`, whether the group it is in is collapsed ([`ViewState::collapsed`]): such a
+/// row is not shown (its group's heading is, with how many it hides), and the arrows step over it.
+///
+/// [`ViewState::collapsed`]: crate::ViewState::collapsed
+pub fn hidden_rows(s: &Session, rows: &[Row]) -> Vec<bool> {
+    let mut folded = false;
+    rows.iter()
+        .map(|row| {
+            if let Some(group) = &row.group {
+                folded = s.view.collapsed.iter().any(|c| c == group);
+            }
+            folded
+        })
+        .collect()
+}
+
 /// A row's heading, compared with the last row's as it is: the words of a date's are written
 /// only for the rows a heading starts at (two date groups never have the same words).
 #[derive(PartialEq)]
