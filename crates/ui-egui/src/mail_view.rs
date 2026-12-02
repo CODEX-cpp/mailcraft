@@ -731,12 +731,20 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
                 };
                 let name = group_name(group, row.category);
                 let name = if folded { format!("{name} ({hides})") } else { name.to_string() };
-                let tip = pos2(gr.min.x + 7.0, gr.center().y + 1.0);
+                // The arrow stands on the middle of the name's line (`paint_clipped` centres the text there).
+                let tip = pos2(gr.min.x + 7.0, gr.center().y + 3.0);
                 let arrow = if folded {
                     vec![tip + vec2(-2.5, -4.0), tip + vec2(3.0, 0.0), tip + vec2(-2.5, 4.0)]
                 } else {
                     vec![tip + vec2(-4.0, -2.5), tip + vec2(4.0, -2.5), tip + vec2(0.0, 3.0)]
                 };
+                // A line above the heading (the one the row before it draws, where there is one) and
+                // one below it, as the rows have between them.
+                let (from, to) = (origin.x + ROW_INSET + 12.0, origin.x + width - 10.0);
+                let above = if i == 0 { gr.min.y + 0.5 } else { gr.min.y - 0.5 };
+                for y in [above, gr.max.y - 0.5] {
+                    ui.painter().line_segment([pos2(from, y), pos2(to, y)], Stroke::new(1.0, t.rule));
+                }
                 ui.painter().add(egui::Shape::convex_polygon(arrow, t.group_label, Stroke::NONE));
                 paint_clipped(
                     ui.painter(),
