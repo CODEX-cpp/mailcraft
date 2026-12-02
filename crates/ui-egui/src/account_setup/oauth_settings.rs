@@ -201,10 +201,13 @@ impl AccountSetup {
     /// The OAuth settings, as `account.add` and `account.edit` take them.
     pub(super) fn oauth_params(&self, m: &mut Map<String, Value>) {
         let Some(oauth) = self.oauth_now() else { return };
-        m.insert("redirectPort".into(), json!(oauth.redirect_port));
+        // (A redirect port is an own identity provider's alone: Microsoft's and Google's sign-ins
+        // take any free one, and `account.edit` refuses one for them, #1844 review.)
         if oauth.provider != OAuthProvider::Custom {
+            m.insert("redirectPort".into(), Value::Null);
             return;
         }
+        m.insert("redirectPort".into(), json!(oauth.redirect_port));
         m.insert("clientId".into(), json!(oauth.client_id));
         if self.own.as_custom {
             m.insert("asCustom".into(), json!(true));

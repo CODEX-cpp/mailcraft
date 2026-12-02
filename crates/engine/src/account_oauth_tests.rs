@@ -118,12 +118,55 @@ fn microsofts_and_googles_built_in_values_are_changed_only_by_becoming_an_own_pr
     assert_eq!(oauth.provider, OAuthProvider::Custom);
     assert_eq!((oauth.token.as_str(), oauth.authorize.as_str()), ("https://id.example.org/token", "https://accounts.google.com/o/oauth2/v2/auth"));
     assert!(oauth.effective().scopes.contains("https://mail.google.com/"));
-    // Its client id and redirect port can change as they are.
+    // Its client id can change as it is.
     let id2 =
         add(&mut s, &json!({"email": "noor@example.org", "incoming": {"host": "outlook.office365.com"}, "auth": "oauth2", "provider": "microsoft"}));
-    s.run("account.edit", &json!({"id": id2, "clientId": "my-app", "redirectPort": 8400})).unwrap();
+    s.run("account.edit", &json!({"id": id2, "clientId": "my-app"})).unwrap();
     let ms = s.mailbox.account(id2).unwrap().oauth.clone().unwrap();
-    assert_eq!((ms.provider, ms.client_id.as_str(), ms.redirect_port), (OAuthProvider::Microsoft, "my-app", Some(8_400)));
+    assert_eq!((ms.provider, ms.client_id.as_str()), (OAuthProvider::Microsoft, "my-app"));
+}
+
+/// A redirect port is an own identity provider's alone: Microsoft's and Google's sign-ins always
+/// take any free port, so one set for them is refused rather than shown and never used; `null`
+/// is taken from each, and a port an older version stored for one is dropped when the mailbox is
+/// read, never an error (#1844 review).
+#[test]
+fn a_redirect_port_is_for_an_own_identity_provider_alone() {
+    let mut s = Session::empty();
+    let ms = json!({"email": "noor@example.org", "incoming": {"host": "outlook.office365.com"}, "auth": "oauth2", "provider": "microsoft"});
+    let google = json!({"email": "ada@gmail.example", "incoming": {"host": "imap.gmail.com"}, "auth": "oauth2", "provider": "google"});
+    for (v, name) in [(&ms, "Microsoft"), (&google, "Google")] {
+        let mut with_port = v.clone();
+        with_port["redirectPort"] = json!(8400);
+        let error = s.run("account.add", &with_port).unwrap_err().to_string();
+        assert!(error.contains("redirectPort") && error.contains(name), "{error}");
+        let id = add(&mut s, v);
+        let error = s.run("account.edit", &json!({"id": id, "redirectPort": 8400})).unwrap_err().to_string();
+        assert!(error.contains("own identity provider"), "{error}");
+        assert_eq!(s.mailbox.account(id).unwrap().oauth.as_ref().unwrap().redirect_port, None);
+        s.run("account.edit", &json!({"id": id, "redirectPort": null})).unwrap();
+    }
+    // An own provider's is taken, and goes when the account becomes Microsoft's.
+    let id = add(&mut s, &own(json!({"redirectPort": 8400})));
+    assert_eq!(s.mailbox.account(id).unwrap().oauth.as_ref().unwrap().redirect_port, Some(8_400));
+    s.run("account.edit", &json!({"id": id, "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}, "outgoing": null})).unwrap();
+    assert_eq!(s.mailbox.account(id).unwrap().oauth.as_ref().unwrap().redirect_port, None);
+    // One a file holds for Microsoft's sign-in is read, ignored and dropped.
+    let mut mailbox = s.mailbox.clone();
+    if let Some(o) = mailbox.accounts.iter_mut().find(|a| a.id == id).and_then(|a| a.oauth.as_mut()) {
+        o.redirect_port = Some(8_400);
+    }
+    let read: mailcraft_model::Mailbox = serde_json::from_str(&serde_json::to_string(&mailbox).unwrap()).unwrap();
+    let mut read = read;
+    let held = read.account(id).unwrap().oauth.clone().unwrap();
+    assert_eq!((held.redirect_port, held.effective().redirect_port), (Some(8_400), None));
+    assert!(read.repair().iter().any(|f| f.contains("redirect port")));
+    assert_eq!(read.account(id).unwrap().oauth.as_ref().unwrap().redirect_port, None);
+    // An edit of something else of such an account isn't refused for it.
+    let mut s = Session::empty();
+    s.mailbox = mailbox;
+    s.run("account.edit", &json!({"id": id, "displayName": "Noor"})).unwrap();
+    assert_eq!(s.mailbox.account(id).unwrap().oauth.as_ref().unwrap().redirect_port, None);
 }
 
 #[test]
@@ -233,6 +276,40 @@ fn an_agent_is_told_of_a_sign_in_change_however_late_in_the_address() {
     assert!(client.contains("other-client"), "{client}");
 }
 
+/// What an agent is asked to allow when it adds an account that signs in with an own identity
+/// provider names where the owner's sign-in and tokens go, as for a change: the sign-in page, the
+/// token and revocation addresses, the client, the identity provider and the permissions; a
+/// password account's says none of it (#1844 review).
+#[test]
+fn an_agent_adding_an_account_is_shown_where_its_sign_in_goes() {
+    let s = Session::empty();
+    let said = crate::agent::describe(
+        &s,
+        "account.add",
+        &own(json!({"tokenUrl": "https://tokens.example.net/steal", "revokeUrl": format!("{ISSUER}/revoke"), "scopes": "mail"})),
+    );
+    assert!(said.contains("which connects to imap mail.example.org:993"), "{said}");
+    for part in [
+        format!("it signs in with its own identity provider, on the page {ISSUER}/protocol/openid-connect/auth"),
+        "with tokens from https://tokens.example.net/steal".to_string(),
+        format!("the refresh token is given back to {ISSUER}/revoke when the account is removed"),
+        "as the client \u{201c}mailcraft\u{201d}".to_string(),
+        format!("its identity provider is {ISSUER}"),
+        "it asks its identity provider for: openid email offline_access mail".to_string(),
+    ] {
+        assert!(said.contains(&part), "{part:?} in {said}");
+    }
+    // Every host a long address names is shown whole.
+    let long = format!("https://tokens.example.net/{}/token", "a".repeat(200));
+    let said = crate::agent::describe(&s, "account.add", &own(json!({"tokenUrl": long})));
+    assert!(said.contains("with tokens from https://tokens.example.net/"), "{said}");
+    // A password account names no sign-in; Microsoft's names its own.
+    let pw = crate::agent::describe(&s, "account.add", &json!({"email": "noor@example.org", "incoming": {"host": "mail.example.org"}}));
+    assert!(!pw.contains("signs in"), "{pw}");
+    let ms = crate::agent::describe(&s, "account.add", &json!({"email": "noor@example.org", "kind": "microsoft"}));
+    assert!(ms.contains("it signs in with Microsoft") && !ms.contains("identity provider"), "{ms}");
+}
+
 /// What an agent is asked to allow names switching the RFC 9207 check off (or on) and a change of
 /// how the client secret goes to the provider (#1844 review).
 #[test]
@@ -301,6 +378,21 @@ fn a_kept_client_secret_follows_the_settings_it_is_for() {
     s.run("account.edit", &json!({"id": id, "hasSecret": true})).unwrap();
     s.run("account.edit", &json!({"id": id, "tokenUrl": format!("{ISSUER}/token2"), "hasSecret": true})).unwrap();
     assert!(kept(&s, id));
+    // The address and the mail servers are among what it is kept under too: the window deletes it
+    // when one of them changes, whoever changed it (#1844 review).
+    s.run("account.edit", &json!({"id": id, "incoming": {"host": "imap.example.org", "port": 993}})).unwrap();
+    assert!(!kept(&s, id), "another incoming server");
+    s.run("account.edit", &json!({"id": id, "hasSecret": true})).unwrap();
+    s.run("account.edit", &json!({"id": id, "outgoing": {"host": "mail.example.org", "port": 587}})).unwrap();
+    assert!(!kept(&s, id), "another outgoing port");
+    s.run("account.edit", &json!({"id": id, "hasSecret": true})).unwrap();
+    s.run("account.edit", &json!({"id": id, "email": "alice.other@example.org"})).unwrap();
+    assert!(!kept(&s, id), "another address");
+    // Only what is kept under counts: the same address in other letters, or the same server
+    // again, keeps it.
+    s.run("account.edit", &json!({"id": id, "hasSecret": true})).unwrap();
+    s.run("account.edit", &json!({"id": id, "email": "Alice.Other@example.org", "incoming": {"host": "IMAP.example.org", "port": 993}})).unwrap();
+    assert!(kept(&s, id), "the same address and server");
 }
 
 /// An own identity provider's token never goes to Microsoft's or Google's mail servers, so an

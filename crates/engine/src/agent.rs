@@ -2326,6 +2326,122 @@ fn clip(s: &str, n: usize) -> String {
     if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
 }
 
+/// How an account signs in, as what an agent asks to allow says it: where the owner's sign-in and
+/// tokens go (the sign-in page, the token and revocation addresses, the client), which identity
+/// provider it names and the permissions it asks for, and how it is checked. For a change
+/// (`was_account`, the account before) only what changes; for a new account (`None`) all of it,
+/// as `account.add` sets it up (#1844 review: an agent's `account.add` names its own provider's
+/// addresses as `account.edit` does).
+fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_model::Account) -> String {
+    let mut text = String::new();
+    // Where it signs in is named when that changes: that is where the owner's sign-in goes.
+    // (Compared whole, the revocation address among them, and only then clipped to be
+    // said: a change past what is shown still asks, #1844 review.)
+    let signs_in_at = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().map(|o| {
+            let used = o.effective();
+            (o.provider, used.authorize, used.token, used.client_id, used.revoke, used.built_in_client)
+        })
+    };
+    let was = was_account.and_then(signs_in_at);
+    let now = signs_in_at(new);
+    if now != was {
+        match now {
+            Some((mailcraft_model::OAuthProvider::Custom, page, token, client, revoke, _)) => {
+                let said = address_said;
+                text.push_str(&format!(
+                    "; it signs in with its own identity provider, on the page {}, with tokens from {}",
+                    said(&page),
+                    said(&token)
+                ));
+                // (What else changed is named too: where the refresh token goes when
+                // the account is removed, and the client, #1844 review.)
+                let before = was.as_ref().filter(|w| w.0 == mailcraft_model::OAuthProvider::Custom);
+                if before.is_none_or(|w| w.4 != revoke) {
+                    if revoke.trim().is_empty() {
+                        text.push_str("; it names no revocation address");
+                    } else {
+                        text.push_str(&format!("; the refresh token is given back to {} when the account is removed", said(&revoke)));
+                    }
+                }
+                if before.is_none_or(|w| w.3 != client) {
+                    text.push_str(&format!("; as the client \u{201c}{}\u{201d}", clip(&client, 80)));
+                }
+            }
+            Some((provider, _, _, client, _, built_in)) => {
+                text.push_str(&format!("; it signs in with {}", provider.label()));
+                // A built-in provider's sign-in re-pointed at another client (an
+                // organisation's own registration) is named, and so is the way back
+                // to MailCraft's own (#1844 review).
+                let before = was.as_ref().filter(|w| w.0 == provider);
+                let client_changed = match before {
+                    Some(w) => w.3 != client || w.5 != built_in,
+                    None => !built_in,
+                };
+                if client_changed {
+                    if built_in {
+                        text.push_str(" as MailCraft's own client");
+                    } else {
+                        text.push_str(&format!(" as the client \u{201c}{}\u{201d}", clip(&client, 80)));
+                    }
+                }
+            }
+            None => text.push_str("; it signs in with a password"),
+        }
+    }
+    // Which identity provider an own provider's sign-in names, and the permissions it
+    // asks it for, are named when they change (or first come with a switch to an own
+    // provider): the owner sees what the next sign-in asks for (#1844 review).
+    let asks = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| {
+            let used = o.effective();
+            (used.issuer, used.scopes)
+        })
+    };
+    if let Some((issuer, scopes)) = asks(new) {
+        let before = was_account.and_then(asks);
+        if before.as_ref().is_none_or(|w| w.0 != issuer) {
+            if issuer.is_empty() {
+                text.push_str("; it names no identity provider (issuer) address");
+            } else {
+                text.push_str(&format!("; its identity provider is {}", address_said(&issuer)));
+            }
+        }
+        if before.as_ref().is_none_or(|w| w.1 != scopes) {
+            // (Every one, in full: the owner is never asked about what they can't read.
+            // The list is capped where it is checked; the cap here only bounds junk.)
+            let cap = mailcraft_model::oauth::MAX_SCOPES.saturating_add(mailcraft_model::oauth::CUSTOM_SCOPE.len()).saturating_add(1);
+            let scopes = clip(&scopes, cap);
+            if scopes.is_empty() {
+                text.push_str("; it asks its identity provider for no permissions");
+            } else {
+                text.push_str(&format!("; it asks its identity provider for: {scopes}"));
+            }
+        }
+    }
+    // How an own provider is checked and how its client secret goes to it are named
+    // when they change: one switches off the RFC 9207 check (#1844 review).
+    let checks = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| (o.issuer_in_response, o.client_auth))
+    };
+    if let (Some((named_was, auth_was)), Some((named, auth))) = (was_account.and_then(checks), checks(new)) {
+        match (named_was, named) {
+            (true, false) => text.push_str(
+                "; its identity provider's page no longer has to name itself when it sends the owner back (the RFC 9207 check is switched off)",
+            ),
+            (false, true) => text.push_str("; its identity provider's page has to name itself when it sends the owner back (RFC 9207)"),
+            _ => {}
+        }
+        if auth_was != auth {
+            text.push_str(match auth {
+                mailcraft_model::ClientAuth::Basic => "; a client secret goes to the identity provider in the Authorization header",
+                mailcraft_model::ClientAuth::Post => "; a client secret goes to the identity provider in the form",
+            });
+        }
+    }
+    text
+}
+
 /// An address the owner's sign-in goes to, as an agent's request says it: a short one whole; a
 /// long one with its scheme, host and port always whole (where it goes), and only the path and
 /// query after them shortened, from their start and their end, so that two that differ late are
@@ -3574,10 +3690,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "account.add" => {
-            let to = crate::cmd::account::from_params(params)
-                .map(|a| crate::cmd::account::servers_text(&a))
-                .unwrap_or_else(|| "no valid server".to_string());
-            format!("add the account {}, which connects to {to}", clip(st("email"), 80))
+            let new = crate::cmd::account::from_params(params);
+            let to = new.as_ref().map(crate::cmd::account::servers_text).unwrap_or_else(|| "no valid server".to_string());
+            // (And where its sign-in goes, when it signs in on a provider's page: an own identity
+            // provider's addresses are where the owner's sign-in and tokens go, #1844 review.)
+            let signs_in = new.as_ref().map(|new| sign_in_said(None, new)).unwrap_or_default();
+            format!("add the account {}, which connects to {to}{signs_in}", clip(st("email"), 80))
         }
         "file.open" => format!("open the mailbox {} as the mailbox in view; its {}", clip(st("path"), 160), crate::cmd::file::servers_in(params)),
         "ui.confirmServers" => {
@@ -3732,109 +3850,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     Some(false) if account.outgoing_without_sign_in => text.push_str("; MailCraft signs in to the outgoing server again"),
                     _ => {}
                 }
-                // Where it signs in is named when that changes: that is where the owner's sign-in goes.
-                // (Compared whole, the revocation address among them, and only then clipped to be
-                // said: a change past what is shown still asks, #1844 review.)
-                let signs_in_at = |a: &mailcraft_model::Account| {
-                    a.oauth.as_ref().map(|o| {
-                        let used = o.effective();
-                        (o.provider, used.authorize, used.token, used.client_id, used.revoke, used.built_in_client)
-                    })
-                };
-                let was = signs_in_at(account);
-                if let Some(now) = new.as_ref().map(signs_in_at).filter(|now| *now != was) {
-                    match now {
-                        Some((mailcraft_model::OAuthProvider::Custom, page, token, client, revoke, _)) => {
-                            let said = address_said;
-                            text.push_str(&format!(
-                                "; it signs in with its own identity provider, on the page {}, with tokens from {}",
-                                said(&page),
-                                said(&token)
-                            ));
-                            // (What else changed is named too: where the refresh token goes when
-                            // the account is removed, and the client, #1844 review.)
-                            let before = was.as_ref().filter(|w| w.0 == mailcraft_model::OAuthProvider::Custom);
-                            if before.is_none_or(|w| w.4 != revoke) {
-                                if revoke.trim().is_empty() {
-                                    text.push_str("; it names no revocation address");
-                                } else {
-                                    text.push_str(&format!("; the refresh token is given back to {} when the account is removed", said(&revoke)));
-                                }
-                            }
-                            if before.is_none_or(|w| w.3 != client) {
-                                text.push_str(&format!("; as the client \u{201c}{}\u{201d}", clip(&client, 80)));
-                            }
-                        }
-                        Some((provider, _, _, client, _, built_in)) => {
-                            text.push_str(&format!("; it signs in with {}", provider.label()));
-                            // A built-in provider's sign-in re-pointed at another client (an
-                            // organisation's own registration) is named, and so is the way back
-                            // to MailCraft's own (#1844 review).
-                            let before = was.as_ref().filter(|w| w.0 == provider);
-                            let client_changed = match before {
-                                Some(w) => w.3 != client || w.5 != built_in,
-                                None => !built_in,
-                            };
-                            if client_changed {
-                                if built_in {
-                                    text.push_str(" as MailCraft's own client");
-                                } else {
-                                    text.push_str(&format!(" as the client \u{201c}{}\u{201d}", clip(&client, 80)));
-                                }
-                            }
-                        }
-                        None => text.push_str("; it signs in with a password"),
-                    }
-                }
-                // Which identity provider an own provider's sign-in names, and the permissions it
-                // asks it for, are named when they change (or first come with a switch to an own
-                // provider): the owner sees what the next sign-in asks for (#1844 review).
-                let asks = |a: &mailcraft_model::Account| {
-                    a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| {
-                        let used = o.effective();
-                        (used.issuer, used.scopes)
-                    })
-                };
-                if let Some((issuer, scopes)) = new.as_ref().and_then(asks) {
-                    let before = asks(account);
-                    if before.as_ref().is_none_or(|w| w.0 != issuer) {
-                        if issuer.is_empty() {
-                            text.push_str("; it names no identity provider (issuer) address");
-                        } else {
-                            text.push_str(&format!("; its identity provider is {}", address_said(&issuer)));
-                        }
-                    }
-                    if before.as_ref().is_none_or(|w| w.1 != scopes) {
-                        // (Every one, in full: the owner is never asked about what they can't read.
-                        // The list is capped where it is checked; the cap here only bounds junk.)
-                        let cap = mailcraft_model::oauth::MAX_SCOPES.saturating_add(mailcraft_model::oauth::CUSTOM_SCOPE.len()).saturating_add(1);
-                        let scopes = clip(&scopes, cap);
-                        if scopes.is_empty() {
-                            text.push_str("; it asks its identity provider for no permissions");
-                        } else {
-                            text.push_str(&format!("; it asks its identity provider for: {scopes}"));
-                        }
-                    }
-                }
-                // How an own provider is checked and how its client secret goes to it are named
-                // when they change: one switches off the RFC 9207 check (#1844 review).
-                let checks = |a: &mailcraft_model::Account| {
-                    a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| (o.issuer_in_response, o.client_auth))
-                };
-                if let (Some((named_was, auth_was)), Some((named, auth))) = (checks(account), new.as_ref().and_then(checks)) {
-                    match (named_was, named) {
-                        (true, false) => text.push_str(
-                            "; its identity provider's page no longer has to name itself when it sends the owner back (the RFC 9207 check is switched off)",
-                        ),
-                        (false, true) => text.push_str("; its identity provider's page has to name itself when it sends the owner back (RFC 9207)"),
-                        _ => {}
-                    }
-                    if auth_was != auth {
-                        text.push_str(match auth {
-                            mailcraft_model::ClientAuth::Basic => "; a client secret goes to the identity provider in the Authorization header",
-                            mailcraft_model::ClientAuth::Post => "; a client secret goes to the identity provider in the form",
-                        });
-                    }
+                if let Some(new) = &new {
+                    text.push_str(&sign_in_said(Some(account), new));
                 }
                 text.push_str(&rules);
                 text.push_str(&reads);

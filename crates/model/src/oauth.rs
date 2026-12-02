@@ -9,7 +9,9 @@
 //!
 //! **Built in or the owner's.** Microsoft's and Google's addresses, scopes and mechanism are
 //! the program's own ([`OAuthProvider::defaults`]) and can't be changed on such an account: only
-//! its client id, tenant and redirect port can. An account whose addresses are anybody else's is
+//! its client id and tenant can. Their sign-ins always take any free port on this computer: the
+//! redirect port is an own identity provider's alone (one a Microsoft or Google account holds, as
+//! an older version could store, is ignored and dropped when the mailbox is read). An account whose addresses are anybody else's is
 //! a [`OAuthProvider::Custom`] one, so that what may be sent to Microsoft's and Google's hosts
 //! is never loosened by a setting ([`OAuth::check`]).
 
@@ -213,8 +215,8 @@ impl OAuth {
     }
 
     /// What a sign-in with these settings uses: the provider's built-in values with the
-    /// account's client id, tenant and redirect port over them; for an own identity provider,
-    /// the account's own values, with [`CUSTOM_SCOPE`] before its extra scopes.
+    /// account's client id and tenant over them; for an own identity provider, the account's own
+    /// values, its redirect port among them, with [`CUSTOM_SCOPE`] before its extra scopes.
     pub fn effective(&self) -> OAuthDefaults {
         let mut used = self.provider.defaults(&self.tenant);
         let client = self.client_id.trim();
@@ -222,8 +224,8 @@ impl OAuth {
             used.client_id = client.to_string();
             used.built_in_client = false;
         }
-        used.redirect_port = self.redirect_port;
         if self.provider == OAuthProvider::Custom {
+            used.redirect_port = self.redirect_port;
             used.built_in_client = false;
             used.issuer = self.issuer.trim().to_string();
             used.authorize = self.authorize.trim().to_string();

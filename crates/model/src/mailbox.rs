@@ -1105,8 +1105,10 @@ pub struct OAuth {
     /// [`OAuthProvider::Custom`]: how the mail servers are given the token.
     #[serde(skip_serializing_if = "SaslChoice::is_auto", deserialize_with = "crate::sync::lenient_or_default")]
     pub mechanism: SaslChoice,
-    /// The port on this computer the provider's page sends the owner back to; `None` for any
-    /// free one (what a provider that follows RFC 8252 §7.3 allows).
+    /// [`OAuthProvider::Custom`]: the port on this computer the provider's page sends the owner
+    /// back to; `None` for any free one (what a provider that follows RFC 8252 §7.3 allows).
+    /// Microsoft's and Google's sign-ins always take any free one: theirs is ignored, and dropped
+    /// by [`Mailbox::repair`].
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub redirect_port: Option<u16>,
     /// [`OAuthProvider::Custom`]: whether a client secret for it is kept in the system's
@@ -5497,6 +5499,15 @@ impl Mailbox {
         }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());
+        }
+        // A redirect port is an own identity provider's alone: one an older version stored for a
+        // Microsoft or Google sign-in, which always takes any free port, is dropped (#1844 review).
+        let mut ports = false;
+        for o in self.accounts.iter_mut().filter_map(|a| a.oauth.as_mut()).filter(|o| o.provider != OAuthProvider::Custom) {
+            ports |= o.redirect_port.take().is_some();
+        }
+        if ports {
+            fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
         }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {
