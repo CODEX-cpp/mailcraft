@@ -5601,18 +5601,25 @@ impl Mailbox {
         // (a move between two accounts that left it so: it was asked of the wrong server by the
         // other's id, and refused at every run) is that account's message again, where its server
         // has it.
+        // (The server folders are indexed once, and a message is named by its key in the map: ids
+        // are repaired only after this.)
+        let server_folders: HashSet<(Id, &str)> =
+            self.folders.iter().filter_map(|f| f.server.as_ref().filter(|s| !s.id.is_empty()).map(|s| (f.account, s.id.as_str()))).collect();
         let stranded: Vec<(Id, Id, Id)> = self
             .messages
-            .values()
-            .filter_map(|m| {
+            .iter()
+            .filter_map(|(key, m)| {
                 let server = m.server.as_ref().filter(|s| !s.id.is_empty() && !s.gone)?;
-                if !self.keeps_changes_for_server(m.account) || m.moving_out.is_some() || self.folder_by_server(m.account, &server.folder).is_some() {
+                if !self.keeps_changes_for_server(m.account)
+                    || m.moving_out.is_some()
+                    || server_folders.contains(&(m.account, server.folder.as_str()))
+                {
                     return None;
                 }
                 let home = self.folders.iter().find(|f| {
                     f.account != m.account && self.keeps_changes_for_server(f.account) && f.server.as_ref().is_some_and(|s| s.id == server.folder)
                 })?;
-                Some((m.id, home.account, home.id))
+                Some((*key, home.account, home.id))
             })
             .collect();
         for (id, account, folder) in &stranded {
