@@ -145,6 +145,7 @@ pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
 pub mod ews_calendar;
+mod ews_folder_look;
 #[cfg(test)]
 mod ews_info_tests;
 pub mod ews_mail;
@@ -2207,6 +2208,11 @@ pub struct MailApp {
     inbox_run: Option<Id>,
     /// The Inbox checked by itself every minute, between rounds (#276, [`inbox_pass`]).
     inbox_check: inbox_pass::InboxCheck,
+    /// The folder on screen of an Exchange server account, read by itself ([`ews_folder_look`]).
+    folder_look: ews_folder_look::FolderLook,
+    /// The server id of the folder on screen, shared with the Exchange runs under way, which read
+    /// it next ([`ews_mail::EwsJob::on_screen`]).
+    ews_on_screen: std::sync::Arc<std::sync::Mutex<String>>,
     /// The Inboxes listened to for new mail (#276, [`idle_watch`]).
     idle: idle_watch::IdleWatches,
     /// When snoozed mail last had its Return times looked at ([`snooze_tick`]), in seconds.
@@ -2498,6 +2504,8 @@ impl MailApp {
             driven: false,
             inbox_run: None,
             inbox_check: Default::default(),
+            folder_look: Default::default(),
+            ews_on_screen: Default::default(),
             idle: Default::default(),
             snooze_last: 0,
             follow_up_last: 0,
@@ -4681,6 +4689,7 @@ impl MailApp {
             // (Another mailbox's accounts may have the same ids, #503.)
             self.archive_reads.clear();
             self.archive_failed.clear();
+            self.folder_look.forget();
             // Work started for the old mailbox stays with it: every job is called off and its run
             // state forgotten, Send/Receive Progress included ([`jobs`]; what
             // still comes of one is let go of by its poll), the messages being fetched whole are
@@ -5974,6 +5983,8 @@ impl MailApp {
             self.auto_sync();
             // The online archive whose folder is on screen, however it got there (#1818).
             self.archive_tick();
+            // An Exchange server account's folder on screen, read by itself ([`ews_folder_look`]).
+            self.folder_look_tick();
             // The Inbox by itself every minute, between rounds (#276).
             self.inbox_check_tick();
             // New mail the moment it arrives, where the server says so (#276).
