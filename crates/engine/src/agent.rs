@@ -2384,7 +2384,7 @@ fn clip(s: &str, n: usize) -> String {
 /// (`was_account`, the account before) only what changes; for a new account (`None`) all of it,
 /// as `account.add` sets it up (#1844 review: an agent's `account.add` names its own provider's
 /// addresses as `account.edit` does).
-fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_model::Account) -> String {
+pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_model::Account) -> String {
     let mut text = String::new();
     // Where it signs in is named when that changes: that is where the owner's sign-in goes.
     // (Compared whole, the revocation address among them, and only then clipped to be
@@ -2406,6 +2406,12 @@ fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_
                     said(&page),
                     said(&token)
                 ));
+                // A token from Microsoft's or Google's sign-in (an account turned into an own
+                // provider's keeps their token address) is their credential, and it goes to the
+                // account's own mail servers: said in so many words (#1844 review).
+                if mailcraft_model::is_microsoft_or_google_host(&url_host(&token)) {
+                    text.push_str("; its tokens are Microsoft's or Google's, and go to its own mail servers");
+                }
                 // (What else changed is named too: where the refresh token goes when
                 // the account is removed, and the client, #1844 review.)
                 let before = was.as_ref().filter(|w| w.0 == mailcraft_model::OAuthProvider::Custom);
@@ -2492,6 +2498,18 @@ fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_
         }
     }
     text
+}
+
+/// The host of an address (`https://host:port/path`), lower-cased, without its port or brackets.
+fn url_host(address: &str) -> String {
+    let rest = address.trim().split_once("://").map_or(address.trim(), |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    host.to_ascii_lowercase()
 }
 
 /// An address the owner's sign-in goes to, as an agent's request says it: a short one whole; a
@@ -3780,7 +3798,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .iter()
                 .filter(|a| a.kind.has_server())
                 .take(10)
-                .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::servers_text(a)))
+                .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::connects_text(a)))
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }

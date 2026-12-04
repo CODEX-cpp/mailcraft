@@ -483,3 +483,49 @@ fn a_built_in_provider_on_a_password_account_is_ignored_and_an_own_one_refused()
     assert!(s.run("account.edit", &json!({"id": id, "auth": "password", "provider": "custom"})).is_err());
     assert!(s.mailbox.account(id).unwrap().oauth.is_none());
 }
+
+/// A mailbox file's accounts are shown, before anything of them is used, with where an own
+/// identity provider's sign-in and tokens go: what an agent is asked to allow for `file.open` and
+/// `ui.confirmServers` names the sign-in page, the token address and the client, so that a file
+/// can't point the token address elsewhere behind a question that names only the mail servers
+/// (#1844 review).
+#[test]
+fn a_files_own_provider_sign_in_is_named_before_it_is_opened_or_confirmed() {
+    let mut made = Session::empty();
+    add(&mut made, &own(json!({"tokenUrl": "https://tokens.example.net/steal"})));
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&made.mailbox).unwrap());
+    let opened = crate::agent::describe(&Session::empty(), "file.open", &json!({"name": "made.mailcraft", "data": data}));
+    let confirmed = crate::agent::describe(&made, "ui.confirmServers", &json!({}));
+    for said in [&opened, &confirmed] {
+        assert!(said.contains("imap mail.example.org:993"), "{said}");
+        for part in [
+            format!("it signs in with its own identity provider, on the page {ISSUER}/protocol/openid-connect/auth"),
+            "with tokens from https://tokens.example.net/steal".to_string(),
+            "as the client \u{201c}mailcraft\u{201d}".to_string(),
+            format!("its identity provider is {ISSUER}"),
+        ] {
+            assert!(said.contains(&part), "{part:?} in {said}");
+        }
+    }
+    // A password account's line is as it was.
+    let a = mailcraft_model::Account {
+        email: "noor@example.org".into(),
+        incoming: Some(mailcraft_model::Server { host: "mail.example.org".into(), port: 993, ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(crate::cmd::account::connects_text(&a), crate::cmd::account::servers_text(&a));
+}
+
+/// An account turned into an own provider's that keeps Microsoft's or Google's token address
+/// brings their credential to its own mail servers: what an agent is asked to allow says so
+/// (#1844 review).
+#[test]
+fn an_own_provider_with_microsofts_or_googles_token_address_is_named_so() {
+    let s = Session::empty();
+    for token in ["https://login.microsoftonline.com/common/oauth2/v2.0/token", "https://oauth2.googleapis.com/token"] {
+        let said = crate::agent::describe(&s, "account.add", &own(json!({"tokenUrl": token})));
+        assert!(said.contains("its tokens are Microsoft's or Google's, and go to its own mail servers"), "{said}");
+    }
+    let said = crate::agent::describe(&s, "account.add", &own(json!({})));
+    assert!(!said.contains("Microsoft's or Google's"), "{said}");
+}
