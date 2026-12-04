@@ -2401,8 +2401,14 @@ msgstr "Chiesto prima"
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
-msgid "Asked for besides openid email offline_access"
-msgstr "Richiesti oltre a openid email offline_access"
+msgid "Asked for alone, without openid email offline_access"
+msgstr "Richiesto da solo, senza openid email offline_access"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Asked for besides {scopes}"
+msgstr "Richiesto oltre a {scopes}"
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -25440,6 +25446,12 @@ msgid "an event needs a title"
 msgstr "un evento richiede un titolo"
 
 #. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "an identity provider that names itself when it sends you back needs its address (issuer), to check that name against"
+msgstr "un provider di identità che si nomina quando ti rimanda indietro ha bisogno del suo indirizzo (emittente) per verificare quel nome"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
@@ -27741,6 +27753,12 @@ msgstr "la descrizione del provider di identità non è il JSON previsto"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "la descrizione del provider di identità nomina un emittente diverso dall'indirizzo inserito: controlla l'indirizzo, carattere per carattere"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description points to an address on this computer or a private network, which its own address isn't on"
+msgstr "la descrizione del provider di identità punta a un indirizzo su questo computer o su una rete privata, dove il suo indirizzo non si trova"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31481,6 +31499,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Asked for besides openid email offline_access"
+#~ msgstr "Richiesti oltre a openid email offline_access"
 
 #, fuzzy
 #~ msgid "New rule"
