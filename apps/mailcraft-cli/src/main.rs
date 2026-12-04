@@ -248,6 +248,16 @@ fn write_stdout(write: impl FnOnce(&mut std::io::StdoutLock<'static>) -> std::io
 /// line takes the secret from the environment only.
 const CLIENT_SECRET_NEEDED: &str = "sync: this account's identity provider wants its client secret: set MAILCRAFT_CLIENT_SECRET to it";
 
+/// The client secret `sync` gives an own identity provider: `MAILCRAFT_CLIENT_SECRET`
+/// (`from_env`), only for an account whose client has one. A variable set for one account never
+/// goes to the token address another file names (#1844 review).
+fn client_secret(oauth: &mailcraft_model::OAuth, from_env: Option<String>) -> Result<String, &'static str> {
+    if !oauth.has_secret {
+        return Ok(String::new());
+    }
+    from_env.filter(|secret| !secret.is_empty()).ok_or(CLIENT_SECRET_NEEDED)
+}
+
 const SOMEONE_ELSE: &str = "sync: you signed in as somebody other than this account; sign in again with the account's own address";
 
 /// How long `list --query` reads bodies before it says what it left: a run nobody waits on.
@@ -682,10 +692,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                 // from the environment as the other secrets do (the desktop
                                 // program keeps it in the system's credential store).
                                 mailcraft_model::OAuthProvider::Custom => {
-                                    let secret = std::env::var("MAILCRAFT_CLIENT_SECRET").unwrap_or_default();
-                                    if oauth.has_secret && secret.is_empty() {
-                                        return Err(CLIENT_SECRET_NEEDED.into());
-                                    }
+                                    let secret = client_secret(&oauth, std::env::var("MAILCRAFT_CLIENT_SECRET").ok())?;
                                     mailcraft_net::oauth::sign_in_custom(&oauth, &secret, &request.account.email, &open, &cancel)
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
@@ -829,6 +836,8 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(test)]
+mod client_secret_tests;
 #[cfg(test)]
 mod folder_kinds_tests;
 #[cfg(test)]

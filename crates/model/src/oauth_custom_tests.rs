@@ -284,3 +284,12 @@ fn only_the_standard_scopes_a_provider_lists_are_asked_for() {
     assert_eq!(serde_json::from_value::<OAuth>(saved).unwrap(), listed);
     assert!(serde_json::to_value(own()).unwrap().get("baseScopes").is_none());
 }
+
+/// The standard scopes an own provider's tokens are asked for, as the Extra scopes hint names
+/// them: all three, or those Discover found it lists (#1844 review).
+#[test]
+fn the_standard_scopes_asked_for_follow_what_the_provider_lists() {
+    assert_eq!(own().standard_scopes(), "openid email offline_access");
+    assert_eq!(OAuth { base_scopes: Some("openid email".into()), ..own() }.standard_scopes(), "openid email");
+    assert_eq!(OAuth { base_scopes: Some(String::new()), ..own() }.standard_scopes(), "");
+}

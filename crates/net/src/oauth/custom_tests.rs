@@ -414,3 +414,23 @@ fn an_own_providers_plain_http_address_is_spoken_to_only_in_a_test() {
     // Plain http elsewhere is never spoken to, test or not.
     assert!(custom::provider_url_when("http://id.example.org/token", true).is_err());
 }
+
+/// RFC 9207 with no issuer to compare a name with: the settings are refused before the page opens,
+/// and an answer is never taken whatever name it gives (#1844 review).
+#[test]
+fn a_promised_name_with_no_issuer_to_check_it_against_is_never_taken() {
+    let server = FakeHttp::start(|_, request| good(request, "r"));
+    let unnamed = OAuth { issuer_in_response: true, issuer: String::new(), ..own(&server) };
+    assert!(unnamed.check().is_err());
+    let (open, _) = browser_adding(true, "&iss=https%3A%2F%2Fevil.example%2Frealms%2Fmail");
+    assert!(sign_in_custom(&unnamed, "", "", &open, &AtomicBool::new(false)).is_err());
+    assert_eq!(server.asked(), 0, "a code was traded");
+    for named in ["&iss=https%3A%2F%2Fevil.example", ""] {
+        let request = format!("GET /?code=abc&state=s{named} HTTP/1.1\r\n\r\n");
+        let (_, outcome) = super::custom::judge_issued(request.as_bytes(), "s", "", true);
+        assert!(matches!(outcome, Some(Err(_))), "{named:?}");
+    }
+    // A provider that never said it names itself, with no issuer: its answer is taken, as before.
+    let (_, outcome) = super::custom::judge_issued(b"GET /?code=abc&state=s&iss=https%3A%2F%2Fid.example HTTP/1.1\r\n\r\n", "s", "", false);
+    assert!(matches!(outcome, Some(Ok(_))));
+}

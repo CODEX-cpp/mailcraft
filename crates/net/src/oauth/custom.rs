@@ -141,15 +141,18 @@ fn credentials(authorization: &Option<String>) -> &str {
 
 /// [`judge`] for an identity provider that may name itself in its answer (RFC 9207 §2.4): the
 /// answer, a code or a refusal, is taken only from `issuer` (when it is known), and only with
-/// its name when `required`. Checked before anything else in it is believed.
-fn judge_issued(request: &[u8], state: &str, issuer: &str, required: bool) -> (&'static Page, Option<Result<String, Refused>>) {
+/// its name when `required` (never, then, when no issuer is known). Checked before anything else
+/// in it is believed.
+pub(super) fn judge_issued(request: &[u8], state: &str, issuer: &str, required: bool) -> (&'static Page, Option<Result<String, Refused>>) {
     let fields = match brought(request, state) {
         Ok(fields) => fields,
         Err(page) => return (page, None),
     };
     let named = fields.iter().find(|(name, _)| name == "iss").map(|(_, value)| value.as_str());
+    // (A name that is required can only be checked against a known issuer: with none, no name
+    // is the right one, #1844 review.)
     let wrong = match named {
-        Some(named) => !issuer.is_empty() && named != issuer,
+        Some(named) => (required || !issuer.is_empty()) && named != issuer,
         None => required,
     };
     if wrong {

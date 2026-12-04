@@ -287,6 +287,13 @@ impl OAuth {
         if !self.issuer.trim().is_empty() && self.issuer.contains(['?', '#']) {
             return invalid("the identity provider (issuer) address can't have a query or a fragment".into());
         }
+        // RFC 9207: the name its page gives is checked against the issuer; without one there is
+        // nothing to check it against, and any name would do (#1844 review).
+        if self.issuer_in_response && self.issuer.trim().is_empty() {
+            return invalid(
+                "an identity provider that names itself when it sends you back needs its address (issuer), to check that name against".into(),
+            );
+        }
         if let Some(base) = &self.base_scopes
             && (base.len() > CUSTOM_SCOPE.len() || base.split_ascii_whitespace().any(|s| !CUSTOM_SCOPE.split(' ').any(|c| c == s)))
         {
@@ -331,6 +338,14 @@ impl OAuth {
 
 /// Of `asked`, the scopes of [`CUSTOM_SCOPE`], in its order (anything else in a hand-edited file is
 /// never asked for in their place).
+impl OAuth {
+    /// Which of [`CUSTOM_SCOPE`] an own identity provider's tokens are asked for: all of them, or
+    /// those its description lists (`base_scopes`), in that order.
+    pub fn standard_scopes(&self) -> String {
+        self.base_scopes.as_deref().map_or_else(|| CUSTOM_SCOPE.to_string(), standard_scopes)
+    }
+}
+
 fn standard_scopes(asked: &str) -> String {
     CUSTOM_SCOPE.split(' ').filter(|s| asked.split_ascii_whitespace().any(|a| a == *s)).collect::<Vec<_>>().join(" ")
 }

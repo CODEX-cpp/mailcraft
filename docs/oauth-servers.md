@@ -44,7 +44,8 @@ real mailbox.
 MailCraft asks the provider for `openid email offline_access`, and for any **Extra scopes** you
 add (`mail`, say, if your mail servers look for one). A provider whose description lists the
 scopes it has, without some of these three, isn't asked for those it doesn't list: a server may
-refuse a scope it doesn't know (RFC 6749 §3.3). `offline_access` brings a refresh token, so
+refuse a scope it doesn't know (RFC 6749 §3.3); the hint under **Extra scopes** names those it is
+asked for. `offline_access` brings a refresh token, so
 that you aren't asked to sign in again each time a token runs out; a provider that won't give one
 is said to when you press Discover. When a mail server turns a token down in the middle of a
 Send/Receive (it ran out early, or the provider withdrew it), MailCraft renews it with the refresh
@@ -56,7 +57,8 @@ the page asks for (and check **Extra scopes**).
 When the provider's page sends you back to MailCraft it may say which provider it is (`iss`,
 RFC 9207; Keycloak does). MailCraft then checks it is the issuer in the settings, and uses nothing
 of an answer that names another. When the provider's description says it always names itself,
-Discover notes that, and an answer that doesn't is refused too.
+Discover notes that, and an answer that doesn't is refused too; such settings need the
+provider's address, to check the name against.
 
 ## Setting the account up
 
@@ -67,7 +69,9 @@ Discover notes that, and an answer that doesn't is refused too.
    provider's address: **Use it**.)
 3. Enter the provider's address and press **Discover**, or enter the sign-in and token
    addresses. An address outside the provider's own domain is named, and is used only once you
-   tick **I trust these addresses**.
+   tick **I trust these addresses**. A provider on the network whose description points to this
+   computer or a private network (an address such as `10.0.0.5`) is refused; one that is there
+   itself may.
 4. Enter the **Client ID** (and the client secret, if the provider gave one), then **Connect**:
    your browser opens the provider's page, you sign in there, and the account is added.
 
@@ -89,8 +93,13 @@ secret here.
 On the command line, `mailcraft-cli sync` prints the provider's page to open; a client secret is
 read from `MAILCRAFT_CLIENT_SECRET` (the desktop program's credential store isn't used there), and
 without it a client that has one doesn't start the sign-in. That secret is sent to the token
-address (`tokenUrl`) the mailbox file names, and to its revocation address: set it only for a
-mailbox file you trust.
+address (`tokenUrl`) the mailbox file names, and to its revocation address, only for an account
+whose client has a secret (`hasSecret`): set it only for a mailbox file you trust.
+
+A mailbox file opened in the window is held back until you confirm its servers, and **Confirm
+Servers** names, for an account with its own identity provider, its sign-in page, token and
+revocation addresses, client, provider and scopes too: a file that changes any of them is asked
+about again.
 
 ## Keycloak
 

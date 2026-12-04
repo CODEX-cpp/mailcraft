@@ -529,3 +529,16 @@ fn an_own_provider_with_microsofts_or_googles_token_address_is_named_so() {
     let said = crate::agent::describe(&s, "account.add", &own(json!({})));
     assert!(!said.contains("Microsoft's or Google's"), "{said}");
 }
+
+/// RFC 9207: an identity provider said to name itself can only be checked against its address, so
+/// settings that say it does without one are refused (#1844 review).
+#[test]
+fn a_provider_naming_itself_needs_its_issuer() {
+    let mut s = Session::empty();
+    let id = add(&mut s, &own(json!({"issuerInResponse": true})));
+    let error = s.run("account.edit", &json!({"id": id, "issuer": null})).unwrap_err();
+    assert!(error.to_string().contains("needs its address (issuer)"), "{error}");
+    assert!(s.run("account.add", &own(json!({"issuer": null, "issuerInResponse": true, "email": "bo@example.org"}))).is_err());
+    // Without the promise the issuer may be left out, as before.
+    s.run("account.edit", &json!({"id": id, "issuer": null, "issuerInResponse": false})).unwrap();
+}

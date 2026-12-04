@@ -213,8 +213,14 @@ pub(super) fn may_redirect(first: &Url, next: &Url) -> bool {
     if crate::transport::is_loopback(&first.host) {
         return true;
     }
-    let inside = crate::transport::is_loopback(&next.host) || next.host.parse::<std::net::IpAddr>().is_ok_and(|ip| !crate::pictures::is_public(ip));
-    next.secure && !inside
+    next.secure && !inside(&next.host)
+}
+
+/// Whether `host` is this computer or on a private network, by its name (`localhost`) or an
+/// address written as one (`127.0.0.1`, `10.1.2.3`, `[fd00::1]`).
+fn inside(host: &str) -> bool {
+    let bare = host.trim().trim_start_matches('[').trim_end_matches(']');
+    crate::transport::is_loopback(host) || bare.parse::<std::net::IpAddr>().is_ok_and(|ip| !crate::pictures::is_public(ip))
 }
 
 /// Whether `reference` starts with a scheme (RFC 3986 §3.1: a letter, then letters, digits,
@@ -326,6 +332,13 @@ pub fn read(issuer: &str, body: &[u8]) -> Result<Discovered, NetError> {
     let authorize = address("authorization_endpoint", Arg::words("sign-in"), true)?;
     let token = address("token_endpoint", Arg::words("token"), true)?;
     let revoke = address("revocation_endpoint", Arg::words("revocation"), false)?;
+    // A provider on the network never points the sign-in, the code or a secret at this computer or
+    // a private network; one that is there itself may (#1844 review).
+    if !inside(&host_of(issuer)) && [&authorize, &token, &revoke].into_iter().any(|found| !found.is_empty() && inside(&host_of(found))) {
+        return Err(bad(said!(
+            "the identity provider's description points to an address on this computer or a private network, which its own address isn't on"
+        )));
+    }
     let methods = list("code_challenge_methods_supported");
     if object.contains_key("code_challenge_methods_supported") && !methods.iter().any(|m| m == "S256") {
         return Err(bad(said!("the identity provider's description says it doesn't take the protected sign-in (PKCE with S256) MailCraft uses")));

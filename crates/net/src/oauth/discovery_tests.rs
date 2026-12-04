@@ -324,3 +324,41 @@ fn an_address_a_redirect_names_is_asked_only_on_the_public_internet() {
     assert!(request.starts_with("GET /realms/mail/doc HTTP/1.1"), "{request}");
     assert!(!request.to_ascii_lowercase().contains("cookie") && !request.contains('@'), "{request}");
 }
+
+/// A provider on the network can't point its sign-in, token or revocation address at this computer
+/// or a private network (by an address written as one); one that is there itself may (#1844
+/// review).
+#[test]
+fn a_description_from_the_network_never_points_at_this_computer_or_a_private_network() {
+    let issuer = "https://id.example.org/realms/mail";
+    let doc = |authorize: &str, token: &str, revoke: &str| {
+        serde_json::json!({
+            "issuer": issuer,
+            "authorization_endpoint": authorize,
+            "token_endpoint": token,
+            "revocation_endpoint": revoke,
+        })
+        .to_string()
+    };
+    let good = format!("{issuer}/auth");
+    for inside in [
+        "https://127.0.0.1/token",
+        "https://localhost:8443/token",
+        "https://[::1]/token",
+        "https://10.1.2.3/token",
+        "https://192.168.1.10/token",
+        "https://[fd00::1]/token",
+        "https://169.254.169.254/token",
+    ] {
+        for body in [doc(inside, &good, ""), doc(&good, inside, ""), doc(&good, &good, inside)] {
+            let error = read(issuer, body.as_bytes()).unwrap_err();
+            assert!(format!("{error}").contains("private network"), "{inside}: {error}");
+        }
+    }
+    assert!(read(issuer, doc(&good, &format!("{issuer}/token"), "").as_bytes()).is_ok());
+    // An issuer on a private network itself: its addresses there are its own.
+    let local = "https://10.1.2.3/realms/mail";
+    let body = serde_json::json!({"issuer": local, "authorization_endpoint": format!("{local}/auth"), "token_endpoint": "https://10.1.2.4/token"})
+        .to_string();
+    assert!(read(local, body.as_bytes()).is_ok());
+}

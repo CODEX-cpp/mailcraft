@@ -501,7 +501,14 @@ impl AccountSetup {
                 ui.selectable_value(&mut oauth.client_auth, way, sent(way));
             }
         });
-        field(ui, pass, "scopes", tl!("Extra scopes"), &mut oauth.scopes, tl!("Asked for besides openid email offline_access"), 1024);
+        // (Besides the standard scopes it is asked for: fewer when Discover found it lists fewer.)
+        let standard = oauth.standard_scopes();
+        let hint = if standard.is_empty() {
+            tl!("Asked for alone, without openid email offline_access").to_string()
+        } else {
+            fmt(tl!("Asked for besides {scopes}"), &[("scopes", &standard)])
+        };
+        field(ui, pass, "scopes", tl!("Extra scopes"), &mut oauth.scopes, &hint, 1024);
         field(ui, pass, "redirectPort", tl!("Redirect port"), &mut self.own.port, tl!("Automatic"), 5);
         note(ui, tl!("Register http://127.0.0.1 with any port (or the one above) as the redirect address."), t.text_dim);
         caption(ui, tl!("Mechanism"), &t);
