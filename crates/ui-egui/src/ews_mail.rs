@@ -389,9 +389,11 @@ impl MailApp {
                 Err(e) => {
                     self.ews_run_trouble = true;
                     // (A light look at the folder on screen is quiet: what went wrong goes to the
-                    // log alone, and the status line stays as it was.)
+                    // log alone, and the status line stays as it was. The line names no account:
+                    // the run carries the sign-in, so code scanning counts anything taken from it
+                    // as a secret.)
                     if quiet_look {
-                        log::warn!("ews mail: a piece of the read of the folder on screen couldn't be taken in (account {account})");
+                        log::warn!("ews mail: a piece of the read of the folder on screen couldn't be taken in");
                     } else {
                         self.status(e.to_string());
                     }
