@@ -2129,6 +2129,9 @@ pub struct MailApp {
     ews_run_trouble: bool,
     /// Whether the Exchange server run under way told the owner of something (#1834 review).
     ews_run_said: bool,
+    /// Whether the Exchange server run under way reads every folder, and so the folder on screen
+    /// next ([`ews_folder_look`]); a light run, an Inbox pass or a run that only goes up does not.
+    ews_run_follows: bool,
     /// Some piece of that run said it was stopped: judged with what stopped it at the run's end.
     ews_run_stopped: bool,
     /// The password the run in flight went with, until the system is asked to remember it: once
@@ -2469,6 +2472,7 @@ impl MailApp {
             sync_refused: false,
             ews_run_trouble: false,
             ews_run_said: false,
+            ews_run_follows: false,
             ews_run_stopped: false,
             sync_password: None,
             jmap_refused: Default::default(),

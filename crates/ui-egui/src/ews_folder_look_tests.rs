@@ -261,3 +261,55 @@ fn a_folder_the_server_has_not_or_of_another_account_kind_is_not_read_so() {
     assert_eq!(show(&mut app, other_inbox, T0 + 10_000.0), None);
     assert_eq!(count(&jobs), 0);
 }
+
+/// A light run of one folder doesn't read the next one the owner selects meanwhile: that folder
+/// waits for it to end and is read after, not passed over (#2367 review).
+#[test]
+fn a_folder_selected_while_a_light_run_of_another_goes_is_read_after_it() {
+    let (mut app, account, projects, travel, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    // Travel comes on screen while the light run of Projects is under way: it waits.
+    assert_eq!(show(&mut app, travel, T0 + 3_000.0), None);
+    assert_eq!(app.folder_look_tick_at(T0 + 8_000.0), None);
+    assert_eq!(count(&jobs), 1);
+    finish(&mut app, &jobs, account);
+    // Still on screen: read now.
+    assert_eq!(app.folder_look_tick_at(T0 + 9_000.0), Some(account));
+    assert_eq!(count(&jobs), 2);
+    assert_eq!(jobs.lock().unwrap()[1].request.scope, EwsScope::Light { also: vec!["TRAVEL-ID".into()] });
+}
+
+/// A light run whose piece can't be taken in stays quiet: the status line and Send/Receive's own
+/// word are left as they were, and the log has it (#2367 review).
+#[test]
+fn a_light_run_whose_piece_is_refused_says_nothing() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    // A piece for another address than the account's: the engine refuses it.
+    let wrong = EwsMailResult { account, email: "someone@else.example".into(), url: URL.into(), ..Default::default() };
+    jobs.lock().unwrap()[0].tx.send(wrong).unwrap();
+    app.poll_ews();
+    assert!(app.sync_rx.is_none(), "the run is over");
+    assert!(app.status_msg.is_none(), "{:?}", app.status_msg);
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    assert!(app.folder_look.running.is_none());
+}
+
+/// A light run whose host ends without its last piece stays quiet too (#2367 review); a Send/Receive
+/// the owner asked for still says it stopped.
+#[test]
+fn a_light_run_that_stops_without_its_last_piece_says_nothing() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    jobs.lock().unwrap().clear();
+    app.poll_ews();
+    assert!(app.sync_rx.is_none(), "the run is let go of");
+    assert!(app.folder_look.running.is_none());
+    assert!(app.status_msg.is_none(), "{:?}", app.status_msg);
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    // An ordinary Send/Receive keeps its word.
+    app.start_ews_mail(account, false, &json!({})).unwrap();
+    jobs.lock().unwrap().clear();
+    app.poll_ews();
+    assert!(!app.session.sync_status.is_empty(), "Send/Receive says it stopped");
+}

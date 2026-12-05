@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_model::Id;
-use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, SyncPhase};
+use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
 use crate::{MailApp, MailRun, dialogs};
@@ -257,11 +257,14 @@ impl MailApp {
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
         let sent = Some(secret.clone());
+        // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
+        let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.ews_run_said = false;
+        self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
@@ -308,11 +311,15 @@ impl MailApp {
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     log::warn!("ews mail: the run stopped without its last piece (its thread ended early)");
+                    // (A light look at the folder on screen is quiet when it fails too: the log has it.)
+                    let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
                     self.archive_run_ended(account, false, true);
                     self.folder_look_ended(account);
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
-                    self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
+                    if !quiet_look {
+                        self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
+                    }
                     return;
                 }
             };
@@ -359,6 +366,7 @@ impl MailApp {
             // A light look at the folder on screen leaves Send/Receive Progress and the status as
             // they were: it is quiet ([`crate::ews_folder_look`]).
             let kept = self.folder_look_running(account).then(|| (self.session.sync_progress.clone(), self.session.sync_status.clone()));
+            let quiet_look = kept.is_some();
             let applied = apply_ews_mail(&mut self.session, piece);
             if let Some((progress, status)) = kept {
                 (self.session.sync_progress, self.session.sync_status) = (progress, status);
@@ -380,7 +388,13 @@ impl MailApp {
                 }
                 Err(e) => {
                     self.ews_run_trouble = true;
-                    self.status(e.to_string());
+                    // (A light look at the folder on screen is quiet: what went wrong goes to the
+                    // log alone, and the status line stays as it was.)
+                    if quiet_look {
+                        log::warn!("ews mail: a piece of the read of the folder on screen couldn't be taken in (account {account})");
+                    } else {
+                        self.status(e.to_string());
+                    }
                     self.session.driver.sending.doubted();
                     // A piece that was refused is not skipped over: the run is called off, and the
                     // pages after it (read from the state it would have kept) are left out by the

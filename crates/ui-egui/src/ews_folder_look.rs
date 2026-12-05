@@ -13,9 +13,10 @@
 //!   memory or with the operating system, none the server turned down, and no certificate
 //!   question waiting.
 //! - **One run at a time**: while a Send/Receive, a round waiting its turn, a sign-in, the
-//!   calendar's job or a run beside the first is under way, the folder waits; when a run of its
-//!   own account is under way, that run reads it next ([`crate::ews_mail::EwsJob::on_screen`]),
-//!   and nothing more is started for it.
+//!   calendar's job or a run beside the first is under way, the folder waits; when a run of every
+//!   folder of its own account is under way, that run reads it next
+//!   ([`crate::ews_mail::EwsJob::on_screen`]), and nothing more is started for it. A run of its
+//!   account that doesn't read it (a light one, the Inbox pass, one that only goes up) is waited for.
 //! - **Quiet**: no row in Send/Receive Progress, nothing in the status line, and it is no round
 //!   (the next round comes when it would have). What went wrong goes to the log as a round's does.
 //! - An online archive's folders have their own read ([`MailApp::archive_tick`]): not this one.
@@ -122,10 +123,15 @@ impl MailApp {
         if a.kind != AccountKind::Exchange || a.is_archive() || a.ews.is_none() || mb.folder(folder).is_none_or(|f| f.server.is_none()) {
             return Look::Not;
         }
-        // A run of the account is under way: it reads the folder on screen next.
+        // A run of every folder of the account is under way: it reads the folder on screen next.
+        // One that doesn't read it (a light one, the Inbox pass, one that only goes up) is let
+        // finish, and the folder waits on screen for it.
         let own_run = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, .. }) if *whose == account);
-        if own_run || self.ews_extra_for(account) {
+        if (own_run && self.ews_run_follows) || self.ews_extra.iter().any(|run| run.account == account && !run.push_only) {
             return Look::Not;
+        }
+        if own_run || self.ews_extra_for(account) {
+            return Look::Wait;
         }
         // Nothing behind the owner's back where they said no, and nothing asked.
         if self.offline()
