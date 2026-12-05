@@ -32,18 +32,28 @@ mod backdrop_tests;
 pub(crate) mod colors;
 #[cfg(test)]
 mod colors_strong_tests;
-pub(crate) mod fonts;
+mod encrypted;
+#[cfg(test)]
+mod encrypted_tests;
 #[cfg(test)]
 mod header_tests;
 pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 mod invitation;
-mod layout;
+#[cfg(test)]
+mod picture_rgba_tests;
+// Readable from `crate::fonts`' tests, which lay a message out to see what it is drawn in.
+mod copy_html;
+#[cfg(test)]
+mod font_faces_tests;
+pub(crate) mod layout;
 pub(crate) mod react;
 #[cfg(test)]
 mod react_tests;
 pub(crate) mod remote;
+#[cfg(test)]
+mod scroll_keys_tests;
 mod select;
 mod sharing;
 #[cfg(test)]
@@ -69,7 +79,7 @@ use serde_json::json;
 pub(crate) use invitation::{list_marks, options as invitation_options, question as invitation_question};
 pub use remote::{Access, RemotePictures};
 pub use select::Selections;
-pub(crate) use select::{inspect as selection_inspect, select_all_params};
+pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
 pub(crate) use warnings::row_mark as warning_mark;
@@ -84,7 +94,12 @@ use crate::{MailApp, icons};
 pub(crate) fn let_go(app: &mut MailApp, ctx: &egui::Context) {
     view::Store::let_go(ctx);
     app.remote_pictures.let_go(ctx);
-    fonts::let_go(ctx);
+    // A message being written keeps the faces its fonts were read for: it is laid out again with
+    // every keystroke, and a face dropped under it would be read all over again (#1493).
+    if app.session.composing_count() > 0 || app.session.signature_edit.is_some() {
+        return;
+    }
+    crate::fonts::let_go(ctx);
 }
 
 /// Most recipient names the header of the reading pane lists, and most category chips it paints.
@@ -138,6 +153,7 @@ pub fn show_file_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 20, top: 12, bottom: 24 }).show(ui, |ui| {
                     view::show(app, ui, m, place, access);
                 });
+                keyed_scroll(app, ui, place);
             });
         });
     });
@@ -146,16 +162,19 @@ pub fn show_file_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place
 /// The reading pane: the selected message, or a word on why there is none to show.
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    // (A collapsed group's row stands for no message, and shows none, #929: `reading` is then
+    // nothing, and the pane asks for an item to read, as it does with nothing selected at all.)
+    let showing = app.session.reading();
     let picked = app.session.sel.messages.len();
     // What showing it needs (its body, the pictures in it, a calendar part) is brought into
     // memory first, when the mailbox keeps it on disk; the message then shows whole in this
     // very frame. (One that can't be read says so in its text, once.)
-    if let Some(id) = app.session.sel.focus()
+    if let Some(id) = showing
         && app.session.needs_load_for_display(id)
     {
         let _ = app.session.load_for_display(id);
     }
-    let Some(m) = app.session.sel.focus().and_then(|id| app.session.mailbox.messages.get(&id).cloned()) else {
+    let Some(m) = showing.and_then(|id| app.session.mailbox.messages.get(&id).cloned()) else {
         let r = ui.available_rect_before_wrap();
         icons::paint(
             ui.painter(),
@@ -217,6 +236,9 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     if place != Place::Quote && app.session.needs_load_for_display(m.id) {
         let _ = app.session.load_for_display(m.id);
     }
+    // An Encrypted message is read as what it opens to, held in memory only (#30 part 6).
+    let opened = if place == Place::Quote { None } else { encrypted::view(app, &ctx, m.id) };
+    let m = opened.as_ref().unwrap_or(m);
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
     let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
@@ -235,10 +257,16 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
         remote::line(app, ui, m, &doc, access, progress, place, t);
         unreadable_line(ui, m, doc.from_text, t, app.windows.len());
     });
-    // A meeting that came with the message: what it is, and the ways to answer it.
-    invitation::bar(app, ui, m, place);
-    // A calendar that was shared with the owner, and the way to open it (#70).
-    sharing::bar(app, ui, m);
+    // An Encrypted message: whether it was opened, and what to do if it wasn't (#30 part 6).
+    encrypted::bar(app, ui, m, place);
+    // A meeting that came with the message: what it is, and the ways to answer it. (Not in what
+    // an Encrypted message opened to: its parts are numbered as the stored message's are.)
+    let stored = !app.session.is_decrypted_view(m);
+    if stored {
+        invitation::bar(app, ui, m, place);
+        // A calendar that was shared with the owner, and the way to open it (#70).
+        sharing::bar(app, ui, m);
+    }
     // Only its headers and a preview are here yet (R3.2): say so, and why.
     if m.unfetched {
         let t = Tokens::get(ui.ctx());
@@ -259,7 +287,8 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(tl!("Held:")).font(crate::theme::regular(12.0)).strong().color(t.text));
                 ui.label(egui::RichText::new(m.held.as_str()).font(crate::theme::regular(12.0)).color(t.text_dim));
-                if ui.button(tl!("Send Again")).clicked() {
+                // A draft is sent with Send, from its own bar (#1747).
+                if !m.draft && ui.button(tl!("Send Again")).clicked() {
                     let _ = app.run("mail.sendAgain", serde_json::json!({"id": id}));
                 }
             });
@@ -275,10 +304,30 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 20, top: 12, bottom: 24 }).show(ui, |ui| {
                     view::show(app, ui, m, place, access);
                 });
+                keyed_scroll(app, ui, place);
             });
         });
     });
     select::settle(app, ui, place);
+}
+
+/// How far an arrow key scrolls a message's body (#1739): about two lines of its text.
+const LINE_SCROLL: f32 = 40.0;
+
+/// Scroll the body laid out in `ui` (the inside of its scroll area, after the body) as the key
+/// waiting for `place` says (#1739). The scroll area keeps it within the body.
+fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
+    let Some(scroll) = app.text_selection.take_scroll(place) else { return };
+    let page = (ui.clip_rect().height() - LINE_SCROLL).max(LINE_SCROLL);
+    let whole = ui.min_rect().height();
+    // A positive delta brings what is above or to the left into view.
+    let delta = match scroll {
+        select::Scroll::Line { down, across } => vec2(-f32::from(across) * LINE_SCROLL, -f32::from(down) * LINE_SCROLL),
+        select::Scroll::Page(down) => vec2(0.0, -f32::from(down) * page),
+        select::Scroll::Top => vec2(0.0, whole),
+        select::Scroll::End => vec2(0.0, -whole),
+    };
+    ui.scroll_with_delta_animation(delta, egui::style::ScrollAnimation::none());
 }
 
 /// What the reading pane says of a message of which only the headers and a preview are here.
@@ -450,6 +499,13 @@ pub(crate) fn show_plain_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, 
 pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let_go_of_quotes(app, ctx);
     remote::tick(app, ctx);
+    encrypted::tick(app, ctx);
+    app.forget_unopened_layouts(ctx);
+}
+
+/// What the layout cache kept of the messages `gone` says are gone is let go of.
+pub(crate) fn forget_layouts(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    view::forget(ctx, gone);
 }
 
 /// The message's display blocks, from its HTML when it has some, else from its text.
@@ -485,28 +541,52 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        // Subject, with the actions on the right (a window has them in its toolbar).
-        ui.horizontal(|ui| {
-            let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                if place == Place::Pane {
-                    for (icon, tip, id) in ACTIONS.iter().rev() {
-                        let sc = crate::widgets::shortcut_text(app, id);
-                        if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
-                            let _ = app.run(id, json!({}));
-                        }
-                        // React sits between Forward and Delete (#1544).
-                        if *id == "mail.delete" {
+        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let mut show_subject = |ui: &mut Ui| {
+            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+        };
+        if place == Place::Pane {
+            let spacing = 4.0;
+            let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
+                + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
+            let show_actions = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.x = spacing;
+                for (icon, label, id) in ACTIONS {
+                    if id == "mail.delete" && m.id != 0 {
+                        // Reserve the whole button before its ID scope, so a wrapped row moves it together.
+                        let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
+                        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
-                        }
+                        });
+                    }
+                    let label = tl!(label);
+                    let key = crate::widgets::shortcut_text(app, id);
+                    let button = crate::widgets::icon_text_button(ui, icon, label, true);
+                    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                    let button = if key.is_empty() { button } else { button.on_hover_text(format!("{label} ({key})")) };
+                    if button.clicked() {
+                        let _ = app.run(id, json!({}));
                     }
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            };
+            let subject_fits = subject.len() <= 512 && {
+                let subject_width = ui.painter().layout_no_wrap(subject.to_owned(), semibold(17.0), t.text).size().x;
+                ui.available_width() >= buttons + ui.spacing().item_spacing.x + subject_width
+            };
+            if subject_fits {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), &mut show_subject);
+                    })
                 });
-            });
-        });
+            } else {
+                show_subject(ui);
+                ui.horizontal_wrapped(show_actions);
+            }
+        } else {
+            show_subject(ui);
+        }
         ui.add_space(4.0);
         // Who and when.
         ui.horizontal(|ui| {
@@ -737,20 +817,23 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     // Which of them are shown as pictures, when the owner has them so (#834).
     let sizes = attachment_pictures::looks(app, ui.ctx(), m, place, &files);
     ui.add_space(2.0);
+    // The files an opened message had beside its encrypted part come first: they were not encrypted.
+    let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         for ((index, a), look) in files.iter().zip(&sizes) {
             match look {
                 Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                None => chip(app, ui, m, *index, a, t),
+                None => chip(app, ui, m, *index, a, t, *index < clear),
             }
         }
     });
     crate::attachment_preview::finish_click(app, ui.ctx(), m.id);
 }
 
-/// An attachment as a chip: its icon, its name and its size.
-fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens) {
+/// An attachment as a chip: its icon, its name and its size, marked when it came beside the
+/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted).
+fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens, clear: bool) {
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
     // override can make `fdp.exe` read as `exe.pdf`.
     let shown = mailcraft_engine::opening::file_name(&a.name);
@@ -762,7 +845,11 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
             Align2::LEFT_CENTER,
-            mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64),
+            if clear {
+                crate::i18n::fmt(tl!("{size} · not encrypted"), &[("size", &mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64))])
+            } else {
+                mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64)
+            },
             regular(10.5),
             t.text_dim,
         );
@@ -786,7 +873,9 @@ fn file_item(
     let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     let drop_rect = Rect::from_min_max(pos2(r.max.x - crate::ribbon::DROP_W, r.min.y), r.max);
     let main_rect = Rect::from_min_max(r.min, pos2(drop_rect.min.x, r.max.y));
-    let filed = m.id != 0;
+    // (Files of an opened Encrypted message are in memory only: nothing opens or saves them yet.)
+    let opened = app.session.is_decrypted_view(m);
+    let filed = m.id != 0 && !opened;
     let resp = ui.interact(main_rect, ui.make_persistent_id(("attachment", m.id, index)), Sense::click());
     let drop_sense = if filed { Sense::click() } else { Sense::hover() };
     let drop = ui.interact(drop_rect, ui.make_persistent_id(("attachmentMenu", m.id, index)), drop_sense);
@@ -818,7 +907,11 @@ fn file_item(
     // (A message that is not in the mailbox has no number to name it by: attachments are
     // opened and saved once it is filed, and its `▾` is greyed and opens nothing.)
     if !filed {
-        let why = tl!("Move the message to a folder to open or save its attachments");
+        let why = if opened {
+            tl!("Files in an Encrypted message can't be opened or saved yet")
+        } else {
+            tl!("Move the message to a folder to open or save its attachments")
+        };
         resp.on_hover_text(why);
         drop.on_hover_text(why);
         return;
