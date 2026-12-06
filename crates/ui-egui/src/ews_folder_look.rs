@@ -140,6 +140,12 @@ impl MailApp {
             Look::Wait => None,
             Look::Read => {
                 self.folder_look.done = true;
+                // A message an earlier run handed to the server, whose answer never came back, is
+                // held for the owner before this run's request is made, as at the start of any
+                // other run: never sent again by itself (AU3-26, #2367 review).
+                if let Some(first) = self.session.send_hold_unanswered(account) {
+                    self.status(first);
+                }
                 match self.start_ews_mail(account, true, &json!({"light": true})) {
                     Ok(started) if started["started"].as_bool() == Some(true) => {
                         self.folder_look.looked.retain(|_, at| now - *at < AGAIN_MS && *at <= now);
@@ -234,11 +240,19 @@ impl MailApp {
         (self.own_run(account) && self.ews_run_follows) || self.ews_extra.iter().any(|run| run.account == account && !run.push_only)
     }
 
-    /// A piece of a run that reads, about to be taken in: whether it read the folder on screen to
-    /// its end (a run it was left to then did its part).
-    pub(crate) fn folder_look_saw(&mut self, piece: &EwsMailResult) {
+    /// A piece of a run of `account` that reads, about to be taken in: whether it read the folder
+    /// on screen to its end. Only a run of that folder's own account counts (a folder id is the
+    /// server's word, and another server's may be the same, #2367 review).
+    pub(crate) fn folder_look_saw(&self, account: Id, piece: &EwsMailResult) -> bool {
         let said = self.folder_look.said.as_str();
-        if !said.is_empty() && piece.pages.iter().any(|page| page.last && page.folder == said) {
+        let whose = self.folder_look.shown.and_then(|(folder, _)| self.session.mailbox.folder(folder)).map(|f| f.account);
+        !said.is_empty() && whose == Some(account) && piece.pages.iter().any(|page| page.last && page.folder == said)
+    }
+
+    /// The piece [`Self::folder_look_saw`] found reading the folder on screen was taken in: a run
+    /// it was left to did its part. (One that was refused read nothing, #2367 review.)
+    pub(crate) fn folder_look_taken(&mut self, saw: bool) {
+        if saw {
             self.folder_look.read_by_run = true;
         }
     }

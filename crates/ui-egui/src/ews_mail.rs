@@ -368,7 +368,7 @@ impl MailApp {
             // The stretch of the calendar it read counts as read (#1274), once it was taken in.
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
             // (Whether it read the folder on screen, which may have been left to it.)
-            self.folder_look_saw(&piece);
+            let saw = self.folder_look_saw(account, &piece);
             // A light look at the folder on screen leaves Send/Receive Progress and the status as
             // they were: it is quiet ([`crate::ews_folder_look`]).
             let kept = self.folder_look_running(account).then(|| (self.session.sync_progress.clone(), self.session.sync_status.clone()));
@@ -379,6 +379,7 @@ impl MailApp {
             }
             match applied {
                 Ok(said) => {
+                    self.folder_look_taken(saw);
                     if let Some((account, from, to)) = stretch
                         && said["calendarTaken"].as_bool() == Some(true)
                     {

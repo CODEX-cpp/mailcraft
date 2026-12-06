@@ -569,3 +569,77 @@ fn send_receive_is_not_greyed_while_the_look_goes() {
     app.start_ews_mail(account, false, &json!({})).unwrap();
     assert!(!app.enabled("ui.sync"));
 }
+
+/// A message an earlier run handed to the server, whose answer never came back, is held before the
+/// light run's request is made, as at the start of any other run: it is never sent again by itself
+/// (CodeRabbit on #2367).
+#[test]
+fn a_message_whose_sending_got_no_answer_is_held_before_the_look() {
+    let (mut app, account, projects, _, jobs) = window();
+    queue_one(&mut app, account);
+    let outbox = app.session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let id = app.session.mailbox.messages.values().find(|m| m.folder == outbox).unwrap().id;
+    app.session.mailbox.message_mut(id).unwrap().sending = true;
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    let m = app.session.mailbox.message(id).unwrap();
+    assert!(!m.sending && !m.held.is_empty(), "held for the owner");
+    assert!(jobs.lock().unwrap()[0].request.sends.is_empty(), "and not sent again");
+}
+
+/// A page of another account's run with the same folder id as the folder on screen doesn't count as
+/// reading it: the run it was left to didn't, so it is read after (CodeRabbit on #2367).
+#[test]
+fn another_accounts_run_reading_the_same_folder_id_does_not_count() {
+    let (mut app, account, projects, _, jobs) = window();
+    let other = app.session.mailbox.add_account(Account {
+        name: "Home".into(),
+        email: "noor@home.example".into(),
+        kind: AccountKind::Exchange,
+        ews: Some(EwsServer { url: "https://home.example/EWS/Exchange.asmx".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    app.passwords.insert(other, "another invented password".into());
+    app.start_ews_mail(other, true, &json!({})).unwrap();
+    app.session.driver.round.queue.push_back((account, true));
+    app.ews_extra_runs();
+    assert_eq!(show(&mut app, projects, T0), None, "left to the run beside the first");
+    // The other account's server has a folder of the same id, and its run reads it to its end.
+    let page = EwsMessagePage { folder: "PROJECTS-ID".into(), last: true, afresh: true, state: "H1".into(), ..Default::default() };
+    let home = |partial: bool, pages: Vec<EwsMessagePage>| EwsMailResult {
+        account: other,
+        email: "noor@home.example".into(),
+        url: "https://home.example/EWS/Exchange.asmx".into(),
+        partial,
+        pages,
+        ..Default::default()
+    };
+    jobs.lock().unwrap()[0].tx.send(home(true, vec![page])).unwrap();
+    app.poll_ews();
+    // The run it was left to ends without reading it.
+    let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
+    jobs.lock().unwrap()[1].tx.send(last).unwrap();
+    app.poll_ews_extras();
+    jobs.lock().unwrap()[0].tx.send(home(false, Vec::new())).unwrap();
+    app.poll_ews();
+    assert!(app.sync_rx.is_none());
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it wasn't read: read now");
+}
+
+/// A piece that reads the folder on screen but is refused when it is taken in read nothing: the
+/// folder left to that run is read after (CodeRabbit on #2367).
+#[test]
+fn a_refused_piece_does_not_count_as_reading_the_folder() {
+    let (mut app, account, projects, _, jobs) = window();
+    app.start_ews_mail(account, true, &json!({})).unwrap();
+    assert_eq!(show(&mut app, projects, T0), None, "left to the run");
+    let page = EwsMessagePage { folder: "PROJECTS-ID".into(), last: true, afresh: true, state: "P1".into(), ..Default::default() };
+    // For another address than the account's: the engine refuses it.
+    let wrong =
+        EwsMailResult { account, email: "someone@else.example".into(), url: URL.into(), partial: true, pages: vec![page], ..Default::default() };
+    jobs.lock().unwrap()[0].tx.send(wrong).unwrap();
+    app.poll_ews();
+    if app.sync_rx.is_some() {
+        finish(&mut app, &jobs, account);
+    }
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it wasn't read: read now");
+}

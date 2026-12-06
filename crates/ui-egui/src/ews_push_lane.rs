@@ -351,12 +351,14 @@ impl MailApp {
         if piece.server_answered() {
             self.keep_extra_password(at);
         }
+        let mut saw = false;
         if !push_only {
             self.note_read_piece(at, &piece);
-            self.folder_look_saw(&piece);
+            saw = self.folder_look_saw(account, &piece);
         }
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
+                self.folder_look_taken(saw);
                 // (A rule's desktop alert for mail this run took in, as for the first run's.)
                 crate::alerts::downloaded(self, &said);
                 self.note_ews_answer(account, &said, last && !push_only);
