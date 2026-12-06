@@ -67,6 +67,9 @@ pub(crate) struct FolderLook {
     left_to: Option<Id>,
     /// A run under way has read the folder on screen to its end since it came on screen.
     read_by_run: bool,
+    /// The owner pressed Stop since the folder on screen was left to a run: that run was stopped
+    /// by the owner, not cut short by something else (#2367 review).
+    stopped: bool,
     /// What the window last told runs is on screen (its server id).
     said: String,
 }
@@ -103,17 +106,20 @@ impl MailApp {
             _ => {
                 self.folder_look.shown = Some((folder, now));
                 (self.folder_look.done, self.folder_look.left_to, self.folder_look.read_by_run) = (false, None, false);
+                self.folder_look.stopped = false;
             }
         }
         // Left to a run of every folder that has ended without reading it (stopped early, or the
         // folder past the most a run reads): it is read by itself after all (#2367 review). Not
         // when the owner stopped that run: it stays until it is selected again or the next round.
+        // (Whether the owner stopped it, not whether another run was called off meanwhile: a run
+        // beside the first has a stop of its own.)
         if self.folder_look.done
             && let Some(whose) = self.folder_look.left_to
             && !self.full_run_of(whose)
         {
             self.folder_look.left_to = None;
-            if !self.folder_look.read_by_run && !self.services.sync_cancel.load(Ordering::Relaxed) {
+            if !self.folder_look.read_by_run && !self.folder_look.stopped {
                 self.folder_look.done = false;
             }
         }
@@ -128,6 +134,7 @@ impl MailApp {
             }
             Look::Left => {
                 (self.folder_look.done, self.folder_look.left_to) = (true, Some(account));
+                self.folder_look.stopped = false;
                 None
             }
             Look::Wait => None,
@@ -246,15 +253,28 @@ impl MailApp {
         }
         self.folder_look.running = None;
         let folder = self.folder_look.running_folder.take();
-        if std::mem::take(&mut self.folder_look.called_off)
-            && let Some(folder) = folder
-        {
-            self.folder_look.looked.remove(&folder);
-            if self.folder_look.shown.is_some_and(|(shown, _)| shown == folder) {
-                self.folder_look.done = false;
+        if std::mem::take(&mut self.folder_look.called_off) {
+            // What waited to go up when it was called off isn't what a run left undone: it goes up
+            // at the next look, whether or not the folder is still on screen (#2367 review).
+            self.push_again_soon(account);
+            if let Some(folder) = folder {
+                self.folder_look.looked.remove(&folder);
+                if self.folder_look.shown.is_some_and(|(shown, _)| shown == folder) {
+                    self.folder_look.done = false;
+                }
             }
         }
         self.folder_look.then.take()
+    }
+
+    /// A light run of the folder on screen ended: the owner's Stop said "Stopping…", which nothing
+    /// else of it takes back (it is quiet); with no run beside it still stopping, that word goes.
+    /// Any other word in the status line stays, and so does a Send/Receive's waiting for it
+    /// (#2367 review).
+    pub(crate) fn folder_look_quiet_end(&mut self) {
+        if self.ews_extra.is_empty() && self.session.sync_status == tl!("Stopping…") {
+            self.session.sync_status.clear();
+        }
     }
 
     /// The Send/Receive asked for while a light run was under way, now that it has stopped.
@@ -266,8 +286,12 @@ impl MailApp {
         }
     }
 
-    /// The owner stopped Send/Receive: one that waited for the light run to stop doesn't start.
+    /// The owner stopped Send/Receive: one that waited for the light run to stop doesn't start,
+    /// a light run called off isn't read again after (#2367 review), and a run the folder on screen
+    /// was left to was stopped by the owner.
     pub(crate) fn folder_look_stopped(&mut self) {
+        self.folder_look.called_off = false;
+        self.folder_look.stopped = true;
         if self.folder_look.then.take().is_some() {
             self.session.sync_status.clear();
         }
@@ -314,6 +338,12 @@ impl MailApp {
             self.session.sync_status = tl!("Sending and receiving…").to_string();
         }
         Some(Ok(json!({"pending": "folderLook"})))
+    }
+
+    /// Whether a Send/Receive asked for now would have the light run of the folder on screen give
+    /// way to it ([`MailApp::folder_look_gives_way`]): Send/Receive is not greyed for that run.
+    pub(crate) fn folder_look_can_give_way(&self) -> bool {
+        self.folder_look_alone() && self.folder_look.then.is_none()
     }
 
     /// Whether the run of `account` under way is a light one of the folder on screen.

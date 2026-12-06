@@ -317,7 +317,9 @@ impl MailApp {
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
-                    if !quiet_look {
+                    if quiet_look {
+                        self.folder_look_quiet_end();
+                    } else {
                         self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     }
                     self.start_after_folder_look(then);
@@ -447,6 +449,9 @@ impl MailApp {
             }
             self.sync_password = None;
             self.note_pushed(account);
+            if quiet_look {
+                self.folder_look_quiet_end();
+            }
             let then = self.folder_look_ended(account);
             self.start_after_folder_look(then);
             return;

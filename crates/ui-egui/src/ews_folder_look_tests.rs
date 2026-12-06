@@ -444,3 +444,128 @@ fn another_mailbox_clears_the_folder_the_runs_are_told_of() {
     assert!(app.ews_on_screen.lock().unwrap().is_empty());
     assert!(app.folder_look.running.is_none());
 }
+
+/// A folder left to a run beside the first (of its own account) that ends without reading it is
+/// read after, though the first run, of another account, was called off meanwhile: whether the
+/// owner stopped that run decides, not another run's stop (#2367 review).
+#[test]
+fn a_folder_left_to_a_run_beside_the_first_is_read_after_another_run_was_called_off() {
+    let (mut app, account, projects, _, jobs) = window();
+    let other = app.session.mailbox.add_account(Account {
+        name: "Home".into(),
+        email: "noor@home.example".into(),
+        kind: AccountKind::Exchange,
+        ews: Some(EwsServer { url: "https://home.example/EWS/Exchange.asmx".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    app.passwords.insert(other, "another invented password".into());
+    app.start_ews_mail(other, true, &json!({})).unwrap();
+    // The round's next account, this one, goes beside it: a run of every folder of it.
+    app.session.driver.round.queue.push_back((account, true));
+    app.ews_extra_runs();
+    assert_eq!(count(&jobs), 2, "a run beside the first");
+    assert!(app.ews_extra_for(account));
+    assert_eq!(show(&mut app, projects, T0), None, "left to the run beside the first");
+    // The first run is called off (a change of its own going up first), not by the owner.
+    app.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
+    jobs.lock().unwrap()[1].tx.send(last).unwrap();
+    app.poll_ews_extras();
+    assert!(!app.ews_extra_for(account), "the run beside the first is over");
+    assert_eq!(app.folder_look_tick_at(T0 + 4_000.0), None, "the first run is still under way");
+    let home = EwsMailResult {
+        account: other,
+        email: "noor@home.example".into(),
+        url: "https://home.example/EWS/Exchange.asmx".into(),
+        ..Default::default()
+    };
+    jobs.lock().unwrap()[0].tx.send(home).unwrap();
+    app.poll_ews();
+    assert!(app.sync_rx.is_none());
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it didn't read it: read now");
+    assert_eq!(jobs.lock().unwrap()[2].request.scope, EwsScope::Light { also: vec!["PROJECTS-ID".into()] });
+}
+
+/// Send/Receive called off the look, then the owner pressed Stop: neither starts, and the folder
+/// isn't read again by itself for the same selection (#2367 review).
+#[test]
+fn stop_after_send_receive_called_off_the_look_reads_nothing_more() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.execute("ui.sync", json!({})).unwrap();
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    finish(&mut app, &jobs, account);
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), None, "not read again");
+    assert_eq!(app.folder_look_tick_at(T0 + 30_000.0), None);
+    assert_eq!(count(&jobs), 1);
+    // Stopped after a change called it off: the same.
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    queue_one(&mut app, account);
+    look_for_changes(&mut app);
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    finish(&mut app, &jobs, account);
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), None, "not read again");
+    assert_eq!(count(&jobs), 1);
+}
+
+/// Stopped by the owner, the look's end takes back the "Stopping…" Stop said; another word in the
+/// status line stays (#2367 review).
+#[test]
+fn a_look_the_owner_stopped_leaves_no_stopping_word() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    assert!(!app.session.sync_status.is_empty(), "Stop says so while it stops");
+    finish(&mut app, &jobs, account);
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    // A look that ends with another word in the status line leaves it.
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.session.sync_status = "Something else".into();
+    finish(&mut app, &jobs, account);
+    assert_eq!(app.session.sync_status, "Something else");
+    // Ended without its last piece after Stop: no "Stopping…" either.
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    jobs.lock().unwrap().clear();
+    app.poll_ews();
+    assert!(app.sync_rx.is_none());
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+}
+
+/// A change calls the look off and the owner leaves the folder (the Calendar, say) before it has
+/// stopped: the folder isn't read again, but the change goes up at the next look, not minutes
+/// later; the look itself stays quiet (#2367 review).
+#[test]
+fn a_change_that_called_off_the_look_goes_up_after_the_folder_is_left() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    queue_one(&mut app, account);
+    look_for_changes(&mut app);
+    assert!(app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed), "the look is called off");
+    app.session.view.module = mailcraft_engine::Module::Calendar;
+    let _ = app.folder_look_tick_at(T0 + 3_000.0);
+    finish(&mut app, &jobs, account);
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), None, "the folder is no longer on screen");
+    look_for_changes(&mut app);
+    assert!(app.session.driver.round.queue.iter().any(|(whose, _)| *whose == account), "the change goes up now");
+}
+
+/// While the folder on screen is read by itself, Send/Receive isn't greyed: pressing it has the
+/// read give way. Once one waits for it, it is, as while any run goes (#2367 review).
+#[test]
+fn send_receive_is_not_greyed_while_the_look_goes() {
+    let (mut app, account, projects, _, _jobs) = window();
+    assert!(app.enabled("ui.sync"));
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    assert!(app.enabled("ui.sync"), "the look gives way to it");
+    app.execute("ui.sync", json!({})).unwrap();
+    assert!(!app.enabled("ui.sync"), "one Send/Receive waits for it already");
+    // An ordinary run under way greys it.
+    let (mut app, account, _, _, _jobs) = window();
+    app.start_ews_mail(account, false, &json!({})).unwrap();
+    assert!(!app.enabled("ui.sync"));
+}
