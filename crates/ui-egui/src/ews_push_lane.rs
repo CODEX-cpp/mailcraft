@@ -353,6 +353,7 @@ impl MailApp {
         }
         if !push_only {
             self.note_read_piece(at, &piece);
+            self.folder_look_saw(&piece);
         }
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {

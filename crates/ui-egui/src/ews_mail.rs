@@ -315,11 +315,12 @@ impl MailApp {
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
                     self.archive_run_ended(account, false, true);
-                    self.folder_look_ended(account);
+                    let then = self.folder_look_ended(account);
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if !quiet_look {
                         self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     }
+                    self.start_after_folder_look(then);
                     return;
                 }
             };
@@ -335,7 +336,8 @@ impl MailApp {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
-                    self.folder_look_ended(account);
+                    // (Another mailbox: nothing of the folder look is about it any more.)
+                    let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
                     return;
                 }
@@ -363,6 +365,8 @@ impl MailApp {
             }
             // The stretch of the calendar it read counts as read (#1274), once it was taken in.
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
+            // (Whether it read the folder on screen, which may have been left to it.)
+            self.folder_look_saw(&piece);
             // A light look at the folder on screen leaves Send/Receive Progress and the status as
             // they were: it is quiet ([`crate::ews_folder_look`]).
             let kept = self.folder_look_running(account).then(|| (self.session.sync_progress.clone(), self.session.sync_status.clone()));
@@ -443,7 +447,8 @@ impl MailApp {
             }
             self.sync_password = None;
             self.note_pushed(account);
-            self.folder_look_ended(account);
+            let then = self.folder_look_ended(account);
+            self.start_after_folder_look(then);
             return;
         }
     }

@@ -17,15 +17,22 @@
 //!   folder of its own account is under way, that run reads it next
 //!   ([`crate::ews_mail::EwsJob::on_screen`]), and nothing more is started for it. A run of its
 //!   account that doesn't read it (a light one, the Inbox pass, one that only goes up) is waited for.
+//!   Should that run end without having read it (stopped early, or the folder past the most a run
+//!   reads), it is read by itself after (#2367 review).
+//! - **It gives way**: a change the owner makes meanwhile calls it off quietly, to go up first
+//!   the way any change does, and the folder is read after; a Send/Receive asked for meanwhile
+//!   calls it off and starts the moment it has stopped, never "already running" (#2367 review).
 //! - **Quiet**: no row in Send/Receive Progress, nothing in the status line, and it is no round
 //!   (the next round comes when it would have). What went wrong goes to the log as a round's does.
 //! - An online archive's folders have their own read ([`MailApp::archive_tick`]): not this one.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 
 use mailcraft_engine::sync_driver::Start;
+use mailcraft_model::sync::EwsMailResult;
 use mailcraft_model::{AccountKind, Id};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{MailApp, MailRun};
 
@@ -48,14 +55,30 @@ pub(crate) struct FolderLook {
     looked: HashMap<Id, f64>,
     /// The account whose light run is under way.
     pub(crate) running: Option<Id>,
+    /// The folder that light run reads.
+    running_folder: Option<Id>,
+    /// That light run was called off (a change of the owner's goes up first, or a Send/Receive
+    /// was asked for): its folder is read again after.
+    called_off: bool,
+    /// The Send/Receive asked for while the light run was under way (`start_sync`'s parameters):
+    /// it starts when that run has stopped.
+    then: Option<Value>,
+    /// The account whose run of every folder, under way, the folder on screen was left to.
+    left_to: Option<Id>,
+    /// A run under way has read the folder on screen to its end since it came on screen.
+    read_by_run: bool,
     /// What the window last told runs is on screen (its server id).
     said: String,
 }
 
-impl FolderLook {
-    /// Another mailbox took the place of the open one: nothing of this is about it.
-    pub(crate) fn forget(&mut self) {
-        *self = FolderLook::default();
+impl MailApp {
+    /// Another mailbox took the place of the open one: nothing of the folder look is about it,
+    /// and the runs are told no folder of it is on screen (#2367 review).
+    pub(crate) fn forget_folder_look(&mut self) {
+        self.folder_look = FolderLook::default();
+        if let Ok(mut shared) = self.ews_on_screen.lock() {
+            shared.clear();
+        }
     }
 }
 
@@ -79,6 +102,18 @@ impl MailApp {
             Some((shown, since)) if shown == folder && since <= now => {}
             _ => {
                 self.folder_look.shown = Some((folder, now));
+                (self.folder_look.done, self.folder_look.left_to, self.folder_look.read_by_run) = (false, None, false);
+            }
+        }
+        // Left to a run of every folder that has ended without reading it (stopped early, or the
+        // folder past the most a run reads): it is read by itself after all (#2367 review). Not
+        // when the owner stopped that run: it stays until it is selected again or the next round.
+        if self.folder_look.done
+            && let Some(whose) = self.folder_look.left_to
+            && !self.full_run_of(whose)
+        {
+            self.folder_look.left_to = None;
+            if !self.folder_look.read_by_run && !self.services.sync_cancel.load(Ordering::Relaxed) {
                 self.folder_look.done = false;
             }
         }
@@ -91,6 +126,10 @@ impl MailApp {
                 self.folder_look.done = true;
                 None
             }
+            Look::Left => {
+                (self.folder_look.done, self.folder_look.left_to) = (true, Some(account));
+                None
+            }
             Look::Wait => None,
             Look::Read => {
                 self.folder_look.done = true;
@@ -100,7 +139,8 @@ impl MailApp {
                         if self.folder_look.looked.len() < MAX_LOOKED {
                             self.folder_look.looked.insert(folder, now);
                         }
-                        self.folder_look.running = Some(account);
+                        (self.folder_look.running, self.folder_look.running_folder) = (Some(account), Some(folder));
+                        self.folder_look.called_off = false;
                         log::info!("ews mail: the folder on screen is read by itself");
                         Some(account)
                     }
@@ -126,11 +166,10 @@ impl MailApp {
         // A run of every folder of the account is under way: it reads the folder on screen next.
         // One that doesn't read it (a light one, the Inbox pass, one that only goes up) is let
         // finish, and the folder waits on screen for it.
-        let own_run = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, .. }) if *whose == account);
-        if (own_run && self.ews_run_follows) || self.ews_extra.iter().any(|run| run.account == account && !run.push_only) {
-            return Look::Not;
+        if self.full_run_of(account) {
+            return Look::Left;
         }
-        if own_run || self.ews_extra_for(account) {
+        if self.own_run(account) || self.ews_extra_for(account) {
             return Look::Wait;
         }
         // Nothing behind the owner's back where they said no, and nothing asked.
@@ -178,11 +217,103 @@ impl MailApp {
         }
     }
 
-    /// A run of `account` ended: a light run of it no longer is under way.
-    pub(crate) fn folder_look_ended(&mut self, account: Id) {
-        if self.folder_look.running == Some(account) {
-            self.folder_look.running = None;
+    /// Whether the first run under way is one of `account`.
+    fn own_run(&self, account: Id) -> bool {
+        matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, .. }) if *whose == account)
+    }
+
+    /// Whether a run of every folder of `account` is under way (it reads the folder on screen next).
+    fn full_run_of(&self, account: Id) -> bool {
+        (self.own_run(account) && self.ews_run_follows) || self.ews_extra.iter().any(|run| run.account == account && !run.push_only)
+    }
+
+    /// A piece of a run that reads, about to be taken in: whether it read the folder on screen to
+    /// its end (a run it was left to then did its part).
+    pub(crate) fn folder_look_saw(&mut self, piece: &EwsMailResult) {
+        let said = self.folder_look.said.as_str();
+        if !said.is_empty() && piece.pages.iter().any(|page| page.last && page.folder == said) {
+            self.folder_look.read_by_run = true;
         }
+    }
+
+    /// A run of `account` ended: a light run of it no longer is under way. One that was called
+    /// off has its folder read again; the Send/Receive asked for meanwhile, if any, is handed
+    /// back to be started now.
+    #[must_use]
+    pub(crate) fn folder_look_ended(&mut self, account: Id) -> Option<Value> {
+        if self.folder_look.running != Some(account) {
+            return None;
+        }
+        self.folder_look.running = None;
+        let folder = self.folder_look.running_folder.take();
+        if std::mem::take(&mut self.folder_look.called_off)
+            && let Some(folder) = folder
+        {
+            self.folder_look.looked.remove(&folder);
+            if self.folder_look.shown.is_some_and(|(shown, _)| shown == folder) {
+                self.folder_look.done = false;
+            }
+        }
+        self.folder_look.then.take()
+    }
+
+    /// The Send/Receive asked for while a light run was under way, now that it has stopped.
+    pub(crate) fn start_after_folder_look(&mut self, p: Option<Value>) {
+        let Some(p) = p else { return };
+        if let Err(e) = self.start_sync(&p) {
+            self.session.sync_status.clear();
+            self.status(e);
+        }
+    }
+
+    /// The owner stopped Send/Receive: one that waited for the light run to stop doesn't start.
+    pub(crate) fn folder_look_stopped(&mut self) {
+        if self.folder_look.then.take().is_some() {
+            self.session.sync_status.clear();
+        }
+    }
+
+    /// Whether the one run under way is a light run of the folder on screen (nothing beside it).
+    fn folder_look_alone(&self) -> bool {
+        self.folder_look.running.is_some_and(|account| self.own_run(account)) && !self.ews_extra_syncing() && self.send_gate.is_none()
+    }
+
+    /// A change of the owner's waits to go up while the light run of the folder on screen is
+    /// under way: the run is called off, quietly (no word in the status line, no round started
+    /// after it), the change goes up the way any change does, and the folder is read after.
+    /// True when the run under way is such a light run.
+    pub(crate) fn folder_look_gives_way_to_changes(&mut self, account: Id) -> bool {
+        if !self.folder_look_running(account) {
+            return false;
+        }
+        if !self.folder_look.called_off {
+            self.folder_look.called_off = true;
+            self.services.sync_cancel.store(true, Ordering::Relaxed);
+            log::info!("ews mail: the read of the folder on screen gives way to a change going up");
+        }
+        true
+    }
+
+    /// A Send/Receive is asked for (`p`, `start_sync`'s parameters) while the light run of the
+    /// folder on screen is the one run under way: that run is called off and the Send/Receive
+    /// starts the moment it has stopped, as the Inbox checked by itself gives way (#2367 review).
+    /// `None` when no such light run is under way.
+    pub(crate) fn folder_look_gives_way(&mut self, p: &Value) -> Option<Result<Value, String>> {
+        if !self.folder_look_alone() {
+            return None;
+        }
+        // (One Send/Receive waits for it at most: a second is as one asked while a run goes.)
+        if self.folder_look.then.is_some() {
+            return Some(Err(tl!("Send/Receive is already running").to_string()));
+        }
+        self.folder_look.then = Some(p.clone());
+        self.folder_look.called_off = true;
+        self.services.sync_cancel.store(true, Ordering::Relaxed);
+        log::info!("ews mail: the read of the folder on screen gives way to a Send/Receive");
+        if p.get("quiet").and_then(Value::as_bool) != Some(true) {
+            self.session.sync_status = tl!("Sending and receiving…").to_string();
+        }
+        Some(Ok(json!({"pending": "folderLook"})))
     }
 
     /// Whether the run of `account` under way is a light one of the folder on screen.
@@ -195,6 +326,8 @@ impl MailApp {
 enum Look {
     /// Nothing: not a folder to read so, or one read already, or the owner said no.
     Not,
+    /// Nothing now: a run of every folder of its account under way reads it next.
+    Left,
     /// Not now: something else is at work.
     Wait,
     /// Read it now.

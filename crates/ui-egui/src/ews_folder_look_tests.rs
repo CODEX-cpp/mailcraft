@@ -10,8 +10,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
-use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, EwsScope};
-use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, ServerFolder};
+use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope};
+use mailcraft_model::{Account, AccountKind, Address, EwsServer, FolderKind, Id, Mailbox, Message, ServerFolder};
 use serde_json::json;
 
 use super::{AGAIN_MS, SETTLE_MS};
@@ -195,6 +195,10 @@ fn a_run_of_its_own_account_under_way_reads_it_and_nothing_more_starts() {
     app.session.view.folder = projects;
     let _ = app.folder_look_tick_at(T0 + 4_000.0);
     assert_eq!(app.folder_look_tick_at(T0 + 4_000.0 + SETTLE_MS + 10.0), None);
+    // The run reads it to its end.
+    let page = EwsMessagePage { folder: "PROJECTS-ID".into(), last: true, afresh: true, state: "P1".into(), ..Default::default() };
+    let read = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), partial: true, pages: vec![page], ..Default::default() };
+    jobs.lock().unwrap()[0].tx.send(read).unwrap();
     finish(&mut app, &jobs, account);
     assert_eq!(app.folder_look_tick_at(T0 + 20_000.0), None, "it was read by that run");
     assert_eq!(count(&jobs), 1);
@@ -312,4 +316,131 @@ fn a_light_run_that_stops_without_its_last_piece_says_nothing() {
     jobs.lock().unwrap().clear();
     app.poll_ews();
     assert!(!app.session.sync_status.is_empty(), "Send/Receive says it stopped");
+}
+
+/// A message to send put in the Outbox of `account` here: it waits to go up.
+fn queue_one(app: &mut MailApp, account: Id) {
+    let before = app.waiting_to_go(account);
+    let outbox = app.session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let message = Message {
+        account,
+        folder: outbox,
+        subject: "Plan".into(),
+        from: Address::new("Ada", EMAIL),
+        to: vec![Address::new("Zoe Park", "zoe@example.org")],
+        ..Default::default()
+    };
+    app.session.mailbox.add_message(message).unwrap();
+    assert!(app.waiting_to_go(account) > before, "the message waits to go up");
+}
+
+/// A look for changes waiting to go up that is due, with no round of its own due.
+fn look_for_changes(app: &mut MailApp) {
+    app.session.driver.round.last_auto = crate::now_ms();
+    app.session.driver.round.push_checked = 0.0;
+    app.auto_sync();
+}
+
+/// A change the owner makes while the folder on screen is read by itself calls that read off
+/// quietly: no "Sending your changes…", no row of Progress, no run of the account queued after
+/// it; the folder is read again after, and that read takes the change up (#2367 review).
+#[test]
+fn a_change_during_the_look_calls_it_off_quietly_and_the_folder_is_read_after() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    queue_one(&mut app, account);
+    look_for_changes(&mut app);
+    assert!(app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed), "the look is called off");
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    assert!(app.session.sync_progress.accounts.is_empty());
+    assert!(matches!(app.sync_run, Some((_, _, false, _))), "no run of the account goes on after it");
+    // Looked at again while it stops: still nothing said.
+    look_for_changes(&mut app);
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    finish(&mut app, &jobs, account);
+    assert!(app.session.driver.round.queue.is_empty(), "no quiet run of every folder queued");
+    assert!(app.session.sync_progress.accounts.is_empty());
+    assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
+    // The folder is read again, and the change goes up with that read.
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account));
+    assert_eq!(count(&jobs), 2);
+    let all = jobs.lock().unwrap();
+    assert_eq!(all[1].request.scope, EwsScope::Light { also: vec!["PROJECTS-ID".into()] });
+    assert!(!all[1].request.sends.is_empty(), "the message goes up with it");
+}
+
+/// Send/Receive asked for while the folder on screen is read by itself isn't turned down as
+/// "already running": the read gives way, and the Send/Receive starts once it has stopped, as
+/// the Inbox checked by itself gives way (#2367 review).
+#[test]
+fn send_receive_during_the_look_starts_once_it_has_stopped() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    let asked = app.execute("ui.sync", json!({})).unwrap();
+    assert_eq!(asked["pending"], "folderLook");
+    assert!(app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed), "the look is called off");
+    assert_eq!(count(&jobs), 1, "one run at a time");
+    // A second press while it stops: the first is under way, as for any run.
+    assert!(app.execute("ui.sync", json!({})).is_err());
+    let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
+    jobs.lock().unwrap()[0].tx.send(last).unwrap();
+    app.poll_ews();
+    assert_eq!(count(&jobs), 2, "the Send/Receive starts");
+    assert_eq!(jobs.lock().unwrap()[1].request.scope, EwsScope::All);
+    assert!(!app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(app.syncing() && !app.folder_look_running(account));
+    assert!(!app.session.sync_progress.accounts.is_empty(), "Send/Receive Progress has it");
+    // Nothing more is started for the folder: that run reads it.
+    assert_eq!(app.folder_look_tick_at(T0 + 30_000.0), None);
+    assert_eq!(count(&jobs), 2);
+}
+
+/// Stopped by the owner while it waits for the look to stop, the Send/Receive doesn't start.
+#[test]
+fn send_receive_waiting_for_the_look_is_stopped_with_it() {
+    let (mut app, account, projects, _, jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.execute("ui.sync", json!({})).unwrap();
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    finish(&mut app, &jobs, account);
+    assert_eq!(count(&jobs), 1);
+    assert!(!app.syncing());
+}
+
+/// A folder left to a run of every folder of its account that ends without reading it (stopped
+/// early by something else, or past the most a run reads) is read by itself after (#2367 review);
+/// not when the owner stopped that run.
+#[test]
+fn a_folder_left_to_a_run_that_did_not_read_it_is_read_after() {
+    let (mut app, account, projects, _, jobs) = window();
+    app.start_ews_mail(account, true, &json!({})).unwrap();
+    assert_eq!(show(&mut app, projects, T0), None, "left to the run");
+    assert_eq!(app.folder_look_tick_at(T0 + 4_000.0), None);
+    finish(&mut app, &jobs, account);
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it didn't read it: read now");
+    assert_eq!(jobs.lock().unwrap()[1].request.scope, EwsScope::Light { also: vec!["PROJECTS-ID".into()] });
+
+    // Stopped by the owner: it waits to be selected again (or for the next round).
+    let (mut app, account, projects, _, jobs) = window();
+    app.start_ews_mail(account, true, &json!({})).unwrap();
+    assert_eq!(show(&mut app, projects, T0), None);
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    finish(&mut app, &jobs, account);
+    assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), None);
+    assert_eq!(count(&jobs), 1);
+}
+
+/// Another mailbox takes the open one's place: the runs are told no folder of the old one is on
+/// screen any more (#2367 review).
+#[test]
+fn another_mailbox_clears_the_folder_the_runs_are_told_of() {
+    let (mut app, account, projects, _, _jobs) = window();
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    assert_eq!(app.ews_on_screen.lock().unwrap().as_str(), "PROJECTS-ID");
+    app.session.replace_mailbox(Mailbox::default(), None);
+    app.drop_secrets_if_replaced();
+    assert!(app.ews_on_screen.lock().unwrap().is_empty());
+    let _ = app.folder_look_tick_at(T0 + 5_000.0);
+    assert!(app.ews_on_screen.lock().unwrap().is_empty());
+    assert!(app.folder_look.running.is_none());
 }
