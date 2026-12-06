@@ -1512,6 +1512,18 @@ msgstr "Napirend"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Fogadja el az identitásszolgáltató tartományán kívüli címeket, vagy adjon meg másokat"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Balra igazítás"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Jobbra igazítás"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3484,6 +3496,12 @@ msgstr "Másolat: {names}"
 msgid "Celebrate"
 msgstr "Ünneplés"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Középre igazítás"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4786,8 +4804,8 @@ msgstr "Nem menthette meg a postafiókát: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "Nem tudtam elküldeni a \"{subject}\"-t: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "A(z) „{subject}” üzenet nem küldhető el. Ok: {why}. Az üzenet a Postázandó üzenetek mappában marad."

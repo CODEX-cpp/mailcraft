@@ -1253,6 +1253,16 @@ msgstr ""
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Align Left"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Align Right"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 msgid "Align Text"
@@ -2895,6 +2905,11 @@ msgstr ""
 msgid "Celebrate"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Center"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 msgid "Certificates"
@@ -3978,8 +3993,8 @@ msgstr ""
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr ""
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr ""
 

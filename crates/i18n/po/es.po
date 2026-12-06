@@ -1510,6 +1510,18 @@ msgstr "Agenda"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Acepte las direcciones fuera del dominio de su proveedor de identidad o escriba otras"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Alinear a la izquierda"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Alinear a la derecha"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3483,6 +3495,12 @@ msgstr "CC: {names}"
 msgid "Celebrate"
 msgstr "Celebrar"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centrar"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4786,8 +4804,8 @@ msgstr "No se pudo guardar el buzón: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "No se pudo enviar «{subject}»: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "No se pudo enviar «{subject}»: {why}. Se conserva en la Bandeja de salida."

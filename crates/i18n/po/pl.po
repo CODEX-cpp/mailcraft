@@ -1511,6 +1511,18 @@ msgstr "Agenda"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Zaakceptuj adresy spoza domeny dostawcy tożsamości lub wprowadź inne"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Wyrównaj do lewej"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Wyrównaj do prawej"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3488,6 +3500,12 @@ msgstr "DW: {names}"
 msgid "Celebrate"
 msgstr "Świętuj"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Wyśrodkuj"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4794,8 +4812,8 @@ msgstr "Nie udało się zapisać skrzynki pocztowej: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "Nie udało się wysłać „{subject}”: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "Nie udało się wysłać „{subject}”: {why}. Wiadomość czeka w Skrzynce nadawczej."

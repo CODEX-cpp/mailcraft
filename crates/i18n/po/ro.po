@@ -1509,6 +1509,18 @@ msgstr "Agendă"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Acceptați adresele din afara domeniului furnizorului de identitate sau introduceți altele"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Aliniere la stânga"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Aliniere la dreapta"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3486,6 +3498,12 @@ msgstr "Cc: {names}"
 msgid "Celebrate"
 msgstr "Sărbătorește"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centrare"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4792,8 +4810,8 @@ msgstr "Cutia poștală nu a putut fi salvată: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}” nu a putut fi trimis: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}” nu a putut fi trimis: {why}. Este păstrat în Mesaje de trimis."

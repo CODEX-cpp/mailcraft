@@ -1511,6 +1511,18 @@ msgstr "予定一覧"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "ID プロバイダーのドメイン外のアドレスに同意するか、別のアドレスを入力してください"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "左揃え"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "右揃え"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3482,6 +3494,12 @@ msgstr "CC: {names}"
 msgid "Celebrate"
 msgstr "お祝い"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "中央揃え"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4788,8 +4806,8 @@ msgstr "メールボックスを保存できませんでした: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "「{subject}」を送信できませんでした: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "「{subject}」を送信できませんでした: {why}。送信トレイに保留されています。"
