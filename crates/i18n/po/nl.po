@@ -7760,8 +7760,9 @@ msgstr "Hoog bovenaan"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
+#, fuzzy
 msgid "Highlight"
-msgstr ""
+msgstr "Markering"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs

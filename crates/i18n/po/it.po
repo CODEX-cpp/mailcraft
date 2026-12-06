@@ -8025,8 +8025,9 @@ msgstr "Alta in alto"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
+#, fuzzy
 msgid "Highlight"
-msgstr ""
+msgstr "Evidenziazione"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs

@@ -8058,6 +8058,12 @@ msgstr "Wysoka ważność"
 msgid "High on top"
 msgstr "Wysoka na górze"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "Wyróżnienie"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

@@ -8056,8 +8056,9 @@ msgstr "Ridicată deasupra"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
+#, fuzzy
 msgid "Highlight"
-msgstr ""
+msgstr "Evidențiere"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
