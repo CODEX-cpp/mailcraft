@@ -1499,6 +1499,18 @@ msgstr "Ko v pošti sprejmete, pogojno sprejmete ali zavrnete prošnjo za sreča
 msgid "Agenda"
 msgstr "Dnevni red"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Poravnaj levo"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Poravnaj desno"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3461,6 +3473,12 @@ msgstr "Kp: {names}"
 msgid "Celebrate"
 msgstr "Praznuj"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Na sredino"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4749,8 +4767,8 @@ msgstr "Poštnega predala ni bilo mogoče shraniti: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ ni bilo mogoče poslati: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}“ ni bilo mogoče poslati: {why}. Sporočilo čaka v Odpošlji."
