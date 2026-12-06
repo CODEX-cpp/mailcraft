@@ -286,7 +286,9 @@ fn the_favorites_stay_put_when_pinned_and_scroll_when_not() {
         harness.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
             delta: vec2(0.0, -3.0 * ROW_H),
+            phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         harness.run_steps(3);
         let scrolled = harness.state().hit.rect("folderHeading", account).unwrap();
