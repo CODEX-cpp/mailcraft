@@ -12450,6 +12450,12 @@ msgstr "Er kwam niets terug van de aanmeldpagina van Microsoft. Mogelijk is die 
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Er kwam niet op tijd iets terug van de aanmeldpagina."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Er kwam niets terug van de aanmeldpagina van uw identiteitsprovider"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -12740,6 +12746,12 @@ msgstr "Uit: afbeeldingen blijven alleen in het geheugen en worden opnieuw gedow
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Vaak langer dan de host van de provider, met het pad van een realm of een toepassing: voer het in zoals uw provider het toont, tot de laatste schuine streep."
 
 #. name
 #: crates/time/src/lib.rs
@@ -17648,6 +17660,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "Aanmelden gebeurt op de pagina van Microsoft in een webbrowser, en op deze computer kon er geen worden gestart. Controleer of er een standaardbrowser is ingesteld en probeer het opnieuw."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "Aanmelden gebeurt op de pagina van uw identiteitsprovider in een webbrowser, en op deze computer kon er geen worden gestart. Controleer of er een standaardbrowser is en probeer het opnieuw."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -17658,6 +17676,12 @@ msgstr "Aanmelden is onverwacht gestopt"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Bezig met aanmelden bij {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Aanmelden met uw eigen identiteitsprovider gebruikt geen beheerderstoestemming van Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23872,6 +23896,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "U bent teruggekeerd van de pagina van Microsoft zonder aan te melden: u hebt daar nee gezegd, of de pagina stuurde u terug."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "U kwam terug van de pagina van uw identiteitsprovider zonder te zijn aangemeld: u weigerde daar, of de pagina stuurde u terug."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24047,6 +24077,12 @@ msgstr "De DNS van uw domein noemt geen server voor de automatische instelling. 
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "De DNS van uw domein wijst de autodiscovernaam naar {host}, maar noemt de server niet in de record voor de automatische instelling van Exchange. Het kan een webhost zijn, niet de mailserver van uw organisatie."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "De pagina van uw identiteitsprovider kwam terug zonder u aan te melden"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27109,8 +27145,8 @@ msgstr "het adres van de identiteitsprovider (uitgever) mag geen query of fragme
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "de identiteitsprovider beschrijft zichzelf niet op de gebruikelijke adressen: voer de aanmeldadressen in"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "de identiteitsprovider beschrijft zichzelf niet op de gebruikelijke adressen: controleer het adres, dat vaak langer is dan de host (dat van een realm of een toepassing), of voer de aanmeldadressen in"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27171,6 +27207,12 @@ msgstr "de beschrijving van de identiteitsprovider is niet de verwachte JSON"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "de beschrijving van de identiteitsprovider noemt een andere uitgever dan het ingevoerde adres: controleer het adres, teken voor teken"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "de beschrijving van de identiteitsprovider noemt een andere uitgever, {named}, dan het ingevoerde adres: controleer het adres teken voor teken"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -30912,6 +30954,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "de identiteitsprovider beschrijft zichzelf niet op de gebruikelijke adressen: voer de aanmeldadressen in"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

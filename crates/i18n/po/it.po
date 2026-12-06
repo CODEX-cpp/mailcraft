@@ -12830,6 +12830,12 @@ msgstr "Dalla pagina di accesso di Microsoft non è tornato nulla. Potrebbe esse
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Dalla pagina di accesso non è tornato nulla in tempo."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Non è tornato nulla dalla pagina di accesso del tuo provider di identità"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13123,6 +13129,12 @@ msgstr "Disattivato: le immagini restano solo in memoria e vengono scaricate di 
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Spesso più lungo dell'host del provider, con il percorso di un realm o di un'applicazione: inseriscilo come lo mostra il tuo provider, fino all'ultima barra."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18176,6 +18188,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "L'accesso avviene sulla pagina di Microsoft in un browser web, ma su questo computer non è stato possibile avviarne nessuno. Verifica che ci sia un browser predefinito, poi riprova."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "L'accesso avviene sulla pagina del tuo provider di identità in un browser web, e su questo computer non è stato possibile avviarne nessuno. Controlla che abbia un browser predefinito, poi riprova."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18186,6 +18204,12 @@ msgstr "L'accesso si è interrotto in modo imprevisto"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Accesso a {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "L'accesso con il tuo provider di identità non usa il consenso amministratore di Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24463,6 +24487,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Sei tornato dalla pagina di Microsoft senza aver effettuato l'accesso: lì hai detto di no, oppure la pagina ti ha rimandato indietro."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Sei tornato dalla pagina del tuo provider di identità senza aver eseguito l'accesso: hai rifiutato lì, oppure la pagina ti ha rimandato indietro."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24641,6 +24671,12 @@ msgstr "Il DNS del tuo dominio non indica alcun server per la configurazione aut
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "Il DNS del tuo dominio fa puntare il nome autodiscover a {host}, ma non lo indica nel record per la configurazione automatica di Exchange. Potrebbe essere un host web e non il server di posta della tua organizzazione."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "La pagina del tuo provider di identità è tornata senza farti accedere"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27709,8 +27745,8 @@ msgstr "l'indirizzo del provider di identità (emittente) non può contenere una
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "il provider di identità non si descrive agli indirizzi consueti: inserisci i suoi indirizzi di accesso"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "il provider di identità non si descrive agli indirizzi consueti: controlla il suo indirizzo, spesso più lungo del suo host (quello di un realm o di un'applicazione), oppure inserisci i suoi indirizzi di accesso"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27771,6 +27807,12 @@ msgstr "la descrizione del provider di identità non è il JSON previsto"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "la descrizione del provider di identità nomina un emittente diverso dall'indirizzo inserito: controlla l'indirizzo, carattere per carattere"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "la descrizione del provider di identità indica un altro emittente, {named}, rispetto all'indirizzo inserito: controlla l'indirizzo, carattere per carattere"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31517,6 +31559,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "il provider di identità non si descrive agli indirizzi consueti: inserisci i suoi indirizzi di accesso"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

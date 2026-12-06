@@ -12852,6 +12852,12 @@ msgstr "לא התקבלה תשובה מדף הכניסה של Microsoft. יית�
 msgid "Nothing came back from the sign-in page in time."
 msgstr "לא התקבלה תשובה מדף הכניסה בזמן."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "שום דבר לא חזר מדף הכניסה של ספק הזהות"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13145,6 +13151,12 @@ msgstr "כבוי: תמונות נשמרות בזיכרון בלבד ויורדו
 #, fuzzy
 msgid "Offline"
 msgstr "לא מקוון"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "לרוב ארוכה משם המארח של הספק, עם נתיב של realm או של יישום: הזינו אותה כפי שהספק מציג אותה, עד הלוכסן האחרון."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18217,6 +18229,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "הכניסה מתבצעת בדף של Microsoft בדפדפן אינטרנט, ולא ניתן היה להפעיל דפדפן במחשב זה. יש לבדוק שמוגדר בו דפדפן ברירת מחדל ולנסות שוב."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "הכניסה מתבצעת בדף של ספק הזהות בדפדפן אינטרנט, ולא ניתן היה להפעיל אף דפדפן במחשב הזה. ודאו שיש בו דפדפן ברירת מחדל, ואז נסו שוב."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18227,6 +18245,12 @@ msgstr "הכניסה הופסקה באופן בלתי צפוי"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "מתחבר לשרת {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "כניסה עם ספק זהות משלכם אינה משתמשת בתהליך הסכמת המנהל של Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24521,6 +24545,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "חזרת מהדף של Microsoft בלי להתחבר: סירבת שם, או שהדף החזיר אותך."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "חזרתם מהדף של ספק הזהות בלי להיכנס: סירבתם שם, או שהדף החזיר אתכם."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24699,6 +24729,12 @@ msgstr "ה־DNS של הדומיין אינו מציין שרת להגדרה או
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "ה־DNS של הדומיין מפנה את שם ה־autodiscover אל {host}, אך אינו מציין אותו ברשומה להגדרה האוטומטית של Exchange. ייתכן שזהו שרת אירוח אתרים ולא שרת הדואר של הארגון."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "הדף של ספק הזהות חזר בלי להכניס אתכם"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27770,8 +27806,8 @@ msgstr "כתובת ספק הזהויות (המנפיק) אינה יכולה לה
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "ספק הזהויות אינו מתאר את עצמו בכתובות הרגילות: יש להזין את כתובות הכניסה שלו"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "ספק הזהות אינו מתאר את עצמו בכתובות הרגילות: בדקו את הכתובת שלו, שלרוב ארוכה משם המארח (כתובת של realm או של יישום), או הזינו את כתובות הכניסה שלו"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27832,6 +27868,12 @@ msgstr "התיאור של ספק הזהויות אינו JSON כפי שהוא א
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "התיאור של ספק הזהויות מציין מנפיק שונה מהכתובת שהוזנה: יש לבדוק את הכתובת, תו אחר תו"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "התיאור של ספק הזהות מציין מנפיק אחר, {named}, מהכתובת שהוזנה: בדקו את הכתובת, תו אחר תו"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31582,6 +31624,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "ספק הזהויות אינו מתאר את עצמו בכתובות הרגילות: יש להזין את כתובות הכניסה שלו"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

@@ -78,7 +78,11 @@ impl Discovered {
 /// document, else its RFC 8414 one. The error says what was wrong with the last one tried.
 pub fn discover(issuer: &str) -> Result<Discovered, NetError> {
     let issuer = checked_issuer(issuer)?;
-    let mut last = NetError::Config(said!("the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"));
+    // (An issuer is often longer than its host, a realm's or an application's address: the
+    // host alone describes nothing at Keycloak or authentik, #1844 real-server test.)
+    let mut last = NetError::Config(said!(
+        "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+    ));
     for address in addresses(&issuer) {
         match fetch(&address) {
             Ok(Some(body)) => match read(&issuer, &body) {
@@ -313,7 +317,18 @@ pub fn read(issuer: &str, body: &[u8]) -> Result<Discovered, NetError> {
             .collect()
     };
     let issuer = issuer.trim();
-    if text("issuer") != issuer {
+    let named = text("issuer");
+    if named != issuer {
+        // The issuer it names, when it is one to show: an address, checked and capped like the
+        // others, never control or bidirectional characters (#1844 real-server test).
+        let showable = named.len() <= MAX_ENTRY && named.bytes().all(|b| b.is_ascii_graphic()) && !named.is_empty();
+        if showable && mailcraft_model::oauth::endpoint(named).is_ok() {
+            let named = named.to_string();
+            return Err(NetError::Config(said!(
+                "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character",
+                named
+            )));
+        }
         return Err(NetError::Config(said!(
             "the identity provider's description names another issuer than the address entered: check the address, character for character"
         )));

@@ -426,6 +426,15 @@ impl AccountSetup {
         let kept_for_others = has_secret && self.oauth.as_ref().is_some_and(|o| !self.secret_settings_unchanged(o));
         let Some(oauth) = self.oauth.as_mut() else { return };
         field(ui, pass, "issuer", tl!("Identity provider (issuer)"), &mut oauth.issuer, "https://id.example.org/realms/mail", 2048);
+        // (The host alone describes nothing at Keycloak or authentik, and nothing else on the page
+        // says so, #1844 real-server test.)
+        note(
+            ui,
+            tl!(
+                "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+            ),
+            t.text_dim,
+        );
         // Another issuer: what Discover found for the one before isn't its (#1844 review).
         if let Some(found) = self.own.discovered.clone().filter(|found| found.issuer != oauth.issuer.trim()) {
             forget_discovered(oauth, &found);

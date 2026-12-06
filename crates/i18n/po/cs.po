@@ -12873,6 +12873,12 @@ msgstr "Z přihlašovací stránky Microsoftu se nic nevrátilo. Možná byla za
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Z přihlašovací stránky se nic nevrátilo včas."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Z přihlašovací stránky vašeho poskytovatele identity se nic nevrátilo"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13166,6 +13172,12 @@ msgstr "Vypnuto: obrázky se drží jen v paměti a stahují se znovu, když jso
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Často delší než hostitel poskytovatele, s cestou realmu nebo aplikace: zadejte ji tak, jak ji poskytovatel zobrazuje, až po poslední lomítko."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18246,6 +18258,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "Přihlášení probíhá na stránce Microsoftu ve webovém prohlížeči a v tomto počítači se žádný nepodařilo spustit. Zkontrolujte, zda je nastaven výchozí prohlížeč, a zkuste to znovu."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "Přihlášení probíhá na stránce poskytovatele identity ve webovém prohlížeči a na tomto počítači se žádný nepodařilo spustit. Zkontrolujte, že má výchozí prohlížeč, a zkuste to znovu."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18256,6 +18274,12 @@ msgstr "Přihlašování se nečekaně zastavilo"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Přihlašuji se k {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Přihlášení přes vlastního poskytovatele identity nepoužívá souhlas správce Microsoftu"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24574,6 +24598,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Vrátili jste se ze stránky Microsoftu bez přihlášení: buď jste tam odmítli, nebo vás stránka poslala zpět."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Vrátili jste se ze stránky poskytovatele identity bez přihlášení: buď jste tam odmítli, nebo vás stránka poslala zpět."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24752,6 +24782,12 @@ msgstr "DNS vaší domény neuvádí žádný server pro automatické nastavení
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "DNS vaší domény směruje název autodiscover na {host}, ale neuvádí ho v záznamu pro automatické nastavení Exchange. Může jít spíš o webhosting než o poštovní server vaší organizace."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "Stránka vašeho poskytovatele identity se vrátila, aniž by vás přihlásila"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27826,8 +27862,8 @@ msgstr "adresa zprostředkovatele identity (vydavatele) nesmí obsahovat dotaz a
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "zprostředkovatel identity se na obvyklých adresách nepopisuje: zadejte jeho přihlašovací adresy"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "poskytovatel identity se na obvyklých adresách nepopisuje: zkontrolujte jeho adresu, která je často delší než jeho hostitel (adresa realmu nebo aplikace), nebo zadejte jeho přihlašovací adresy"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27888,6 +27924,12 @@ msgstr "popis zprostředkovatele identity není očekávaný JSON"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "popis zprostředkovatele identity uvádí jiného vydavatele než zadaná adresa: zkontrolujte adresu znak po znaku"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "popis poskytovatele identity uvádí jiného vydavatele, {named}, než zadaná adresa: zkontrolujte adresu znak po znaku"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31780,6 +31822,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "zprostředkovatel identity se na obvyklých adresách nepopisuje: zadejte jeho přihlašovací adresy"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

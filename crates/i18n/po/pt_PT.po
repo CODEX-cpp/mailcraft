@@ -12851,6 +12851,12 @@ msgstr "Nada voltou da página de entrada da Microsoft. Pode ter sido fechada, o
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Nada voltou da página de entrada a tempo."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Nada voltou da página de início de sessão do seu fornecedor de identidade"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13144,6 +13150,12 @@ msgstr "Desativado: as imagens ficam só na memória e são descarregadas de nov
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Costuma ser mais longo do que o anfitrião do fornecedor, com o caminho de um realm ou de uma aplicação: introduza-o tal como o seu fornecedor o mostra, até à última barra."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18216,6 +18228,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "A entrada acontece na página da Microsoft num navegador, e nenhum pôde ser iniciado neste computador. Confira se tem um navegador padrão e tente de novo."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "O início de sessão acontece na página do seu fornecedor de identidade num navegador, e não foi possível abrir nenhum neste computador. Verifique se tem um navegador predefinido e tente novamente."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18226,6 +18244,12 @@ msgstr "A entrada parou inesperadamente"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Entrando em {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Iniciar sessão com o seu próprio fornecedor de identidade não usa o consentimento de administrador da Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24518,6 +24542,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Voltou da página da Microsoft sem ter entrado: disse não lá, ou a página te mandou de volta."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Voltou da página do seu fornecedor de identidade sem ter iniciado sessão: recusou lá, ou a página mandou-o de volta."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24696,6 +24726,12 @@ msgstr "O DNS do seu domínio não nomeia servidor para definição automática.
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "O DNS do seu domínio aponta o nome autodiscover para {host}, mas não o nomeia no registo da definição automática do Exchange. Pode ser um host web em vez do servidor de e-mail da organização."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "A página do seu fornecedor de identidade voltou sem iniciar a sua sessão"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27767,8 +27803,8 @@ msgstr "o endereço do fornecedor de identidade (emissor) não pode ter consulta
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "o fornecedor de identidade não se descreve nos endereços habituais: introduza os seus endereços de entrada"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "o fornecedor de identidade não se descreve nos endereços habituais: verifique o endereço, que costuma ser mais longo do que o anfitrião (o de um realm ou de uma aplicação), ou introduza os endereços de início de sessão"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27829,6 +27865,12 @@ msgstr "a descrição do fornecedor de identidade não é o JSON que devia ser"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "a descrição do fornecedor de identidade indica um emissor diferente do endereço introduzido: verifique o endereço, carácter a carácter"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "a descrição do fornecedor de identidade indica outro emissor, {named}, diferente do endereço introduzido: verifique o endereço, carácter a carácter"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31579,6 +31621,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "o fornecedor de identidade não se descreve nos endereços habituais: introduza os seus endereços de entrada"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

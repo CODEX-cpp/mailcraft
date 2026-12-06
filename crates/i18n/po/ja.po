@@ -12831,6 +12831,12 @@ msgstr "Microsoft のサインイン ページから応答がありませんで�
 msgid "Nothing came back from the sign-in page in time."
 msgstr "サインイン ページから時間内に応答がありませんでした。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "ID プロバイダーのサインイン ページから何も戻りませんでした"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13124,6 +13130,12 @@ msgstr "オフ: 画像はメモリ内にのみ保持され、次に必要にな�
 #, fuzzy
 msgid "Offline"
 msgstr "オフライン"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "プロバイダーのホスト名より長く、レルムやアプリケーションのパスを含むことがよくあります: プロバイダーが表示するとおり、最後のスラッシュまで入力してください。"
 
 #. name
 #: crates/time/src/lib.rs
@@ -18188,6 +18200,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "サインインは Web ブラウザー上の Microsoft のページで行いますが、このコンピューターでブラウザーを起動できませんでした。既定のブラウザーが設定されているか確認して、もう一度お試しください。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "サインインは Web ブラウザーで ID プロバイダーのページで行いますが、このコンピューターではブラウザーを起動できませんでした。既定のブラウザーがあることを確認してから、もう一度お試しください。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18198,6 +18216,12 @@ msgstr "サインインが予期せず停止しました"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "{server}にサインインしています"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "独自の ID プロバイダーでのサインインは Microsoft の管理者の同意フローを使いません"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24462,6 +24486,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "サインインせずに Microsoft のページから戻ってきました。そこで「いいえ」を選んだか、ページから戻されました。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "サインインしないまま ID プロバイダーのページから戻りました: そこで拒否したか、ページが戻しました。"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24640,6 +24670,12 @@ msgstr "ドメインの DNS に、自動セットアップ用のサーバーが�
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "ドメインの DNS では autodiscover の名前が{host}を指していますが、Exchange の自動セットアップ用のレコードには指定されていません。組織のメール サーバーではなく、Web ホストの可能性があります。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "ID プロバイダーのページはサインインせずに戻りました"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27708,8 +27744,8 @@ msgstr "ID プロバイダー (発行者) のアドレスにクエリやフラ�
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "ID プロバイダーが通常のアドレスで構成情報を公開していません。サインイン アドレスを入力してください"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "ID プロバイダーは通常のアドレスで自身を説明していません: アドレスを確認してください。ホスト名より長いことがよくあります（レルムやアプリケーションのアドレス）。またはサインインのアドレスを入力してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27770,6 +27806,12 @@ msgstr "ID プロバイダーの構成情報が正しい JSON ではありませ
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "ID プロバイダーの構成情報に、入力したアドレスとは別の発行者が記載されています。アドレスを 1 文字ずつ確認してください"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "ID プロバイダーの説明は、入力したアドレスとは別の発行者 {named} を示しています: アドレスを 1 文字ずつ確認してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31378,6 +31420,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "ID プロバイダーが通常のアドレスで構成情報を公開していません。サインイン アドレスを入力してください"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

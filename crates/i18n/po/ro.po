@@ -12871,6 +12871,12 @@ msgstr "Nu a venit nimic de la pagina de autentificare Microsoft. Este posibil s
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Nu a venit nimic de la pagina de autentificare la timp."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Nu s-a întors nimic de la pagina de conectare a furnizorului de identitate"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13164,6 +13170,12 @@ msgstr "Dezactivat: imaginile se păstrează doar în memorie și se descarcă d
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Adesea mai lungă decât gazda furnizorului, cu calea unui realm sau a unei aplicații: introduceți-o așa cum o arată furnizorul, până la ultima bară oblică."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18244,6 +18256,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "Autentificarea se face pe pagina Microsoft, într-un browser web, iar pe acest computer nu a putut fi pornit niciunul. Verifică dacă are un browser implicit, apoi încearcă din nou."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "Conectarea are loc pe pagina furnizorului de identitate într-un browser web și pe acest computer nu a putut fi pornit niciunul. Verificați că are un browser implicit, apoi încercați din nou."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18254,6 +18272,12 @@ msgstr "Conectarea s-a oprit neașteptat"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Conectare la {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Conectarea cu propriul furnizor de identitate nu folosește consimțământul de administrator Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24570,6 +24594,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Te-ai întors de pe pagina Microsoft fără să te autentifici: ai spus nu acolo sau pagina te-a trimis înapoi."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "V-ați întors de pe pagina furnizorului de identitate fără să vă fi conectat: ați refuzat acolo sau pagina v-a trimis înapoi."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24748,6 +24778,12 @@ msgstr "DNS-ul domeniului dvs. nu indică niciun server pentru configurarea auto
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "DNS-ul domeniului dvs. indică numele autodiscover către {host}, dar nu îl indică în înregistrarea pentru configurarea automată Exchange. Poate fi un server web, nu serverul de e-mail al organizației dvs."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "Pagina furnizorului de identitate s-a întors fără să vă conecteze"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27820,8 +27856,8 @@ msgstr "adresa furnizorului de identitate (emitent) nu poate avea o interogare s
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "furnizorul de identitate nu se descrie la adresele obișnuite: introduceți adresele sale de conectare"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "furnizorul de identitate nu se descrie la adresele obișnuite: verificați adresa sa, adesea mai lungă decât gazda (cea a unui realm sau a unei aplicații), sau introduceți adresele sale de conectare"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27882,6 +27918,12 @@ msgstr "descrierea furnizorului de identitate nu este JSON-ul așteptat"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "descrierea furnizorului de identitate numește alt emitent decât adresa introdusă: verificați adresa, caracter cu caracter"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "descrierea furnizorului de identitate numește alt emitent, {named}, decât adresa introdusă: verificați adresa, caracter cu caracter"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31774,6 +31816,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "furnizorul de identitate nu se descrie la adresele obișnuite: introduceți adresele sale de conectare"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

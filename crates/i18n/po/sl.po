@@ -12897,6 +12897,12 @@ msgstr "S Microsoftove strani za prijavo se ni nič vrnilo. Morda je bila zaprta
 msgid "Nothing came back from the sign-in page in time."
 msgstr "S strani za prijavo se pravočasno ni nič vrnilo."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "S prijavne strani vašega ponudnika identitete se ni vrnilo nič"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13190,6 +13196,12 @@ msgstr "Izklopljeno: slike so samo v pomnilniku in se ob naslednji potrebi znova
 #, fuzzy
 msgid "Offline"
 msgstr "Brez povezave"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Pogosto daljši od gostitelja ponudnika, s potjo realma ali aplikacije: vnesite ga tako, kot ga prikaže ponudnik, do zadnje poševnice."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18278,6 +18290,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "Prijava poteka na strani Microsoft v spletnem brskalniku, na tem računalniku pa ga ni bilo mogoče zagnati. Preverite, da ima privzeti brskalnik, in poskusite znova."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "Prijava poteka na strani ponudnika identitete v spletnem brskalniku, na tem računalniku pa ni bilo mogoče zagnati nobenega. Preverite, ali ima privzeti brskalnik, in poskusite znova."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18288,6 +18306,12 @@ msgstr "Prijava se je nepričakovano ustavila"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Prijava v {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Prijava z lastnim ponudnikom identitete ne uporablja Microsoftovega skrbniškega soglasja"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24630,6 +24654,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "S strani Microsoft ste se vrnili, ne da bi se prijavili: tam ste rekli ne ali pa vas je stran poslala nazaj."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Vrnili ste se s strani ponudnika identitete, ne da bi se prijavili: tam ste zavrnili ali pa vas je stran poslala nazaj."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24808,6 +24838,12 @@ msgstr "DNS vaše domene ne imenuje strežnika za samodejno nastavitev. MailCraf
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "DNS vaše domene usmeri ime autodiscover na {host}, a ga ne navede v zapisu za samodejno nastavitev Exchange. Morda je spletni gostitelj in ne poštni strežnik vaše organizacije."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "Stran vašega ponudnika identitete se je vrnila, ne da bi vas prijavila"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27885,8 +27921,8 @@ msgstr "naslov ponudnika identitete (izdajatelja) ne sme vsebovati poizvedbe ali
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "ponudnik identitete se na običajnih naslovih ne opiše: vnesite njegove naslove za prijavo"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "ponudnik identitete se na običajnih naslovih ne opiše: preverite njegov naslov, ki je pogosto daljši od gostitelja (naslov realma ali aplikacije), ali vnesite njegove naslove za prijavo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27947,6 +27983,12 @@ msgstr "opis ponudnika identitete ni pravilen JSON"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "opis ponudnika identitete navaja drugega izdajatelja kot vneseni naslov: preverite naslov, znak za znakom"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "opis ponudnika identitete navaja drugega izdajatelja, {named}, kot vneseni naslov: preverite naslov znak za znakom"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31981,6 +32023,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "ponudnik identitete se na običajnih naslovih ne opiše: vnesite njegove naslove za prijavo"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

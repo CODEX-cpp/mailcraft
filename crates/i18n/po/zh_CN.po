@@ -12826,6 +12826,12 @@ msgstr "Microsoft 登录页面没有返回任何内容。页面可能已被关�
 msgid "Nothing came back from the sign-in page in time."
 msgstr "登录页面未在规定时间内返回任何内容。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "身份提供方的登录页面没有返回任何内容"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13119,6 +13125,12 @@ msgstr "关闭：图片只保存在内存中，下次需要时重新下载，因
 #, fuzzy
 msgid "Offline"
 msgstr "离线"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "通常比提供方的主机名更长，带有 realm 或应用的路径：请按提供方显示的样子输入，直到最后一个斜杠。"
 
 #. name
 #: crates/time/src/lib.rs
@@ -18177,6 +18189,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "登录在浏览器中的 Microsoft 页面上进行,但此计算机上无法启动浏览器。请检查是否设置了默认浏览器,然后重试。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "登录在网页浏览器中身份提供方的页面上进行，但此电脑上无法启动任何浏览器。请检查是否有默认浏览器，然后重试。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18187,6 +18205,12 @@ msgstr "登录意外中断"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "正在登录 {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "使用您自己的身份提供方登录不使用 Microsoft 的管理员同意流程"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24457,6 +24481,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "您从 Microsoft 页面返回但未登录:您在那里选择了拒绝,或该页面将您送了回来。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "您从身份提供方的页面返回，但没有登录：您在那里拒绝了，或页面将您送回。"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24635,6 +24665,12 @@ msgstr "您域名的 DNS 没有指定自动设置所用的服务器。MailCraft 
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "您域名的 DNS 将其 autodiscover 名称指向 {host}，但在 Exchange 自动设置的记录中没有指定它。它可能是一台网站主机，而不是您组织的邮件服务器。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "身份提供方的页面返回了，但未让您登录"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27703,8 +27739,8 @@ msgstr "身份提供程序（颁发者）地址不能包含查询或片段"
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "身份提供程序未在常用地址上描述自身：请输入其登录地址"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "身份提供方未在常用地址描述自身：请检查其地址，它通常比主机名更长（某个 realm 或应用的地址），或输入其登录地址"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27765,6 +27801,12 @@ msgstr "身份提供程序的描述不是预期的 JSON"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "身份提供程序的描述所列颁发者与输入的地址不同：请逐字符检查地址"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "身份提供方的描述指明的颁发者 {named} 与输入的地址不同：请逐字符检查地址"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31373,6 +31415,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "身份提供程序未在常用地址上描述自身：请输入其登录地址"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

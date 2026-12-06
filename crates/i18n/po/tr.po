@@ -12856,6 +12856,12 @@ msgstr "Microsoft'un oturum açma sayfasından yanıt gelmedi. Kapatılmış vey
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Oturum açma sayfasından zamanında yanıt gelmedi."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Kimlik sağlayıcınızın oturum açma sayfasından hiçbir şey dönmedi"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13149,6 +13155,12 @@ msgstr "Kapalı: görseller yalnızca bellekte tutulur ve bir sonraki gereksinim
 #, fuzzy
 msgid "Offline"
 msgstr "Çevrimdışı"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Çoğu zaman sağlayıcının sunucu adından uzundur, bir realm'in ya da uygulamanın yolunu içerir: sağlayıcınızın gösterdiği gibi, son eğik çizgiye kadar girin."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18221,6 +18233,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "Oturum açma işlemi bir web tarayıcısında Microsoft sayfası üzerinden gerçekleşir ve bu bilgisayarda hiçbir tarayıcı başlatılamadı. Varsayılan bir tarayıcı ayarlı olduğunu denetleyip yeniden deneyin."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "Oturum açma, kimlik sağlayıcınızın sayfasında bir web tarayıcısında yapılır ve bu bilgisayarda hiçbiri başlatılamadı. Varsayılan bir tarayıcı olduğunu kontrol edin, sonra yeniden deneyin."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18231,6 +18249,12 @@ msgstr "Oturum açma beklenmedik şekilde durdu"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "{server} sunucusunda oturum açılıyor"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "Kendi kimlik sağlayıcınızla oturum açmak Microsoft'un yönetici onayı akışını kullanmaz"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24523,6 +24547,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Microsoft sayfasından oturum açmadan döndünüz: orada onay vermediniz veya sayfa sizi geri yönlendirdi."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Kimlik sağlayıcınızın sayfasından oturum açmadan döndünüz: orada hayır dediniz ya da sayfa sizi geri gönderdi."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24701,6 +24731,12 @@ msgstr "Alan adınızın DNS kayıtlarında otomatik kurulum için bir sunucu be
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "Alan adınızın DNS kayıtları otomatik keşif adını {host} sunucusuna yönlendiriyor ancak Exchange otomatik kurulum kaydında bu sunucuyu belirtmiyor. Bu, kuruluşunuzun posta sunucusu yerine bir web barındırıcısı olabilir."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "Kimlik sağlayıcınızın sayfası oturumunuzu açmadan geri döndü"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27772,8 +27808,8 @@ msgstr "kimlik sağlayıcı (issuer) adresi sorgu veya parça (fragment) içerem
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "kimlik sağlayıcı kendini olağan adreslerde tanımlamıyor: oturum açma adreslerini girin"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "kimlik sağlayıcı kendini olağan adreslerde tanımlamıyor: adresini kontrol edin; adres çoğu zaman sunucu adından uzundur (bir realm'in ya da uygulamanın adresi), ya da oturum açma adreslerini girin"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27834,6 +27870,12 @@ msgstr "kimlik sağlayıcının açıklaması beklenen JSON biçiminde değil"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "kimlik sağlayıcının açıklaması girilen adresten farklı bir yayımcı (issuer) adlandırıyor: adresi karakter karakter denetleyin"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "kimlik sağlayıcının açıklaması girilen adresten farklı bir yayıncı adlandırıyor, {named}: adresi karakter karakter kontrol edin"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31584,6 +31626,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "kimlik sağlayıcı kendini olağan adreslerde tanımlamıyor: oturum açma adreslerini girin"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

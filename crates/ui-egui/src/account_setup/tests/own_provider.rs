@@ -357,3 +357,44 @@ fn another_issuer_takes_away_what_discover_found() {
     assert!(oauth.token.is_empty() && oauth.authorize.is_empty(), "{oauth:?}");
     assert!(!oauth.issuer_in_response && oauth.base_scopes.is_none());
 }
+
+/// The wizard at Connect for an own identity provider's account, its addresses found, with a
+/// host whose sign-in answers `how`.
+fn own_sign_in_ending(how: &str) -> Harness<'static, MailApp> {
+    let mut a = app(false);
+    sign_ins(&mut a, Some(Err(how.into())));
+    discovering(&mut a, &[]);
+    let mut h = at_password(a);
+    click(&mut h, "Sign in with your identity provider (OAuth 2.0) instead");
+    wizard_mut(&mut h).oauth.as_mut().unwrap().issuer = ISSUER.into();
+    h.run_steps(2);
+    click(&mut h, "Discover");
+    h.run_steps(3);
+    wizard_mut(&mut h).client_id = "mailcraft".into();
+    click(&mut h, "Connect");
+    h.run_steps(4);
+    h
+}
+
+/// An own identity provider's refusal says nothing of Microsoft: no help about Microsoft's
+/// administrator consent, no "Mail only", and a no or a closed page said in its own words
+/// (#1844 real-server test); the approval commands are refused for it.
+#[test]
+fn an_own_providers_refusal_offers_nothing_of_microsofts_approval() {
+    for (how, title) in [
+        ("your identity provider refused the sign-in", "Signing in didn't work"),
+        (crate::approval::SIGN_IN_DECLINED, "Your identity provider's page came back without signing you in"),
+        (crate::approval::SIGN_IN_TIMED_OUT, "Nothing came back from your identity provider's sign-in page"),
+        (crate::approval::NO_BROWSER, "MailCraft couldn't open your browser"),
+    ] {
+        let mut h = own_sign_in_ending(how);
+        assert_eq!(page(&h), Some(Page::SignIn), "{how}");
+        assert!(wizard(&h).unwrap().ended.is_some(), "{how}");
+        assert!(says(&h, title), "{how}");
+        assert!(!says(&h, "Microsoft") && !says(&h, "admin approval") && !says(&h, "approve MailCraft"), "{how}");
+        assert!(h.query_by_role_and_label(Role::Button, "Mail only").is_none(), "{how}");
+        assert!(h.query_by_role_and_label(Role::Button, "Try again").is_some(), "{how}");
+        assert!(h.state_mut().execute("ui.copyAdminMessage", json!({})).is_err(), "{how}");
+        assert_eq!(page(&h), Some(Page::SignIn), "{how}");
+    }
+}

@@ -78,6 +78,24 @@ fn a_description_naming_another_issuer_is_refused() {
     ] {
         let why = error(read(typed, keycloak(ISSUER).as_bytes()));
         assert!(why.contains("another issuer"), "{typed}: {why}");
+        // The refusal names the issuer the description gives (#1844 real-server test).
+        assert!(why.contains(ISSUER), "{typed}: {why}");
+    }
+}
+
+/// An issuer the description names that isn't an address to show (control or bidirectional
+/// characters, no https, too long) is not repeated: the refusal says only that it differs.
+#[test]
+fn a_named_issuer_that_isnt_an_address_is_not_shown() {
+    let long = format!("https://id.example.org/{}", "a".repeat(300));
+    for named in
+        ["https://id.example.org/\u{202e}mail", "http://id.example.org/realms/mail", "javascript:alert(1)", "id.example.org\r\nX: y", long.as_str()]
+    {
+        let mut doc: serde_json::Value = serde_json::from_str(&keycloak(ISSUER)).unwrap();
+        doc["issuer"] = serde_json::json!(named);
+        let why = error(read(ISSUER, doc.to_string().as_bytes()));
+        assert!(why.contains("another issuer than the address entered"), "{named}: {why}");
+        assert!(!why.contains("id.example.org") && !why.contains("javascript"), "{named}: {why}");
     }
 }
 

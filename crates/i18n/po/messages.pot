@@ -10652,6 +10652,11 @@ msgstr ""
 msgid "Nothing came back from the sign-in page in time."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 msgid "Nothing coming up."
@@ -10895,6 +10900,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 msgid "Offline"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
 msgstr ""
 
 #. name
@@ -15087,6 +15097,11 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Signing in stopped unexpectedly"
 msgstr ""
@@ -15094,6 +15109,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Signing in to {server}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
 msgstr ""
 
 #. interface
@@ -20323,6 +20343,11 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 msgid "You closed the question for your PIN or passphrase."
 msgstr ""
@@ -20470,6 +20495,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your identity provider's page came back without signing you in"
 msgstr ""
 
 #. interface
@@ -23033,7 +23063,7 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -23084,6 +23114,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
 msgstr ""
 
 #. why a mail server couldn't be used

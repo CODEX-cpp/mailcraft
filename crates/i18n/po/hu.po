@@ -12830,6 +12830,12 @@ msgstr "A Microsoft bejelentkezési oldaláról nem érkezett semmi. Lehet, hogy
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Semmi sem jött vissza időben a bejelentkezési lapról."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Az identitásszolgáltató bejelentkezési oldaláról semmi sem érkezett vissza"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -13123,6 +13129,12 @@ msgstr "Ki: a képeket csak a memória őrzi, és legközelebb, amikor kellenek,
 #, fuzzy
 msgid "Offline"
 msgstr "Offline"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Gyakran hosszabb a szolgáltató gazdagépénél, egy realm vagy alkalmazás útvonalával: adja meg úgy, ahogy a szolgáltató mutatja, az utolsó perjelig."
 
 #. name
 #: crates/time/src/lib.rs
@@ -18185,6 +18197,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "A bejelentkezés a Microsoft oldalán, webböngészőben történik, de ezen a számítógépen nem sikerült böngészőt indítani. Ellenőrizze, hogy van-e alapértelmezett böngésző, majd próbálja újra."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "A bejelentkezés az identitásszolgáltató oldalán, webböngészőben történik, és ezen a számítógépen egyet sem sikerült elindítani. Ellenőrizze, hogy van-e alapértelmezett böngésző, majd próbálja újra."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18195,6 +18213,12 @@ msgstr "A bejelentkezés váratlanul leállt."
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Bejelentkezés ide: {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "A saját identitásszolgáltatóval való bejelentkezés nem használja a Microsoft rendszergazdai jóváhagyását"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24481,6 +24505,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Bejelentkezés nélkül tért vissza a Microsoft oldaláról: ott nemet mondott, vagy az oldal visszaküldte."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Bejelentkezés nélkül tért vissza az identitásszolgáltató oldaláról: ott elutasította, vagy az oldal visszaküldte."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24659,6 +24689,12 @@ msgstr "A domain DNS nevei nem szerver automatikus beállítás. MailCraft még 
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "A tartomány DNS-e a {host}-ra mutat, de nem adja meg a rekordot Exchange automatikus beállításához. Lehet, hogy webes fogadó, nem pedig a szervezet e-mail szervere."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "Az identitásszolgáltató oldala bejelentkeztetés nélkül tért vissza"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27730,8 +27766,8 @@ msgstr "az identitásszolgáltató (kibocsátó) címe nem tartalmazhat lekérde
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "az identitásszolgáltató nem írja le magát a szokásos címeken: adja meg a bejelentkezési címeit"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "az identitásszolgáltató nem írja le magát a szokásos címeken: ellenőrizze a címét, amely gyakran hosszabb a gazdagépénél (egy realm vagy alkalmazás címe), vagy adja meg a bejelentkezési címeit"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27792,6 +27828,12 @@ msgstr "az identitásszolgáltató leírása nem a várt JSON"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "az identitásszolgáltató leírása más kibocsátót nevez meg, mint a megadott cím: ellenőrizze a címet karakterről karakterre"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "az identitásszolgáltató leírása más kibocsátót nevez meg, {named}, mint a megadott cím: ellenőrizze a címet karakterről karakterre"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31542,6 +31584,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "az identitásszolgáltató nem írja le magát a szokásos címeken: adja meg a bejelentkezési címeit"
 
 #, fuzzy
 #~ msgid "Asked for besides openid email offline_access"

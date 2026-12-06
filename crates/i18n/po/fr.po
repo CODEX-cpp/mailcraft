@@ -12464,6 +12464,12 @@ msgstr "Rien n'est revenu de la page de connexion de Microsoft. Elle a peut-êtr
 msgid "Nothing came back from the sign-in page in time."
 msgstr "Rien n'est revenu de la page de connexion à temps."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "Rien n’est revenu de la page de connexion de votre fournisseur d’identité"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -12756,6 +12762,12 @@ msgstr "Désactivé : les images ne sont gardées qu'en mémoire et sont retél�
 #, fuzzy
 msgid "Offline"
 msgstr "Hors ligne"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "Souvent plus longue que l’hôte du fournisseur, avec le chemin d’un royaume ou d’une application : saisissez-la telle que votre fournisseur l’affiche, jusqu’à la dernière barre oblique."
 
 #. name
 #: crates/time/src/lib.rs
@@ -17791,6 +17803,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "La connexion se fait sur la page de Microsoft, dans un navigateur web, et aucun n'a pu être lancé sur cet ordinateur. Vérifiez qu'il a un navigateur par défaut, puis réessayez."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "La connexion se fait sur la page de votre fournisseur d’identité dans un navigateur web, et aucun n’a pu être lancé sur cet ordinateur. Vérifiez qu’il a un navigateur par défaut, puis réessayez."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -17801,6 +17819,12 @@ msgstr "La connexion s'est arrêtée de façon inattendue"
 #, fuzzy
 msgid "Signing in to {server}"
 msgstr "Connexion à {server}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "La connexion avec votre propre fournisseur d’identité n’utilise pas le consentement administrateur de Microsoft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24049,6 +24073,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Vous êtes revenu de la page de Microsoft sans vous être connecté : vous avez refusé là-bas, ou la page vous a renvoyé."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "Vous êtes revenu de la page de votre fournisseur d’identité sans vous être connecté : vous y avez refusé, ou la page vous a renvoyé."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24227,6 +24257,12 @@ msgstr "Le DNS de votre domaine ne désigne aucun serveur pour la configuration 
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "Le DNS de votre domaine redirige son nom autodiscover vers {host}, mais ne le désigne pas dans l'enregistrement de la configuration automatique d'Exchange. Il peut s'agir d'un hébergeur web plutôt que du serveur de messagerie de votre organisation."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "La page de votre fournisseur d’identité est revenue sans vous connecter"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27280,8 +27316,8 @@ msgstr "l'adresse du fournisseur d'identité (émetteur) ne peut pas contenir de
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
-msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
-msgstr "le fournisseur d'identité ne se décrit pas aux adresses habituelles : saisissez ses adresses de connexion"
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "le fournisseur d’identité ne se décrit pas aux adresses habituelles : vérifiez son adresse, souvent plus longue que son hôte (celle d’un royaume ou d’une application), ou saisissez ses adresses de connexion"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -27342,6 +27378,12 @@ msgstr "la description du fournisseur d'identité n'est pas le JSON attendu"
 #, fuzzy
 msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
 msgstr "la description du fournisseur d'identité nomme un autre émetteur que l'adresse saisie : vérifiez l'adresse, caractère par caractère"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "la description du fournisseur d’identité nomme un autre émetteur, {named}, que l’adresse saisie : vérifiez l’adresse, caractère par caractère"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -31080,6 +31122,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "the identity provider doesn't describe itself at the usual addresses: enter its sign-in addresses"
+#~ msgstr "le fournisseur d'identité ne se décrit pas aux adresses habituelles : saisissez ses adresses de connexion"
 
 #~ msgid "The colour is set in Outlook"
 #~ msgstr "La couleur est définie dans Outlook"

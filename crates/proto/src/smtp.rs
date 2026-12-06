@@ -81,13 +81,7 @@ impl<S: Read + Write> Smtp<S> {
 
     /// Continue on a stream that already greeted (after the caller wrapped it in TLS).
     pub fn resume(stream: S) -> Self {
-        Smtp {
-            wire: Wire::new(stream),
-            ext: Extensions::default(),
-            secrets: Secrets::default(),
-            sasl_failure: None,
-            refusal: None,
-        }
+        Smtp { wire: Wire::new(stream), ext: Extensions::default(), secrets: Secrets::default(), sasl_failure: None, refusal: None }
     }
 
     /// What the last [`hello`](Self::hello) learned.

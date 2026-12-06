@@ -66,9 +66,11 @@ provider's address, to check the name against.
 2. On the page with the servers, check the incoming and outgoing servers, then choose
    **Sign in with your identity provider (OAuth 2.0) instead**. (When your domain's autoconfig
    document says its mail signs in with OAuth 2.0 and names a provider, MailCraft offers that
-   provider's address: **Use it**.)
+   provider's address: **Use it**, also when the domain's SRV records name its servers.)
 3. Enter the provider's address and press **Discover**, or enter the sign-in and token
-   addresses. An address outside the provider's own domain is named, and is used only once you
+   addresses. The issuer is often longer than the provider's host: a realm's address at
+   Keycloak, an application's at Authentik; enter it as the provider shows it. An address
+   outside the provider's own domain is named, and is used only once you
    tick **I trust these addresses**. A provider on the network whose description points to this
    computer or a private network (an address such as `10.0.0.5`) is refused; one that is there
    itself may.
@@ -148,7 +150,13 @@ them on the submission port too: nothing else to set.
 ## When it doesn't work
 
 - **"the identity provider's description names another issuer"**: the address entered isn't the
-  issuer, character for character (a slash at the end, `http` for `https`, another realm).
+  issuer, character for character (a slash at the end, `http` for `https`, another realm). The
+  message names the issuer the description gives, when it is an address that can be shown.
+- **"the identity provider doesn't describe itself at the usual addresses"**: the address may be
+  the provider's host alone; its issuer is usually longer (a realm's or an application's).
+- **"your identity provider refused the sign-in"**: check that the client may use the
+  authorization code and refresh token grants. A provider with none (in Authentik, one made
+  outside its admin screen can be) answers every sign-in with `invalid_request`.
 - **"says it doesn't take the protected sign-in (PKCE with S256)"**: turn S256 on for the client.
 - **"your identity provider doesn't know this client id, or its client secret"**: check the client
   ID, and the secret for a confidential client. A provider that won't take the secret in the
