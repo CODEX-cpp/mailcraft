@@ -18488,7 +18488,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "Zatrzymano; następnym razem będzie kontynuowane od tego miejsca"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "Zatrzymywanie…"
