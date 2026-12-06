@@ -160,7 +160,9 @@ fn the_signature_bar_offers_every_basic_text_control_of_the_message_tab() {
         h.event(Event::PointerMoved(button(&h, key).center()));
         h.run_steps(4);
         let tip = crate::widgets::key_text(tip);
-        assert!(h.query_by_label(&tip).is_some(), "{key}: no tooltip {tip:?}");
+        // The tooltip, besides the button itself when its name is the tooltip's (Bullets).
+        let buttons = h.query_all_by_role_and_label(egui::accesskit::Role::Button, &tip).count();
+        assert!(h.query_all_by_label(&tip).count() > buttons, "{key}: no tooltip {tip:?}");
     }
 }
 
@@ -310,6 +312,24 @@ fn the_messages_format_gives_the_keyboard_to_the_message_not_the_open_signature(
     h.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
     h.run_steps(3);
     assert_eq!(h.ctx.memory(|m| m.focused()), Some(editor::id(h.state())), "the message has the keyboard");
+}
+
+/// A close of the signature that is refused (it has changes, and isn't told to discard them)
+/// leaves it open, and its request for the keyboard with it.
+#[test]
+fn a_refused_close_leaves_the_signature_its_request_for_the_keyboard() {
+    let mut h = signature_page();
+    into_text(&mut h);
+    type_in(&mut h, "x");
+    h.state_mut().run("format.bold", json!({})).unwrap();
+    assert!(h.state().session.signature_edit.as_ref().is_some_and(|e| e.dirty), "the signature has changes");
+    assert!(h.state().signature_focus_wanted);
+    h.ctx.memory_mut(|m| m.stop_text_input());
+    assert!(h.state_mut().execute("signature.close", json!({})).is_err(), "a changed signature isn't closed without discard");
+    assert!(h.state().session.signature_edit.is_some(), "it is still open");
+    assert!(h.state().signature_focus_wanted, "and still asks for the keyboard");
+    h.run_steps(2);
+    assert!(in_signature(&h), "which it takes");
 }
 
 /// A signature closed before its editor took the keyboard back (Escape, `signature.close`)

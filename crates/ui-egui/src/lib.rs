@@ -3165,8 +3165,10 @@ impl MailApp {
             signature_files::after_command(self, id, &params, signature_change);
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
-        // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580).
-        if matches!(id, "signature.open" | "signature.close") || self.session.signature_edit.as_ref().map(|e| &e.signature.name) != signature.as_ref()
+        // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
+        // left open by a refusal keeps it.
+        if (r.is_ok() && matches!(id, "signature.open" | "signature.close"))
+            || self.session.signature_edit.as_ref().map(|e| &e.signature.name) != signature.as_ref()
         {
             self.signature_focus_wanted = false;
         }
