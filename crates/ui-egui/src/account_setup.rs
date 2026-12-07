@@ -480,6 +480,7 @@ pub struct AccountSetup {
     /// The outgoing server takes mail without a sign-in (a relay, #836): it is never shown the
     /// password. Only for an account that signs in with one.
     outgoing_without_sign_in: bool,
+    skip_sent_append: Option<bool>,
     /// The servers are shown on the password page.
     settings_open: bool,
     /// The servers are a guess made from the domain: the page says so.
@@ -658,6 +659,7 @@ impl AccountSetup {
             incoming: ServerFields::default(),
             outgoing: ServerFields::default(),
             outgoing_without_sign_in: false,
+            skip_sent_append: None,
             settings_open: false,
             guessed: false,
             found: None,
@@ -763,6 +765,9 @@ impl AccountSetup {
         w.incoming = ServerFields::of(a.incoming.as_ref());
         w.outgoing = ServerFields::of(a.outgoing.as_ref());
         w.outgoing_without_sign_in = a.outgoing_without_sign_in;
+        if a.kind == AccountKind::Imap && !a.is_shared() {
+            w.skip_sent_append = Some(a.skip_sent_append);
+        }
         if let Some(oauth) = &a.oauth {
             w.client_id = line(&oauth.client_id, 200);
             w.tenant = line(&oauth.tenant, 64);
@@ -951,6 +956,9 @@ impl AccountSetup {
             m.insert("tenant".into(), json!(self.tenant.trim()));
         } else if self.outgoing.value().is_some() {
             m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in));
+        }
+        if let Some(skip) = self.skip_sent_append {
+            m.insert("skipSentAppend".into(), json!(skip));
         }
         m
     }
@@ -2583,6 +2591,11 @@ impl AccountSetup {
                         field(ui, pass, "tenant", tl!("Tenant"), &mut self.tenant, "common", 64);
                     }
                 }
+            }
+            if let Some(skip) = self.skip_sent_append.as_mut() {
+                let tick = ui.checkbox(skip, tl!("Skip uploading sent copies"));
+                pass.field(&tick);
+                note(ui, tl!("Use this if your server already saves messages sent through SMTP."), t.text_dim);
             }
             if let Some((_, keep)) = self.keep_offline.as_mut() {
                 caption(ui, tl!("Mail to keep offline"), &t);
@@ -4273,12 +4286,16 @@ mod tests {
         // A new name and a new password: the name goes into the account, the password to this
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
+        assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
+        h.run_steps(3);
         type_password(&mut h);
         click(&mut h, "Save");
         assert_eq!(page(&h), None);
         assert!(TextEdit::load_state(&h.ctx, password_id()).is_none());
         let account = h.state().session.mailbox.account(id).unwrap().clone();
         assert_eq!((account.display_name.as_str(), account.incoming.as_ref().map(|s| s.host.as_str())), ("Noor Haddad", Some("imap.lumen.example")));
+        assert!(account.skip_sent_append);
         assert!(!serde_json::to_string(&h.state().session.mailbox.accounts).unwrap().contains(TYPED));
         h.state_mut().execute("ui.sync", json!({"account": id})).unwrap();
         assert_eq!(synced.lock().unwrap()[0].2, TYPED);
@@ -4310,6 +4327,7 @@ mod tests {
         assert!(says(&h, "Signs in on the Microsoft page") && says(&h, "kept in step through Microsoft Graph"));
         assert!(says(&h, "Application (client) ID") && says(&h, "Tenant") && says(&h, "Mail to keep offline"));
         assert!(!says(&h, "User name") && !says(&h, "Incoming mail (IMAP)") && !says(&h, "Outgoing mail (SMTP)"));
+        assert!(!says(&h, "Skip uploading sent copies"));
         assert!(h.query_by_role(Role::PasswordInput).is_none());
         wizard_mut(&mut h).name = "Ada Lovelace".into();
         click(&mut h, "Save");

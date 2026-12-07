@@ -18117,6 +18117,12 @@ msgid "Skip"
 msgstr "Kihagyás"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Elküldött üzenetek másolatainak feltöltésének kihagyása"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23489,6 +23495,12 @@ msgstr "A rendszer beállítása"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "A rendszer beállításai a Windows beállításaiban az Animációs effektek alapján kerülnek beállításra. Ahol a MailCraft még nem tudja elolvasni a rendszer beállításait, az animációk addig játszanak, amíg nem választod a Soha játékot."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Akkor használja ezt a beállítást, ha a kiszolgáló már menti az SMTP-n keresztül küldött üzeneteket."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

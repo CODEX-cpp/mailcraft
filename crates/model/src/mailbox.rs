@@ -541,6 +541,9 @@ pub struct Account {
     /// one, and for an account that signs in on the provider's page, whose token always goes.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_without_sign_in: bool,
+    /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sent_append: bool,
     /// The signature new messages start with (a [`Signature`] name; empty for none).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,

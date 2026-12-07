@@ -18149,6 +18149,12 @@ msgid "Skip"
 msgstr "דילוג"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "דילוג על העלאת עותקים של הודעות שנשלחו"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23523,6 +23529,12 @@ msgstr "שימוש בהגדרת המערכת"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "״שימוש בהגדרת המערכת״ פועל לפי ״אפקטי הנפשה״ בהגדרות של Windows. במקום שבו MailCraft עדיין אינו יכול לקרוא את הגדרת המערכת, ההנפשות פועלות עד לבחירה ב״לעולם לא להשמיע״."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "יש להשתמש באפשרות זו אם השרת כבר שומר הודעות שנשלחו דרך SMTP."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
