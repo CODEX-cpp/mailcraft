@@ -3860,6 +3860,9 @@ impl Mailbox {
         // New mail its server listed before it is fetched: what couldn't be told waits for it
         // to be here whole (#566).
         let waits = ruling == Ruling::Arriving && listed;
+        // A move that needs the whole message waits for it for mail found as well (its server had it
+        // before): refused as "not downloaded yet", the rule's marks would stay and the move be lost.
+        let waits_to_move = ruling != Ruling::Now && listed;
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };
@@ -3897,14 +3900,16 @@ impl Mailbox {
                 let into_other_kind = |f: &Id| {
                     self.folder(*f).is_some_and(|f| f.account != account && !self.is_graph(f.account) && self.keeps_changes_for_server(f.account))
                 };
-                let moves_out = waits
+                let moves_out = waits_to_move
                     && rule
                         .actions
                         .iter()
                         .any(|a| matches!(a, Action::MoveTo(f) if other(f) && (unsure || !self.is_graph(account) || into_other_kind(f))));
                 if copies_out || moves_out {
                     waiting.push(crate::RuleWaiting { rule: rule.id, delete_only: false });
-                    unsure |= copies_out;
+                    // (A move that waits is a barrier too: the rules after it move or copy nothing into
+                    // another account before it has, or the mail would go there ahead of it.)
+                    unsure |= copies_out || moves_out;
                 } else {
                     alert |= rule.alert && ruling == Ruling::Arriving;
                     // (Copied as it first arrived, or there before: years of an Inbox aren't
