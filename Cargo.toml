@@ -66,7 +66,7 @@ encoding_rs = "0.8"
 # every platform and in the browser) and the system's own zone. Unlicense OR MIT; the database is
 # in the public domain. Used by `mailcraft-time` only, which wraps it (`Zone`); calendar maths is
 # our own.
-jiff = { version = "0.2.38", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 
 # Unicode's word boundaries (UAX #29), for Review › Word Count (`mailcraft-engine`). MIT OR
 # Apache-2.0, Rust throughout, builds for the browser; already in the tree (egui runs on it).
@@ -183,6 +183,14 @@ opt-level = 1
 # quarter quicker and a rebuild about a third, and target/ half the size. `debug = true` locally
 # (`CARGO_PROFILE_DEV_DEBUG=true`) when a debugger needs the variables.
 debug = "line-tables-only"
+
+# Build scripts, proc-macros and what they use: no debuginfo, said outright. Cargo's own default
+# leaves it to the build: none, unless a crate is also linked into a program, when it takes the
+# program's. On Linux the app links `syn`, `quote`, `proc-macro2` and `siphasher` (through the
+# accessibility bridge), so a build with the app (the tests) and one without it (the doc-tests)
+# disagreed, and every crate built on serde or thiserror compiled twice in CI.
+[profile.dev.build-override]
+debug = 0
 
 [profile.release]
 opt-level = 3

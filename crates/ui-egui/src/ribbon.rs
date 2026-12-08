@@ -363,6 +363,9 @@ pub(crate) struct Item {
     pub size: Size,
     /// It is something that stays on, and it is on.
     pub checked: bool,
+    /// It is something that stays on (set by [`Item::checked`]): a screen reader has it as a check
+    /// box, on or off, not as a plain button.
+    toggle: bool,
     /// Simplified row: which stretch of the row it is in. The stretches follow one another with a
     /// rule between them, and in each the controls keep the order they are described in.
     pub section: u8,
@@ -391,6 +394,7 @@ impl Item {
             menu: None,
             size,
             checked: false,
+            toggle: false,
             section: 9,
             rank: 5,
             plain: false,
@@ -440,7 +444,17 @@ impl Item {
     }
 
     fn checked(self, checked: bool) -> Item {
-        Item { checked, ..self }
+        Item { checked, toggle: true, ..self }
+    }
+
+    /// What a screen reader is told it is: a check box with its state when it stays on, a button
+    /// otherwise.
+    fn widget_info(&self, on: bool) -> egui::WidgetInfo {
+        if self.toggle {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, on, self.checked, self.name())
+        } else {
+            egui::WidgetInfo::labeled(egui::Role::Button, on, self.name())
+        }
     }
 
     /// Its place in the simplified row, and how much it matters there.
@@ -1078,6 +1092,13 @@ fn options(app: &MailApp) -> Tab {
     });
     Tab::of(vec![
         g(
+            "Show Fields",
+            vec![
+                Item::big("people", "Cc", "ui.showCc", no()).checked(app.ui.show_cc).at(3, 3),
+                Item::big("hidePassword", "Bcc", "ui.showBcc", no()).checked(app.ui.show_bcc).at(3, 3),
+            ],
+        ),
+        g(
             "Encrypt",
             vec![
                 Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1),
@@ -1483,6 +1504,12 @@ fn folder_matches(list: &[FolderRow], query: &str) -> Vec<usize> {
 pub(crate) enum FolderScope {
     /// The account in view's folders, as rules, Move Folder and a message file's menu take them.
     ThisAccount,
+    /// The folders of the account whose rules are the focused message's account's, for Always
+    /// Move Messages From, whose rule it makes (else the account in view's): a search of every
+    /// mailbox keeps another account's folder in view. An online archive's are its owner's
+    /// (#2276), as the rule is theirs, and the archive's folders are read anew each time
+    /// MailCraft starts, so a rule would lose one.
+    RulesOwner,
     /// Every account's folders, for Move to Folder: mail reaches another account's server too
     /// (#451). Not an online archive's, unless every message selected may go there (#1834
     /// review: [`mailcraft_model::Mailbox::moves_into`]).
@@ -1543,6 +1570,10 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
     let in_view = account_in_view(app);
     let mut accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
+        FolderScope::RulesOwner => {
+            let whose = app.session.focused_message().map(|m| m.account).or(in_view);
+            whose.and_then(|id| mb.account(mb.rules_owner(id))).into_iter().collect()
+        }
         FolderScope::EveryAccount | FolderScope::CopyTargets => {
             let mut all = mb.pane_order();
             // (Only where the mail selected may go, by the rule a move or a copy is refused by,
@@ -1696,6 +1727,12 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
 /// A search box and then every folder of the account in view, as menu items.
 pub fn folder_menu(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
     folder_menu_scope(ui, app, FolderScope::ThisAccount, pick);
+}
+
+/// The same for Always Move Messages From: the folders of the account whose rule it makes, the
+/// focused message's, an online archive's owner's for one of the archive's messages (#2276).
+fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
+    folder_menu_scope(ui, app, FolderScope::RulesOwner, pick);
 }
 
 /// The same for Move to Folder, whose folders are every account's: a message moved from one
@@ -1879,7 +1916,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                         .on_disabled_hover_text(tl!("A shared mailbox's rules are its own: this version doesn't make them"));
                 } else {
                     ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
-                        folder_menu(ui, app, |app, folder| {
+                        folder_menu_rules(ui, app, |app, folder| {
                             // The New rule filled in, for the owner to see and add, where it is kept too.
                             let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder}));
                         });
@@ -2517,6 +2554,9 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     if on {
         bg(ui, main_rect, &main, item.checked, t);
     }
+    if item.toggle {
+        main.widget_info(|| item.widget_info(on));
+    }
     let (ink, accent, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
     let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
     icons::paint(ui.painter(), icon, item.icon, ink, accent);
@@ -2645,6 +2685,10 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
         (Some((command, params)), _) => {
             let on = usable(app, ui.ctx(), item);
             let (resp, text) = big_frame(ui, item.icon, label, on, item.checked, false);
+            // (Only one that stays on is named: tests find a dialog's items by name.)
+            if item.toggle {
+                resp.widget_info(|| item.widget_info(on));
+            }
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
@@ -2679,7 +2723,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         Some(width) => widgets::small_frame_with_width(ui, item.icon, label, on, item.checked, menu, width),
         None => small_frame(ui, item.icon, label, on, item.checked, menu),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &name));
+    resp.widget_info(|| item.widget_info(on));
     app.hit.add("ribbon", hit_id(item.key), resp.rect);
     match (&item.command, item.menu) {
         (_, Some(Menu::RecentAttachments)) => {

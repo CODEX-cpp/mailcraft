@@ -33,6 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
         CommandSpec::new("account.move", "Move Account", "Folder Pane", move_account).params(r#"{"id": number, "before"?: number | null} — puts the account in another place in the folder pane, as dragging its name there does (#702): right before the account `before` names, or last without one. The shared mailboxes opened through it move with it; a shared mailbox can't be moved by itself, nor named as `before`. The order is kept in the mailbox and followed by the folder pane, File › Info, the From list of a new message, the list of calendars, Junk E-mail Options, Signatures, Rules and Alerts, the accounts of Tasks, account.list, folder.list, file.account and file.info (Send/Receive keeps the order the accounts were added in); the default account, which new mail is written from, stays the one it was. Answers {"moved": bool, "order": [id] (the accounts as the folder pane lists them, shared mailboxes included)}"#),
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
+        CommandSpec::new("account.setDefault", "Set as Default Account", "File › Info", set_default).params(r#"{"id": number} — makes the account the default one (#775): new mail is written from it when no account is in view, and its Inbox opens at the start. It is kept in the mailbox; until one is chosen, or once the chosen one is removed, the default is the first account added. A shared mailbox, an online archive and an account that can't send mail (one on this computer only, or with no outgoing server) are refused. Moving accounts in the folder pane doesn't change it. Answers {"changed": bool, "default": id}"#),
         CommandSpec::new("account.preset", "Suggest Account Settings", "File › Info", preset)
             .pure()
             .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho"|"infomaniak", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
@@ -248,7 +249,8 @@ fn found_server(v: Option<&Value>, usual: (u16, u16)) -> Option<(Server, Via)> {
 /// source's placeholders make of it. Anything else that still has a placeholder in it, or that
 /// no field could hold, is the address.
 fn found_username(template: &str, email: &str, domain: &str) -> String {
-    let template: String = template.trim().chars().filter(|c| !c.is_control()).take(254).collect();
+    // (Neither control characters nor the ones that show nothing or turn the text round.)
+    let template: String = template.trim().chars().filter(|c| !c.is_control() && !mailcraft_names::is_format(*c)).take(254).collect();
     if template.is_empty() {
         return email.to_string();
     }
@@ -1154,14 +1156,22 @@ fn move_account(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"moved": moved, "order": order}))
 }
 
+/// Make an account the default one (#775).
+fn set_default(s: &mut Session, v: &Value) -> CmdResult {
+    let id = p::req_id(v, "id")?;
+    let changed = s.mailbox.set_default_account(id)?;
+    Ok(json!({"changed": changed, "default": id}))
+}
+
 /// The accounts as the folder pane lists them (#702).
 fn list(s: &mut Session, _: &Value) -> CmdResult {
+    let default = s.mailbox.default_account().map(|a| a.id);
     let accounts: Vec<Value> = s
         .mailbox
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
@@ -1253,7 +1263,14 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         .loaded_outbox(outbox)
         .into_iter()
         .filter(|m| !super::encrypting::kept_encrypted(m))
-        .map(|m| super::signing::decided(&s.mailbox, m, s.now()))
+        .filter_map(|m| {
+            // (One the run's start would record, `hold_kept_encrypted`.)
+            let unrecorded = m.encrypt.is_none() && !super::graph_send::from_server(&m);
+            let decided = super::signing::decided(&s.mailbox, m, clock);
+            // (Encrypted by its account's setting without being recorded so: it fell due after the
+            // run's start. It goes with the next run, which records it first, #2425.)
+            (!unrecorded || decided.encrypt_with.is_none()).then_some(decided)
+        })
         .collect();
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest { account: a.clone(), folders, outbox, max_per_folder: s.prefs.sync_limit, ops, places, gmail_moves, ..Default::default() })
@@ -1829,17 +1846,17 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let had = s.run_had.remove(&account);
     let mb = &mut s.mailbox;
     let sent = file_sent(mb, account, result, clock.now, s.interface_language);
+    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
+    // try sends only the rest, and so that what it is held with says so (#2425).
+    for (id, addresses) in &result.blind_sent {
+        super::graph_send::note_blind_sent(mb, account, *id, addresses);
+    }
     // Handed to the outgoing server, and the answer lost: it may have gone (AU3-26). (The run
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
     // Refused for good (5xx): it waits for the owner, never tried again by itself (#2347).
     super::graph_send::hold_refused(mb, account, &result.refused);
-    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
-    // try sends only the rest.
-    for (id, addresses) in &result.blind_sent {
-        super::graph_send::note_blind_sent(mb, account, *id, addresses);
-    }
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();

@@ -54,6 +54,7 @@ fn a_result_round_trips_and_pieces_are_absorbed_in_order() {
             unreadable_in: vec![String::new()],
             unreadable_anywhere: false,
             well_known: vec!["F1".into()],
+            ..Default::default()
         }),
         hierarchy: "H1".into(),
         pages: vec![EwsMessagePage { folder: "F1".into(), state: "S1".into(), ..Default::default() }],
@@ -228,6 +229,20 @@ fn a_calendar_read_too_big_never_costs_what_became_of_the_changes() {
         ..Default::default()
     };
     assert_eq!(result.check(), Ok(()));
+}
+
+/// A calendar read names the account as a mail run does, counted in characters: an address or a
+/// user name the account's settings take is never one every calendar read is refused for, and a
+/// user name past them is refused (#2416).
+#[test]
+fn a_calendar_read_counts_names_as_a_mail_run_does() {
+    let at = "@example.org";
+    let wide = format!("{}{at}", "é".repeat(crate::EwsServer::MAX_USERNAME - at.len()));
+    assert!(wide.len() > crate::EwsServer::MAX_USERNAME);
+    let result = EwsDirectoryResult { account: 3, email: wide.clone(), username: wide, ..Default::default() };
+    assert_eq!(result.check(), Ok(()));
+    let long = EwsDirectoryResult { account: 3, email: ME.into(), username: "u".repeat(crate::EwsServer::MAX_USERNAME + 1), ..Default::default() };
+    assert!(long.check().is_err());
 }
 
 /// #2424: pieces absorbed keep the sends each held unsigned, with why.

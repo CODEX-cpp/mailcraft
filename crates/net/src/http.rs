@@ -172,6 +172,9 @@ pub(crate) struct Reply {
     pub(crate) dav: Vec<String>,
     /// Its `ETag` header, as written.
     pub(crate) etag: Option<String>,
+    /// Its `Date` header (the server's clock), as Unix seconds; none when it has none or it isn't
+    /// an IMF-fixdate.
+    pub(crate) date: Option<i64>,
 }
 
 /// Most `WWW-Authenticate` headers kept of one answer, and the longest. An NTLM challenge (#252)
@@ -320,6 +323,20 @@ fn io_problem(e: &std::io::Error) -> NetError {
 /// (`Accept`, say). Connecting may take `patience`, and so may the answer.
 pub(crate) fn get(url: &Url, headers: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
     send(url, "GET", headers, None, patience)
+}
+
+/// [`get`] from a host nobody chose: one a domain's records or its name led to, as a domain's
+/// own settings document is ([`crate::autoconfig`]). Its addresses must be the public
+/// internet's ([`transport::Reach::Public`]; a host written as this machine, as a test's is,
+/// is this machine), and the handshake gets no more than `patience` either.
+pub(crate) fn get_public(url: &Url, headers: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
+    let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
+    let reach = if transport::is_loopback(&url.host) { transport::Reach::Any } else { transport::Reach::Public };
+    let waits = transport::Patience { connect: patience, io: patience, handshake: patience, ..Default::default() };
+    let (mut stream, _) = transport::open_reaching(&server, Service::Http, &waits, None, reach)?;
+    let request = Request { method: "GET", headers, body: None, patience, max_body: MAX_BODY };
+    let (reply, _) = exchange(&mut stream, url, &request, false)?;
+    Ok(Answer { status: reply.status, body: reply.body })
 }
 
 /// POST `fields` as a form to `url`, asking for JSON, and read the answer, whatever its status.
@@ -681,6 +698,7 @@ struct Head {
     saw_content_type: bool,
     dav: Vec<String>,
     etag: Option<String>,
+    date: Option<i64>,
     content_range: Option<String>,
     /// The server closes the connection after this answer: it said so, it speaks HTTP/1.0, or
     /// the way the body ends is not one that leaves the connection fit for more (a coding
@@ -741,6 +759,7 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
         content_type: head.content_type,
         dav: head.dav,
         etag: head.etag,
+        date: head.date,
     };
     Ok((reply, reusable))
 }
@@ -781,6 +800,8 @@ fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
             head.close |= value.split(',').any(|token| token.trim().eq_ignore_ascii_case("close"));
         } else if name.eq_ignore_ascii_case("retry-after") {
             head.retry_after = Some(tidy(value));
+        } else if name.eq_ignore_ascii_case("date") {
+            head.date = mailcraft_dav::status::http_date(value);
         } else if name.eq_ignore_ascii_case("location") {
             head.location = Some(value.to_string());
         } else if name.eq_ignore_ascii_case("www-authenticate") {
