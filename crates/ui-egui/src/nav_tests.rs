@@ -316,8 +316,8 @@ fn a_drag_near_the_edge_of_the_pinned_favorites_scrolls_them() {
     let account = harness.state().session.mailbox.accounts.first().unwrap().id;
     let favorites = harness.state().hit.rect("folderHeading", FAVORITES).unwrap();
     let below = harness.state().hit.rect("folderHeading", account).unwrap();
-    // The pointer is down at the bottom edge of the pinned part, a folder dragged there.
-    let at = pos2(favorites.center().x, below.min.y - 4.0);
+    // The pointer is down at the bottom edge of the pinned part (above the 7 px rule under it), a folder dragged there.
+    let at = pos2(favorites.center().x, below.min.y - 7.0 - 4.0);
     harness.event(egui::Event::PointerMoved(at));
     harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
     let ctx = harness.ctx.clone();
