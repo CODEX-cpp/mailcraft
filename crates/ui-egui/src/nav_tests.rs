@@ -367,29 +367,30 @@ fn an_account_dragged_goes_in_the_nearest_gap() {
     assert_eq!(gap_at(&[], end, 10.0), 0);
 }
 
-/// A folder picked under Favorites is highlighted in its account's list too (the same folder);
-/// the folder of another account with the same name is not, and a folder picked in the list keeps
-/// the Favorites' copy plain.
+/// A folder in view is highlighted in its account's list and under Favorites, whichever of the
+/// two was picked (the same folder); the folder of another account with the same name is not, a
+/// folder that is no favourite has no copy to mark, and a saved search takes the Favorites' mark.
 #[test]
-fn a_favorite_picked_also_marks_its_folder_in_the_account() {
+fn a_folder_in_view_is_marked_in_its_account_and_under_favorites() {
     let mut harness = window();
     let first = harness.state().session.mailbox.accounts[0].id;
     let second = harness.state_mut().session.run("account.add", &serde_json::json!({"email": "work@example.org"})).unwrap()["id"].as_u64().unwrap();
     let mb = &harness.state().session.mailbox;
     let (inbox_a, inbox_b) = (mb.folder_of_kind(first, FolderKind::Inbox).unwrap(), mb.folder_of_kind(second, FolderKind::Inbox).unwrap());
     assert_ne!(inbox_a, inbox_b);
-    let marked = |favorite_selected: bool, current: Id| -> Vec<Id> {
-        mb.folders.iter().filter(|f| row_on(false, favorite_selected, f.id, current)).map(|f| f.id).collect()
+    let marked = |favorite_row: bool, favorite_selected: bool, current: Id| -> Vec<Id> {
+        mb.folders.iter().filter(|f| row_on(favorite_row, favorite_selected, f.id, current)).map(|f| f.id).collect()
     };
-    // Picked under Favorites (its copy there is the marked one): its row in the account is too, and only it.
-    assert_eq!(marked(true, inbox_a), [inbox_a]);
-    assert_eq!(marked(true, inbox_b), [inbox_b]);
-    assert!(row_on(true, true, inbox_a, inbox_a) && !row_on(true, true, inbox_b, inbox_a));
-    // Picked in the list: its row is marked and the Favorites' copy is not.
-    assert_eq!(marked(false, inbox_a), [inbox_a]);
-    assert!(!row_on(true, false, inbox_a, inbox_a));
-    // Under All Accounts nothing is in view as a folder (`current` 0): no row in any tree.
-    assert!(marked(true, 0).is_empty());
+    // The inbox of the first account in view (picked from either place): its row in the account
+    // and its favourite are marked, the second account's inbox of the same name is not.
+    assert_eq!(marked(false, true, inbox_a), [inbox_a]);
+    assert_eq!(marked(true, true, inbox_a), [inbox_a]);
+    assert_eq!(marked(true, true, inbox_b), [inbox_b]);
+    // No favourite for the folder in view (`favorite_selected` is false): only its row in the account.
+    assert_eq!(marked(false, false, inbox_a), [inbox_a]);
+    assert!(marked(true, false, inbox_a).is_empty());
+    // Under All Accounts nothing is in view as a folder (`current` 0): no row anywhere.
+    assert!(marked(false, true, 0).is_empty() && marked(true, true, 0).is_empty());
 }
 
 /// The pointer pressed at `from` and moved to `to` a step a frame, still held.
