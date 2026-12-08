@@ -367,6 +367,31 @@ fn an_account_dragged_goes_in_the_nearest_gap() {
     assert_eq!(gap_at(&[], end, 10.0), 0);
 }
 
+/// A folder picked under Favorites is highlighted in its account's list too (the same folder);
+/// the folder of another account with the same name is not, and a folder picked in the list keeps
+/// the Favorites' copy plain.
+#[test]
+fn a_favorite_picked_also_marks_its_folder_in_the_account() {
+    let mut harness = window();
+    let first = harness.state().session.mailbox.accounts[0].id;
+    let second = harness.state_mut().session.run("account.add", &serde_json::json!({"email": "work@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let mb = &harness.state().session.mailbox;
+    let (inbox_a, inbox_b) = (mb.folder_of_kind(first, FolderKind::Inbox).unwrap(), mb.folder_of_kind(second, FolderKind::Inbox).unwrap());
+    assert_ne!(inbox_a, inbox_b);
+    let marked = |favorite_selected: bool, current: Id| -> Vec<Id> {
+        mb.folders.iter().filter(|f| row_on(false, favorite_selected, f.id, current)).map(|f| f.id).collect()
+    };
+    // Picked under Favorites (its copy there is the marked one): its row in the account is too, and only it.
+    assert_eq!(marked(true, inbox_a), [inbox_a]);
+    assert_eq!(marked(true, inbox_b), [inbox_b]);
+    assert!(row_on(true, true, inbox_a, inbox_a) && !row_on(true, true, inbox_b, inbox_a));
+    // Picked in the list: its row is marked and the Favorites' copy is not.
+    assert_eq!(marked(false, inbox_a), [inbox_a]);
+    assert!(!row_on(true, false, inbox_a, inbox_a));
+    // Under All Accounts nothing is in view as a folder (`current` 0): no row in any tree.
+    assert!(marked(true, 0).is_empty());
+}
+
 /// The pointer pressed at `from` and moved to `to` a step a frame, still held.
 fn press_and_move(harness: &mut egui_kittest::Harness<'static, MailApp>, from: Pos2, to: Pos2) {
     harness.run_steps(45);

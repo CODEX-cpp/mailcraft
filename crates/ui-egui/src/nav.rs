@@ -715,6 +715,13 @@ fn picked_in_list(ui: &Ui) -> bool {
     ui.data(|d| d.get_temp::<bool>(egui::Id::unique("folder_picked_in_list"))).unwrap_or(false)
 }
 
+/// Whether the row of folder `id` is highlighted while the folder in view is `current`. Its row in
+/// the account's list always is, so a folder picked under Favorites shows in its account too;
+/// the Favorites' copy only when `favorite_selected` (it was not picked in the list).
+fn row_on(favorite_row: bool, favorite_selected: bool, id: Id, current: Id) -> bool {
+    id == current && (!favorite_row || favorite_selected)
+}
+
 /// A folder's row, `selected` when it is the one the folder in view is highlighted in. `key` tells
 /// the Favorites' rows (`fav`) from the accounts' (`tree`).
 fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_children: bool, key: &str, count: Count, selected: bool) {
@@ -1254,8 +1261,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     (a.id, heading_name(app, a), rows)
                 })
                 .collect();
-            // The folder in view is highlighted once: under Favorites when it shows there, unless
-            // it was picked in its account's list and shows there too. While the list shows one of
+            // The folder in view is highlighted in its account's list, and under Favorites too when
+            // it shows there, unless it was picked in the list (`row_on`). While the list shows one of
             // Gmail's categories of it (#911), that category's row is, and the Inbox's isn't; when
             // they are tabs above the list instead (`view.gmailCategories`), the Inbox's is.
             let gmail_tabs = app.session.view.gmail_tabs;
@@ -1324,7 +1331,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     search_favorite_row(app, ui, fav, on);
                 }
                 for f in &favorites {
-                    folder_row(app, ui, f, 0, false, "fav", count(f), favorite_selected && f.id == current);
+                    folder_row(app, ui, f, 0, false, "fav", count(f), row_on(true, favorite_selected, f.id, current));
                 }
             }
             // Where each of the owner's accounts starts, for a drag of one.
@@ -1365,7 +1372,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                         app.hit.add("folder", f.id, r);
                         continue;
                     }
-                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count(f), !favorite_selected && f.id == current);
+                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count(f), row_on(false, favorite_selected, f.id, current));
                     if gmail && !app.ui.collapsed_folders.contains(&f.id) {
                         for category in GmailCategory::ALL {
                             let unread = counts.gmail(f.id, category).unread;
