@@ -18363,6 +18363,12 @@ msgstr "Se conectează pe pagina {provider} din browser"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Se conectează pe pagina furnizorului de identitate din browser"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Se conectează la un server Exchange cu nume de utilizator și parolă"
 
@@ -18377,6 +18383,12 @@ msgstr "Se conectează cu Microsoft · dosare sincronizate prin Microsoft Graph 
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Se conectează cu parolă"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Se conectează cu furnizorul de identitate"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24889,6 +24901,12 @@ msgstr "DNS-ul domeniului dvs. indică numele autodiscover către {host}, dar nu
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Pagina furnizorului de identitate s-a întors fără să vă conecteze"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Pagina de conectare a furnizorului de identitate este deschisă în browser"
 
 #. interface
 #: crates/ui-egui/src/security.rs

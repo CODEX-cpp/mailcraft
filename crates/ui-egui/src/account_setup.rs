@@ -2594,6 +2594,8 @@ impl AccountSetup {
         let how = match &self.oauth {
             _ if managed => tl!("This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME.").to_string(),
             None if exchange => tl!("Signs in to an Exchange server with a user name and password").to_string(),
+            // (An own identity provider has no name to put in a sentence made for one, #1844 review.)
+            Some(oauth) if oauth.provider == OAuthProvider::Custom => tl!("Signs in on your identity provider's page in your browser").to_string(),
             Some(oauth) => fmt(tl!("Signs in on the {provider} page in your browser"), &[("provider", oauth.provider.label())]),
             None if self.incoming.host.trim().is_empty() && self.outgoing.host.trim().is_empty() => {
                 tl!("On this device only: no mail server").to_string()

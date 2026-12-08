@@ -18334,6 +18334,12 @@ msgstr "Entra na página do {provider} no seu navegador"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Entra na página do seu provedor de identidade no seu navegador"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Entra num servidor Exchange com nome de usuário e senha"
 
@@ -18348,6 +18354,12 @@ msgstr "Entra com a Microsoft · pastas em sincronia pelo Microsoft Graph (teste
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Entra com uma senha"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Entra com o seu provedor de identidade"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24836,6 +24848,12 @@ msgstr "O DNS do seu domínio aponta o nome autodiscover para {host}, mas não o
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "A página do seu provedor de identidade voltou sem conectar você"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "A página de entrada do seu provedor de identidade está aberta no navegador"
 
 #. interface
 #: crates/ui-egui/src/security.rs

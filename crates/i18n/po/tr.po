@@ -18338,6 +18338,12 @@ msgstr "Tarayıcınızdaki {provider} sayfasında oturum açar"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Tarayıcınızdaki kimlik sağlayıcınızın sayfasında oturum açar"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Kullanıcı adı ve parolayla bir Exchange sunucusunda oturum açar"
 
@@ -18352,6 +18358,12 @@ msgstr "Microsoft ile oturum açar · klasörler Microsoft Graph üzerinden eşi
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Parolayla oturum açar"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Kimlik sağlayıcınızla oturum açar"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24840,6 +24852,12 @@ msgstr "Alan adınızın DNS kayıtları otomatik keşif adını {host} sunucusu
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Kimlik sağlayıcınızın sayfası oturumunuzu açmadan geri döndü"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Tarayıcınızda kimlik sağlayıcınızın oturum açma sayfası açık"
 
 #. interface
 #: crates/ui-egui/src/security.rs

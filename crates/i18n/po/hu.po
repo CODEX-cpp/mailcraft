@@ -18303,6 +18303,12 @@ msgstr "Jelek a {provider} oldalon a böngészőben"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Bejelentkezés az identitásszolgáltató oldalán a böngészőben"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Jelek egy Exchange szerverhez felhasználónévvel és jelszóval"
 
@@ -18317,6 +18323,12 @@ msgstr "Jelek Microsoft · mappák lépést tartva Microsoft Graph (tesztelés)"
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Jelek jelszóval"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Bejelentkezés az identitásszolgáltatóval"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24799,6 +24811,12 @@ msgstr "A tartomány DNS-e a {host}-ra mutat, de nem adja meg a rekordot Exchang
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Az identitásszolgáltató oldala bejelentkeztetés nélkül tért vissza"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Az identitásszolgáltató bejelentkezési oldala nyitva van a böngészőjében"
 
 #. interface
 #: crates/ui-egui/src/security.rs

@@ -298,7 +298,12 @@ impl AccountSetup {
             ui.vertical_centered(|ui| {
                 crate::software::spinner(ui, 30.0, Some(t.accent));
                 ui.add_space(8.0);
-                let open = fmt(tl!("{provider}'s sign-in page is open in your browser"), &[("provider", provider)]);
+                // (An own identity provider has no name to begin the sentence with, #1844 review.)
+                let open = if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom) {
+                    tl!("Your identity provider's sign-in page is open in your browser").to_string()
+                } else {
+                    fmt(tl!("{provider}'s sign-in page is open in your browser"), &[("provider", provider)])
+                };
                 ui.label(RichText::new(open).font(medium(13.5)).color(t.text));
                 let then = fmt(tl!("Sign in there as {address}. This window carries on by itself once you have."), &[("address", &who)]);
                 ui.label(RichText::new(then).color(t.text_dim));

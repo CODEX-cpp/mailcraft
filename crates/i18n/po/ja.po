@@ -18305,6 +18305,12 @@ msgstr "ブラウザーの{provider}のページでサインインします"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "ブラウザーの ID プロバイダーのページでサインインします"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "ユーザー名とパスワードで Exchange サーバーにサインインします"
 
@@ -18319,6 +18325,12 @@ msgstr "Microsoft でサインイン · フォルダーは Microsoft Graph で�
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "パスワードでサインインします"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "ID プロバイダーでサインインします"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24779,6 +24791,12 @@ msgstr "ドメインの DNS では autodiscover の名前が{host}を指して�
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "ID プロバイダーのページはサインインせずに戻りました"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "ID プロバイダーのサインイン ページをブラウザーで開いています"
 
 #. interface
 #: crates/ui-egui/src/security.rs

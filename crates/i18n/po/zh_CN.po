@@ -18294,6 +18294,12 @@ msgstr "在浏览器中登录 {provider} 页面"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "在浏览器中登录您的身份提供程序页面"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "使用用户名和密码登录 Exchange 服务器"
 
@@ -18308,6 +18314,12 @@ msgstr "使用 Microsoft 登录 · 通过 Microsoft Graph 保持文件夹同步�
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "使用密码登录"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "使用您的身份提供程序登录"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24774,6 +24786,12 @@ msgstr "您域名的 DNS 将其 autodiscover 名称指向 {host}，但在 Exchan
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "身份提供方的页面返回了，但未让您登录"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "您的身份提供程序的登录页面已在您的浏览器中打开"
 
 #. interface
 #: crates/ui-egui/src/security.rs

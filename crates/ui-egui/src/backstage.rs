@@ -168,6 +168,10 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
             );
             // How the owner signs in, when it isn't with a password.
             match &a.oauth {
+                // (An own identity provider is said in the reader's language, #1844 review.)
+                Some(o) if o.provider == mailcraft_model::OAuthProvider::Custom => {
+                    format!("{} · {servers}", tl!("Signs in with your identity provider"))
+                }
                 Some(o) => format!("{} · {servers}", crate::i18n::fmt(tl!("Signs in with {provider}"), &[("provider", o.provider.label())])),
                 None => servers,
             }

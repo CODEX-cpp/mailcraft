@@ -398,3 +398,43 @@ fn an_own_providers_refusal_offers_nothing_of_microsofts_approval() {
         assert_eq!(page(&h), Some(Page::SignIn), "{how}");
     }
 }
+
+/// An own identity provider has no name to put in the sentences made for Microsoft's or Google's:
+/// each place says it in a sentence of its own, which a translation can take whole (#1844 review).
+#[test]
+fn an_own_provider_is_said_in_sentences_of_its_own() {
+    // The page that waits for the browser begins with a capital, and with no name.
+    let mut a = app(false);
+    sign_ins(&mut a, None);
+    discovering(&mut a, &[]);
+    let mut h = at_password(a);
+    click(&mut h, "Sign in with your identity provider (OAuth 2.0) instead");
+    wizard_mut(&mut h).oauth.as_mut().unwrap().issuer = ISSUER.into();
+    h.run_steps(2);
+    click(&mut h, "Discover");
+    h.run_steps(3);
+    wizard_mut(&mut h).client_id = "mailcraft".into();
+    click(&mut h, "Connect");
+    h.run_steps(2);
+    assert_eq!(page(&h), Some(Page::SignIn));
+    assert!(says(&h, "Your identity provider's sign-in page is open in your browser"));
+    assert!(!says(&h, "your identity provider's sign-in page"));
+    click(&mut h, "Cancel");
+
+    // Account Settings, and the account's line in File › Account Settings.
+    let mut a = app(false);
+    let id = a
+        .execute(
+            "account.add",
+            json!({"email": "alice@example.org", "incoming": {"host": "mail.example.org"}, "outgoing": {"host": "mail.example.org"}, "auth": "oauth2", "provider": "custom", "clientId": "mailcraft", "issuer": ISSUER, "authorizeUrl": format!("{ISSUER}/auth"), "tokenUrl": format!("{ISSUER}/token")}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let account = a.session.mailbox.account(id).cloned().unwrap();
+    let line = crate::backstage::account_detail(&a, &account);
+    assert!(line.starts_with("Signs in with your identity provider · "), "{line}");
+    let h = open_tall(a, json!({"id": id}));
+    assert!(says(&h, "Signs in on your identity provider's page in your browser"));
+    assert!(!says(&h, "the your identity provider"));
+}

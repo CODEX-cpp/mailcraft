@@ -18398,6 +18398,12 @@ msgstr "Prijava na strani {provider} v vašem brskalniku"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Prijava na strani vašega ponudnika identitete v vašem brskalniku"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Prijava v strežnik Exchange z uporabniškim imenom in geslom"
 
@@ -18412,6 +18418,12 @@ msgstr "Prijava z Microsoftom · mape se sinhronizirajo prek Microsoft Graph (pr
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Prijava z geslom"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Prijava prek vašega ponudnika identitete"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24950,6 +24962,12 @@ msgstr "DNS vaše domene usmeri ime autodiscover na {host}, a ga ne navede v zap
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Stran vašega ponudnika identitete se je vrnila, ne da bi vas prijavila"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Prijavna stran vašega ponudnika identitete je odprta v vašem brskalniku"
 
 #. interface
 #: crates/ui-egui/src/security.rs

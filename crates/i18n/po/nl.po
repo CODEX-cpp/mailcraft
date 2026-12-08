@@ -17766,6 +17766,12 @@ msgstr "Meldt aan op de pagina van {provider} in uw browser"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Meldt aan op de pagina van uw identiteitsprovider in uw browser"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Meldt aan bij een Exchange-server met een gebruikersnaam en een wachtwoord"
 
@@ -17780,6 +17786,12 @@ msgstr "Meldt aan met Microsoft · mappen bijgehouden via Microsoft Graph (teste
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Meldt aan met een wachtwoord"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Meldt aan met uw identiteitsprovider"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24187,6 +24199,12 @@ msgstr "De DNS van uw domein wijst de autodiscovernaam naar {host}, maar noemt d
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "De pagina van uw identiteitsprovider kwam terug zonder u aan te melden"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "De aanmeldpagina van uw identiteitsprovider is geopend in uw browser"
 
 #. interface
 #: crates/ui-egui/src/security.rs

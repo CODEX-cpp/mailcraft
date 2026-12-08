@@ -18365,6 +18365,12 @@ msgstr "Přihlašuje se na stránce {provider} v prohlížeči"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Přihlašuje se na stránce vašeho zprostředkovatele identity v prohlížeči"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Přihlašuje se k serveru Exchange uživatelským jménem a heslem"
 
@@ -18379,6 +18385,12 @@ msgstr "Přihlašuje se přes Microsoft · složky synchronizované přes Micros
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Přihlašuje se heslem"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Přihlašuje se přes vašeho zprostředkovatele identity"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24893,6 +24905,12 @@ msgstr "DNS vaší domény směruje název autodiscover na {host}, ale neuvádí
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Stránka vašeho poskytovatele identity se vrátila, aniž by vás přihlásila"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Přihlašovací stránka vašeho zprostředkovatele identity je otevřená v prohlížeči"
 
 #. interface
 #: crates/ui-egui/src/security.rs

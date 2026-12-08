@@ -18367,6 +18367,12 @@ msgstr "Logowanie na stronie {provider} w przeglądarce"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "Logowanie na stronie dostawcy tożsamości w przeglądarce"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Logowanie do serwera Exchange nazwą użytkownika i hasłem"
 
@@ -18381,6 +18387,12 @@ msgstr "Logowanie przez Microsoft · foldery synchronizowane przez Microsoft Gra
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "Logowanie hasłem"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "Logowanie przez dostawcę tożsamości"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24895,6 +24907,12 @@ msgstr "DNS Twojej domeny kieruje nazwę autodiscover na {host}, ale nie wskazuj
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
 msgstr "Strona dostawcy tożsamości wróciła bez zalogowania"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "Strona logowania dostawcy tożsamości jest otwarta w przeglądarce"
 
 #. interface
 #: crates/ui-egui/src/security.rs
