@@ -14,7 +14,7 @@ use mailcraft_model::sync::AttachmentUp;
 use mailcraft_model::{Address, Importance, Message};
 
 use crate::basic::base64;
-use crate::changes::{Saved, id_element, line, recipients};
+use crate::changes::{Saved, each_answer, id_element, line, recipients};
 use crate::error::{Error, ResponseCode};
 use crate::folder::valid_id;
 use crate::reply::Reply;
@@ -441,20 +441,15 @@ impl CreatePlaced {
     }
 
     /// What became of each message, in the order asked: its ids, or the code the server refused
-    /// it with. A busy server, or an answer that isn't one for each, is the whole request's.
+    /// it with. A busy server with nothing made beside it, or an answer that isn't one for each,
+    /// is the whole request's; a busy message beside messages that were made is that message's
+    /// alone ([`ResponseCode::ServerBusy`]), so that what was made is not made again.
     pub fn answers(&self, reply: &Reply) -> Result<Vec<Result<Saved, ResponseCode>>, Error> {
         let messages = reply.messages("CreateItem")?;
         if messages.len() != self.items.len() {
             return Err(Error::Unexpected);
         }
-        messages
-            .iter()
-            .map(|message| match message.ok() {
-                Ok(node) => saved_in(node).map(Ok),
-                Err(Error::Server(code)) => Ok(Err(code)),
-                Err(other) => Err(other),
-            })
-            .collect()
+        each_answer(messages.iter().map(|message| message.ok().and_then(saved_in)))
     }
 }
 

@@ -8,11 +8,11 @@
 
 use std::cell::Cell;
 
-use mailcraft_model::sync::{EwsMailRequest, MessageChange, MessageOutcome, PlaceUp};
+use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, MessageChange, MessageOutcome, PlaceUp};
 use mailcraft_model::{Address, Body, Message};
 
 use crate::standin::StandIn;
-use crate::up_tests::{Losing, base, run, run_with};
+use crate::up_tests::{Answering, Losing, answer_of, base, message_of, run, run_with};
 
 fn whole(subject: &str, text: &str) -> Message {
     Message {
@@ -101,6 +101,30 @@ fn a_make_whose_answer_was_lost_is_found_by_its_marker_and_never_made_twice() {
         assert!(state.item(id).is_some_and(|item| item.folder == filed));
     }
     assert_eq!(state.requests.iter().filter(|r| r.operation == "CreateItem").count(), 1);
+}
+
+/// A server that is busy for one message of a batch and has made the others: those are made, the
+/// busy one is left for the next run (which looks for it by its marker), and the request is not
+/// asked again after a wait, or the messages already made would be made a second time.
+#[test]
+fn a_busy_message_beside_messages_that_were_made_is_left_for_the_next_run_and_the_rest_are_not_made_again() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let made = "<m:CreateItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>\
+                <t:Message><t:ItemId Id=\"AAMkMadeOne\" ChangeKey=\"CK1\"/></t:Message></m:Items></m:CreateItemResponseMessage>";
+    let answer = answer_of("CreateItem", &(made.to_owned() + &message_of("CreateItem", "Error", "ErrorServerBusy")));
+    let busy = Answering { inner: &standin, operation: "CreateItem", answer };
+    let places = vec![place(1, &filed, "One", "a", false), place(2, &filed, "Two", "b", false)];
+    let (pieces, waits) = run_with(&busy, &EwsMailRequest { places, ..base() });
+    let mut result = EwsMailResult::default();
+    pieces.into_iter().for_each(|piece| result.absorb(piece));
+
+    assert!(waits.is_empty(), "the batch is not asked again after a wait: {waits:?}");
+    assert!(
+        matches!(result.placed.as_slice(), [done] if done.change.message == 1 && matches!(&done.outcome, MessageOutcome::Done { id, .. } if id == "AAMkMadeOne")),
+        "only the message that was made is said to be: {:?}",
+        result.placed
+    );
 }
 
 #[test]

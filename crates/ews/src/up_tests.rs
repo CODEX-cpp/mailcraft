@@ -241,10 +241,10 @@ fn deletes_go_up_in_one_request_and_each_is_answered() {
 }
 
 /// Answers every request for `operation` with `answer`, the server having done nothing.
-struct Answering<'a> {
-    inner: &'a StandIn,
-    operation: &'static str,
-    answer: HttpResponse,
+pub(crate) struct Answering<'a> {
+    pub(crate) inner: &'a StandIn,
+    pub(crate) operation: &'static str,
+    pub(crate) answer: HttpResponse,
 }
 
 impl HttpExchange for Answering<'_> {
@@ -256,7 +256,7 @@ impl HttpExchange for Answering<'_> {
 }
 
 /// The answer to `operation` made of these response messages.
-fn answer_of(operation: &str, messages: &str) -> HttpResponse {
+pub(crate) fn answer_of(operation: &str, messages: &str) -> HttpResponse {
     let xml = format!(
         "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>\
          <m:{operation}Response xmlns:m=\"http://schemas.microsoft.com/exchange/services/2006/messages\" xmlns:t=\"http://schemas.microsoft.com/exchange/services/2006/types\">\
@@ -265,7 +265,7 @@ fn answer_of(operation: &str, messages: &str) -> HttpResponse {
     HttpResponse::new(200, xml.into_bytes())
 }
 
-fn message_of(operation: &str, class: &str, code: &str) -> String {
+pub(crate) fn message_of(operation: &str, class: &str, code: &str) -> String {
     format!(
         "<m:{operation}ResponseMessage ResponseClass=\"{class}\"><m:ResponseCode>{code}</m:ResponseCode><m:DescriptiveLinkKey>0</m:DescriptiveLinkKey></m:{operation}ResponseMessage>"
     )
