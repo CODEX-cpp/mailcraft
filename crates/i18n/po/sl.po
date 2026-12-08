@@ -9369,11 +9369,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Obdrži oba"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Ohrani Priljubljene v pogledu"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9745,11 +9740,6 @@ msgstr "Izpuščeno je 1 sporočilo od „{name}“, ki se v {tries} poskusih ni
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Izpuščenih je {count} sporočil od „{name}“, ki se v {tries} poskusih niso prenesla; Znova prenesi izpuščena sporočila jih poskusi znova"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Dovoli drsenje Priljubljenih"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14620,6 +14610,12 @@ msgstr "Slike: {n} KB od {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Pripni"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Pripni na vrh"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23782,6 +23778,12 @@ msgstr "Neoznačeno na vrhu"
 msgid "Unpin"
 msgstr "Odpni"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Odpni z vrha"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -32010,6 +32012,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Ohrani Priljubljene v pogledu"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Dovoli drsenje Priljubljenih"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

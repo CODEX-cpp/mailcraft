@@ -9306,11 +9306,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Tartsd meg mindkettőt"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Kedvencek mindig látszanak"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9682,11 +9677,6 @@ msgstr "A(z) „{name}” mappa 1 üzenete kimarad, mert {tries} futásban nem s
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "A(z) „{name}” mappa {count} üzenete kimarad, mert {tries} futásban nem sikerült letölteni; az Átugrott üzenetek újrapróbálása újra megpróbálja őket"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Kedvencek görgetése"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14545,6 +14535,12 @@ msgstr "Képek: {n} KB of {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Rögzítés"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Rögzítés felülre"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23641,6 +23637,12 @@ msgstr "Megjelöletlenek felül"
 msgid "Unpin"
 msgstr "Rögzítés feloldása"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Rögzítés feloldása"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31559,6 +31561,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Kedvencek mindig látszanak"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Kedvencek görgetése"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

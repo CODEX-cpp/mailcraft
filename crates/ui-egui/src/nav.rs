@@ -1198,7 +1198,7 @@ fn favorites_pin(app: &mut MailApp, ui: &mut Ui, t: &Tokens, button: Rect) {
     let (color, accent) = if on { (t.accent_soft_text, t.accent_soft_text) } else { (t.text_dim, t.accent) };
     crate::icons::paint(ui.painter(), Rect::from_center_size(button.center(), vec2(PIN_SIZE - 4.0, PIN_SIZE - 4.0)), "pin", color, accent);
     app.hit.add("favoritesPin", 0, button);
-    let said = if on { tl!("Let Favorites scroll") } else { tl!("Keep Favorites in view") };
+    let said = if on { tl!("Unpin from the top") } else { tl!("Pin to the top") };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
     if resp.on_hover_text(said).clicked() {
         app.ui.pin_favorites = !on;
@@ -1319,7 +1319,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         // they scroll with them.
         let offered = app.ui.show_all_accounts && mailcraft_engine::unified::offered(&app.session.mailbox);
         let has_favorites = !favorites.is_empty() || !saved.is_empty() || note.is_some();
-        let pinned = app.ui.pin_favorites && has_favorites;
+        // Without Favorites the pin sits on the All Accounts heading, so All Accounts can be kept alone.
+        let pinned = app.ui.pin_favorites && (has_favorites || offered);
         let upper = |app: &mut MailApp, ui: &mut Ui, head: &mut dyn FnMut(&mut MailApp, &mut Ui, Id, &str, Count) -> bool| {
             // Every account's Inbox (Drafts, Sent Items…) together, at the top, for an owner with two
             // accounts at least, a shared mailbox counting as one (#625): each kind that one of them has.
@@ -1340,7 +1341,20 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     .collect();
                 // Folded, what its rows show unread, together (#1950).
                 let unread = rows.iter().fold(0usize, |sum, (_, c)| if let Count::Unread(n) = c { sum.saturating_add(*n) } else { sum });
-                if head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread)) {
+                let (left, row_top, width) = (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
+                let open = head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread));
+                if !has_favorites {
+                    // No Favorites heading to carry the pin: it goes on this first heading.
+                    let half = PIN_SIZE / 2.0;
+                    let y = row_top + 7.5_f32.max(half + 1.0);
+                    favorites_pin(
+                        app,
+                        ui,
+                        &t,
+                        Rect::from_center_size(pos2(left + width - HIGHLIGHT_RIGHT - half - 2.0, y), vec2(PIN_SIZE, PIN_SIZE)),
+                    );
+                }
+                if open {
                     for (kind, count) in rows {
                         unified_row(app, ui, kind, count, unified == Some(kind));
                     }
@@ -1373,6 +1387,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let most = ui.available_height() * FAVORITES_MAX_SHARE;
             egui::ScrollArea::vertical().id_salt("favorites_pinned").auto_shrink([false, true]).max_height(most).show(ui, |ui| {
                 upper(app, ui, &mut head);
+                // A drag near the edge of the pinned part scrolls it, as it does the folders below.
+                drag_edge_scroll(ui);
             });
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

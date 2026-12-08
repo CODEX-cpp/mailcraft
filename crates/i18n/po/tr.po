@@ -9327,11 +9327,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "İkisini de Koru"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Favorileri görünür tut"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9703,11 +9698,6 @@ msgstr "\"{name}\" için {tries} denemede indirilemeyen 1 ileti dışarıda bır
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "\"{name}\" için {tries} denemede indirilemeyen {count} ileti dışarıda bırakılıyor; Atlanan İletileri Yeniden Dene bunları tekrar dener"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Favoriler kaydırılsın"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14570,6 +14560,12 @@ msgstr "Resimler: {n} KB / {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Sabitle"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Üste sabitle"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23678,6 +23674,12 @@ msgstr "İşaretsizler üstte"
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Üstten sabitlemeyi kaldır"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31599,6 +31601,12 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Favorileri görünür tut"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Favoriler kaydırılsın"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

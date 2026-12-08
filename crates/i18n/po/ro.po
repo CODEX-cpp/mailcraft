@@ -9343,11 +9343,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Le păstrez pe amândouă"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Păstrează Favoritele în vedere"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9719,11 +9714,6 @@ msgstr "1 mesaj din „{name}” care nu s-a putut descărca în {tries} rulări
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} mesaje din „{name}” care nu s-au putut descărca în {tries} rulări sunt omise; Reîncearcă mesajele omise le încearcă din nou"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Lasă Favoritele să deruleze"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14590,6 +14580,12 @@ msgstr "Imagini: {n} KB din {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Fixare"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Fixează sus"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23725,6 +23721,12 @@ msgstr "Nemarcate sus"
 msgid "Unpin"
 msgstr "Anulează fixarea"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Anulează fixarea de sus"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31797,6 +31799,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Păstrează Favoritele în vedere"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Lasă Favoritele să deruleze"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

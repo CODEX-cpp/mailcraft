@@ -9324,11 +9324,6 @@ msgstr "ק״ב"
 msgid "Keep Both"
 msgstr "שמירת שניהם"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "השאר את המועדפים גלויים"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9700,11 +9695,6 @@ msgstr "מדלג על הודעה אחת מתוך ״{name}״ שהורדתה נכ�
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "מדלג על {count} הודעות מתוך ״{name}״ שהורדתן נכשלה ב־{tries} ניסיונות; ״ניסיון חוזר להודעות שדולגו״ ינסה להוריד אותן שוב"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "אפשר למועדפים לגלול"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14567,6 +14557,12 @@ msgstr "תמונות: {n} ק״ב מתוך {max} ק״ב"
 #, fuzzy
 msgid "Pin"
 msgstr "הצמדה"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "הצמד למעלה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23675,6 +23671,12 @@ msgstr "לא מסומנים למעלה"
 msgid "Unpin"
 msgstr "ביטול הצמדה"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "בטל הצמדה למעלה"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31599,6 +31601,12 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "השאר את המועדפים גלויים"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "אפשר למועדפים לגלול"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

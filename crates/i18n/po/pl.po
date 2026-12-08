@@ -9347,11 +9347,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Zachowaj oba"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Przypnij Ulubione na widoku"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9723,11 +9718,6 @@ msgstr "Pominięto 1 wiadomość z „{name}”, której nie udało się pobrać
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Pominięto {count} wiadomości z „{name}”, których nie udało się pobrać w {tries} przebiegach; Ponów pominięte wiadomości próbuje ich ponownie"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Pozwól Ulubionym przewijać się"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14594,6 +14584,12 @@ msgstr "Obrazy: {n} KB z {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Przypnij"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Przypnij na górze"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23729,6 +23725,12 @@ msgstr "Nieoznaczone na górze"
 msgid "Unpin"
 msgstr "Odepnij"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Odepnij z góry"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31805,6 +31807,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Przypnij Ulubione na widoku"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Pozwól Ulubionym przewijać się"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

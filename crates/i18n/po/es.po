@@ -9311,11 +9311,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Conservar ambos"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Mantener Favoritos a la vista"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9687,11 +9682,6 @@ msgstr "Se omite 1 mensaje de «{name}» que no se pudo descargar en {tries} eje
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Se omiten {count} mensajes de «{name}» que no se pudieron descargar en {tries} ejecuciones; Reintentar mensajes omitidos los vuelve a intentar"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Dejar que Favoritos se desplace"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14553,6 +14543,12 @@ msgstr "Imágenes: {n} KB de {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "Anclar"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Fijar arriba"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23649,6 +23645,12 @@ msgstr "Sin marcar arriba"
 msgid "Unpin"
 msgstr "Desanclar"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Dejar de fijar arriba"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31559,6 +31561,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Mantener Favoritos a la vista"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Dejar que Favoritos se desplace"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

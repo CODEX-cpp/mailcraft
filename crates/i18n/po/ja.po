@@ -9303,11 +9303,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "両方を保持"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "お気に入りを表示したままにする"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9679,11 +9674,6 @@ msgstr "「{name}」の 1 通のメッセージが{tries} 回の実行でダウ�
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "「{name}」の{count} 通のメッセージが{tries} 回の実行でダウンロードに失敗したため除外しています。「スキップしたメッセージを再試行」で再度試します"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "お気に入りをスクロールさせる"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14542,6 +14532,12 @@ msgstr "画像: {n} KB / {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "ピン留め"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "上部に固定"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23623,6 +23619,12 @@ msgstr "マークなしを上に"
 msgid "Unpin"
 msgstr "ピン留めを外す"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "上部の固定を解除"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31389,6 +31391,12 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "お気に入りを表示したままにする"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "お気に入りをスクロールさせる"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

@@ -9015,11 +9015,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Beide behouden"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "Favorieten in beeld houden"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9386,11 +9381,6 @@ msgstr "1 bericht van \"{name}\" dat in {tries} rondes niet te downloaden was, w
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} berichten van \"{name}\" die in {tries} rondes niet te downloaden waren, worden overgeslagen; Overgeslagen berichten opnieuw proberen probeert ze weer"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "Favorieten laten scrollen"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14136,6 +14126,12 @@ msgstr "Afbeeldingen: {n} KB van {max} KB"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Pin"
 msgstr "Vastmaken"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Bovenaan vastzetten"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23051,6 +23047,12 @@ msgstr "Niet gemarkeerd bovenaan"
 msgid "Unpin"
 msgstr "Losmaken"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Niet meer bovenaan vastzetten"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -30929,6 +30931,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Favorieten in beeld houden"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Favorieten laten scrollen"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

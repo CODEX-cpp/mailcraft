@@ -9300,11 +9300,6 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "两者都保留"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "让收藏夹保持可见"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9676,11 +9671,6 @@ msgstr "“{name}”中有 1 封邮件在 {tries} 次运行中都下载失败，
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "“{name}”中有 {count} 封邮件在 {tries} 次运行中都下载失败，已被跳过；“重试跳过的邮件”会再次尝试"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "让收藏夹随之滚动"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14537,6 +14527,12 @@ msgstr "图片：{n} KB / {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "固定"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "固定到顶部"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23612,6 +23608,12 @@ msgstr "未标记的在上"
 msgid "Unpin"
 msgstr "取消固定"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "取消固定到顶部"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31384,6 +31386,12 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "让收藏夹保持可见"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "让收藏夹随之滚动"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

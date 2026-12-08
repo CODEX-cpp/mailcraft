@@ -298,6 +298,37 @@ fn the_favorites_stay_put_when_pinned_and_scroll_when_not() {
     }
 }
 
+/// A drag near the bottom edge of the pinned Favorites scrolls them, as it does the folders under (#2359).
+#[test]
+fn a_drag_near_the_edge_of_the_pinned_favorites_scrolls_them() {
+    let mut harness = window();
+    {
+        let mb = &mut harness.state_mut().session.mailbox;
+        let ids: Vec<Id> = mb.folders.iter().map(|f| f.id).collect();
+        for id in ids {
+            mb.folder_mut(id).unwrap().favorite = true;
+        }
+    }
+    harness.state_mut().ui.pin_favorites = true;
+    // A pane too short for its Favorites: they take 40% of it at most, and scroll.
+    harness.set_size(egui::vec2(1280.0, 400.0));
+    harness.run_steps(3);
+    let account = harness.state().session.mailbox.accounts.first().unwrap().id;
+    let favorites = harness.state().hit.rect("folderHeading", FAVORITES).unwrap();
+    let below = harness.state().hit.rect("folderHeading", account).unwrap();
+    // The pointer is down at the bottom edge of the pinned part, a folder dragged there.
+    let at = pos2(favorites.center().x, below.min.y - 4.0);
+    harness.event(egui::Event::PointerMoved(at));
+    harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    let ctx = harness.ctx.clone();
+    for _ in 0..4 {
+        egui::DragAndDrop::set_payload(&ctx, FolderDrag { id: 1, favorite: true });
+        harness.step();
+    }
+    let now = harness.state().hit.rect("folderHeading", FAVORITES).unwrap();
+    assert!(now.min.y < favorites.min.y - 1.0, "the pinned Favorites scrolled: {favorites:?} -> {now:?}");
+}
+
 /// The pin is off until it is clicked, which does not fold the Favorites; a second click turns it off,
 /// and the choice is saved with the settings.
 #[test]

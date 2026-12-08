@@ -9325,11 +9325,6 @@ msgstr "კბ"
 msgid "Keep Both"
 msgstr "ორივეს შენარჩუნება"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Keep Favorites in view"
-msgstr "რჩეულები თვალსაჩინოდ დარჩეს"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9701,11 +9696,6 @@ msgstr "საქაღალდის „{name}“ 1 წერილი, რო
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "საქაღალდის „{name}“ {count} წერილი, რომლებიც {tries} მცდელობის შემდეგაც ვერ ჩამოიტვირთა, გამოტოვებულია; „გამოტოვებული წერილების ხელახლა ცდა“ მათ კიდევ სცდის"
-
-#. interface
-#: crates/ui-egui/src/nav.rs
-msgid "Let Favorites scroll"
-msgstr "რჩეულების გადახვევის დაშვება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14568,6 +14558,12 @@ msgstr "სურათები: {n} KB / {max} KB"
 #, fuzzy
 msgid "Pin"
 msgstr "ჩამაგრება"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "ზევით მიმაგრება"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23675,6 +23671,12 @@ msgstr "მოუნიშნავები ზემოთ"
 msgid "Unpin"
 msgstr "ჩამაგრების მოხსნა"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "ზევით მიმაგრების მოხსნა"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
@@ -31599,6 +31601,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "რჩეულები თვალსაჩინოდ დარჩეს"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "რჩეულების გადახვევის დაშვება"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
