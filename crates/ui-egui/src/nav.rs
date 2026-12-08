@@ -1390,6 +1390,13 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 // A drag near the edge of the pinned part scrolls it, as it does the folders below.
                 drag_edge_scroll(ui);
             });
+            // A rule under the pinned part, so the folders that scroll below are not read as more Favorites.
+            let t = Tokens::get(ui.ctx());
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
+            ui.painter().line_segment(
+                [pos2(r.min.x + HIGHLIGHT_LEFT, r.center().y), pos2(r.max.x - HIGHLIGHT_RIGHT, r.center().y)],
+                Stroke::new(1.0, t.border),
+            );
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if !pinned {
