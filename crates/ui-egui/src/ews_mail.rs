@@ -380,11 +380,7 @@ impl MailApp {
             match applied {
                 Ok(said) => {
                     self.folder_look_taken(saw);
-                    if let Some((account, from, to)) = stretch
-                        && said["calendarTaken"].as_bool() == Some(true)
-                    {
-                        self.ews_calendar_was_read(account, from, to, crate::now_ms());
-                    }
+                    self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
                     self.note_ews_answer(account, &said, last);
                     // (A read is judged as the engine judges it: a change the server refused is
