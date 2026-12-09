@@ -866,7 +866,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
 
         let job_steps = steps(job);
         if !job_steps.is_empty() {
-            let first = job_steps.iter().find(|s| !step_has(s, "uses").is_some_and(|u| u.starts_with("actions/checkout@")));
+            let first = job_steps.iter().find(|s| !step_has(s, "uses").is_some_and(|u| u.trim_matches(['"', '\'']).starts_with("actions/checkout@")));
             match first {
                 Some(step) if runs_gate(step) => {
                     let number = step.first().map_or(header, |l| l.number);
@@ -963,7 +963,12 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     }
                     let deletes = steps(job).iter().any(|step| {
                         step.first().is_some_and(|l| l.number > create)
-                            && step_has(step, "if").is_none()
+                            && step_has(step, "if").is_none_or(|c| {
+                                // `success()` is what GitHub applies when there is no `if:`.
+                                let c = c.trim_matches(['"', '\'']).trim();
+                                let c = c.strip_prefix("${{").and_then(|c| c.strip_suffix("}}")).unwrap_or(c).trim();
+                                c == "success()"
+                            })
                             && step_run(step).iter().any(|c| c.contains("/artifacts/") && c.contains("DELETE"))
                     });
                     if !deletes {

@@ -765,3 +765,16 @@ fn the_gates_read_yaml_as_github_does() {
     assert_eq!(retention("w.yml", upload), Vec::<String>::new());
     assert!(!retention("w.yml", &upload.replace("'1'", "'2'")).is_empty());
 }
+
+/// CodeRabbit's third pass: what means the same is read the same.
+#[test]
+fn the_same_meaning_passes_the_same() {
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: release\n    steps:\n      - uses: 'actions/checkout@0000000000000000000000000000000000000000'\n      - run: bash packaging/ci/release-gate.sh\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+    for cond in ["success()", "${{ success() }}", "\"success()\""] {
+        let text = STARTED.replace("      - run: gh api -X DELETE", &format!("      - if: {cond}\n        run: gh api -X DELETE"));
+        assert_eq!(gate_problems(&text), Vec::<String>::new(), "{cond}");
+    }
+    let always = STARTED.replace("      - run: gh api -X DELETE", "      - if: always()\n        run: gh api -X DELETE");
+    assert!(gate_problems(&always).iter().any(|p| p.contains("doesn't delete")));
+}
