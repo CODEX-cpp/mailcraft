@@ -666,3 +666,48 @@ fn the_gates_read_what_github_reads() {
     path.sort();
     assert_eq!(path, ["package.yml", "release.yml"]);
 }
+
+/// More of the same, from CodeRabbit's review of the pull request.
+#[test]
+fn the_gates_read_what_github_runs() {
+    // A branch filter in an inline `on:` map keeps tags out; without one it doesn't.
+    let inline = "on: { push: { branches: [main] }, pull_request: {} }\njobs:\n  a:\n    steps:\n      - run: echo\n";
+    assert_eq!(gate_problems(inline), Vec::<String>::new());
+    let paths = inline.replace("branches: [main]", "paths: [src]").replace("pull_request: {}", "pull_request: { branches: [main] }");
+    assert!(gate_problems(&paths).iter().any(|p| p.contains("without `branches:`")), "{:#?}", gate_problems(&paths));
+
+    // The gate in a step's name, or its env, isn't run.
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: release\n    steps:\n      - run: bash packaging/ci/release-gate.sh\n";
+    let in_name = ok.replace(
+        "      - run: bash packaging/ci/release-gate.sh\n",
+        "      - name: >-\n          bash packaging/ci/release-gate.sh\n        run: echo signing\n",
+    );
+    assert!(gate_problems(&in_name).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&in_name));
+    let in_env = ok.replace(
+        "      - run: bash packaging/ci/release-gate.sh\n",
+        "      - env:\n          X: bash packaging/ci/release-gate.sh\n        run: echo signing\n",
+    );
+    assert!(gate_problems(&in_env).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&in_env));
+    let block = ok.replace(
+        "      - run: bash packaging/ci/release-gate.sh\n",
+        "      - name: Gate\n        run: |\n          set -e\n          bash packaging/ci/release-gate.sh\n",
+    );
+    assert_eq!(gate_problems(&block), Vec::<String>::new());
+
+    // SIGN set for the whole job, or the whole workflow, reaches the gate too.
+    let job_sign = ok.replace("    environment: release\n", "    environment: release\n    env:\n      SIGN: 'false'\n");
+    assert!(gate_problems(&job_sign).iter().any(|p| p.contains("SIGN is")), "{:#?}", gate_problems(&job_sign));
+    let top_sign = ok.replace("jobs:\n", "env:\n  SIGN: false\njobs:\n");
+    assert!(gate_problems(&top_sign).iter().any(|p| p.contains("SIGN is")), "{:#?}", gate_problems(&top_sign));
+    let input = ok.replace("    environment: release\n", "    environment: release\n    env:\n      SIGN: ${{ inputs.sign }}\n");
+    assert_eq!(gate_problems(&input), Vec::<String>::new());
+
+    // The version job's gate and its `ci-ok` check can't be skipped.
+    let gate_if = STARTED.replace(
+        "      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n",
+        "      - if: false\n        env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n",
+    );
+    assert!(gate_problems(&gate_if).iter().any(|p| p.contains("job `version` runs") && p.contains("`if:`")), "{:#?}", gate_problems(&gate_if));
+    let ci_if = STARTED.replace("      - run: gh api \"repos/r/commits", "      - if: false\n        run: gh api \"repos/r/commits");
+    assert!(gate_problems(&ci_if).iter().any(|p| p.contains("checks `ci-ok` in a step with an `if:`")), "{:#?}", gate_problems(&ci_if));
+}

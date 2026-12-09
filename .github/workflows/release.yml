@@ -494,18 +494,35 @@ jobs:
             sed 's/^/    /' SHA256SUMS.txt
           } >>"$GITHUB_STEP_SUMMARY"
       # The draft holds every file and SHA256SUMS.txt: the run's artifacts, which anyone signed in
-      # could download, go now rather than in a day. If this fails they still expire in a day.
-      # One stays its day: android-signed-aab, the signed AAB for Google Play, which is not in the
-      # draft and is the only copy to upload by hand when the Play upload didn't happen.
+      # could download, go now rather than in a day. Kept their day: android-signed-aab, the signed
+      # AAB for Google Play, which is not in the draft and is the copy to upload by hand when the
+      # Play upload didn't happen; and, when the Android run failed, its other artifacts, which
+      # "Re-run failed jobs" needs. Best effort: the draft is made, and whatever this step can't
+      # delete still expires in a day, so a failure here is a warning, not a failed release.
       - name: Delete the run's artifacts
         env:
           GH_TOKEN: ${{ github.token }}
+          ANDROID_FAILED: ${{ needs.android.result == 'failure' || needs.android.result == 'cancelled' }}
         run: |
-          set -euo pipefail
-          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name != "android-signed-aab") | .id')"
+          set -uo pipefail
+          keep='^android-signed-aab$'
+          if [ "$ANDROID_FAILED" = true ]; then keep='^(android-.*|play-uploader)$'; fi
+          if ! ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name | test(\"$keep\") | not) | .id")"; then
+            echo "::warning::couldn't list the run's artifacts; they expire in a day"
+            exit 0
+          fi
+          deleted=0
+          failed=0
           while read -r id; do
             [ -n "$id" ] || continue
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; then
+              deleted=$((deleted + 1))
+            else
+              failed=$((failed + 1))
+            fi
           done <<<"$ids"
-          echo "deleted $(wc -w <<<"$ids") artifact(s); android-signed-aab, if there is one, expires in a day"
+          if [ "$failed" -gt 0 ]; then
+            echo "::warning::$failed artifact(s) couldn't be deleted; they expire in a day"
+          fi
+          echo "deleted $deleted artifact(s); kept for their day: those matching $keep"

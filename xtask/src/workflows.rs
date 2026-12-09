@@ -566,6 +566,29 @@ fn triggers(block: &[Line]) -> Vec<(usize, String)> {
 
 /// Whether the `on:` block's `push:` names its branches, which keeps tags from starting it.
 fn push_has_branches(block: &[Line]) -> bool {
+    // `on: { push: { branches: [main] }, … }`: the map that follows `push:` on the `on:` line.
+    if let Some(first) = block.first()
+        && let Some(at) = first.code.find("push:")
+    {
+        let after = first.code.get(at + "push:".len()..).unwrap_or_default().trim_start();
+        if !after.starts_with('{') {
+            return false;
+        }
+        let mut depth = 0usize;
+        for (i, c) in after.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return after.get(..i).is_some_and(|m| m.contains("branches"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        return false;
+    }
     let Some(at) = block.iter().position(|l| l.code.trim().strip_prefix("- ").unwrap_or(l.code.trim()).starts_with("push:")) else {
         // `on: push` or `on: [push]`: no filter at all.
         return false;
@@ -681,15 +704,39 @@ fn step_has(step: &[Line], key: &str) -> Option<String> {
 /// Whether the step runs the release gate: a command of its `run:` that is the script itself, or
 /// `bash` with it, not a line that merely names it.
 fn runs_gate(step: &[Line]) -> bool {
-    commands(step).iter().any(|(_, c)| {
-        let c = c.trim();
-        let c = c.strip_prefix("- ").unwrap_or(c);
-        let c = c.strip_prefix("run:").unwrap_or(c);
+    step_run(step).iter().any(|c| {
         let mut words = c.split_whitespace();
         let first = words.next().unwrap_or_default();
         let script = if first == "bash" { words.next().unwrap_or_default() } else { first };
         (script == GATE || script.strip_prefix("./") == Some(GATE)) && words.next().is_none()
     })
+}
+
+/// The commands of a step's `run:` (its own line, or the block under `run: |`), and nothing else
+/// of the step: not its `name:`, `env:` or `with:`.
+fn step_run(step: &[Line]) -> Vec<String> {
+    let Some(first) = step.first() else {
+        return Vec::new();
+    };
+    let key_indent = first.indent + 2;
+    let at = step.iter().enumerate().position(|(i, l)| {
+        let code = l.code.trim();
+        let code = if i == 0 { code.strip_prefix("- ").unwrap_or(code) } else { code };
+        (i == 0 || l.indent == key_indent) && code.starts_with("run:")
+    });
+    let Some(run) = at.and_then(|at| step.get(at)) else {
+        return Vec::new();
+    };
+    let code = run.code.trim();
+    let value = code.strip_prefix("- ").unwrap_or(code).strip_prefix("run:").unwrap_or_default().trim();
+    let base = if at == Some(0) { key_indent } else { run.indent };
+    let below: Vec<&Line> = step.iter().skip(at.unwrap_or(0) + 1).take_while(|l| l.code.trim().is_empty() || l.indent > base).collect();
+    if value.starts_with(['|', '>']) {
+        let lines: Vec<Line> = below.iter().map(|l| Line { number: l.number, indent: l.indent, code: l.code }).collect();
+        commands(&lines).into_iter().map(|(_, c)| c).collect()
+    } else {
+        vec![value.to_string()]
+    }
 }
 
 /// A step's input under `with:` (not a key of the same name under `env:` or anywhere else).
@@ -788,11 +835,12 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     if step_has(step, "continue-on-error").is_some() {
                         problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has `continue-on-error`; a refusal stops the job"));
                     }
-                    if let Some(sign) = step.iter().find_map(|l| l.code.trim().strip_prefix("SIGN:"))
-                        && sign.trim() != "${{ inputs.sign }}"
-                    {
-                        let sign = sign.trim();
-                        problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its gate's SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
+                    // SIGN may come from the step, the job or the workflow: wherever it is set, it
+                    // is the job's own input.
+                    for (number, sign) in top.iter().chain(job.iter()).filter_map(|l| l.code.trim().strip_prefix("SIGN:").map(|v| (l.number, v.trim()))) {
+                        if sign != "${{ inputs.sign }}" {
+                            problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
+                        }
                     }
                 }
                 _ => problems.push(format!(
@@ -825,15 +873,27 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
             Some((_, job)) => {
                 let header = job.first().map_or(1, |l| l.number);
                 let job_steps = steps(job);
-                if !job_steps.iter().any(|s| runs_gate(s)) {
-                    problems.push(format!("{file}:{header}: job `version` doesn't run `{GATE}`"));
+                // The gate and the `ci-ok` check run every time: no `if:` may skip either.
+                let skippable = |step: &&[Line]| step_has(step, "if").is_some();
+                match job_steps.iter().find(|s| runs_gate(s)) {
+                    None => problems.push(format!("{file}:{header}: job `version` doesn't run `{GATE}`")),
+                    Some(step) if skippable(step) => {
+                        problems.push(format!("{file}:{header}: job `version` runs `{GATE}` in a step with an `if:`; it always runs"));
+                    }
+                    Some(_) => {}
                 }
-                let ci_ok = job.iter().any(|l| l.code.contains("check_name=ci-ok"));
-                let passed = job.iter().any(|l| l.code.contains(".conclusion == \"success\""));
-                if !(ci_ok && passed) {
-                    problems.push(format!(
+                let ci_step = job_steps.iter().find(|s| {
+                    let run = step_run(s).join("\n");
+                    run.contains("check_name=ci-ok") && run.contains(".conclusion == \"success\"")
+                });
+                match ci_step {
+                    None => problems.push(format!(
                         "{file}:{header}: job `version` doesn't check that `ci-ok` passed (`.conclusion == \"success\"`) on the commit"
-                    ));
+                    )),
+                    Some(step) if skippable(step) => {
+                        problems.push(format!("{file}:{header}: job `version` checks `ci-ok` in a step with an `if:`; it always runs"));
+                    }
+                    Some(_) => {}
                 }
                 if job.iter().any(|l| l.code.contains("continue-on-error")) {
                     problems.push(format!("{file}:{header}: job `version` has `continue-on-error`: a failed check must stop the run"));

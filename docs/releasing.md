@@ -79,8 +79,10 @@ WordCraft does.
    never changed by the workflow (the run fails instead). A version with a suffix
    (`0.2.0-rc.1`) is marked as a pre-release. Once the draft holds every file, the run's
    artifacts are deleted, all but `android-signed-aab` (not in the draft; kept its day for a
-   Google Play upload by hand). On a failure they expire after a day, so "Re-run failed jobs"
-   works within that day; after it, start a new run.
+   Google Play upload by hand) and, when the Android run failed, the Android ones its re-run
+   needs. A deletion that fails is a warning: the artifact expires after its day anyway. On a
+   failure they all expire after a day, so "Re-run failed jobs" works within that day; after it,
+   start a new run.
 5. Check the draft: its files, names and checksums, the Windows signature lines in the log, the
    APK. Write **In short** into its notes and take out the previous release's lines (those
    below the new ones in each section). The owner then publishes it, and only the owner can:
