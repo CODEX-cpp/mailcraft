@@ -1330,7 +1330,7 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 drop(world);
                 let with_command = line.get("AUTH OAUTHBEARER ".len()..).unwrap_or("");
                 let payload = if with_command.is_empty() {
-                    let _ = out.write_all(b"334 \r\n");
+                    let _ = reader.get_mut().write_all(b"334 \r\n");
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line.clone());
                     line
@@ -1341,13 +1341,13 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 if (given_user, &given_token) == (user, &token) {
                     signed_in = true;
                     shared.lock().unwrap().sign_ins += 1;
-                    let _ = out.write_all(b"235 2.7.0 welcome\r\n");
+                    let _ = reader.get_mut().write_all(b"235 2.7.0 welcome\r\n");
                 } else {
                     let reasons = if scope_missing { SCOPE_REASONS } else { BEARER_REASONS };
-                    let _ = out.write_all(format!("334 {reasons}\r\n").as_bytes());
+                    let _ = reader.get_mut().write_all(format!("334 {reasons}\r\n").as_bytes());
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line);
-                    let _ = out.write_all(b"535 5.7.8 refused\r\n");
+                    let _ = reader.get_mut().write_all(b"535 5.7.8 refused\r\n");
                 }
                 continue;
             }
