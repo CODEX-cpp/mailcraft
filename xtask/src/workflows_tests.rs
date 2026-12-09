@@ -333,3 +333,250 @@ fn without_uploader_runs_takes_out_whole_runs_alone() {
     assert_eq!(without_uploader_runs("uploader/xtask play-upload-other a"), "uploader/xtask play-upload-other a");
     assert_eq!(without_uploader_runs(".//uploader/xtask play-upload"), ".//uploader/xtask play-upload");
 }
+
+// The release gates (#2606).
+
+fn gate_problems(text: &str) -> Vec<String> {
+    gates("w.yml", text)
+}
+
+/// A release workflow as it should be: started by hand, a `version` job that checks the run, and a
+/// draft job that waits for it, runs the gate first and deletes the artifacts.
+const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\"\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
+
+#[test]
+fn the_release_workflow_as_it_should_be_passes() {
+    assert_eq!(gate_problems(STARTED), Vec::<String>::new());
+}
+
+#[test]
+fn a_tag_never_starts_a_workflow() {
+    for on in [
+        "on:\n  push:\n    tags:\n      - \"v*\"\n",
+        "on:\n  push:\n    tags: [\"v*\"]\n  schedule:\n    - cron: \"1 1 * * *\"\n",
+        "on:\n  push:\n    tags-ignore: [\"x\"]\n",
+        "on: { push: { tags: [v1] } }\n",
+        "on: create\n",
+        "on: [push, create]\n",
+        "on:\n  create:\n",
+        "\"on\":\n  push:\n    tags: [v1]\n",
+    ] {
+        let text = format!("{on}jobs:\n  a:\n    steps:\n      - run: echo\n");
+        assert!(gate_problems(&text).iter().any(|p| p.contains("tag")), "{on}: {:#?}", gate_problems(&text));
+    }
+    let branches = "on:\n  push:\n    branches: [main]\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: echo\n";
+    assert_eq!(gate_problems(branches), Vec::<String>::new());
+    // The tag trigger release.yml and freebsd.yml had.
+    let old = STARTED.replace("on:\n", "on:\n  push:\n    tags:\n      - \"v[0-9]+.[0-9]+.[0-9]+\"\n");
+    let p = gate_problems(&old);
+    assert!(p.iter().any(|p| p.contains("a tag starts")), "{p:#?}");
+    assert!(p.iter().any(|p| p.contains("`push` starts a workflow that signs")), "{p:#?}");
+}
+
+#[test]
+fn a_signing_job_runs_the_gate_first_and_always() {
+    // Gate, then the rest.
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: release\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - run: echo signing\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+    // No gate at all: the tag-era guard.
+    let none = ok.replace("bash packaging/ci/release-gate.sh", "test \"$GITHUB_REF_TYPE\" = tag");
+    assert!(gate_problems(&none).iter().any(|p| p.contains("job `sign`") && p.contains("doesn't run")), "{:#?}", gate_problems(&none));
+    // The gate after another step.
+    let late = ok.replace("      - run: bash packaging", "      - run: echo first\n      - run: bash packaging");
+    assert!(gate_problems(&late).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&late));
+    // The gate skipped by a condition.
+    let skipped = ok.replace("      - run: bash packaging", "      - if: inputs.sign\n        run: bash packaging");
+    assert!(gate_problems(&skipped).iter().any(|p| p.contains("has an `if:`")), "{:#?}", gate_problems(&skipped));
+    let named = ok.replace("      - run: bash packaging", "      - name: Gate\n        if: inputs.sign\n        run: bash packaging");
+    assert!(gate_problems(&named).iter().any(|p| p.contains("has an `if:`")), "{:#?}", gate_problems(&named));
+    // A shell `if` in the script is not a step condition.
+    let shell = ok.replace(
+        "      - run: bash packaging/ci/release-gate.sh",
+        "      - run: |\n          bash packaging/ci/release-gate.sh\n          if [ -n x ]; then echo; fi",
+    );
+    assert_eq!(gate_problems(&shell), Vec::<String>::new());
+    // Told it isn't signing by anything but the job's own input.
+    let told = ok.replace("      - run: bash packaging", "      - env:\n          SIGN: false\n        run: bash packaging");
+    assert!(gate_problems(&told).iter().any(|p| p.contains("SIGN")), "{:#?}", gate_problems(&told));
+    let input = told.replace("SIGN: false", "SIGN: ${{ inputs.sign }}");
+    assert_eq!(gate_problems(&input), Vec::<String>::new());
+    // A secret is as good as the environment; a job without signing material needs no gate.
+    let secret = ok.replace("    environment: release\n", "").replace("echo signing", "echo ${{ secrets.APPLE_CERTIFICATE }}");
+    assert_eq!(gate_problems(&secret), Vec::<String>::new());
+    let bare = secret.replace("      - run: bash packaging/ci/release-gate.sh\n", "");
+    assert!(gate_problems(&bare).iter().any(|p| p.contains("job `sign`")), "{:#?}", gate_problems(&bare));
+    let unkeyed = "on:\n  workflow_call:\njobs:\n  build:\n    steps:\n      - run: cargo build\n";
+    assert_eq!(gate_problems(unkeyed), Vec::<String>::new());
+}
+
+#[test]
+fn a_started_workflow_signs_only_after_version() {
+    // The tag-era conditions.
+    let tag = STARTED.replace(
+        "    if: needs.version.outputs.release == 'true'\n    uses",
+        "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n    uses",
+    );
+    assert!(gate_problems(&tag).iter().any(|p| p.contains("job `package`") && p.contains("doesn't run only on")), "{:#?}", gate_problems(&tag));
+    // Or-ed with something else.
+    let or = STARTED
+        .replace("    if: needs.version.outputs.release == 'true'\n", "    if: needs.version.outputs.release == 'true' || github.actor == 'x'\n");
+    assert!(gate_problems(&or).iter().any(|p| p.contains("job `package`")), "{:#?}", gate_problems(&or));
+    // Without waiting for `version`.
+    let free = STARTED.replace("    needs: [version, package]\n", "    needs: [package]\n");
+    assert!(gate_problems(&free).iter().any(|p| p.contains("job `publish`") && p.contains("doesn't need `version`")), "{:#?}", gate_problems(&free));
+    let listed = STARTED.replace("    needs: [version, package]\n", "    needs:\n      - package\n      - version\n");
+    assert_eq!(gate_problems(&listed), Vec::<String>::new());
+    // A test build's call asks for no signing and needs nothing.
+    let dry = STARTED.replace(
+        "  package:\n",
+        "  dry-run:\n    if: inputs.kind == 'dry-run'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: false\n  package:\n",
+    );
+    assert_eq!(gate_problems(&dry), Vec::<String>::new());
+    // ...but one that asks to sign is held to the release run.
+    let signed_dry = dry.replace("      sign: false\n", "      sign: ${{ inputs.kind == 'dry-run' }}\n");
+    assert!(
+        gate_problems(&signed_dry).iter().any(|p| p.contains("job `dry-run`") && p.contains("asks a reusable workflow to sign")),
+        "{:#?}",
+        gate_problems(&signed_dry)
+    );
+    // Another start than by hand.
+    let scheduled = STARTED.replace("on:\n", "on:\n  schedule:\n    - cron: \"1 1 * * *\"\n");
+    assert!(gate_problems(&scheduled).iter().any(|p| p.contains("`schedule` starts")), "{:#?}", gate_problems(&scheduled));
+}
+
+#[test]
+fn the_version_job_checks_before_it_says_release() {
+    let no_gate = STARTED.replace("        run: bash packaging/ci/release-gate.sh\n      - id: v", "        run: echo trust me\n      - id: v");
+    assert!(gate_problems(&no_gate).iter().any(|p| p.contains("job `version` doesn't run")), "{:#?}", gate_problems(&no_gate));
+    let no_ci = STARTED.replace("check_name=ci-ok", "check_name=other");
+    assert!(gate_problems(&no_ci).iter().any(|p| p.contains("`ci-ok`")), "{:#?}", gate_problems(&no_ci));
+    let carries_on = STARTED.replace("  version:\n", "  version:\n    continue-on-error: true\n");
+    assert!(gate_problems(&carries_on).iter().any(|p| p.contains("continue-on-error")), "{:#?}", gate_problems(&carries_on));
+    let early = STARTED
+        .replace(
+            "      - run: gh api \"repos/r/commits",
+            "      - run: echo release=true >>\"$GITHUB_OUTPUT\"\n      - run: gh api \"repos/r/commits",
+        )
+        .replace("        run: echo release=true >>\"$GITHUB_OUTPUT\"\n", "        run: echo done\n");
+    assert!(gate_problems(&early).iter().any(|p| p.contains("last step")), "{:#?}", gate_problems(&early));
+    let missing = STARTED.replace("  version:\n", "  check:\n");
+    assert!(gate_problems(&missing).iter().any(|p| p.contains("no `version` job")), "{:#?}", gate_problems(&missing));
+}
+
+#[test]
+fn the_draft_job_alone_deletes_the_artifacts() {
+    let kept = STARTED.replace("      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n", "");
+    assert!(gate_problems(&kept).iter().any(|p| p.contains("doesn't delete")), "{:#?}", gate_problems(&kept));
+    let before = STARTED
+        .replace("      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n", "")
+        .replace("      - run: gh release create", "      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n      - run: gh release create");
+    assert!(gate_problems(&before).iter().any(|p| p.contains("doesn't delete")), "{:#?}", gate_problems(&before));
+    let no_permission = STARTED.replace("      actions: write\n", "");
+    assert!(gate_problems(&no_permission).iter().any(|p| p.contains("without `actions: write`")), "{:#?}", gate_problems(&no_permission));
+    let elsewhere = STARTED.replace("  version:\n", "  version:\n    permissions:\n      actions: write\n");
+    assert!(gate_problems(&elsewhere).iter().any(|p| p.contains("job `version` has `actions: write`")), "{:#?}", gate_problems(&elsewhere));
+    let everywhere = STARTED.replace("jobs:\n", "permissions:\n  actions: write\njobs:\n");
+    assert!(gate_problems(&everywhere).iter().any(|p| p.contains("whole workflow")), "{:#?}", gate_problems(&everywhere));
+}
+
+#[test]
+fn artifacts_on_the_way_to_a_release_are_short_lived() {
+    let upload = |extra: &str| {
+        format!(
+            "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact@0000000000000000000000000000000000000000\n        with:\n          name: x\n{extra}"
+        )
+    };
+    assert!(retention("w.yml", &upload("")).iter().any(|p| p.contains("90 days")));
+    assert!(retention("w.yml", &upload("          retention-days: 30\n")).iter().any(|p| p.contains("`30` days")));
+    assert_eq!(retention("w.yml", &upload("          retention-days: 1\n")), Vec::<String>::new());
+    assert_eq!(retention("w.yml", &upload(&format!("          retention-days: {RETENTION}\n"))), Vec::<String>::new());
+    // The path: release.yml, what it calls, and what that calls; not the rest.
+    let texts: Vec<(String, String)> = [
+        ("release.yml", STARTED.replace("package.yml", "package.yml\n  e2e:\n    uses: ./.github/workflows/e2e.yml")),
+        ("package.yml", "on:\n  workflow_call:\njobs:\n  a:\n    uses: ./.github/workflows/inner.yml\n".to_string()),
+        ("inner.yml", "on:\n  workflow_call:\njobs: {}\n".to_string()),
+        ("e2e.yml", "on:\n  workflow_call:\njobs: {}\n".to_string()),
+        ("ci.yml", "on:\n  push:\njobs:\n  a:\n    steps:\n      - run: cargo test\n".to_string()),
+    ]
+    .into_iter()
+    .map(|(n, t)| (n.to_string(), t))
+    .collect();
+    let mut path = release_path(&texts);
+    path.sort();
+    assert_eq!(path, ["e2e.yml", "inner.yml", "package.yml", "release.yml"]);
+}
+
+/// `packaging/ci/release-gate.sh` with these variables (and nothing else of the runner's):
+/// whether it let the job go on, and what it said.
+#[cfg(unix)]
+fn release_gate(vars: &[(&str, &str)]) -> (bool, String) {
+    let script = crate::root().join("packaging/ci/release-gate.sh");
+    let out = std::process::Command::new("bash")
+        .arg(script)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap();
+    (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+#[cfg(unix)]
+#[test]
+fn the_release_gate_lets_only_a_release_run_by_hand_on_main_by_the_allow_list_through() {
+    let run = [
+        ("GITHUB_EVENT_NAME", "workflow_dispatch"),
+        ("GITHUB_REF", "refs/heads/main"),
+        ("KIND", "release"),
+        ("GITHUB_ACTOR", "benandez"),
+        ("GITHUB_TRIGGERING_ACTOR", "benandez"),
+    ];
+    let with_all = |set: &[(&str, &str)]| -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> =
+            run.iter().filter(|(k, _)| !set.iter().any(|(s, _)| s == k)).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        v.extend(set.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        v
+    };
+    let with = |key: &str, value: &str| with_all(&[(key, value)]);
+    let gate = |vars: &[(String, String)]| {
+        let refs: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        release_gate(&refs)
+    };
+    let (ok, said) = release_gate(&run);
+    assert!(ok, "{said}");
+    for who in ["james-chapman", "jeremy8776"] {
+        let (ok, said) = gate(&with_all(&[("GITHUB_ACTOR", who), ("GITHUB_TRIGGERING_ACTOR", who)]));
+        assert!(ok, "{who}: {said}");
+    }
+    for (key, value) in [
+        ("GITHUB_EVENT_NAME", "push"),
+        ("GITHUB_EVENT_NAME", "schedule"),
+        ("GITHUB_REF", "refs/tags/v1.0.0"),
+        ("GITHUB_REF", "refs/heads/feature"),
+        ("GITHUB_REF", "refs/heads/main-x"),
+        ("GITHUB_REF", "refs/pull/1/merge"),
+        ("KIND", "dry-run"),
+        ("KIND", ""),
+        ("GITHUB_ACTOR", "someone-else"),
+        ("GITHUB_ACTOR", "benandez2"),
+        ("GITHUB_ACTOR", "BENANDEZ "),
+        ("GITHUB_ACTOR", ""),
+        // A re-run by someone else of a run an allowed person started.
+        ("GITHUB_TRIGGERING_ACTOR", "someone-else"),
+        ("GITHUB_TRIGGERING_ACTOR", ""),
+        // Told it isn't signing by anything but `false`.
+        ("SIGN", "no"),
+        ("SIGN", ""),
+    ] {
+        let (ok, said) = gate(&with(key, value));
+        assert!(!ok && said.contains("::error::"), "{key}={value}: {said}");
+    }
+    // Each one missing.
+    for (key, _) in run {
+        let vars: Vec<(String, String)> = run.iter().filter(|(k, _)| *k != key).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        assert!(!gate(&vars).0, "without {key}");
+    }
+    // A job that doesn't sign (an unsigned build) goes on, whoever started it from wherever.
+    let (ok, said) = release_gate(&[("SIGN", "false"), ("GITHUB_REF", "refs/heads/feature")]);
+    assert!(ok && said.contains("not signing"), "{said}");
+}

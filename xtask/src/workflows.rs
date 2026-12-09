@@ -18,6 +18,20 @@
 //! - a workflow or job asks for `permissions: read-all` or `write-all`;
 //! - `curl` runs without `--proto =https`.
 //!
+//! It also fails when a release could be signed or seen before the owner publishes it ([`gates`],
+//! [`retention`]):
+//!
+//! - a tag starts a workflow (`tags:` or `tags-ignore:` under `on:`, or the `create` event);
+//! - a job that holds signing material (or calls a reusable workflow with `sign:` other than
+//!   `false`) doesn't run [`GATE`] as its first step after the checkout, with no `if:`;
+//! - in a workflow that is started rather than only called, such a job doesn't wait for the
+//!   `version` job ([`RELEASE_RUN`]), the workflow can be started by anything but
+//!   `workflow_dispatch`, or the `version` job doesn't run the gate, check `ci-ok` and say
+//!   `release=` last;
+//! - a workflow that makes a GitHub release doesn't delete the run's artifacts in that job, or
+//!   gives `actions: write` to any other job;
+//! - an artifact uploaded on the way to a release isn't kept for [`RETENTION`] days.
+//!
 //! Comments are ignored, so a comment may say what a job doesn't do.
 
 use std::path::Path;
@@ -25,6 +39,10 @@ use std::path::Path;
 /// Secrets that aren't signing material: the token every job has, and the Google desktop client,
 /// which is compiled into the programs anyway (`.github/workflows/package.yml`).
 const NOT_SIGNING: &[&str] = &["GITHUB_TOKEN", "MAILCRAFT_GOOGLE_CLIENT_ID", "MAILCRAFT_GOOGLE_CLIENT_SECRET"];
+
+/// Secrets that are no part of a release, so a job holding one needs no release gate: the
+/// coverage service's upload token. Every other secret is taken for a release's.
+const NOT_RELEASE: &[&str] = &["CODECOV_TOKEN"];
 
 /// What gives a job signing material, besides a secret and the `release` environment.
 const KEYED: &[(&str, &str)] = &[
@@ -70,6 +88,16 @@ const BUILT: &[&str] = &[
 /// `working-directory:` there).
 const SIGNING_SCRIPTS: &[&str] = &["sign-sums.sh", "handoff.sh", "import-cert.sh", "sign.ps1", "package.ps1", "package.sh"];
 
+/// The script every job that holds signing material runs first after its checkout: it stops the
+/// job unless the run is a release started by hand on `main` by someone on the allow-list.
+const GATE: &str = "packaging/ci/release-gate.sh";
+/// The condition a keyed job of a started workflow waits for: the `version` job's word, given last
+/// and only when every check of the run passed, that this is a release run.
+const RELEASE_RUN: &str = "needs.version.outputs.release == 'true'";
+/// How long an artifact on the way to a release is kept: a day on a release run, three on a test
+/// build. The draft job deletes a release run's sooner.
+const RETENTION: &str = "${{ github.event.inputs.kind == 'release' && 1 || 3 }}";
+
 /// Every problem in the workflows under `root`, or `Ok` when there is none.
 pub fn run(root: &Path) -> Result<(), String> {
     let dir = root.join(".github").join("workflows");
@@ -81,13 +109,25 @@ pub fn run(root: &Path) -> Result<(), String> {
         .collect();
     names.sort();
     let mut problems = Vec::new();
+    let mut texts = Vec::new();
     for name in &names {
         let path = dir.join(name);
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        problems.extend(check(&format!(".github/workflows/{name}"), &text));
+        let file = format!(".github/workflows/{name}");
+        problems.extend(check(&file, &text));
+        problems.extend(gates(&file, &text));
+        texts.push((name.clone(), text));
+    }
+    for name in release_path(&texts) {
+        if let Some((_, text)) = texts.iter().find(|(n, _)| *n == name) {
+            problems.extend(retention(&format!(".github/workflows/{name}"), text));
+        }
     }
     if problems.is_empty() {
-        println!("workflows: {} files, no job that signs builds or runs what was built", names.len());
+        println!(
+            "workflows: {} files, no job that signs builds or runs what was built, and no release signs or lingers before it is published",
+            names.len()
+        );
         Ok(())
     } else {
         for p in &problems {
@@ -104,16 +144,20 @@ struct Line<'a> {
     code: &'a str,
 }
 
-/// The problems in one workflow file, each as `file:line: what`.
-pub fn check(file: &str, text: &str) -> Vec<String> {
-    let lines: Vec<Line> = text
-        .lines()
+/// The lines of a workflow, comments taken out.
+fn parse(text: &str) -> Vec<Line<'_>> {
+    text.lines()
         .enumerate()
         .map(|(i, raw)| {
             let code = strip_comment(raw);
             Line { number: i + 1, indent: raw.len() - raw.trim_start().len(), code: code.trim_end() }
         })
-        .collect();
+        .collect()
+}
+
+/// The problems in one workflow file, each as `file:line: what`.
+pub fn check(file: &str, text: &str) -> Vec<String> {
+    let lines = parse(text);
     let mut problems = Vec::new();
 
     for l in &lines {
@@ -259,9 +303,20 @@ fn jobs<'a, 'b>(lines: &'b [Line<'a>]) -> Vec<(&'a str, &'b [Line<'a>])> {
 
 /// Whether these lines give a job signing material: where, and how.
 fn keyed(lines: &[Line]) -> Option<(usize, String)> {
+    keyed_except(lines, &[])
+}
+
+/// Whether these lines give a job a release's signing material: as [`keyed`], but a secret in
+/// [`NOT_RELEASE`] doesn't count.
+fn release_keyed(lines: &[Line]) -> Option<(usize, String)> {
+    keyed_except(lines, NOT_RELEASE)
+}
+
+/// As [`keyed`], with the secrets in `skip` left out.
+fn keyed_except(lines: &[Line], skip: &[&str]) -> Option<(usize, String)> {
     for (i, l) in lines.iter().enumerate() {
         let code = l.code.trim();
-        if let Some(secret) = signing_secret(code) {
+        if let Some(secret) = signing_secrets(code).into_iter().find(|s| !skip.contains(&s.as_str())) {
             return Some((l.number, format!("has the secret {secret}")));
         }
         if let Some((_, why)) = KEYED.iter().find(|(needle, _)| code.contains(needle)) {
@@ -292,11 +347,6 @@ fn holds_only_the_play_key(job: &[Line]) -> bool {
         let code = l.code.trim();
         !KEYED.iter().any(|(needle, _)| code.contains(needle)) && signing_secrets(code).iter().all(|s| s == PLAY_SECRET)
     })
-}
-
-/// The first secret on the line that is signing material (any but [`NOT_SIGNING`]).
-fn signing_secret(code: &str) -> Option<String> {
-    signing_secrets(code).into_iter().next()
 }
 
 /// Every secret on the line that is signing material, in order.
@@ -444,6 +494,320 @@ fn runs_curl_without_https_only(command: &str) -> bool {
         }
     }
     false
+}
+
+/// The workflow's lines above `jobs:` and its jobs.
+fn split_jobs<'a, 'b>(lines: &'b [Line<'a>]) -> (&'b [Line<'a>], Vec<(&'a str, &'b [Line<'a>])>) {
+    match lines.iter().position(|l| l.indent == 0 && l.code.trim() == "jobs:") {
+        Some(at) => (lines.get(..at).unwrap_or_default(), jobs(lines.get(at + 1..).unwrap_or_default())),
+        None => (lines, Vec::new()),
+    }
+}
+
+/// The `on:` block: its own line and every line under it.
+fn on_block<'a, 'b>(top: &'b [Line<'a>]) -> &'b [Line<'a>] {
+    let Some(at) = top.iter().position(|l| l.indent == 0 && ["on:", "\"on\":", "'on':"].iter().any(|k| l.code.trim().starts_with(k))) else {
+        return &[];
+    };
+    let below = top.get(at + 1..).unwrap_or_default();
+    let end = below.iter().position(|l| !l.code.trim().is_empty() && l.indent == 0).unwrap_or(below.len());
+    top.get(at..at + 1 + end).unwrap_or_default()
+}
+
+/// The events that start the workflow, with the line each is named on.
+fn triggers(block: &[Line]) -> Vec<(usize, String)> {
+    let Some(first) = block.first() else {
+        return Vec::new();
+    };
+    let inline = first.code.split_once(':').map(|(_, v)| v.trim()).unwrap_or_default();
+    if !inline.is_empty() {
+        // `on: push`, `on: [push, create]` or `on: { push: … }`: every name in it.
+        return inline
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| !w.is_empty())
+            .map(|w| (first.number, w.to_string()))
+            .collect();
+    }
+    let below = block.get(1..).unwrap_or_default();
+    let Some(indent) = below.iter().find(|l| !l.code.trim().is_empty()).map(|l| l.indent) else {
+        return Vec::new();
+    };
+    below
+        .iter()
+        .filter(|l| l.indent == indent && !l.code.trim().is_empty())
+        .map(|l| {
+            let code = l.code.trim();
+            let code = code.strip_prefix("- ").unwrap_or(code);
+            (l.number, code.split(':').next().unwrap_or_default().trim().to_string())
+        })
+        .collect()
+}
+
+/// A job-level key's value, with every deeper line under it joined on: its line and the value.
+fn job_value(job: &[Line], key: &str) -> Option<(usize, String)> {
+    let below = job.get(1..)?;
+    let indent = below.iter().find(|l| !l.code.trim().is_empty())?.indent;
+    let at = below.iter().position(|l| l.indent == indent && l.code.trim().strip_prefix(key).is_some_and(|r| r.starts_with(':')))?;
+    let first = below.get(at)?;
+    let mut value = first.code.trim().get(key.len() + 1..).unwrap_or_default().trim().to_string();
+    for l in below.get(at + 1..).unwrap_or_default() {
+        if l.code.trim().is_empty() {
+            continue;
+        }
+        if l.indent <= indent {
+            break;
+        }
+        value.push(' ');
+        value.push_str(l.code.trim());
+    }
+    Some((first.number, value))
+}
+
+/// The jobs a job `needs:`.
+fn needs(job: &[Line]) -> Vec<String> {
+    let Some((_, value)) = job_value(job, "needs") else {
+        return Vec::new();
+    };
+    value
+        .split(|c: char| matches!(c, '[' | ']' | ',') || c.is_whitespace())
+        .filter(|w| !w.is_empty() && *w != "-")
+        .map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_string())
+        .collect()
+}
+
+/// Whether the job calls a reusable workflow and asks it to sign (`sign:` anything but `false`).
+fn asks_to_sign(job: &[Line]) -> Option<usize> {
+    job_value(job, "uses")?;
+    let (_, with) = job_value(job, "with")?;
+    let at = with.find("sign:")?;
+    let before = with.get(..at).and_then(|b| b.chars().last());
+    if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return None;
+    }
+    let value = with.get(at + "sign:".len()..).unwrap_or_default().split_whitespace().next().unwrap_or_default();
+    if value == "false" {
+        return None;
+    }
+    job.iter().find(|l| l.code.trim().starts_with("sign:")).map(|l| l.number)
+}
+
+/// Whether the expression lets the job run only when `want` holds: `want` is one of its `&&`
+/// terms and nothing is `||`-ed beside it.
+fn requires(expr: &str, want: &str) -> bool {
+    let expr = expr.trim();
+    let expr = ['"', '\''].iter().find_map(|q| expr.strip_prefix(*q).and_then(|e| e.strip_suffix(*q))).unwrap_or(expr).trim();
+    let expr = expr.strip_prefix("${{").and_then(|e| e.strip_suffix("}}")).unwrap_or(expr);
+    !expr.contains("||") && expr.split("&&").any(|term| term.trim() == want)
+}
+
+/// A step's key, at the step's own level (`- key:` or `key:`).
+fn step_has(step: &[Line], key: &str) -> Option<String> {
+    let indent = step.first()?.indent + 2;
+    step.iter().enumerate().find_map(|(i, l)| {
+        let code = l.code.trim();
+        let code = if i == 0 {
+            code.strip_prefix("- ")?
+        } else if l.indent == indent {
+            code
+        } else {
+            return None;
+        };
+        code.strip_prefix(key).and_then(|r| r.strip_prefix(':')).map(|v| v.trim().to_string())
+    })
+}
+
+/// Whether the step runs the release gate.
+fn runs_gate(step: &[Line]) -> bool {
+    commands(step).iter().any(|(_, c)| c.contains(GATE))
+}
+
+/// The release gates of one workflow file: what keeps a tag, a test build, another branch or
+/// another person away from the signing secrets, and the release's artifacts from lingering.
+pub fn gates(file: &str, text: &str) -> Vec<String> {
+    let lines = parse(text);
+    let (top, jobs) = split_jobs(&lines);
+    let block = on_block(top);
+    let started = triggers(block);
+    let mut problems = Vec::new();
+
+    for l in block {
+        let code = l.code.trim();
+        if code.contains("tags:") || code.contains("tags-ignore:") {
+            problems.push(format!(
+                "{file}:{}: a tag starts this workflow: a release starts by hand on main and gets its tag when it is published",
+                l.number
+            ));
+        }
+    }
+    for (number, event) in &started {
+        if event == "create" {
+            problems.push(format!(
+                "{file}:{number}: the `create` event starts this workflow on a new tag: a release gets its tag only when it is published"
+            ));
+        }
+    }
+
+    let entry = started.iter().any(|(_, e)| e != "workflow_call");
+    let top_keyed = release_keyed(top);
+    let mut any_keyed = false;
+    for (name, job) in &jobs {
+        let why = top_keyed
+            .clone()
+            .or_else(|| release_keyed(job))
+            .or_else(|| asks_to_sign(job).map(|at| (at, "asks a reusable workflow to sign".to_string())));
+        let Some((at, why)) = why else {
+            continue;
+        };
+        any_keyed = true;
+        let header = job.first().map_or(at, |l| l.number);
+
+        let job_steps = steps(job);
+        if !job_steps.is_empty() {
+            let first = job_steps.iter().find(|s| !s.iter().any(|l| l.code.contains("actions/checkout@")));
+            match first {
+                Some(step) if runs_gate(step) => {
+                    let number = step.first().map_or(header, |l| l.number);
+                    if step_has(step, "if").is_some() {
+                        problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has an `if:`; the gate always runs"));
+                    }
+                    if let Some(sign) = step.iter().find_map(|l| l.code.trim().strip_prefix("SIGN:"))
+                        && sign.trim() != "${{ inputs.sign }}"
+                    {
+                            problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its gate's SIGN is `{}`, not `${{{{ inputs.sign }}}}`", sign.trim()));
+                        }
+                }
+                _ => problems.push(format!(
+                    "{file}:{header}: job `{name}` {why} (line {at}) and doesn't run `{GATE}` first after its checkout: a signing job stops itself unless the run is a release started by hand on main by someone on the allow-list"
+                )),
+            }
+        }
+
+        if entry {
+            if !needs(job).iter().any(|n| n == "version") {
+                problems.push(format!("{file}:{header}: job `{name}` {why} (line {at}) and doesn't need `version`, the job that checks a release run before anything signs"));
+            }
+            if !job_value(job, "if").is_some_and(|(_, v)| requires(&v, RELEASE_RUN)) {
+                problems.push(format!(
+                    "{file}:{header}: job `{name}` {why} (line {at}) and doesn't run only on `{RELEASE_RUN}` (one of its `&&` terms, with no `||`)"
+                ));
+            }
+        }
+    }
+
+    if entry && any_keyed {
+        for (number, event) in &started {
+            if event != "workflow_dispatch" {
+                problems
+                    .push(format!("{file}:{number}: `{event}` starts a workflow that signs: a release starts only by hand (`workflow_dispatch`)"));
+            }
+        }
+        match jobs.iter().find(|(n, _)| *n == "version") {
+            None => problems.push(format!("{file}:1: a workflow that signs has no `version` job to check the run first")),
+            Some((_, job)) => {
+                let header = job.first().map_or(1, |l| l.number);
+                let job_steps = steps(job);
+                if !job_steps.iter().any(|s| runs_gate(s)) {
+                    problems.push(format!("{file}:{header}: job `version` doesn't run `{GATE}`"));
+                }
+                if !job.iter().any(|l| l.code.contains("check_name=ci-ok")) {
+                    problems.push(format!("{file}:{header}: job `version` doesn't check that `ci-ok` passed on the commit"));
+                }
+                if job.iter().any(|l| l.code.contains("continue-on-error")) {
+                    problems.push(format!("{file}:{header}: job `version` has `continue-on-error`: a failed check must stop the run"));
+                }
+                if !job_steps.last().is_some_and(|s| commands(s).iter().any(|(_, c)| c.contains("release="))) {
+                    problems.push(format!("{file}:{header}: job `version` doesn't say `release=` in its last step, after every check"));
+                }
+            }
+        }
+    }
+
+    let makes_release = |job: &[Line]| commands(job).into_iter().find(|(_, c)| c.contains("gh release create"));
+    if jobs.iter().any(|(_, job)| makes_release(job).is_some()) {
+        let writes_actions = |ls: &[Line]| ls.iter().find(|l| l.code.trim() == "actions: write").map(|l| l.number);
+        if let Some(number) = writes_actions(top) {
+            problems
+                .push(format!("{file}:{number}: `actions: write` for the whole workflow: only the job that makes the draft deletes the artifacts"));
+        }
+        for (name, job) in &jobs {
+            let header = job.first().map_or(1, |l| l.number);
+            match makes_release(job) {
+                Some((create, _)) => {
+                    if writes_actions(job).is_none() {
+                        problems
+                            .push(format!("{file}:{header}: job `{name}` makes a release without `actions: write` to delete the run's artifacts"));
+                    }
+                    let deletes = commands(job).iter().any(|(n, c)| *n > create && c.contains("/artifacts/") && c.contains("DELETE"));
+                    if !deletes {
+                        problems.push(format!("{file}:{header}: job `{name}` makes a release and doesn't delete the run's artifacts after it"));
+                    }
+                }
+                None => {
+                    if let Some(number) = writes_actions(job) {
+                        problems.push(format!("{file}:{number}: job `{name}` has `actions: write`: only the job that makes the draft does"));
+                    }
+                }
+            }
+        }
+    }
+    problems
+}
+
+/// The workflows on the way to a release: each started workflow with a job that signs, and every
+/// workflow of this repository they call, and those call, in turn.
+fn release_path(texts: &[(String, String)]) -> Vec<String> {
+    let mut path: Vec<String> = texts
+        .iter()
+        .filter(|(_, text)| {
+            let lines = parse(text);
+            let (top, jobs) = split_jobs(&lines);
+            let entry = triggers(on_block(top)).iter().any(|(_, e)| e != "workflow_call");
+            entry && (release_keyed(top).is_some() || jobs.iter().any(|(_, j)| release_keyed(j).is_some() || asks_to_sign(j).is_some()))
+        })
+        .map(|(n, _)| n.clone())
+        .collect();
+    let mut at = 0;
+    while let Some(name) = path.get(at).cloned() {
+        at += 1;
+        let Some((_, text)) = texts.iter().find(|(n, _)| *n == name) else {
+            continue;
+        };
+        for l in parse(text) {
+            let code = l.code.trim();
+            let code = code.strip_prefix("- ").unwrap_or(code);
+            if let Some(called) = code.strip_prefix("uses: ./.github/workflows/") {
+                let called = called.trim().to_string();
+                if !path.contains(&called) {
+                    path.push(called);
+                }
+            }
+        }
+    }
+    path
+}
+
+/// In a workflow on the way to a release, every uploaded artifact is kept [`RETENTION`] days (or
+/// one).
+pub fn retention(file: &str, text: &str) -> Vec<String> {
+    let lines = parse(text);
+    let (_, jobs) = split_jobs(&lines);
+    let mut problems = Vec::new();
+    for (name, job) in &jobs {
+        for step in steps(job) {
+            if !step.iter().any(|l| l.code.contains("actions/upload-artifact@")) {
+                continue;
+            }
+            let number = step.first().map_or(1, |l| l.number);
+            let days = step.iter().find_map(|l| l.code.trim().strip_prefix("retention-days:")).map(str::trim);
+            if !matches!(days, Some(d) if d == "1" || d == RETENTION) {
+                problems.push(format!(
+                    "{file}:{number}: job `{name}` uploads an artifact kept {}: on the way to a release it is `retention-days: {RETENTION}`",
+                    days.map_or("the default 90 days".to_string(), |d| format!("`{d}` days"))
+                ));
+            }
+        }
+    }
+    problems
 }
 
 #[cfg(test)]
