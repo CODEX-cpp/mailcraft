@@ -21,9 +21,11 @@
 //! It also fails when a release could be signed or seen before the owner publishes it ([`gates`],
 //! [`retention`]):
 //!
-//! - a tag starts a workflow (`tags:` or `tags-ignore:` under `on:`, or the `create` event);
+//! - a tag starts a workflow (`tags:` or `tags-ignore:` under `on:`, the `create` event, or a
+//!   `push` without `branches:`, which GitHub starts on every tag too);
 //! - a job that holds signing material (or calls a reusable workflow with `sign:` other than
-//!   `false`) doesn't run [`GATE`] as its first step after the checkout, with no `if:`;
+//!   `false`) doesn't run [`GATE`] as its first step after the checkout, with no `if:` and no
+//!   `continue-on-error`;
 //! - in a workflow that is started rather than only called, such a job doesn't wait for the
 //!   `version` job ([`RELEASE_RUN`]), the workflow can be started by anything but
 //!   `workflow_dispatch`, or the `version` job doesn't run the gate, check `ci-ok` and say
@@ -521,12 +523,31 @@ fn triggers(block: &[Line]) -> Vec<(usize, String)> {
     };
     let inline = first.code.split_once(':').map(|(_, v)| v.trim()).unwrap_or_default();
     if !inline.is_empty() {
-        // `on: push`, `on: [push, create]` or `on: { push: … }`: every name in it.
-        return inline
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .filter(|w| !w.is_empty())
-            .map(|w| (first.number, w.to_string()))
-            .collect();
+        // `on: push`, `on: [push, create]` or `on: { push: …, workflow_dispatch: { inputs: … } }`:
+        // the names at the top level of the list or map, not what is nested in them.
+        let mut out = Vec::new();
+        let (mut depth, mut word, mut in_value) = (0usize, String::new(), false);
+        let top = usize::from(inline.starts_with(['[', '{']));
+        for c in inline.chars().chain([',']) {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                word.push(c);
+                continue;
+            }
+            // A name ends here: an event when it stands at the top level, and not as a value.
+            let name = std::mem::take(&mut word);
+            if !name.is_empty() && depth == top && !in_value {
+                out.push((first.number, name));
+            }
+            match c {
+                '[' | '{' => depth += 1,
+                ']' | '}' => depth = depth.saturating_sub(1),
+                ':' if depth == top => in_value = true,
+                ',' if depth == top => in_value = false,
+                _ => {}
+            }
+        }
+        out.dedup();
+        return out;
     }
     let below = block.get(1..).unwrap_or_default();
     let Some(indent) = below.iter().find(|l| !l.code.trim().is_empty()).map(|l| l.indent) else {
@@ -541,6 +562,27 @@ fn triggers(block: &[Line]) -> Vec<(usize, String)> {
             (l.number, code.split(':').next().unwrap_or_default().trim().to_string())
         })
         .collect()
+}
+
+/// Whether the `on:` block's `push:` names its branches, which keeps tags from starting it.
+fn push_has_branches(block: &[Line]) -> bool {
+    let Some(at) = block.iter().position(|l| l.code.trim().strip_prefix("- ").unwrap_or(l.code.trim()).starts_with("push:")) else {
+        // `on: push` or `on: [push]`: no filter at all.
+        return false;
+    };
+    let Some(push) = block.get(at) else {
+        return false;
+    };
+    let inline = push.code.trim().strip_prefix("push:").unwrap_or_default();
+    if inline.contains("branches") {
+        return true;
+    }
+    block
+        .get(at + 1..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|l| l.code.trim().is_empty() || l.indent > push.indent)
+        .any(|l| l.code.trim().starts_with("branches:") || l.code.trim().starts_with("branches-ignore:"))
 }
 
 /// A job-level key's value, with every deeper line under it joined on: its line and the value.
@@ -585,19 +627,39 @@ fn asks_to_sign(job: &[Line]) -> Option<usize> {
         return None;
     }
     let value = with.get(at + "sign:".len()..).unwrap_or_default().split_whitespace().next().unwrap_or_default();
-    if value == "false" {
+    if value.trim_end_matches([',', '}']) == "false" {
         return None;
     }
-    job.iter().find(|l| l.code.trim().starts_with("sign:")).map(|l| l.number)
+    // The `sign:` line, or the `with:` line of an inline map.
+    job.iter().find(|l| l.code.trim().starts_with("sign:")).map(|l| l.number).or_else(|| job_value(job, "with").map(|(n, _)| n))
 }
 
 /// Whether the expression lets the job run only when `want` holds: `want` is one of its `&&`
-/// terms and nothing is `||`-ed beside it.
+/// terms at the top level (not inside parentheses, which a `!` could turn around) and nothing is
+/// `||`-ed anywhere in it.
 fn requires(expr: &str, want: &str) -> bool {
     let expr = expr.trim();
     let expr = ['"', '\''].iter().find_map(|q| expr.strip_prefix(*q).and_then(|e| e.strip_suffix(*q))).unwrap_or(expr).trim();
     let expr = expr.strip_prefix("${{").and_then(|e| e.strip_suffix("}}")).unwrap_or(expr);
-    !expr.contains("||") && expr.split("&&").any(|term| term.trim() == want)
+    if expr.contains("||") {
+        return false;
+    }
+    let mut terms = Vec::new();
+    let (mut depth, mut start) = (0usize, 0usize);
+    let bytes = expr.as_bytes();
+    for (i, b) in bytes.iter().enumerate() {
+        match b {
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b'&' if depth == 0 && bytes.get(i + 1) == Some(&b'&') => {
+                terms.push(expr.get(start..i).unwrap_or_default());
+                start = i + 2;
+            }
+            _ => {}
+        }
+    }
+    terms.push(expr.get(start..).unwrap_or_default());
+    terms.iter().any(|term| term.trim() == want)
 }
 
 /// A step's key, at the step's own level (`- key:` or `key:`).
@@ -616,9 +678,57 @@ fn step_has(step: &[Line], key: &str) -> Option<String> {
     })
 }
 
-/// Whether the step runs the release gate.
+/// Whether the step runs the release gate: a command of its `run:` that is the script itself, or
+/// `bash` with it, not a line that merely names it.
 fn runs_gate(step: &[Line]) -> bool {
-    commands(step).iter().any(|(_, c)| c.contains(GATE))
+    commands(step).iter().any(|(_, c)| {
+        let c = c.trim();
+        let c = c.strip_prefix("- ").unwrap_or(c);
+        let c = c.strip_prefix("run:").unwrap_or(c);
+        let mut words = c.split_whitespace();
+        let first = words.next().unwrap_or_default();
+        let script = if first == "bash" { words.next().unwrap_or_default() } else { first };
+        (script == GATE || script.strip_prefix("./") == Some(GATE)) && words.next().is_none()
+    })
+}
+
+/// A step's input under `with:` (not a key of the same name under `env:` or anywhere else).
+fn step_with(step: &[Line], key: &str) -> Option<String> {
+    let at = step.iter().position(|l| {
+        let code = l.code.trim();
+        code.strip_prefix("- ").unwrap_or(code).starts_with("with:")
+    })?;
+    let with = step.get(at)?;
+    let inline = with.code.trim().strip_prefix("- ").unwrap_or(with.code.trim()).strip_prefix("with:").unwrap_or_default().trim();
+    if inline.starts_with('{') {
+        return inline
+            .trim_matches(['{', '}'])
+            .split(',')
+            .find_map(|kv| kv.trim().strip_prefix(key)?.strip_prefix(':').map(|v| v.trim().to_string()));
+    }
+    let key_indent = step.get(at + 1..)?.iter().find(|l| !l.code.trim().is_empty())?.indent;
+    if key_indent <= with.indent {
+        return None;
+    }
+    step.get(at + 1..)?
+        .iter()
+        .take_while(|l| l.code.trim().is_empty() || l.indent > with.indent)
+        .filter(|l| l.indent == key_indent)
+        .find_map(|l| l.code.trim().strip_prefix(key)?.strip_prefix(':').map(|v| v.trim().to_string()))
+}
+
+/// Whether the line gives `actions: write`, as a key of its own or in an inline map.
+fn writes_actions(code: &str) -> bool {
+    let mut from = 0;
+    while let Some(at) = code.get(from..).and_then(|c| c.find("actions:")).map(|a| a + from) {
+        let before = code.get(..at).and_then(|b| b.chars().last());
+        let value = code.get(at + "actions:".len()..).unwrap_or_default().trim_start();
+        if before.is_none_or(|c| matches!(c, ' ' | '{' | ',')) && value.trim_start_matches(['"', '\'']).starts_with("write") {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
 }
 
 /// The release gates of one workflow file: what keeps a tag, a test build, another branch or
@@ -640,6 +750,11 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
         }
     }
     for (number, event) in &started {
+        if event == "push" && !push_has_branches(block) {
+            problems.push(format!(
+                "{file}:{number}: `push` without `branches:` (or `branches-ignore:`) starts this workflow on every pushed tag too: name the branches"
+            ));
+        }
         if event == "create" {
             problems.push(format!(
                 "{file}:{number}: the `create` event starts this workflow on a new tag: a release gets its tag only when it is published"
@@ -669,6 +784,9 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     let number = step.first().map_or(header, |l| l.number);
                     if step_has(step, "if").is_some() {
                         problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has an `if:`; the gate always runs"));
+                    }
+                    if step_has(step, "continue-on-error").is_some() {
+                        problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has `continue-on-error`; a refusal stops the job"));
                     }
                     if let Some(sign) = step.iter().find_map(|l| l.code.trim().strip_prefix("SIGN:"))
                         && sign.trim() != "${{ inputs.sign }}"
@@ -710,8 +828,12 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                 if !job_steps.iter().any(|s| runs_gate(s)) {
                     problems.push(format!("{file}:{header}: job `version` doesn't run `{GATE}`"));
                 }
-                if !job.iter().any(|l| l.code.contains("check_name=ci-ok")) {
-                    problems.push(format!("{file}:{header}: job `version` doesn't check that `ci-ok` passed on the commit"));
+                let ci_ok = job.iter().any(|l| l.code.contains("check_name=ci-ok"));
+                let passed = job.iter().any(|l| l.code.contains(".conclusion == \"success\""));
+                if !(ci_ok && passed) {
+                    problems.push(format!(
+                        "{file}:{header}: job `version` doesn't check that `ci-ok` passed (`.conclusion == \"success\"`) on the commit"
+                    ));
                 }
                 if job.iter().any(|l| l.code.contains("continue-on-error")) {
                     problems.push(format!("{file}:{header}: job `version` has `continue-on-error`: a failed check must stop the run"));
@@ -725,7 +847,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
 
     let makes_release = |job: &[Line]| commands(job).into_iter().find(|(_, c)| c.contains("gh release create"));
     if jobs.iter().any(|(_, job)| makes_release(job).is_some()) {
-        let writes_actions = |ls: &[Line]| ls.iter().find(|l| l.code.trim() == "actions: write").map(|l| l.number);
+        let writes_actions = |ls: &[Line]| ls.iter().find(|l| writes_actions(l.code)).map(|l| l.number);
         if let Some(number) = writes_actions(top) {
             problems
                 .push(format!("{file}:{number}: `actions: write` for the whole workflow: only the job that makes the draft deletes the artifacts"));
@@ -776,7 +898,8 @@ fn release_path(texts: &[(String, String)]) -> Vec<String> {
         for l in parse(text) {
             let code = l.code.trim();
             let code = code.strip_prefix("- ").unwrap_or(code);
-            if let Some(called) = code.strip_prefix("uses: ./.github/workflows/") {
+            let used = code.strip_prefix("uses:").map(|u| u.trim().trim_matches(['"', '\'']));
+            if let Some(called) = used.and_then(|u| u.strip_prefix("./.github/workflows/")) {
                 let called = called.trim().to_string();
                 if !path.contains(&called) {
                     path.push(called);
@@ -799,7 +922,8 @@ pub fn retention(file: &str, text: &str) -> Vec<String> {
                 continue;
             }
             let number = step.first().map_or(1, |l| l.number);
-            let days = step.iter().find_map(|l| l.code.trim().strip_prefix("retention-days:")).map(str::trim);
+            let days = step_with(step, "retention-days");
+            let days = days.as_deref();
             if !matches!(days, Some(d) if d == "1" || d == RETENTION) {
                 problems.push(format!(
                     "{file}:{number}: job `{name}` uploads an artifact kept {}: on the way to a release it is `retention-days: {RETENTION}`",

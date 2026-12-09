@@ -342,7 +342,7 @@ fn gate_problems(text: &str) -> Vec<String> {
 
 /// A release workflow as it should be: started by hand, a `version` job that checks the run, and a
 /// draft job that waits for it, runs the gate first and deletes the artifacts.
-const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\"\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
+const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\" --jq '.check_runs[] | select(.conclusion == \"success\")'\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
 
 #[test]
 fn the_release_workflow_as_it_should_be_passes() {
@@ -581,4 +581,88 @@ fn the_release_gate_lets_only_a_release_run_by_hand_on_main_by_the_allow_list_th
     // A job that doesn't sign (an unsigned build) goes on, whoever started it from wherever.
     let (ok, said) = release_gate(&[("SIGN", "false"), ("GITHUB_REF", "refs/heads/feature")]);
     assert!(ok && said.contains("not signing"), "{said}");
+}
+
+/// What a line-based reading could be fooled by (CodeRabbit's review of #2606).
+#[test]
+fn the_gates_read_what_github_reads() {
+    // A step that only names the gate doesn't run it.
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: release\n    steps:\n      - run: bash packaging/ci/release-gate.sh\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+    for named in ["echo packaging/ci/release-gate.sh", "bash packaging/ci/release-gate.sh || true", "cat packaging/ci/release-gate.sh"] {
+        let text = ok.replace("bash packaging/ci/release-gate.sh", named);
+        assert!(gate_problems(&text).iter().any(|p| p.contains("doesn't run")), "{named}: {:#?}", gate_problems(&text));
+    }
+    assert_eq!(gate_problems(&ok.replace("bash packaging", "./packaging")), Vec::<String>::new());
+    // A gate whose refusal is ignored.
+    let ignored = ok.replace("      - run: bash", "      - continue-on-error: true\n        run: bash");
+    assert!(gate_problems(&ignored).iter().any(|p| p.contains("continue-on-error")), "{:#?}", gate_problems(&ignored));
+
+    // Inline `on:` maps: the events, not their inputs.
+    let inline = STARTED.replace(
+        "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\n",
+        "on: { workflow_dispatch: { inputs: { kind: { type: choice, options: [dry-run, release] } } } }\n",
+    );
+    assert_eq!(gate_problems(&inline), Vec::<String>::new());
+    let pushed = inline.replace("on: { workflow_dispatch:", "on: { push: { branches: [main] }, workflow_dispatch:");
+    assert!(gate_problems(&pushed).iter().any(|p| p.contains("`push` starts")), "{:#?}", gate_problems(&pushed));
+
+    // A push without branches starts on tags too.
+    for on in ["on: push\n", "on: [push, pull_request]\n", "on:\n  push:\n    paths: [src/**]\n", "on:\n  push:\n"] {
+        let text = format!("{on}jobs:\n  a:\n    steps:\n      - run: echo\n");
+        assert!(gate_problems(&text).iter().any(|p| p.contains("without `branches:`")), "{on}: {:#?}", gate_problems(&text));
+    }
+    for on in ["on:\n  push:\n    branches-ignore: [x]\n", "on:\n  push: { branches: [main] }\n"] {
+        let text = format!("{on}jobs:\n  a:\n    steps:\n      - run: echo\n");
+        assert_eq!(gate_problems(&text), Vec::<String>::new(), "{on}");
+    }
+
+    // `ci-ok` asked for but its result not read.
+    let unread = STARTED.replace(" --jq '.check_runs[] | select(.conclusion == \"success\")'", "");
+    assert!(gate_problems(&unread).iter().any(|p| p.contains("`ci-ok` passed")), "{:#?}", gate_problems(&unread));
+
+    // An inline `with:` that asks to sign.
+    let dry = "  dry-run:\n    if: github.event.inputs.kind == 'dry-run'\n    uses: ./.github/workflows/package.yml\n    with: { sign: false, freebsd: true }\n  package:\n";
+    assert_eq!(gate_problems(&STARTED.replace("  package:\n", dry)), Vec::<String>::new());
+    let signing = STARTED.replace("  package:\n", &dry.replace("sign: false", "sign: true"));
+    assert!(
+        gate_problems(&signing).iter().any(|p| p.contains("job `dry-run`") && p.contains("asks a reusable workflow to sign")),
+        "{:#?}",
+        gate_problems(&signing)
+    );
+
+    // The release output inside a group a `!` turns around.
+    let negated = STARTED.replace(
+        "    if: needs.version.outputs.release == 'true'\n",
+        "    if: \"!(always() && needs.version.outputs.release == 'true' && false)\"\n",
+    );
+    assert!(
+        gate_problems(&negated).iter().any(|p| p.contains("job `package`") && p.contains("doesn't run only on")),
+        "{:#?}",
+        gate_problems(&negated)
+    );
+
+    // `actions: write` in an inline map.
+    let inline_write = STARTED.replace("  version:\n", "  version:\n    permissions: { contents: read, actions: write }\n");
+    assert!(gate_problems(&inline_write).iter().any(|p| p.contains("job `version` has `actions: write`")), "{:#?}", gate_problems(&inline_write));
+    assert!(!writes_actions("permissions: { contents: read, actions: read }"));
+    assert!(!writes_actions("gh-actions: write"));
+
+    // Retention set anywhere but the action's input doesn't count.
+    let upload = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact@0000000000000000000000000000000000000000\n        env:\n          retention-days: 1\n        with:\n          name: x\n";
+    assert!(retention("w.yml", upload).iter().any(|p| p.contains("90 days")), "{:#?}", retention("w.yml", upload));
+    let inline_with = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact@0000000000000000000000000000000000000000\n        with: { name: x, retention-days: 1 }\n";
+    assert_eq!(retention("w.yml", inline_with), Vec::<String>::new());
+
+    // A quoted call is still a call.
+    let texts: Vec<(String, String)> = [
+        ("release.yml", STARTED.replace("uses: ./.github/workflows/package.yml", "uses: \"./.github/workflows/package.yml\"")),
+        ("package.yml", "on:\n  workflow_call:\njobs: {}\n".to_string()),
+    ]
+    .into_iter()
+    .map(|(n, t)| (n.to_string(), t))
+    .collect();
+    let mut path = release_path(&texts);
+    path.sort();
+    assert_eq!(path, ["package.yml", "release.yml"]);
 }

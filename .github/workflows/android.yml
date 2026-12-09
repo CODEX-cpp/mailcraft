@@ -169,7 +169,7 @@ jobs:
           if [ -n "$KEYSTORE" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$ALIAS" ]; then
             echo "configured=true" >>"$GITHUB_OUTPUT"
           else
-            echo "::notice::The Android upload key is not in the release environment (ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS): the Android files stay unsigned, as the android-unsigned workflow artifact, and nothing goes to the release or to Google Play"
+            echo "::notice::The Android upload key is not in the release environment (ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS): the Android files stay unsigned, as the android-unsigned workflow artifact (on a release run, deleted with the others once the draft is made), and nothing goes to the release or to Google Play"
           fi
       - name: Sign the APK and the AAB
         if: steps.key.outputs.configured == 'true'
@@ -315,7 +315,7 @@ jobs:
           if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
             echo "configured=true" >>"$GITHUB_OUTPUT"
           else
-            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not in the release environment: the signed AAB is kept as the android-signed-aab workflow artifact and not uploaded to Google Play"
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not in the release environment: the signed AAB is kept as the android-signed-aab workflow artifact (for a day) and not uploaded to Google Play"
           fi
       # The key goes to the uploader in its environment only; it is never on a command line, in a
       # file or in a log, and an error names the step and the HTTP status alone.

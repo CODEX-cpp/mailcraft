@@ -495,13 +495,16 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
       # The draft holds every file and SHA256SUMS.txt: the run's artifacts, which anyone signed in
       # could download, go now rather than in a day. If this fails they still expire in a day.
+      # One stays its day: android-signed-aab, the signed AAB for Google Play, which is not in the
+      # draft and is the only copy to upload by hand when the Play upload didn't happen.
       - name: Delete the run's artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id')"
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name != "android-signed-aab") | .id')"
           for id in $ids; do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
           done
-          echo "deleted $(wc -w <<<"$ids") artifact(s)"
+          echo "deleted $(wc -w <<<"$ids") artifact(s); android-signed-aab, if there is one, expires in a day"

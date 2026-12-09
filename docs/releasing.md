@@ -78,7 +78,9 @@ WordCraft does.
    notes ("Re-run failed jobs" keeps the old commit); a release that is already published is
    never changed by the workflow (the run fails instead). A version with a suffix
    (`0.2.0-rc.1`) is marked as a pre-release. Once the draft holds every file, the run's
-   artifacts are deleted; on a failure they expire after a day.
+   artifacts are deleted, all but `android-signed-aab` (not in the draft; kept its day for a
+   Google Play upload by hand). On a failure they expire after a day, so "Re-run failed jobs"
+   works within that day; after it, start a new run.
 5. Check the draft: its files, names and checksums, the Windows signature lines in the log, the
    APK. Write **In short** into its notes and take out the previous release's lines (those
    below the new ones in each section). The owner then publishes it, and only the owner can:
@@ -367,9 +369,9 @@ The same release run builds the Android app (`.github/workflows/android.yml`, ca
 
 The upload key is not the app signing key: Play keeps the app signing key and re-signs what is
 uploaded. Without the first three secrets the Android files stay **unsigned**, a notice says so,
-and they are kept as the workflow artifact `android-unsigned` (nothing goes to the release or to
-Play). Without `PLAY_SERVICE_ACCOUNT_JSON` the signed AAB is kept as `android-signed-aab` and
-not uploaded. A test build builds unsigned and holds no secret.
+and they are kept as the workflow artifact `android-unsigned` (on a release run, until the draft
+is made; nothing goes to the release or to Play). Without `PLAY_SERVICE_ACCOUNT_JSON` the signed AAB is kept as `android-signed-aab` and
+not uploaded (for a day, on a release run). A test build builds unsigned and holds no secret.
 
 **Release-note lines for a phone app** are fragments named with a platform marker:
 `packaging/release-notes.d/new/<issue>.android.md` (or `.ios.md`, `fixes/` too). Joining puts
