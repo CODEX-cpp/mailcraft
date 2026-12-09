@@ -24,12 +24,17 @@
 //! - a tag starts a workflow (`tags:` or `tags-ignore:` under `on:`, the `create` event, or a
 //!   `push` without `branches:`, which GitHub starts on every tag too);
 //! - a job that holds signing material (or calls a reusable workflow with `sign:` other than
-//!   `false`) doesn't run [`GATE`] as its first step after the checkout, with no `if:` and no
-//!   `continue-on-error`;
+//!   `false`) doesn't run [`GATE`] as its first step after the checkout, with no `if:`, no
+//!   `continue-on-error` and a shell that stops on a refusal ([`GATE_SHELLS`], its own or a
+//!   `defaults:` one), after checkouts that take nothing from elsewhere (`repository:`, `ref:`,
+//!   `path:`); sets `SIGN` (in any form) to anything but its own `inputs.sign`, or sets it without
+//!   naming its environment only when it signs ([`SIGNED_ENVIRONMENT`]); or has a step that runs
+//!   after a failure ([`AFTER_FAILURE`]) with a secret or a signing script;
+//! - a job names its environment by any expression but [`SIGNED_ENVIRONMENT`];
 //! - in a workflow that is started rather than only called, such a job doesn't wait for the
 //!   `version` job ([`RELEASE_RUN`]), the workflow can be started by anything but
-//!   `workflow_dispatch`, or the `version` job doesn't run the gate, check `ci-ok` and say
-//!   `release=` last;
+//!   `workflow_dispatch`, or the `version` job doesn't run the gate, check `ci-ok` (CI's own, with
+//!   no `||` or `set +e`) and say `release=` last;
 //! - a workflow that makes a GitHub release doesn't delete the run's artifacts in that job, or
 //!   gives `actions: write` to any other job;
 //! - an artifact uploaded on the way to a release isn't kept for [`RETENTION`] days.
@@ -99,6 +104,13 @@ const RELEASE_RUN: &str = "needs.version.outputs.release == 'true'";
 /// How long an artifact on the way to a release is kept: a day on a release run, three on a test
 /// build. The draft job deletes a release run's sooner.
 const RETENTION: &str = "${{ github.event.inputs.kind == 'release' && 1 || 3 }}";
+/// The one environment a job may name by an expression: `release` only when it signs, so a test
+/// build (`sign: false`) names none and gets none of its secrets.
+const SIGNED_ENVIRONMENT: &str = "${{ inputs.sign && 'release' || '' }}";
+/// The shells the gate may run in: both stop the step when the script fails.
+const GATE_SHELLS: &[&str] = &["bash", "pwsh"];
+/// Step conditions that run a step after an earlier one failed: after the gate refused.
+const AFTER_FAILURE: &[&str] = &["always()", "failure()", "cancelled()"];
 
 /// Every problem in the workflows under `root`, or `Ok` when there is none.
 pub fn run(root: &Path) -> Result<(), String> {
@@ -325,14 +337,16 @@ fn keyed_except(lines: &[Line], skip: &[&str]) -> Option<(usize, String)> {
             return Some((l.number, (*why).to_string()));
         }
         if let Some(value) = code.strip_prefix("environment:").or_else(|| code.strip_prefix("- environment:")) {
-            let mut named = value.contains("release");
+            // `release`, or an expression, which could name it (or any other environment).
+            let names = |v: &str| v.contains("release") || v.contains("${{");
+            let mut named = names(value);
             if value.trim().is_empty() {
                 // `environment:` with `name: release` (and maybe `url:`) under it.
                 named = lines
                     .iter()
                     .skip(i + 1)
                     .take_while(|n| n.code.trim().is_empty() || n.indent > l.indent)
-                    .any(|n| n.code.trim().strip_prefix("name:").is_some_and(|v| v.contains("release")));
+                    .any(|n| n.code.trim().strip_prefix("name:").is_some_and(names));
             }
             if named {
                 return Some((l.number, "runs in the `release` environment".to_string()));
@@ -819,6 +833,99 @@ fn writes_actions(code: &str) -> bool {
     false
 }
 
+/// A top-level key's value (`env:`, `defaults:`), with every line under it joined on.
+fn top_value(top: &[Line], key: &str) -> Option<(usize, String)> {
+    let at = top.iter().position(|l| l.indent == 0 && l.code.trim().strip_prefix(key).is_some_and(|r| r.starts_with(':')))?;
+    let first = top.get(at)?;
+    let mut value = first.code.trim().get(key.len() + 1..).unwrap_or_default().trim().to_string();
+    for l in top.get(at + 1..).unwrap_or_default().iter().take_while(|l| l.code.trim().is_empty() || l.indent > 0) {
+        if !l.code.trim().is_empty() {
+            value.push(' ');
+            value.push_str(l.code.trim());
+        }
+    }
+    Some((first.number, value))
+}
+
+/// Every `KEY: value` set under an `env:` in these lines, in a block or an inline map: its line,
+/// its key (unquoted) and its value (unquoted).
+fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
+    let unquote = |v: &str| v.trim().trim_matches(['"', '\'']).trim().to_string();
+    let mut out = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let code = l.code.trim();
+        let code = code.strip_prefix("- ").unwrap_or(code).trim_start();
+        let Some(rest) = ["env:", "\"env\":", "'env':"].iter().find_map(|k| code.strip_prefix(k)) else {
+            continue;
+        };
+        let rest = rest.trim();
+        if let Some(inner) = rest.strip_prefix('{').and_then(|r| r.strip_suffix('}')) {
+            // Split at the commas of the map itself, not those inside `${{ … }}` or quotes.
+            let (mut depth, mut quote, mut start) = (0usize, None::<char>, 0usize);
+            let mut parts = Vec::new();
+            for (at, c) in inner.char_indices() {
+                match c {
+                    '"' | '\'' if quote == Some(c) => quote = None,
+                    '"' | '\'' if quote.is_none() => quote = Some(c),
+                    '{' if quote.is_none() => depth += 1,
+                    '}' if quote.is_none() => depth = depth.saturating_sub(1),
+                    ',' if quote.is_none() && depth == 0 => {
+                        parts.push(inner.get(start..at).unwrap_or_default());
+                        start = at + 1;
+                    }
+                    _ => {}
+                }
+            }
+            parts.push(inner.get(start..).unwrap_or_default());
+            for part in parts {
+                if let Some((k, v)) = part.split_once(':') {
+                    out.push((l.number, unquote(k), unquote(v)));
+                }
+            }
+        } else if rest.is_empty() {
+            let below: Vec<&Line> = lines
+                .iter()
+                .skip(i + 1)
+                .take_while(|n| n.code.trim().is_empty() || n.indent > l.indent)
+                .filter(|n| !n.code.trim().is_empty())
+                .collect();
+            let Some(indent) = below.first().map(|n| n.indent) else {
+                continue;
+            };
+            for n in below.iter().filter(|n| n.indent == indent) {
+                if let Some((k, v)) = n.code.trim().split_once(':') {
+                    out.push((n.number, unquote(k), unquote(v)));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every `shell:` value in a `defaults:` value that isn't one of [`GATE_SHELLS`].
+fn odd_shells(defaults: &str) -> Vec<String> {
+    let defaults: String = defaults.chars().filter(|c| *c != '"' && *c != '\'').collect();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = defaults.get(from..).and_then(|d| d.find("shell:")).map(|a| a + from) {
+        from = at + 1;
+        let value = defaults.get(at + "shell:".len()..).unwrap_or_default().split_whitespace().next().unwrap_or_default();
+        let value = value.trim_end_matches([',', '}']);
+        if !GATE_SHELLS.contains(&value) {
+            out.push(value.to_string());
+        }
+    }
+    out
+}
+
+/// Whether the command makes a GitHub release: `gh release create`, or a POST to `…/releases`.
+fn makes_release(command: &str) -> bool {
+    command.contains("gh release create")
+        || (command.contains("gh api")
+            && (command.contains("-X POST") || command.contains("--method POST"))
+            && (command.contains("/releases\"") || command.contains("/releases ") || command.ends_with("/releases")))
+}
+
 /// The release gates of one workflow file: what keeps a tag, a test build, another branch or
 /// another person away from the signing secrets, and the release's artifacts from lingering.
 pub fn gates(file: &str, text: &str) -> Vec<String> {
@@ -850,6 +957,17 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
         }
     }
 
+    for (name, job) in &jobs {
+        if let Some((number, env)) = job_value(job, "environment")
+            && env.contains("${{")
+            && env.trim() != SIGNED_ENVIRONMENT
+        {
+            problems.push(format!(
+                "{file}:{number}: job `{name}` names its environment by the expression `{env}`: the only one allowed is `{SIGNED_ENVIRONMENT}`"
+            ));
+        }
+    }
+
     let entry = started.iter().any(|(_, e)| e != "workflow_call");
     let top_keyed = release_keyed(top);
     let mut any_keyed = false;
@@ -866,6 +984,18 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
 
         let job_steps = steps(job);
         if !job_steps.is_empty() {
+            let checkouts =
+                job_steps.iter().take_while(|s| step_has(s, "uses").is_some_and(|u| u.trim_matches(['"', '\'']).starts_with("actions/checkout@")));
+            for step in checkouts {
+                for key in ["repository", "ref", "path"] {
+                    if step_with(step, key).is_some() {
+                        let number = step.first().map_or(header, |l| l.number);
+                        problems.push(format!(
+                            "{file}:{number}: job `{name}` {why} (line {at}): its checkout before the gate sets `{key}:`, so the gate could come from elsewhere"
+                        ));
+                    }
+                }
+            }
             let first = job_steps.iter().find(|s| !step_has(s, "uses").is_some_and(|u| u.trim_matches(['"', '\'']).starts_with("actions/checkout@")));
             match first {
                 Some(step) if runs_gate(step) => {
@@ -876,17 +1006,66 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     if step_has(step, "continue-on-error").is_some() {
                         problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has `continue-on-error`; a refusal stops the job"));
                     }
-                    // SIGN may come from the step, the job or the workflow: wherever it is set, it
-                    // is the job's own input.
-                    for (number, sign) in top.iter().chain(job.iter()).filter_map(|l| l.code.trim().strip_prefix("SIGN:").map(|v| (l.number, v.trim()))) {
-                        if sign != "${{ inputs.sign }}" {
-                            problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
-                        }
+                    if let Some(shell) = step_has(step, "shell").map(|v| v.trim_matches(['"', '\'']).to_string())
+                        && !GATE_SHELLS.contains(&shell.as_str())
+                    {
+                        problems.push(format!(
+                            "{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step runs in `shell: {shell}`, which may not stop on a refusal: bash or pwsh"
+                        ));
                     }
                 }
                 _ => problems.push(format!(
                     "{file}:{header}: job `{name}` {why} (line {at}) and doesn't run `{GATE}` first after its checkout: a signing job stops itself unless the run is a release started by hand on main by someone on the allow-list"
                 )),
+            }
+            // A default shell for the job, or the workflow, is the gate's shell too.
+            for (number, defaults) in [top_value(top, "defaults"), job_value(job, "defaults")].into_iter().flatten() {
+                for shell in odd_shells(&defaults) {
+                    problems.push(format!(
+                        "{file}:{number}: job `{name}` {why} (line {at}): `defaults:` runs its steps, the gate's too, in `shell: {shell}`: bash or pwsh"
+                    ));
+                }
+            }
+            // SIGN may come from the step, the job or the workflow, in any form: wherever it is
+            // set, it is the job's own input, and then the job holds the environment only when it
+            // signs. Environment names are compared without regard to case on Windows.
+            let signs = env_entries(top).into_iter().chain(env_entries(job)).filter(|(_, k, _)| k.eq_ignore_ascii_case("SIGN")).collect::<Vec<_>>();
+            for (number, _, sign) in &signs {
+                if sign != "${{ inputs.sign }}" {
+                    problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
+                }
+            }
+            if !signs.is_empty() {
+                let environment = job_value(job, "environment").map(|(_, v)| v.trim().to_string());
+                let tied =
+                    environment.as_deref() == Some(SIGNED_ENVIRONMENT) || job_value(job, "if").is_some_and(|(_, v)| requires(&v, "inputs.sign"));
+                if !tied {
+                    problems.push(format!(
+                        "{file}:{header}: job `{name}` {why} (line {at}) lets the gate pass an unsigned build (SIGN), so it names its environment only when it signs: `environment: {SIGNED_ENVIRONMENT}` (or `if: inputs.sign`)"
+                    ));
+                }
+            }
+            // No step runs after a refused gate with the secrets: no `always()`, `failure()` or
+            // `cancelled()` on a step that names a secret or a signing script, nor on any step when
+            // the job or the workflow puts a secret in every step's environment.
+            let wide = [top_value(top, "env"), job_value(job, "env")]
+                .into_iter()
+                .flatten()
+                .any(|(_, v)| !signing_secrets(&v).iter().all(|s| NOT_RELEASE.contains(&s.as_str())));
+            for step in &job_steps {
+                let Some(cond) = step_has(step, "if") else {
+                    continue;
+                };
+                if !AFTER_FAILURE.iter().any(|f| cond.contains(f)) {
+                    continue;
+                }
+                let script = step.iter().any(|l| SIGNING_SCRIPTS.iter().any(|sc| l.code.contains(sc)) || l.code.contains(GATE));
+                if wide || release_keyed(step).is_some() || script {
+                    let number = step.first().map_or(header, |l| l.number);
+                    problems.push(format!(
+                        "{file}:{number}: job `{name}` {why} (line {at}): a step with `if: {cond}` runs after the gate refused, with a secret or a signing script"
+                    ));
+                }
             }
         }
 
@@ -934,7 +1113,20 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     Some(step) if skippable(step) => {
                         problems.push(format!("{file}:{header}: job `version` checks `ci-ok` in a step with an `if:`; it always runs"));
                     }
-                    Some(_) => {}
+                    Some(step) => {
+                        let run = step_run(step).join("\n");
+                        let number = step.first().map_or(header, |l| l.number);
+                        if !run.contains(".github/workflows/ci.yml") {
+                            problems.push(format!(
+                                "{file}:{number}: job `version` takes a `ci-ok` from any workflow: only CI's own (`.github/workflows/ci.yml`) counts"
+                            ));
+                        }
+                        if run.contains("||") || run.contains("set +e") {
+                            problems.push(format!(
+                                "{file}:{number}: job `version`'s `ci-ok` check has `||` or `set +e`, which could let a failed check through"
+                            ));
+                        }
+                    }
                 }
                 if job.iter().any(|l| l.code.contains("continue-on-error")) {
                     problems.push(format!("{file}:{header}: job `version` has `continue-on-error`: a failed check must stop the run"));
@@ -946,7 +1138,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
         }
     }
 
-    let makes_release = |job: &[Line]| commands(job).into_iter().find(|(_, c)| c.contains("gh release create"));
+    let makes_release = |job: &[Line]| commands(job).into_iter().find(|(_, c)| makes_release(c));
     if jobs.iter().any(|(_, job)| makes_release(job).is_some()) {
         let writes_actions = |ls: &[Line]| ls.iter().find(|l| writes_actions(l.code)).map(|l| l.number);
         if let Some(number) = writes_actions(top) {
@@ -1030,7 +1222,8 @@ pub fn retention(file: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, job) in &jobs {
         for step in steps(job) {
-            if !step.iter().any(|l| l.code.contains("actions/upload-artifact@")) {
+            // `actions/upload-artifact/merge@…` too.
+            if !step.iter().any(|l| l.code.contains("actions/upload-artifact")) {
                 continue;
             }
             let number = step.first().map_or(1, |l| l.number);

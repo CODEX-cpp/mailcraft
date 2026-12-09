@@ -12,7 +12,10 @@
 # GITHUB_TRIGGERING_ACTOR (who started this attempt: a re-run's).
 set -euo pipefail
 
-# Who may start a release run. A change here is a change to who can sign: it is reviewed as one.
+# Who may start a release run, in lower case: GitHub logins are compared without regard to case
+# (GITHUB_ACTOR carries the account's own spelling, `Jeremy8776`). A change here is a change to who
+# can sign: it is reviewed as one, and the `release` environment's required reviewers (the
+# boundary GitHub itself enforces, docs/releasing.md) are changed to match.
 allowed=(benandez james-chapman jeremy8776)
 
 die() {
@@ -33,9 +36,9 @@ fi
   die "this run's kind is '${KIND-}': only kind=release signs"
 
 on_list() {
-  local who="$1" a
+  local who="${1,,}" a
   for a in "${allowed[@]}"; do
-    [[ "$who" == "$a" ]] && return 0
+    [[ "$who" == "${a,,}" ]] && return 0
   done
   return 1
 }

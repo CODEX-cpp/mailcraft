@@ -342,7 +342,7 @@ fn gate_problems(text: &str) -> Vec<String> {
 
 /// A release workflow as it should be: started by hand, a `version` job that checks the run, and a
 /// draft job that waits for it, runs the gate first and deletes the artifacts.
-const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\" --jq '.check_runs[] | select(.conclusion == \"success\")'\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
+const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\" --jq '.check_runs[] | select(.conclusion == \"success\")' && test \"$from\" = .github/workflows/ci.yml\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
 
 #[test]
 fn the_release_workflow_as_it_should_be_passes() {
@@ -399,8 +399,13 @@ fn a_signing_job_runs_the_gate_first_and_always() {
     // Told it isn't signing by anything but the job's own input.
     let told = ok.replace("      - run: bash packaging", "      - env:\n          SIGN: false\n        run: bash packaging");
     assert!(gate_problems(&told).iter().any(|p| p.contains("SIGN")), "{:#?}", gate_problems(&told));
+    // The job's own input, with the environment named only when it signs (review A, P2-3a).
     let input = told.replace("SIGN: false", "SIGN: ${{ inputs.sign }}");
-    assert_eq!(gate_problems(&input), Vec::<String>::new());
+    assert!(gate_problems(&input).iter().any(|p| p.contains("only when it signs")), "{:#?}", gate_problems(&input));
+    let tied = input.replace("    environment: release\n", "    environment: ${{ inputs.sign && 'release' || '' }}\n");
+    assert_eq!(gate_problems(&tied), Vec::<String>::new());
+    let held = input.replace("    environment: release\n", "    environment: release\n    if: inputs.sign\n");
+    assert_eq!(gate_problems(&held), Vec::<String>::new());
     // A secret is as good as the environment; a job without signing material needs no gate.
     let secret = ok.replace("    environment: release\n", "").replace("echo signing", "echo ${{ secrets.APPLE_CERTIFICATE }}");
     assert_eq!(gate_problems(&secret), Vec::<String>::new());
@@ -545,7 +550,8 @@ fn the_release_gate_lets_only_a_release_run_by_hand_on_main_by_the_allow_list_th
     };
     let (ok, said) = release_gate(&run);
     assert!(ok, "{said}");
-    for who in ["james-chapman", "jeremy8776"] {
+    // GitHub's own spelling of the logins (review A and B, P2-1): compared without regard to case.
+    for who in ["james-chapman", "jeremy8776", "James-Chapman", "Jeremy8776", "BenAndez"] {
         let (ok, said) = gate(&with_all(&[("GITHUB_ACTOR", who), ("GITHUB_TRIGGERING_ACTOR", who)]));
         assert!(ok, "{who}: {said}");
     }
@@ -700,7 +706,8 @@ fn the_gates_read_what_github_runs() {
     assert!(gate_problems(&job_sign).iter().any(|p| p.contains("SIGN is")), "{:#?}", gate_problems(&job_sign));
     let top_sign = ok.replace("jobs:\n", "env:\n  SIGN: false\njobs:\n");
     assert!(gate_problems(&top_sign).iter().any(|p| p.contains("SIGN is")), "{:#?}", gate_problems(&top_sign));
-    let input = ok.replace("    environment: release\n", "    environment: release\n    env:\n      SIGN: ${{ inputs.sign }}\n");
+    let input = ok
+        .replace("    environment: release\n", "    environment: ${{ inputs.sign && 'release' || '' }}\n    env:\n      SIGN: ${{ inputs.sign }}\n");
     assert_eq!(gate_problems(&input), Vec::<String>::new());
 
     // The version job's gate and its `ci-ok` check can't be skipped.
@@ -777,4 +784,93 @@ fn the_same_meaning_passes_the_same() {
     }
     let always = STARTED.replace("      - run: gh api -X DELETE", "      - if: always()\n        run: gh api -X DELETE");
     assert!(gate_problems(&always).iter().any(|p| p.contains("doesn't delete")));
+}
+
+/// The two security reviews of #2609: what a plausible unsafe edit could slip past.
+#[test]
+fn the_gates_hold_against_the_reviews_edits() {
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: ${{ inputs.sign && 'release' || '' }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n      - env:\n          SIGN: ${{ inputs.sign }}\n        run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+    let has = |text: &str, what: &str| gate_problems(text).iter().any(|p| p.contains(what));
+
+    // SIGN in an inline map, quoted, or in another case, is SIGN.
+    for env in [
+        "      - env: { SIGN: \"false\" }\n",
+        "      - env: { A: '${{ x }}', SIGN: false }\n",
+        "      - env:\n          \"SIGN\": false\n",
+        "      - env:\n          sign: false\n",
+    ] {
+        let text = ok.replace("      - env:\n          SIGN: ${{ inputs.sign }}\n", env);
+        assert!(has(&text, "SIGN is"), "{env}: {:#?}", gate_problems(&text));
+    }
+    let inline = ok.replace("      - env:\n          SIGN: ${{ inputs.sign }}\n", "      - env: { SIGN: ${{ inputs.sign }}, B: c }\n");
+    assert_eq!(gate_problems(&inline), Vec::<String>::new());
+
+    // A shell that doesn't stop on a refusal: the step's own, or a default.
+    let shell = |s: &str| {
+        ok.replace(
+            "        run: bash packaging/ci/release-gate.sh\n",
+            &format!("        shell: {s}\n        run: bash packaging/ci/release-gate.sh\n"),
+        )
+    };
+    assert!(has(&shell("true {0}"), "shell: true"), "{:#?}", gate_problems(&shell("true {0}")));
+    assert_eq!(gate_problems(&shell("bash")), Vec::<String>::new());
+    assert_eq!(gate_problems(&shell("pwsh")), Vec::<String>::new());
+    let job_default = ok.replace("    steps:\n", "    defaults:\n      run:\n        shell: true {0}\n    steps:\n");
+    assert!(has(&job_default, "`defaults:`"), "{:#?}", gate_problems(&job_default));
+    let top_default = ok.replace("jobs:\n", "defaults:\n  run: { shell: 'python {0}' }\njobs:\n");
+    assert!(has(&top_default, "`defaults:`"), "{:#?}", gate_problems(&top_default));
+    let bash_default = ok.replace("    steps:\n", "    defaults:\n      run:\n        shell: bash\n    steps:\n");
+    assert_eq!(gate_problems(&bash_default), Vec::<String>::new());
+
+    // A checkout from elsewhere before the gate.
+    for key in ["repository: someone/else", "ref: other", "path: elsewhere"] {
+        let text = ok.replace("          persist-credentials: false\n", &format!("          persist-credentials: false\n          {key}\n"));
+        assert!(has(&text, "checkout before the gate"), "{key}: {:#?}", gate_problems(&text));
+    }
+
+    // A step that runs after the gate refused, with a secret or a signing script.
+    for cond in ["always()", "failure()", "${{ !cancelled() }}", "always() && inputs.sign"] {
+        let text = ok.replace("      - env:\n          K:", &format!("      - if: {cond}\n        env:\n          K:"));
+        assert!(has(&text, "runs after the gate refused"), "{cond}: {:#?}", gate_problems(&text));
+    }
+    let script = ok.replace("      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n", "      - if: always()\n");
+    assert!(has(&script, "runs after the gate refused"), "{:#?}", gate_problems(&script));
+    // Clean-up that holds nothing may run always.
+    let clean = format!("{ok}      - if: always()\n        run: rm -f -- \"$RUNNER_TEMP/upload.keystore\"\n");
+    assert_eq!(gate_problems(&clean), Vec::<String>::new());
+    // ...unless the job puts a secret in every step's environment.
+    let wide = clean.replace("    steps:\n", "    env:\n      K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n    steps:\n");
+    assert!(has(&wide, "runs after the gate refused"), "{:#?}", gate_problems(&wide));
+
+    // An environment named by any other expression holds signing material and is refused.
+    let vars = ok.replace("${{ inputs.sign && 'release' || '' }}", "${{ vars.X }}");
+    assert!(has(&vars, "by the expression"), "{:#?}", gate_problems(&vars));
+    let bare = vars
+        .replace("      - env:\n          SIGN: ${{ inputs.sign }}\n        run: bash packaging/ci/release-gate.sh\n", "")
+        .replace("${{ secrets.MAILCRAFT_RELEASE_KEY }}", "x");
+    assert!(has(&bare, "doesn't run `packaging/ci/release-gate.sh`"), "{:#?}", gate_problems(&bare));
+    let named = ok.replace("    environment: ${{ inputs.sign && 'release' || '' }}\n", "    environment:\n      name: ${{ vars.X }}\n");
+    assert!(has(&named, "by the expression"), "{:#?}", gate_problems(&named));
+
+    // The version job's `ci-ok` check: CI's own, and nothing that lets a failure through.
+    for weak in [" || true", "; set +e"] {
+        let text = STARTED.replace("ci.yml\n      - env:", &format!("ci.yml{weak}\n      - env:"));
+        assert!(has(&text, "`||` or `set +e`"), "{weak}: {:#?}", gate_problems(&text));
+    }
+    let anyone = STARTED.replace(" && test \"$from\" = .github/workflows/ci.yml", "");
+    assert!(has(&anyone, "only CI's own"), "{:#?}", gate_problems(&anyone));
+
+    // A draft made through the REST API is a release too.
+    let rest = STARTED
+        .replace("gh release create v1 --draft --target \"$GITHUB_SHA\"", "gh api -X POST \"repos/$GITHUB_REPOSITORY/releases\" --input r.json");
+    assert_eq!(gate_problems(&rest), Vec::<String>::new());
+    let kept = rest.replace("      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n", "");
+    assert!(has(&kept, "doesn't delete"), "{:#?}", gate_problems(&kept));
+    assert!(!makes_release("gh api -X POST \"repos/r/releases/1/assets\""));
+    assert!(makes_release("gh api --method POST repos/r/releases"));
+
+    // `actions/upload-artifact/merge` keeps artifacts too.
+    let merge = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact/merge@0000000000000000000000000000000000000000\n        with:\n          name: x\n";
+    assert!(retention("w.yml", merge).iter().any(|p| p.contains("90 days")), "{:#?}", retention("w.yml", merge));
 }
