@@ -564,12 +564,14 @@ fn the_release_gate_lets_only_a_release_run_by_hand_on_main_by_the_allow_list_th
         // A re-run by someone else of a run an allowed person started.
         ("GITHUB_TRIGGERING_ACTOR", "someone-else"),
         ("GITHUB_TRIGGERING_ACTOR", ""),
-        // Told it isn't signing by anything but `false`.
-        ("SIGN", "no"),
-        ("SIGN", ""),
     ] {
         let (ok, said) = gate(&with(key, value));
         assert!(!ok && said.contains("::error::"), "{key}={value}: {said}");
+    }
+    // Told it isn't signing by anything but `false`: still checked.
+    for sign in ["no", "", "False", "true"] {
+        let (ok, said) = gate(&with_all(&[("SIGN", sign), ("GITHUB_REF", "refs/heads/feature")]));
+        assert!(!ok && said.contains("::error::"), "SIGN={sign}: {said}");
     }
     // Each one missing.
     for (key, _) in run {

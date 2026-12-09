@@ -673,8 +673,9 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     if let Some(sign) = step.iter().find_map(|l| l.code.trim().strip_prefix("SIGN:"))
                         && sign.trim() != "${{ inputs.sign }}"
                     {
-                            problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its gate's SIGN is `{}`, not `${{{{ inputs.sign }}}}`", sign.trim()));
-                        }
+                        let sign = sign.trim();
+                        problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its gate's SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
+                    }
                 }
                 _ => problems.push(format!(
                     "{file}:{header}: job `{name}` {why} (line {at}) and doesn't run `{GATE}` first after its checkout: a signing job stops itself unless the run is a release started by hand on main by someone on the allow-list"

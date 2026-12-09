@@ -1,77 +1,90 @@
 name: Release
 
-# A pushed version tag vX.Y.Z builds and signs every platform (package.yml) and makes ONE draft
-# GitHub release, "MailCraft vX.Y.Z" on that tag, holding all the files plus SHA256SUMS.txt
-# (`sha256sum` format) and SHA256SUMS.txt.sig (MailCraft's own ed25519 signature over it, which
-# a copy of MailCraft checks before it takes an update): the layout of the Craft apps' releases,
-# so ArtCraft Launcher and anything else that reads those releases finds MailCraft's files by
-# the same names. A maintainer reviews the draft and publishes it by hand. See docs/releasing.md.
+# Started by hand on main (Actions › Release › Run workflow, or `gh workflow run release.yml -f
+# kind=release`), it builds and signs every platform (package.yml) and makes ONE draft GitHub
+# release, "MailCraft vX.Y.Z" for the version in Cargo.toml, at the commit the run built, holding
+# all the files plus SHA256SUMS.txt (`sha256sum` format) and SHA256SUMS.txt.sig (MailCraft's own
+# ed25519 signature over it, which a copy of MailCraft checks before it takes an update): the
+# layout of the Craft apps' releases, so ArtCraft Launcher and anything else that reads those
+# releases finds MailCraft's files by the same names. The draft has no tag: GitHub makes the tag
+# when the owner publishes it, so nothing of the release is public before then. Its notes are the
+# release notes with every fragment joined in, built from the same commit. See docs/releasing.md.
 #
-# A tag builds and signs only when its commit is on main and CI passed there, or the commit merges
-# an up-to-date pull request whose CI passed on the same tree (the `version` job checks that
-# first; every other job needs it).
+# Two kinds of run (the `kind` input):
+#   dry-run  (the default) a test build: everything unsigned, kept as workflow artifacts for three
+#            days. Any maintainer may start one. It is given no secrets, names no environment and
+#            publishes nothing.
+#   release  signed, into the draft. Only someone on the allow-list in packaging/ci/release-gate.sh
+#            may start one, and a re-run by anyone else stops there too.
+#
+# Either kind runs only on main, on a commit whose `ci-ok` passed (or the merge commit of an
+# up-to-date pull request whose `ci-ok` passed on the same tree). A release run also needs a
+# version with no published release. The `version` job checks all of that first and says
+# `release=true` last; every job that signs waits for that, and runs the gate again itself.
 #
 # The signing and publishing jobs run in the protected `release` environment, which holds the
-# signing secrets and is limited to version tags; only a pushed tag reaches them. They are not the
-# jobs that build: package.yml compiles in jobs that hold no secret and hands the binaries on by
-# digest, and no job with a signing secret, an Azure sign-in, a keychain or the `release`
-# environment runs cargo, rustup or a built program (`cargo xtask workflows` checks it). The
-# release files are checked against the digests their jobs gave before the checksums are made, and
-# the checksums are signed with the runner's OpenSSL (packaging/sign-sums.sh), not a program built
-# here.
-#
-# Run by hand (workflow_dispatch) it builds everything unsigned and keeps the files as workflow
-# artifacts: a dry run, on any branch, that is given no secrets and publishes nothing.
+# signing secrets and accepts main only. They are not the jobs that build: package.yml compiles in
+# jobs that hold no secret and hands the binaries on by digest, and no job with a signing secret,
+# an Azure sign-in, a keychain or the `release` environment runs cargo, rustup or a built program
+# (`cargo xtask workflows` checks it, and the gates above). The release files are checked against
+# the digests their jobs gave before the checksums are made, and the checksums are signed with the
+# runner's OpenSSL (packaging/sign-sums.sh), not a program built here. A release run's artifacts
+# are kept a day and deleted as soon as the draft holds the files.
 #
 # This workflow is self-contained on purpose. The Craft apps inside the storytold organisation
 # call a shared one (storytold/craft-common-actions) that needs that organisation's runners and
 # release environment; if MailCraft's repository ever moves there, call that one instead.
 
 on:
-  push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
-      - "v[0-9]+.[0-9]+.[0-9]+-*"
   workflow_dispatch:
     inputs:
+      kind:
+        description: "dry-run: a test build, unsigned. release: signed, into a draft release (the release allow-list only)"
+        type: choice
+        options:
+          - dry-run
+          - release
+        default: dry-run
       freebsd:
-        description: "Also build the FreeBSD tarball (in a VM; slow)"
+        description: "Also build the FreeBSD tarball in a test build (in a VM; slow). A release always builds it."
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+# One run at a time, and a started run is never cancelled by the next.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   version:
     name: Version
     runs-on: ubuntu-24.04
-    # checks: read, for the CI result of the tagged commit.
+    # checks: read, for the CI result of the commit; contents: read, for the releases.
     permissions:
       contents: read
       checks: read
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      # `true` only for a release run that passed every check here; written by the last step.
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # All branches, to tell whether the tagged commit is on main.
+          # The whole history, to read a merge commit's parents.
           fetch-depth: 0
-      # Everything that builds or signs `needs` this job, so a tag that fails here stops the run
-      # before any signing secret is in reach.
-      - name: A release tag is a commit of main that passed CI
-        if: github.ref_type == 'tag'
+      # Everything that builds or signs `needs` this job, so a run that fails here stops before
+      # any signing secret is in reach.
+      - name: The run is on main, at a commit that passed CI
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
-            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main: a release is tagged on a commit that was reviewed and merged"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::this run is on $GITHUB_REF: a release, or a test build of one, runs on main, at a commit that was reviewed and merged"
             exit 1
           fi
           passed() {
@@ -95,26 +108,53 @@ jobs:
             echo "$GITHUB_SHA is on main and merges $head, whose ci-ok passed on the same tree"
             exit 0
           fi
-          echo "::error::no passing ci-ok check on $GITHUB_SHA, nor on a pull request it merged with the same tree: wait for CI on main to pass, or tag a commit that ran it (documentation-only commits do not run it)"
+          echo "::error::no passing ci-ok check on $GITHUB_SHA, nor on a pull request it merged with the same tree: wait for CI on main to pass, then start the run again (documentation-only commits do not run it)"
           exit 1
+      # A release run: started by hand, on main, by someone on the allow-list (and re-run, if it
+      # was, by someone on it too). A test build signs nothing and goes on.
+      - name: A release run is started by someone on the allow-list
+        env:
+          SIGN: ${{ github.event.inputs.kind == 'release' }}
+          KIND: ${{ github.event.inputs.kind }}
+        run: bash packaging/ci/release-gate.sh
+      # Last, after every check: what the other jobs read. A release run's version must not be
+      # published already, and its tag must not exist yet (Publish makes it).
       - id: v
-        name: The tag is the version in Cargo.toml
+        name: The version in Cargo.toml, not published yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ github.event.inputs.kind }}
         run: |
+          set -euo pipefail
           . packaging/env.sh
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME, but Cargo.toml says version $VERSION: run 'cargo xtask version set', commit, and tag that commit"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Cargo.toml's version '$VERSION' isn't MAJOR.MINOR.PATCH with an optional -suffix"
             exit 1
           fi
+          release=false
+          if [ "$KIND" = release ]; then
+            published="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')"
+            if grep -qxF "v$VERSION" <<<"$published"; then
+              echo "::error::v$VERSION is already published: a release run makes a new version's draft (cargo xtask version set, in a pull request)"
+              exit 1
+            fi
+            tag="$(git ls-remote --tags origin "refs/tags/v$VERSION")"
+            if [ -n "$tag" ]; then
+              echo "::error::the tag v$VERSION exists already, without a published release: a draft's tag is made when it is published, so delete that tag or bump the version"
+              exit 1
+            fi
+            release=true
+          fi
           case "$VERSION" in *-*) pre=true ;; *) pre=false ;; esac
-          { echo "version=$VERSION"; echo "prerelease=$pre"; } >>"$GITHUB_OUTPUT"
+          { echo "version=$VERSION"; echo "prerelease=$pre"; echo "release=$release"; } >>"$GITHUB_OUTPUT"
 
-  # A run by hand: unsigned, no secrets, nothing published.
+  # A test build: unsigned, no secrets, nothing published.
   dry-run:
     name: Package (dry run, unsigned)
     needs: [version]
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event.inputs.kind == 'dry-run'
     # zizmor's self-repository audit wants GitHub's new `$/` form; kept as `./` until a release has
-    # been cut with it, since this path runs on a tag alone.
+    # been cut with it, since the release path runs only on a release.
     uses: ./.github/workflows/package.yml # zizmor: ignore[self-repository]
     # package.yml's Windows job asks for id-token, which a caller must grant; unsigned, it is unused.
     permissions:
@@ -124,11 +164,11 @@ jobs:
       freebsd: ${{ inputs.freebsd == true }}
       sign: false
 
-  # A run by hand: the Android app, unsigned, no secrets; kept as the android-unsigned artifact.
+  # A test build: the Android app, unsigned, no secrets; kept as the android-unsigned artifact.
   android-dry-run:
     name: Android (dry run, unsigned)
     needs: [version]
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event.inputs.kind == 'dry-run'
     uses: ./.github/workflows/android.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
@@ -140,7 +180,7 @@ jobs:
   dry-run-sums:
     name: Checksums (dry run, unsigned)
     needs: [dry-run]
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event.inputs.kind == 'dry-run'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,7 +217,7 @@ jobs:
       - name: Sign the checksums (no key here)
         run: packaging/sign-sums.sh artifacts
       # The signing path itself, with a throwaway key in the release key's own format (made by
-      # `cargo xtask release-key new`): the runner's OpenSSL, as a tag's run uses it, must make
+      # `cargo xtask release-key new`): the runner's OpenSSL, as a release run uses it, must make
       # the very signature `cargo xtask release-key sign` makes. This job holds no secret, so it
       # may build; the job that holds the real key never does.
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
@@ -205,25 +245,26 @@ jobs:
           name: dry-run-sums
           path: artifacts/SHA256SUMS.txt*
           if-no-files-found: error
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
 
-  # The Android app end to end on an emulator against the Graph stand-in (MB3.15), for every
-  # release tag and dry run. It holds no secret and gates nothing yet: the Android app is not in a
-  # release. A failure shows on the run.
+  # The Android app end to end on an emulator against the Graph stand-in (MB3.15), on test builds
+  # (and weekly on main, android-e2e.yml): not on a release run, whose draft doesn't wait for it.
+  # It holds no secret and gates nothing. A failure shows on the run.
   android-e2e:
     name: Android end to end
     needs: [version]
-    # Off unless the repository variable ANDROID_RELEASE is `true`: Android is left out of releases
-    # (docs/releasing.md, The Android release). A variable, not `if: false`, which actionlint refuses.
-    if: vars.ANDROID_RELEASE == 'true'
+    # Off unless the repository variable ANDROID_RELEASE is `true` (docs/releasing.md, The Android
+    # release). A variable, not `if: false`, which actionlint refuses.
+    if: vars.ANDROID_RELEASE == 'true' && github.event.inputs.kind == 'dry-run'
     uses: ./.github/workflows/android-e2e.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
 
-  # A pushed version tag: signed, in the `release` environment (package.yml's signing jobs).
+  # A release run: signed, in the `release` environment (package.yml's signing jobs).
   package:
     name: Package
     needs: [version]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: needs.version.outputs.release == 'true'
     uses: ./.github/workflows/package.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
@@ -251,7 +292,7 @@ jobs:
       MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
       MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
 
-  # The Android app on the same tag: built without secrets, then signed with the upload key in the
+  # The Android app of the same release run: built without secrets, then signed with the upload key in the
   # `release` environment, and the signed AAB sent to Google Play's internal track. Without the
   # upload key it stays unsigned and says so. It is not needed by the desktop release: `publish`
   # takes its signed APK only when this succeeded (docs/releasing.md).
@@ -260,7 +301,7 @@ jobs:
     needs: [version]
     # Off unless the repository variable ANDROID_RELEASE is `true`: Android is left out of releases
     # (docs/releasing.md, The Android release). A variable, not `if: false`, which actionlint refuses.
-    if: vars.ANDROID_RELEASE == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: vars.ANDROID_RELEASE == 'true' && needs.version.outputs.release == 'true'
     uses: ./.github/workflows/android.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
@@ -273,11 +314,49 @@ jobs:
       ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
       PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
 
+  # The draft's notes: packaging/release-notes.md with every fragment of this commit joined in
+  # (`cargo xtask release-notes`, which changes nothing), built here because this job holds no
+  # secret, and handed to the draft job by digest. The repository gets them after Publish.
+  notes:
+    name: Release notes (holds no secret)
+    needs: [version]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history: the fragments are ordered by the commit that added each.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - name: The notes with the fragments joined, handed on by digest
+        id: seal
+        run: |
+          set -euo pipefail
+          mkdir -p notes
+          cargo run --locked --quiet --package xtask -- release-notes >"$RUNNER_TEMP/joined.md"
+          # The notes name the repository they are published in (a fork's point at the fork).
+          sed "s|GITHUB_REPOSITORY|$GITHUB_REPOSITORY|g" "$RUNNER_TEMP/joined.md" >notes/release-notes.md
+          [ -s notes/release-notes.md ] || { echo "::error::the release notes came out empty"; exit 1; }
+          echo "digest=$(bash packaging/ci/handoff.sh seal notes draft-notes)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: draft-notes
+          path: notes/
+          if-no-files-found: error
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
+
   publish:
     name: Make the draft release
-    needs: [version, package, android]
-    # Pushed tags only; a run by hand stops at the artifacts.
-    if: "!cancelled() && needs.package.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    needs: [version, package, android, notes]
+    # A release run only; a test build stops at the artifacts.
+    if: "!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success' && needs.notes.result == 'success'"
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -286,10 +365,17 @@ jobs:
       # each file (`gh attestation verify <file> -R <owner>/<repo>`).
       id-token: write
       attestations: write
+      # The last step deletes the run's artifacts once the draft holds the files. No other job
+      # has it (`cargo xtask workflows`).
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Only a release run, on main, by someone on the allow-list
+        env:
+          KIND: ${{ github.event.inputs.kind }}
+        run: bash packaging/ci/release-gate.sh
       # The desktop and web files by name, never release-android: an Android run that failed after
       # its sign job uploaded that artifact must not put the APK (or its list, with no digest to
       # check it against) into the release.
@@ -304,6 +390,10 @@ jobs:
           name: release-android
           path: artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: draft-notes
+          path: notes
       - name: The files are the ones their jobs made
         env:
           WINDOWS_X64: ${{ needs.package.outputs.windows_x64 }}
@@ -324,6 +414,10 @@ jobs:
             "release-macos=$MACOS" "release-linux-x86_64=$LINUX_X86_64" "release-linux-aarch64=$LINUX_AARCH64" \
             "release-flatpak-x86_64=$FLATPAK_X86_64" "release-flatpak-aarch64=$FLATPAK_AARCH64" \
             "release-freebsd-x86_64?=$FREEBSD_X86_64" "release-web=$WEB" "release-android?=$ANDROID"
+      - name: The notes are the ones the notes job made
+        env:
+          NOTES: ${{ needs.notes.outputs.digest }}
+        run: bash packaging/ci/handoff.sh check notes "draft-notes=$NOTES"
       - name: Checksums
         working-directory: artifacts
         run: |
@@ -350,9 +444,10 @@ jobs:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
           VERSION: ${{ needs.version.outputs.version }}
         run: cp -- "$BUNDLE" "artifacts/mailcraft-$VERSION.intoto.jsonl"
-      # Always a draft: a maintainer checks it and publishes it by hand. A re-run replaces the files
-      # of the draft; a release that is already published is never changed here.
-      - name: Create the draft release, or replace the files of the draft a re-run made
+      # Always a draft, with no tag: the owner checks it and publishes it, and Publish makes the
+      # tag. A new run of the same version moves the draft to its commit and replaces its files
+      # and notes; a release that is already published is never changed here.
+      - name: Create the draft release, or replace the draft of an earlier run
         working-directory: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -360,27 +455,53 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version '$VERSION' isn't MAJOR.MINOR.PATCH with an optional -suffix"
+            exit 1
+          fi
           tag="v$VERSION"
           title="MailCraft v$VERSION"
-          pre=()
-          if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
-          # The notes name the repository they are published in (a fork's point at the fork).
-          sed "s|GITHUB_REPOSITORY|$GITHUB_REPOSITORY|g" "$GITHUB_WORKSPACE/packaging/release-notes.md" >"$RUNNER_TEMP/notes.md"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != "true" ]; then
-              echo "::error::release $tag is already published; the workflow only makes and refreshes drafts"
-              exit 1
-            fi
+          notes="$GITHUB_WORKSPACE/notes/release-notes.md"
+          # Every release of this version, drafts included: a draft has no tag to look it up by.
+          found="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | \"\(.id) \(.draft)\"")"
+          if grep -q ' false$' <<<"$found"; then
+            echo "::error::release $tag is already published; the workflow only makes and refreshes drafts"
+            exit 1
+          fi
+          drafts="$(grep -c . <<<"$found" || true)"
+          if [ "$drafts" -gt 1 ]; then
+            echo "::error::$drafts drafts of $tag: delete all but one, then run again"
+            exit 1
+          fi
+          if [ "$drafts" = 1 ]; then
+            gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes" \
+              --prerelease="$PRERELEASE"
             gh release view "$tag" --json assets --jq '.assets[].name' | while read -r asset; do
               gh release delete-asset "$tag" "$asset" --yes
             done
             gh release upload "$tag" --clobber -- *
           else
+            pre=()
+            if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
             gh release create "$tag" --draft --title "$title" --target "$GITHUB_SHA" \
-              --notes-file "$RUNNER_TEMP/notes.md" "${pre[@]}" -- *
+              --notes-file "$notes" "${pre[@]}" -- *
           fi
           {
-            echo "Draft release **$title** at \`${GITHUB_SHA::9}\`: check it, then publish it by hand."
+            echo "Draft release **$title** at \`${GITHUB_SHA::9}\`, no tag yet: check it, then the owner publishes it."
             echo
             sed 's/^/    /' SHA256SUMS.txt
           } >>"$GITHUB_STEP_SUMMARY"
+      # The draft holds every file and SHA256SUMS.txt: the run's artifacts, which anyone signed in
+      # could download, go now rather than in a day. If this fails they still expire in a day.
+      - name: Delete the run's artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id')"
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done
+          echo "deleted $(wc -w <<<"$ids") artifact(s)"

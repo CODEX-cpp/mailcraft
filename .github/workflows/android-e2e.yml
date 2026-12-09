@@ -8,7 +8,7 @@
 #
 # Slow (an emulator boots and the app is built), so never on a pull request: every week, by hand
 # (Actions › Android end to end › Run workflow, on any branch), and from release.yml for every
-# release tag and dry run.
+# test build (not on a release run).
 name: Android end to end
 
 on:
@@ -102,3 +102,5 @@ jobs:
             ${{ runner.temp }}/standin.log
             ${{ runner.temp }}/logcat.txt
           if-no-files-found: ignore
+          # A day on a release run, three otherwise (release.yml's rule for what it calls).
+          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
