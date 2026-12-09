@@ -33,7 +33,8 @@ fn a_whole_session() {
             auth_xoauth2: true,
             auth_oauthbearer: false,
             size: Some(35_882_577),
-            eight_bit_mime: true
+            eight_bit_mime: true,
+            dsn: false
         }
     );
     assert_eq!(smtp.extensions(), &ext);
@@ -280,7 +281,8 @@ fn extensions_are_read_whatever_their_case() {
             auth_xoauth2: false,
             auth_oauthbearer: false,
             size: Some(0),
-            eight_bit_mime: true
+            eight_bit_mime: true,
+            dsn: false
         }
     );
     let mut s = Script::new("250-x\r\n250 auth=login xoauth2 OAUTHBEARER\r\n");
