@@ -7,7 +7,16 @@
 
 buildscript {
     repositories {
-        google()
+        // The same content filter as settings.gradle.kts: Google's repository is for Android's
+        // own tooling only (the plugin's transform-api comes from there), never Play Services.
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google\\.android\\.(?!gms).*")
+                includeGroupByRegex("com\\.google\\.testing\\.platform.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
         mavenCentral()
     }
     dependencies {
