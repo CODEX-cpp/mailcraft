@@ -158,7 +158,6 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
 | 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
 | 2026-11-20 | minor | New interface texts in a pull request are translated in every catalogue and marked `#, fuzzy`; left empty, they don't block a review |
 | 2026-11-17 | patch | The merge queue runs the whole suite on Linux alone; the push to `main` runs every system |
