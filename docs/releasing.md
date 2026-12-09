@@ -53,20 +53,27 @@ WordCraft does.
    commit from `MAILCRAFT_BUILD_SHA`) and `Cargo.lock`, nothing else, so it says nothing about the
    release but its number (a minor version for new features, a patch for fixes alone). It merges
    through the queue like any other.
-3. Start the release run on `main`: `gh workflow run release.yml --ref main -f kind=release` (or
-   Actions › Release › Run workflow, kind `release`). Only someone on the allow-list in
-   `packaging/ci/release-gate.sh` may start one: `benandez`, `james-chapman`, `jeremy8776`. It
-   builds the top of `main` at that moment. The first job (`version`) refuses the run unless
-   it is on `main`, `ci-ok` passed on its commit (below), the person who started it is on the
-   list, and the version in `Cargo.toml` has neither a published release nor a tag yet. Then it
-   builds:
+3. Start the release run on `main`:
+   `gh workflow run release.yml --ref main -f kind=release -f sha=$(git rev-parse origin/main)`
+   (after a `git fetch`; or Actions › Release › Run workflow, kind `release`, with the commit in
+   `sha`). Only someone on the allow-list in `packaging/ci/release-gate.sh` may start one:
+   `benandez`, `James-Chapman`, `Jeremy8776` (compared without regard to case). It builds the
+   top of `main` at that moment; with `sha` given, it refuses unless that top is the commit you
+   checked, so a pull request merged in between doesn't ship unannounced. The first job
+   (`version`) refuses the run unless it is on `main`, `ci-ok` passed on its commit (below), the
+   person who started it is on the list, and the version in `Cargo.toml` has neither a published
+   release nor a tag yet. Each job that signs then waits in the `release` environment for one of
+   its required reviewers (the same three people) to approve it: Actions › the run › Review
+   deployments › `release` › Approve and deploy. The person who started the run may approve it.
+   The jobs reach the environment at different times (Windows and macOS once they are built,
+   Android, then the draft), so approve each as it comes. Then it builds:
 
 | Platform | Artifacts | Signing |
 |---|---|---|
 | macOS | universal `MailCraft.app` in a `.dmg`, universal CLI zip | Developer ID + notarization (`APPLE_*` secrets) |
 | Windows | x64, x86 and arm64 `.msi` + portable `.zip` | Azure Artifact Signing (`AZURE_*` secrets, OIDC sign-in) or a certificate (`WINDOWS_CERTIFICATE*`) |
 | Linux | x86_64 and aarch64 `.AppImage` (+ `.zsync` for AppImageUpdate), `.flatpak` bundle, `.deb`, `.rpm`, `.tar.gz` | checksums |
-| FreeBSD | x86_64 `.tar.gz` (built in a FreeBSD VM; on a release run always, on a test build only when asked for) | checksums |
+| FreeBSD | x86_64 `.tar.gz` (built in a FreeBSD VM; tried on every release run, on a test build only when asked for; when the VM build fails, the release goes out without it and the run shows a warning) | checksums |
 | Web | `mailcraft-web-<version>.zip` (static site: `index.html`, wasm, glue) | none |
 
 4. The run makes ONE **draft** GitHub release, `MailCraft v<version>`, at the commit it built,
@@ -74,22 +81,38 @@ WordCraft does.
    makes the tag `v<version>` when the draft is published. Its notes are
    `packaging/release-notes.md` with every fragment of that commit joined in, so they start
    from the previous release's text with the new lines at the top of each section. Starting the
-   run again for the same version moves that draft to the new commit and replaces its files and
-   notes ("Re-run failed jobs" keeps the old commit); a release that is already published is
-   never changed by the workflow (the run fails instead). A version with a suffix
+   run again for the same version makes a new draft at the new commit with the new files, and
+   then deletes the earlier draft ("Re-run failed jobs" keeps the old commit). The new draft
+   keeps the earlier draft's **notes**, which may have been edited: when they differ from the
+   new commit's, the run says so in a warning, and any new lines (`cargo xtask release-notes` at
+   that commit) go in by hand. The workflow works on its own draft by its id alone and never
+   changes a published release: when the version is already published, or a draft is published
+   while the run uploads to it, the run fails and says so. A version with a suffix
    (`0.2.0-rc.1`) is marked as a pre-release. Once the draft holds every file, the run's
    artifacts are deleted, all but `android-signed-aab` (not in the draft; kept its day for a
-   Google Play upload by hand) and, when the Android run failed, the Android ones its re-run
-   needs. A deletion that fails is a warning: the artifact expires after its day anyway. On a
-   failure they all expire after a day, so "Re-run failed jobs" works within that day; after it,
-   start a new run.
-5. Check the draft: its files, names and checksums, the Windows signature lines in the log, the
-   APK. Write **In short** into its notes and take out the previous release's lines (those
-   below the new ones in each section). The owner then publishes it, and only the owner can:
-   Releases › the draft › Edit › Publish release, or `gh release edit v0.2.0 --draft=false`.
-   That makes the tag; nothing of the release is public until then. The update check and the
-   website read published releases only.
-6. Right after Publish, a documentation-only pull request through the queue brings the
+   Google Play upload by hand). When the Android run failed, none is deleted: "Re-run failed
+   jobs" runs Android and the draft job again, and the draft job needs them. A deletion that
+   fails is a warning: the artifact expires after its day anyway. On a failure they all expire
+   after a day, so "Re-run failed jobs" works within that day; after it, start a new run.
+5. Check the draft, and **publish nothing while a release run is still going** (it may be
+   uploading to a new draft). Check its files, names and checksums, the Windows signature lines
+   in the log, the APK. Write **In short** into its notes and take out the previous release's
+   lines (those below the new ones in each section). Right before publishing, check again what
+   anyone with write access could have changed since: the draft's target is the commit the run
+   built (the run's summary names it); its files match `SHA256SUMS.txt` and the signature
+   (`gh release download v0.2.0 -D check && cd check && sha256sum -c SHA256SUMS.txt`, and
+   Checking by hand, below); and no tag `v0.2.0` exists yet (`git ls-remote --tags origin
+   v0.2.0` prints nothing; Publish would otherwise take that tag's commit). Then a repository
+   admin publishes it: Releases › the draft › Edit › Publish release, or `gh release edit v0.2.0
+   --draft=false`. Only an admin can, because publishing makes the `v*` tag and the **Release
+   tags** ruleset lets only admins make one (Repository settings, below). With immutable
+   releases on, nothing of a published release (its files, its tag) can be changed afterwards.
+   The tag and the notes are not public until Publish; the run's log and step summary (the
+   version, the file names, the checksums) are public on a public repository, and so are its
+   artifacts, for at most a day (below). The update check and the website read published
+   releases only.
+6. Right after Publish, a documentation-only pull request **through the queue** (not merged past
+   it, which would leave the top of `main` without the `ci-ok` the next release run needs) brings the
    repository up to date, with only what the released commit held: `packaging/release-notes.md`
    becomes the published text (`gh release view v0.2.0 --json body --jq .body`, with the
    repository's name turned back into `GITHUB_REPOSITORY`), the release-note fragments of the
@@ -103,24 +126,36 @@ WordCraft does.
 
 A run of `release.yml` builds only on `main`, and only a commit `ci-ok` passed on: the first job
 (`version`) checks both and every other job needs it, so a run on a branch, or on a commit that
-CI never passed, stops before anything is built. The merge commit of a pull request that was up
-to date with `main` (as the bump's pull request is, through the queue) can be released as soon as
-it is merged: it holds the very tree the pull request's `ci-ok` passed on, and that check stands
-for it, so the release doesn't wait for CI to run again on `main`. That holds for the bump's pull
-request, which always runs the whole suite (it changes the workspace's `Cargo.toml`); after a
-pull request that ran only the tests of the packages it changed (CONTRIBUTING.md › Continuous
-integration), wait for CI on `main`. A documentation-only commit runs no `ci-ok`: start the run
-once a commit that did is at the top of `main`.
+CI never passed, stops before anything is built. Only CI's own run for `main` counts: the
+`ci-ok` of `.github/workflows/ci.yml` on a push to `main` or in the merge queue, both of which run
+the whole suite, on that very commit. A pull request's `ci-ok` (which may have run only the tests
+of the packages it changed) and a job named `ci-ok` in any other workflow don't, and when any of
+CI's `ci-ok` checks on the commit failed or is still running, the run is refused. Every pull
+request merged through the queue gets one, documentation alone included, so the bump's merge
+commit can be released as soon as it is merged. A pull request merged by an admin past the queue
+gets none when it changes documentation alone (the push run skips it): merge the next one through
+the queue, or start the release once a commit with CI's `ci-ok` is at the top of `main`. This is
+a quality gate, not a security boundary: whoever can merge to `main` decides what CI runs. The
+boundary is the `release` environment's required reviewers (below).
 
 Who may start a release run is the allow-list in `packaging/ci/release-gate.sh`. The `version`
 job runs that gate, and so does every job that signs, as its first step after the checkout:
 each stops unless the run was started by hand (`workflow_dispatch`) with kind `release`, on
-`main`, by someone on the list, and, for a re-run, re-run by someone on it too. The `version` job
+`main`, by someone on the list, and, for a re-run, re-run by someone on it too. Logins are
+compared without regard to case, as GitHub treats them. The list is repository code, which
+anything merged to `main` can change, so it is a second check, not the boundary: the boundary is
+the `release` environment's required reviewers, the same people, which GitHub enforces whatever
+the repository's code says (below). A change to the list changes the reviewers too. The `version` job
 says `release=true` only after all its checks, and only then do the jobs that sign start.
 `cargo xtask workflows` fails when a workflow can be started by a tag, when a job that holds
-signing material doesn't run the gate first or (in `release.yml`) doesn't wait for `version`'s
-`release`, and when a release run's artifacts are kept longer than a day (three on a test build)
-or the draft job doesn't delete them. Building and signing are separate jobs. The Windows and macOS
+signing material doesn't run the gate first (with no `if:`, no `continue-on-error`, in bash or
+pwsh, after a checkout of this commit alone), sets `SIGN` to anything but its own `sign` input or
+holds its environment in a test build, runs a step with `always()`, `failure()` or
+`cancelled()` that holds a secret or a signing script, names its environment by any expression
+but the signing one, or (in `release.yml`) doesn't wait for `version`'s `release`; when the
+`version` job takes a `ci-ok` from anything but CI; and when a release run's artifacts are kept
+longer than a day (three on a test build) or the draft job doesn't delete them. It is a check
+against mistakes in reviewed code, not against someone who can change it. Building and signing are separate jobs. The Windows and macOS
 programs are compiled in jobs that hold no signing secret and name no environment
 (`package.ps1 -BuildOnly`, `package.sh --build-only`); each hands its binaries on as an artifact
 with a list of their SHA-256 and gives that list's digest as a job output
@@ -145,17 +180,60 @@ environment, not of the repository. Windows signing with Azure Artifact Signing 
 secret: the job signs in with GitHub's OIDC token (`azure/login`), which the app registration's
 federated credential accepts only from the `release` environment; its secrets are
 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and
-`AZURE_CERT_PROFILE`. That environment accepts the branch `main` only, so only reviewed
-workflow code reaches it, and has no required reviewer: starting a release run is the human step
-at the start (the allow-list), and Publish, the owner's alone, the one at the end. The Windows
-and macOS jobs that sign, the Android signing and Google Play jobs, and the job that makes the
-draft run in it, and only on a release run. A stolen account on the allow-list could make a
-signed draft of `main`, but not publish it, so no installed copy would take it. Run artifacts
-on a public repository can be downloaded by anyone signed in to GitHub while they exist: a
-release run's are kept a day and deleted as soon as the draft holds the files, so they are there
-for about as long as the run takes. Without the secrets the builds are unsigned
+`AZURE_CERT_PROFILE`. Keep that credential's subject `environment:release`: never widen it to
+`ref:refs/heads/main`, which would let a test build's Windows job (which runs on `main`, with
+`id-token: write` and no environment) sign in to Azure. That environment accepts the branch
+`main` only, and each job in it waits for one of its required reviewers (`benandez`,
+`James-Chapman`, `Jeremy8776`; whoever started the run may approve it) to approve it: anything
+merged to `main` can change the workflows and the allow-list, so the approval, which GitHub
+enforces outside the repository, is what keeps the signing keys from a change nobody on the list
+saw. The Windows and macOS jobs that sign, the Android signing and Google Play jobs, and the job
+that makes the draft run in it, and only on a release run. Publishing is a repository admin's
+alone (the **Release tags** ruleset), and immutable releases keep a published release as it was.
+What a stolen account could still do: one of the three can start a run and approve it itself, so
+with one of those accounts someone could sign a draft of whatever is on `main` (which that
+account may have merged); only an admin's account could then publish it. Run artifacts on a public repository can be downloaded by anyone signed in to GitHub
+while they exist: a release run's are kept a day and deleted as soon as the draft holds the
+files, so they are there for about as long as the run takes; when the Android run failed, or the
+run failed before the draft, they stay their day, and `android-signed-aab` always does. Without the secrets the builds are unsigned
 (ad-hoc on macOS) and the scripts say so, so forks still build. None is set yet, so every
 release so far is unsigned. There is no riscv64 Linux build, and no Flathub manifest is published.
+
+### Repository settings
+
+The settings a release depends on, which an admin changes by hand (Settings, on GitHub), in this
+order. The order keeps a required reviewer on the `release` environment at every moment:
+
+1. **Immutable releases:** Settings › General › Releases › tick **Enable release immutability**.
+   A published release's files and tag can then no longer be changed or moved.
+2. **Release tags ruleset:** Settings › Rules › Rulesets › **Release tags** (target `refs/tags/v*`;
+   creating, updating and deleting restricted) › Bypass list: remove **Maintain**, keep
+   **Repository admin** only. Save. Publishing a draft makes its tag, so only an admin can publish.
+3. **Required reviewers:** Settings › Environments › `release` › Deployment protection rules: tick
+   **Required reviewers** and add `benandez`, `James-Chapman` and `Jeremy8776` (the allow-list);
+   leave **Prevent self-review** unticked; leave **Allow administrators to bypass configured
+   protection rules** unticked. Save protection rules. (Keep the tag rule for now: the reviewer is
+   there before anything else changes.)
+4. Merge the pull request that moved releases to `main` (#2606).
+5. **Deployment branches:** Settings › Environments › `release` › Deployment branches and tags ›
+   Selected branches and tags: in the same edit, add the rule `main` (type **Branch**) and delete
+   the `v*` tag rule. Until this step a release run is refused by the environment, so no release
+   is made between steps 4 and 5.
+6. Read it all back:
+   - `gh api repos/UCSLabs/mailcraft/environments/release`: `required_reviewers` lists the three,
+     `prevent_self_review` is `false`, `can_admins_bypass` is `false`;
+   - `gh api repos/UCSLabs/mailcraft/environments/release/deployment-branch-policies`: one policy,
+     `main`, type `branch`;
+   - `gh api repos/UCSLabs/mailcraft/rulesets --jq '.[] | select(.name == "Release tags") | .id'`,
+     then `gh api repos/UCSLabs/mailcraft/rulesets/<id> --jq .bypass_actors`: the admin role (5)
+     alone;
+   - `gh api repos/UCSLabs/mailcraft/immutable-releases`: `enabled` is `true`.
+7. A test build, then the first release run: each signing job waits for a reviewer; a maintainer
+   who isn't an admin cannot publish the draft; publishing starts no workflow.
+
+When the allow-list in `packaging/ci/release-gate.sh` changes, change the reviewers in step 3 to
+match, in the same sitting. The Azure federated credential keeps its subject
+`environment:release`.
 
 ## Google Desktop OAuth release readiness
 
