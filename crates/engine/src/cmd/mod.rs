@@ -56,6 +56,8 @@ pub mod dav_sync;
 mod dav_sync_tests;
 #[cfg(test)]
 mod default_account_tests;
+#[cfg(test)]
+mod delivery_receipt_tests;
 pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
@@ -160,6 +162,8 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+#[cfg(test)]
+mod outgoing_own_sign_in_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -243,6 +247,9 @@ mod tasks_remote_tests;
 #[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
+pub mod todo;
+#[cfg(test)]
+mod todo_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
@@ -296,6 +303,7 @@ pub fn registry() -> Registry {
     v.extend(people_merge::specs());
     v.extend(imported_dupes::specs());
     v.extend(tasks::specs());
+    v.extend(todo::specs());
     v.extend(item_from_message::specs());
     v.extend(notes::specs());
     v.extend(rules::specs());

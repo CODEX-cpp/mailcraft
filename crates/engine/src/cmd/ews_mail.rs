@@ -297,6 +297,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         ews_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?
     };
     request.background = p::bool(v, "background").unwrap_or(false);
+    super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
     // doesn't begin a read).
     if !request.inbox_pass && !request.push_only {
@@ -603,7 +604,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let mut sent = 0;
     for done in &result.sent {
         let sent_at = s.now();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, Some(sent_at)) {
+        let mut notices = Vec::new();
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
+            refused.extend(notices);
             sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
             taken.updated += 1;
             s.graph_index = Default::default();
@@ -837,6 +840,14 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_sent_copy_tests.rs"]
+mod sent_copy_tests;
+
+#[cfg(test)]
+#[path = "ews_refused_send_tests.rs"]
+mod refused_send_tests;
 
 #[cfg(test)]
 #[path = "ews_well_known_tests.rs"]
