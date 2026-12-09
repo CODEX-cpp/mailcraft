@@ -389,12 +389,13 @@ fn a_signing_job_runs_the_gate_first_and_always() {
     assert!(gate_problems(&skipped).iter().any(|p| p.contains("has an `if:`")), "{:#?}", gate_problems(&skipped));
     let named = ok.replace("      - run: bash packaging", "      - name: Gate\n        if: inputs.sign\n        run: bash packaging");
     assert!(gate_problems(&named).iter().any(|p| p.contains("has an `if:`")), "{:#?}", gate_problems(&named));
-    // A shell `if` in the script is not a step condition.
+    // A shell `if` after the gate is no step condition, but it is a command beside the gate.
     let shell = ok.replace(
         "      - run: bash packaging/ci/release-gate.sh",
         "      - run: |\n          bash packaging/ci/release-gate.sh\n          if [ -n x ]; then echo; fi",
     );
-    assert_eq!(gate_problems(&shell), Vec::<String>::new());
+    // Not a step condition, but a command after the gate: the gate stands alone in its step.
+    assert!(gate_problems(&shell).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&shell));
     // Told it isn't signing by anything but the job's own input.
     let told = ok.replace("      - run: bash packaging", "      - env:\n          SIGN: false\n        run: bash packaging");
     assert!(gate_problems(&told).iter().any(|p| p.contains("SIGN")), "{:#?}", gate_problems(&told));
@@ -690,7 +691,7 @@ fn the_gates_read_what_github_runs() {
     assert!(gate_problems(&in_env).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&in_env));
     let block = ok.replace(
         "      - run: bash packaging/ci/release-gate.sh\n",
-        "      - name: Gate\n        run: |\n          set -e\n          bash packaging/ci/release-gate.sh\n",
+        "      - name: Gate\n        run: |\n          bash packaging/ci/release-gate.sh\n",
     );
     assert_eq!(gate_problems(&block), Vec::<String>::new());
 
@@ -710,4 +711,57 @@ fn the_gates_read_what_github_runs() {
     assert!(gate_problems(&gate_if).iter().any(|p| p.contains("job `version` runs") && p.contains("`if:`")), "{:#?}", gate_problems(&gate_if));
     let ci_if = STARTED.replace("      - run: gh api \"repos/r/commits", "      - if: false\n        run: gh api \"repos/r/commits");
     assert!(gate_problems(&ci_if).iter().any(|p| p.contains("checks `ci-ok` in a step with an `if:`")), "{:#?}", gate_problems(&ci_if));
+}
+
+/// CodeRabbit's second pass over the pull request.
+#[test]
+fn the_gates_read_yaml_as_github_does() {
+    let quick = |on: &str| gate_problems(&format!("{on}jobs:\n  a:\n    steps:\n      - run: echo\n"));
+    // A quoted `create` is `create`.
+    assert!(quick("on:\n  \"create\":\n").iter().any(|p| p.contains("`create`")), "{:#?}", quick("on:\n  \"create\":\n"));
+    // A path with `branches` in it is not a branch filter.
+    assert!(quick("on: { push: { paths: [branches/**] } }\n").iter().any(|p| p.contains("without `branches:`")));
+    assert!(quick("on:\n  push: { paths: [branches/**] }\n").iter().any(|p| p.contains("without `branches:`")));
+    assert_eq!(quick("on:\n  push: { \"branches\": [main] }\n"), Vec::<String>::new());
+    // An input called `tags` is not a tag filter; a real one still is.
+    assert_eq!(quick("on:\n  workflow_dispatch:\n    inputs:\n      tags:\n        type: string\n"), Vec::<String>::new());
+    assert!(quick("on:\n  push:\n    branches: [main]\n    tags: [v1]\n").iter().any(|p| p.contains("a tag starts")));
+
+    // The gate is the step's only command.
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: release\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n";
+    let masked = ok.replace(
+        "      - run: bash packaging/ci/release-gate.sh\n",
+        "      - run: |\n          set +e\n          bash packaging/ci/release-gate.sh\n          echo fine\n",
+    );
+    assert!(gate_problems(&masked).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&masked));
+    let alone = ok.replace("      - run: bash packaging/ci/release-gate.sh\n", "      - run: |\n          bash packaging/ci/release-gate.sh\n");
+    assert_eq!(gate_problems(&alone), Vec::<String>::new());
+    // A step that only names checkout is not a checkout.
+    let named = ok.replace("      - run: bash", "      - name: like actions/checkout@x\n        run: echo before\n      - run: bash");
+    assert!(gate_problems(&named).iter().any(|p| p.contains("doesn't run")), "{:#?}", gate_problems(&named));
+
+    // `actions: write` with a quoted key.
+    assert!(writes_actions("permissions: { \"actions\": write }"));
+    assert!(writes_actions("'actions': 'write'"));
+
+    // The clean-up must run on the successful path.
+    let skipped = STARTED.replace("      - run: gh api -X DELETE", "      - if: failure()\n        run: gh api -X DELETE");
+    assert!(gate_problems(&skipped).iter().any(|p| p.contains("doesn't delete")), "{:#?}", gate_problems(&skipped));
+
+    // `$/` is the same repository's workflow.
+    let texts: Vec<(String, String)> = [
+        ("release.yml", STARTED.replace("uses: ./.github/workflows/package.yml", "uses: $/.github/workflows/package.yml")),
+        ("package.yml", "on:\n  workflow_call:\njobs: {}\n".to_string()),
+    ]
+    .into_iter()
+    .map(|(n, t)| (n.to_string(), t))
+    .collect();
+    let mut path = release_path(&texts);
+    path.sort();
+    assert_eq!(path, ["package.yml", "release.yml"]);
+
+    // A quoted one day is one day.
+    let upload = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact@0000000000000000000000000000000000000000\n        with:\n          retention-days: '1'\n";
+    assert_eq!(retention("w.yml", upload), Vec::<String>::new());
+    assert!(!retention("w.yml", &upload.replace("'1'", "'2'")).is_empty());
 }

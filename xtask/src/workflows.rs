@@ -559,9 +559,45 @@ fn triggers(block: &[Line]) -> Vec<(usize, String)> {
         .map(|l| {
             let code = l.code.trim();
             let code = code.strip_prefix("- ").unwrap_or(code);
-            (l.number, code.split(':').next().unwrap_or_default().trim().to_string())
+            (l.number, code.split(':').next().unwrap_or_default().trim().trim_matches(['"', '\'']).to_string())
         })
         .collect()
+}
+
+/// Whether `key` stands in `code` as a YAML key (`key:`, quoted or not, at the start or after `{`,
+/// `,` or a space), not inside another word or a value.
+fn has_key(code: &str, key: &str) -> bool {
+    let code: String = code.chars().filter(|c| *c != '"' && *c != '\'').collect();
+    let want = format!("{key}:");
+    let mut from = 0;
+    while let Some(at) = code.get(from..).and_then(|c| c.find(&want)).map(|a| a + from) {
+        let before = code.get(..at).and_then(|b| b.chars().last());
+        if before.is_none_or(|c| matches!(c, ' ' | '{' | ',')) {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
+}
+
+/// The lines that can hold `push`'s filters: the `on:` line itself (an inline map) and every line
+/// under `push:`. A `workflow_dispatch` input that happens to be called `tags` is not one.
+fn push_filters<'a, 'b>(block: &'b [Line<'a>]) -> Vec<&'b Line<'a>> {
+    let mut out: Vec<&Line> = Vec::new();
+    if let Some(first) = block.first()
+        && first.code.contains("push")
+    {
+        out.push(first);
+    }
+    if let Some(at) = block
+        .iter()
+        .position(|l| l.code.trim().strip_prefix("- ").unwrap_or(l.code.trim()).trim_matches(['"', '\'']).starts_with("push") && l.code.contains(':'))
+        && let Some(push) = block.get(at)
+    {
+        out.push(push);
+        out.extend(block.get(at + 1..).unwrap_or_default().iter().take_while(|l| l.code.trim().is_empty() || l.indent > push.indent));
+    }
+    out
 }
 
 /// Whether the `on:` block's `push:` names its branches, which keeps tags from starting it.
@@ -581,7 +617,7 @@ fn push_has_branches(block: &[Line]) -> bool {
                 '}' => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        return after.get(..i).is_some_and(|m| m.contains("branches"));
+                        return after.get(..i).is_some_and(|m| has_key(m, "branches") || has_key(m, "branches-ignore"));
                     }
                 }
                 _ => {}
@@ -597,7 +633,7 @@ fn push_has_branches(block: &[Line]) -> bool {
         return false;
     };
     let inline = push.code.trim().strip_prefix("push:").unwrap_or_default();
-    if inline.contains("branches") {
+    if has_key(inline, "branches") || has_key(inline, "branches-ignore") {
         return true;
     }
     block
@@ -704,12 +740,15 @@ fn step_has(step: &[Line], key: &str) -> Option<String> {
 /// Whether the step runs the release gate: a command of its `run:` that is the script itself, or
 /// `bash` with it, not a line that merely names it.
 fn runs_gate(step: &[Line]) -> bool {
-    step_run(step).iter().any(|c| {
-        let mut words = c.split_whitespace();
-        let first = words.next().unwrap_or_default();
-        let script = if first == "bash" { words.next().unwrap_or_default() } else { first };
-        (script == GATE || script.strip_prefix("./") == Some(GATE)) && words.next().is_none()
-    })
+    // The gate alone: anything after it in the same step could hide its refusal.
+    let run = step_run(step);
+    run.len() == 1
+        && run.iter().any(|c| {
+            let mut words = c.split_whitespace();
+            let first = words.next().unwrap_or_default();
+            let script = if first == "bash" { words.next().unwrap_or_default() } else { first };
+            (script == GATE || script.strip_prefix("./") == Some(GATE)) && words.next().is_none()
+        })
 }
 
 /// The commands of a step's `run:` (its own line, or the block under `run: |`), and nothing else
@@ -766,6 +805,8 @@ fn step_with(step: &[Line], key: &str) -> Option<String> {
 
 /// Whether the line gives `actions: write`, as a key of its own or in an inline map.
 fn writes_actions(code: &str) -> bool {
+    let code: String = code.chars().filter(|c| *c != '"' && *c != '\'').collect();
+    let code = code.as_str();
     let mut from = 0;
     while let Some(at) = code.get(from..).and_then(|c| c.find("actions:")).map(|a| a + from) {
         let before = code.get(..at).and_then(|b| b.chars().last());
@@ -787,9 +828,9 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
     let started = triggers(block);
     let mut problems = Vec::new();
 
-    for l in block {
+    for l in push_filters(block) {
         let code = l.code.trim();
-        if code.contains("tags:") || code.contains("tags-ignore:") {
+        if has_key(code, "tags") || has_key(code, "tags-ignore") {
             problems.push(format!(
                 "{file}:{}: a tag starts this workflow: a release starts by hand on main and gets its tag when it is published",
                 l.number
@@ -825,7 +866,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
 
         let job_steps = steps(job);
         if !job_steps.is_empty() {
-            let first = job_steps.iter().find(|s| !s.iter().any(|l| l.code.contains("actions/checkout@")));
+            let first = job_steps.iter().find(|s| !step_has(s, "uses").is_some_and(|u| u.starts_with("actions/checkout@")));
             match first {
                 Some(step) if runs_gate(step) => {
                     let number = step.first().map_or(header, |l| l.number);
@@ -920,9 +961,15 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                         problems
                             .push(format!("{file}:{header}: job `{name}` makes a release without `actions: write` to delete the run's artifacts"));
                     }
-                    let deletes = commands(job).iter().any(|(n, c)| *n > create && c.contains("/artifacts/") && c.contains("DELETE"));
+                    let deletes = steps(job).iter().any(|step| {
+                        step.first().is_some_and(|l| l.number > create)
+                            && step_has(step, "if").is_none()
+                            && step_run(step).iter().any(|c| c.contains("/artifacts/") && c.contains("DELETE"))
+                    });
                     if !deletes {
-                        problems.push(format!("{file}:{header}: job `{name}` makes a release and doesn't delete the run's artifacts after it"));
+                        problems.push(format!(
+                            "{file}:{header}: job `{name}` makes a release and doesn't delete the run's artifacts in a later step that always runs"
+                        ));
                     }
                 }
                 None => {
@@ -959,7 +1006,7 @@ fn release_path(texts: &[(String, String)]) -> Vec<String> {
             let code = l.code.trim();
             let code = code.strip_prefix("- ").unwrap_or(code);
             let used = code.strip_prefix("uses:").map(|u| u.trim().trim_matches(['"', '\'']));
-            if let Some(called) = used.and_then(|u| u.strip_prefix("./.github/workflows/")) {
+            if let Some(called) = used.and_then(|u| u.strip_prefix("./.github/workflows/").or_else(|| u.strip_prefix("$/.github/workflows/"))) {
                 let called = called.trim().to_string();
                 if !path.contains(&called) {
                     path.push(called);
@@ -983,7 +1030,7 @@ pub fn retention(file: &str, text: &str) -> Vec<String> {
             }
             let number = step.first().map_or(1, |l| l.number);
             let days = step_with(step, "retention-days");
-            let days = days.as_deref();
+            let days = days.as_deref().map(|d| if d.starts_with("${{") { d } else { d.trim_matches(['"', '\'']) });
             if !matches!(days, Some(d) if d == "1" || d == RETENTION) {
                 problems.push(format!(
                     "{file}:{number}: job `{name}` uploads an artifact kept {}: on the way to a release it is `retention-days: {RETENTION}`",
