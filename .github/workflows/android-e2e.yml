@@ -102,5 +102,7 @@ jobs:
             ${{ runner.temp }}/standin.log
             ${{ runner.temp }}/logcat.txt
           if-no-files-found: ignore
-          # A day on a release run, three otherwise (release.yml's rule for what it calls).
-          retention-days: ${{ github.event.inputs.kind == 'release' && 1 || 3 }}
+          # A day: release.yml calls this workflow, and what it calls keeps its artifacts a day on a
+          # release run (`cargo xtask workflows`). This workflow has no `kind` input to tell a test
+          # build from the weekly run, so a failure's reports are read within the day.
+          retention-days: 1
