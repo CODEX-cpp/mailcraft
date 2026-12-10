@@ -128,7 +128,10 @@ fn save_attachment_is_a_tool_and_returns_the_files_bytes() {
 
 #[test]
 fn a_null_message_id_is_refused_not_read_as_the_message_in_the_window() {
-    let session = mailcraft_engine::Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    let mut session = mailcraft_engine::Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    // A message with an attachment is in the window, so falling back to it would succeed.
+    let shown = session.mailbox.messages.values().find(|m| !m.attachments.is_empty()).expect("the sample has an attachment").id;
+    session.run("mail.select", &json!({"id": shown})).unwrap();
     let mut s = Server::new(Box::new(Headless::new(session, Vec::new())));
     for (name, args) in [("read_message", json!({"id": null})), ("save_attachment", json!({"id": null, "index": 0}))] {
         let r = call(&mut s, 9, "tools/call", json!({"name": name, "arguments": args}));
