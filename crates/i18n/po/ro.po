@@ -18456,6 +18456,12 @@ msgid "Skip"
 msgstr "Omitere"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Nu încărca copii ale mesajelor trimise"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23947,6 +23953,12 @@ msgstr "Folosiți setarea sistemului"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "„Folosiți setarea sistemului” urmează efectele de animație din setările Windows. Acolo unde MailCraft nu poate citi încă setarea sistemului, animațiile se redau până când alegeți „Nu redați niciodată”."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Folosiți această opțiune dacă serverul salvează deja mesajele trimise prin SMTP."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

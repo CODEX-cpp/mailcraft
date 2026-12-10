@@ -17857,6 +17857,12 @@ msgid "Skip"
 msgstr "Overslaan"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Kopieën van verzonden berichten niet uploaden"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23267,6 +23273,12 @@ msgstr "Systeeminstelling gebruiken"
 #: crates/ui-egui/src/backstage.rs
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "De systeeminstelling volgt de animatie-instellingen van Windows. In gevallen waar MailCraft de systeeminstelling nog niet kan lezen, worden animaties afgespeeld tot u Nooit afspelen kiest."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Gebruik dit als uw server berichten die via SMTP zijn verzonden al opslaat."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

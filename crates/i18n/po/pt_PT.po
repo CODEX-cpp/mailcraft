@@ -18427,6 +18427,12 @@ msgid "Skip"
 msgstr "Ignorar"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Não carregar cópias das mensagens enviadas"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23893,6 +23899,12 @@ msgstr "Usar definição do sistema"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "Usar definição do sistema segue Efeitos de animação nas definições do Windows. Onde o MailCraft ainda não lê a definição do sistema, as animações tocam até escolher Nunca reproduzir."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Use esta opção se o servidor já guardar as mensagens enviadas por SMTP."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

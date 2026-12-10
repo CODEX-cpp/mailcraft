@@ -18491,6 +18491,12 @@ msgid "Skip"
 msgstr "Preskoči"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Preskoči nalaganje kopij poslanih sporočil"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -24007,6 +24013,12 @@ msgstr "Uporabi sistemsko nastavitev"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "Možnost Uporabi sistemsko nastavitev sledi možnosti Animacijski učinki v nastavitvah sistema Windows. Kjer MailCraft nastavitve sistema še ne more prebrati, se animacije predvajajo, dokler ne izberete Nikoli ne predvajaj."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "To možnost uporabite, če strežnik že shranjuje sporočila, poslana prek SMTP."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

@@ -18431,6 +18431,12 @@ msgid "Skip"
 msgstr "Atla"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Gönderilen iletilerin kopyalarını yükleme"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -23897,6 +23903,12 @@ msgstr "Sistem ayarını kullan"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "Sistem ayarını kullan seçeneği Windows ayarlarındaki Animasyon efektleri'ni izler. MailCraft sistem ayarını henüz okuyamadığında, Hiç oynatma seçeneğini belirleyene kadar animasyonlar oynatılır."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Sunucunuz SMTP üzerinden gönderilen iletileri zaten kaydediyorsa bu seçeneği kullanın."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
