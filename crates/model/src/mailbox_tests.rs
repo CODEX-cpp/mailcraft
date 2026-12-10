@@ -130,12 +130,15 @@ fn an_unfetched_message_cannot_be_copied_to_another_account() {
         mb.message_mut(m).unwrap().unfetched = false;
         assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
     }
-    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
-    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
-    // server when it can be).
+    // An IMAP account's preview is refused too, here and in its own account (#653): the copy,
+    // which its server isn't told of, would stay a preview for good. Whole, it copies.
     let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
     let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    let held = mb.count(target);
+    assert!(mb.copy_message(m, target).is_err());
+    assert_eq!(mb.count(target), held);
+    mb.message_mut(m).unwrap().unfetched = false;
     assert!(mb.copy_message(m, target).is_ok());
 }
 
@@ -463,6 +466,33 @@ fn mail_moved_to_another_imap_account_waits_to_be_put_on_its_server_and_its_orig
     assert!(!mb.pending.iter().any(|p| matches!(p, Pending::Move { message, .. } if *message == a)));
     assert!(!mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == a)));
     assert!(mb.repair().is_empty());
+}
+
+/// A mailbox and its online archive are one server's, which moves mail between them by id; mail
+/// moved out of an archive into another account is a move between two servers like any other: made
+/// on the other server, not a plain move that keeps the archive's id (#2536 review).
+#[test]
+fn a_move_out_of_an_online_archive_into_another_account_is_made_there_and_one_to_its_owner_is_not() {
+    let (mut mb, owner, _) = synced_mailbox();
+    mb.accounts[0].kind = AccountKind::Exchange;
+    let archive = mb.add_archive(owner).unwrap();
+    let old = mb.add_folder(archive, None, "2019").unwrap();
+    let other = mb.add_account(Account { email: "work@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    let other_inbox = mb.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    let a = mb.add_message(mail(old, "Budget", 7)).unwrap();
+    mb.move_message(a, other_inbox).unwrap();
+    assert_eq!(mb.message(a).map(|m| m.account), Some(other));
+    assert!(
+        mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { account: to, message, .. } if *to == other && *message == a)),
+        "it is made on the other server: {:?}",
+        mb.queued
+    );
+    // Into its owner's own mailbox it is the one server's move, by id: nothing is made there.
+    let b = mb.add_message(mail(old, "Minutes", 8)).unwrap();
+    let inbox = mb.inbox().unwrap();
+    mb.move_message(b, inbox).unwrap();
+    assert_eq!(mb.message(b).map(|m| m.account), Some(owner));
+    assert!(!mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == b)), "{:?}", mb.queued);
 }
 
 #[test]
@@ -918,8 +948,13 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
         assert_eq!(serde_json::to_string(&read).unwrap(), written);
     }
 
-    let oauth =
-        OAuth { provider: OAuthProvider::Microsoft, client_id: "app-id".into(), tenant: "organizations".into(), directory: Directory::Organisation };
+    let oauth = OAuth {
+        provider: OAuthProvider::Microsoft,
+        client_id: "app-id".into(),
+        tenant: "organizations".into(),
+        directory: Directory::Organisation,
+        ..Default::default()
+    };
     let microsoft = Account {
         id: 2,
         name: "Noor".into(),
@@ -953,7 +988,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
     let server = ServerMessage {
         id: "AAkA".into(),
         folder: "F1".into(),
-        read: true,
+        read: Some(true),
         flag: FlagStatus::Flagged,
         categories: vec!["Red".into()],
         importance: Importance::High,
@@ -976,7 +1011,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
     };
     as_it_was(
         &plain,
-        r#"{"id":5,"account":2,"folder":9,"messageId":"","from":{"email":""},"to":[],"subject":"","date":0,"received":0,"body":{"text":""},"read":false,"flag":"none","importance":"normal","answered":false,"forwarded":false,"draft":false,"pinned":false,"server":{"id":"AAkB","folder":"F1","read":false,"flag":"none","importance":"normal"}}"#,
+        r#"{"id":5,"account":2,"folder":9,"messageId":"","from":{"email":""},"to":[],"subject":"","date":0,"received":0,"body":{"text":""},"read":false,"flag":"none","importance":"normal","answered":false,"forwarded":false,"draft":false,"pinned":false,"server":{"id":"AAkB","folder":"F1","flag":"none","importance":"normal"}}"#,
     );
     let folder = Folder {
         id: 9,
@@ -1203,7 +1238,7 @@ fn repair_cleans_names_and_caps_categories() {
     mb.folders.push(Folder { id: 900, account, name: "  Bad\u{7}\nname  ".into(), ..Default::default() });
     mb.categories = (0..MAX_CATEGORIES + 50).map(|i| Category { name: format!("c{i}"), ..Default::default() }).collect();
     mb.repair();
-    assert_eq!(mb.folder(900).map(|f| f.name.as_str()), Some("Badname"));
+    assert_eq!(mb.folder(900).map(|f| f.name.as_str()), Some("Bad name"));
     assert_eq!(mb.categories.len(), MAX_CATEGORIES);
 }
 
@@ -1504,4 +1539,38 @@ fn a_wrongly_typed_saved_search_is_skipped_and_the_mailbox_still_opens() {
     let opened = from_json(value.to_string().as_bytes(), usize::MAX).expect("one bad saved search must not stop the mailbox opening");
     assert_eq!(opened.search_favorites.len(), 1);
     assert_eq!(opened.search_favorites[0].name, "Ada");
+}
+
+#[test]
+fn an_outgoing_server_with_its_own_sign_in_uses_its_own_name() {
+    let mut a = Account { email: "ada@example.org".into(), username: "ada".into(), ..Default::default() };
+    assert_eq!(a.outgoing_login(), "ada");
+    a.outgoing_own_sign_in = true;
+    assert_eq!(a.outgoing_login(), "ada", "no name of its own: the incoming one");
+    a.outgoing_username = " ada@relay.example ".into();
+    assert_eq!(a.outgoing_login(), "ada@relay.example");
+    a.outgoing_own_sign_in = false;
+    assert_eq!(a.outgoing_login(), "ada", "the choice is off");
+}
+
+#[test]
+fn outgoing_sign_in_details_are_kept_and_old_files_open_without_them() {
+    let old: Account = serde_json::from_str(r#"{"email":"ada@example.org","username":"ada"}"#).unwrap();
+    assert!(!old.outgoing_own_sign_in);
+    assert!(old.outgoing_username.is_empty());
+    assert_eq!(old.outgoing_login(), "ada");
+
+    let a = Account {
+        email: "ada@example.org".into(),
+        username: "ada".into(),
+        outgoing_own_sign_in: true,
+        outgoing_username: "relay@example.org".into(),
+        ..Default::default()
+    };
+    let written = serde_json::to_string(&a).unwrap();
+    assert!(written.contains("\"outgoingOwnSignIn\":true"));
+    assert!(written.contains("\"outgoingUsername\":\"relay@example.org\""));
+    let back: Account = serde_json::from_str(&written).unwrap();
+    assert_eq!(back.outgoing_username, "relay@example.org");
+    assert!(back.outgoing_own_sign_in);
 }

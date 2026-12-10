@@ -319,6 +319,7 @@ fn found_mail_a_rule_moves_into_an_exchange_account_waits_with_its_marks_for_the
     mb.apply_rules_found(m, &clock());
     let m = mb.message(m).unwrap();
     assert!(m.rules_waiting.is_some(), "the rule waits for the download");
+    assert!(m.rules_waiting.as_ref().is_some_and(|w| w.found), "and it waits as found mail: a copy it waits to make is not made as new");
     assert!(!m.read && m.folder == inbox, "nothing is done to it before it is here whole");
 }
 

@@ -584,6 +584,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Code(ResponseCode::FolderNotFound)) => {
                     piece.placed.extend(batch.iter().map(|(up, _)| done(up, MessageOutcome::Gone)));
                 }
+                // An answer that can't be read may follow items that were made: it is taken as lost,
+                // not as a refusal of each (they would be put back and made again). The next run
+                // looks for each by its marker before it asks again.
+                Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
+                    log::warn!(
+                        "ews up: the answer to messages made from another mailbox could not be read; they are looked for by their marker next run"
+                    );
+                    return Ok(());
+                }
                 Err(error) => {
                     // (A refusal of the whole request is each one's; no answer is found by the marker next run.)
                     if let Some(outcome) = settle(error)? {
@@ -718,6 +727,7 @@ impl<E: HttpExchange> Run<'_, E> {
             reply_to: up.reply_to.clone(),
             importance: up.importance,
             read_receipt: up.read_receipt,
+            delivery_receipt: up.delivery_receipt,
             ..ItemUpdate::default()
         };
         // (An adopted draft is written over whatever is there, named with the key it was found
@@ -791,6 +801,7 @@ impl<E: HttpExchange> Run<'_, E> {
             reply_to: up.reply_to.clone().unwrap_or_default(),
             importance: up.importance.unwrap_or_default(),
             read_receipt: up.read_receipt.unwrap_or_default(),
+            delivery_receipt: up.delivery_receipt.unwrap_or_default(),
             attachments: here.clone(),
             marker: up.marker.clone(),
         };
