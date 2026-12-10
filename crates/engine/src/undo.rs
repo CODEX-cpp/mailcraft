@@ -402,12 +402,25 @@ struct Said {
     queued: Vec<Queued>,
     /// Categories the undo would have put back, which a full list had no room for (#661).
     no_room: Vec<String>,
+    /// An IMAP account's messages the change moved that aren't moved back (#1884): the server has
+    /// moved or removed them since, or the folder they were to go to is gone ([`imap_back`]).
+    not_back: Vec<String>,
 }
 
 /// A subject or a name as a line about it shows it.
 fn shown(text: &str) -> String {
     let text: String = text.chars().filter(|c| !c.is_control()).take(60).collect();
     if text.trim().is_empty() { "(no subject)".to_string() } else { text }
+}
+
+/// The line about `items`, put in `lines` when there are any: `one` names the only one by its
+/// `key`, `many` counts them by `{n}`.
+pub(crate) fn said_of(lines: &mut Vec<String>, items: &[String], key: &str, one: &str, many: &str) {
+    match items {
+        [] => {}
+        [only] => lines.push(mailcraft_i18n::fmt(one, &[(key, &shown(only))])),
+        _ => lines.push(mailcraft_i18n::fmt(many, &[("n", &items.len().to_string())])),
+    }
 }
 
 impl Said {
@@ -434,40 +447,86 @@ impl Said {
             many => lines
                 .push(format!("{} messages were moved out of their account and the server's copies removed: that can't be undone here.", many.len())),
         }
-        match self.held.as_slice() {
-            [] => {}
-            [one] => lines.push(mailcraft_i18n::fmt(
-                lang.t("'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."),
-                &[("subject", &shown(one))],
-            )),
-            many => {
-                let n = u64::try_from(many.len()).unwrap_or(u64::MAX);
-                let line = lang.tn(
-                    n,
-                    "{n} message stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again.",
-                    "{n} messages stay where they were moved: they are Digitally signed or Encrypted, and their copies in the mailbox they came from were removed while the copies they were first moved out of keep the bytes they came as. Move them back to put them there again.",
-                );
-                lines.push(mailcraft_i18n::fmt(line, &[("n", &n.to_string())]));
-            }
-        }
-        match self.no_room.as_slice() {
-            [] => {}
-            [one] => lines.push(mailcraft_i18n::fmt(
-                lang.t("The category '{name}' couldn't be put back: the list of categories is full."),
-                &[("name", &shown(one))],
-            )),
-            many => {
-                let n = u64::try_from(many.len()).unwrap_or(u64::MAX);
-                let line = lang.tn(
-                    n,
-                    "{n} category couldn't be put back: the list of categories is full.",
-                    "{n} categories couldn't be put back: the list of categories is full.",
-                );
-                lines.push(mailcraft_i18n::fmt(line, &[("n", &n.to_string())]));
-            }
-        }
+        // (Counted for the line about several: a line about one names it.)
+        let n = |items: &[String]| u64::try_from(items.len()).unwrap_or(u64::MAX);
+        said_of(
+            &mut lines,
+            &self.held,
+            "subject",
+            lang.t("'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."),
+            lang.tn(
+                n(&self.held),
+                "{n} message stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again.",
+                "{n} messages stay where they were moved: they are Digitally signed or Encrypted, and their copies in the mailbox they came from were removed while the copies they were first moved out of keep the bytes they came as. Move them back to put them there again.",
+            ),
+        );
+        said_of(
+            &mut lines,
+            &self.no_room,
+            "name",
+            lang.t("The category '{name}' couldn't be put back: the list of categories is full."),
+            lang.tn(
+                n(&self.no_room),
+                "{n} category couldn't be put back: the list of categories is full.",
+                "{n} categories couldn't be put back: the list of categories is full.",
+            ),
+        );
+        said_of(
+            &mut lines,
+            &self.not_back,
+            "subject",
+            lang.t("'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."),
+            lang.tn(
+                n(&self.not_back),
+                "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it.",
+                "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them.",
+            ),
+        );
         lines
     }
+}
+
+/// `account`'s messages, by Message-ID, that `mb` keeps as sent, waiting for their server's copy to
+/// be listed ([`mailcraft_model::Message::sent_clear`]).
+fn kept_as_sent(mb: &Mailbox) -> HashSet<(Id, &str)> {
+    mb.messages.values().filter(|m| m.sent_clear && m.server.is_none()).map(|m| (m.account, m.message_id.as_str())).collect()
+}
+
+/// The sent copies to delete when listed (#2211) after an undo or redo to `out` from `now`. They are
+/// what the server has yet to list, not the owner's change: an undo never brings back one a listing
+/// has used up (that copy is gone, and the entry would delete a later item of that Message-ID in
+/// Sent Items for good), so `now`'s are kept, but for one whose message the undo brings back (it
+/// takes its copy again). A redo that deletes such a message again, its copy still to be listed,
+/// puts its entry back. A message the undo brings back as kept whose copy a listing has already
+/// deleted is kept no longer: it waits for no copy, and takes no later item for one.
+fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
+    let target = std::mem::take(&mut out.sent_copies_unwanted);
+    let (kept_out, kept_now) = (kept_as_sent(out), kept_as_sent(now));
+    let mut list: Vec<_> = now.sent_copies_unwanted.iter().filter(|(a, id, _)| !kept_out.contains(&(*a, id.as_str()))).cloned().collect();
+    for entry in target {
+        let key = (entry.0, entry.1.as_str());
+        if !list.iter().any(|(a, id, _)| *a == key.0 && id == key.1) && kept_now.contains(&key) && !kept_out.contains(&key) {
+            list.push(entry);
+        }
+    }
+    let over = list.len().saturating_sub(mailcraft_model::MAX_SENT_COPIES_UNWANTED);
+    list.drain(..over);
+    // (A copy still waited for now is one the message brought back takes; any other was used up.)
+    let waiting: HashSet<(Id, &str)> = now.sent_copies_unwanted.iter().map(|(a, id, _)| (*a, id.as_str())).collect();
+    let used_up: Vec<Id> = out
+        .messages
+        .values()
+        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+        .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
+        .map(|m| m.id)
+        .collect();
+    for id in used_up {
+        if let Ok(m) = out.message_mut(id) {
+            m.sent_clear = false;
+        }
+    }
+    out.sent_copies_unwanted = list;
 }
 
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
@@ -485,6 +544,20 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Reminders kept for a sent copy to come down are what was learnt of the server, not the owner's
     // change: an undo leaves them as they are now (#948).
     out.follow_ups_pending = now.follow_ups_pending.clone();
+    // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
+    // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
+    // accounts the undo takes away, whose mail goes with them, and the categories the change
+    // renamed or removed on it, which go back as they were.
+    let mut parked = now.gone_with_folders.clone();
+    parked.retain(|(account, _), _| out.account(*account).is_some());
+    for (key, m) in &mut parked {
+        if let Some(was) = out.gone_with_folders.get(key)
+            && was.categories != m.categories
+        {
+            Arc::make_mut(m).categories.clone_from(&was.categories);
+        }
+    }
+    out.gone_with_folders = parked;
     returned(&mut out, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
@@ -495,15 +568,15 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
     leave_alone(&mut out, touched, now, &g);
-    imap_back(&mut out, touched, now, &g);
+    let mut said = Said { not_back: imap_back(&mut out, touched, now, &g), ..Said::default() };
     if g.is_empty() {
         // A message on its way onto another account's server now still is (a rule's move of mail
         // that came since the change, #566).
         queue(&mut out, now, &g);
         waiting_as_now(&mut out, touched, now);
-        return (out, Vec::new());
+        sent_copies_in_step(&mut out, now);
+        return (out, said.lines(lang));
     }
-    let mut said = Said::default();
     let dropped = folders(&mut out, touched, now, &g, &mut said);
     messages(&mut out, touched, now, &g, &mut said);
     // A folder the change made, not on the server, that something still lies in stays.
@@ -525,6 +598,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     server_lists(&mut out, touched, now, &g, &mut said);
     out.favorites_from_server = now.favorites_from_server.clone();
     waiting_as_now(&mut out, touched, now);
+    // Last, once every step above has said which messages the undo brings back (#2211 review).
+    sent_copies_in_step(&mut out, now);
     (out, said.lines(lang))
 }
 
@@ -578,17 +653,25 @@ fn server_place(mb: &Mailbox, waiting: &HashMap<Id, (String, u32, Option<RemoteF
 /// waiting moves are looked through once, and the moves back are made together, so that a big
 /// undo takes time in proportion to its size; a move back that is refused (its folder is gone)
 /// leaves that message where the server has it, and the others go on.
-fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) {
+///
+/// Answers the subjects of the messages the change moved that aren't moved back, for the owner
+/// to be told (#1884): the server has moved or removed them since (renumbered their mailbox, say),
+/// or the folder they were to go to is gone.
+fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) -> Vec<String> {
     let (was, is) = (waiting_moves(out), waiting_moves(now));
     let imap = |m: &Message| !relevant(m, g) && now.account(m.account).is_some_and(|a| a.kind == AccountKind::Imap);
     let mut back: Vec<(Id, Id)> = Vec::new();
     let mut kept: HashSet<Id> = HashSet::new();
     let mut removed: Vec<Id> = Vec::new();
+    let mut not_back: Vec<String> = Vec::new();
     for id in &touched.changed_messages {
         let Some(o) = out.message(*id).filter(|o| imap(o)) else { continue };
         let Some(c) = now.message(*id) else {
             if !touched.removed_messages.contains(id) {
                 removed.push(*id);
+                if touched.moved_messages.contains(id) {
+                    not_back.push(o.subject.clone());
+                }
             }
             continue;
         };
@@ -602,7 +685,7 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         }
     }
     if back.is_empty() && kept.is_empty() && removed.is_empty() {
-        return;
+        return not_back;
     }
     let ours: HashSet<Id> = back.iter().map(|(id, _)| *id).chain(kept.iter().copied()).chain(removed.iter().copied()).collect();
     // (The moves of their own account's server; another account's, of one moved in, stay.)
@@ -625,16 +708,22 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
             None if is.contains_key(&id) => {
                 // (The folder the server has it in isn't known here: it stays as the run left it.)
                 kept.insert(id);
+                not_back.push(c.subject.clone());
                 continue;
             }
             None => (c.folder, c.uid, c.synced),
         };
         bring_folder(out, now, folder);
         if let Ok(m) = out.message_mut(id) {
-            (m.folder, m.uid, m.synced) = (folder, uid, synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (folder, uid, synced, c.vanished && uid == 0);
         }
-        if target != folder && out.folder(target).is_some_and(|f| f.account == c.account) && !out.stays_out_of(id, target) {
+        if target == folder {
+            continue;
+        }
+        if out.folder(target).is_some_and(|f| f.account == c.account) && !out.stays_out_of(id, target) {
             moves.push((id, target));
+        } else {
+            not_back.push(c.subject.clone());
         }
     }
     out.pending.extend(
@@ -649,15 +738,18 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         let Some(c) = now.message(*id) else { continue };
         bring_folder(out, now, c.folder);
         if let Ok(m) = out.message_mut(*id) {
-            (m.folder, m.uid, m.synced) = (c.folder, c.uid, c.synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (c.folder, c.uid, c.synced, c.vanished);
         }
     }
     // (All at once; should that be refused, each on its own, a refused one where the server has it.)
     if out.move_each(&moves).is_err() {
         for (id, target) in moves {
-            let _ = out.move_message(id, target);
+            if out.move_message(id, target).is_err() {
+                not_back.extend(out.message(id).map(|m| m.subject.clone()));
+            }
         }
     }
+    not_back
 }
 
 /// The rules waiting for the messages the change touched to be here whole are as they are now
@@ -1188,7 +1280,8 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (true, Some(c)) => {
                 let mut f = t;
                 (f.remote, f.uid_validity, f.uid_seen, f.uid_from) = (c.remote.clone(), c.uid_validity, c.uid_seen, c.uid_from);
-                (f.whole, f.server, f.awaiting_listing) = (c.whole, c.server.clone(), c.awaiting_listing);
+                f.uid_gaps.clone_from(&c.uid_gaps);
+                (f.whole, f.server, f.awaiting_listing, f.unlisted) = (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted);
                 f.imap_status = c.imap_status;
                 kept.push(f);
             }
@@ -1303,7 +1396,15 @@ fn keep_attached(
         .find(|at| out.pending.get(*at).is_some_and(|p| p.source().1 == 0));
     if let Some(p) = at.and_then(|at| out.pending.get_mut(at)) {
         match p {
-            Pending::Move { uid: u, synced, .. } => (*u, *synced) = (uid, synced.map(|flags| flags.at(uid))),
+            Pending::Move { message, uid: u, synced, .. } => {
+                (*u, *synced) = (uid, synced.map(|flags| flags.at(uid)));
+                let message = *message;
+                if out.message(message).is_some_and(|m| m.account == account)
+                    && let Ok(m) = out.message_mut(message)
+                {
+                    m.vanished = false;
+                }
+            }
             Pending::Delete { uid: u, .. } => *u = uid,
         }
         return;
@@ -1332,6 +1433,7 @@ fn keep_attached(
         && let Ok(m) = out.message_mut(id)
     {
         m.uid = uid;
+        m.vanished = false;
         m.synced = m.synced.map(|flags| flags.at(uid));
     }
 }
@@ -1548,7 +1650,13 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             } else {
-                m.moving_out = Some(MovingOut { account: c.account, id: placed.id.clone(), folder: placed.folder.clone(), ..Default::default() });
+                m.moving_out = Some(MovingOut {
+                    account: c.account,
+                    id: placed.id.clone(),
+                    folder: placed.folder.clone(),
+                    read: placed.read,
+                    ..Default::default()
+                });
             }
             (m.server, m.uid, m.synced) = (None, 0, None);
         } else if from_server {
@@ -1562,9 +1670,12 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             }
             m.server = t.server.clone().filter(|s| s.id == out.id).or_else(|| {
+                // No server record to go back to: what the move-out remembered the server saying
+                // is all there is — silence for silence, a saying kept, as at every other
+                // restore (review, #2406).
                 Some(ServerMessage {
                     id: out.id.clone(),
-                    read: t.read,
+                    read: out.read,
                     flag: t.flag,
                     flag_due: t.flag_due,
                     categories: t.categories.clone(),
@@ -1624,6 +1735,15 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         m.kept = t.kept.clone();
         m.hidden_text = t.hidden_text.clone();
     }
+    // With its attachments, what stood for them (#575), whether or not the change changed that:
+    // the server's answer then, if it has said otherwise since.
+    if t.attachments != a.attachments && !m.draft {
+        m.attachments_changed_here = match t.attachments_changed_here {
+            None if m.server_attachments != t.server_attachments => t.server_attachments,
+            kept => kept,
+        };
+    }
+    back!(attachments_on_server);
     if t.account != c.account {
         m.folder = t.folder;
     }

@@ -209,6 +209,14 @@ fn diagnostics_are_not_for_agents() {
     assert_eq!(access("ui.copyDiagnostics"), Some(Access::Never));
 }
 
+#[test]
+fn the_custom_dictionary_needs_the_owners_yes() {
+    assert_eq!(access("ui.dictionary.add"), Some(Access::Owner(Class::Settings)));
+    assert_eq!(access("ui.dictionary.remove"), Some(Access::Owner(Class::Settings)));
+    assert_eq!(access("ui.dictionary.list"), Some(Access::Owner(Class::Settings)));
+    assert_eq!(access("ui.dictionary.ignore"), Some(Access::Safe));
+}
+
 /// Removing or changing an account names it, a local mailbox (which has no address) as "Local
 /// mailbox", and removing the only account says that it leaves an empty mailbox (#313).
 #[test]
@@ -443,4 +451,16 @@ fn an_agents_ask_for_a_shared_mailboxs_permission_names_the_owners_account() {
         let d = describe(&s, id, &json!({"account": shared, "confirmed": true}));
         assert!(d.contains("noor@example.org") && !d.contains("team@example.org"), "{id}: {d}");
     }
+}
+
+/// A password handed to `ui.sync`, the incoming one or the outgoing server's own, is the
+/// owner's to give: an agent's would be sent, and on a refusal forget the owner's (#1089).
+#[test]
+fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
+    let s = sample();
+    assert_eq!(classify(&s, "ui.sync", &json!({})), Access::Safe);
+    assert_eq!(classify(&s, "ui.sync", &json!({"password": null, "smtpPassword": null})), Access::Safe);
+    assert_eq!(classify(&s, "ui.sync", &json!({"password": "x"})), Access::Owner(Class::Accounts));
+    assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
+    assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
