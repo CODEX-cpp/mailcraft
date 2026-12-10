@@ -36,9 +36,11 @@ fi
   die "this run's kind is '${KIND-}': only kind=release signs"
 
 on_list() {
-  local who="${1,,}" a
+  # Not ${1,,}: the macOS runner's bash is 3.2 (`cargo xtask workflows` checks).
+  local who a
+  who="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   for a in "${allowed[@]}"; do
-    [[ "$who" == "${a,,}" ]] && return 0
+    [[ "$who" == "$a" ]] && return 0
   done
   return 1
 }

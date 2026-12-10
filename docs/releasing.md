@@ -85,7 +85,9 @@ WordCraft does.
    then deletes the earlier draft ("Re-run failed jobs" keeps the old commit). The new draft
    keeps the earlier draft's **notes**, which may have been edited: when they differ from the
    new commit's, the run says so in a warning, and any new lines (`cargo xtask release-notes` at
-   that commit) go in by hand. The workflow works on its own draft by its id alone and never
+   that commit) go in by hand. When the earlier draft's notes are edited while the run uploads,
+   the run keeps that draft, deletes its own and fails: "Re-run failed jobs" makes it again with
+   the edited notes. The workflow works on its own draft by its id alone and never
    changes a published release: when the version is already published, or a draft is published
    while the run uploads to it, the run fails and says so. A version with a suffix
    (`0.2.0-rc.1`) is marked as a pre-release. Once the draft holds every file, the run's

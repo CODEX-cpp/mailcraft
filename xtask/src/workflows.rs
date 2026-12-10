@@ -37,7 +37,9 @@
 //!   no `||` or `set +e`) and say `release=` last;
 //! - a workflow that makes a GitHub release doesn't delete the run's artifacts in that job, or
 //!   gives `actions: write` to any other job;
-//! - an artifact uploaded on the way to a release isn't kept for [`RETENTION`] days.
+//! - an artifact uploaded on the way to a release isn't kept for [`RETENTION`] days;
+//! - a script the macOS runner runs (`packaging/ci`, `packaging/macos`, `packaging/env.sh`) needs
+//!   Bash 4 ([`bash3`]): that runner's `bash` is 3.2.
 //!
 //! Comments are ignored, so a comment may say what a job doesn't do.
 
@@ -136,6 +138,25 @@ pub fn run(root: &Path) -> Result<(), String> {
         if let Some((_, text)) = texts.iter().find(|(n, _)| *n == name) {
             problems.extend(retention(&format!(".github/workflows/{name}"), text));
         }
+    }
+    // The scripts the macOS runner runs, under its Bash 3.2.
+    let mut scripts = vec!["packaging/env.sh".to_string()];
+    for dir in ["packaging/ci", "packaging/macos"] {
+        let path = root.join(dir);
+        let mut found: Vec<String> = std::fs::read_dir(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".sh"))
+            .map(|n| format!("{dir}/{n}"))
+            .collect();
+        found.sort();
+        scripts.extend(found);
+    }
+    for script in &scripts {
+        let path = root.join(script);
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        problems.extend(bash3(script, &text));
     }
     if problems.is_empty() {
         println!(
@@ -847,6 +868,51 @@ fn top_value(top: &[Line], key: &str) -> Option<(usize, String)> {
     Some((first.number, value))
 }
 
+/// The entries of an inline map's inside (`a: b, c: d`), split at the commas of the map itself,
+/// not those inside `${{ … }}` or quotes.
+fn map_parts(inner: &str) -> Vec<&str> {
+    let (mut depth, mut quote, mut start) = (0usize, None::<char>, 0usize);
+    let mut parts = Vec::new();
+    for (at, c) in inner.char_indices() {
+        match c {
+            '"' | '\'' if quote == Some(c) => quote = None,
+            '"' | '\'' if quote.is_none() => quote = Some(c),
+            '{' if quote.is_none() => depth += 1,
+            '}' if quote.is_none() => depth = depth.saturating_sub(1),
+            ',' if quote.is_none() && depth == 0 => {
+                parts.push(inner.get(start..at).unwrap_or_default());
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(inner.get(start..).unwrap_or_default());
+    parts
+}
+
+/// The job's environment name, not its `url:`: `environment: x`, `{ name: x, url: … }` or the
+/// `name:` under it. A map without a `name:` gives the whole value, to be checked as it is.
+fn environment_name(job: &[Line]) -> Option<(usize, String)> {
+    let (number, value) = job_value(job, "environment")?;
+    let name_of = |code: &str| {
+        let (key, v) = code.trim().split_once(':')?;
+        (key.trim().trim_matches(['"', '\'']) == "name").then(|| v.trim().to_string())
+    };
+    let at = job.iter().position(|l| l.number == number)?;
+    let head = job.get(at)?;
+    let found = if head.code.trim().strip_prefix("environment:").is_some_and(|v| v.trim().is_empty()) {
+        let below = job.get(at + 1..).unwrap_or_default();
+        below.iter().filter(|l| !l.code.trim().is_empty()).take_while(|l| l.indent > head.indent).find_map(|l| name_of(l.code))
+    } else {
+        let value = value.trim();
+        match value.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+            Some(inner) => map_parts(inner).into_iter().find_map(name_of),
+            None => return Some((number, value.to_string())),
+        }
+    };
+    Some((number, found.unwrap_or(value)))
+}
+
 /// Every `KEY: value` set under an `env:` in these lines, in a block or an inline map: its line,
 /// its key (unquoted) and its value (unquoted).
 fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
@@ -860,24 +926,7 @@ fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
         };
         let rest = rest.trim();
         if let Some(inner) = rest.strip_prefix('{').and_then(|r| r.strip_suffix('}')) {
-            // Split at the commas of the map itself, not those inside `${{ … }}` or quotes.
-            let (mut depth, mut quote, mut start) = (0usize, None::<char>, 0usize);
-            let mut parts = Vec::new();
-            for (at, c) in inner.char_indices() {
-                match c {
-                    '"' | '\'' if quote == Some(c) => quote = None,
-                    '"' | '\'' if quote.is_none() => quote = Some(c),
-                    '{' if quote.is_none() => depth += 1,
-                    '}' if quote.is_none() => depth = depth.saturating_sub(1),
-                    ',' if quote.is_none() && depth == 0 => {
-                        parts.push(inner.get(start..at).unwrap_or_default());
-                        start = at + 1;
-                    }
-                    _ => {}
-                }
-            }
-            parts.push(inner.get(start..).unwrap_or_default());
-            for part in parts {
+            for part in map_parts(inner) {
                 if let Some((k, v)) = part.split_once(':') {
                     out.push((l.number, unquote(k), unquote(v)));
                 }
@@ -902,28 +951,46 @@ fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
     out
 }
 
-/// Every `shell:` value in a `defaults:` value that isn't one of [`GATE_SHELLS`].
-fn odd_shells(defaults: &str) -> Vec<String> {
+/// Every `shell:` value in a `defaults:` value.
+fn shells(defaults: &str) -> Vec<String> {
     let defaults: String = defaults.chars().filter(|c| *c != '"' && *c != '\'').collect();
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(at) = defaults.get(from..).and_then(|d| d.find("shell:")).map(|a| a + from) {
         from = at + 1;
         let value = defaults.get(at + "shell:".len()..).unwrap_or_default().split_whitespace().next().unwrap_or_default();
-        let value = value.trim_end_matches([',', '}']);
-        if !GATE_SHELLS.contains(&value) {
-            out.push(value.to_string());
-        }
+        out.push(value.trim_end_matches([',', '}']).to_string());
     }
     out
 }
 
-/// Whether the command makes a GitHub release: `gh release create`, or a POST to `…/releases`.
+/// Whether the command makes a GitHub release: `gh release create`, or a POST to `…/releases`,
+/// read after shell quoting: `-X POST`, `--method=post`, or no method with fields or `--input`
+/// (gh's default is POST then).
 fn makes_release(command: &str) -> bool {
-    command.contains("gh release create")
-        || (command.contains("gh api")
-            && (command.contains("-X POST") || command.contains("--method POST"))
-            && (command.contains("/releases\"") || command.contains("/releases ") || command.ends_with("/releases")))
+    if command.contains("gh release create") {
+        return true;
+    }
+    let Some(at) = command.find("gh api") else {
+        return false;
+    };
+    let words: Vec<String> = command.get(at + "gh api".len()..).unwrap_or_default().split_whitespace().map(|w| w.replace(['"', '\''], "")).collect();
+    let endpoint = words.iter().any(|w| {
+        let path = w.trim_end_matches([')', ';']).split('?').next().unwrap_or_default();
+        path.ends_with("/releases") || path == "releases"
+    });
+    let mut method = None;
+    for (i, w) in words.iter().enumerate() {
+        let given = match w.as_str() {
+            "-X" | "--method" => words.get(i + 1).map(String::as_str),
+            _ => w.strip_prefix("--method=").or_else(|| w.strip_prefix("-X")).filter(|m| !m.is_empty()),
+        };
+        if let Some(m) = given {
+            method = Some(m.to_ascii_uppercase());
+        }
+    }
+    let fields = words.iter().any(|w| ["-f", "-F", "--field", "--raw-field", "--input"].iter().any(|f| w.starts_with(f)));
+    endpoint && method.map_or(fields, |m| m == "POST")
 }
 
 /// The release gates of one workflow file: what keeps a tag, a test build, another branch or
@@ -958,7 +1025,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
     }
 
     for (name, job) in &jobs {
-        if let Some((number, env)) = job_value(job, "environment")
+        if let Some((number, env)) = environment_name(job)
             && env.contains("${{")
             && env.trim() != SIGNED_ENVIRONMENT
         {
@@ -1006,25 +1073,26 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     if step_has(step, "continue-on-error").is_some() {
                         problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step has `continue-on-error`; a refusal stops the job"));
                     }
-                    if let Some(shell) = step_has(step, "shell").map(|v| v.trim_matches(['"', '\'']).to_string())
-                        && !GATE_SHELLS.contains(&shell.as_str())
-                    {
-                        problems.push(format!(
-                            "{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step runs in `shell: {shell}`, which may not stop on a refusal: bash or pwsh"
-                        ));
+                    // The gate's shell: its own, else the job's default, else the workflow's.
+                    let own = step_has(step, "shell").map(|v| (number, vec![v.trim_matches(['"', '\'']).to_string()], "its own `shell:`"));
+                    let default = || {
+                        [job_value(job, "defaults"), top_value(top, "defaults")]
+                            .into_iter()
+                            .flatten()
+                            .map(|(n, d)| (n, shells(&d), "`defaults:`"))
+                            .find(|(_, s, _)| !s.is_empty())
+                    };
+                    if let Some((number, shells, from)) = own.or_else(default) {
+                        for shell in shells.iter().filter(|s| !GATE_SHELLS.contains(&s.as_str())) {
+                            problems.push(format!(
+                                "{file}:{number}: job `{name}` {why} (line {at}): its `{GATE}` step runs in `shell: {shell}` ({from}), which may not stop on a refusal: bash or pwsh"
+                            ));
+                        }
                     }
                 }
                 _ => problems.push(format!(
                     "{file}:{header}: job `{name}` {why} (line {at}) and doesn't run `{GATE}` first after its checkout: a signing job stops itself unless the run is a release started by hand on main by someone on the allow-list"
                 )),
-            }
-            // A default shell for the job, or the workflow, is the gate's shell too.
-            for (number, defaults) in [top_value(top, "defaults"), job_value(job, "defaults")].into_iter().flatten() {
-                for shell in odd_shells(&defaults) {
-                    problems.push(format!(
-                        "{file}:{number}: job `{name}` {why} (line {at}): `defaults:` runs its steps, the gate's too, in `shell: {shell}`: bash or pwsh"
-                    ));
-                }
             }
             // SIGN may come from the step, the job or the workflow, in any form: wherever it is
             // set, it is the job's own input, and then the job holds the environment only when it
@@ -1036,7 +1104,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                 }
             }
             if !signs.is_empty() {
-                let environment = job_value(job, "environment").map(|(_, v)| v.trim().to_string());
+                let environment = environment_name(job).map(|(_, v)| v.trim().to_string());
                 let tied =
                     environment.as_deref() == Some(SIGNED_ENVIRONMENT) || job_value(job, "if").is_some_and(|(_, v)| requires(&v, "inputs.sign"));
                 if !tied {
@@ -1116,7 +1184,7 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     Some(step) => {
                         let run = step_run(step).join("\n");
                         let number = step.first().map_or(header, |l| l.number);
-                        if !run.contains(".github/workflows/ci.yml") {
+                        if !checks_ci_path(&step_run(step)) {
                             problems.push(format!(
                                 "{file}:{number}: job `version` takes a `ci-ok` from any workflow: only CI's own (`.github/workflows/ci.yml`) counts"
                             ));
@@ -1180,6 +1248,48 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
     problems
 }
 
+/// Whether these commands accept only CI's own workflow path: a `test`, `[` or `[[` that compares
+/// with it, or a `case` pattern of it whose `*)` skips or stops, not a line that merely names it
+/// (an `echo`, say).
+fn checks_ci_path(commands: &[String]) -> bool {
+    const CI: &str = ".github/workflows/ci.yml";
+    let names = |c: &&String| c.contains(CI) && !matches!(c.split_whitespace().next().unwrap_or_default(), "echo" | "printf" | ":");
+    let test = commands.iter().filter(names).any(|c| {
+        let c = format!(" {c} ");
+        [" test ", " [ ", " [[ "].iter().any(|t| c.contains(t)) && [" = ", " == ", " != "].iter().any(|op| c.contains(op))
+    });
+    // `".github/workflows/ci.yml push" | … ) ;;`, then `*) continue ;;`.
+    let pattern = commands.iter().filter(names).any(|c| c.starts_with(['"', '\'', '.']) && c.trim_end_matches(";;").trim_end().ends_with(')'));
+    let other = commands.iter().any(|c| c.starts_with("*)") && (has_word(c, "continue") || has_word(c, "exit")));
+    test || (pattern && other)
+}
+
+/// What in a script Bash 3.2 (the macOS runner's `bash`) can't run: case changes (`${a,,}`,
+/// `${a^^}`), `${a@Q}`, associative arrays and namerefs, `mapfile`/`readarray`, `coproc`, `|&`
+/// and `;&`/`;;&`.
+pub fn bash3(file: &str, text: &str) -> Vec<String> {
+    const WORDS: &[&str] = &["declare -A", "local -A", "typeset -A", "declare -n", "local -n", "mapfile", "readarray", "coproc", "|&", ";&"];
+    let mut problems = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let code = strip_comment(raw);
+        let word = WORDS.iter().find(|w| code.contains(*w)).copied();
+        // `${name` or `${name[…]` then `,` `^` or `@x}`.
+        let expansion = code.match_indices("${").any(|(at, _)| {
+            let rest = code.get(at + 2..).unwrap_or_default();
+            let name = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+            let mut after = rest.get(name..).unwrap_or_default();
+            if name > 0 && after.starts_with('[') {
+                after = after.find(']').and_then(|e| after.get(e + 1..)).unwrap_or_default();
+            }
+            name > 0 && (after.starts_with([',', '^']) || (after.starts_with('@') && after.get(2..3) == Some("}")))
+        });
+        if let Some(found) = word.or(expansion.then_some("a case change or `@` operator in `${…}`")) {
+            problems.push(format!("{file}:{}: `{found}` needs Bash 4, and the macOS runner's bash is 3.2", i + 1));
+        }
+    }
+    problems
+}
+
 /// The workflows on the way to a release: each started workflow with a job that signs, and every
 /// workflow of this repository they call, and those call, in turn.
 fn release_path(texts: &[(String, String)]) -> Vec<String> {
@@ -1222,8 +1332,9 @@ pub fn retention(file: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, job) in &jobs {
         for step in steps(job) {
-            // `actions/upload-artifact/merge@…` too.
-            if !step.iter().any(|l| l.code.contains("actions/upload-artifact")) {
+            // `actions/upload-artifact/merge@…` too; owner and name in any case, as GitHub reads them.
+            let uses = step_has(step, "uses").map(|u| u.trim_matches(['"', '\'']).to_ascii_lowercase()).unwrap_or_default();
+            if !uses.starts_with("actions/upload-artifact@") && !uses.starts_with("actions/upload-artifact/merge@") {
                 continue;
             }
             let number = step.first().map_or(1, |l| l.number);

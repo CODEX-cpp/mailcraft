@@ -548,12 +548,22 @@ jobs:
             exit 1
           fi
           if [ -n "$old" ]; then
-            if [ "$(gh api "$api/$old" --jq .draft)" != true ]; then
+            gh api "$api/$old" >"$RUNNER_TEMP/old-now.json"
+            if [ "$(jq -r .draft "$RUNNER_TEMP/old-now.json")" != true ]; then
               echo "::error::the earlier draft of $tag was published during this run: this run's draft is deleted; check the published release"
+              exit 1
+            fi
+            # Notes edited while the files uploaded: the earlier draft keeps them, this run's goes
+            # (GitHub can't delete a release only if it is unchanged). Re-run the job to carry them.
+            jq -r '.body // ""' "$RUNNER_TEMP/old-now.json" >"$RUNNER_TEMP/old-body-now.md"
+            if ! cmp -s "$RUNNER_TEMP/old-body.md" "$RUNNER_TEMP/old-body-now.md"; then
+              echo "::error::the earlier draft of $tag had its notes edited during this run: it is kept as it is and this run's draft is deleted; re-run the job to make the draft again with them"
               exit 1
             fi
             gh api -X DELETE "$api/$old"
           fi
+          # The new draft is the only one: nothing from here deletes it.
+          trap - EXIT
           {
             echo "Draft release **$title** at \`${GITHUB_SHA::9}\`, no tag yet: check it, then an admin publishes it."
             echo

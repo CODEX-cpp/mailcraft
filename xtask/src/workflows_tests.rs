@@ -874,3 +874,98 @@ fn the_gates_hold_against_the_reviews_edits() {
     let merge = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact/merge@0000000000000000000000000000000000000000\n        with:\n          name: x\n";
     assert!(retention("w.yml", merge).iter().any(|p| p.contains("90 days")), "{:#?}", retention("w.yml", merge));
 }
+
+/// The CodeRabbit follow-ups to #2609.
+#[test]
+fn the_gates_follow_up_2609() {
+    let has = |text: &str, what: &str| gate_problems(text).iter().any(|p| p.contains(what));
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: ${{ inputs.sign && 'release' || '' }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n      - env:\n          SIGN: ${{ inputs.sign }}\n        run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+
+    // A REST release in any quoting, or gh's implicit POST, is a release; its assets are not.
+    for c in [
+        "gh api -X POST 'repos/o/r/releases' --input r.json",
+        "gh api --method=post repos/o/r/releases --input r.json",
+        "gh api -XPOST repos/o/r/releases",
+        "gh api repos/o/r/releases -f tag_name=v1",
+        "made=\"$(gh api repos/o/r/releases --input r.json)\"",
+    ] {
+        assert!(makes_release(c), "{c}");
+    }
+    for c in ["gh api 'repos/o/r/releases/1/assets' -X POST", "gh api repos/o/r/releases", "gh api -X GET repos/o/r/releases -f per_page=1"] {
+        assert!(!makes_release(c), "{c}");
+    }
+    let rest = STARTED.replace("gh release create v1 --draft --target \"$GITHUB_SHA\"", "gh api -X POST 'repos/r/releases' --input r.json");
+    let kept = rest.replace("      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n", "");
+    assert!(has(&kept, "doesn't delete"), "{:#?}", gate_problems(&kept));
+
+    // The environment's name is checked, not its URL; a name by expression still is.
+    let url = "jobs:\n  a:\n    environment:\n      name: staging\n      url: ${{ vars.STAGING_URL }}\n    steps:\n      - run: echo hi\n";
+    assert_eq!(gate_problems(url), Vec::<String>::new());
+    let inline = "jobs:\n  a:\n    environment: { url: '${{ vars.U }}', name: staging }\n    steps:\n      - run: echo hi\n";
+    // (An expression in an inline map still makes the job count as signing: it could name `release`.)
+    assert!(!has(inline, "by the expression"), "{:#?}", gate_problems(inline));
+    let named = "jobs:\n  a:\n    environment:\n      url: https://example.org\n      name: ${{ vars.X }}\n    steps:\n      - run: echo hi\n";
+    assert!(has(named, "by the expression"), "{:#?}", gate_problems(named));
+    let named_inline = "jobs:\n  a:\n    environment: { name: '${{ vars.X }}', url: x }\n    steps:\n      - run: echo hi\n";
+    assert!(has(named_inline, "by the expression"), "{:#?}", gate_problems(named_inline));
+    let tied = ok.replace(
+        "    environment: ${{ inputs.sign && 'release' || '' }}\n",
+        "    environment:\n      name: ${{ inputs.sign && 'release' || '' }}\n      url: ${{ vars.U }}\n",
+    );
+    assert_eq!(gate_problems(&tied), Vec::<String>::new());
+
+    // The gate's own shell overrides a default; the job's default overrides the workflow's.
+    let gate_bash = |t: &str| {
+        t.replace("        run: bash packaging/ci/release-gate.sh\n", "        shell: bash\n        run: bash packaging/ci/release-gate.sh\n")
+    };
+    let top_sh = ok.replace("jobs:\n", "defaults:\n  run:\n    shell: sh\njobs:\n");
+    assert!(has(&top_sh, "`defaults:`"), "{:#?}", gate_problems(&top_sh));
+    assert_eq!(gate_problems(&gate_bash(&top_sh)), Vec::<String>::new());
+    let job_bash = top_sh.replace("    steps:\n", "    defaults:\n      run:\n        shell: bash\n    steps:\n");
+    assert_eq!(gate_problems(&job_bash), Vec::<String>::new());
+    let job_sh = ok.replace("    steps:\n", "    defaults:\n      run:\n        shell: sh\n    steps:\n");
+    assert_eq!(gate_problems(&gate_bash(&job_sh)), Vec::<String>::new());
+    let step_sh = gate_bash(&job_bash.replace("shell: sh\n", "shell: bash\n"))
+        .replace("        shell: bash\n        run: bash packaging", "        shell: sh\n        run: bash packaging");
+    assert!(has(&step_sh, "its own `shell:`"), "{:#?}", gate_problems(&step_sh));
+
+    // CI's path decides, not merely shows up in a message.
+    let block = |tail: &str| {
+        STARTED
+            .replace("      - run: gh api \"repos/r/commits", "      - run: |\n          gh api \"repos/r/commits")
+            .replace(" && test \"$from\" = .github/workflows/ci.yml", tail)
+    };
+    let echoed = block("\n          echo \"from .github/workflows/ci.yml\"");
+    assert!(has(&echoed, "only CI's own"), "{:#?}", gate_problems(&echoed));
+    let tested = block("\n          test \"$from\" = .github/workflows/ci.yml");
+    assert!(!has(&tested, "only CI's own"), "{:#?}", gate_problems(&tested));
+    let case = |other: &str| {
+        block(&format!("\n          case \"$from\" in\n            \".github/workflows/ci.yml push\") ;;\n            {other}\n          esac"))
+    };
+    assert!(!has(&case("*) continue ;;"), "only CI's own"), "{:#?}", gate_problems(&case("*) continue ;;")));
+    assert!(has(&case("*) ;;"), "only CI's own"), "{:#?}", gate_problems(&case("*) ;;")));
+
+    // SIGN set for the job reaches the gate and is checked as the step's would be (already so).
+    let job_sign = ok
+        .replace("    steps:\n", "    env: { SIGN: 'false' }\n    steps:\n")
+        .replace("      - env:\n          SIGN: ${{ inputs.sign }}\n", "      - ");
+    assert!(has(&job_sign, "SIGN is `false`"), "{:#?}", gate_problems(&job_sign));
+
+    // Retention is for artifact uploads, not a step that names the action.
+    let named_step = "jobs:\n  a:\n    steps:\n      - name: Check actions/upload-artifact settings\n        run: echo hi\n";
+    assert_eq!(retention("w.yml", named_step), Vec::<String>::new());
+    let upper =
+        "jobs:\n  a:\n    steps:\n      - uses: Actions/Upload-Artifact@0000000000000000000000000000000000000000\n        with:\n          name: x\n";
+    assert!(retention("w.yml", upper).iter().any(|p| p.contains("90 days")), "{:#?}", retention("w.yml", upper));
+}
+
+#[test]
+fn the_macos_scripts_run_under_bash_3_2() {
+    for bad in ["  local who=\"${1,,}\"", "x=${A^^}", "x=${arr[0],}", "echo ${a@Q}", "declare -A m", "mapfile -t l <f", "a |& b", "  a) x ;;&"] {
+        assert_eq!(bash3("s.sh", bad).len(), 1, "{bad}");
+    }
+    for fine in ["echo \"${#arr[@]}\" ${a:-x,y} ${GITHUB_SHA::9} ${BASH_SOURCE[0]} ${a//,/ }", "# mapfile in a comment", "echo \"a,,b\""] {
+        assert_eq!(bash3("s.sh", fine), Vec::<String>::new(), "{fine}");
+    }
+}
