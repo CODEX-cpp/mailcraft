@@ -720,9 +720,10 @@ pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], rem
             s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
-        // Delete, Delete goes on the way the keyboard was going.
+        // Delete, Delete goes on the way the keyboard was going; an agent's Delete takes the
+        // owner's heading, as its moves do.
         if let Some(way) = heading {
-            s.keep_heading(way);
+            s.went(way);
         }
     }
     true
