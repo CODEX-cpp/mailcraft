@@ -1306,9 +1306,9 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         // The first heading sits right under the top of the pane; each later one starts a
         // new block, with a rule above it.
         let pane_top = ui.cursor().min.y;
-        let mut first = true;
+        let first = std::cell::Cell::new(true);
         let mut head = |app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, folded: Count| {
-            if std::mem::take(&mut first) {
+            if first.replace(false) {
                 heading(app, ui, id, name, ROW_H, 7.5, false, movable.contains(&id), folded)
             } else {
                 heading(app, ui, id, name, 2.0 * ROW_H, 34.5, true, movable.contains(&id), folded)
@@ -1391,6 +1391,9 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 drag_edge_scroll(ui);
             });
             // A rule under the pinned part, so the folders that scroll below are not read as more Favorites.
+            // It is the rule of the first heading below, which then has none of its own (two at the top
+            // of the pane otherwise).
+            first.set(true);
             let t = Tokens::get(ui.ctx());
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
             ui.painter().line_segment(
@@ -1408,7 +1411,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 if movable.contains(account) {
                     let top = ui.cursor().min.y;
                     // (On the rule above a heading; at the top of the pane, just under it.)
-                    let line = if top <= pane_top { top + 1.0 } else { top + 9.5 };
+                    let line = if top <= pane_top || first.get() { top + 1.0 } else { top + 9.5 };
                     blocks.push(Block { account: *account, top, line });
                 }
                 let unread = folded_unread.get(account).copied().unwrap_or(0);
