@@ -17233,7 +17233,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Pošlji/prejmi se ni mogel začeti. Poskusite znova."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Pošlji/prejmi že teče"
@@ -17329,7 +17329,7 @@ msgid "Sending"
 msgstr "Pošiljanje"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Pošiljanje in prejemanje…"
@@ -18893,7 +18893,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "Ustavljeno; naslednjič se nadaljuje od tukaj"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "Ustavljanje…"
