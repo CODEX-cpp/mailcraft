@@ -8185,6 +8185,12 @@ msgstr "მაღალი პრიორიტეტი"
 msgid "High on top"
 msgstr "ჯერ მაღალი"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "მარკერი"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
