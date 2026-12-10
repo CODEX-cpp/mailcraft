@@ -127,6 +127,16 @@ fn save_attachment_is_a_tool_and_returns_the_files_bytes() {
 }
 
 #[test]
+fn a_null_message_id_is_refused_not_read_as_the_message_in_the_window() {
+    let session = mailcraft_engine::Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    let mut s = Server::new(Box::new(Headless::new(session, Vec::new())));
+    for (name, args) in [("read_message", json!({"id": null})), ("save_attachment", json!({"id": null, "index": 0}))] {
+        let r = call(&mut s, 9, "tools/call", json!({"name": name, "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{name}: {r}");
+    }
+}
+
+#[test]
 fn list_tasks_shows_every_account_whatever_the_window_shows() {
     let allow = vec![crate::Class::Accounts, crate::Class::Send];
     let mut s = Server::new(Box::new(Headless::new(mailcraft_engine::Session::empty(), allow)));

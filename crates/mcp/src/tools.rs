@@ -581,6 +581,16 @@ fn pick(a: &Value, keys: &[&str]) -> Value {
     Value::Object(keys.iter().filter_map(|k| a.get(*k).filter(|v| !v.is_null()).map(|v| ((*k).to_string(), v.clone()))).collect())
 }
 
+/// `pick`, with the message `id` as named, null and all: the engine refuses a null (#553), and
+/// leaving it out would fall back to the message in the window.
+fn pick_with_id(a: &Value, keys: &[&str]) -> Value {
+    let mut p = pick(a, keys);
+    if let (Some(o), Some(id)) = (p.as_object_mut(), a.get("id")) {
+        o.insert("id".to_string(), id.clone());
+    }
+    p
+}
+
 /// Standard base64, for handing a PNG to the client.
 fn base64(bytes: &[u8]) -> String {
     mailcraft_engine::cmd::base64_encode(bytes)
@@ -672,8 +682,8 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             }
             wrap(exec(b, "mail.list", params))
         }
-        "read_message" => wrap(exec(b, "mail.get", pick(a, &["id"]))),
-        "save_attachment" => wrap(exec(b, "mail.saveAttachment", pick(a, &["id", "index", "path"]))),
+        "read_message" => wrap(exec(b, "mail.get", pick_with_id(a, &["id"]))),
+        "save_attachment" => wrap(exec(b, "mail.saveAttachment", pick_with_id(a, &["id", "index", "path"]))),
         "send_message" => {
             let compose = match exec(b, "mail.new", pick(a, &["to", "cc", "bcc", "subject", "body"])) {
                 Ok(r) => r.get("compose").cloned().unwrap_or(Value::Null),
