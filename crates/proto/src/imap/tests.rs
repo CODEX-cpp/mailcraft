@@ -370,6 +370,45 @@ fn a_message_arrives_whole_whatever_is_in_it() {
 }
 
 #[test]
+fn body_batches_keep_only_requested_messages_and_merge_their_items() {
+    let mut s = Script::new(
+        "* 2 FETCH (BODY[] {4}\r\nmail UID 8)\r\n* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 3 FETCH (UID 99 BODY[] {5}\r\nother)\r\n* 2 FETCH (UID 8 FLAGS (\\Seen))\r\nA0001 OK done\r\n",
+    );
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[8, 4, 9], 12).unwrap();
+    assert_eq!(got.keys().copied().collect::<Vec<_>>(), [4, 8]);
+    assert_eq!(got[&4].body.as_deref(), Some(&b"old"[..]));
+    assert_eq!(got[&8].body.as_deref(), Some(&b"mail"[..]));
+    assert_eq!(got[&8].flags, ["\\Seen"]);
+}
+
+#[test]
+fn body_batches_obey_one_byte_budget_for_the_entire_command() {
+    for (answer, rejected) in [
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] {4}\r\nmail)\r\nA0001 OK done\r\n", false),
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] \"mail\")\r\nA0001 OK done\r\n", true),
+    ] {
+        let mut s = Script::new(answer);
+        let result = Imap::resume(&mut s).uid_fetch_messages(&[4, 8], 6);
+        if rejected {
+            assert!(matches!(result, Err(ProtoError::Rejected(_))));
+        } else {
+            assert!(matches!(result, Err(ProtoError::Protocol(_))));
+        }
+    }
+}
+
+#[test]
+fn body_batches_count_a_body_sent_twice_against_the_budget() {
+    let twice = "* 1 FETCH (UID 4 BODY[] \"old\")\r\n* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n";
+    let mut s = Script::new(twice);
+    let result = Imap::resume(&mut s).uid_fetch_messages(&[4], 6);
+    assert!(matches!(result, Err(ProtoError::Rejected(_))));
+    let mut s = Script::new("* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n");
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[4], 6).unwrap();
+    assert_eq!(got[&4].body.as_deref(), Some(&b"mail"[..]));
+}
+
+#[test]
 fn fetch_items_come_in_any_order() {
     let body = b"From: ada@example.org\r\n\r\nBody\r\n";
     let mut server = with_literal(
@@ -1054,6 +1093,67 @@ proptest! {
         prop_assert_eq!(list.len(), 1);
         prop_assert_eq!(&list[0].raw, &name);
     }
+}
+
+#[test]
+fn the_start_of_a_message_arrives_without_setting_seen() {
+    // #653: the header and the first bytes of the text of mail older than the window.
+    let start = b"From: ada@example.org\r\nSubject: Old\r\n\r\nThe first wor";
+    let mut server = with_literal("* 5 FETCH (UID 12 FLAGS () INTERNALDATE \"17-Jul-1996 02:44:25 -0700\" BODY[]<0> ", start, ")\r\n");
+    server.extend_from_slice(b"A0001 OK done\r\n");
+    let mut s = Script::new(server);
+    let got = Imap::resume(&mut s).uid_fetch_start(12, 16_384).unwrap().unwrap();
+    assert_eq!((got.uid, got.internal_date.as_deref(), got.body.as_deref()), (12, Some("17-Jul-1996 02:44:25 -0700"), Some(&start[..])));
+    assert_eq!(s.sent(), "A0001 UID FETCH 12 (UID FLAGS INTERNALDATE BODY.PEEK[]<0.16384>)\r\n");
+    // A short message may come whole, under the name of the whole.
+    let mut s = Script::new("* 1 FETCH (UID 3 BODY[] {2}\r\nok)\r\nA0001 OK done\r\n");
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 100).unwrap().unwrap().body, Some(b"ok".to_vec()));
+    // A header alone is not what was asked for, and no answer is none.
+    let mut s = Script::new("* 1 FETCH (UID 3 BODY[HEADER] {2}\r\n\r\n)\r\nA0001 OK done\r\n");
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 100), Ok(None));
+    let mut s = Script::new("A0001 OK nothing\r\n");
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 100), Ok(None));
+    // A whole message is not the start of one: what a fetch of all of it is told stays its own.
+    let mut s = Script::new("* 1 FETCH (UID 3 BODY[]<0> {2}\r\nok)\r\nA0001 OK done\r\n");
+    assert_eq!(Imap::resume(&mut s).uid_fetch_message(3), Ok(None));
+}
+
+#[test]
+fn the_start_of_a_message_is_no_longer_than_was_asked_for() {
+    // A server that answers with more than the first bytes, the whole message or a longer
+    // start, has the rest cut off: what is kept is what was asked for.
+    let mut s = Script::new(
+        "* 1 FETCH (UID 3 BODY[] {10}
+0123456789)
+A0001 OK done
+",
+    );
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 4).unwrap().unwrap().body, Some(b"0123".to_vec()));
+    let mut s = Script::new(
+        "* 1 FETCH (UID 3 BODY[]<0> {10}
+0123456789)
+A0001 OK done
+",
+    );
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 4).unwrap().unwrap().body, Some(b"0123".to_vec()));
+    // What fits is kept whole.
+    let mut s = Script::new(
+        "* 1 FETCH (UID 3 BODY[] {4}
+0123)
+A0001 OK done
+",
+    );
+    assert_eq!(Imap::resume(&mut s).uid_fetch_start(3, 4).unwrap().unwrap().body, Some(b"0123".to_vec()));
+}
+
+#[test]
+fn sizes_and_dates_come_together() {
+    let mut s = Script::new(
+        "* 1 FETCH (UID 4 RFC822.SIZE 120 INTERNALDATE \"01-Jul-2003 09:52:37 +0000\")\r\n* 2 FETCH (INTERNALDATE \"02-Jul-2003 09:52:37 +0000\" UID 6 RFC822.SIZE 9)\r\n* 3 FETCH (UID 7 RFC822.SIZE 5)\r\nA0001 OK done\r\n",
+    );
+    let got = Imap::resume(&mut s).uid_fetch_sizes_dates("4:7").unwrap();
+    assert_eq!(got, vec![(4, 120, Some("01-Jul-2003 09:52:37 +0000".into())), (6, 9, Some("02-Jul-2003 09:52:37 +0000".into())), (7, 5, None)]);
+    assert_eq!(s.sent(), "A0001 UID FETCH 4:7 (UID RFC822.SIZE INTERNALDATE)\r\n");
 }
 
 #[test]
