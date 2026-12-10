@@ -81,15 +81,19 @@ WordCraft does.
    makes the tag `v<version>` when the draft is published. Its notes are
    `packaging/release-notes.md` with every fragment of that commit joined in, so they start
    from the previous release's text with the new lines at the top of each section. Starting the
-   run again for the same version makes a new draft at the new commit with the new files, and
-   then deletes the earlier draft ("Re-run failed jobs" keeps the old commit). The new draft
-   keeps the earlier draft's **notes**, which may have been edited: when they differ from the
-   new commit's, the run says so in a warning, and any new lines (`cargo xtask release-notes` at
-   that commit) go in by hand. When the earlier draft's notes are edited while the run uploads,
-   the run keeps that draft, deletes its own and fails: "Re-run failed jobs" makes it again with
-   the edited notes. The workflow works on its own draft by its id alone and never
-   changes a published release: when the version is already published, or a draft is published
-   while the run uploads to it, the run fails and says so. A version with a suffix
+   run again for the same version makes a new draft at the new commit with the new files
+   ("Re-run failed jobs" keeps the old commit) and **never deletes or changes the earlier
+   draft**. The new draft starts with the earlier draft's **notes**, which may have been edited:
+   when they differ from the new commit's, the run says so in a warning, and any new lines
+   (`cargo xtask release-notes` at that commit) go in by hand. It is named apart from the
+   earlier one, `MailCraft v<version> (new draft, run <n> at <commit>)`, and the run's summary
+   names the earlier draft's id: compare the two drafts' notes (an edit made to the earlier one
+   while the run uploaded is only there), bring any edit across, delete the earlier draft by
+   hand, and rename the new one `MailCraft v<version>` before publishing. With two drafts of the
+   version left, the next run stops until one is deleted. The workflow works on its own draft by
+   its id alone and never changes a published release: when the version is already published,
+   or is published while the run uploads, the run deletes its own draft (only while it is still
+   a draft) and fails, and says so. A version with a suffix
    (`0.2.0-rc.1`) is marked as a pre-release. Once the draft holds every file, the run's
    artifacts are deleted, all but `android-signed-aab` (not in the draft; kept its day for a
    Google Play upload by hand). When the Android run failed, none is deleted: "Re-run failed

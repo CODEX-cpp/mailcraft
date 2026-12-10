@@ -914,7 +914,7 @@ fn environment_name(job: &[Line]) -> Option<(usize, String)> {
 }
 
 /// Every `KEY: value` set under an `env:` in these lines, in a block or an inline map: its line,
-/// its key (unquoted) and its value (unquoted).
+/// its key (unquoted) and its value (unquoted); an environment that is a whole expression is key `*`.
 fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
     let unquote = |v: &str| v.trim().trim_matches(['"', '\'']).trim().to_string();
     let mut out = Vec::new();
@@ -931,6 +931,9 @@ fn env_entries(lines: &[Line]) -> Vec<(usize, String, String)> {
                     out.push((l.number, unquote(k), unquote(v)));
                 }
             }
+        } else if rest.contains("${{") {
+            // A whole environment from an expression could hold any name: `*`.
+            out.push((l.number, "*".to_string(), unquote(rest)));
         } else if rest.is_empty() {
             let below: Vec<&Line> = lines
                 .iter()
@@ -1097,9 +1100,17 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
             // SIGN may come from the step, the job or the workflow, in any form: wherever it is
             // set, it is the job's own input, and then the job holds the environment only when it
             // signs. Environment names are compared without regard to case on Windows.
-            let signs = env_entries(top).into_iter().chain(env_entries(job)).filter(|(_, k, _)| k.eq_ignore_ascii_case("SIGN")).collect::<Vec<_>>();
-            for (number, _, sign) in &signs {
-                if sign != "${{ inputs.sign }}" {
+            let signs = env_entries(top)
+                .into_iter()
+                .chain(env_entries(job))
+                .filter(|(_, k, _)| k == "*" || k.eq_ignore_ascii_case("SIGN"))
+                .collect::<Vec<_>>();
+            for (number, key, sign) in &signs {
+                if key == "*" {
+                    problems.push(format!(
+                        "{file}:{number}: job `{name}` {why} (line {at}): an environment from the expression `{sign}` could set SIGN: name SIGN as `${{{{ inputs.sign }}}}`"
+                    ));
+                } else if sign != "${{ inputs.sign }}" {
                     problems.push(format!("{file}:{number}: job `{name}` {why} (line {at}): SIGN is `{sign}`, not `${{{{ inputs.sign }}}}`"));
                 }
             }
@@ -1184,9 +1195,9 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
                     Some(step) => {
                         let run = step_run(step).join("\n");
                         let number = step.first().map_or(header, |l| l.number);
-                        if !checks_ci_path(&step_run(step)) {
+                        if !ci_ok_only_from_ci(&step_run(step)) {
                             problems.push(format!(
-                                "{file}:{number}: job `version` takes a `ci-ok` from any workflow: only CI's own (`.github/workflows/ci.yml`) counts"
+                                "{file}:{number}: job `version` takes a `ci-ok` from any workflow or event: only CI's own (`.github/workflows/ci.yml` on `push` or `merge_group`, compared as a quoted record) counts"
                             ));
                         }
                         if run.contains("||") || run.contains("set +e") {
@@ -1248,20 +1259,48 @@ pub fn gates(file: &str, text: &str) -> Vec<String> {
     problems
 }
 
-/// Whether these commands accept only CI's own workflow path: a `test`, `[` or `[[` that compares
-/// with it, or a `case` pattern of it whose `*)` skips or stops, not a line that merely names it
-/// (an `echo`, say).
-fn checks_ci_path(commands: &[String]) -> bool {
-    const CI: &str = ".github/workflows/ci.yml";
-    let names = |c: &&String| c.contains(CI) && !matches!(c.split_whitespace().next().unwrap_or_default(), "echo" | "printf" | ":");
-    let test = commands.iter().filter(names).any(|c| {
+/// The `"<workflow path> <event>"` records whose `ci-ok` a release takes: CI's own workflow, on a
+/// push to main or in the merge queue (which run the whole suite), not a pull request's run.
+const CI_RECORDS: &[&str] = &[".github/workflows/ci.yml push", ".github/workflows/ci.yml merge_group"];
+
+/// Whether a quoted word is one of [`CI_RECORDS`].
+fn is_ci_record(word: &str) -> bool {
+    let word = word.trim();
+    ['"', '\''].iter().any(|q| word.strip_prefix(*q).and_then(|w| w.strip_suffix(*q)).is_some_and(|w| CI_RECORDS.contains(&w)))
+}
+
+/// Whether these commands take a `ci-ok` only from a record of [`CI_RECORDS`]: every workflow
+/// path outside a message (`echo`, `printf`, `:`) is the start of a quoted record; and a `test`,
+/// `[` or `[[` compares with one, or a `case` has a pattern of records alone and a `*)` that
+/// skips or stops. A path named only in a message, a path without its event, another event or
+/// another workflow decides nothing and is refused.
+fn ci_ok_only_from_ci(commands: &[String]) -> bool {
+    const PATH: &str = ".github/workflows/";
+    let decides = |c: &&String| !matches!(c.split_whitespace().next().unwrap_or_default(), "echo" | "printf" | ":");
+    let code: Vec<&String> = commands.iter().filter(decides).collect();
+    // Each path is quoted, and the quoted word is a whole record.
+    let quoted_records = code.iter().all(|c| {
+        c.match_indices(PATH).all(|(i, _)| {
+            let quote = i.checked_sub(1).and_then(|q| c.get(q..i)).and_then(|q| q.chars().next());
+            let Some(quote) = quote.filter(|q| matches!(q, '"' | '\'')) else {
+                return false;
+            };
+            let rest = c.get(i..).unwrap_or_default();
+            rest.find(quote).and_then(|end| rest.get(..end)).is_some_and(|w| CI_RECORDS.contains(&w))
+        })
+    });
+    let names = |c: &&&String| c.contains(PATH);
+    let test = code.iter().filter(names).any(|c| {
         let c = format!(" {c} ");
         [" test ", " [ ", " [[ "].iter().any(|t| c.contains(t)) && [" = ", " == ", " != "].iter().any(|op| c.contains(op))
     });
-    // `".github/workflows/ci.yml push" | … ) ;;`, then `*) continue ;;`.
-    let pattern = commands.iter().filter(names).any(|c| c.starts_with(['"', '\'', '.']) && c.trim_end_matches(";;").trim_end().ends_with(')'));
-    let other = commands.iter().any(|c| c.starts_with("*)") && (has_word(c, "continue") || has_word(c, "exit")));
-    test || (pattern && other)
+    // `".github/workflows/ci.yml push" | ".github/workflows/ci.yml merge_group") ;;`, then `*) continue ;;`.
+    let pattern = code.iter().filter(names).any(|c| {
+        let c = c.trim_end_matches(";;").trim_end();
+        c.strip_suffix(')').is_some_and(|alts| alts.split('|').all(is_ci_record))
+    });
+    let other = code.iter().any(|c| c.starts_with("*)") && (has_word(c, "continue") || has_word(c, "exit")));
+    quoted_records && (test || (pattern && other))
 }
 
 /// What in a script Bash 3.2 (the macOS runner's `bash`) can't run: case changes (`${a,,}`,

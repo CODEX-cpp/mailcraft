@@ -342,7 +342,7 @@ fn gate_problems(text: &str) -> Vec<String> {
 
 /// A release workflow as it should be: started by hand, a `version` job that checks the run, and a
 /// draft job that waits for it, runs the gate first and deletes the artifacts.
-const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\" --jq '.check_runs[] | select(.conclusion == \"success\")' && test \"$from\" = .github/workflows/ci.yml\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
+const STARTED: &str = "on:\n  workflow_dispatch:\n    inputs:\n      kind:\n        type: choice\n        options: [dry-run, release]\njobs:\n  version:\n    outputs:\n      release: ${{ steps.v.outputs.release }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: gh api \"repos/r/commits/s/check-runs?check_name=ci-ok\" --jq '.check_runs[] | select(.conclusion == \"success\")' && test \"$from\" = '.github/workflows/ci.yml push'\n      - env:\n          SIGN: ${{ github.event.inputs.kind == 'release' }}\n        run: bash packaging/ci/release-gate.sh\n      - id: v\n        run: echo release=true >>\"$GITHUB_OUTPUT\"\n  package:\n    needs: [version]\n    if: needs.version.outputs.release == 'true'\n    uses: ./.github/workflows/package.yml\n    with:\n      sign: true\n  publish:\n    needs: [version, package]\n    if: \"!cancelled() && needs.version.outputs.release == 'true' && needs.package.result == 'success'\"\n    environment: release\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n      - run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n      - run: gh release create v1 --draft --target \"$GITHUB_SHA\"\n      - run: gh api -X DELETE \"repos/r/actions/artifacts/$id\"\n";
 
 #[test]
 fn the_release_workflow_as_it_should_be_passes() {
@@ -855,10 +855,10 @@ fn the_gates_hold_against_the_reviews_edits() {
 
     // The version job's `ci-ok` check: CI's own, and nothing that lets a failure through.
     for weak in [" || true", "; set +e"] {
-        let text = STARTED.replace("ci.yml\n      - env:", &format!("ci.yml{weak}\n      - env:"));
+        let text = STARTED.replace("push'\n      - env:", &format!("push'{weak}\n      - env:"));
         assert!(has(&text, "`||` or `set +e`"), "{weak}: {:#?}", gate_problems(&text));
     }
-    let anyone = STARTED.replace(" && test \"$from\" = .github/workflows/ci.yml", "");
+    let anyone = STARTED.replace(" && test \"$from\" = '.github/workflows/ci.yml push'", "");
     assert!(has(&anyone, "only CI's own"), "{:#?}", gate_problems(&anyone));
 
     // A draft made through the REST API is a release too.
@@ -934,11 +934,11 @@ fn the_gates_follow_up_2609() {
     let block = |tail: &str| {
         STARTED
             .replace("      - run: gh api \"repos/r/commits", "      - run: |\n          gh api \"repos/r/commits")
-            .replace(" && test \"$from\" = .github/workflows/ci.yml", tail)
+            .replace(" && test \"$from\" = '.github/workflows/ci.yml push'", tail)
     };
     let echoed = block("\n          echo \"from .github/workflows/ci.yml\"");
     assert!(has(&echoed, "only CI's own"), "{:#?}", gate_problems(&echoed));
-    let tested = block("\n          test \"$from\" = .github/workflows/ci.yml");
+    let tested = block("\n          test \"$from\" = '.github/workflows/ci.yml push'");
     assert!(!has(&tested, "only CI's own"), "{:#?}", gate_problems(&tested));
     let case = |other: &str| {
         block(&format!("\n          case \"$from\" in\n            \".github/workflows/ci.yml push\") ;;\n            {other}\n          esac"))
@@ -968,4 +968,80 @@ fn the_macos_scripts_run_under_bash_3_2() {
     for fine in ["echo \"${#arr[@]}\" ${a:-x,y} ${GITHUB_SHA::9} ${BASH_SOURCE[0]} ${a//,/ }", "# mapfile in a comment", "echo \"a,,b\""] {
         assert_eq!(bash3("s.sh", fine), Vec::<String>::new(), "{fine}");
     }
+}
+
+/// CodeRabbit's third pass over #2609: a SIGN the gate step inherits is checked as its own.
+#[test]
+fn the_gate_sees_an_inherited_sign() {
+    let has = |text: &str, what: &str| gate_problems(text).iter().any(|p| p.contains(what));
+    let ok = "on:\n  workflow_call:\njobs:\n  sign:\n    environment: ${{ inputs.sign && 'release' || '' }}\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n      - env:\n          SIGN: ${{ inputs.sign }}\n        run: bash packaging/ci/release-gate.sh\n      - env:\n          K: ${{ secrets.MAILCRAFT_RELEASE_KEY }}\n        run: packaging/sign-sums.sh artifacts\n";
+    assert_eq!(gate_problems(ok), Vec::<String>::new());
+    let bare = |t: &str| t.replace("      - env:\n          SIGN: ${{ inputs.sign }}\n        run: bash", "      - run: bash");
+    // The gate step sets none; the job or the workflow sets `false`, in any form.
+    for (job, top) in [
+        ("    env:\n      SIGN: 'false'\n", ""),
+        ("    env:\n      SIGN: false\n", ""),
+        ("    env: { SIGN: \"false\" }\n", ""),
+        ("    env:\n      sign: 'false'\n", ""),
+        ("", "env:\n  SIGN: 'false'\n"),
+        ("", "env: { SIGN: false }\n"),
+    ] {
+        let text = bare(ok).replace("    steps:\n", &format!("{job}    steps:\n")).replace("jobs:\n", &format!("{top}jobs:\n"));
+        assert!(has(&text, "SIGN is"), "{job}{top}: {:#?}", gate_problems(&text));
+    }
+    // The step's own `${{ inputs.sign }}` doesn't excuse a `false` the job sets.
+    let shadowed = ok.replace("    steps:\n", "    env:\n      SIGN: 'false'\n    steps:\n");
+    assert!(has(&shadowed, "SIGN is `false`"), "{:#?}", gate_problems(&shadowed));
+    // The job's own input, from the job or the workflow, passes.
+    let job_input = bare(ok).replace("    steps:\n", "    env:\n      SIGN: ${{ inputs.sign }}\n    steps:\n");
+    assert_eq!(gate_problems(&job_input), Vec::<String>::new());
+    let top_input = bare(ok).replace("jobs:\n", "env:\n  SIGN: ${{ inputs.sign }}\njobs:\n");
+    assert_eq!(gate_problems(&top_input), Vec::<String>::new());
+    // A whole environment from an expression could hold any SIGN.
+    for env in ["    env: ${{ fromJSON(vars.E) }}\n", "    env: \"${{ fromJSON(vars.E) }}\"\n"] {
+        let text = ok.replace("    steps:\n", &format!("{env}    steps:\n"));
+        assert!(has(&text, "SIGN"), "{env}: {:#?}", gate_problems(&text));
+    }
+    let top_expr = ok.replace("jobs:\n", "env: ${{ fromJSON(vars.E) }}\njobs:\n");
+    assert!(has(&top_expr, "SIGN"), "{:#?}", gate_problems(&top_expr));
+    let step_expr = ok.replace("      - env:\n          SIGN: ${{ inputs.sign }}\n", "      - env: ${{ fromJSON(vars.E) }}\n");
+    assert!(has(&step_expr, "SIGN"), "{:#?}", gate_problems(&step_expr));
+}
+
+/// CodeRabbit's third pass over #2609: which `ci-ok` records count is decided in one place.
+#[test]
+fn only_ci_on_main_gives_ci_ok() {
+    let lines = |t: &str| t.lines().map(|l| l.trim().to_string()).collect::<Vec<_>>();
+    let case = |pattern: &str, other: &str| lines(&format!("case \"$from\" in\n{pattern} ;;\n{other}\nesac"));
+    // Qualifying: CI's own workflow, on a push to main or in the merge queue.
+    for good in [
+        case("\".github/workflows/ci.yml push\" | \".github/workflows/ci.yml merge_group\")", "*) continue ;;"),
+        case("'.github/workflows/ci.yml merge_group')", "*) exit 1 ;;"),
+        lines("test \"$from\" = '.github/workflows/ci.yml push'"),
+        lines("[ \"$from\" == \".github/workflows/ci.yml merge_group\" ] || exit 1"),
+    ] {
+        assert!(ci_ok_only_from_ci(&good), "{good:#?}");
+    }
+    // Not qualifying: another event, another workflow, a path without its event, a glob, a
+    // pattern that falls through, or the path in a message alone.
+    for bad in [
+        case("\".github/workflows/ci.yml pull_request\")", "*) continue ;;"),
+        case("\".github/workflows/ci.yml push\" | \".github/workflows/ci.yml pull_request\")", "*) continue ;;"),
+        case("\".github/workflows/other.yml push\")", "*) continue ;;"),
+        case("\".github/workflows/ci.yml push\" | *)", "*) continue ;;"),
+        case("\".github/workflows/ci.yml push\")", "*) ;;"),
+        case("\".github/workflows/ci.yml push_x\")", "*) continue ;;"),
+        lines("test \"$from\" = .github/workflows/ci.yml"),
+        lines("test \"$from\" = '.github/workflows/ci.yml pull_request'"),
+        lines("test \"$from\" = '.github/workflows/ci.yml push' || test \"$from\" = .github/workflows/x.yml"),
+        lines("echo \"from .github/workflows/ci.yml push\""),
+        lines("printf '%s\\n' '.github/workflows/ci.yml push'\nprintf 'test x = y'"),
+        lines("echo \"::error::not from '.github/workflows/ci.yml push'\"\n*) continue ;;"),
+        Vec::new(),
+    ] {
+        assert!(!ci_ok_only_from_ci(&bad), "{bad:#?}");
+    }
+    // The workflow's own step, as the version job runs it, qualifies.
+    let release = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../.github/workflows/release.yml")).unwrap();
+    assert!(gate_problems(&release).iter().all(|p| !p.contains("only CI's own")), "{:#?}", gate_problems(&release));
 }

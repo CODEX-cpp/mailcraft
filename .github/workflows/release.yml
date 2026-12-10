@@ -463,11 +463,13 @@ jobs:
         run: cp -- "$BUNDLE" "artifacts/mailcraft-$VERSION.intoto.jsonl"
       # Always a draft, with no tag: someone checks it and an admin publishes it, and Publish makes
       # the tag. Each run makes a new draft and works on it by its id alone (never by tag, which a
-      # draft and a published release of one version share): it uploads every file to it, checks
-      # it is still a draft holding exactly these files, and only then deletes the earlier run's
-      # draft, by id and only while it is still a draft. A release that is already published is
-      # never changed here. The earlier draft's notes are kept, since they may have been edited.
-      - name: Make the draft release, then delete the draft of an earlier run
+      # draft and a published release of one version share): it uploads every file to it and
+      # checks it is still a draft holding exactly these files. An earlier run's draft is never
+      # changed or deleted here (GitHub can't delete a release only if its notes are unchanged, so
+      # an edit made during the run would be lost): the new draft carries its notes and is named
+      # apart from it, and the summary asks the maintainer to compare and delete the earlier one
+      # by hand. A release that is already published is never changed here.
+      - name: Make the draft release
         working-directory: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -495,7 +497,7 @@ jobs:
           fi
           drafts="$(grep -c . <<<"$found" || true)"
           if [ "$drafts" -gt 1 ]; then
-            echo "::error::$drafts drafts of $tag: delete all but one, then run again"
+            echo "::error::$drafts drafts of $tag: compare their notes, delete all but one by hand, then run again"
             exit 1
           fi
           old="$(cut -d' ' -f1 <<<"$found")"
@@ -514,6 +516,8 @@ jobs:
               echo "::warning::the earlier draft's notes differ from those of this commit (${GITHUB_SHA::9}); they are kept as they were, in case they were edited: bring in any new lines by hand"
             fi
             body="$RUNNER_TEMP/old-body.md"
+            # Named apart from the earlier draft, which stays as it is.
+            title="MailCraft v$VERSION (new draft, run $GITHUB_RUN_NUMBER at ${GITHUB_SHA::9})"
           fi
           jq -n --arg tag "$tag" --arg sha "$GITHUB_SHA" --arg name "$title" --rawfile body "$body" \
             --argjson pre "$PRERELEASE" \
@@ -547,26 +551,21 @@ jobs:
             echo "::error::the new draft of $tag doesn't hold exactly this run's files"
             exit 1
           fi
-          if [ -n "$old" ]; then
-            gh api "$api/$old" >"$RUNNER_TEMP/old-now.json"
-            if [ "$(jq -r .draft "$RUNNER_TEMP/old-now.json")" != true ]; then
-              echo "::error::the earlier draft of $tag was published during this run: this run's draft is deleted; check the published release"
-              exit 1
-            fi
-            # Notes edited while the files uploaded: the earlier draft keeps them, this run's goes
-            # (GitHub can't delete a release only if it is unchanged). Re-run the job to carry them.
-            jq -r '.body // ""' "$RUNNER_TEMP/old-now.json" >"$RUNNER_TEMP/old-body-now.md"
-            if ! cmp -s "$RUNNER_TEMP/old-body.md" "$RUNNER_TEMP/old-body-now.md"; then
-              echo "::error::the earlier draft of $tag had its notes edited during this run: it is kept as it is and this run's draft is deleted; re-run the job to make the draft again with them"
-              exit 1
-            fi
-            gh api -X DELETE "$api/$old"
+          # No release of this version was published while the files uploaded.
+          states="$(gh api --paginate "$api?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .draft")"
+          if grep -qx false <<<"$states"; then
+            echo "::error::release $tag was published during this run: this run's draft is deleted; check the published release"
+            exit 1
           fi
-          # The new draft is the only one: nothing from here deletes it.
+          # The new draft is made: nothing from here deletes it.
           trap - EXIT
           {
             echo "Draft release **$title** at \`${GITHUB_SHA::9}\`, no tag yet: check it, then an admin publishes it."
             echo
+            if [ -n "$old" ]; then
+              echo "An earlier draft of $tag (id $old) is left as it was. Compare its notes with this draft's (they were copied when this run began, so an edit made since is only in the earlier one), bring any edit across, delete the earlier draft by hand, and rename this one \`MailCraft v$VERSION\` before publishing."
+              echo
+            fi
             sed 's/^/    /' SHA256SUMS.txt
           } >>"$GITHUB_STEP_SUMMARY"
       # The draft holds every file and SHA256SUMS.txt: the run's artifacts, which anyone signed in
