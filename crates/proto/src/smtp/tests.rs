@@ -31,6 +31,7 @@ fn a_whole_session() {
             auth_plain: true,
             auth_login: true,
             auth_xoauth2: true,
+            auth_oauthbearer: false,
             size: Some(35_882_577),
             eight_bit_mime: true,
             dsn: false
@@ -310,11 +311,20 @@ fn extensions_are_read_whatever_their_case() {
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
     assert_eq!(
         ext,
-        Extensions { starttls: true, auth_plain: true, auth_login: false, auth_xoauth2: false, size: Some(0), eight_bit_mime: true, dsn: false }
+        Extensions {
+            starttls: true,
+            auth_plain: true,
+            auth_login: false,
+            auth_xoauth2: false,
+            auth_oauthbearer: false,
+            size: Some(0),
+            eight_bit_mime: true,
+            dsn: false
+        }
     );
     let mut s = Script::new("250-x\r\n250 auth=login xoauth2 OAUTHBEARER\r\n");
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
-    assert_eq!(ext, Extensions { auth_login: true, auth_xoauth2: true, ..Default::default() });
+    assert_eq!(ext, Extensions { auth_login: true, auth_xoauth2: true, auth_oauthbearer: true, ..Default::default() });
 }
 
 #[test]
