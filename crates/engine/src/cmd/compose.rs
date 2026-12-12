@@ -727,10 +727,10 @@ fn composing_account(s: &Session, account: Id) -> Id {
 }
 
 /// `m` went to nobody but the sign-in's own mailboxes: at least one address in To or Cc, and
-/// each of them one the account answers as.
+/// each of them, and each Bcc address a sent copy kept, one the account answers as.
 fn to_itself(s: &Session, m: &Message) -> bool {
-    let mut lines = m.to.iter().chain(&m.cc).peekable();
-    lines.peek().is_some() && lines.all(|a| answers_as(s, m.account, &a.email))
+    let mine = |a: &Address| answers_as(s, m.account, &a.email);
+    (!m.to.is_empty() || !m.cc.is_empty()) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(mine)
 }
 
 /// The To line of a reply to `m`, sent from `from` (an address of the account `m` is answered
