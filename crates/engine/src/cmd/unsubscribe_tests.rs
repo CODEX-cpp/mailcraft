@@ -17,6 +17,9 @@ const PASSED: &str = "mx.lumen.example; spf=pass smtp.mailfrom=news.example; dki
 const SIGNED: &str = "v=1; a=rsa-sha256; d=news.example; s=s1; h=from:subject:list-unsubscribe:list-unsubscribe-post; bh=AA; b=BB";
 const FAILED: &str = "mx.lumen.example; spf=fail smtp.mailfrom=elsewhere.example; dmarc=fail header.from=news.example";
 
+/// The hop at which the account's server took the mail in, below what it wrote of it.
+const INTAKE: &str = "from mail.news.example (mail.news.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1; Tue, 3 Nov 2026 10:00:00 +0000";
+
 /// A session with Avery's IMAP account, whose Inbox has one message from the list with `headers`.
 fn with(headers: &[(&str, &str)]) -> (Session, Id) {
     let mut s = Session::empty();
@@ -34,7 +37,9 @@ fn with(headers: &[(&str, &str)]) -> (Session, Id) {
         subject: "This week".into(),
         message_id: "week@news.example".into(),
         date: 100,
-        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).collect(),
+        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).chain([("Received".into(), INTAKE.into())]).collect(),
+        // Split as a message read by this version is.
+        hops_kept: true,
         ..Default::default()
     };
     let result = SyncResult {
@@ -165,6 +170,7 @@ fn inbox(senders: &[(&str, &str, bool, i64)]) -> (Session, Vec<Id>) {
             if *vouched {
                 headers.push(("Authentication-Results".into(), format!("mx.lumen.example; dmarc=pass header.from={domain}")));
             }
+            headers.push(("Received".into(), INTAKE.into()));
             Message {
                 uid: n as u32 + 10,
                 from: Address::new("", *from),
@@ -172,6 +178,7 @@ fn inbox(senders: &[(&str, &str, bool, i64)]) -> (Session, Vec<Id>) {
                 message_id: format!("{n}@{domain}"),
                 date: *date,
                 headers,
+                hops_kept: true,
                 ..Default::default()
             }
         })
@@ -222,4 +229,43 @@ fn many_messages_give_each_sender_once_and_say_what_is_left_out() {
     assert_eq!(s.mailbox.messages_in(outbox).count(), 0);
     // Named wrongly, refused.
     assert!(s.run("mail.unsubscribeMany", &json!({"ids": "all"})).is_err());
+}
+
+#[test]
+fn the_senders_of_a_folder_are_counted_most_messages_first() {
+    let (mut s, ids) = inbox(&[
+        ("letter@news.example", "<https://news.example/u/old>", true, 100),
+        ("Letter@News.example ", "<https://news.example/u/new>", true, 200),
+        ("deals@shop.example", "<mailto:leave@shop.example>", true, 150),
+        ("spoof@bank.example", "<https://bank.example/u>", false, 130),
+    ]);
+    let inbox = s.mailbox.message(ids[0]).map(|m| m.folder).unwrap();
+    s.run("mail.markRead", &json!({"ids": [ids[0]]})).unwrap();
+    let said = s.run("mail.senders", &json!({"folder": inbox})).unwrap();
+    let senders = said["senders"].as_array().unwrap();
+    assert_eq!(
+        senders.iter().map(|x| x["sender"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["letter@news.example", "deals@shop.example", "spoof@bank.example"]
+    );
+    // One sender however its address is written (with `with`'s message too); the newest stands for it.
+    let news = &senders[0];
+    assert_eq!((news["messages"].as_u64(), news["unread"].as_u64(), news["last"].as_i64()), (Some(3), Some(2), Some(200)));
+    assert_eq!((news["newest"].as_u64(), news["way"].as_str()), (Some(ids[1]), Some("page")));
+    assert_eq!(senders[1]["way"], "mail");
+    // Mail its server doesn't vouch for offers nothing, and says why.
+    assert!(senders[2].get("way").is_none() && senders[2]["why"].is_string(), "{said}");
+    assert_eq!(said["more"], 0);
+    // Its messages, for Delete All and Move All.
+    let wanted = std::collections::HashSet::from(["letter@news.example".to_string()]);
+    let mut theirs = crate::cmd::unsubscribe::of_senders(&s.mailbox, inbox, &wanted);
+    theirs.sort_unstable();
+    let mut expected: Vec<Id> = s.mailbox.messages_in(inbox).filter(|m| m.from.email.to_lowercase().contains("letter@news")).map(|m| m.id).collect();
+    assert_eq!(expected.len(), 3);
+    expected.sort_unstable();
+    assert_eq!(theirs, expected);
+    // The folder in view by default; one that isn't there, or named wrongly, is refused.
+    s.view.folder = inbox;
+    assert_eq!(s.run("mail.senders", &json!({})).unwrap()["senders"].as_array().map(Vec::len), Some(3));
+    assert!(s.run("mail.senders", &json!({"folder": 999_999})).is_err());
+    assert!(s.run("mail.senders", &json!({"folder": "Inbox"})).is_err());
 }

@@ -137,6 +137,8 @@ struct Running {
     stopped: bool,
     /// Lines for the owner's log from the pieces taken so far.
     errors: Vec<String>,
+    /// The run reads every folder (its plan's full sweep).
+    full: bool,
 }
 
 /// What [`SendReceive::adopt_tokens`] did.
@@ -195,8 +197,8 @@ pub enum Taken {
     /// The run is over. `errors` are lines for the owner's log (never a secret or a message).
     Done { account: Id, errors: Vec<String> },
     /// The run is over and the owner has to sign in again (`consent`: Microsoft wants the owner's
-    /// say-so first).
-    SignInAgain { account: Id, consent: bool },
+    /// say-so first). `errors` are what else the run had to say, as [`Taken::Done`]'s.
+    SignInAgain { account: Id, consent: bool, errors: Vec<String> },
     /// The tokens were somebody else's: the run is over and they were not kept.
     WrongPerson { account: Id },
 }
@@ -254,6 +256,17 @@ impl SendReceive {
     /// Whether a run is under way.
     pub fn busy(&self) -> bool {
         self.running.is_some()
+    }
+
+    /// The account whose run is under way, if one is.
+    pub fn running_account(&self) -> Option<Id> {
+        self.running.as_ref().map(|r| r.account)
+    }
+
+    /// Whether the run under way reads every folder (a full sweep), as its plan said; false when
+    /// none is under way.
+    pub fn running_full_sweep(&self) -> bool {
+        self.running.as_ref().is_some_and(|r| r.full)
     }
 
     /// Call the run under way off at its next safe place; the rest of the round with it.
@@ -479,7 +492,7 @@ impl SendReceive {
         }
         let oauth = a.oauth.clone()?;
         let refresh = self.refresh_for(session, ctx, account)?;
-        Some(crate::fetch::Access::Renew { oauth: mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids), refresh })
+        Some(crate::fetch::Access::Renew { oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids)), refresh })
     }
 
     fn start(&mut self, host: &Host, session: &mut Session, ctx: &Context, account: Id, quiet: bool) -> Step {
@@ -509,7 +522,7 @@ impl SendReceive {
             }
             Ok(MailStart::SignIn { oauth, address }) => {
                 session.sync_progress.leave_out(account);
-                return Step::SignIn { account, oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids)), address };
+                return Step::SignIn { account, oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(*oauth, &ctx.ids)), address };
             }
             Err(MailRefusal::AccountGone) => {
                 session.sync_progress.leave_out(account);
@@ -528,6 +541,7 @@ impl SendReceive {
         };
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let going: Vec<Id> = plan.mail.sends.iter().map(|up| up.message).collect();
+        let full = plan.mail.full;
         if let Some(rev) = session.send_marking(account, &going)
             && let Some(persist) = ctx.persist
             && let Err(e) = persist(session, rev)
@@ -576,6 +590,7 @@ impl SendReceive {
             called_off: false,
             stopped: false,
             errors: Vec::new(),
+            full,
         });
         Step::Started { account }
     }
@@ -720,7 +735,7 @@ impl SendReceive {
         }
         // No token for the mail: Microsoft wants the owner's say-so, or the sign-in has run out.
         if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
-            return Taken::SignInAgain { account, consent: result.consent_needed };
+            return Taken::SignInAgain { account, consent: result.consent_needed, errors };
         }
         if let Some(mail) = result.mail.take() {
             match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, mail) {
@@ -732,6 +747,12 @@ impl SendReceive {
                 ),
                 Err(e) => errors.push(e.to_string()),
             }
+        }
+        // A personal account's mail to send waits for the owner's permission to go over SMTP
+        // (#2603): what the run read is taken in, and the owner is asked to sign in, whose page
+        // asks for it. Nothing of it was sent.
+        if result.smtp_consent_needed {
+            return Taken::SignInAgain { account, consent: true, errors };
         }
         Taken::Done { account, errors }
     }
