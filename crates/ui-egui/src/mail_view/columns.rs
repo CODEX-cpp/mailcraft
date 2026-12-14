@@ -178,7 +178,7 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             Column::Date => crate::dates::list_label(
                 mailcraft_engine::list::when(m),
                 app.session.now(),
-                app.session.offset_at(mailcraft_engine::list::when(m)),
+                app.session.mail_offset_at(m.account, mailcraft_engine::list::when(m)),
                 app.session.prefs.twelve_hour,
             ),
             // As the row says it (#273): the server's size for what isn't here, nothing when not known.

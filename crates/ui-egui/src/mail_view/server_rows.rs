@@ -226,7 +226,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         let date = crate::dates::list_label(
             mailcraft_engine::list::when(&m),
             app.session.now(),
-            app.session.offset_at(m.date),
+            app.session.mail_offset_at(m.account, m.date),
             app.session.prefs.twelve_hour,
         );
         let (font, color) = if unread { (semibold(LIST_TEXT), t.text_ink_on(t.accent_text, under)) } else { (regular(LIST_TEXT), t.text) };
