@@ -769,16 +769,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
             );
             for id in thread.iter().rev().take(12) {
                 let Some(other) = app.session.mailbox.message(*id) else { continue };
-                let label = format!(
-                    "{} · {}",
-                    other.from.display(),
-                    crate::dates::list_label(
-                        other.date,
-                        app.session.now(),
-                        app.session.mail_offset_at(other.account, other.date),
-                        app.session.prefs.twelve_hour
-                    )
-                );
+                let label = format!("{} · {}", other.from.display(), crate::dates::mail_label(&app.session, other.account, other.date));
                 let button = ui.add_enabled(
                     *id != m.id,
                     egui::Button::new(egui::RichText::new(label).font(regular(11.5))).min_size(vec2(0.0, 22.0)).corner_radius(6),
