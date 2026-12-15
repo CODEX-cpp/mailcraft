@@ -1300,6 +1300,7 @@ pub(crate) fn keep_side_width(app: &mut MailApp, shown: Rect) {
 /// The folder pane: favourites, then every account's folders.
 pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
     let panel = side_panel(app)
         // In the dark the pane and the list beside it are told apart by their own colours; on a
         // light window they are nearly one white, and a line parts them.
@@ -1471,7 +1472,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         });
         drag_ghost(app, ui);
     });
-    app.ui.folder_pane_width = shown.response.rect.width();
+    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.response.rect.width());
 }
 
 /// What the window calls a folder: in English always its own name; in another interface language,
