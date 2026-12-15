@@ -266,6 +266,9 @@ const DENSE_ROWS: f32 = 8.0;
 
 /// How wide the bar in the accent is down a selected row's left edge ([`Tokens::row_bar`]).
 const ROW_BAR_W: f32 = 3.0;
+/// How wide the bar in the accent is down an unread row's left edge with View › Highlight Unread
+/// Messages (#2817).
+const UNREAD_BAR_W: f32 = 4.0;
 
 /// How much shorter a row is in all: tighter spacing (`tight`) and a dense look (`dense`).
 fn row_tightening(tight: bool, dense: bool, one_line: bool) -> f32 {
@@ -1275,8 +1278,16 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // Unread wears a dot in the accent; under the pointer a read message shows a ring, so the
     // switch can be found. Placed at body.min.x + 10 (8.5..15.5 from the row's edge) so it clears
     // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
+    // With View › Highlight Unread Messages it wears a bar in the accent down the row's left edge
+    // instead, as unread results from the server do (#2817): beside the account's stripe when
+    // there is one, never under it.
     let dot = pos2(body.min.x + 10.0, line1);
-    if unread {
+    if unread && app.session.prefs.highlight_unread {
+        let left = if stripe_color.is_some() { rect.min.x + 2.0 + ACCOUNT_STRIPE } else { body.min.x };
+        let bar = Rect::from_min_max(pos2(left, body.min.y + 1.0), pos2(left + UNREAD_BAR_W, body.max.y - 1.0));
+        p.rect_filled(bar, 0.0, t.accent);
+        app.hit.add("messageUnreadBar", row.id, bar);
+    } else if unread {
         p.circle_filled(dot, 3.5, t.accent);
         app.hit.add("messageUnreadDot", row.id, Rect::from_center_size(dot, vec2(7.0, 7.0)));
     } else if read_hovered {
@@ -1472,8 +1483,12 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let mut x = sender_line_end;
     let date =
         crate::dates::list_label(mailcraft_engine::list::when(&m), app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+    // With View › Highlight Unread Messages an unread message's subject and time are in the
+    // accent's text colour too, not only its sender (#2817).
+    let highlight = app.session.prefs.highlight_unread;
+    let unread_ink = if highlight { ink(t.accent_text) } else { t.text };
     let (date_font, date_color) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1652,7 +1667,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     }
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
     let (sfont, scolor) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1809,6 +1824,8 @@ mod forward_attachment_tests;
 mod from_sender_menu_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
+#[cfg(test)]
+mod highlight_unread_tests;
 #[cfg(test)]
 mod list_height_tests;
 #[cfg(test)]

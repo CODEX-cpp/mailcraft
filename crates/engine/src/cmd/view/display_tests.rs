@@ -58,6 +58,19 @@ fn shaded_rows_toggle_and_are_kept_in_the_settings() {
 }
 
 #[test]
+fn highlighted_unread_toggles_and_is_kept_in_the_settings() {
+    let mut s = Session::empty();
+    assert!(!s.prefs.highlight_unread, "off until the owner turns it on: the dot stays the default");
+    assert_eq!(run(&mut s, "view.highlightUnread", json!({}))["value"], true);
+    assert_eq!(run(&mut s, "view.highlightUnread", json!({"value": true}))["value"], true);
+    let saved = serde_json::to_value(&s.prefs).unwrap();
+    assert_eq!(saved["highlightUnread"], true);
+    assert!(serde_json::from_value::<Prefs>(saved).unwrap().highlight_unread);
+    assert_eq!(run(&mut s, "view.highlightUnread", json!({}))["value"], false);
+    assert!(serde_json::to_value(&s.prefs).unwrap().get("highlightUnread").is_none(), "off is not written");
+}
+
+#[test]
 fn zoom_steps_and_stays_in_range() {
     let mut s = Session::empty();
     assert_eq!(run(&mut s, "view.zoom", json!({}))["value"], 100);
