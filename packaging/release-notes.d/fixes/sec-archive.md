@@ -1,1 +1,1 @@
-- A mailbox file can no longer make another account stand in as an online archive.
+- A mailbox file can no longer make another account stand in as an online archive, which Confirm servers leaves out, and so send a password to a server the owner wasn't shown ([GHSA-q3x9-p97h-j6mx](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-q3x9-p97h-j6mx)).
