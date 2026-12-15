@@ -1,0 +1,1 @@
+- A PGP/MIME message whose second part isn't a signature (unsigned HTML with a copied signature inside it, say) is no longer shown as Verified by the sender whose signature it copied ([GHSA-fq73-px8r-vrp4](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-fq73-px8r-vrp4)).
