@@ -119,7 +119,11 @@ fn in_classic_light_the_read_switch_covers_the_whole_unread_bar_beside_the_strip
     assert!(bar.min.x >= stripe.max.x, "bar {bar:?} clear of stripe {stripe:?}");
     let switch = harness.state().hit.rect("messageRead", moved).unwrap();
     assert!(switch.min.x <= bar.min.x && switch.max.x >= bar.max.x, "switch {switch:?} covers bar {bar:?}");
+    let selection = |h: &Window| (h.state().session.sel.whole.clone(), h.state().session.sel.focus_row);
+    let before = selection(&harness);
     testing::click(&mut harness, pos2(bar.max.x - 0.5, bar.center().y), egui::PointerButton::Primary, 1);
     harness.run_steps(3);
     assert!(harness.state().session.mailbox.message(moved).unwrap().read, "a click on the bar's right edge marks it read");
+    // Through the switch, not by selecting the row (which would mark it read too).
+    assert_eq!(selection(&harness), before, "the click leaves the selection as it was");
 }
