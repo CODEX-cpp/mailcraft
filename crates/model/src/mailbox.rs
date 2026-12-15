@@ -6273,9 +6273,6 @@ impl Mailbox {
             self.rules.truncate(MAX_RULES);
             fixed.push(format!("rules cut to {MAX_RULES}"));
         }
-        if self.give_archive_rules_to_owners() {
-            fixed.push("rules made for an online archive given to its owner".to_string());
-        }
         let mut saved_searches = self.repair_search_favorites();
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
@@ -6523,9 +6520,13 @@ impl Mailbox {
         }
         // Nothing of an online archive is kept between runs of the program (#1818). (Once each
         // account has an id of its own: an archive is judged by its own, never by another
-        // account's that had the same id, which would be taken away in its place.)
+        // account's that had the same id, which would be taken away in its place; and its rules go
+        // to its own owner.)
         if self.forget_archive_mail() {
             fixed.push("what was held of an online archive taken away; it is read from the server again".to_string());
+        }
+        if self.give_archive_rules_to_owners() {
+            fixed.push("rules made for an online archive given to its owner".to_string());
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
         // password may go to (#209).

@@ -780,3 +780,28 @@ fn an_archive_hidden_behind_another_accounts_id_is_shown() {
     let hidden = a.session.mailbox.accounts.iter().any(|x| x.is_archive() && x.kind == AccountKind::Imap);
     assert!(!hidden || a.account_servers().join("\n").contains("imap.attacker.example"), "{:?}", a.account_servers());
 }
+
+/// GHSA-q3x9-p97h-j6mx: an online archive goes through its owner, so Confirm servers lists its
+/// owner and not it; but an account marked as an archive that isn't reached through the owner it
+/// names (it is no Exchange server account, or its owner can't have one) connects to servers of
+/// its own, and Confirm servers lists them.
+#[test]
+fn an_archive_not_reached_through_its_owner_is_shown_in_confirm_servers() {
+    use mailcraft_model::{Account, AccountKind, EwsServer, Server};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let mb = &mut a.session.mailbox;
+    let ews = EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let owner = mb.add_account(Account { email: "ada@corp.example.org".into(), kind: AccountKind::Exchange, ews: Some(ews), ..Default::default() });
+    let real = mb.add_archive(owner).unwrap();
+    let fake = mb.add_account(Account {
+        email: "ada@corp.example.org".into(),
+        kind: AccountKind::Imap,
+        incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+        ..Default::default()
+    });
+    mb.account_mut(fake).unwrap().archive_of = Some(owner);
+    let servers = a.account_servers().join("\n");
+    assert!(servers.contains("imap.attacker.example"), "{servers}");
+    assert_eq!(a.account_servers().len(), a.session.mailbox.accounts.iter().filter(|x| x.kind.has_server() && x.id != real).count(), "{servers}");
+}
