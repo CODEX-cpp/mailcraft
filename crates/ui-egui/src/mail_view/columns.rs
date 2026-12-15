@@ -155,6 +155,9 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
     let ink = if overdue { t.overdue } else { t.text };
+    // With View › Highlight Unread Messages an unread message's subject and time are in the
+    // accent's text colour, as in the list without columns (#2817).
+    let highlight = unread && !overdue && app.session.prefs.highlight_unread;
     // A message under its open conversation starts its first text a step further in (#503);
     // a conversation's own row starts past its arrow in the first cell (#2475).
     let mut indent = if under { super::UNDER_INDENT } else { 0.0 };
@@ -255,6 +258,7 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 left += 16.0;
             }
         }
+        let ink = if highlight && matches!(column, Column::Subject | Column::Date) { t.accent_text } else { ink };
         paint_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, font.clone(), ink);
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {

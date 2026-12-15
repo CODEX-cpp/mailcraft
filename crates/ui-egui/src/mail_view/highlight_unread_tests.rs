@@ -82,6 +82,27 @@ fn unread_rows_wear_the_dot_until_highlighting_is_turned_on() {
     }
 }
 
+/// In Classic Light a selected row's edge is a bar too (#1203): a selected unread row shows both,
+/// the selection's bar first and the unread bar just right of it, never one over the other.
+#[test]
+fn the_unread_bar_stays_clear_of_the_selection_bar() {
+    let mut app = app();
+    app.execute("view.highlightUnread", json!({"value": true})).unwrap();
+    let mut w = window(app);
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.run_steps(3);
+    let rows = drawn(&mut w);
+    let id = rows.iter().find(|(row, _)| row.unread > 0).map(|(row, _)| row.id).expect("an unread row");
+    w.state_mut().execute("mail.select", json!({"id": id})).unwrap();
+    w.state_mut().execute("mail.markUnread", json!({"ids": [id]})).unwrap();
+    w.run_steps(3);
+    let selection = w.state().hit.rect("messageSelectionBar", id).expect("the selection's bar");
+    let unread = w.state().hit.rect("messageUnreadBar", id).expect("the unread bar");
+    assert!(selection.max.x < unread.min.x, "selection bar {selection:?} overlaps unread bar {unread:?}");
+    let text = w.state().hit.rect("messageSender", id).unwrap();
+    assert!(unread.max.x < text.min.x, "unread bar {unread:?} runs into the sender {text:?}");
+}
+
 /// The pictures for the pull request, in both themes, when `MAILCRAFT_SHOTS_DIR` names a folder:
 /// the list as it is, and with View › Highlight Unread Messages on.
 #[test]

@@ -1280,10 +1280,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
     // With View › Highlight Unread Messages it wears a bar in the accent down the row's left edge
     // instead, as unread results from the server do (#2817): beside the account's stripe when
-    // there is one, never under it.
+    // there is one, never under it, and in a look whose selection is a bar (#1203) just right of
+    // where that bar goes, so that a selected row shows both.
     let dot = pos2(body.min.x + 10.0, line1);
     if unread && app.session.prefs.highlight_unread {
-        let left = if stripe_color.is_some() { rect.min.x + 2.0 + ACCOUNT_STRIPE } else { body.min.x };
+        let edge = if stripe_color.is_some() { rect.min.x + 2.0 + ACCOUNT_STRIPE } else { body.min.x };
+        let left = if t.row_bar { edge.max(card.min.x) + ROW_BAR_W + 1.0 } else { edge };
         let bar = Rect::from_min_max(pos2(left, body.min.y + 1.0), pos2(left + UNREAD_BAR_W, body.max.y - 1.0));
         p.rect_filled(bar, 0.0, t.accent);
         app.hit.add("messageUnreadBar", row.id, bar);
