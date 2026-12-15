@@ -1436,6 +1436,16 @@ impl RichText {
         Ok(())
     }
 
+    /// Whether some text here looks any way of its own (bold, size, colour, font, highlight…).
+    /// A link alone is where the text leads, not a look.
+    pub fn has_look(&self) -> bool {
+        let plain = Style::default();
+        self.paragraphs
+            .iter()
+            .flat_map(|p| &p.runs)
+            .any(|run| run.picture.is_none() && run.table.is_none() && Style { link: None, ..run.style.clone() } != plain)
+    }
+
     /// Change how `[from, to)` looks. A link must be to an address [`safe_link`] accepts.
     pub fn format(&mut self, from: usize, to: usize, change: &Format) -> Result<(), ModelError> {
         if let Format::Link(Some(url)) = change

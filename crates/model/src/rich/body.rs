@@ -95,6 +95,10 @@ pub struct RichBody {
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
+    /// Where the last paste put text with a look of its own (start, end), and the number of undo
+    /// steps just after it. The offer to take that look off stands while nothing else was edited.
+    #[serde(skip)]
+    pasted_look: Option<(usize, usize, u64)>,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -233,6 +237,9 @@ impl RichBody {
         if text != self.text && !typing {
             self.push_undo();
         }
+        if text != self.text {
+            self.pasted_look = None;
+        }
         self.text = text;
         self.selection = selection;
         Ok(())
@@ -258,6 +265,7 @@ impl RichBody {
         self.text = text;
         self.pending = None;
         self.typing = None;
+        self.pasted_look = None;
         Ok(())
     }
 
@@ -400,7 +408,32 @@ impl RichBody {
         })?;
         self.pending = None;
         self.typing = None;
+        let end = self.selection.head;
+        self.pasted_look = (fragment.has_look() && end > sel.start()).then_some((sel.start(), end, self.undo_pushes));
         Ok(())
+    }
+
+    /// The span the last paste filled with text that has a look of its own, while nothing was
+    /// edited since (an undo or a redo that leaves it so counts as nothing).
+    pub fn pasted_look(&self) -> Option<(usize, usize)> {
+        let (from, to, pushes) = self.pasted_look?;
+        (pushes == self.undo_pushes && self.redo.is_empty() && from < to && to <= self.text.len()).then_some((from, to))
+    }
+
+    /// Keep the look of what was pasted: the offer to take it off is dropped.
+    pub fn keep_pasted_look(&mut self) {
+        self.pasted_look = None;
+    }
+
+    /// Take the look off what the last paste put in, as one undo step: it is written as the rest
+    /// of the message is (size, font and colour are the message's own), and a link keeps its
+    /// address. Lists, alignment and tables stay. Whether there was something to do.
+    pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
+        let Some((from, to)) = self.pasted_look() else { return Ok(false) };
+        self.edit(false, |t, _| t.format(from, to, &Format::Look(Style::default())))?;
+        self.pasted_look = None;
+        self.typing = None;
+        Ok(true)
     }
 
     /// Remove `[from, to)`; the caret goes where it was.

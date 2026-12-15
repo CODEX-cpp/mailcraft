@@ -1,0 +1,108 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A paste that brings a look of its own (a colour, a font, a size…) offers to take that look off
+//! that text alone: written as the rest of the message is, one undo step, links and lists kept.
+
+use mailcraft_time::{Date, DateTime};
+use serde_json::{Value, json};
+
+use crate::{Compose, Session, sample};
+
+const GREY: &str = "<span style=\"color:#EAECF0\">grey words</span>";
+
+fn session() -> Session {
+    let now = DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0);
+    Session::at(sample::mailbox(now, 0), now, 0)
+}
+
+fn run(s: &mut Session, id: &str, params: Value) -> Value {
+    s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
+}
+
+fn compose(s: &Session) -> &Compose {
+    s.compose.as_ref().unwrap()
+}
+
+/// A new message with "Hello " typed and `html` pasted after it: the paste is characters 6 to 6 + n.
+fn pasted(html: &str) -> Session {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.type", json!({"text": "Hello "}));
+    run(&mut s, "edit.paste", json!({"html": html}));
+    s
+}
+
+fn grey(s: &Session, from: usize, to: usize) -> bool {
+    compose(s).body.text().all(from, to, |st| st.color.as_deref() == Some("#eaecf0")).unwrap()
+}
+
+fn plain_look(s: &Session, from: usize, to: usize) -> bool {
+    compose(s).body.text().all(from, to, |st| st.color.is_none() && st.font.is_none() && st.size.is_none() && st.highlight.is_none()).unwrap()
+}
+
+#[test]
+fn taking_the_look_off_a_paste_changes_that_text_alone() {
+    let mut s = pasted(GREY);
+    assert!(s.enabled("edit.pastedLook"));
+    assert!(grey(&s, 6, 16));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    assert!(plain_look(&s, 0, 16));
+    assert!(compose(&s).body.plain().starts_with("Hello grey words"));
+    assert!(!s.enabled("edit.pastedLook"));
+    // One undo step puts the look back.
+    run(&mut s, "compose.undo", json!({}));
+    assert!(grey(&s, 6, 16));
+    assert!(compose(&s).body.plain().starts_with("Hello grey words"));
+}
+
+#[test]
+fn keeping_the_look_drops_the_offer_and_leaves_the_text() {
+    let mut s = pasted(GREY);
+    run(&mut s, "edit.pastedLook", json!({"keep": true}));
+    assert!(!s.enabled("edit.pastedLook"));
+    assert!(grey(&s, 6, 16));
+    assert!(s.run("edit.pastedLook", &json!({"keep": false})).is_err());
+}
+
+#[test]
+fn the_offer_ends_with_the_next_edit_or_the_next_paste() {
+    let mut s = pasted(GREY);
+    run(&mut s, "compose.type", json!({"text": "x"}));
+    assert!(!s.enabled("edit.pastedLook"));
+    let mut s = pasted(GREY);
+    run(&mut s, "edit.paste", json!({"html": "<p>plain words</p>"}));
+    assert!(!s.enabled("edit.pastedLook"), "a paste with no look of its own offers nothing");
+    // An undo of the paste takes the offer away, and the redo brings the same one back.
+    let mut s = pasted(GREY);
+    run(&mut s, "compose.undo", json!({}));
+    assert!(!s.enabled("edit.pastedLook"));
+    run(&mut s, "compose.redo", json!({}));
+    assert!(s.enabled("edit.pastedLook"));
+}
+
+#[test]
+fn a_link_alone_is_no_look_and_a_link_keeps_its_address() {
+    let s = pasted("<a href=\"https://example.org/x\">site</a>");
+    assert!(!s.enabled("edit.pastedLook"));
+    let mut s = pasted("<a href=\"https://example.org/x\" style=\"color:red\"><b>site</b></a> and <i>more</i>");
+    assert!(s.enabled("edit.pastedLook"));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    let runs: Vec<_> = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).cloned().collect();
+    assert!(runs.iter().any(|r| r.style.link.as_deref() == Some("https://example.org/x")), "{runs:?}");
+    assert!(runs.iter().all(|r| r.style.color.is_none() && !r.style.bold && !r.style.italic), "{runs:?}");
+}
+
+#[test]
+fn a_plain_text_message_and_junk_params_offer_and_do_nothing() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    run(&mut s, "edit.paste", json!({"html": GREY}));
+    assert!(!s.enabled("edit.pastedLook"));
+    assert!(s.run("edit.pastedLook", &json!({"keep": false})).is_err());
+    let mut s = pasted(GREY);
+    for junk in [json!({}), json!({"keep": 5}), json!({"keep": "no"}), json!(null)] {
+        assert!(s.run("edit.pastedLook", &junk).is_err(), "{junk}");
+    }
+    assert!(s.enabled("edit.pastedLook"));
+}

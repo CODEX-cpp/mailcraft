@@ -9600,6 +9600,11 @@ msgid "Keep Rule on Server"
 msgstr "Păstrare regulă pe server"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Keep Style"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14825,6 +14830,16 @@ msgstr "Lipiți sau scrieți codul HTML al semnăturii"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Lipirea nu primește parametri: pune ce s-a copiat sau decupat acolo unde este aleasă o oră"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Pasted Look"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Pasted text has a look of its own."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15965,6 +15980,11 @@ msgstr "Eliminare calendar partajat"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Eliminare cutie poștală partajată"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Remove Style"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27863,6 +27883,11 @@ msgstr "nimic de anulat"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "nimic de anulat în mesaj"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+msgid "nothing was pasted with a look of its own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

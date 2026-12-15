@@ -9563,6 +9563,11 @@ msgid "Keep Rule on Server"
 msgstr "Conserva la regola sul server"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Keep Style"
+msgstr "Mantieni stile"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14780,6 +14785,16 @@ msgstr "Incolla o scrivi l'HTML della firma"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Incolla non accetta parametri: mette ciò che è stato copiato o tagliato dove è scelto un orario"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Pasted Look"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Pasted text has a look of its own."
+msgstr "Il testo incollato ha uno stile proprio."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15909,6 +15924,11 @@ msgstr "Rimuovi calendario condiviso"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Rimuovi cassetta postale condivisa"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Remove Style"
+msgstr "Rimuovi stile"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27747,6 +27767,11 @@ msgstr "niente da annullare"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "niente da annullare nel messaggio"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+msgid "nothing was pasted with a look of its own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

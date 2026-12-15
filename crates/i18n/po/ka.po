@@ -9582,6 +9582,11 @@ msgid "Keep Rule on Server"
 msgstr "წესის სერვერზე შენახვა"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Keep Style"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14803,6 +14808,16 @@ msgstr "ჩასვით ან დაწერეთ ხელმოწერ
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "ჩასმა პარამეტრებს არ იღებს: დაკოპირებულს ან ამოჭრილს სვამს იქ, სადაც დროა არჩეული"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Pasted Look"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Pasted text has a look of its own."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15942,6 +15957,11 @@ msgstr "გაზიარებული კალენდრის წაშ�
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "საერთო საფოსტო ყუთის წაშლა"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+msgid "Remove Style"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27807,6 +27827,11 @@ msgstr "დასაბრუნებელი არაფერია"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "წერილში დასაბრუნებელი არაფერია"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+msgid "nothing was pasted with a look of its own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
