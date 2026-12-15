@@ -72,6 +72,8 @@ mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
 #[cfg(test)]
+mod control_trail_tests;
+#[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
 mod rtl_dialogs_tests;

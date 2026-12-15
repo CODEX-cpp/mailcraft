@@ -1,0 +1,1 @@
+- An agent connected to the window, even one allowed nothing, can no longer read what the owner types, a password among it, from the window's record of its input: a key that types a character is kept there without its name ([GHSA-gvrc-mgm6-87cf](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-gvrc-mgm6-87cf)).
