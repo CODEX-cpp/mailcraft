@@ -13,8 +13,9 @@
 //!   come as they are, not packed;
 //! - looks the host's name up itself and refuses the lot when any of its addresses is this
 //!   machine, a private or link-local network, or anything else that is not the public internet
-//!   ([`is_public`]); it then connects to the very addresses it checked, so a name can't answer
-//!   one thing when it is checked and another when it is used;
+//!   ([`is_public`]), or an IPv6 address that stands for such an IPv4 one under the network's own
+//!   NAT64 prefix ([`crate::nat64`]); it then connects to the very addresses it checked, so a
+//!   name can't answer one thing when it is checked and another when it is used;
 //! - follows at most [`MAX_REDIRECTS`] redirects, each new address checked in the same way;
 //! - takes at most [`MAX_BYTES`] for a picture, the answers of the redirects on the way counted
 //!   in and whatever it unpacks to as well, and gives the whole of it [`PATIENCE`]. A server
@@ -48,6 +49,7 @@ use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
 use crate::NetError;
 use crate::http::{self, Url};
+use crate::nat64;
 
 /// Largest picture taken, in bytes; what the redirects on the way to it answered counts too.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -64,6 +66,9 @@ const IO: Duration = Duration::from_secs(10);
 /// Most addresses of one host that are tried, and most that a lookup may give.
 const MAX_ADDRESSES: usize = 4;
 const MAX_LOOKED_UP: usize = 16;
+/// Longest wait for the network's NAT64 prefixes ([`crate::nat64`]); without an answer by then,
+/// the addresses are judged as on a network without them.
+const NAT64_PATIENCE: Duration = Duration::from_secs(5);
 /// What every request says of its sender: nothing about this machine or its owner. In the
 /// browsers' form, because web firewalls (ModSecurity's rules among them) refuse a request whose
 /// sender doesn't read like one, most often with 406 (#46).
@@ -238,6 +243,16 @@ impl Reach<'_> {
             return true;
         }
         is_public(address.ip())
+    }
+
+    /// Whether `address` could carry an IPv4 one under a NAT64 prefix of the network's own
+    /// ([`crate::nat64`]): an IPv6 address, which [`Reach::allows`] judged on its own.
+    fn may_carry(&self, address: &SocketAddr) -> bool {
+        #[cfg(test)]
+        if self.stand_ins.contains(address) {
+            return false;
+        }
+        address.is_ipv6()
     }
 }
 
@@ -574,6 +589,18 @@ fn addresses(host: &str, port: u16, reach: &Reach<'_>, deadline: Instant, cancel
     // and into the owner's network is up to no good.
     if !found.iter().all(|address| reach.allows(address)) {
         return Err(PictureError::NotPublic);
+    }
+    // An IPv6 address may carry a private IPv4 one under a NAT64 prefix of the network's own,
+    // which the network is asked for only when there is such an address to judge.
+    if found.iter().any(|address| reach.may_carry(address)) {
+        let patience = deadline.saturating_duration_since(Instant::now()).min(NAT64_PATIENCE);
+        let prefixes = nat64::prefixes(&(reach.lookup)(nat64::DISCOVERY_NAME, 0, patience, cancel));
+        if cancel.is_cancelled() {
+            return Err(PictureError::Cancelled);
+        }
+        if found.iter().any(|address| reach.may_carry(address) && nat64::reaches_inside(&prefixes, address.ip())) {
+            return Err(PictureError::NotPublic);
+        }
     }
     Ok(in_turns(found).into_iter().take(MAX_ADDRESSES).collect())
 }
@@ -1029,6 +1056,10 @@ mod cancel_tests;
 #[cfg(test)]
 #[path = "secure_tests.rs"]
 mod secure_tests;
+
+#[cfg(test)]
+#[path = "pictures_nat64_tests.rs"]
+mod nat64_tests;
 
 #[cfg(test)]
 mod tests {

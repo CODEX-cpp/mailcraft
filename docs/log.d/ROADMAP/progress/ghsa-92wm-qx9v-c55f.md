@@ -1,0 +1,1 @@
+| 2026-12-15 | GHSA-92wm-qx9v-c55f: picture downloads and other public-only requests judge an IPv6 address under the network's own NAT64 prefix (learnt from `ipv4only.arpa`, RFC 7050) by the IPv4 address it carries |

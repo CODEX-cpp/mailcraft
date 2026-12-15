@@ -333,7 +333,7 @@ pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, 
 fn dial(host: &str, port: u16, loopback_only: bool, reach: Reach, connect: Duration, io: Duration) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
-    let addresses = allowed(found, loopback_only, reach).map_err(failed)?;
+    let addresses = allowed(found, loopback_only, reach, nat64_answer).map_err(failed)?;
     let tcp = connect_first(&addresses, connect).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
@@ -346,12 +346,29 @@ fn dial(host: &str, port: u16, loopback_only: bool, reach: Reach, connect: Durat
     Ok(tcp)
 }
 
-/// Those of the addresses a name has that may be connected to, or why none of them may.
-fn allowed(found: Vec<SocketAddr>, loopback_only: bool, reach: Reach) -> Result<Vec<SocketAddr>, Text> {
-    if reach == Reach::Public && !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
-        return Err(said!("its address is on this computer or a private network"));
+/// Those of the addresses a name has that may be connected to, or why none of them may. With
+/// [`Reach::Public`], an IPv6 address is also judged by the IPv4 one it carries under a NAT64
+/// prefix of the network's own ([`crate::nat64`]), which `nat64` finds the addresses of
+/// `ipv4only.arpa` for; it is asked only when there is an IPv6 address to judge.
+fn allowed(found: Vec<SocketAddr>, loopback_only: bool, reach: Reach, nat64: impl FnOnce() -> Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Text> {
+    if reach == Reach::Public {
+        let inside = || said!("its address is on this computer or a private network");
+        if !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
+            return Err(inside());
+        }
+        if found.iter().any(SocketAddr::is_ipv6) {
+            let prefixes = crate::nat64::prefixes(&nat64());
+            if found.iter().any(|address| crate::nat64::reaches_inside(&prefixes, address.ip())) {
+                return Err(inside());
+            }
+        }
     }
     Ok(found.into_iter().filter(|a| !loopback_only || a.ip().is_loopback()).take(MAX_ADDRESSES).collect())
+}
+
+/// The system's addresses for [`crate::nat64::DISCOVERY_NAME`]; none when it has none.
+fn nat64_answer() -> Vec<SocketAddr> {
+    (crate::nat64::DISCOVERY_NAME, 0).to_socket_addrs().map(|found| found.take(MAX_ADDRESSES).collect()).unwrap_or_default()
 }
 
 /// Connect using the bounded fallback loop shared with the deterministic regressions.
