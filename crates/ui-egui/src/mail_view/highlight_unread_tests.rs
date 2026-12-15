@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! View › Highlight Unread Messages (#2817): an unread message wears a bar in the accent down its
-//! row's left edge in place of the dot; read messages wear neither, and with the option off the
-//! list looks as before.
+//! row's left edge in place of the dot; read messages wear neither. It is on from the start, and
+//! with it off the list looks as before, with the dot.
 
 use mailcraft_engine::Session;
 use serde_json::json;
@@ -51,9 +51,7 @@ fn drawn(harness: &mut Window) -> Vec<(Row, Rect)> {
 
 #[test]
 fn unread_rows_wear_a_bar_down_their_left_edge() {
-    let mut app = app();
-    app.execute("view.highlightUnread", json!({"value": true})).unwrap();
-    let mut harness = window(app);
+    let mut harness = window(app());
     let rows = drawn(&mut harness);
     assert!(rows.iter().any(|(row, _)| row.unread > 0) && rows.iter().any(|(row, _)| row.unread == 0), "read and unread rows");
     for (row, rect) in &rows {
@@ -72,12 +70,14 @@ fn unread_rows_wear_a_bar_down_their_left_edge() {
 }
 
 #[test]
-fn unread_rows_wear_the_dot_until_highlighting_is_turned_on() {
-    let mut harness = window(app());
+fn turned_off_unread_rows_wear_the_dot_again() {
+    let mut app = app();
+    app.execute("view.highlightUnread", json!({"value": false})).unwrap();
+    let mut harness = window(app);
     let rows = drawn(&mut harness);
     for (row, _) in &rows {
         let hit = &harness.state().hit;
-        assert!(hit.rect("messageUnreadBar", row.id).is_none(), "row {}: no bar by default", row.id);
+        assert!(hit.rect("messageUnreadBar", row.id).is_none(), "row {}: no bar once turned off", row.id);
         assert_eq!(hit.rect("messageUnreadDot", row.id).is_some(), row.unread > 0, "row {}: the dot as before", row.id);
     }
 }
@@ -86,9 +86,7 @@ fn unread_rows_wear_the_dot_until_highlighting_is_turned_on() {
 /// the selection's bar first and the unread bar just right of it, never one over the other.
 #[test]
 fn the_unread_bar_stays_clear_of_the_selection_bar() {
-    let mut app = app();
-    app.execute("view.highlightUnread", json!({"value": true})).unwrap();
-    let mut w = window(app);
+    let mut w = window(app());
     w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.run_steps(3);
     let rows = drawn(&mut w);

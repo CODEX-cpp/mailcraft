@@ -3,7 +3,7 @@
 //! The message list in columns (#344): one geometry for the heading row, local messages and
 //! results found on the server.
 
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::columns::{Column, Columns};
 use mailcraft_model::{FlagStatus, Importance, Message};
 use serde_json::json;
@@ -150,13 +150,24 @@ fn sort_mark_x(cell: Rect, written: f32) -> Option<f32> {
 
 /// Metadata only: no body or attachment is loaded to paint a column, but for the seal, whose check
 /// reads the bytes a signed message came as, one row a frame ([`crate::reading::signature_seal`]).
-pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread: bool, members: usize, under: bool, server: bool) {
+/// `background` is what the row's layers make under its text ([`crate::theme::RowLayers::under`]).
+pub(super) fn paint(
+    app: &mut MailApp,
+    ui: &Ui,
+    m: &Message,
+    rect: Rect,
+    unread: bool,
+    members: usize,
+    under: bool,
+    server: bool,
+    background: Color32,
+) {
     let t = Tokens::get(ui.ctx());
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
     let ink = if overdue { t.overdue } else { t.text };
     // With View › Highlight Unread Messages an unread message's subject and time are in the
-    // accent's text colour, as in the list without columns (#2817).
+    // accent's text colour, fitted to the row's background, as in the list without columns (#2817).
     let highlight = unread && !overdue && app.session.prefs.highlight_unread;
     // A message under its open conversation starts its first text a step further in (#503);
     // a conversation's own row starts past its arrow in the first cell (#2475).
@@ -258,7 +269,7 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 left += 16.0;
             }
         }
-        let ink = if highlight && matches!(column, Column::Subject | Column::Date) { t.accent_text } else { ink };
+        let ink = if highlight && matches!(column, Column::Subject | Column::Date) { t.text_ink_on(t.accent_text, background) } else { ink };
         paint_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, font.clone(), ink);
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {
