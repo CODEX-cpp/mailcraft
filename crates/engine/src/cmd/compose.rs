@@ -806,7 +806,6 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     }
     // (Answered from the account that sends: the copy here is this command's own.)
     m.account = composing_account(s, m.account);
-    let is_mine = |a: &Address| is_owners(s, &a.email);
     // From the address the original was sent to (#797).
     let from = reply_from(s, &m);
     let (to, cc) = match mode {
