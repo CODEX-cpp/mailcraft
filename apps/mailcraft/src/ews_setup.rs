@@ -76,7 +76,9 @@ pub(crate) struct Real;
 /// The window's kind for a failed exchange of the search.
 fn transport_failure(error: NetError) -> TransportError {
     match error {
-        NetError::Certificate(_) | NetError::Tls { .. } => TransportError::Tls,
+        // A server that offers only older encryption is a secure connection that couldn't be set
+        // up, not one that isn't there: the search keeps the more telling reason (#1881).
+        NetError::Certificate(_) | NetError::Tls { .. } | NetError::OlderEncryption { .. } => TransportError::Tls,
         NetError::Connect { .. } => TransportError::Unreachable,
         error if mailcraft_net::https::is_too_long(&error) => TransportError::BodyTooLarge,
         _ => TransportError::Other,
