@@ -69,6 +69,7 @@ fn an_exchange_account_is_added_and_its_commands_answer() {
             url: URL.into(),
             username: "CORP\\ada".into(),
             trusted: String::new(),
+            older_encryption: false,
             hierarchy: String::new(),
             parents: false,
             ..Default::default()

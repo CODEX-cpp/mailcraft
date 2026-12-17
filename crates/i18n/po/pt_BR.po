@@ -21817,6 +21817,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "O servidor respondeu, mas não como um servidor Exchange. Confira o endereço em Configurações do servidor."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24667,6 +24672,16 @@ msgstr "Usar meu próprio provedor de identidade"
 msgid "Use my own working hours"
 msgstr "Usar meu próprio horário de trabalho"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this server?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -25892,6 +25907,11 @@ msgstr "Sua própria chave só é removida por você, na janela"
 #, fuzzy
 msgid "Your own name."
 msgstr "Seu próprio nome."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -30836,6 +30856,11 @@ msgstr "{host} é o que a base ISP da Mozilla lista para {domain}."
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} é o que {domain} publica para programas de email (seu documento autoconfig)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

@@ -853,8 +853,13 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
                 Some(Value::Bool(cloud)) => server.cloud_archive = *cloud,
                 Some(_) => return Err(bad("`ews.cloudArchive` is true or false")),
             }
+            match settings.get("olderEncryption") {
+                None => {}
+                Some(Value::Bool(agreed)) => (server.older_encryption, given) = (*agreed, true),
+                Some(_) => return Err(bad("`ews.olderEncryption` is true or false")),
+            }
         }
-        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string}")),
+        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string, \"olderEncryption\"?: bool}")),
     }
     if (given || before.is_none())
         && let Some(why) = server.problem()
