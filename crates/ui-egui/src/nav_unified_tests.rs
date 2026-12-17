@@ -112,3 +112,46 @@ fn all_inboxes_is_added_to_favorites_from_its_menu_and_opens_from_there() {
     assert!(harness.state().session.mailbox.all_accounts_favorites.is_empty());
     assert!(harness.state().hit.rect("unifiedFavorite", 0).is_none());
 }
+
+/// The pictures for the pull request (#2904), in both themes, when `MAILCRAFT_SHOTS_DIR` names a
+/// folder: All Inboxes' right-click menu, then All Inboxes and All Sent Items under Favorites with
+/// All Inboxes open.
+#[test]
+fn shots() {
+    let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") else { return };
+    let dir = std::path::Path::new(&dir);
+    let save = |w: &mut egui_kittest::Harness<'static, MailApp>, name: &str| {
+        for theme in ["light", "dark"] {
+            w.state_mut().execute("ui.theme", serde_json::json!({"value": theme})).unwrap();
+            w.run_steps(4);
+            w.render().unwrap().save(dir.join(format!("{name}-{theme}.png"))).unwrap();
+        }
+    };
+    let mut w = window();
+    let work = w.state_mut().session.mailbox.add_account(mailcraft_model::Account {
+        name: "Work".into(),
+        email: "me@work.example".into(),
+        ..Default::default()
+    });
+    let work_inbox = w.state().session.mailbox.folder_of_kind(work, FolderKind::Inbox).unwrap();
+    let m = mailcraft_model::Message {
+        folder: work_inbox,
+        from: mailcraft_model::Address::new("Sam Lee", "sam@work.example"),
+        subject: "Rota for next week".into(),
+        date: 1_791_990_000,
+        ..Default::default()
+    };
+    w.state_mut().session.mailbox.add_message(m).unwrap();
+    w.run_steps(3);
+    let row = w.state().hit.rect("unifiedFolder", 0).unwrap();
+    right_click(&mut w, row.center());
+    save(&mut w, "all-inboxes-menu");
+    w.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    w.run_steps(3);
+    for kind in ["inbox", "sent"] {
+        w.state_mut().execute("folder.favorite", serde_json::json!({"allAccounts": kind, "value": true})).unwrap();
+    }
+    w.state_mut().execute("view.allAccounts", serde_json::json!({"kind": "inbox"})).unwrap();
+    w.run_steps(4);
+    save(&mut w, "all-inboxes-favorite");
+}
