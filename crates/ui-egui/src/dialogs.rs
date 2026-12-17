@@ -657,7 +657,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
-        "mail.openAttachment" => {
+        "mail.openAttachment" | "mail.openAttachmentWith" => {
             let (title, text, action) = crate::attachment_open::question(app, params)?;
             question(&title, text, &action)
         }
