@@ -523,8 +523,10 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn favorite(s: &mut Session, v: &Value) -> CmdResult {
-    if let Some(code) = p::str(v, "allAccounts") {
-        return favorite_all_accounts(s, code, p::bool(v, "value"));
+    // Present at all, it names a row of All Accounts, never the folder in view (#2904).
+    if let Some(sel) = v.get("allAccounts") {
+        let code = sel.as_str().ok_or_else(|| bad("`allAccounts` is inbox, drafts, sent, deleted or archive"))?;
+        return favorite_all_accounts(s, code, p::opt_bool(v, "value")?);
     }
     let id = target(s, v)?;
     // Outlook's list is only ever read: a mark made here would show nowhere, and nothing is

@@ -323,6 +323,22 @@ fn an_all_accounts_favorite_leaves_outlooks_list_alone_and_takes_only_its_kinds(
     assert_eq!(crate::unified::favorites(&s.mailbox), [FolderKind::Inbox]);
 }
 
+/// `allAccounts` that isn't a name, or `value` that isn't true or false, is refused: never taken
+/// to mean the folder in view, or a toggle (#2904).
+#[test]
+fn an_all_accounts_favorite_with_a_wrong_kind_of_value_is_refused() {
+    let (mut s, a, _) = two();
+    let id = inbox(&s, a);
+    s.view.folder = id;
+    s.mailbox.folder_mut(id).unwrap().favorite = true;
+    for wrong in [json!({"allAccounts": 42, "value": false}), json!({"allAccounts": null})] {
+        assert!(s.run("folder.favorite", &wrong).is_err(), "{wrong}");
+    }
+    assert!(s.mailbox.folder(id).unwrap().favorite);
+    assert!(s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": "false"})).is_err());
+    assert!(crate::unified::favorites(&s.mailbox).is_empty());
+}
+
 /// With one mailbox there is no All Accounts: none goes among the Favorites, and one put there
 /// with two is hidden until there are two again (#2904).
 #[test]
