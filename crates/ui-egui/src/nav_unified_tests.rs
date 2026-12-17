@@ -3,6 +3,8 @@
 //! All Accounts at the top of the folder pane (#625): only with two accounts, and a click on All
 //! Inboxes lists every account's Inbox, its row the one highlighted.
 
+use egui_kittest::kittest::Queryable;
+
 use super::tests::window;
 use super::*;
 
@@ -55,4 +57,58 @@ fn empty_folder_is_greyed_over_all_deleted_items() {
     assert!(!app.enabled("folder.empty"));
     // Nothing is filled in for it: run without a folder, it refuses.
     assert!(app.execute("folder.empty", serde_json::json!({})).is_err());
+}
+
+fn right_click(harness: &mut egui_kittest::Harness<'static, MailApp>, pos: Pos2) {
+    harness.event(egui::Event::PointerMoved(pos));
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        harness.step();
+    }
+    harness.run_steps(2);
+}
+
+/// All Inboxes goes among the Favorites from its right-click menu (#2904): its row there has its
+/// unread count, opens every account's Inbox, is highlighted with the row under All Accounts, and
+/// its own menu takes it out again. No account's folder is marked a favourite for it.
+#[test]
+fn all_inboxes_is_added_to_favorites_from_its_menu_and_opens_from_there() {
+    let mut harness = window();
+    let work = harness.state_mut().session.mailbox.add_account(mailcraft_model::Account {
+        name: "Work".into(),
+        email: "me@work.example".into(),
+        ..Default::default()
+    });
+    let work_inbox = harness.state().session.mailbox.folder_of_kind(work, FolderKind::Inbox).unwrap();
+    let m = mailcraft_model::Message { folder: work_inbox, subject: "From work".into(), date: 1_791_990_000, ..Default::default() };
+    harness.state_mut().session.mailbox.add_message(m).unwrap();
+    harness.run_steps(3);
+    assert!(harness.state().hit.rect("unifiedFavorite", 0).is_none());
+    let favorites_before: Vec<Id> = harness.state().session.mailbox.folders.iter().filter(|f| f.favorite).map(|f| f.id).collect();
+
+    let row = harness.state().hit.rect("unifiedFolder", 0).unwrap();
+    right_click(&mut harness, row.center());
+    harness.get_by_label("Add to Favorites").click();
+    harness.run_steps(3);
+    assert_eq!(harness.state().session.mailbox.all_accounts_favorites, [FolderKind::Inbox]);
+    let favorites_after: Vec<Id> = harness.state().session.mailbox.folders.iter().filter(|f| f.favorite).map(|f| f.id).collect();
+    assert_eq!(favorites_after, favorites_before, "no folder is marked for it");
+
+    // Under the Favorites heading, below All Accounts.
+    let heading = harness.state().hit.rect("folderHeading", FAVORITES).expect("a Favorites heading");
+    let favorite = harness.state().hit.rect("unifiedFavorite", 0).expect("All Inboxes under Favorites");
+    assert!(favorite.min.y >= heading.max.y);
+    assert!(favorite.min.y > row.max.y);
+    click(&mut harness, favorite.center());
+    assert_eq!(mailcraft_engine::unified::of(&harness.state().session), Some(FolderKind::Inbox));
+    assert_eq!(harness.state().title_stem(), "All Inboxes");
+
+    // Its own menu takes it out.
+    let favorite = harness.state().hit.rect("unifiedFavorite", 0).unwrap();
+    right_click(&mut harness, favorite.center());
+    harness.get_by_label("Remove from Favorites").click();
+    harness.run_steps(3);
+    assert!(harness.state().session.mailbox.all_accounts_favorites.is_empty());
+    assert!(harness.state().hit.rect("unifiedFavorite", 0).is_none());
 }

@@ -42,3 +42,20 @@ pub fn in_view(s: &Session) -> Option<Vec<Id>> {
 pub fn anchor(mb: &Mailbox, kind: FolderKind) -> Option<Id> {
     mb.default_account().and_then(|a| mb.folder_of_kind(a.id, kind)).or_else(|| folders(mb, kind).first().copied())
 }
+
+/// The rows of All Accounts the owner put among the Favorites (#2904), in the order they were put
+/// there: while All Accounts is offered, each kind once, and only one that an account has a folder
+/// of. With a single mailbox none shows, as All Accounts doesn't; they are kept, and come back with
+/// a second.
+pub fn favorites(mb: &Mailbox) -> Vec<FolderKind> {
+    if !offered(mb) {
+        return Vec::new();
+    }
+    let mut out: Vec<FolderKind> = Vec::new();
+    for kind in &mb.all_accounts_favorites {
+        if KINDS.contains(kind) && !out.contains(kind) && !folders(mb, *kind).is_empty() {
+            out.push(*kind);
+        }
+    }
+    out
+}
