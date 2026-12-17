@@ -3,9 +3,13 @@
 //! A personal Microsoft account kept in step through Graph sends over SMTP (#2603): the run is
 //! told so, and every message goes as its own MIME (a reply threading by what it answers), the
 //! draft the server has of it to be taken away once it has gone. A work account's go as before.
+//! What went is kept in Sent Items, as an Exchange server account's is, until Outlook.com's copy
+//! comes down and is taken for it (#2952).
 
-use mailcraft_model::sync::{DraftOf, GraphMailResult, SMTP_SENDING_OFF, SendDone, SendOutcome, ServerDraft, ServerMessage};
-use mailcraft_model::{Address, Directory, FolderKind, Id, Message, OAuth, OAuthProvider};
+use mailcraft_model::sync::{
+    DraftOf, GraphMailResult, GraphMessage, MessageChange, MessagePage, SMTP_SENDING_OFF, SendDone, SendOutcome, ServerDraft, ServerMessage,
+};
+use mailcraft_model::{Address, Directory, FolderKind, Id, Message, OAuth, OAuthProvider, ServerFolder};
 use serde_json::json;
 
 use crate::Session;
@@ -128,4 +132,150 @@ fn mail_microsoft_wont_take_over_smtp_is_held_saying_what_to_do_instead() {
     assert!(super::graph_mail::graph_mail_request(&s, account).unwrap().sends.is_empty());
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     assert_eq!(super::graph_mail::graph_mail_request(&s, account).unwrap().sends.len(), 1);
+}
+
+/// A personal account whose Sent Items its server knows as `FS`.
+fn personal() -> (Session, Id) {
+    let (mut s, account) = session(Directory::Personal);
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    s.mailbox.folder_mut(sent).unwrap().server = Some(ServerFolder { id: "FS".into(), ..Default::default() });
+    (s, account)
+}
+
+/// A run asked for as a host asks for one (`sync.graphRequest`): the messages it sends.
+fn asked(s: &mut Session, account: Id) -> Vec<Id> {
+    let request = s.run("sync.graphRequest", &json!({"account": account})).unwrap();
+    request["sends"].as_array().map(|sends| sends.iter().filter_map(|send| send["message"].as_u64()).collect()).unwrap_or_default()
+}
+
+/// The run's answer for `message`: `outcome`, and the server's draft of it the run couldn't take
+/// away (`draft_left`, empty for none).
+fn answered(s: &mut Session, account: Id, message: Id, outcome: SendOutcome, draft_left: &str) {
+    let done = SendDone { message, outcome, draft_left: draft_left.into(), ..Default::default() };
+    let result = GraphMailResult { account, email: "ada@example.org".into(), sent: vec![done], ..Default::default() };
+    super::graph_mail::apply_graph_mail(s, result).unwrap();
+}
+
+/// A later run lists the copy Outlook.com filed in Sent Items: the same Message-ID, an id of its own.
+fn copy_listed(s: &mut Session, account: Id, message_id: &str) {
+    let server = ServerMessage { id: "AAkS1".into(), folder: "FS".into(), change_key: "CK1".into(), read: Some(true), ..Default::default() };
+    let copy = GraphMessage {
+        server,
+        message_id: message_id.into(),
+        subject: "RE: Rota".into(),
+        from: Address::new("Ada", "ada@example.org"),
+        to: vec![Address::new("Kit", "kit@example.net")],
+        draft: Some(false),
+        ..Default::default()
+    };
+    let page = MessagePage { folder: "FS".into(), messages: vec![copy], ..Default::default() };
+    let result = GraphMailResult { account, email: "ada@example.org".into(), pages: vec![page], ..Default::default() };
+    super::graph_mail::apply_graph_mail(s, result).unwrap();
+}
+
+/// Whether the next run deletes the server's message `server`.
+fn deletes(s: &Session, account: Id, server: &str) -> bool {
+    let request = super::graph_mail::graph_mail_request(s, account).unwrap();
+    request.messages.iter().any(|c| matches!(c, MessageChange::Delete { id } if id == server))
+}
+
+#[test]
+fn a_message_sent_over_smtp_stays_in_sent_items_while_outlook_coms_copy_is_to_come() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    assert!(asked(&mut s, account).contains(&id));
+    assert!(s.mailbox.message(id).unwrap().sent_clear, "recorded as going neither Signed nor Encrypted");
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    let m = s.mailbox.message(id).expect("the message that went is not forgotten");
+    assert_eq!((m.folder, m.account, m.read, m.draft), (sent, account, true, false), "in Sent Items, as what was sent");
+    assert!(m.server.is_none() && m.server_draft.is_none() && m.held.is_empty() && !m.sending && m.sent_here);
+    assert!(super::graph_mail::graph_mail_request(&s, account).unwrap().sends.is_empty(), "not sent again");
+}
+
+#[test]
+fn outlook_coms_copy_is_taken_for_the_message_kept_not_added_beside_it() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    copy_listed(&mut s, account, "reply.1@example.org");
+
+    let same: Vec<_> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").collect();
+    assert_eq!(same.len(), 1, "one message, not the kept one and Outlook.com's");
+    assert_eq!(same[0].id, id, "the one kept here");
+    assert_eq!(same[0].server.as_ref().map(|server| server.id.as_str()), Some("AAkS1"), "now the server's by its id");
+    assert!(!same[0].draft);
+}
+
+#[test]
+fn a_reply_made_on_the_server_is_kept_and_its_draft_still_goes() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, true);
+    assert!(asked(&mut s, account).contains(&id));
+    // The run couldn't take the server's draft away once the message had gone: it goes next run.
+    answered(&mut s, account, id, SendOutcome::Sent, "AAMk-draft-1");
+
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    let m = s.mailbox.message(id).expect("kept");
+    assert_eq!(m.folder, sent);
+    assert!(!m.draft && m.server.is_none() && m.server_draft.is_none() && m.sent_here, "no longer the server's draft");
+    assert!(deletes(&s, account, "AAMk-draft-1"), "the draft is still taken away");
+}
+
+#[test]
+fn a_message_sent_signed_over_smtp_is_not_kept_here_in_the_clear() {
+    use mailcraft_model::digital_signature::SignatureFormat;
+    use mailcraft_model::signing::SigningKey;
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    s.mailbox.message_mut(id).unwrap().sign_with =
+        Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() });
+    assert!(asked(&mut s, account).contains(&id));
+    assert!(!s.mailbox.message(id).unwrap().sent_clear);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    // Forgotten, as before: Outlook.com's copy (the signed one) comes down as the message sent.
+    assert!(s.mailbox.message(id).is_none(), "the clear text is not kept");
+}
+
+#[test]
+fn a_message_outlook_com_has_not_taken_waits_in_the_outbox() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Waits, "");
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().folder, outbox);
+    assert!(asked(&mut s, account).contains(&id), "offered again");
+}
+
+#[test]
+fn a_sent_message_deleted_for_good_before_its_copy_is_listed_does_not_come_back() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    s.mailbox.remove_message(id).unwrap();
+    copy_listed(&mut s, account, "reply.1@example.org");
+    assert!(!s.mailbox.messages.values().any(|m| m.message_id == "reply.1@example.org"), "the copy doesn't come back");
+    assert!(deletes(&s, account, "AAkS1"), "Outlook.com's copy is deleted there too");
+}
+
+#[test]
+fn a_work_accounts_message_that_went_is_forgotten_as_before() {
+    let (mut s, account) = session(Directory::Organisation);
+    let id = queue_reply(&mut s, account, false);
+    assert!(asked(&mut s, account).contains(&id));
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert!(s.mailbox.message(id).is_none(), "the server's copy comes down as the message sent");
+}
+
+#[test]
+fn a_run_the_window_plans_records_how_its_messages_go_too() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    let planned = crate::sync_driver::plan_graph_mail(&mut s, account, false, "refresh".into());
+    assert!(matches!(planned, Ok(crate::sync_driver::MailStart::Run(_))));
+    assert!(s.mailbox.message(id).unwrap().sent_clear);
 }

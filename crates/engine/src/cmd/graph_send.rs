@@ -363,13 +363,16 @@ pub fn send_done_at(
             // kept here, in Sent Items, as what was sent (read, no draft, waiting for no server), and
             // the server's copy, when it is listed, is taken for it by its Message-ID instead of
             // being a second one (`graph_down::take_page`). Should the server file no copy at all,
-            // the owner still has what was sent.
+            // the owner still has what was sent. A personal Microsoft account's message sent over
+            // SMTP is the same (#2952): Outlook.com files its copy, with the Message-ID this program
+            // wrote, a while after the run read Sent Items.
             // (Only one the run was handed to send neither Encrypted nor Signed, as decided when it
             // was asked for (`sent_clear`, `note_sends`), whatever the account's settings are now:
             // what is kept here is its clear text, and the server's copy that is matched to it
             // would be the protected one. Any other, or one not known, is forgotten, as it was
             // before, and the server's copy comes down as the message sent.)
-            if kind == Some(mailcraft_model::AccountKind::Exchange)
+            let by_smtp = mb.account(account).is_some_and(sends_by_smtp);
+            if (kind == Some(mailcraft_model::AccountKind::Exchange) || by_smtp)
                 && mb.message(done.message).is_some_and(|m| m.sent_clear)
                 && let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent)
                 && let Ok(m) = mb.message_mut(done.message)
