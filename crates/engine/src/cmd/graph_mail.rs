@@ -788,18 +788,27 @@ pub(super) fn change_done(
                 f.name = server.name.clone();
             }
             let was = if matches!(change, FolderChange::Rename { .. }) { asked } else { shown(&f.name) };
+            let mut put_back = None;
             let said = match change {
                 FolderChange::Rename { .. } => {
                     f.name = server.name.clone();
                     format!("Couldn't rename the folder \"{was}\" on the server: {why}")
                 }
                 _ => {
+                    // (Back in its old place too, #1514, as it was before the first move: the
+                    // place it has now is its new siblings', #1960.)
+                    let saved = f.place_before_move.take();
+                    if f.parent != back {
+                        put_back = Some(saved);
+                    }
                     f.set_parent(back);
-                    // (Back in its old place too, #1514.)
-                    f.place = f.place_before_move.take().or(f.place);
+                    f.place_before_move = None;
                     format!("Couldn't move the folder \"{was}\" on the server: {why}")
                 }
             };
+            if let Some(saved) = put_back {
+                mb.put_back_in_place(*folder, saved);
+            }
             taken.updated += 1;
             Some(said)
         }

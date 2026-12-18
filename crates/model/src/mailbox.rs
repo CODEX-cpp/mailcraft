@@ -2593,6 +2593,29 @@ impl Mailbox {
         Ok(true)
     }
 
+    /// Put the folder `id`, back under the parent it had before a move that went no further, in
+    /// the place it had there ([`Folder::place_before_move`], #1514): at that rank among the
+    /// folders beside it now, even if they were put in another order meanwhile (#1960). Without
+    /// one it goes among them by its name. Nothing is sent to a server.
+    pub fn put_back_in_place(&mut self, id: Id, place: Option<u32>) {
+        let Ok(f) = self.folder_mut(id) else { return };
+        f.place_before_move = None;
+        f.place = None;
+        let Some(n) = place.and_then(|n| usize::try_from(n).ok()) else { return };
+        let siblings = self.reorder_siblings(id);
+        if siblings.is_empty() {
+            return;
+        }
+        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id).collect();
+        order.insert(n.min(order.len()), id);
+        let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
+        for f in self.folders.iter_mut() {
+            if let Some(n) = place.get(&f.id) {
+                f.place = Some(*n);
+            }
+        }
+    }
+
     /// The folder is an Outbox or lies under one: mail put there is sent by the next Send/Receive.
     pub fn is_send_queue(&self, id: Id) -> bool {
         let mut cur = Some(id);
@@ -2838,10 +2861,18 @@ impl Mailbox {
         if self.name_taken(f.account, parent, &f.name, Some(id)) {
             return Err(invalid(format!("a folder named \"{}\" already exists there", f.name)));
         }
+        // Back under the parent its server has it in, before the server heard of the move away:
+        // no move is waiting any more, and it goes back in its old place (#1960).
+        let home = f.server.as_ref().map(|s| if s.parent.is_empty() { None } else { self.folder_by_server(f.account, &s.parent) });
+        let back_home = f.parent != parent && home == Some(parent);
         let new_name = f.name.clone();
         let f = self.folder_mut(id)?;
         f.name = new_name;
+        let saved = f.place_before_move;
         f.set_parent(parent);
+        if back_home {
+            self.put_back_in_place(id, saved);
+        }
         Ok(())
     }
 

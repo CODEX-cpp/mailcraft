@@ -242,6 +242,75 @@ fn a_refused_move_puts_the_folder_back_in_its_old_place_after_its_new_siblings_w
         .collect();
     assert!(!refused.is_empty());
     take(&mut s, account, refused);
+    // (At its old rank among the folders still there: RSS Feeds, before it, has gone.)
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.parent, f.place, f.place_before_move), (None, place.map(|n| n - 1), None));
+}
+
+/// The refusal of `pr`'s move, as the server would answer it.
+fn refuse_projects(s: &mut Session, account: Id) {
+    let refused: Vec<FolderChangeDone> = graph_mail_request(s, account)
+        .unwrap()
+        .changes
+        .into_iter()
+        .filter(|c| matches!(c, FolderChange::Move { id, .. } if id == "pr"))
+        .map(|change| FolderChangeDone { change, outcome: ChangeOutcome::Refused { why: "the server says no".into() } })
+        .collect();
+    assert!(!refused.is_empty());
+    take(s, account, refused);
+}
+
+#[test]
+fn a_refused_move_of_a_folder_without_a_place_doesnt_take_one_from_its_new_siblings() {
+    // #1960: no folder had a place when it moved; its new siblings reordered give it one there,
+    // which the refusal doesn't carry back.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": rss})).unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    assert!(s.mailbox.folder(projects).unwrap().place.is_some());
+    refuse_projects(&mut s, account);
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.parent, f.place, f.place_before_move), (None, None, None));
+}
+
+#[test]
+fn a_refused_move_goes_back_to_its_rank_after_its_old_siblings_were_reordered() {
+    // #1960: the folders it left were put in another order meanwhile; it goes back at the same
+    // rank among them, no two sharing a place.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    let rank = s.mailbox.reorder_siblings(projects).iter().position(|f| *f == projects);
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    let first = s.mailbox.reorder_siblings(rss)[0];
+    assert_ne!(first, rss);
+    s.run("folder.reorder", &json!({"id": rss, "before": first})).unwrap();
+    refuse_projects(&mut s, account);
+    let siblings = s.mailbox.reorder_siblings(projects);
+    assert_eq!(siblings.iter().position(|f| *f == projects), rank);
+    let places: Vec<Option<u32>> = siblings.iter().map(|f| s.mailbox.folder(*f).unwrap().place).collect();
+    let mut seen = places.clone();
+    seen.dedup();
+    assert!(places.iter().all(Option::is_some) && seen.len() == places.len(), "{places:?}");
+}
+
+#[test]
+fn a_folder_moved_back_before_the_server_heard_goes_back_in_its_old_place() {
+    // #1960: moved away and back before a run, no move waits; its old place is its own again.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    let place = s.mailbox.folder(projects).unwrap().place;
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
+    s.mailbox.move_folder(projects, inbox).unwrap();
+    s.mailbox.move_folder(projects, None).unwrap();
     let f = s.mailbox.folder(projects).unwrap();
     assert_eq!((f.parent, f.place, f.place_before_move), (None, place, None));
+    let changes = folder_changes(&s.mailbox, account, 10).0;
+    assert!(!changes.iter().any(|c| matches!(c, FolderChange::Move { id, .. } if id == "pr")), "{changes:?}");
 }
