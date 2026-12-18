@@ -34,7 +34,9 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use mailcraft_model::EwsServer;
 
 use super::*;
-use crate::ews_setup::{EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use crate::ews_setup::{
+    EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob,
+};
 
 /// The most characters the server's address takes.
 const URL: usize = EwsServer::MAX_URL;
@@ -58,8 +60,8 @@ pub(super) struct Exchange {
     ticked: bool,
     /// The fingerprint the owner has agreed to; sent with the next test and kept on the account.
     pub(super) trusted: String,
-    /// The address of a server that offers only older encryption, which the owner is asked about.
-    older_ask: Option<String>,
+    /// A server that offers only older encryption, which the owner is asked about.
+    older_ask: Option<EwsOlderEncryption>,
     /// The owner agreed to that older encryption for this account: sent with the next test and kept on it.
     pub(super) older: bool,
     /// The account whose certificate is being looked at again (from File › Info); 0 when the
@@ -107,6 +109,12 @@ pub(crate) fn host_shown(host: &str, most: usize) -> String {
     }
     let end: String = host.chars().skip(count.saturating_sub(most.saturating_sub(1))).collect();
     format!("…{end}")
+}
+
+/// The host of the server at `url`, as a page that asks about it shows it.
+fn host_of_url(url: &str) -> String {
+    let host = EwsServer { url: url.to_string(), ..Default::default() }.host().map(str::to_string).unwrap_or_default();
+    shown(&host, 120)
 }
 
 /// A moment as a date for the certificate page.
@@ -365,6 +373,8 @@ impl AccountSetup {
             self.done = true;
             return;
         };
+        // (The look goes as the account's runs do, with what its owner said of older encryption.)
+        self.exchange.older = server.older_encryption;
         self.exchange_run(app, server.url, server.trusted, true, false);
         if self.exchange.events.is_none() {
             // This build has no host to look: nothing to ask.
@@ -453,10 +463,11 @@ impl AccountSetup {
     /// an account that exists, the fingerprint is kept on it. `true` when the dialog is done.
     fn exchange_trust(&mut self, app: &mut MailApp) -> bool {
         // "Use older encryption for this account": the test is made again, with the owner's yes.
-        if let Some(url) = self.exchange.older_ask.clone().filter(|_| self.exchange.ticked) {
-            (self.exchange.older, self.exchange.older_ask) = (true, None);
+        // (What the search found of the online archive holds for the test made again, #1818.)
+        if let Some(asked) = self.exchange.older_ask.take_if(|_| self.exchange.ticked) {
+            self.exchange.older = true;
             let trusted = self.exchange.trusted.clone();
-            self.exchange_run(app, url, trusted, false, false);
+            self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive);
             return false;
         }
         let Some(certificate) = self.exchange.certificate.clone().filter(|_| self.exchange.ticked) else { return false };
@@ -545,11 +556,11 @@ impl AccountSetup {
                 self.go(Page::ExchangeCertificate);
             }
             // Only the wizard that adds an account asks: a look at a saved account's certificate can't.
-            EwsSetupEnd::OlderEncryption { .. } if self.exchange.review != 0 => {
+            EwsSetupEnd::OlderEncryption(_) if self.exchange.review != 0 => {
                 self.exchange_finished(app, EwsSetupEnd::Failed(EwsSetupFailure::SecureConnection));
             }
-            EwsSetupEnd::OlderEncryption { url } => {
-                (self.exchange.older_ask, self.exchange.certificate, self.exchange.ticked) = (Some(url), None, false);
+            EwsSetupEnd::OlderEncryption(asked) => {
+                (self.exchange.older_ask, self.exchange.certificate, self.exchange.ticked) = (Some(asked), None, false);
                 self.go(Page::ExchangeCertificate);
             }
             EwsSetupEnd::CertificateFine => {
@@ -841,8 +852,8 @@ impl AccountSetup {
     /// account. A review that came to nothing the owner may decide says why instead.
     pub(super) fn exchange_certificate(&mut self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         let t = pass.t;
-        if let Some(url) = self.exchange.older_ask.clone() {
-            return self.exchange_older(ui, pass, &url);
+        if let Some(asked) = self.exchange.older_ask.clone() {
+            return self.exchange_older(ui, pass, &asked.url);
         }
         let Some(certificate) = self.exchange.certificate.clone() else {
             // Nothing to decide: the words, and Close.
@@ -854,8 +865,7 @@ impl AccountSetup {
             strip(ui, self.page, |ui| close = button(ui, tl!("Close"), true, true).clicked());
             return if close || pass.submit { Some(Action::Back) } else { None };
         };
-        let host = EwsServer { url: certificate.url.clone(), ..Default::default() }.host().map(str::to_string).unwrap_or_default();
-        let host = shown(&host, 120);
+        let host = host_of_url(&certificate.url);
         page(ui, &t, |ui| {
             heading(ui, if certificate.changed { tl!("The server's certificate has changed") } else { tl!("Trust this server's certificate?") }, &t);
             let says = if certificate.changed {
@@ -891,22 +901,14 @@ impl AccountSetup {
                 t.text_dim,
             );
         });
-        problem(ui, &self.error);
-        let ready = self.exchange.ticked;
-        let (mut go, mut back) = (false, false);
-        strip(ui, self.page, |ui| {
-            go = button(ui, tl!("Continue"), true, ready).clicked();
-            back = button(ui, tl!("Back"), false, true).clicked();
-        });
-        if back { Some(Action::Back) } else { (ready && (go || pass.submit)).then_some(Action::Go) }
+        self.ticked_or_back(ui, pass)
     }
 
     /// A server that offers only older encryption: what that means, and the box that agrees to it
     /// for this account. Off until the owner ticks it.
     fn exchange_older(&mut self, ui: &mut Ui, pass: &Pass, url: &str) -> Option<Action> {
         let t = pass.t;
-        let host = EwsServer { url: url.to_string(), ..Default::default() }.host().map(str::to_string).unwrap_or_default();
-        let host = shown(&host, 120);
+        let host = host_of_url(url);
         page(ui, &t, |ui| {
             heading(ui, tl!("Use older encryption for this server?"), &t);
             note(
@@ -929,6 +931,12 @@ impl AccountSetup {
                 t.text_dim,
             );
         });
+        self.ticked_or_back(ui, pass)
+    }
+
+    /// The foot of a page whose box the owner ticks to agree: what went wrong, if anything, and
+    /// Continue (only once the box is ticked) and Back.
+    fn ticked_or_back(&self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         problem(ui, &self.error);
         let ready = self.exchange.ticked;
         let (mut go, mut back) = (false, false);

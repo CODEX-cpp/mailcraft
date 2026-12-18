@@ -22656,7 +22656,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "its name isn't one a certificate can be checked against"
 msgstr ""
 
@@ -23825,7 +23825,7 @@ msgid "the command was refused"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "the connection couldn't be set up"
 msgstr ""
 
@@ -24655,7 +24655,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "the server took too long"
 msgstr ""
 

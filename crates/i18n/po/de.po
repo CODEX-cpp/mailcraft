@@ -25952,7 +25952,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "seine Karte enthält ein Foto oder etwas anderes, das nicht auf eine andere Art von Server verschoben werden kann und verloren ginge"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "Sein Name ist keiner, gegen den ein Zertifikat geprüft werden kann"
@@ -27295,7 +27295,7 @@ msgid "the command was refused"
 msgstr "Der Befehl wurde abgelehnt"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "Die Verbindung konnte nicht eingerichtet werden"
@@ -28261,7 +28261,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "Der Server hat {n} Byte in einem Stück gesendet, mehr als MailCraft annimmt"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "Der Server hat zu lange gebraucht"

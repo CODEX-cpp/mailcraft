@@ -73,6 +73,25 @@ pub enum EwsConsentReason {
     Alias,
 }
 
+/// A server that offers only older encryption, which the owner may be asked to agree to for this
+/// account (#1881).
+#[derive(Clone, PartialEq, Eq)]
+pub struct EwsOlderEncryption {
+    /// The address of the server that offers it: the test is made again against it once the
+    /// owner agrees, and the account is added with it.
+    pub url: String,
+    /// The search that found the server found the mailbox's online archive kept in Exchange
+    /// Online (#1818): the test made again says so too.
+    pub cloud_archive: bool,
+}
+
+impl std::fmt::Debug for EwsOlderEncryption {
+    /// The server's address is an organisation's own: not for a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsOlderEncryption").field("url", &!self.url.is_empty()).field("cloud_archive", &self.cloud_archive).finish()
+    }
+}
+
 /// A certificate the owner may be asked to trust for this account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct EwsCertificate {
@@ -171,12 +190,9 @@ pub enum EwsSetupEnd {
     Certificate(EwsCertificate),
     /// A job that only looked at the certificate: nothing needs the owner's say now.
     CertificateFine,
-    /// The server at `url` offers only older, weaker encryption (CBC suites) that MailCraft doesn't
-    /// use unless the owner agrees, for this account.
-    OlderEncryption {
-        /// The address of the server that showed it: the account is added with this address.
-        url: String,
-    },
+    /// The server offers only older, weaker encryption (CBC suites) that MailCraft doesn't use
+    /// unless the owner agrees, for this account.
+    OlderEncryption(EwsOlderEncryption),
     /// It didn't work, and why.
     Failed(EwsSetupFailure),
 }

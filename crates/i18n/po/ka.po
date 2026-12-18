@@ -27313,7 +27313,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "მის ბარათში არის ფოტო ან სხვა რამ, რისი გადატანაც სხვა ტიპის სერვერზე შეუძლებელია და დაიკარგებოდა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
@@ -28715,7 +28715,7 @@ msgid "the command was refused"
 msgstr "ბრძანება უარყოფილია"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "კავშირის დამყარება ვერ მოხერხდა"
@@ -29711,7 +29711,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "სერვერმა ერთ ნაწილად {n} ბაიტი გამოგზავნა, იმაზე მეტი, რასაც MailCraft იღებს"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "სერვერმა ზედმეტად დიდხანს დააყოვნა"

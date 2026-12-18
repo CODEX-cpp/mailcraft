@@ -27313,7 +27313,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "בכרטיס שלו יש תמונה, או משהו אחר שאי אפשר להעביר לסוג אחר של שרת ושהיה הולך לאיבוד"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
@@ -28715,7 +28715,7 @@ msgid "the command was refused"
 msgstr "הפקודה נדחתה"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "לא ניתן היה להקים את החיבור"
@@ -29711,7 +29711,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־MailCraft מקבל"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "השרת התעכב זמן רב מדי"

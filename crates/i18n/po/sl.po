@@ -27438,7 +27438,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "njegova kartica vsebuje fotografijo ali kaj drugega, česar ni mogoče premakniti na drugo vrsto strežnika in bi se izgubilo"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
@@ -28840,7 +28840,7 @@ msgid "the command was refused"
 msgstr "ukaz je bil zavrnjen"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "povezave ni bilo mogoče vzpostaviti"
@@ -29836,7 +29836,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "strežnik je v enem kosu poslal {n} bajtov, več, kot jih sprejme MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "strežnik je potreboval predolgo"

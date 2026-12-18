@@ -27314,7 +27314,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "kartında bir fotoğraf veya başka türden bir sunucuya taşınamayan ve kaybolacak başka bir şey var"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "adı, sertifika ile doğrulanabilecek bir ad değil"
@@ -28716,7 +28716,7 @@ msgid "the command was refused"
 msgstr "komut reddedildi"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "bağlantı kurulamadı"
@@ -29712,7 +29712,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "sunucu tek parçada {n} bayt gönderdi; bu, MailCraft'ın kabul ettiğinden fazla"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "sunucu çok uzun süre yanıt vermedi"

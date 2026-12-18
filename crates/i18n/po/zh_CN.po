@@ -27241,7 +27241,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "其名片含有照片或其他无法移动到另一类服务器的内容，移动后会丢失"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "其名称无法用于证书验证"
@@ -28643,7 +28643,7 @@ msgid "the command was refused"
 msgstr "命令被拒绝"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "无法建立连接"
@@ -29639,7 +29639,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "服务器一次发送了 {n} 字节，超过 MailCraft 允许的大小"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "服务器响应超时"

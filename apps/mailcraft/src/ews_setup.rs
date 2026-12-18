@@ -26,8 +26,11 @@ use std::time::Duration;
 
 use mailcraft_ews::autodiscover::{ConsentReason, Failure, Outcome, Step};
 use mailcraft_ews::{Autodiscover, Error, HttpRequest, HttpResponse, PolicyReason, ResponseCode, Secret, TransportError};
+use mailcraft_net::https::OlderEncryption;
 use mailcraft_net::{CertificateFault, CertificateProblem, NetError};
-use mailcraft_ui_egui::ews_setup::{EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use mailcraft_ui_egui::ews_setup::{
+    EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob,
+};
 
 use crate::ews_runner::{AuthProblem, Transport, client, ntlm_key};
 
@@ -64,10 +67,12 @@ pub(crate) trait World {
     /// The hosts and ports of the domain's `_autodiscover._tcp` SRV record (`None` when the lookup
     /// failed), and the hosts `autodiscover.<domain>` is an alias of, kept apart.
     fn srv(&self, name: &str) -> (Option<Vec<(String, u16)>>, Vec<String>);
-    /// Test the account at `url`: one request for the Inbox.
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed;
+    /// Test the account at `url`: one request for the Inbox, trusting the certificate `trusted`
+    /// besides the system's, with older encryption if the owner agreed to it for this account
+    /// (`older_encryption`).
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed;
     /// Look at the certificate of the server at `url`, signing nobody in.
-    fn look(&self, url: &str, trusted: &str) -> Probed;
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed;
 }
 
 /// The desktop's way into the world.
@@ -96,6 +101,9 @@ impl World for Real {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: "",
+            // (Nobody agrees to a host of the search's: one that offers only older encryption is a
+            // secure connection that failed.)
+            older_encryption: OlderEncryption::Never,
         };
         mailcraft_net::https::send(&ask).map(Transport::response).map_err(transport_failure)
     }
@@ -116,17 +124,18 @@ impl World for Real {
         }
     }
 
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed {
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed {
         let Ok(client) = client(url, &who.username, &who.email, &who.password) else { return Probed::Failed(EwsSetupFailure::BadSettings) };
-        let transport = Transport::new(trusted).with_ntlm(ntlm_key(&who.username, &who.email, &who.password));
+        let transport = Transport::new(trusted, older_encryption).with_ntlm(ntlm_key(&who.username, &who.email, &who.password));
         match crate::block_on::block_on(client.check(&transport)) {
             Ok(_) => Probed::Works(transport.scheme_name().unwrap_or("basic")),
             Err(error) => judged(&transport, &error),
         }
     }
 
-    fn look(&self, url: &str, trusted: &str) -> Probed {
-        let ask = mailcraft_net::https::Request { method: "GET", url, fields: &[], body: &[], max_response: 16 * 1024, trusted };
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed {
+        let older_encryption = OlderEncryption::of(older_encryption);
+        let ask = mailcraft_net::https::Request { method: "GET", url, fields: &[], body: &[], max_response: 16 * 1024, trusted, older_encryption };
         match mailcraft_net::https::send(&ask) {
             Ok(_) => Probed::Works("basic"),
             Err(NetError::Certificate(problem)) => Probed::Certificate(*problem),
@@ -232,12 +241,12 @@ fn answer(job: &EwsSetupJob) -> Option<bool> {
 fn test(world: &dyn World, urls: &[String], who: &Who, trusted: &str, cloud_archive: bool, older_encryption: bool) -> EwsSetupEnd {
     let mut last = EwsSetupFailure::Unreachable;
     for url in urls {
-        // What the owner agreed to (or not) for this server, before the first request goes.
-        crate::ews_runner::agree_older_encryption(url, older_encryption);
-        match world.probe(url, who, trusted) {
+        // (What the owner said of older encryption goes with this test's own requests, and no others.)
+        match world.probe(url, who, trusted, older_encryption) {
             Probed::Works(with) => return EwsSetupEnd::Works { url: url.clone(), signed_in_with: with.to_owned(), cloud_archive },
             Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
-            Probed::OlderEncryption => return EwsSetupEnd::OlderEncryption { url: url.clone() },
+            // (What the search found of the online archive holds for the test made again, #1818.)
+            Probed::OlderEncryption => return EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.clone(), cloud_archive }),
             // (Only a server that wasn't there makes the next address worth a try.)
             Probed::Failed(EwsSetupFailure::Unreachable) => last = EwsSetupFailure::Unreachable,
             Probed::Failed(failure) => return EwsSetupEnd::Failed(failure),
@@ -259,9 +268,10 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
         if on_microsoft(&job.url) {
             return EwsSetupEnd::ExchangeOnline;
         }
-        return match world.look(&job.url, &job.trusted) {
+        // (A saved account's look goes as its runs do: with what its owner said of older encryption.)
+        return match world.look(&job.url, &job.trusted, job.older_encryption) {
             Probed::Certificate(problem) => certificate_end(&job.url, problem, false),
-            Probed::OlderEncryption => EwsSetupEnd::OlderEncryption { url: job.url.clone() },
+            Probed::OlderEncryption => EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: job.url.clone(), cloud_archive: false }),
             Probed::Works(_) => EwsSetupEnd::CertificateFine,
             Probed::Failed(failure) => EwsSetupEnd::Failed(failure),
         };
