@@ -1429,9 +1429,10 @@ fn fresh_options() -> mailcraft_engine::Prefs {
     mailcraft_engine::Prefs { delete_answered_requests: true, ..Default::default() }
 }
 
-/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 /// Most screenshots waiting for their picture at once; one more is refused.
 const MAX_SHOTS: usize = 16;
+
+/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 const SAVING_SHOWN_AFTER_MS: u64 = 700;
 
 /// How long one frame goes on taking in the pieces of a Send/Receive that are waiting
@@ -3344,6 +3345,12 @@ impl MailApp {
         let r = self.session.run(id, &params);
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
+        }
+        // (A contacts server no longer used may leave changes that were never sent, #209 D9.)
+        if edited.is_some()
+            && let Ok(answer) = &r
+        {
+            self.say_dav_messages(answer);
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
         // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
