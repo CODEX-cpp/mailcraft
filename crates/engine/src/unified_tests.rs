@@ -356,3 +356,20 @@ fn with_one_mailbox_an_all_accounts_favorite_is_kept_but_hidden() {
     assert!(s.mailbox.all_accounts_favorites.is_empty());
     assert!(s.mailbox.accounts.iter().any(|x| x.id == a));
 }
+
+/// A mailbox file is read as hostile (#2904): one whose list of All Accounts rows in Favorites
+/// names a kind a million times, among kinds that have no row there, opens with each row once,
+/// in the order first put there, so the folder pane never walks the long list.
+#[test]
+fn a_file_naming_an_all_accounts_favorite_many_times_opens_with_each_once() {
+    let (s, _, _) = two();
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    let mut list = vec![json!("archive"); 1_000_000];
+    list.insert(1, json!("junk"));
+    list.extend([json!("inbox"), json!("nowhere"), json!(7), json!("archive"), json!("sent"), json!("inbox")]);
+    file["allAccountsFavorites"] = list.into();
+    let mb = crate::io::read_mailbox(&serde_json::to_vec(&file).unwrap()).unwrap();
+    assert_eq!(mb.all_accounts_favorites, [FolderKind::Archive, FolderKind::Inbox, FolderKind::Sent]);
+    let shown: Vec<FolderKind> = mb.all_accounts_favorites.iter().copied().filter(|k| !crate::unified::folders(&mb, *k).is_empty()).collect();
+    assert_eq!(crate::unified::favorites(&mb), shown);
+}

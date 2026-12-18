@@ -10,7 +10,7 @@ use mailcraft_model::{FolderKind, Id, Mailbox};
 use crate::Session;
 
 /// The kinds of folder All Accounts offers, in the order the folder pane lists them.
-pub const KINDS: [FolderKind; 5] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive];
+pub const KINDS: [FolderKind; 5] = FolderKind::ALL_ACCOUNTS;
 
 /// The folders of `kind` the list shows: each account's top-level one, shared mailboxes' too, in
 /// the folder pane's order.
@@ -51,10 +51,20 @@ pub fn favorites(mb: &Mailbox) -> Vec<FolderKind> {
     if !offered(mb) {
         return Vec::new();
     }
+    // Each kind is looked at once, however often a list a file made names it: this runs on every
+    // frame of the folder pane. (A mailbox read from a file keeps five at most anyway: `repair`.)
+    let mut seen: Vec<FolderKind> = Vec::with_capacity(KINDS.len());
     let mut out: Vec<FolderKind> = Vec::new();
     for kind in &mb.all_accounts_favorites {
-        if KINDS.contains(kind) && !out.contains(kind) && !folders(mb, *kind).is_empty() {
+        if !KINDS.contains(kind) || seen.contains(kind) {
+            continue;
+        }
+        seen.push(*kind);
+        if !folders(mb, *kind).is_empty() {
             out.push(*kind);
+        }
+        if seen.len() == KINDS.len() {
+            break;
         }
     }
     out
