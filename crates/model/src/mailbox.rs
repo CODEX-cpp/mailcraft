@@ -178,8 +178,8 @@ pub struct Folder {
     pub theirs: Option<bool>,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
-    /// one beside it, and in a file from before there was an order; such a folder comes after
-    /// those with a place, by name ([`sort_as_listed`]).
+    /// one beside it, and in a file from before there was an order; such a folder goes among
+    /// those with a place by its name ([`sort_as_listed`], #1960).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place: Option<u32>,
     /// Its place among the Favorites kept in MailCraft (#1514), as [`Folder::place`] is among its
@@ -217,11 +217,60 @@ pub fn leads(f: &Folder) -> bool {
 /// Put folders that share a parent (`top`: none, they are an account's top level) in the order
 /// the folder pane lists them: at the top level Inbox, Drafts, Sent Items and Deleted Items lead;
 /// every other folder, Archive, Junk Email and Outbox among them, follows in the order the owner
-/// put them in ([`Folder::place`], #1514), and those without a place after them by name without
-/// regard to case. Subfolders are so too, with nothing leading.
+/// put them in ([`Folder::place`], #1514). One without a place, such as a Gmail label made since
+/// the owner last moved a folder, goes among them by name without regard to case (#1960): before
+/// the first placed folder whose name comes after its own, in the owner's order, so that it shows
+/// where the folder menus show it and not at the end of a long list. With no places at all the
+/// folders are by name alone. Subfolders are so too, with nothing leading.
 pub fn sort_as_listed(list: &mut [&Folder], top: bool) {
-    // The id last: two folders of one name keep their places from frame to frame.
-    list.sort_by_cached_key(|f| (if top { lead_rank(f.kind) } else { 0 }, f.place.unwrap_or(u32::MAX), f.name.to_lowercase(), f.id));
+    // By name first, the id last: two folders of one name keep their places from frame to frame.
+    list.sort_by_cached_key(|f| (if top { lead_rank(f.kind) } else { 0 }, f.name.to_lowercase(), f.id));
+    if list.iter().all(|f| f.place.is_none()) {
+        return;
+    }
+    let rank = |f: &Folder| if top { lead_rank(f.kind) } else { 0 };
+    let mut start = 0;
+    while start < list.len() {
+        let Some(first) = list.get(start) else { break };
+        let group = rank(first);
+        let end = list.iter().skip(start).position(|f| rank(f) != group).map_or(list.len(), |n| start.saturating_add(n));
+        if let Some(run) = list.get_mut(start..end) {
+            merge_places(run);
+        }
+        start = end;
+    }
+}
+
+/// [`sort_as_listed`] for folders of one rank, already by name: those with a place in the owner's
+/// order, and each without one put before the first of them whose name comes after its own.
+fn merge_places(run: &mut [&Folder]) {
+    let key = |f: &Folder| (f.name.to_lowercase(), f.id);
+    let mut placed: Vec<&Folder> = run.iter().copied().filter(|f| f.place.is_some()).collect();
+    if placed.is_empty() {
+        return;
+    }
+    placed.sort_by_cached_key(|f| (f.place, f.name.to_lowercase(), f.id));
+    let unplaced: Vec<&Folder> = run.iter().copied().filter(|f| f.place.is_none()).collect();
+    let mut merged = Vec::with_capacity(run.len());
+    let (mut p, mut u) = (placed.into_iter().peekable(), unplaced.into_iter().peekable());
+    loop {
+        let next = match (p.peek(), u.peek()) {
+            (Some(a), Some(b)) => {
+                if key(b) < key(a) {
+                    u.next()
+                } else {
+                    p.next()
+                }
+            }
+            (Some(_), None) => p.next(),
+            (None, Some(_)) => u.next(),
+            (None, None) => break,
+        };
+        merged.extend(next);
+    }
+    for (slot, f) in run.iter_mut().zip(merged) {
+        *slot = f;
+    }
 }
 
 /// A search kept at the top of Favorites: the name the owner gave it, the query Advanced Search
@@ -383,8 +432,8 @@ fn is_false(b: &bool) -> bool {
 }
 
 impl Folder {
-    /// Put the folder under `parent`. Moved to another parent it goes last there: its place among
-    /// the old siblings means nothing among the new ones (#1514).
+    /// Put the folder under `parent`. Moved to another parent it goes among the new siblings by
+    /// its name ([`sort_as_listed`], #1960): its place among the old ones means nothing there (#1514).
     pub fn set_parent(&mut self, parent: Option<Id>) {
         if self.parent != parent {
             if self.place.is_some() {
@@ -2483,7 +2532,7 @@ impl Mailbox {
     /// Top-level folders of an account (`parent` `None`) or a folder's subfolders, as the
     /// folder pane lists them ([`sort_as_listed`], #1514): at the top level only Inbox, Drafts,
     /// Sent Items and Deleted Items lead, in that order; every other folder follows in the
-    /// owner's places, those without one by name.
+    /// owner's places, those without one among them by name.
     pub fn children(&self, account: Id, parent: Option<Id>) -> Vec<&Folder> {
         let mut v: Vec<&Folder> = self.folders.iter().filter(|f| f.account == account && f.parent == parent).collect();
         sort_as_listed(&mut v, parent.is_none());
