@@ -147,7 +147,7 @@ fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if let Some(map) = named.as_object_mut() {
         map.remove("with");
     }
-    let (bytes, file) = mailcraft_engine::cmd::mail::save_picture::picture_file(&app.session, &named).map_err(|e| e.to_string())?;
+    let (bytes, file) = mailcraft_engine::cmd::mail::save_picture::picture_file(&app.session, &named).map_err(|e| e.in_lang(crate::i18n::current()))?;
     check_with(app, with)?;
     handoff(app, file, &bytes, false, with)
 }

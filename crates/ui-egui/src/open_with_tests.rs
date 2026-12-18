@@ -139,3 +139,18 @@ fn no_agent_can_ask_for_any_of_it() {
         assert_eq!(mailcraft_engine::agent::access(id), Some(mailcraft_engine::agent::Access::Never), "{id}");
     }
 }
+
+/// A question about a file of the message in view, answered once another message is selected,
+/// still opens the file of the message it was asked about.
+#[test]
+fn the_question_about_a_file_keeps_the_message_it_was_asked_about() {
+    for id in ["mail.openAttachment", "mail.openAttachmentWith"] {
+        let (h, _, _) = window(&["plan.docm"], true);
+        let app = h.state();
+        let reading = app.session.reading().unwrap();
+        let pinned = crate::dialogs::pin_targets(app, id, json!({"index": 0}));
+        assert_eq!(pinned, json!({"index": 0, "id": reading}), "{id}");
+        // Named, the message is the caller's to name.
+        assert_eq!(crate::dialogs::pin_targets(app, id, json!({"index": 0, "id": 7})), json!({"index": 0, "id": 7}), "{id}");
+    }
+}

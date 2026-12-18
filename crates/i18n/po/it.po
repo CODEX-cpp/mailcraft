@@ -14174,6 +14174,7 @@ msgstr "Apri calendario condiviso…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
 msgstr "Apri con…"
 
@@ -23749,6 +23750,7 @@ msgstr "Questo sistema non ha alcun percorso noto a MailCraft per i certificati 
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
 msgstr "Questo sistema non ha una finestra per scegliere il programma con cui aprire un file."
 
