@@ -9564,6 +9564,7 @@ msgstr "Conserva la regola sul server"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
 msgstr "Mantieni stile"
 
@@ -14792,6 +14793,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
 msgstr "Il testo incollato ha uno stile proprio."
 
@@ -15927,6 +15929,7 @@ msgstr "Rimuovi cassetta postale condivisa"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
 msgstr "Rimuovi stile"
 

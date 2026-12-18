@@ -571,6 +571,21 @@ pub struct CellText {
 }
 
 impl PastedTable {
+    /// Whether the text of a cell has a look of its own (a link alone is not one).
+    pub fn has_look(&self) -> bool {
+        let plain = Style::default();
+        self.rows.iter().flatten().flat_map(|cell| cell.lines.iter().flatten()).any(|piece| Style { link: None, ..piece.style.clone() } != plain)
+    }
+
+    /// The table with every cell's text written plainly: a link keeps its address.
+    pub fn without_look(&self) -> Self {
+        let mut table = self.clone();
+        for piece in table.rows.iter_mut().flatten().flat_map(|cell| cell.lines.iter_mut().flatten()) {
+            piece.style = Style { link: piece.style.link.take(), ..Style::default() };
+        }
+        table
+    }
+
     /// What this table costs against [`MAX_CHARS`] when rich text keeps it: its grid and the
     /// bytes of its cells.
     pub fn size(&self) -> usize {
@@ -857,6 +872,22 @@ impl Paragraph {
         let b = self.split_at(to);
         for run in self.runs.iter_mut().take(b).skip(a) {
             f(&mut run.style);
+        }
+        self.normalize();
+    }
+
+    /// The tables between two offsets, their cells' text written plainly.
+    fn plain_tables(&mut self, from: usize, to: usize) {
+        if from >= to {
+            return;
+        }
+        let a = self.split_at(from);
+        let b = self.split_at(to);
+        for run in self.runs.iter_mut().take(b).skip(a) {
+            let plain = run.table.as_ref().filter(|t| t.has_look()).map(|t| std::sync::Arc::new(t.without_look()));
+            if plain.is_some() {
+                run.table = plain;
+            }
         }
         self.normalize();
     }
@@ -1440,10 +1471,21 @@ impl RichText {
     /// A link alone is where the text leads, not a look.
     pub fn has_look(&self) -> bool {
         let plain = Style::default();
-        self.paragraphs
-            .iter()
-            .flat_map(|p| &p.runs)
-            .any(|run| run.picture.is_none() && run.table.is_none() && Style { link: None, ..run.style.clone() } != plain)
+        self.paragraphs.iter().flat_map(|p| &p.runs).any(|run| match &run.table {
+            Some(table) => table.has_look(),
+            None => run.picture.is_none() && Style { link: None, ..run.style.clone() } != plain,
+        })
+    }
+
+    /// Write the text in the cells of every table `[from, to)` touches as the rest of the message
+    /// is written; a link keeps its address, and the cells, their lines and the grid stay.
+    pub fn plain_tables(&mut self, from: usize, to: usize) -> Result<(), ModelError> {
+        for (i, a, b) in self.pieces(from, to)? {
+            if let Some(p) = self.paragraphs.get_mut(i) {
+                p.plain_tables(a, b);
+            }
+        }
+        Ok(())
     }
 
     /// Change how `[from, to)` looks. A link must be to an address [`safe_link`] accepts.

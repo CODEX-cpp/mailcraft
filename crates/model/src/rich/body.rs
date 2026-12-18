@@ -221,6 +221,10 @@ impl RichBody {
     /// Drop what Redo would put back. A new edit of another part of the message (the Subject)
     /// does this, as a new edit of the text itself does.
     pub fn clear_redo(&mut self) {
+        // A paste that was undone and is now gone for good leaves nothing to offer.
+        if !self.redo.is_empty() {
+            self.pasted_look = None;
+        }
         self.redo.clear();
     }
 
@@ -430,7 +434,10 @@ impl RichBody {
     /// address. Lists, alignment and tables stay. Whether there was something to do.
     pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
         let Some((from, to)) = self.pasted_look() else { return Ok(false) };
-        self.edit(false, |t, _| t.format(from, to, &Format::Look(Style::default())))?;
+        self.edit(false, |t, _| {
+            t.format(from, to, &Format::Look(Style::default()))?;
+            t.plain_tables(from, to)
+        })?;
         self.pasted_look = None;
         self.typing = None;
         Ok(true)

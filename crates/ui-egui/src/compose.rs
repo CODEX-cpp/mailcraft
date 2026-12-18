@@ -279,10 +279,18 @@ fn pasted_look_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             let remove = ui.add(choice(tl!("Remove Style").to_string()));
             app.hit.add("pastedLookKeep", 0, keep.rect);
             app.hit.add("pastedLookRemove", 0, remove.rect);
-            if keep.clicked() {
-                let _ = app.execute("edit.pastedLook", json!({"keep": true}));
+            let keep_it = if keep.clicked() {
+                Some(true)
             } else if remove.clicked() {
-                let _ = app.execute("edit.pastedLook", json!({"keep": false}));
+                Some(false)
+            } else {
+                None
+            };
+            // The writing goes on in the message, not on the button.
+            if let Some(keep_it) = keep_it
+                && app.execute("edit.pastedLook", json!({"keep": keep_it})).is_ok()
+            {
+                app.want_body_focus();
             }
         });
     });

@@ -106,3 +106,39 @@ fn a_plain_text_message_and_junk_params_offer_and_do_nothing() {
     }
     assert!(s.enabled("edit.pastedLook"));
 }
+
+const TABLE: &str = "<table><tr><td><span style=\"color:#EAECF0\">grey cell</span> <a href=\"https://example.org/\">link</a></td></tr></table>";
+
+/// Whether any table in the message has a cell whose text has a look of its own.
+fn styled_cells(s: &Session) -> bool {
+    compose(s).body.text().paragraphs().iter().flat_map(|p| &p.runs).filter_map(|r| r.table.as_ref()).any(|t| t.has_look())
+}
+
+#[test]
+fn a_paste_whose_look_is_in_a_table_alone_is_offered_and_its_cells_written_plainly() {
+    let mut s = pasted(TABLE);
+    assert!(s.enabled("edit.pastedLook"), "grey text in a pasted table is offered too");
+    assert!(styled_cells(&s));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    assert!(!styled_cells(&s), "the cells are written as the rest of the message");
+    let cell = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
+    let pieces: Vec<_> = cell.rows().iter().flatten().flat_map(|c| c.lines.iter().flatten()).collect();
+    assert!(pieces.iter().any(|p| p.text.contains("grey cell")));
+    assert!(pieces.iter().any(|p| p.style.link.as_deref() == Some("https://example.org/")), "the link keeps its address");
+    // One undo step puts the look back in the cells.
+    run(&mut s, "compose.undo", json!({}));
+    assert!(styled_cells(&s));
+}
+
+#[test]
+fn an_undone_paste_whose_redo_is_gone_offers_nothing() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.set", json!({"subject": "See you tomorow"}));
+    run(&mut s, "compose.type", json!({"text": "Hello "}));
+    run(&mut s, "edit.paste", json!({"html": GREY}));
+    run(&mut s, "compose.undo", json!({}));
+    // Correcting the Subject drops what the body could still redo.
+    run(&mut s, "compose.replaceSubject", json!({"from": 8, "to": 15, "expected": "tomorow", "text": "tomorrow"}));
+    assert!(!s.enabled("edit.pastedLook"), "the paste is gone for good: nothing is left to offer");
+}
