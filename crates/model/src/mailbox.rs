@@ -187,8 +187,9 @@ pub struct Folder {
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub favorite_place: Option<u32>,
     /// Its [`Folder::place`] before a move to another parent cleared it, until the server has
-    /// taken the move or refused it (#1514): a refused move puts it back where it was. A
-    /// file from before has none.
+    /// taken the move or refused it (#1514): a refused move puts it back where it was, even if
+    /// the folders of its new parent were put in another order meanwhile (#1960). A file from
+    /// before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
     /// A grouping folder in the IMAP hierarchy with no mailbox of its own
@@ -2582,8 +2583,9 @@ impl Mailbox {
         let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
         for f in self.folders.iter_mut() {
             if let Some(n) = place.get(&f.id) {
+                // (A move to this parent the server hasn't taken yet keeps the place it had
+                // before, for a refusal to put it back there: [`Folder::place_before_move`].)
                 f.place = Some(*n);
-                f.place_before_move = None;
             }
         }
         Ok(true)

@@ -150,3 +150,24 @@ fn a_folder_added_after_a_move_goes_among_the_placed_by_name() {
     assert_eq!(listed(&mb, account, None), want);
     assert!(mb.folders.iter().filter(|f| f.account == account && f.parent.is_none() && !leads(f)).all(|f| f.place.is_some()));
 }
+
+/// A folder moved to another parent keeps its old place until the server has the move (#1514):
+/// putting its new siblings in another order meanwhile, which now places it too (#1960), leaves
+/// that old place for a refusal to put it back.
+#[test]
+fn reordering_the_new_siblings_keeps_a_moved_folders_old_place() {
+    let (mut mb, account, [projects, clients, ..]) = mailbox();
+    assert_eq!(mb.reorder_folder(clients, Some(projects)), Ok(true));
+    let was = mb.folder(projects).unwrap().place;
+    assert!(was.is_some());
+    let moved = mb.add_folder(account, None, "Apples").unwrap();
+    mb.folder_mut(moved).unwrap().set_parent(Some(clients));
+    mb.folder_mut(projects).unwrap().set_parent(Some(clients));
+    assert_eq!(mb.folder(projects).unwrap().place_before_move, was);
+    let p = mb.add_folder(account, Some(clients), "Q").unwrap();
+    assert_eq!(mb.reorder_folder(p, Some(moved)), Ok(true));
+    assert_eq!(listed(&mb, account, Some(clients)), ["Q", "Apples", "Projects"]);
+    let f = mb.folder(projects).unwrap();
+    assert!(f.place.is_some());
+    assert_eq!(f.place_before_move, was);
+}
