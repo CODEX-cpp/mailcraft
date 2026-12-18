@@ -1138,9 +1138,14 @@ fn beside(app: &MailApp, which: Which, plain: bool, all: &[Paragraph]) -> Option
     }
     let lead = all.iter().position(|p| p.signature)?;
     let p = all.get(lead)?;
+    // The picture alone in its paragraph: no other picture, table or text, and no manual line
+    // break (whitespace to `trim`, but a line of its own beside the picture).
     let alone = p.runs.iter().filter(|r| r.picture.is_some()).count() == 1
-        && p.runs.iter().all(|r| r.picture.is_some() || (r.table.is_none() && r.text.trim().is_empty()));
-    (alone && all.get(lead + 1).is_some_and(|n| n.signature)).then_some(lead)
+        && p.runs.iter().all(|r| r.picture.is_some() || (r.table.is_none() && !r.text.contains(LINE_BREAK) && r.text.trim().is_empty()));
+    // And at the left margin, where it goes out (the first cell of the table): a centred,
+    // right-aligned or indented picture paragraph is drawn as it stands.
+    let at_margin = p.align == Align::Left && indent_of(p) == 0.0;
+    (alone && at_margin && all.get(lead + 1).is_some_and(|n| n.signature)).then_some(lead)
 }
 
 /// The selection, the caret and whether the text is plain.

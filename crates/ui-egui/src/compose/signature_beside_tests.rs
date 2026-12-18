@@ -20,11 +20,27 @@ fn png() -> Vec<u8> {
 /// A new message in HTML with a signature of a picture and two lines under it, laid out as
 /// `layout` (the steps of the issue).
 fn writing_with(layout: &str) -> Window {
+    writing_with_lead(layout, json!({}))
+}
+
+/// As [`writing_with`], the picture's paragraph also given `lead` (its alignment, level or a
+/// line break after the picture).
+fn writing_with_lead(layout: &str, lead: serde_json::Value) -> Window {
     let mut a = app();
     a.execute("signature.set", json!({"name": "Test", "text": " "})).unwrap();
     a.execute("signature.picture.add", json!({"name": "Test", "data": crate::files::base64_lite::encode(&png()), "file": "logo.png"})).unwrap();
     let id = a.session.mailbox.signature("Test").unwrap().pictures().first().unwrap().id;
-    let body = json!({"paragraphs": [{"runs": [{"picture": id}]}, {"runs": [{"text": "Avery Quinn"}]}, {"runs": [{"text": "Lumen Studio"}]}]});
+    let mut first = json!({"runs": [{"picture": id}]});
+    if let (Some(first), Some(extra)) = (first.as_object_mut(), lead.as_object()) {
+        for (k, v) in extra {
+            if k == "break" {
+                first["runs"].as_array_mut().unwrap().push(json!({"text": LINE_BREAK.to_string()}));
+            } else {
+                first.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    let body = json!({"paragraphs": [first, {"runs": [{"text": "Avery Quinn"}]}, {"runs": [{"text": "Lumen Studio"}]}]});
     a.execute("signature.set", json!({"name": "Test", "body": body})).unwrap();
     a.execute("signature.layout", json!({"name": "Test", "value": layout})).unwrap();
     a.execute("mail.new", json!({})).unwrap();
@@ -112,4 +128,17 @@ fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_
     let on_text = vec2(name.indent() + 2.0, name.top + name.height() / 2.0);
     assert!(layout.picture_hit(on_text).is_none());
     assert_eq!(layout.hit(on_text), name.start, "the start of the name");
+}
+
+/// A centred, right-aligned or indented picture, or one followed by a line break, is not where
+/// the sent table puts it, so the signature is drawn as it stands (picture above the text).
+#[test]
+fn a_picture_off_the_margin_or_with_a_line_break_keeps_the_signature_as_it_stands() {
+    for lead in [json!({"align": "center"}), json!({"align": "right"}), json!({"level": 1}), json!({"break": true})] {
+        let h = writing_with_lead("pictureLeft", lead.clone());
+        let (paras, _) = drawn(&h);
+        let (first, name) = (paras[0], paras[1]);
+        assert!(name.1 > first.1, "{lead}: the text is under the picture: {paras:?}");
+        assert_eq!(name.0, 0.0, "{lead}: the text is not moved right of the picture: {paras:?}");
+    }
 }
