@@ -188,8 +188,8 @@ pub struct Folder {
     pub favorite_place: Option<u32>,
     /// Its [`Folder::place`] before a move to another parent cleared it, until the server has
     /// taken the move or refused it (#1514): a refused move puts it back where it was, even if
-    /// the folders of its new parent were put in another order meanwhile (#1960). A file from
-    /// before has none.
+    /// it was moved again or the folders of its new parent were put in another order meanwhile
+    /// (#1960). A file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
     /// A grouping folder in the IMAP hierarchy with no mailbox of its own
@@ -437,7 +437,9 @@ impl Folder {
     /// its name ([`sort_as_listed`], #1960): its place among the old ones means nothing there (#1514).
     pub fn set_parent(&mut self, parent: Option<Id>) {
         if self.parent != parent {
-            if self.place.is_some() {
+            // (The place it had before the first move the server hasn't answered yet: a second
+            // move, or a refused one going back, keeps it, #1960.)
+            if self.place_before_move.is_none() {
                 self.place_before_move = self.place;
             }
             self.place = None;

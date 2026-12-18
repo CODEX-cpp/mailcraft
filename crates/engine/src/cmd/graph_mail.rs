@@ -1031,6 +1031,8 @@ fn update(mb: &mut Mailbox, id: Id, there: &GraphFolder, name: &str, parent_here
     }
     if !moved_here && can_go {
         f.set_parent(parent_here);
+        // (No move of this computer's is waiting on the server: nothing to put back, #1960.)
+        f.place_before_move = None;
     }
     if f.kind == FolderKind::Custom && there.kind != FolderKind::Custom {
         f.kind = there.kind;
