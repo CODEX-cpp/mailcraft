@@ -490,11 +490,12 @@ impl MailApp {
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     // The same panes as the contacts' own: one width for the pane at the left, rounded corners.
+    crate::nav::restore_side_width(app, ui);
     let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
         crate::nav::left_sheet(app, ui, &t, t.surface);
         list(app, ui);
     });
-    crate::nav::keep_side_width(app, side.response.rect);
+    crate::nav::keep_side_width(app, ui, side.response.rect);
     let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| card(app, ui));
     crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
 }

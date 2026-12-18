@@ -47,3 +47,24 @@ fn the_pane_at_the_left_has_the_same_width_in_every_module() {
         assert!((now - width).abs() < 1.0, "{module}: the pane is {now} wide, it was {width}");
     }
 }
+
+#[test]
+fn beside_a_tasks_details_in_a_small_window_the_list_keeps_room_and_the_owners_width_stays() {
+    let (mut harness, _, _) = window();
+    harness.state_mut().ui.folder_pane_width = 420.0;
+    harness.set_size(egui::vec2(760.0, 700.0));
+    harness.run_steps(3);
+    harness.state_mut().execute("view.tasks", json!({})).unwrap();
+    harness.run_steps(3);
+    let task = *harness.state().session.mailbox.tasks.keys().next().expect("the sample has tasks");
+    harness.state_mut().execute("tasks.select", json!({"id": task})).unwrap();
+    harness.run_steps(4);
+    let row = harness.state().hit.rect("task", task).expect("the task's row is listed");
+    assert!(row.width() >= 150.0, "the list is {} wide beside the details", row.width());
+    assert_eq!(harness.state().ui.folder_pane_width, 420.0, "the owner's width is kept");
+    // Back in Mail, the pane has the owner's width again.
+    harness.state_mut().execute("view.mail", json!({})).unwrap();
+    harness.run_steps(4);
+    let heading = harness.state().hit.rect("folderHeading", harness.state().session.mailbox.accounts[0].id).unwrap();
+    assert!(heading.width() > 380.0, "the pane is {} wide in Mail", heading.width());
+}

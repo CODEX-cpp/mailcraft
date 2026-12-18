@@ -1139,6 +1139,7 @@ impl Blocks {
 
 fn side_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    crate::nav::restore_side_width(app, ui);
     let panel = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas));
     let shown = panel.show(ui, |ui| {
         crate::nav::left_sheet(app, ui, &t, t.panel);
@@ -1164,7 +1165,7 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
             ui.add_space(8.0);
         });
     });
-    crate::nav::keep_side_width(app, shown.response.rect);
+    crate::nav::keep_side_width(app, ui, shown.response.rect);
 }
 
 /// Days being dragged over in the date navigator: from the one the drag began on to the one

@@ -1292,9 +1292,18 @@ pub(crate) fn side_panel(app: &MailApp) -> egui::Panel {
     egui::Panel::left("folders").default_size(app.ui.folder_pane_width).size_range(160.0..=420.0).resizable(true)
 }
 
-/// The width the pane at the window's left was shown with, kept for the next start.
-pub(crate) fn keep_side_width(app: &mut MailApp, shown: Rect) {
-    app.ui.folder_pane_width = shown.width();
+/// After the pane at the window's left is shown: only the owner's resize changes the width kept
+/// for every module and the next start; a module that drew it narrower (a small window, or Tasks
+/// keeping room for its list beside a task's details) leaves the owner's width alone, and the next
+/// module shows it again ([`crate::mail_view::restore_pane_width`]).
+pub(crate) fn keep_side_width(app: &mut MailApp, ui: &Ui, shown: Rect) {
+    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.width());
+}
+
+/// Before the pane at the window's left is shown by a module other than Mail: the owner's width
+/// again, if another module drew it narrower.
+pub(crate) fn restore_side_width(app: &MailApp, ui: &Ui) {
+    crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
 }
 
 /// The folder pane: favourites, then every account's folders.
