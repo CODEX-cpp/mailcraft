@@ -3654,8 +3654,13 @@ impl MailApp {
                 };
                 self.ui.show_all_accounts = value;
                 // Not in the pane, not in view: the folder the list stood for, on its own.
+                // (In another module, that module stays in front: Mail opens on that folder.)
                 if !value && mailcraft_engine::unified::of(&self.session).is_some() {
-                    let _ = self.execute("folder.select", json!({"id": self.session.view.folder}));
+                    if self.session.view.module == mailcraft_engine::Module::Mail {
+                        let _ = self.execute("folder.select", json!({"id": self.session.view.folder}));
+                    } else {
+                        self.session.view.unified = None;
+                    }
                 }
                 Ok(json!({"value": value}))
             }

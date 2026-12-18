@@ -1343,7 +1343,16 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 // Folded, what its rows show unread, together (#1950).
                 let unread = rows.iter().fold(0usize, |sum, (_, c)| if let Count::Unread(n) = c { sum.saturating_add(*n) } else { sum });
                 let (left, row_top, width) = (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
-                let open = head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread));
+                let open = if has_favorites {
+                    head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread))
+                } else {
+                    // The pin goes at the heading's right: its unread count stands left of it.
+                    ui.scope(|ui| {
+                        ui.set_max_width(width - PIN_SIZE - 8.0);
+                        head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread))
+                    })
+                    .inner
+                };
                 if !has_favorites {
                     // No Favorites heading to carry the pin: it goes on this first heading.
                     let half = PIN_SIZE / 2.0;

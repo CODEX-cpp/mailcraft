@@ -67,6 +67,14 @@ fn all_accounts_is_turned_off_from_the_view_tab() {
     assert!(mailcraft_engine::unified::of(&harness.state().session).is_none(), "back on an account's own folder");
     assert_eq!(serde_json::to_value(harness.state().prefs()).unwrap()["showAllAccounts"], false);
 
+    // Turned off with another module in front, that module stays.
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": true})).unwrap();
+    harness.state_mut().execute("view.allAccounts", serde_json::json!({"kind": "inbox"})).unwrap();
+    harness.state_mut().execute("view.calendar", serde_json::json!({})).unwrap();
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": false})).unwrap();
+    assert_eq!(harness.state().session.view.module, mailcraft_engine::Module::Calendar, "the Calendar stays in front");
+    assert!(mailcraft_engine::unified::of(&harness.state().session).is_none());
+
     // Without `value` it turns over.
     harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({})).unwrap();
     harness.run_steps(3);
@@ -93,7 +101,14 @@ fn the_pin_keeps_all_accounts_in_view_when_there_are_no_favorites() {
     assert!(harness.state().hit.rect("folderHeading", FAVORITES).is_none(), "no Favorites heading");
     let all = harness.state().hit.rect("folderHeading", ALL_ACCOUNTS).unwrap();
     let pin = harness.state().hit.rect("favoritesPin", 0).expect("the pin is on All Accounts");
-    assert!(all.contains(pin.center()), "{all:?} {pin:?}");
+    assert!(all.y_range().contains(pin.center().y) && pin.min.x >= all.max.x, "on the heading's line, at its right: {all:?} {pin:?}");
+    // Folded, its unread count stands left of the pin.
+    harness.state_mut().ui.collapsed_folders.push(ALL_ACCOUNTS);
+    harness.run_steps(3);
+    let count = harness.state().hit.rect("headingCount", ALL_ACCOUNTS).expect("All Accounts folded shows its unread");
+    assert!(count.max.x <= pin.min.x, "the count {count:?} under the pin {pin:?}");
+    harness.state_mut().ui.collapsed_folders.retain(|id| *id != ALL_ACCOUNTS);
+    harness.run_steps(3);
     click(&mut harness, pin.center());
     assert!(harness.state().ui.pin_favorites);
 
