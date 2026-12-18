@@ -110,6 +110,7 @@ fn in_classic_light_the_selection_bar_is_beside_the_stripe_not_over_it() {
 #[test]
 fn in_classic_light_the_read_switch_covers_the_whole_unread_bar_beside_the_stripe() {
     let (mut harness, _, _, moved) = window();
+    harness.state_mut().execute("view.highlightUnread", json!({"value": true})).unwrap();
     harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     harness.state_mut().execute("view.search", json!({"query": "e", "scope": "everywhere"})).unwrap();
     harness.state_mut().execute("mail.markUnread", json!({"ids": [moved]})).unwrap();

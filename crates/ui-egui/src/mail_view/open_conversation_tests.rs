@@ -789,8 +789,6 @@ fn unread_dot_does_not_overlap_the_conversation_arrow() {
     let first = w.state().session.mailbox.accounts[0].id;
     w.state_mut().execute("account.add", json!({"email": "me@work.example"})).unwrap();
     w.state_mut().execute("account.edit", json!({"id": first, "color": "#2F6FD0"})).unwrap();
-    // The dot, not the bar of View › Highlight Unread Messages (#2817).
-    w.state_mut().execute("view.highlightUnread", json!({"value": false})).unwrap();
     w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.state_mut().execute("view.allAccounts", json!({"kind": "inbox"})).unwrap();
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();

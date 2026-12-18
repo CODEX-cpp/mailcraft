@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! View › Highlight Unread Messages (#2817): an unread message wears a bar in the accent down its
-//! row's left edge in place of the dot; read messages wear neither. It is on from the start, and
-//! with it off the list looks as before, with the dot.
+//! row's left edge in place of the dot; read messages wear neither. It is off from the start, so
+//! the list looks as before, with the dot, until the owner turns it on.
 
 use mailcraft_engine::Session;
 use serde_json::json;
@@ -43,6 +43,13 @@ fn app() -> MailApp {
     app
 }
 
+/// The sample mailbox with View › Highlight Unread Messages turned on.
+fn highlighted() -> MailApp {
+    let mut app = app();
+    app.execute("view.highlightUnread", json!({"value": true})).unwrap();
+    app
+}
+
 /// The rows that were drawn, top to bottom, each with where it is.
 fn drawn(harness: &mut Window) -> Vec<(Row, Rect)> {
     let rows = harness.state_mut().session.rows();
@@ -51,7 +58,7 @@ fn drawn(harness: &mut Window) -> Vec<(Row, Rect)> {
 
 #[test]
 fn unread_rows_wear_a_bar_down_their_left_edge() {
-    let mut harness = window(app());
+    let mut harness = window(highlighted());
     let rows = drawn(&mut harness);
     assert!(rows.iter().any(|(row, _)| row.unread > 0) && rows.iter().any(|(row, _)| row.unread == 0), "read and unread rows");
     for (row, rect) in &rows {
@@ -70,14 +77,12 @@ fn unread_rows_wear_a_bar_down_their_left_edge() {
 }
 
 #[test]
-fn turned_off_unread_rows_wear_the_dot_again() {
-    let mut app = app();
-    app.execute("view.highlightUnread", json!({"value": false})).unwrap();
-    let mut harness = window(app);
+fn by_default_unread_rows_wear_the_dot() {
+    let mut harness = window(app());
     let rows = drawn(&mut harness);
     for (row, _) in &rows {
         let hit = &harness.state().hit;
-        assert!(hit.rect("messageUnreadBar", row.id).is_none(), "row {}: no bar once turned off", row.id);
+        assert!(hit.rect("messageUnreadBar", row.id).is_none(), "row {}: no bar unless turned on", row.id);
         assert_eq!(hit.rect("messageUnreadDot", row.id).is_some(), row.unread > 0, "row {}: the dot as before", row.id);
     }
 }
@@ -86,7 +91,7 @@ fn turned_off_unread_rows_wear_the_dot_again() {
 /// the selection's bar first and the unread bar just right of it, never one over the other.
 #[test]
 fn the_unread_bar_stays_clear_of_the_selection_bar() {
-    let mut w = window(app());
+    let mut w = window(highlighted());
     w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.run_steps(3);
     let rows = drawn(&mut w);
@@ -116,4 +121,31 @@ fn shots() {
             w.render().unwrap().save(dir.join(format!("{name}-{theme}.png"))).unwrap();
         }
     }
+    // With it on, a read row under the pointer: the bar's faint outline in the ring's place.
+    let rows = drawn(&mut w);
+    if let Some((_, rect)) = rows.iter().find(|(row, _)| row.unread == 0) {
+        let at = pos2(rect.min.x + 3.0, rect.center().y);
+        for theme in ["light", "dark"] {
+            w.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            w.hover_at(at);
+            w.run_steps(4);
+            w.render().unwrap().save(dir.join(format!("read-hover-outline-{theme}.png"))).unwrap();
+        }
+    }
+}
+
+/// With the option on, a read row under the pointer shows the bar's faint outline where the bar
+/// would be, in place of the dot's ring, inside the read switch.
+#[test]
+fn a_read_row_under_the_pointer_shows_the_bar_outline() {
+    let mut w = window(highlighted());
+    let rows = drawn(&mut w);
+    let (row, rect) = rows.iter().find(|(row, _)| row.unread == 0).cloned().expect("a read row");
+    w.hover_at(pos2(rect.min.x + 3.0, rect.center().y));
+    w.run_steps(3);
+    let outline = w.state().hit.rect("messageReadBarOutline", row.id).expect("the bar's outline");
+    assert!((outline.width() - UNREAD_BAR_W).abs() < 0.5, "{outline:?}");
+    let switch = w.state().hit.rect("messageRead", row.id).unwrap();
+    assert!(switch.min.x <= outline.min.x && switch.max.x >= outline.max.x, "switch {switch:?} covers {outline:?}");
+    assert!(w.state().hit.rect("messageUnreadBar", row.id).is_none());
 }

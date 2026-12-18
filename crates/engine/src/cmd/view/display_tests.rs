@@ -60,14 +60,15 @@ fn shaded_rows_toggle_and_are_kept_in_the_settings() {
 #[test]
 fn highlighted_unread_toggles_and_is_kept_in_the_settings() {
     let mut s = Session::empty();
-    assert!(s.prefs.highlight_unread, "on from the start: the bar is the default look");
-    assert_eq!(run(&mut s, "view.highlightUnread", json!({}))["value"], false);
+    assert!(!s.prefs.highlight_unread, "off from the start: the dot is the default look");
+    assert_eq!(run(&mut s, "view.highlightUnread", json!({}))["value"], true);
     let saved = serde_json::to_value(&s.prefs).unwrap();
-    assert_eq!(saved["highlightUnread"], false, "off is written, so the dot comes back next time");
-    assert!(!serde_json::from_value::<Prefs>(saved).unwrap().highlight_unread);
-    assert_eq!(run(&mut s, "view.highlightUnread", json!({"value": true}))["value"], true);
-    // Settings saved before the option existed have no word on it: the bar.
-    assert!(serde_json::from_value::<Prefs>(json!({})).unwrap().highlight_unread);
+    assert_eq!(saved["highlightUnread"], true, "on is written, so the bar comes back next time");
+    assert!(serde_json::from_value::<Prefs>(saved).unwrap().highlight_unread);
+    assert_eq!(run(&mut s, "view.highlightUnread", json!({"value": false}))["value"], false);
+    assert!(serde_json::to_value(&s.prefs).unwrap().get("highlightUnread").is_none(), "off is not written");
+    // Settings saved before the option existed have no word on it: the dot.
+    assert!(!serde_json::from_value::<Prefs>(json!({})).unwrap().highlight_unread);
 }
 
 #[test]

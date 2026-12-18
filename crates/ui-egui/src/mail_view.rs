@@ -1155,10 +1155,11 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     };
     // Where mail of several accounts is listed together, its account's colour (#893): painted below.
     let stripe_color = account_stripe(&app.session, &m);
-    // With View › Highlight Unread Messages the switch reaches over all of an unread row's bar,
-    // which can end past `READ_STRIP` (#2817).
+    // With View › Highlight Unread Messages the switch reaches over all of the row's bar (an
+    // unread row's, or the outline a read row shows under the pointer), which can end past
+    // `READ_STRIP` (#2817).
     let highlighted = unread && app.session.prefs.highlight_unread;
-    let strip_end = if highlighted {
+    let strip_end = if app.session.prefs.highlight_unread {
         (rect.min.x + READ_STRIP).max(unread_bar_left(rect, stripe_color.is_some(), t.row_bar) + UNREAD_BAR_W)
     } else {
         rect.min.x + READ_STRIP
@@ -1295,13 +1296,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // switch can be found. Placed at body.min.x + 10 (8.5..15.5 from the row's edge) so it clears
     // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
     // With View › Highlight Unread Messages it wears a bar in the accent down the row's left edge
-    // instead, as unread results from the server do (#2817; [`unread_bar_left`]).
+    // instead, as unread results from the server do, and a read row under the pointer the bar's
+    // faint outline in the ring's place (#2817; [`unread_bar_left`]).
     let dot = pos2(body.min.x + 10.0, line1);
+    let bar_on = app.session.prefs.highlight_unread;
+    let bar_left = unread_bar_left(rect, stripe_color.is_some(), t.row_bar);
+    let bar = Rect::from_min_max(pos2(bar_left, body.min.y + 1.0), pos2(bar_left + UNREAD_BAR_W, body.max.y - 1.0));
     if highlighted {
-        let left = unread_bar_left(rect, stripe_color.is_some(), t.row_bar);
-        let bar = Rect::from_min_max(pos2(left, body.min.y + 1.0), pos2(left + UNREAD_BAR_W, body.max.y - 1.0));
         p.rect_filled(bar, 0.0, t.accent);
         app.hit.add("messageUnreadBar", row.id, bar);
+    } else if read_hovered && bar_on {
+        p.rect_stroke(bar, 0.0, Stroke::new(1.0, t.selection_edge_unfocused), egui::StrokeKind::Inside);
+        app.hit.add("messageReadBarOutline", row.id, bar);
     } else if unread {
         p.circle_filled(dot, 3.5, t.accent);
         app.hit.add("messageUnreadDot", row.id, Rect::from_center_size(dot, vec2(7.0, 7.0)));
