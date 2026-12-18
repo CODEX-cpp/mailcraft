@@ -26,6 +26,14 @@ fn writing_with(layout: &str) -> Window {
 /// As [`writing_with`], the picture's paragraph also given `lead` (its alignment, level or a
 /// line break after the picture).
 fn writing_with_lead(layout: &str, lead: serde_json::Value) -> Window {
+    writing_on(layout, lead, |a| {
+        a.execute("mail.new", json!({})).unwrap();
+    })
+}
+
+/// As [`writing_with_lead`], the message started by `start` (a new one, or a reply that puts the
+/// original after the signature).
+fn writing_on(layout: &str, lead: serde_json::Value, start: impl FnOnce(&mut crate::MailApp)) -> Window {
     let mut a = app();
     a.execute("signature.set", json!({"name": "Test", "text": " "})).unwrap();
     a.execute("signature.picture.add", json!({"name": "Test", "data": crate::files::base64_lite::encode(&png()), "file": "logo.png"})).unwrap();
@@ -35,6 +43,8 @@ fn writing_with_lead(layout: &str, lead: serde_json::Value) -> Window {
         for (k, v) in extra {
             if k == "break" {
                 first["runs"].as_array_mut().unwrap().push(json!({"text": LINE_BREAK.to_string()}));
+            } else if k == "before" {
+                first["runs"].as_array_mut().unwrap().insert(0, json!({"text": v}));
             } else {
                 first.insert(k.clone(), v.clone());
             }
@@ -43,7 +53,7 @@ fn writing_with_lead(layout: &str, lead: serde_json::Value) -> Window {
     let body = json!({"paragraphs": [first, {"runs": [{"text": "Avery Quinn"}]}, {"runs": [{"text": "Lumen Studio"}]}]});
     a.execute("signature.set", json!({"name": "Test", "body": body})).unwrap();
     a.execute("signature.layout", json!({"name": "Test", "value": layout})).unwrap();
-    a.execute("mail.new", json!({})).unwrap();
+    start(&mut a);
     a.execute("compose.signature", json!({"name": "Test"})).unwrap();
     let mut h = window(a);
     h.run_steps(4);
@@ -107,17 +117,22 @@ fn in_plain_text_the_signature_is_drawn_as_it_stands() {
 
 #[test]
 fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_picked_by_the_pointer() {
-    let h = writing_with("pictureLeft");
+    // A reply to a plain-text message, made HTML: its original follows the signature in the text.
+    let h = writing_on("pictureLeft", json!({}), |a| {
+        let id =
+            a.session.mailbox.messages.values().find(|m| m.subject == "Q4 roadmap review moved to Thursday" && m.body.html.is_none()).unwrap().id;
+        a.execute("mail.reply", json!({"id": id})).unwrap();
+        a.execute("compose.formatHtml", json!({})).unwrap();
+    });
     let store = store(&h.ctx, id(h.state()));
     let layout = store.lock().unwrap();
     let first = layout.paras.iter().position(|p| p.source.signature).unwrap();
     let lead = &layout.paras[first];
     let bottom = lead.top + lead.height();
-    // Nothing is drawn over the picture: what follows the signature (if anything) starts under it,
+    // Nothing is drawn over the picture: what follows the signature starts under it,
     // and the body is at least as tall as it.
-    if let Some(after) = layout.paras.iter().skip(first + 1).find(|p| !p.source.signature) {
-        assert!(after.top >= bottom - 0.5, "{} under {}", after.top, bottom);
-    }
+    let after = layout.paras.iter().skip(first + 1).find(|p| !p.source.signature).expect("the original follows the signature");
+    assert!(after.top >= bottom - 0.5, "{} under {}", after.top, bottom);
     assert!(layout.height >= bottom - 0.5);
     // A point on the picture is the picture's; a point right of it, on the text, is the text's.
     let b = lead.pictures.first().unwrap();
@@ -130,11 +145,11 @@ fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_
     assert_eq!(layout.hit(on_text), name.start, "the start of the name");
 }
 
-/// A centred, right-aligned or indented picture, or one followed by a line break, is not where
+/// A centred, right-aligned or indented picture, or one after spaces or before a line break, is not where
 /// the sent table puts it, so the signature is drawn as it stands (picture above the text).
 #[test]
 fn a_picture_off_the_margin_or_with_a_line_break_keeps_the_signature_as_it_stands() {
-    for lead in [json!({"align": "center"}), json!({"align": "right"}), json!({"level": 1}), json!({"break": true})] {
+    for lead in [json!({"align": "center"}), json!({"align": "right"}), json!({"level": 1}), json!({"break": true}), json!({"before": "   "})] {
         let h = writing_with_lead("pictureLeft", lead.clone());
         let (paras, _) = drawn(&h);
         let (first, name) = (paras[0], paras[1]);
