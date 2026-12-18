@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A signature laid out "Picture beside text" is drawn in the message as it goes out (#2068): its
+//! picture on the left and the rest of the signature on its right, not the picture above the text.
+
+use serde_json::json;
+
+use super::*;
+use crate::compose::tests::{Window, app, window};
+
+/// A picture 200 by 100 pixels.
+fn png() -> Vec<u8> {
+    use image::ImageEncoder as _;
+    let rgb: Vec<u8> = (0..200 * 100).flat_map(|i: u32| [(i % 251) as u8, 90, 160]).collect();
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out).write_image(&rgb, 200, 100, image::ExtendedColorType::Rgb8).unwrap();
+    out
+}
+
+/// A new message in HTML with a signature of a picture and two lines under it, laid out as
+/// `layout` (the steps of the issue).
+fn writing_with(layout: &str) -> Window {
+    let mut a = app();
+    a.execute("signature.set", json!({"name": "Test", "text": " "})).unwrap();
+    a.execute("signature.picture.add", json!({"name": "Test", "data": crate::files::base64_lite::encode(&png()), "file": "logo.png"})).unwrap();
+    let id = a.session.mailbox.signature("Test").unwrap().pictures().first().unwrap().id;
+    let body = json!({"paragraphs": [{"runs": [{"picture": id}]}, {"runs": [{"text": "Avery Quinn"}]}, {"runs": [{"text": "Lumen Studio"}]}]});
+    a.execute("signature.set", json!({"name": "Test", "body": body})).unwrap();
+    a.execute("signature.layout", json!({"name": "Test", "value": layout})).unwrap();
+    a.execute("mail.new", json!({})).unwrap();
+    a.execute("compose.signature", json!({"name": "Test"})).unwrap();
+    let mut h = window(a);
+    h.run_steps(4);
+    h
+}
+
+/// The signature's paragraphs as drawn: where each starts on the left (past its indent) and its top,
+/// and the picture's right edge (none in plain text, which shows no pictures).
+fn drawn(h: &Window) -> (Vec<(f32, f32)>, Option<f32>) {
+    let store = store(&h.ctx, id(h.state()));
+    let layout = store.lock().unwrap();
+    let first = layout.paras.iter().position(|p| p.source.signature).expect("the signature is in the text");
+    let paras: Vec<(f32, f32)> = layout.paras[first..].iter().filter(|p| p.source.signature).map(|p| (p.indent(), p.top)).collect();
+    let picture = layout.paras[first].pictures.first().map(|b| b.rect.max.x);
+    (paras, picture)
+}
+
+/// Pictures of the message being written, in both themes, when `MAILCRAFT_SHOTS_DIR` is set.
+fn shots(h: &mut Window, name: &str) {
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            h.run_steps(3);
+            h.render().unwrap().save(std::path::Path::new(&dir).join(format!("{name}-{theme}.png"))).unwrap();
+        }
+    }
+}
+
+#[test]
+fn the_text_of_a_signature_laid_out_picture_beside_text_is_drawn_right_of_its_picture() {
+    let mut h = writing_with("pictureLeft");
+    shots(&mut h, "signature-beside");
+    let (paras, picture) = drawn(&h);
+    let picture = picture.expect("its first paragraph is the picture");
+    assert_eq!(paras.len(), 3, "{paras:?}");
+    let (lead, name, studio) = (paras[0], paras[1], paras[2]);
+    assert!(name.0 >= picture + BESIDE_GAP - 0.5 && studio.0 == name.0, "the text starts right of the picture: {paras:?}, picture to {picture}");
+    assert_eq!(name.1, lead.1, "the text starts level with the picture's top: {paras:?}");
+    assert!(studio.1 > name.1, "{paras:?}");
+}
+
+#[test]
+fn a_signature_laid_out_in_line_or_picture_above_text_keeps_its_picture_above_the_text() {
+    for layout in ["inline", "pictureAbove"] {
+        let h = writing_with(layout);
+        let (paras, _) = drawn(&h);
+        let (lead, name) = (paras[0], paras[1]);
+        assert_eq!(name.0, lead.0, "{layout}: {paras:?}");
+        assert!(name.1 > lead.1, "{layout}: the text is under the picture: {paras:?}");
+    }
+}
+
+#[test]
+fn in_plain_text_the_signature_is_drawn_as_it_stands() {
+    let mut h = writing_with("pictureLeft");
+    h.state_mut().execute("compose.formatPlain", json!({})).unwrap();
+    h.run_steps(3);
+    let (paras, _) = drawn(&h);
+    assert_eq!(paras[0].0, paras[1].0, "{paras:?}");
+}
+
+#[test]
+fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_picked_by_the_pointer() {
+    let h = writing_with("pictureLeft");
+    let store = store(&h.ctx, id(h.state()));
+    let layout = store.lock().unwrap();
+    let first = layout.paras.iter().position(|p| p.source.signature).unwrap();
+    let lead = &layout.paras[first];
+    let bottom = lead.top + lead.height();
+    // Nothing is drawn over the picture: what follows the signature (if anything) starts under it,
+    // and the body is at least as tall as it.
+    if let Some(after) = layout.paras.iter().skip(first + 1).find(|p| !p.source.signature) {
+        assert!(after.top >= bottom - 0.5, "{} under {}", after.top, bottom);
+    }
+    assert!(layout.height >= bottom - 0.5);
+    // A point on the picture is the picture's; a point right of it, on the text, is the text's.
+    let b = lead.pictures.first().unwrap();
+    let on_picture = vec2(lead.indent() + b.rect.center().x, lead.top + b.rect.center().y);
+    let (place, _, _) = layout.picture_hit(on_picture).expect("the picture is under the pointer");
+    assert_eq!(place, lead.start);
+    let name = &layout.paras[first + 1];
+    let on_text = vec2(name.indent() + 2.0, name.top + name.height() / 2.0);
+    assert!(layout.picture_hit(on_text).is_none());
+    assert_eq!(layout.hit(on_text), name.start, "the start of the name");
+}

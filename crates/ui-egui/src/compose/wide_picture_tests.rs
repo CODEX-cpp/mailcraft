@@ -216,7 +216,7 @@ fn synced(ctx: &egui::Context, layout: &mut Layout, paragraphs: &[Paragraph], pi
     let key =
         LayoutKey { width: width as u32, dark: false, scale: 1f32.to_bits(), plain: false, pictures: pictures_key(pictures), marks: false, fonts: 0 };
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        layout.sync(ui.ctx(), paragraphs, pictures, key, &Tokens::light(), width);
+        layout.sync(ui.ctx(), paragraphs, pictures, None, key, &Tokens::light(), width);
     })
     .textures_delta
     .clear();
