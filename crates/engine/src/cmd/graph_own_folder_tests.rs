@@ -462,3 +462,26 @@ fn a_folder_the_server_moved_elsewhere_keeps_waiting_and_saves_no_new_place() {
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
     assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (inbox, None, None, false));
 }
+
+#[test]
+fn a_folder_deleted_back_into_deleted_items_before_the_server_heard_goes_back_in_its_old_place() {
+    // #1960: a folder the server has in Deleted Items, placed there, moved out and deleted back
+    // before a run: no move waits, and its old place among Deleted Items' folders is its own.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    let in_deleted = |id: &str, name: &str| GraphFolder { parent: "de".into(), ..folder(id, name, FolderKind::Custom, false) };
+    take_with(&mut s, account, Vec::new(), vec![in_deleted("pr", "Projects"), in_deleted("rs", "RSS Feeds")]);
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted);
+    assert_eq!(s.mailbox.folder(projects).unwrap().parent, deleted);
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    let place = s.mailbox.folder(projects).unwrap().place;
+    assert!(place.is_some());
+    s.mailbox.move_folder(projects, None).unwrap();
+    assert!(s.mailbox.folder(projects).unwrap().move_waiting);
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (deleted, place, None, false));
+    let changes = folder_changes(&s.mailbox, account, 10).0;
+    assert!(!changes.iter().any(|c| matches!(c, FolderChange::Move { id, .. } if id == "pr")), "{changes:?}");
+}

@@ -2945,11 +2945,18 @@ impl Mailbox {
                     n += 1;
                     name = format!("{} ({n})", f.name);
                 }
+                // Back in Deleted Items where its server still has it, as for a move there
+                // (move_folder_as): nothing waits, and it goes back in its old place (#1960).
+                let back_home = f.server.as_ref().is_some_and(|s| !s.parent.is_empty() && self.folder_by_server(f.account, &s.parent) == Some(d));
                 let folder = self.folder_mut(id)?;
+                let saved = folder.place_before_move;
                 folder.set_parent(Some(d));
                 folder.name = name;
                 folder.favorite = false;
                 folder.favorite_place = None;
+                if back_home {
+                    self.put_back_in_place(id, saved);
+                }
                 Ok(false)
             }
             _ => {
