@@ -74,6 +74,7 @@ fn all_accounts_is_turned_off_from_the_view_tab() {
     harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": false})).unwrap();
     assert_eq!(harness.state().session.view.module, mailcraft_engine::Module::Calendar, "the Calendar stays in front");
     assert!(mailcraft_engine::unified::of(&harness.state().session).is_none());
+    harness.state_mut().execute("view.mail", serde_json::json!({})).unwrap();
 
     // Without `value` it turns over.
     harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({})).unwrap();
