@@ -4,6 +4,11 @@
 //! `CreateFolder`, `UpdateFolder`, `MoveFolder` and `DeleteFolder` for folders, each a request and
 //! a reader of its answer ([MS-OXWSCORE], [MS-OXWSFOLD]).
 //!
+//! **A message marked read or deleted never has its read-receipt request answered.** Both
+//! operations carry `SuppressReadReceipts="true"` ([MS-OXWSCORE] `UpdateItemType`,
+//! `DeleteItemType`): without it Exchange sends the receipt the sender asked for when a message is
+//! marked read, which MailCraft never does.
+//!
 //! **Nothing here deletes for good.** A [`DeleteMode`] is `MoveToDeletedItems` or `SoftDelete`
 //! (what Outlook's Delete and "Delete for good" do: recoverable from the dumpster); `HardDelete`
 //! has no variant, so it cannot be asked for.
@@ -17,7 +22,7 @@ use mailcraft_model::{Address, FlagStatus, Importance};
 use crate::error::{Error, ResponseCode};
 use crate::folder::{Store, valid_id};
 use crate::reply::{Message, Reply};
-use crate::soap::{Element, MESSAGES, TYPES};
+use crate::soap::{Element, MESSAGES, SUPPRESS_READ_RECEIPTS, TYPES};
 use crate::xml::Node;
 
 /// One refusal that answers a request made for several items (the target folder is gone, say): it
@@ -336,10 +341,13 @@ impl UpdateItem {
             Some(updates) => change.child(updates),
             None => change,
         };
-        Element::new("m:UpdateItem")
+        let operation = Element::new("m:UpdateItem")
             .attr("MessageDisposition", "SaveOnly")
-            .attr("ConflictResolution", if self.overwrite { "AlwaysOverwrite" } else { "NeverOverwrite" })
-            .child(Element::new("m:ItemChanges").child(change))
+            .attr("ConflictResolution", if self.overwrite { "AlwaysOverwrite" } else { "NeverOverwrite" });
+        // A message marked read is never one whose read-receipt request the server answers: MailCraft
+        // never answers one ([`SUPPRESS_READ_RECEIPTS`]; the envelope asks in a version that has it).
+        let operation = if self.updates.read == Some(true) { operation.attr(SUPPRESS_READ_RECEIPTS, "true") } else { operation };
+        operation.child(Element::new("m:ItemChanges").child(change))
     }
 
     /// The item's ids after the change.
@@ -443,10 +451,12 @@ impl DeleteItem {
         Self { ids: ids.iter().map(|id| (*id).to_owned()).collect(), mode }
     }
 
-    /// The operation: `DeleteType` and `ItemIds`.
+    /// The operation: `DeleteType`, `SuppressReadReceipts` and `ItemIds`. A message deleted unread
+    /// is never one whose read-receipt request the server answers with a "not read" notice
+    /// ([`SUPPRESS_READ_RECEIPTS`]).
     pub fn element(&self) -> Element {
         let ids = self.ids.iter().fold(Element::new("m:ItemIds"), |list, id| list.child(id_element("t:ItemId", id, None)));
-        Element::new("m:DeleteItem").attr("DeleteType", self.mode.name()).child(ids)
+        Element::new("m:DeleteItem").attr("DeleteType", self.mode.name()).attr(SUPPRESS_READ_RECEIPTS, "true").child(ids)
     }
 
     /// What became of each item asked for, in the order asked: done, or the code the server

@@ -211,6 +211,10 @@ pub struct State {
     pub outgoing: Vec<Vec<u8>>,
     /// The `DeleteType` of every item or folder delete, in order.
     pub deletes: Vec<String>,
+    /// The messages marked read or deleted without `SuppressReadReceipts="true"`, in order: those
+    /// whose read-receipt request, had they one, Exchange would answer (a read receipt, or a "not
+    /// read" notice for one deleted unread).
+    pub receipts_answered: Vec<String>,
     /// The listing of folders gives a folder's `FolderClass` only when the request asks for it
     /// (`folder:FolderClass` among the additional properties), as Grommunio does: its Default
     /// shape leaves it out (E8).
@@ -353,6 +357,7 @@ impl Default for State {
             lacks_flag: false,
             outgoing: Vec::new(),
             deletes: Vec::new(),
+            receipts_answered: Vec::new(),
             class_only_when_asked: false,
             user_options: None,
             unknown_names: Vec::new(),

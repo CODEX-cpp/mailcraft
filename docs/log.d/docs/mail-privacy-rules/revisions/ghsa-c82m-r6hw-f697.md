@@ -1,0 +1,1 @@
+| 2026-12-19 | minor | GHSA-c82m-r6hw-f697: a read-receipt request is never answered: an Exchange server account marks a message read and deletes messages with `SuppressReadReceipts="true"`, asked in Exchange 2013 SP1's version, so the server sends no receipt either |

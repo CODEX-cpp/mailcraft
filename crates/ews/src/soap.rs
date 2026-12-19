@@ -86,6 +86,13 @@ impl Version {
         self >= Self::Exchange2013
     }
 
+    /// Whether a request in this version may tell the server not to answer read receipts
+    /// ([`SUPPRESS_READ_RECEIPTS`] on `UpdateItem` and `DeleteItem`, [MS-OXWSCORE]): the
+    /// attribute came with Exchange 2013 SP1's schema.
+    pub fn has_receipt_suppression(self) -> bool {
+        self >= Self::Exchange2013Sp1
+    }
+
     /// Its place in [`Version::ALL`].
     pub(crate) fn index(self) -> u8 {
         match self {
@@ -169,6 +176,18 @@ impl Element {
         &self.name
     }
 
+    /// The value of its attribute `name`, as it is written.
+    pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
+        self.attributes.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    /// The same without its attribute `name`.
+    fn without(&self, name: &str) -> Self {
+        let mut out = self.clone();
+        out.attributes.retain(|(n, _)| n != name);
+        out
+    }
+
     /// With the attribute `name` set to `value`.
     #[must_use]
     pub fn attr(mut self, name: &str, value: &str) -> Self {
@@ -222,9 +241,29 @@ impl Element {
     }
 }
 
+/// The attribute of `UpdateItem` and `DeleteItem` that tells the server not to answer the
+/// read-receipt request of the items they mark read or delete ([MS-OXWSCORE]): without it, the
+/// server sends the receipt the sender asked for.
+pub const SUPPRESS_READ_RECEIPTS: &str = "SuppressReadReceipts";
+
 /// The whole request: a SOAP envelope whose header names `version` and whose body holds
 /// `operation` (an element of the messages' namespace, `m:GetFolder`).
+///
+/// An operation that tells the server not to answer read receipts ([`SUPPRESS_READ_RECEIPTS`])
+/// is asked in a version whose schema has that: Exchange 2013 SP1's at least, when `version` is
+/// Exchange 2013's. A version older than Exchange 2013 (a server that said it knows no later one)
+/// has no such attribute, and a request naming it would be refused whole: it goes without it.
 pub fn envelope(version: Version, operation: &Element) -> String {
+    let stripped;
+    let (version, operation) = match operation.attribute(SUPPRESS_READ_RECEIPTS) {
+        Some(_) if version.has_receipt_suppression() => (version, operation),
+        Some(_) if version.has_preview() => (Version::Exchange2013Sp1, operation),
+        Some(_) => {
+            stripped = operation.without(SUPPRESS_READ_RECEIPTS);
+            (version, &stripped)
+        }
+        None => (version, operation),
+    };
     let header = Element::new("t:RequestServerVersion").attr("Version", version.as_str());
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\">\

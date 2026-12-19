@@ -1,0 +1,1 @@
+- In an Exchange server account, reading or deleting a message that asked for a read receipt no longer lets the server send the sender one: MailCraft now tells the server not to, as it never answers a receipt request itself ([GHSA-c82m-r6hw-f697](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-c82m-r6hw-f697)).
