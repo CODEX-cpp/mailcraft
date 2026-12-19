@@ -25050,6 +25050,11 @@ msgstr "Resultado del envío y recepción anterior: el último no trajo nada nue
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "Lo que se pide a los invitados lo decide su organizador."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

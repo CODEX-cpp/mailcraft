@@ -25025,6 +25025,11 @@ msgstr "前回の送受信の結果: 新しいものはありませんでした"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "招待した相手に何を求めるかは、開催者が決めます。"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

@@ -24,6 +24,9 @@ mailcraft-mime-model = { workspace = true }
 # S/MIME Digital signatures checked where a message is read (#30).
 mailcraft-smime = { workspace = true }
 mailcraft-ber = { workspace = true }
+# What a Digital signature result was worked out over is known by its SHA-256, in the browser too
+# (GHSA-h64x-9jrh-wgw5); already in the tree under mailcraft-smime.
+sha2 = { workspace = true }
 # OpenPGP Digital signatures checked where a message is read, and Public keys read for import (#30).
 mailcraft-openpgp = { workspace = true }
 mailcraft-ical = { workspace = true }

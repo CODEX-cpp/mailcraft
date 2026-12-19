@@ -25083,6 +25083,11 @@ msgstr "תוצאת השליחה והקבלה הקודמות: לא התקבלו �
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "המארגן הוא שקובע מה מתבקש מהמוזמנים."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

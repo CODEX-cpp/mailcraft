@@ -25013,6 +25013,11 @@ msgstr "上一次“发送/接收”的结果：未获取到新内容"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "要求受邀人做什么由组织者决定。"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

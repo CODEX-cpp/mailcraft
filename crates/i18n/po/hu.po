@@ -25047,6 +25047,11 @@ msgstr "Mi a Küldés/Értesítés előtt jött: az utolsó nem hozott semmi új
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "Amit az emberek meghívottak kérnek, az az, hogy a szervezője mondja el."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

@@ -25081,6 +25081,11 @@ msgstr "წინა „გაგზავნა/მიღების“ შე
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "რას ეკითხებიან მოწვეულებს, ამას ორგანიზატორი წყვეტს."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
