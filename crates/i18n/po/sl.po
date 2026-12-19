@@ -3172,8 +3172,9 @@ msgstr "Po pomembnosti"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Po prebranosti"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15565,8 +15566,9 @@ msgstr "Znova prebrano za vsako novo sporočilo. Če ni na voljo, se uporabi obi
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Prebrana na vrhu"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22604,8 +22606,9 @@ msgstr "Tema"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Nato po"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24539,8 +24542,9 @@ msgstr "Neprebrana sporočila v sami mapi"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Neprebrana na vrhu"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

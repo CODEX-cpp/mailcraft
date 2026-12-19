@@ -3154,8 +3154,9 @@ msgstr "重要度順"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "既読順"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15484,8 +15485,9 @@ msgstr "新しいメッセージのたびに読み込み直します。読み込
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "既読を上に"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22478,8 +22480,9 @@ msgstr "テーマ"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "次の条件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24380,8 +24383,9 @@ msgstr "フォルダー自体の未読メッセージ"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "未読を上に"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

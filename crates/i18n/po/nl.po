@@ -3071,8 +3071,9 @@ msgstr "Op belang"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Op gelezen"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15065,8 +15066,9 @@ msgstr "Wordt voor elk nieuw bericht opnieuw gelezen. Als het niet beschikbaar i
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Gelezen bovenaan"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -21917,8 +21919,9 @@ msgstr "Thema"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Dan op"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23806,8 +23809,9 @@ msgstr "Ongelezen berichten in de map zelf"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Ongelezen bovenaan"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

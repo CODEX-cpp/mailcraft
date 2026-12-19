@@ -3160,8 +3160,9 @@ msgstr "პრიორიტეტის მიხედვით"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "წაკითხვის მიხედვით"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15510,8 +15511,9 @@ msgstr "ყოველი ახალი წერილისთვის ხ
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "წაკითხულები ზემოთ"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22517,8 +22519,9 @@ msgstr "თემა"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "შემდეგ"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24430,8 +24433,9 @@ msgstr "წაუკითხავი წერილები თავად 
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "წაუკითხავები ზემოთ"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

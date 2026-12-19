@@ -2620,6 +2620,11 @@ impl Session {
         self.list_builds
     }
 
+    /// Whether the list's order reads `by`: it is the first key or one of the further ones.
+    fn sorts_by(&self, by: SortBy) -> bool {
+        self.view.sort == by || self.view.then_by.iter().any(|k| k.by == by)
+    }
+
     /// After a command changed the mailbox, before the revision moves on: when nothing the list
     /// is built from changed with the messages it changed (at most `MOST` of them; the same
     /// messages, in the same folders, with the same dates, subjects, senders, pins, importance,
@@ -2628,7 +2633,8 @@ impl Session {
     /// then stands, with its rows' unread counts put right, rather than being built again
     /// ([`Session::keep_through_read_marks`]), as a click that opens an unread message, a flag,
     /// or a read mark coming down from the server would otherwise cost a frame of the list over
-    /// a large folder. `None` when anything else changed, or nothing did.
+    /// a large folder. `None` when anything else changed, or nothing did, or a read mark or flag
+    /// moves rows of a list arranged by Read or Flag (#2828).
     fn list_stands(&self, before: &Mailbox, changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)]) -> Option<Vec<Id>> {
         const MOST: usize = 1024;
         if self.view.filter != Filter::All || !mailcraft_model::search::Query::parse(&self.view.search).is_empty() {
@@ -2661,10 +2667,14 @@ impl Session {
         let mut read = Vec::new();
         for (id, was, now) in changes {
             let (Some(was), Some(now)) = (was, now) else { return None };
-            if !same(was, now) {
+            // The rows' order reads Read and Flag when the list is arranged by them (#2828).
+            if !same(was, now) || (was.flag != now.flag && self.sorts_by(SortBy::Flag)) {
                 return None;
             }
             if was.read != now.read {
+                if self.sorts_by(SortBy::Read) {
+                    return None;
+                }
                 read.push(*id);
             }
         }
@@ -2712,6 +2722,8 @@ impl Session {
         let carried = light
             && self.view.filter == Filter::All
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+            // Arranged by Read, the opened message belongs elsewhere in the rows now (#2828).
+            && !self.sorts_by(SortBy::Read)
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
         let Ok(m) = self.mailbox.message_mut(id) else { return };
         m.read = true;

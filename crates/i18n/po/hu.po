@@ -3159,8 +3159,9 @@ msgstr "Fontosság szerint"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Olvasottság szerint"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15487,8 +15488,9 @@ msgstr "Minden új üzenetnél újra beolvassa. Ha nem érhető el, a szokásos 
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Olvasottak elöl"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22485,8 +22487,9 @@ msgstr "Téma"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Majd"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24396,8 +24399,9 @@ msgstr "Az üzenetek olvasása a mappában"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Olvasatlanok elöl"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

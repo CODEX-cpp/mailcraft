@@ -3166,8 +3166,9 @@ msgstr "Według ważności"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Według przeczytania"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15537,8 +15538,9 @@ msgstr "Odczytywany ponownie dla każdej nowej wiadomości. Jeśli jest niedost�
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Przeczytane na górze"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22560,8 +22562,9 @@ msgstr "Motyw"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Następnie wg"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24484,8 +24487,9 @@ msgstr "Nieprzeczytane wiadomości w samym folderze"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Nieprzeczytane na górze"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

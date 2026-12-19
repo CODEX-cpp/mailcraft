@@ -3164,8 +3164,9 @@ msgstr "După importanță"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "După citire"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15533,8 +15534,9 @@ msgstr "Se citește din nou pentru fiecare mesaj nou. Dacă nu este disponibil, 
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Citite sus"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22556,8 +22558,9 @@ msgstr "Temă"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Apoi după"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24480,8 +24483,9 @@ msgstr "Mesaje necitite în dosarul propriu-zis"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Necitite sus"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

@@ -3012,8 +3012,9 @@ msgstr "Nach Wichtigkeit"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Nach Gelesen"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -14685,8 +14686,9 @@ msgstr "Wird für jede neue Nachricht neu gelesen. Ist sie nicht verfügbar, wir
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Gelesene oben"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -21360,8 +21362,9 @@ msgstr "Design"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Dann nach"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23196,8 +23199,9 @@ msgstr "Ungelesene Nachrichten im Ordner selbst"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Ungelesene oben"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

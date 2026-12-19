@@ -237,7 +237,10 @@ fn then_keys(v: &Value, primary: SortBy) -> Result<Vec<SortKey>, crate::CmdError
         if by == SortBy::Categories {
             return Err(bad("categories can only be the first key"));
         }
-        let descending = item.get("descending").and_then(Value::as_bool).unwrap_or(by.starts_high());
+        let descending = match item.get("descending").filter(|d| !d.is_null()) {
+            None => by.starts_high(),
+            Some(d) => d.as_bool().ok_or_else(|| bad("`descending` is true or false"))?,
+        };
         keys.push(SortKey { by, descending });
     }
     let cleaned = clean_then_by(primary, keys.iter().copied());

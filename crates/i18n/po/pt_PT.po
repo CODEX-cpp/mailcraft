@@ -3160,8 +3160,9 @@ msgstr "Por Importância"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Por leitura"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15509,8 +15510,9 @@ msgstr "Lida novamente para cada nova mensagem. Se indisponível, usa-se a assin
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Lidas no topo"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22518,8 +22520,9 @@ msgstr "Tema"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Depois por"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24431,8 +24434,9 @@ msgstr "Mensagens não lidas na própria pasta"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Não lidas no topo"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

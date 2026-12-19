@@ -3164,8 +3164,9 @@ msgstr "Podle důležitosti"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Podle přečtení"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15535,8 +15536,9 @@ msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Přečtené nahoře"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22558,8 +22560,9 @@ msgstr "Motiv"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Potom podle"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24482,8 +24485,9 @@ msgstr "Nepřečtené zprávy v samotné složce"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Nepřečtené nahoře"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

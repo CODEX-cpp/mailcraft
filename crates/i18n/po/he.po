@@ -3159,8 +3159,9 @@ msgstr "לפי חשיבות"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "לפי נקרא"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15510,8 +15511,9 @@ msgstr "נקרא מחדש עבור כל הודעה חדשה. אם הקובץ א�
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "נקראו למעלה"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22519,8 +22521,9 @@ msgstr "ערכת נושא"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "ואז לפי"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24432,8 +24435,9 @@ msgstr "הודעות שלא נקראו בתיקייה עצמה"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "שלא נקראו למעלה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

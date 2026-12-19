@@ -3162,8 +3162,9 @@ msgstr "Öneme Göre"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "Okunmaya göre"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15513,8 +15514,9 @@ msgstr "Her yeni iletide yeniden okunur. Kullanılamıyorsa olağan imza kullan�
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "Okunanlar üstte"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22522,8 +22524,9 @@ msgstr "Tema"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "Sonra"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24435,8 +24438,9 @@ msgstr "Klasörün kendisindeki okunmamış iletiler"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "Okunmayanlar üstte"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

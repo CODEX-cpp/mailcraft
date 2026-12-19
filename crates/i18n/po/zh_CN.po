@@ -3152,8 +3152,9 @@ msgstr "按重要性"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Read"
-msgstr ""
+msgstr "按已读"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15476,8 +15477,9 @@ msgstr "每封新邮件都会重新读取。若不可用,则使用常规签名�
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Read on top"
-msgstr ""
+msgstr "已读在前"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22465,8 +22467,9 @@ msgstr "主题"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Then By"
-msgstr ""
+msgstr "然后按"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24367,8 +24370,9 @@ msgstr "文件夹本身中的未读邮件"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Unread on top"
-msgstr ""
+msgstr "未读在前"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
