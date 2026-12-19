@@ -4724,7 +4724,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "复制 MailCraft 的版本、平台及其日志末尾内容，以便粘贴到问题报告中。内容不包含邮件、地址、密码或令牌，也不会发送任何信息。"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "复制到文件夹"
@@ -10066,8 +10066,8 @@ msgstr "链接现有的 GNOME 邮件帐户或单独设置"
 msgid "Link with GNOME"
 msgstr "与 GNOME 链接"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "链接"
@@ -18439,6 +18439,12 @@ msgstr "显示已完成的任务"
 msgid "Show details"
 msgstr "显示详细信息"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "显示较少收件人"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18468,6 +18474,12 @@ msgstr "显示更少"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "深色主题下以浅色背景显示邮件"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "显示更多收件人"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -18552,6 +18564,12 @@ msgstr "显示此会话中的邮件"
 #, fuzzy
 msgid "Show the picture at its own size"
 msgstr "以图片自身大小显示"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "在 Dock 图标上显示未读邮件数"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -20602,6 +20620,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "{account} 的日历服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "日历未更新：查询期间账户的登录已更改。下次发送/接收时将再次查询。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21355,6 +21379,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "您正在撰写的邮件已保存到“草稿”；链接打开了一封新邮件"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "你正在撰写的邮件、其签名以及回复下方的原始邮件会显示在白色页面上，而窗口的其余部分保持深色。发送的内容不会改变。"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21425,6 +21455,12 @@ msgstr "发件服务器识别您所用的名称"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "备注太长，无法在此编辑。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "您自己账户的收件箱中的未读邮件数，显示在 Dock 中的 MailCraft 图标上。共享邮箱、此电脑上的邮件、垃圾邮件和其他文件夹不计在内。macOS 中 MailCraft 的通知设置也可能将其隐藏。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25392,8 +25428,20 @@ msgstr "随回复写一条备注…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "在深色主题中于浅色背景上撰写邮件"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "未显示其他帐户时，从此帐户撰写新邮件"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "在浅色背景上撰写"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28515,6 +28563,12 @@ msgstr "账户服务器目前收到的请求过多：请稍后重试"
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "账户服务器拒绝下载该图片：请按“发送/接收”，然后重试"
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "检查期间账户的登录已更改。请重新检查。"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30903,6 +30957,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} 小时 {m} 分钟"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+单击以打开链接"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
