@@ -27,6 +27,10 @@ impl Store for Fake {
         self.items.borrow_mut().insert(key.into(), value.into());
         Ok(())
     }
+    fn remove(&self, key: &str) -> Result<(), String> {
+        self.items.borrow_mut().remove(key);
+        Ok(())
+    }
 }
 
 impl Fake {
@@ -52,6 +56,9 @@ impl Store for Locked {
         Err("denied".into())
     }
     fn set(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn remove(&self, _: &str) -> Result<(), String> {
         Ok(())
     }
 }
@@ -151,6 +158,9 @@ fn a_storage_that_stops_being_readable_holds_the_mailbox() {
         }
         fn set(&self, key: &str, value: &str) -> Result<(), String> {
             self.0.set(key, value)
+        }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            self.0.remove(key)
         }
     }
     let fake = Fake::with("start");
@@ -411,6 +421,9 @@ fn a_grant_that_cant_read_the_storage_holds_the_mailbox() {
         fn set(&self, key: &str, value: &str) -> Result<(), String> {
             self.0.set(key, value)
         }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            self.0.remove(key)
+        }
     }
     let fake = Fake::with("start");
     let store = Flaky(&fake, Cell::new(false));
@@ -451,6 +464,9 @@ fn a_replace_that_cant_read_the_storage_holds_the_mailbox() {
         fn set(&self, key: &str, value: &str) -> Result<(), String> {
             self.0.set(key, value)
         }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            self.0.remove(key)
+        }
     }
     let fake = Fake::with("stored");
     let store = Flaky(&fake, Cell::new(false));
@@ -463,4 +479,116 @@ fn a_replace_that_cant_read_the_storage_holds_the_mailbox() {
     store.1.set(false);
     assert_eq!(tab.replace(&store, "mine", Some(fingerprint("stored"))), Err(Unkept::Unreadable));
     assert_eq!(fake.writes.get(), 0);
+}
+
+// I5: a mailbox the window holds back until its servers are confirmed is never trusted because it
+// was stored here.
+
+/// What a start of the page finds: the stored text, and whether it is held back (as `web.rs`'s
+/// `first_mailbox` reads it).
+fn start(store: &impl Store) -> (Option<String>, bool) {
+    let (_, text) = Keeper::open(store, false);
+    let text = text.unwrap();
+    let held = text.as_deref().is_some_and(|text| marked(store, text));
+    (text, held)
+}
+
+#[test]
+fn a_mailbox_stored_while_unconfirmed_is_held_back_at_the_next_start() {
+    // Nothing stored yet (a first visit): autosave stores the file's mailbox.
+    let store = Fake::default();
+    let mut tab = opened(&store);
+    tab.save_as(&store, "the file's mailbox", true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), true));
+    // Each later save while it waits marks what it stores.
+    tab.save_as(&store, "the file's mailbox, changed", true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox, changed".into()), true));
+    // The owner kept a mailbox of their own, and replaced it with the file's.
+    let store = Fake::with("own");
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace_as(&store, "the file's mailbox", Some(fingerprint("own")), true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), true));
+}
+
+#[test]
+fn a_confirmed_mailbox_is_trusted_at_the_next_start() {
+    let store = Fake::default();
+    let mut tab = opened(&store);
+    tab.save_as(&store, "the file's mailbox", true).unwrap();
+    // Confirm Servers saves it again, no longer held back: the mark goes.
+    tab.save_as(&store, "the file's mailbox", false).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), false));
+    assert!(store.items.borrow().get(UNCONFIRMED_KEY).is_none());
+    // So does a mailbox of the owner's that replaces it (File › New).
+    let mut tab = opened(&store);
+    tab.save_as(&store, "waits", true).unwrap();
+    tab.save(&store, "new and empty").unwrap();
+    assert_eq!(start(&store), (Some("new and empty".into()), false));
+    // And the owner's Replace the Stored Mailbox with one that isn't held back.
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace_as(&store, "waits", Some(fingerprint("new and empty")), true).unwrap();
+    assert_eq!(start(&store), (Some("waits".into()), true));
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace(&store, "own again", Some(fingerprint("waits"))).unwrap();
+    assert_eq!(start(&store), (Some("own again".into()), false));
+}
+
+#[test]
+fn a_mailbox_stored_without_a_mark_opens_as_it_always_did() {
+    // (Stored by an older version, or by this one while nothing was held back.)
+    let store = Fake::with("own");
+    assert_eq!(start(&store), (Some("own".into()), false));
+    let mut tab = opened(&store);
+    tab.save(&store, "own, changed").unwrap();
+    assert_eq!(start(&store), (Some("own, changed".into()), false));
+    assert_eq!(store.items.borrow().len(), 1, "nothing is stored beside it");
+}
+
+#[test]
+fn a_mark_names_only_the_text_it_was_written_with() {
+    // A mark left from a write that went no further (the mailbox's write refused) names a text
+    // that isn't stored: the old one opens as it was.
+    let store = Fake::with("own");
+    store.items.borrow_mut().insert(UNCONFIRMED_KEY.into(), mark("the file's mailbox"));
+    assert_eq!(start(&store), (Some("own".into()), false));
+    // A storage that refuses the mark writes nothing: what was there stays, unmarked.
+    let mut tab = opened(&store);
+    store.items.borrow_mut().remove(UNCONFIRMED_KEY);
+    store.full.set(1);
+    assert!(matches!(tab.save_as(&store, "the file's mailbox", true), Err(Unkept::Failed(_))));
+    assert_eq!(start(&store), (Some("own".into()), false));
+    // A tab that may not write marks nothing either.
+    let mut behind = opened(&store);
+    store.put("another tab's");
+    assert_eq!(behind.save_as(&store, "the file's mailbox", true), Err(Unkept::Behind));
+    assert!(store.items.borrow().get(UNCONFIRMED_KEY).is_none());
+}
+
+#[test]
+fn a_mark_that_cant_be_read_holds_the_mailbox_back() {
+    struct NoMark<'a>(&'a Fake);
+    impl Store for NoMark<'_> {
+        fn get(&self, key: &str) -> Result<Option<String>, String> {
+            if key == UNCONFIRMED_KEY { Err("denied".into()) } else { self.0.get(key) }
+        }
+        fn set(&self, key: &str, value: &str) -> Result<(), String> {
+            self.0.set(key, value)
+        }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            self.0.remove(key)
+        }
+    }
+    let fake = Fake::with("stored");
+    assert!(marked(&NoMark(&fake), "stored"));
+}
+
+#[test]
+fn a_mark_is_the_same_from_one_version_to_the_next() {
+    // FNV-1a, 64 bits: these never change, whatever the toolchain's own hasher does.
+    assert_eq!(mark(""), "cbf29ce484222325");
+    assert_eq!(mark("a"), "af63dc4c8601ec8c");
+    assert_ne!(mark("the file's mailbox"), mark("the file's mailbox "));
 }

@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-j74w-f6qc-jgf2: in the browser, a mailbox from a file kept in the browser's storage while it waits for Confirm servers is stored with a mark, and held back again at the next start of the page |

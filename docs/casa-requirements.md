@@ -238,7 +238,7 @@ gap is listed under [Gaps against CASA](#gaps-against-casa).
 
 | CASA | ASVS | Requirement (our words) | How MailCraft meets it | Status |
 |---|---|---|---|---|
-| 6.6.1 | 8.2.3 | Browser storage holds nothing sensitive, and is cleared at sign-out | The browser build keeps no password or token in the browser: they are in memory only (`apps/mailcraft-web/src/jmap.rs`). It keeps the mailbox and preferences in `localStorage` (`keep.rs`, `web.rs`), and removing an account drops its mail from what is saved, but nothing clears the rest. The desktop's File › Info › Remove MailCraft's data has no counterpart in the browser | Gap (G3) |
+| 6.6.1 | 8.2.3 | Browser storage holds nothing sensitive, and is cleared at sign-out | The browser build keeps no password or token in the browser: they are in memory only (`apps/mailcraft-web/src/jmap.rs`). It keeps the mailbox and preferences in `localStorage` (`keep.rs`, `web.rs`), beside a mailbox from a file whose servers aren't confirmed yet a fingerprint of its text (no secret; what holds it back at the next start, I5 of `keep.rs`), and removing an account drops its mail from what is saved, but nothing clears the rest. The desktop's File › Info › Remove MailCraft's data has no counterpart in the browser | Gap (G3) |
 
 **6.7 Securely store server-side secrets**
 

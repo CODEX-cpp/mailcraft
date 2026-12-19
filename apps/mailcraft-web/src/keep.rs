@@ -19,9 +19,16 @@
 //!   what this page last saw there before each write. A tab that is behind writes nothing, then
 //!   or later, until the owner reloads the page or chooses to replace it.
 //! - **I3** A mailbox stored by an older version opens and saves as it always did (nothing new is
-//!   stored beside it); a look around (`?sample`, `?empty`) never writes; a storage that refuses a
+//!   stored beside it but the mark of I5, and only while the window holds it back); a look around (`?sample`, `?empty`) never writes; a storage that refuses a
 //!   write (full) is said as before, leaves everything as it was, and the next save tries again.
 //! - **I4** Nothing here panics.
+//! - **I5** A mailbox the window holds back until the owner confirms its servers (one opened from
+//!   a file) is never trusted because it was stored here. Every write of one puts a mark beside it
+//!   first ([`UNCONFIRMED_KEY`]: a fingerprint of the text it marks, [`mark`]), so a later start
+//!   of the page that finds the mark naming what is stored holds the window back as well
+//!   ([`marked`]); a mark that can't be read holds it back too. A write of a mailbox that isn't
+//!   held back removes the mark after it, so the mark only ever names a text that waits: a write
+//!   that fails halfway leaves the old text unmarked as it was, or the new one marked.
 //!
 //! The mailbox is one key, written in one go, so a page that opens while another saves reads the
 //! old text or the new one, whole.
@@ -32,10 +39,15 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 /// Where the mailbox lives in the browser's storage.
 pub const MAILBOX_KEY: &str = "mailcraft.mailbox.v1";
 
+/// Beside the mailbox while the window holds it back until its servers are confirmed: the
+/// [`mark`] of the text that waits (I5).
+pub const UNCONFIRMED_KEY: &str = "mailcraft.mailbox.v1.unconfirmed";
+
 /// The browser's storage, as the keeper uses it. An error is what to tell the owner.
 pub trait Store {
     fn get(&self, key: &str) -> Result<Option<String>, String>;
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
+    fn remove(&self, key: &str) -> Result<(), String>;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -130,6 +142,26 @@ pub fn fingerprint(text: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
     hasher.finish()
+}
+
+/// What [`UNCONFIRMED_KEY`] holds for `text`: FNV-1a, which is the same from one version of the
+/// page to the next (the [`fingerprint`] isn't promised to be), so a mark made before an update
+/// still names its text after it. Nothing depends on its being hard to match: the page writes the
+/// mark of exactly the text it stores, and another text that happened to match would only be
+/// held back.
+pub fn mark(text: &str) -> String {
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3));
+    format!("{hash:016x}")
+}
+
+/// Whether `text`, read from the storage at the start of the page, was stored while the window
+/// held it back until its servers were confirmed (I5). A mark that can't be read holds it back.
+pub fn marked(store: &impl Store, text: &str) -> bool {
+    match store.get(UNCONFIRMED_KEY) {
+        Ok(Some(found)) => found.trim() == mark(text),
+        Ok(None) => false,
+        Err(_) => true,
+    }
 }
 
 /// What the page found kept in the browser.
@@ -294,6 +326,12 @@ impl Keeper {
     // or from the storage event, and from then on this page writes nothing. Reading the stored
     // text back costs as much as writing it, once a save, at most every few seconds.
     pub fn save(&mut self, store: &impl Store, text: &str) -> Result<(), Unkept> {
+        self.save_as(store, text, false)
+    }
+
+    /// [`Keeper::save`], for a mailbox the window holds back until its servers are confirmed when
+    /// `unconfirmed` (I5).
+    pub fn save_as(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
         let seen = match &self.mode {
             Mode::LookAround => return Err(Unkept::LookAround),
             Mode::Read(_) | Mode::Held(_) => return Err(Unkept::Held),
@@ -314,8 +352,22 @@ impl Keeper {
             self.mode = Mode::Behind;
             return Err(Unkept::Behind);
         }
+        self.write(store, text, unconfirmed)
+    }
+
+    /// `text` stored, with its mark first when it waits for Confirm Servers, or any mark removed
+    /// after it when it doesn't (I5).
+    fn write(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
+        if unconfirmed {
+            store.set(UNCONFIRMED_KEY, &mark(text)).map_err(Unkept::Failed)?;
+        }
         store.set(MAILBOX_KEY, text).map_err(Unkept::Failed)?;
         self.mode = Mode::Kept(Some(fingerprint(text)));
+        if !unconfirmed {
+            // (A mark the storage won't drop names another text, or this one: then it is only held
+            // back again at the next start.)
+            let _ = store.remove(UNCONFIRMED_KEY);
+        }
         Ok(())
     }
 
@@ -323,6 +375,12 @@ impl Keeper {
     /// and no other tab keeps the mailbox; `expected`: the fingerprint of what the owner was
     /// shown there and downloaded, or `None` for nothing stored. It is always compared (I1).
     pub fn replace(&mut self, store: &impl Store, text: &str, expected: Option<u64>) -> Result<(), Unkept> {
+        self.replace_as(store, text, expected, false)
+    }
+
+    /// [`Keeper::replace`], for a mailbox the window holds back until its servers are confirmed
+    /// when `unconfirmed` (I5).
+    pub fn replace_as(&mut self, store: &impl Store, text: &str, expected: Option<u64>, unconfirmed: bool) -> Result<(), Unkept> {
         match self.mode {
             Mode::LookAround => return Err(Unkept::LookAround),
             Mode::Held(None) => return Err(Unkept::Unreadable),
@@ -342,8 +400,6 @@ impl Keeper {
         if now != expected {
             return Err(Unkept::Changed);
         }
-        store.set(MAILBOX_KEY, text).map_err(Unkept::Failed)?;
-        self.mode = Mode::Kept(Some(fingerprint(text)));
-        Ok(())
+        self.write(store, text, unconfirmed)
     }
 }

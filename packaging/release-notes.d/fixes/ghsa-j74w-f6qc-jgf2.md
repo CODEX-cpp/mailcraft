@@ -1,0 +1,1 @@
+- In the browser, a mailbox opened from a file and kept in the browser while its servers wait to be confirmed is held back again when the page is reloaded, instead of being taken as your own and reaching its servers with no Confirm servers ([GHSA-j74w-f6qc-jgf2](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-j74w-f6qc-jgf2)).
