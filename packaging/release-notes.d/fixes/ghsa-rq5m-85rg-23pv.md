@@ -1,0 +1,1 @@
+- An agent's Copy Event or Edit Event that puts an appointment on another account's server, or moves one from this computer onto a server, now asks the owner first, as Paste does ([GHSA-rq5m-85rg-23pv](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-rq5m-85rg-23pv)).

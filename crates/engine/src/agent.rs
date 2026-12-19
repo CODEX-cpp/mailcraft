@@ -938,6 +938,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if new_task_onto(s, id, params).is_some() {
         return Access::Owner(Class::Send);
     }
+    // An appointment copied or moved into a calendar that a server keeps for another account than
+    // its own is on that server at once, as a paste of it there is.
+    if event_onto_server(s, id, params).is_some() {
+        return Access::Owner(Class::Send);
+    }
     // A rule that files mail into another account's folder puts it on that server, as a move
     // there does (#451).
     if rules_onto_another_server(s, id, params) {
@@ -2727,12 +2732,35 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
     // (Read strictly, as `batch` and `selection::paste` read it: a destination that isn't an id
     // never falls back to each item's own calendar.)
     let target = p::id_strict(params, "calendar").ok().flatten();
-    items.iter().any(|item| {
-        let Some(event) = s.mailbox.event(item.id) else { return false };
-        let destination = target.unwrap_or(event.calendar);
-        let Some(calendar) = s.mailbox.calendar(destination) else { return false };
-        calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination)
-    })
+    items.iter().any(|item| s.mailbox.event(item.id).is_some_and(|event| onto_another_server_calendar(s, event, target.unwrap_or(event.calendar))))
+}
+
+/// Whether `event` put into the calendar `destination` is on the server of another account than
+/// its own: a calendar a server keeps, for another account than the event's (an event of this
+/// computer's is account 0's). The one rule of Paste, Copy Event and Edit Event.
+fn onto_another_server_calendar(s: &Session, event: &mailcraft_model::Event, destination: Id) -> bool {
+    let Some(calendar) = s.mailbox.calendar(destination) else { return false };
+    calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination)
+}
+
+/// The event that `calendar.copy` or `calendar.edit` with these params would put into a
+/// calendar a server keeps for another account than its own ([`onto_another_server_calendar`]),
+/// and that calendar, read as the commands read them; `None` for any other command, and for a
+/// call the command would refuse.
+fn event_onto_server(s: &Session, id: &str, params: &Value) -> Option<(Id, Id)> {
+    let (event, destination) = match id {
+        "calendar.copy" => crate::cmd::calendar_extra::copy_into(s, params)?,
+        "calendar.edit" => crate::cmd::calendar::edit_into(s, params)?,
+        _ => return None,
+    };
+    s.mailbox.event(event).is_some_and(|e| onto_another_server_calendar(s, e, destination)).then_some((event, destination))
+}
+
+/// A calendar as the owner's question names it: its name, id and where it is kept.
+fn calendar_text(s: &Session, calendar: &mailcraft_model::Calendar) -> String {
+    let account = s.mailbox.account(calendar.origin.account).map(|account| account.address().email).filter(|email| !email.is_empty());
+    let where_kept = account.map_or_else(|| "on this computer".to_string(), |email| format!("in account {}", quoted(&email)));
+    format!("calendar {} (id {}, {where_kept})", quoted(&calendar.name), calendar.id)
 }
 
 /// The event a calendar call is about: the one `params` creates, or the one it names (or that is
@@ -2992,9 +3020,7 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
         for item in &items {
             let destination = p::id_strict(params, "calendar").ok().flatten().or_else(|| s.mailbox.event(item.id).map(|event| event.calendar));
             if let Some(calendar) = destination.and_then(|id| s.mailbox.calendar(id)) {
-                let account = s.mailbox.account(calendar.origin.account).map(|account| account.address().email).filter(|email| !email.is_empty());
-                let where_kept = account.map_or_else(|| "on this computer".to_string(), |email| format!("in account {}", quoted(&email)));
-                let said = format!("calendar {} (id {}, {where_kept})", quoted(&calendar.name), calendar.id);
+                let said = calendar_text(s, calendar);
                 if !destinations.contains(&said) {
                     destinations.push(said);
                 }
@@ -3335,6 +3361,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             format!("unsubscribe from the lists of {} by their servers{writes}", messages_text(s, &ids))
         }
         _ if BATCH.contains(&id) && is_batch(s, id, params) => batch_text(s, id, params, label),
+        "calendar.copy" | "calendar.edit" if event_onto_server(s, id, params).is_some() => onto_server_text(s, id, params, label),
         _ if id == "calendar.delete" => delete_text(s, params),
         _ if id.starts_with("calendar.") && p::bool(params, "send") == Some(true) => {
             let who = reaches(s, id, params).people();
@@ -4134,6 +4161,19 @@ fn unsaved_item(params: &Value) -> (String, bool) {
         item.push_str(&format!(" and {}", plural(usize::try_from(more).unwrap_or(usize::MAX), "{n} more window", "{n} more windows")));
     }
     (item, more > 0)
+}
+
+/// The owner's question about Copy Event or Edit Event putting an appointment on another
+/// account's server ([`event_onto_server`]): the appointment, the calendar and its account, then
+/// the call in full, since an edit changes more than where it is.
+fn onto_server_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
+    let Some((event, destination)) = event_onto_server(s, id, params) else { return run_text(label, id, params) };
+    let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), |e| quoted(&e.title));
+    let into = s.mailbox.calendar(destination).map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
+    let verb = if id == "calendar.copy" { "copy" } else { "move" };
+    let mut what = format!("{verb} {title} into {into}, onto that account's server");
+    append_reaches(&mut what, &reaches(s, id, params));
+    format!("{what}: {}", run_text(label, id, params))
 }
 
 /// A command and its params, as they came.
