@@ -724,9 +724,14 @@ pub(super) fn change_done(
             if !mine(mb, *folder) || mb.folder_by_server(account, &there.id).is_some() {
                 return None;
             }
+            // Made where it is now: a move made here before it was made waits on nothing (#1960).
+            let made_here = mb.folder(*folder).and_then(|f| parent_on_server(mb, f)).as_deref() == Some(there.parent.as_str());
             let f = mb.folder_mut(*folder).ok()?;
             if f.server.is_some() {
                 return None;
+            }
+            if made_here {
+                f.forget_move();
             }
             // Named as the server named it (a folder it had already, in another case), unless it
             // was renamed here meanwhile: that goes up next time.
@@ -1042,6 +1047,13 @@ fn update(mb: &mut Mailbox, id: Id, there: &GraphFolder, name: &str, parent_here
         f.set_parent(parent_here);
         // (No move of this computer's is waiting on the server: nothing to put back, #1960.)
         f.forget_move();
+    } else if moved_here && can_go && f.parent == parent_here {
+        // (The server has the move made here, though its answer was lost: nothing waits, #1960.)
+        f.forget_move();
+    } else if moved_here && there.parent != last.parent {
+        // (The server moved it elsewhere meanwhile: the place kept was among other folders, so a
+        // refusal puts it among the new ones by its name, #1960.)
+        f.place_before_move = None;
     }
     if f.kind == FolderKind::Custom && there.kind != FolderKind::Custom {
         f.kind = there.kind;

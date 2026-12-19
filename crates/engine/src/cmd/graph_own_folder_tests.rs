@@ -332,3 +332,24 @@ fn a_folder_without_a_place_moved_twice_and_refused_goes_back_without_one() {
     let f = s.mailbox.folder(projects).unwrap();
     assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (None, None, None, false));
 }
+
+#[test]
+fn a_listing_with_the_folder_where_it_was_moved_ends_the_wait() {
+    // #1960: the server took the move but its answer was lost; the listing shows the folder
+    // where it was moved, so nothing is kept to put back.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    assert!(s.mailbox.folder(projects).unwrap().move_waiting);
+    let mut there = server();
+    if let Some(f) = there.iter_mut().find(|f| f.id == "pr") {
+        f.parent = "de".into();
+    }
+    let listing = FolderListing { folders: there, complete: true };
+    let result = GraphMailResult { account, email: ACCOUNT_EMAIL.into(), listing: Some(listing), ..Default::default() };
+    apply_graph_mail(&mut s, result).unwrap();
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.parent, f.place_before_move, f.move_waiting), (s.mailbox.folder_of_kind(account, FolderKind::Deleted), None, false));
+}

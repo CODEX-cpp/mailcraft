@@ -150,3 +150,15 @@ fn a_folder_added_after_a_move_goes_among_the_placed_by_name() {
     assert_eq!(listed(&mb, account, None), want);
     assert!(mb.folders.iter().filter(|f| f.account == account && f.parent.is_none() && !leads(f)).all(|f| f.place.is_some()));
 }
+
+/// A file from before `moveWaiting` keeps a move's saved place through a second move (#1960).
+#[test]
+fn a_saved_place_from_an_older_file_survives_a_second_move() {
+    let (mut mb, _, [projects, clients, a, _]) = mailbox();
+    let f = mb.folder_mut(a).unwrap();
+    (f.place, f.place_before_move, f.move_waiting) = (None, Some(4), false);
+    f.set_parent(Some(clients));
+    f.set_parent(Some(projects));
+    let f = mb.folder(a).unwrap();
+    assert_eq!((f.place_before_move, f.move_waiting), (Some(4), true));
+}

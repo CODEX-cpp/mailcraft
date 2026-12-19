@@ -444,10 +444,11 @@ impl Folder {
         if self.parent != parent {
             // (The place it had before the first move the server hasn't answered yet: a second
             // move keeps it, even when that was none, #1960.)
-            if !self.move_waiting {
+            // (A file from before the flag has the place and no flag: that move still waits.)
+            if !self.move_waiting && self.place_before_move.is_none() {
                 self.place_before_move = self.place;
-                self.move_waiting = true;
             }
+            self.move_waiting = true;
             self.place = None;
         }
         self.parent = parent;
@@ -2618,8 +2619,8 @@ impl Mailbox {
 
     /// Put the folder `id`, back under the parent it had before a move that went no further, in
     /// the place it had there ([`Folder::place_before_move`], #1514): at that rank among the
-    /// folders beside it now, even if they were put in another order meanwhile (#1960). Without
-    /// one it goes among them by its name. Nothing is sent to a server.
+    /// folders the owner placed beside it now, even if they were put in another order meanwhile
+    /// (#1960). Without one it goes among them by its name. Nothing is sent to a server.
     pub fn put_back_in_place(&mut self, id: Id, place: Option<u32>) {
         let Ok(f) = self.folder_mut(id) else { return };
         f.forget_move();
@@ -2629,7 +2630,8 @@ impl Mailbox {
         if siblings.is_empty() {
             return;
         }
-        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id).collect();
+        // (Among those the owner placed: one never placed keeps going by its name.)
+        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id && self.folder(*g).is_some_and(|g| g.place.is_some())).collect();
         order.insert(n.min(order.len()), id);
         let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
         for f in self.folders.iter_mut() {
