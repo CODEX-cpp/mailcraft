@@ -40,13 +40,24 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
   whatever listens on the port: a program that took the port before the app, or instead of it,
   would otherwise be handed the key and every request (and could then answer them). The bridge
   sends `{"id": 0, "method": "auth.challenge", "params": {"nonce": "<16 to 128 hex digits>"}}`
-  with no key; the app answers `{"ok": true, "result": {"proof": "<hex>"}}`, the proof being
-  HMAC-SHA256, keyed with the control key (the key's text as bytes), over the text
-  `mailcraft-control-v1 ` (with the space) followed by the nonce as sent. The bridge compares in
-  constant time and, unless it matches, closes the connection without sending the key or any
-  request; it then reads the key again once, for an app that restarted on the port. A challenge
-  authorises nothing and needs no key; a bad nonce gets an error and the app closes the
-  connection. Owner scripts that send `key` themselves are unchanged.
+  with no key; the app answers `{"ok": true, "result": {"proof": "<hex>", "version": 2}}`, the
+  proof being HMAC-SHA256, keyed with the control key (the key's text as bytes), over the text
+  `mailcraft-control-v2 app-to-bridge <nonce> <bridge> <app>`: single spaces, the nonce as sent,
+  then the connection's two ends as `ip:port` (`[ip]:port` for IPv6, an IPv4 address mapped into
+  IPv6 written as IPv4). `<bridge>` is the bridge's end (the address the app's connection comes
+  from) and `<app>` the app's (the address the connection reached); the bridge checks the proof
+  with its own socket's local and peer addresses. So the proof holds only on the connection it was
+  asked on, and only from the app to the bridge: a program that holds no key, listening on an
+  address the bridge connects to (`[::1]:<port>` or another `127.x` address beside the app's
+  `127.0.0.1:<port>`, or where `localhost` resolves first), and passing the challenge on to the app
+  over a connection of its own, gets an answer that names that other connection, which proves
+  nothing to the bridge. The bridge compares in constant time and, unless it matches, closes the
+  connection without sending the key or any request; it then reads the key again once, for an app
+  that restarted on the port. A challenge authorises nothing and needs no key; a bad nonce gets an
+  error and the app closes the connection. Owner scripts that send `key` themselves are
+  unchanged. The bridge and the app must be of the same release: neither makes nor takes the
+  earlier proof (`mailcraft-control-v1 `, over the nonce alone, which a relay could pass on), and
+  the bridge says so when an older app answers with it.
 - The key is checked on every request. A missing or wrong key gets
   `{"ok": false, "error": "unauthorized"}`, and the app closes the connection.
 - A line over 1 MiB gets `{"ok": false, "error": "line too long"}`, and the app closes the
@@ -57,7 +68,9 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
 
 `mailcraft-cli mcp --connect` takes the key from `MAILCRAFT_CONTROL_KEY`, or else from the key
 file for the port it connects to, and reads it again on every new connection (the app may have
-restarted). It sends the key only to loopback addresses (`127.0.0.0/8`, `::1`, `localhost`). For
+restarted). It sends the key only to loopback addresses (`127.0.0.0/8`, `::1`, `localhost`), and
+only to an app that proved it holds the key on that connection (above). The app listens on
+`127.0.0.1` alone, so that is the address to give. For
 any other host it sends no key, says so, and the app refuses its requests: to drive an app on
 another machine, forward its port to `127.0.0.1` (for example `ssh -L 7991:127.0.0.1:7991 host`)
 and set `MAILCRAFT_CONTROL_KEY` to that app's key.

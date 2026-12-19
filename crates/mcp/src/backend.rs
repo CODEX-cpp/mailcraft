@@ -206,14 +206,24 @@ impl Remote {
     }
 
     /// Make the program at the other end prove it holds the control key, before the key or any
-    /// request is sent to it: it must answer HMAC-SHA256 over a fresh nonce, keyed with the key
-    /// read from the environment or the key file (`mailcraft_control_key::proof`). Anything else
-    /// that listens on the port, started before the app or instead of it, cannot. A stale key (the
-    /// app restarted on this port) is read again once, on a new connection.
+    /// request is sent to it: it must answer HMAC-SHA256 over a fresh nonce and both ends of this
+    /// connection, keyed with the key read from the environment or the key file
+    /// (`mailcraft_control_key::proof`). Anything else that listens on the port, started before
+    /// the app or instead of it, cannot; nor can a program on another address that passes the
+    /// challenge on to the app, since the app's answer names the connection it came on. A stale key
+    /// (the app restarted on this port) is read again once, on a new connection.
     fn authenticate(&mut self) -> Result<(), Auth> {
+        // Whether the last answer had the form of an earlier MailCraft's (a proof without
+        // `version`): only for a clearer error, never taken as a proof.
+        let mut older = false;
         for attempt in 0..2 {
             let key = (self.find_key)(&self.addr).map_err(Auth::Refused)?;
             let nonce = mailcraft_control_key::proof::new_nonce().ok_or_else(|| Auth::Refused("no random bytes for the challenge".to_string()))?;
+            // This connection's ends, ours first: the app sees them the other way round.
+            let Some((bridge, app)) = self.conn.as_ref().and_then(|(_, s)| s.local_addr().ok().zip(s.peer_addr().ok())) else {
+                self.conn = None;
+                return Err(Auth::Refused(self.not_proved(false)));
+            };
             let line = json!({"id": 0, "method": "auth.challenge", "params": {"nonce": nonce}}).to_string();
             let reply = match self.roundtrip(&line, MAX_LINE) {
                 Ok(reply) => reply,
@@ -222,27 +232,34 @@ impl Remote {
                 // asked again.
                 Err(Trip::TooLong) => {
                     self.conn = None;
-                    return Err(Auth::Refused(self.not_proved()));
+                    return Err(Auth::Refused(self.not_proved(false)));
                 }
             };
             let v: Value = serde_json::from_str(reply.trim()).unwrap_or(Value::Null);
             let proof = v.pointer("/result/proof").and_then(Value::as_str).unwrap_or("");
-            if v.get("ok").and_then(Value::as_bool) == Some(true) && mailcraft_control_key::proof::proof_ok(&key, &nonce, proof) {
+            let ok = v.get("ok").and_then(Value::as_bool) == Some(true);
+            if ok && mailcraft_control_key::proof::proof_ok(&key, &nonce, bridge, app, proof) {
                 self.key = Some(key);
                 self.verified = true;
                 return Ok(());
             }
+            older = ok && !proof.is_empty() && v.pointer("/result/version").is_none();
             if attempt == 0 {
                 self.reconnect().map_err(Auth::Io)?;
             }
         }
         self.conn = None;
-        Err(Auth::Refused(self.not_proved()))
+        Err(Auth::Refused(self.not_proved(older)))
     }
 
-    fn not_proved(&self) -> String {
+    fn not_proved(&self, older: bool) -> String {
+        let why = if older {
+            "its answer has the form of an earlier MailCraft's, whose proof does not name the connection: run the app and mailcraft-cli of the same release"
+        } else {
+            "an older MailCraft that cannot answer the challenge, another program on that port, or one passing the challenge on to the app"
+        };
         format!(
-            "the program at {} did not prove it is the MailCraft app that wrote the control key, so neither the key nor any request was sent to it (an older MailCraft that cannot answer the challenge, or another program on that port)",
+            "the program at {} did not prove it is the MailCraft app that wrote the control key, so neither the key nor any request was sent to it ({why})",
             self.addr
         )
     }
