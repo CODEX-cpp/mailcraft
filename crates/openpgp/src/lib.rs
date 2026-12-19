@@ -237,7 +237,9 @@ fn find(headers: &mime::Headers, body: &[u8], path: &mut Vec<usize>, cx: &check:
         "text/plain" => {
             let text = mime::decode(&headers.encoding(), body);
             let clear = armour::cleartext(&text, check::MAX_SIGNATURE_BYTES)?;
-            let coverage = Coverage { whole: path.is_empty() && clear.alone, path: path.clone(), span: Some(clear.span) };
+            // Armour headers in the signature block are shown and not signed: only part (GHSA-hjjv-cgj7-696q).
+            let whole = path.is_empty() && clear.alone && !clear.signature_headers;
+            let coverage = Coverage { whole, path: path.clone(), span: Some(clear.span) };
             // Words shown in the block that aren't signed: nothing in it can be vouched for.
             let outcome = if clear.well_formed { check::check(&clear.signature, &clear.signed, cx) } else { Outcome::cant(CantCheck::Unreadable) };
             Some(Checked { outcome, coverage })

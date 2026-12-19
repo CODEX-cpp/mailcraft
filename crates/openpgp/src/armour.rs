@@ -103,21 +103,46 @@ pub(crate) fn blocks(text: &[u8], kind: Kind, max_blocks: usize, limit: usize) -
 
 /// The base64 of one block as its lines come: armour headers until the first empty line, then
 /// data until the checksum line (`=` and four characters), which RFC 9580 lets a reader ignore.
+/// What the reader passes over is noted, for a block whose lines are shown ([`cleartext`]).
 struct Body {
     in_headers: bool,
     data: Vec<u8>,
     limit: usize,
     too_large: bool,
     done: bool,
+    /// Armour headers came before the data (RFC 9580 §6.2.2.2: `Version:`, `Comment:`, …).
+    headers: bool,
+    /// A line that is none of the block's own: not base64 (padded only at the end of the data),
+    /// not one checksum line of `=` and four characters, and not empty. Its words are passed
+    /// over here, and would be shown.
+    stray: bool,
+    /// A data line ended in `=` padding: the base64 is over.
+    padded: bool,
+}
+
+/// Whether `line` is a line of base64 data: the alphabet's characters, then at most two `=`.
+fn base64_line(line: &[u8]) -> bool {
+    let data = line.strip_suffix(b"==").or_else(|| line.strip_suffix(b"=")).unwrap_or(line);
+    data.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+}
+
+/// Whether `line` is an armour checksum (RFC 9580 §6.1): `=` and four characters of base64.
+fn checksum_line(line: &[u8]) -> bool {
+    line.len() == 5 && line.first() == Some(&b'=') && line.iter().skip(1).all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
 }
 
 impl Body {
     fn new(limit: usize) -> Body {
-        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false }
+        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false, headers: false, stray: false, padded: false }
     }
 
     fn line(&mut self, line: &[u8]) {
-        if self.done || self.too_large {
+        if self.too_large {
+            return;
+        }
+        // RFC 9580 §6.2: the checksum line is the last before the tail line.
+        if self.done {
+            self.stray |= !line.is_empty();
             return;
         }
         if self.in_headers {
@@ -127,14 +152,22 @@ impl Body {
             }
             // Armour without headers or the empty line after them: data from the first line.
             if line.contains(&b':') {
+                self.headers = true;
                 return;
             }
             self.in_headers = false;
         }
         if line.first() == Some(&b'=') {
             self.done = true;
+            self.stray |= !checksum_line(line);
             return;
         }
+        if line.is_empty() {
+            return;
+        }
+        // The decoder stops at padding and skips what isn't base64: nothing else may be there.
+        self.stray |= self.padded || !base64_line(line);
+        self.padded |= line.ends_with(b"=");
         // Four characters of base64 are three bytes: stop collecting well before the limit.
         if self.data.len().saturating_add(line.len()) / 4 * 3 > self.limit {
             self.too_large = true;
@@ -178,9 +211,14 @@ pub(crate) struct Cleartext {
     pub(crate) span: (usize, usize),
     /// Nothing but white space around the block, and so no other block: the block is the text.
     pub(crate) alone: bool,
-    /// Its armour headers are `Hash:` lines only, and no line of the signed text is unescaped
-    /// armour. One that isn't would show words that aren't signed, so it can't be checked.
+    /// Its armour headers are `Hash:` lines only, no line of the signed text is unescaped
+    /// armour, and its signature block is base64 and one checksum line, nothing else. One that
+    /// isn't would show words that aren't signed, so it can't be checked.
     pub(crate) well_formed: bool,
+    /// The signature block has armour headers (`Version:`, `Comment:`, RFC 9580 §6.2.2.2). Older
+    /// writers add them, so the signature is still checked, but they are shown and not signed:
+    /// it covers only part of what is shown.
+    pub(crate) signature_headers: bool,
 }
 
 /// The first cleartext-signed text in `text`, if there is a whole one: `-----BEGIN PGP SIGNED
@@ -232,7 +270,9 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
             At::Signature if line_text == sig_end.as_slice() => {
                 let signature = body.finish()?;
                 alone &= text.get(line.next..).unwrap_or_default().iter().all(u8::is_ascii_whitespace);
-                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed });
+                well_formed &= !body.stray;
+                let signature_headers = body.headers;
+                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, signature_headers });
             }
             At::Signature => body.line(line_text),
         }
