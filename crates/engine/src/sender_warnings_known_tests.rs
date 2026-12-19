@@ -122,7 +122,7 @@ fn known_chunks_bench() {
     let (mut one, mut whole) = (Vec::new(), Vec::new());
     for round in 0..9 {
         // One sent message of each of 20 chunks brought whole.
-        let some: Vec<Id> = in_sent.iter().copied().skip(round).step_by(in_sent.len() / 20).take(20).collect();
+        let some: Vec<Id> = in_sent.iter().copied().skip(round).step_by((in_sent.len() / 20).max(1)).take(20).collect();
         for id in &some {
             s.mailbox.message_mut(*id).unwrap().body.text.push('.');
         }
