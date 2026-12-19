@@ -2630,9 +2630,12 @@ impl Mailbox {
         if siblings.is_empty() {
             return;
         }
+        // (The places beside it, looked up once.)
+        let places: HashMap<Id, Option<u32>> = self.folders.iter().map(|f| (f.id, f.place)).collect();
+        let place_of = |g: &Id| places.get(g).copied().flatten();
         // Its own number again when none beside it has taken it: the others there keep theirs,
         // so folders whose moves are refused one after another go back in the old order (#1960).
-        if !siblings.iter().any(|g| *g != id && self.folder(*g).is_some_and(|g| g.place == Some(saved))) {
+        if !siblings.iter().any(|g| *g != id && place_of(g) == Some(saved)) {
             if let Ok(f) = self.folder_mut(id) {
                 f.place = Some(saved);
             }
@@ -2641,7 +2644,7 @@ impl Mailbox {
         // Taken (the owner put them in another order meanwhile): at that rank among them.
         let Ok(n) = usize::try_from(saved) else { return };
         // (Among those the owner placed: one never placed keeps going by its name.)
-        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id && self.folder(*g).is_some_and(|g| g.place.is_some())).collect();
+        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id && place_of(g).is_some()).collect();
         order.insert(n.min(order.len()), id);
         let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
         for f in self.folders.iter_mut() {

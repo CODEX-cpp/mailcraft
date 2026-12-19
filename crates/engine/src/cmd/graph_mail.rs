@@ -732,6 +732,12 @@ pub(super) fn change_done(
             }
             if made_here {
                 f.forget_move();
+            } else {
+                // (Made where it was sent, and moved here since: that move waits. A place kept from
+                // before the folder was sent lay among other folders, so a refusal puts it back
+                // among the server's by its name, #1960.)
+                f.place_before_move = None;
+                f.move_waiting = true;
             }
             // Named as the server named it (a folder it had already, in another case), unless it
             // was renamed here meanwhile: that goes up next time.
@@ -1052,8 +1058,10 @@ fn update(mb: &mut Mailbox, id: Id, there: &GraphFolder, name: &str, parent_here
         f.forget_move();
     } else if moved_here && there.parent != last.parent {
         // (The server moved it elsewhere meanwhile: the place kept was among other folders, so a
-        // refusal puts it among the new ones by its name, #1960.)
+        // refusal puts it among the new ones by its name, #1960. The move made here still waits,
+        // so a later move here doesn't keep a place among folders of this computer's either.)
         f.place_before_move = None;
+        f.move_waiting = true;
     }
     if f.kind == FolderKind::Custom && there.kind != FolderKind::Custom {
         f.kind = there.kind;

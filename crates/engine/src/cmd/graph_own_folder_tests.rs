@@ -380,3 +380,85 @@ fn several_refused_moves_from_one_parent_go_back_in_the_old_order() {
         assert_eq!(s.mailbox.reorder_siblings(projects), before, "{first} refused first");
     }
 }
+
+/// A run that answered `changes` and listed the server's folders and `more`.
+fn take_with(s: &mut Session, account: Id, changes: Vec<FolderChangeDone>, more: Vec<GraphFolder>) {
+    let mut folders = server();
+    folders.retain(|f| !more.iter().any(|m| m.id == f.id));
+    folders.extend(more);
+    let listing = FolderListing { folders, complete: true };
+    let result = GraphMailResult { account, email: ACCOUNT_EMAIL.into(), changes, listing: Some(listing), ..Default::default() };
+    apply_graph_mail(s, result).unwrap();
+}
+
+#[test]
+fn a_folder_made_where_it_was_moved_and_moved_again_forgets_its_first_place() {
+    // #1960: placed at the top, moved into Inbox and made there, then moved into Junk Email
+    // before the server's answer came. The server took the first move, so the refusal of the
+    // second puts it back in Inbox by its name, not at its old place at the top.
+    let (mut s, account) = session();
+    let made = s.run("folder.new", &json!({"name": "Zz", "parent": null, "account": account})).unwrap()["id"].as_u64().unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.reorder", &json!({"id": made, "before": rss})).unwrap();
+    assert!(s.mailbox.folder(made).unwrap().place.is_some());
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
+    s.mailbox.move_folder(made, inbox).unwrap();
+    let create: Vec<FolderChange> = graph_mail_request(&s, account).unwrap().changes;
+    let create = create.into_iter().find(|c| matches!(c, FolderChange::Create { folder, .. } if *folder == made)).unwrap();
+    let junk = s.mailbox.folder_of_kind(account, FolderKind::Junk);
+    s.mailbox.move_folder(made, junk).unwrap();
+    let there = GraphFolder { id: "zz".into(), parent: "in".into(), name: "Zz".into(), kind: FolderKind::Custom, ..Default::default() };
+    take_with(
+        &mut s,
+        account,
+        vec![FolderChangeDone { change: create, outcome: ChangeOutcome::Done { folder: there.clone() } }],
+        vec![there.clone()],
+    );
+    let f = s.mailbox.folder(made).unwrap();
+    assert_eq!((f.parent, f.place_before_move, f.move_waiting), (junk, None, true));
+    let refused: Vec<FolderChangeDone> = graph_mail_request(&s, account)
+        .unwrap()
+        .changes
+        .into_iter()
+        .filter(|c| matches!(c, FolderChange::Move { id, .. } if id == "zz"))
+        .map(|change| FolderChangeDone { change, outcome: ChangeOutcome::Refused { why: "the server says no".into() } })
+        .collect();
+    assert!(!refused.is_empty());
+    take_with(&mut s, account, refused, vec![there]);
+    let f = s.mailbox.folder(made).unwrap();
+    assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (inbox, None, None, false));
+}
+
+#[test]
+fn a_folder_the_server_moved_elsewhere_keeps_waiting_and_saves_no_new_place() {
+    // #1960: moved here into Deleted Items; the server meanwhile moved it into Inbox. The place
+    // from the top is dropped, and a second move here doesn't save its place among Deleted
+    // Items' folders either: a refusal puts it in Inbox by its name.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": rss})).unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    assert!(s.mailbox.folder(projects).unwrap().place.is_some());
+    let moved = GraphFolder { parent: "in".into(), ..folder("pr", "Projects", FolderKind::Custom, false) };
+    take_with(&mut s, account, Vec::new(), vec![moved.clone()]);
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.place_before_move, f.move_waiting), (None, true));
+    let junk = s.mailbox.folder_of_kind(account, FolderKind::Junk);
+    s.mailbox.move_folder(projects, junk).unwrap();
+    assert_eq!(s.mailbox.folder(projects).unwrap().place_before_move, None);
+    let refused: Vec<FolderChangeDone> = graph_mail_request(&s, account)
+        .unwrap()
+        .changes
+        .into_iter()
+        .filter(|c| matches!(c, FolderChange::Move { id, .. } if id == "pr"))
+        .map(|change| FolderChangeDone { change, outcome: ChangeOutcome::Refused { why: "the server says no".into() } })
+        .collect();
+    assert!(!refused.is_empty());
+    take_with(&mut s, account, refused, vec![moved]);
+    let f = s.mailbox.folder(projects).unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
+    assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (inbox, None, None, false));
+}
