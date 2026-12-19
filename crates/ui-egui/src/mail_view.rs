@@ -1200,10 +1200,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
-    let quick_inset = if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };
-    let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
-    // Where the time ends, in from a floating scroll bar's thumb as the quick actions are.
-    let time_end = rect.max.x - TIME_RIGHT - if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };
+    let flag_target = Rect::from_center_size(pos2(rect.max.x - flag_inset(app) - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
+    let time_end = time_end(app, rect);
     let (flag_target, delete_rect) = quick_targets(flag_target, one, line1, line2, time_end);
     let flagged = m.flag == FlagStatus::Flagged;
     // A completed message keeps its check mark under the pointer, and a click clears it rather
@@ -1392,6 +1390,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     clicks(app, ui, &resp, row, &m, selected);
 }
 
+/// How far in from a row's right end the flag's column ends: in from a floating scroll bar's
+/// thumb, so that the quick actions stay clear of it.
+fn flag_inset(app: &MailApp) -> f32 {
+    if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 }
+}
+
+/// Where the time of a row ends, before the flag's column: the list's rows and the server's
+/// results alike, so that their times line up.
+fn time_end(app: &MailApp, rect: Rect) -> f32 {
+    rect.max.x - TIME_RIGHT - flag_inset(app)
+}
+
 /// Where the quick flag and Delete take a click, from where the flag's would be on its own and
 /// where the time ends. In two lines both are in the flag's column right of the time, the flag
 /// on the sender's line and Delete under it on the time's, meeting half way between the lines
@@ -1524,9 +1534,12 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
             }
             icons::paint(p, Rect::from_center_size(shade.center(), vec2(16.0, 16.0)), icon, color, t.accent);
         }
-        // The marks keep clear of the quick actions on their line, so a click meant for the row
-        // doesn't land on one.
-        x = if one { delete_rect.min.x } else { flag_target.min.x } - QUICK_GAP;
+        // In a single line the marks keep clear of Delete, so a click meant for the row doesn't
+        // land on it; in two lines the quick actions are in the flag's column, right of where the
+        // marks end at rest, so the marks stay where they are (#2988).
+        if one {
+            x = delete_rect.min.x - QUICK_GAP;
+        }
     } else {
         match m.flag {
             FlagStatus::Flagged => icons::paint(p, flag_mark, "flag", t.icon, t.accent),
@@ -1555,9 +1568,12 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         let at = if warned { x - 15.0 } else { x };
         app.hit.add("messageSignature", row.id, Rect::from_center_size(pos2(at - 6.0, line1), vec2(12.0, 12.0)));
     }
+    // Each mark is painted at `x`, and the next one goes before it; it says where it went.
     let mut marker = |icon: &str, color: Color32| {
-        icons::paint(p, Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0)), icon, color, t.accent);
+        let at = Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0));
+        icons::paint(p, at, icon, color, t.accent);
         x -= 15.0;
+        at
     };
     if warned {
         marker("warning", t.icon);
@@ -1571,11 +1587,16 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         marker(meeting, t.icon);
     }
     if files {
-        marker("attach", t.text_dim);
+        let at = marker("attach", t.text_dim);
+        app.hit.add("messageAttach", row.id, at);
     }
     match m.importance {
-        Importance::High => marker("highImportance", t.icon),
-        Importance::Low => marker("lowImportance", t.icon),
+        Importance::High => {
+            marker("highImportance", t.icon);
+        }
+        Importance::Low => {
+            marker("lowImportance", t.icon);
+        }
         Importance::Normal => {}
     }
     if m.pinned {

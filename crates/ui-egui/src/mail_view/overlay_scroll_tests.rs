@@ -120,6 +120,48 @@ fn quick_actions_make_room_only_for_a_floating_scrollbar() {
     }
 }
 
+/// A search's results on the server end their times where the list's rows do, with a floating
+/// scroll bar or a lane.
+#[test]
+fn the_servers_results_line_their_times_up_with_the_lists() {
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, GraphSearchResult, ServerMessage};
+    const OWNER: &str = "owner@example.org";
+    for overlay in [false, true] {
+        let mut app = app(overlay);
+        // A Microsoft account with its Inbox, and a search everywhere that finds a message here
+        // and two on the server.
+        let s = &mut app.session;
+        let owner = s.run("account.add", &json!({"email": OWNER, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+        let inbox = GraphFolder { id: "in".into(), name: "Inbox".into(), kind: mailcraft_model::FolderKind::Inbox, ..Default::default() };
+        let listing = FolderListing { folders: vec![inbox], complete: true };
+        let result = GraphMailResult { account: owner, email: OWNER.into(), listing: Some(listing), ..Default::default() };
+        s.run("sync.applyGraph", &json!({"result": result})).unwrap();
+        s.run("view.search", &json!({"query": "checklist", "scope": "everywhere"})).unwrap();
+        let asked = s.run("sync.graphSearchRequest", &json!({})).unwrap()["requests"][0].clone();
+        let messages: Vec<GraphMessage> = (0..2)
+            .map(|i| GraphMessage {
+                server: ServerMessage { id: format!("AAkA-{i}"), folder: "in".into(), ..Default::default() },
+                subject: format!("Older checklist {i}"),
+                received: NOW - 86_400 * (i + 40),
+                ..Default::default()
+            })
+            .collect();
+        let found =
+            GraphSearchResult { account: owner, email: OWNER.into(), ticket: asked["ticket"].as_u64().unwrap(), messages, ..Default::default() };
+        s.run("sync.applyGraphSearch", &json!({"result": found})).unwrap();
+        let mut harness = window(app);
+        let rows = drawn(&mut harness);
+        let Some((row, _)) = rows.first() else { panic!("no local result drawn, overlay {overlay}") };
+        let hit = &harness.state().hit;
+        let local = hit.rect("messageTime", row.id).unwrap();
+        let server = hit.rect("serverResultTime", 0).unwrap_or_else(|| panic!("no server result drawn, overlay {overlay}"));
+        assert!((local.max.x - server.max.x).abs() < 0.01, "overlay {overlay}: {local:?} {server:?}");
+        let inset = if overlay { crate::widgets::OVERLAY_SCROLL_INSET } else { 0.0 };
+        let result = hit.rect("serverResult", 0).unwrap();
+        assert!((server.max.x - (result.max.x - TIME_RIGHT - inset)).abs() <= 1.0, "overlay {overlay}: {server:?} {result:?}");
+    }
+}
+
 /// Off a Mac, the choice is the lane's unless a test asks for the other.
 #[test]
 fn only_a_mac_floats_its_scroll_bars_by_default() {

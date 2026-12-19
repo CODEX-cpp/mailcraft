@@ -198,11 +198,13 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         super::columns::paint(app, ui, &m, rect, unread, 1, false, true);
     } else {
         let left = rect.min.x + TEXT_LEFT;
-        let (time_end, text_end) = (rect.max.x - TIME_RIGHT, rect.max.x - TEXT_RIGHT);
+        // The time ends where a message row's does, in from a floating scroll bar as that is, so
+        // the two lists' times line up.
+        let (time_end, text_end) = (super::time_end(app, rect), rect.max.x - TEXT_RIGHT);
         let (line1, line2) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
         // The marks at the right of the sender's line: the flag in its column, the rest before it.
         let mut x = time_end;
-        let flag = Rect::from_center_size(pos2(rect.max.x - TIME_RIGHT / 2.0, line1), vec2(12.0, 12.0));
+        let flag = Rect::from_center_size(pos2(rect.max.x - super::flag_inset(app) - TIME_RIGHT / 2.0, line1), vec2(12.0, 12.0));
         match m.flag {
             FlagStatus::Flagged => icons::paint(p, flag, "flag", t.icon, t.accent),
             FlagStatus::Complete => icons::paint(p, flag, "complete", t.icon, t.accent),
@@ -230,7 +232,9 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
             app.session.prefs.twelve_hour,
         );
         let (font, color) = if unread { (semibold(LIST_TEXT), t.text_ink_on(t.accent_text, under)) } else { (regular(LIST_TEXT), t.text) };
-        let date_w = p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, font.clone(), color).width();
+        let at = p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, font.clone(), color);
+        app.hit.add("serverResultTime", index as u64, at);
+        let date_w = at.width();
         // In a search of every mailbox the folder it is in, under the time (or before it, with no
         // preview), then its categories; its preview before them.
         let lines = app.session.prefs.preview_lines;

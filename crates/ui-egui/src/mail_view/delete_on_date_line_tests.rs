@@ -21,6 +21,8 @@ fn hover(w: &mut testing::Window, at: egui::Pos2) {
 
 fn window(one_line: bool) -> (testing::Window, Id) {
     let mut w = testing::window("view.mail");
+    // The lane's scroll bar on every system, so the time's place doesn't depend on a Mac's.
+    w.state_mut().overlay_scroll_bars = false;
     w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
     w.state_mut().execute("view.oneLine", json!({"value": one_line})).unwrap();
     w.run_steps(3);
@@ -60,6 +62,24 @@ fn delete_sits_under_the_flag_on_the_times_line() {
     testing::click(&mut w, delete.center(), PointerButton::Primary, 1);
     w.run_steps(2);
     assert!(w.state().session.mailbox.message(id).is_none_or(|m| m.folder != w.state().session.view.folder), "deleted");
+}
+
+/// The marks on the sender's line (here a paperclip) stay where they are when the pointer comes
+/// onto the row: the quick actions are in the flag's column, right of them.
+#[test]
+fn the_marks_on_the_senders_line_stay_put_under_the_pointer() {
+    let (mut w, _) = window(false);
+    let ids: Vec<Id> = w.state_mut().session.rows().iter().map(|r| r.id).collect();
+    let row = hit(&w, "message", ids[0]).unwrap();
+    hover(&mut w, egui::pos2(row.center().x, row.min.y - 200.0));
+    let found = ids.iter().find_map(|&id| hit(&w, "messageAttach", id).map(|at| (id, at)));
+    let Some((id, mark)) = found else { panic!("no row with a paperclip is drawn") };
+    let row = hit(&w, "message", id).unwrap();
+
+    hover(&mut w, row.center());
+    let flag = hit(&w, "messageFlag", id).expect("the pointer is over the row");
+    assert_eq!(hit(&w, "messageAttach", id), Some(mark), "the paperclip doesn't move");
+    assert!(mark.max.x <= flag.min.x, "{mark:?} {flag:?}");
 }
 
 /// In a single line there is no line under the flag: Delete stays beside it.
