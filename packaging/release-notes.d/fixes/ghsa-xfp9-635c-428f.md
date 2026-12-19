@@ -1,0 +1,1 @@
+- A window screenshot asked for on the control channel without a `path` is no longer written where another user of the computer can read it, at a fixed name in the shared temp folder: it goes into a new folder of its own there that only you can open ([GHSA-xfp9-635c-428f](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-xfp9-635c-428f)).

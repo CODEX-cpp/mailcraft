@@ -10,7 +10,8 @@
 //! - `ui.click {x, y, button?, count?, shift?, cmd?}`, `ui.move {x, y}`, `ui.drag {x, y, toX, toY}`:
 //!   real pointer input in screen points (reaches every widget)
 //! - `ui.key {key, shift?, alt?, cmd?}`, `ui.text {text}`: keyboard input through egui
-//! - `ui.screenshot {path?, inline?}`: PNG of the window (`inline`: as base64 `data` in the answer)
+//! - `ui.screenshot {path?, inline?}`: PNG of the window (`inline`: as base64 `data` in the answer;
+//!   no `path`: a new private folder in the temp folder, [`write_private_screenshot`])
 //! - `app.status`: whether the mailbox is open; while the window still opens it, the one request
 //!   answered (every other is refused, `crate::opening::STILL_OPENING`)
 //!
@@ -531,11 +532,68 @@ pub fn save_screenshot(image: &egui::ColorImage, path: Option<&str>) -> Value {
     {
         let path = match path {
             Some(p) => std::path::PathBuf::from(p),
-            None => std::env::temp_dir().join("mailcraft-screenshot.png"),
+            None => {
+                // The window is the owner's mail: never at a name of its own in a folder everyone
+                // writes to (`/tmp`), never readable by others, never through a link left there.
+                let mut png = std::io::Cursor::new(Vec::new());
+                if let Err(e) = buffer.write_to(&mut png, image::ImageFormat::Png) {
+                    return json!({"ok": false, "error": e.to_string()});
+                }
+                return match write_private_screenshot(&std::env::temp_dir(), png.get_ref()) {
+                    Ok(path) => json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}}),
+                    Err(e) => json!({"ok": false, "error": format!("the screenshot couldn't be saved in the temp folder: {e}")}),
+                };
+            }
         };
         if let Err(e) = buffer.save_with_format(&path, image::ImageFormat::Png) {
             return json!({"ok": false, "error": format!("{}: {e}", path.display())});
         }
         json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}})
     }
+}
+
+/// A screenshot no `path` was given for: `mailcraft-screenshot.png` in a new folder of its own in
+/// `temp`, made for its owner alone (0700, under a name nobody can know beforehand) and the file
+/// in it created new (0600). Neither is ever made through something already at its name: a
+/// folder by that name, or a link, makes another name be tried.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write_private_screenshot(temp: &std::path::Path, png: &[u8]) -> std::io::Result<std::path::PathBuf> {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    use std::io::Write as _;
+    let mut last = std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free name");
+    for attempt in 0u64..16 {
+        // Random keys the standard library takes from the operating system.
+        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+        hasher.write_u64(attempt);
+        hasher.write_u32(std::process::id());
+        let dir = temp.join(format!("mailcraft-screenshot-{:016x}", hasher.finish()));
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        match builder.create(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                last = e;
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+        let path = dir.join("mailcraft-screenshot.png");
+        let mut open = std::fs::OpenOptions::new();
+        open.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+        let written = open.open(&path).and_then(|mut file| {
+            file.write_all(png)?;
+            file.sync_all()
+        });
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_dir(&dir);
+            return Err(e);
+        }
+        return Ok(path);
+    }
+    Err(last)
 }

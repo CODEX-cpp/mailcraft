@@ -662,7 +662,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
   `apps/mailcraft/src/picture_cache.rs`); a settings, log or picture folder that an earlier version
-  left open to others is closed when MailCraft next uses it. On Windows they live in the owner's
+  left open to others is closed when MailCraft next uses it. A window screenshot asked for on the
+  control channel without a `path` goes into a new 0700 folder of its own in the temp folder, under
+  a name nobody knows beforehand, the PNG created new and 0600, never through anything already at
+  its name (`control::write_private_screenshot`, `crates/ui-egui/src/control.rs`). On Windows they live in the owner's
   profile.
 - **Secrets are in the operating system's credential store** (Windows Credential Manager, the macOS
   keychain, the Secret Service: GNOME Keyring, KWallet; `apps/mailcraft/src/secrets.rs`), never in
