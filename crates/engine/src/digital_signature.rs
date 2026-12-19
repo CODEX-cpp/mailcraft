@@ -646,6 +646,9 @@ impl Session {
 
     /// The OpenPGP Digital signature of `m`, whose bytes are `bytes` (PGP/MIME when `parts` says
     /// so, else perhaps inline), for the sender the From field `from` names (empty: nobody alone).
+    /// What is checked is what `mailcraft-mime`, which reads what the pane shows, finds in
+    /// `bytes`: the halves `parts` gives, or the text part `signed_text` gives, never what
+    /// another reading of the same bytes would find (GHSA-pmw2-38rr-fqq9).
     ///
     /// `inside` is the data an Encrypted message opened to, the signature packets that came
     /// inside the encryption over it, and whether they are all of the message: those are checked, with the keys `bytes` brings.
@@ -677,6 +680,15 @@ impl Session {
             ring.insert(key.clone());
         }
         let now = u64::try_from(self.now()).unwrap_or(0);
+        // An inline signature is looked for only in a message that isn't PGP/MIME to this reader.
+        let text = if inside.is_none() && parts.is_none() { mailcraft_mime::signed_text(bytes) } else { None };
+        // The signed part of a message whose signed part is only part of it, for the check that
+        // the pane shows it below: none when it is the whole message.
+        let wrapped = match (parts, &text) {
+            (Some(p), _) => (!p.whole).then_some(p.content.as_slice()),
+            (None, Some(t)) => (!t.whole).then_some(t.part.as_slice()),
+            (None, None) => None,
+        };
         let checked = {
             let kept = &self.mailbox.public_keys;
             let gnupg = &self.signatures.gnupg;
@@ -685,9 +697,11 @@ impl Session {
                 kept.of(at).iter().any(|k| k.format == SignatureFormat::OpenPgp && k.verified && k.fingerprint == shown)
                     || gnupg.contains(&(fp.to_hex(), at.to_string()))
             };
-            match inside {
-                Some((data, signatures, whole)) => Some(pgp::verify_inside(signatures, data, from, &ring, now, whole, verified)),
-                None => pgp::verify(bytes, from, &ring, now, verified),
+            match (inside, parts, &text) {
+                (Some((data, signatures, whole)), _, _) => Some(pgp::verify_inside(signatures, data, from, &ring, now, whole, verified)),
+                (None, Some(p), _) => Some(pgp::verify_detached(&p.content, &p.signature, from, &ring, now, p.whole, verified)),
+                (None, None, Some(t)) => pgp::verify_cleartext(&t.text, from, &ring, now, t.whole, verified),
+                (None, None, None) => None,
             }
         };
         // The keys were found, and what is kept is kept, by the From address the message was read
@@ -698,8 +712,7 @@ impl Session {
         // A signed part beside others (a mailing list's wrapper) is a signature of what the owner
         // reads only when the reading pane shows it: not a signed text part beside HTML the pane
         // shows instead (GHSA-xh67-66vf-wmp6).
-        let checked =
-            checked.filter(|c| c.coverage.path.is_empty() || pgp::part_at(bytes, &c.coverage.path).is_some_and(|p| self.signed_part_shown(m, p)));
+        let checked = checked.filter(|_| wrapped.is_none_or(|p| self.signed_part_shown(m, p)));
         let seen = self.received_at(m);
         self.keep_pgp_keys(&address, &brought, &ring, checked.as_ref(), seen);
         let Some(checked) = checked else { return Found::default() };

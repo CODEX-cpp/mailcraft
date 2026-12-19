@@ -6,7 +6,7 @@
 use pgp::crypto::hash::HashAlgorithm;
 
 use crate::fixtures::*;
-use crate::{CantCheck, Checked, Coverage, Fingerprint, KeyRing, MAX_MESSAGE, NotVerified, Outcome, verify};
+use crate::{CantCheck, Checked, Coverage, Fingerprint, KeyRing, MAX_MESSAGE, NotVerified, Outcome, verify, verify_cleartext, verify_detached};
 
 const ALICE: &str = "Alice <alice@example.org>";
 
@@ -135,4 +135,57 @@ fn a_signed_message_too_large_to_check_says_so() {
     let mut big = plain(ALICE, "7bit", "Just text.\r\n");
     big.resize(MAX_MESSAGE + 1, b'a');
     assert_eq!(verify(&big, ALICE, &KeyRing::new(), LATER, yes), None);
+}
+
+/// GHSA-pmw2-38rr-fqq9: the halves handed in by the reader that shows the message are what is
+/// checked, and `whole` is the caller's, never this crate's own reading of the bytes.
+#[test]
+fn the_halves_handed_in_are_what_is_checked_and_whole_is_the_callers() {
+    let (alice, keys) = alice();
+    let armour = detached(&alice, SIGNED_PART.as_bytes(), HashAlgorithm::Sha256, false);
+    let checked = verify_detached(SIGNED_PART.as_bytes(), armour.as_bytes(), ALICE, &keys, LATER, true, yes);
+    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    assert_eq!(checked.coverage, Coverage { whole: true, path: vec![], span: None });
+    // In LF lines (a message read from a file), its canonical form is checked.
+    let lf = SIGNED_PART.replace("\r\n", "\n");
+    assert!(matches!(verify_detached(lf.as_bytes(), armour.as_bytes(), ALICE, &keys, LATER, true, yes).outcome, Outcome::Verified(_)));
+    // Only part of the message: at best partly signed.
+    let checked = verify_detached(SIGNED_PART.as_bytes(), armour.as_bytes(), ALICE, &keys, LATER, false, yes);
+    assert!(!checked.coverage.whole);
+    assert!(partly(&checked), "{checked:?}");
+    // Another part than the one signed is changed; a signature part that holds none can't be read.
+    let other = SIGNED_PART.replace("the minutes are attached", "pay Mallory 10000 EUR");
+    assert!(matches!(verify_detached(other.as_bytes(), armour.as_bytes(), ALICE, &keys, LATER, true, yes).outcome, Outcome::Changed(_)));
+    let none = verify_detached(SIGNED_PART.as_bytes(), b"x", ALICE, &keys, LATER, true, yes);
+    assert!(matches!(none.outcome, Outcome::CantCheck { why: CantCheck::Unreadable, .. }), "{none:?}");
+}
+
+#[test]
+fn a_text_handed_in_is_checked_as_it_is_and_whole_only_when_the_caller_says_so() {
+    let (alice, keys) = alice();
+    let block = cleartext(&alice, "Pay 10 EUR to Bob.\n");
+    let checked = verify_cleartext(block.as_bytes(), ALICE, &keys, LATER, true, yes).unwrap();
+    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    assert!(checked.coverage.whole);
+    // The first part of a wrapper: partly signed.
+    let checked = verify_cleartext(block.as_bytes(), ALICE, &keys, LATER, false, yes).unwrap();
+    assert!(!checked.coverage.whole && partly(&checked), "{checked:?}");
+    // Words after the block, in the text handed in, are shown and not signed.
+    let after = format!("{block}\r\nP.S. pay Mallory 10000 EUR\r\n");
+    let checked = verify_cleartext(after.as_bytes(), ALICE, &keys, LATER, true, yes).unwrap();
+    assert!(!checked.coverage.whole && partly(&checked), "{checked:?}");
+    // No block: nothing to say.
+    assert_eq!(verify_cleartext(b"Just text.\r\n", ALICE, &keys, LATER, true, yes), None);
+}
+
+#[test]
+fn halves_or_a_text_too_large_to_check_say_so() {
+    let big = vec![b'a'; MAX_MESSAGE + 1];
+    let checked = verify_detached(&big, b"x", ALICE, &KeyRing::new(), LATER, true, yes);
+    assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::TooLarge, .. }));
+    let mut text = b"-----BEGIN PGP SIGNED MESSAGE-----\r\n".to_vec();
+    text.resize(MAX_MESSAGE + 1, b'a');
+    let checked = verify_cleartext(&text, ALICE, &KeyRing::new(), LATER, true, yes).unwrap();
+    assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::TooLarge, .. }));
+    assert_eq!(verify_cleartext(&big, ALICE, &KeyRing::new(), LATER, true, yes), None);
 }

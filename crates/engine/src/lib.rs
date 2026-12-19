@@ -66,6 +66,8 @@ mod opening_kind_tests;
 #[cfg(test)]
 mod opening_tests;
 #[cfg(test)]
+mod openpgp_reader_tests;
+#[cfg(test)]
 mod openpgp_signature_tests;
 mod picture_fit;
 pub mod print;
