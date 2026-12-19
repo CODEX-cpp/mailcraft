@@ -314,3 +314,21 @@ fn a_folder_moved_back_before_the_server_heard_goes_back_in_its_old_place() {
     let changes = folder_changes(&s.mailbox, account, 10).0;
     assert!(!changes.iter().any(|c| matches!(c, FolderChange::Move { id, .. } if id == "pr")), "{changes:?}");
 }
+
+#[test]
+fn a_folder_without_a_place_moved_twice_and_refused_goes_back_without_one() {
+    // #1960: it had no place when it first moved; its siblings there gave it one before it moved
+    // again, and the refusal doesn't carry that one back.
+    let (mut s, account) = session();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let rss = s.mailbox.folder_by_server(account, "rs").unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": rss})).unwrap();
+    s.run("folder.reorder", &json!({"id": rss, "before": projects})).unwrap();
+    assert!(s.mailbox.folder(projects).unwrap().place.is_some());
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox);
+    s.mailbox.move_folder(projects, inbox).unwrap();
+    refuse_projects(&mut s, account);
+    let f = s.mailbox.folder(projects).unwrap();
+    assert_eq!((f.parent, f.place, f.place_before_move, f.move_waiting), (None, None, None, false));
+}

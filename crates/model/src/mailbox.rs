@@ -192,6 +192,11 @@ pub struct Folder {
     /// (#1960). A file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
+    /// A move to another parent is waiting on the server, and [`Folder::place_before_move`] is
+    /// the place the folder had before it, even when that was none (#1960): a second move keeps
+    /// it rather than saving the place the new siblings gave it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub move_waiting: bool,
     /// A grouping folder in the IMAP hierarchy with no mailbox of its own
     /// ([`crate::sync::ListedFolder::holds_only`]). Users cannot create folders here, move
     /// local-only folders here, or move or copy mail here ([`HOLDS_ONLY`]). IMAP sync can add
@@ -438,13 +443,21 @@ impl Folder {
     pub fn set_parent(&mut self, parent: Option<Id>) {
         if self.parent != parent {
             // (The place it had before the first move the server hasn't answered yet: a second
-            // move, or a refused one going back, keeps it, #1960.)
-            if self.place_before_move.is_none() {
+            // move keeps it, even when that was none, #1960.)
+            if !self.move_waiting {
                 self.place_before_move = self.place;
+                self.move_waiting = true;
             }
             self.place = None;
         }
         self.parent = parent;
+    }
+
+    /// No move of this computer's waits on the server any more (taken, refused or undone): the
+    /// place kept from before it is let go (#1960).
+    pub fn forget_move(&mut self) {
+        self.place_before_move = None;
+        self.move_waiting = false;
     }
 
     /// It is one of its server's own folders ([`ServerFolder::well_known`]), which can't be
@@ -2599,7 +2612,7 @@ impl Mailbox {
     /// one it goes among them by its name. Nothing is sent to a server.
     pub fn put_back_in_place(&mut self, id: Id, place: Option<u32>) {
         let Ok(f) = self.folder_mut(id) else { return };
-        f.place_before_move = None;
+        f.forget_move();
         f.place = None;
         let Some(n) = place.and_then(|n| usize::try_from(n).ok()) else { return };
         let siblings = self.reorder_siblings(id);

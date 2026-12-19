@@ -759,7 +759,7 @@ pub(super) fn change_done(
                 FolderChange::Rename { .. } => server.name = there.name.clone(),
                 _ => {
                     server.parent = there.parent.clone();
-                    f.place_before_move = None;
+                    f.forget_move();
                 }
             }
             taken.pushed += 1;
@@ -802,7 +802,7 @@ pub(super) fn change_done(
                         put_back = Some(saved);
                     }
                     f.set_parent(back);
-                    f.place_before_move = None;
+                    f.forget_move();
                     format!("Couldn't move the folder \"{was}\" on the server: {why}")
                 }
             };
@@ -1041,7 +1041,7 @@ fn update(mb: &mut Mailbox, id: Id, there: &GraphFolder, name: &str, parent_here
     if !moved_here && can_go {
         f.set_parent(parent_here);
         // (No move of this computer's is waiting on the server: nothing to put back, #1960.)
-        f.place_before_move = None;
+        f.forget_move();
     }
     if f.kind == FolderKind::Custom && there.kind != FolderKind::Custom {
         f.kind = there.kind;
