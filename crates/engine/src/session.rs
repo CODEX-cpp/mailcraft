@@ -142,6 +142,7 @@ impl SortBy {
             SortBy::Categories => "categories",
             SortBy::Attachments => "attachments",
             SortBy::Flag => "flag",
+            SortBy::Read => "read",
         }
     }
 
