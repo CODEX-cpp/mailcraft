@@ -24,7 +24,7 @@ use std::collections::HashSet;
 
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::encrypting::{EncryptTo, Encryption, MAX_ENCRYPT_TO};
-use mailcraft_model::public_keys::PublicKey;
+use mailcraft_model::public_keys::{KeySource, PublicKey};
 use mailcraft_model::signing::SigningKey;
 use mailcraft_model::{Account, Address, Mailbox, Message, format_list};
 use serde_json::{Value, json};
@@ -290,7 +290,10 @@ enum Pick<'a> {
 /// The key of `address` to encrypt to, in `format`:
 /// - one the owner imported, chose or marked Verified, when there is one (a key that only arrived
 ///   with mail never takes the place of one the owner vouched for, and when there is one that
-///   can't be encrypted to now, there is no key);
+///   can't be encrypted to now, there is no key); a key from a file that named several addresses,
+///   none of them given by the owner, is only that file's word, and counts as one that arrived with
+///   mail, and is used only when no key that did is kept ([`KeySource::Unconfirmed`],
+///   GHSA-mm4v-vcpc-w9r8);
 /// - never one that only arrived with mail for one of the owner's own addresses: whoever writes
 ///   in their name could have made it, and their own key comes from them alone;
 /// - else the one key that arrived with mail, and when several different ones did, the owner is
@@ -313,6 +316,12 @@ fn pick<'a>(mb: &'a Mailbox, address: &str, format: SignatureFormat, now: i64) -
         if !found.iter().any(|f| f.fingerprint == k.fingerprint) {
             found.push(k);
         }
+    }
+    // (A key from a file that named the address among others, unconfirmed, only when no key that
+    // came with mail for it can be used: a correspondent's file never stands in for the key someone
+    // else's own mail brought.)
+    if found.iter().any(|k| k.source != KeySource::Unconfirmed) {
+        found.retain(|k| k.source != KeySource::Unconfirmed);
     }
     match found.as_slice() {
         [] => Pick::None,

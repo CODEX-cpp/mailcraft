@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-mm4v-vcpc-w9r8: `keys.import` is the owner's word only for the address given or the one a key names; a key naming several is kept for each as `unconfirmed` (`keys.list`'s `source`), and each imported entry says `confirmed` |

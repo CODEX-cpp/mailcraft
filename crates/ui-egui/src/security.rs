@@ -290,6 +290,55 @@ fn imported(app: &mut MailApp, result: Result<Imported, String>) {
     }
 }
 
+/// The most addresses an import's status line names.
+const MAX_SAID_ADDRESSES: usize = 8;
+
+/// What `keys.import` answered, in words: the addresses each key was kept for (from the file:
+/// data), those it is the owner's key for, and apart, those of a key that named several, which
+/// the owner didn't confirm (GHSA-mm4v-vcpc-w9r8).
+pub(crate) fn imported_said(answer: &Value) -> String {
+    let entries = answer.get("imported").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let mut confirmed: Vec<String> = Vec::new();
+    let mut unconfirmed: Vec<String> = Vec::new();
+    let mut n = 0usize;
+    for e in entries {
+        let Some(address) = e.get("address").and_then(Value::as_str) else { continue };
+        let address = crate::own_keys::clip(address);
+        let list = if e.get("confirmed").and_then(Value::as_bool).unwrap_or(false) {
+            n = n.saturating_add(1);
+            &mut confirmed
+        } else {
+            &mut unconfirmed
+        };
+        if !list.contains(&address) {
+            list.push(address);
+        }
+    }
+    let named = |list: &[String]| {
+        let shown: Vec<&str> = list.iter().take(MAX_SAID_ADDRESSES).map(String::as_str).collect();
+        let more = list.len().saturating_sub(shown.len());
+        if more == 0 {
+            shown.join(", ")
+        } else {
+            crate::i18n::fmt(&tln!(more, "{people} and {n} more", "{people} and {n} more"), &[("people", &shown.join(", "))])
+        }
+    };
+    let mut said = Vec::new();
+    if n > 0 {
+        said.push(crate::i18n::fmt(
+            &tln!(n, "{n} Public key was imported, for {addresses}.", "{n} Public keys were imported, for {addresses}."),
+            &[("addresses", &named(&confirmed))],
+        ));
+    }
+    if !unconfirmed.is_empty() {
+        said.push(crate::i18n::fmt(
+            tl!("A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."),
+            &[("addresses", &named(&unconfirmed))],
+        ));
+    }
+    said.join(" ")
+}
+
 /// What an import is told when the page lists as many imported keys as it keeps.
 fn full() -> String {
     crate::i18n::fmt(
@@ -507,10 +556,7 @@ pub(crate) fn picked(app: &mut MailApp, purpose: &str, name: &str, bytes: Result
         PURPOSE_PUBLIC => {
             let r = app.run("keys.import", json!({"name": name, "data": encode(&bytes)}));
             let said = match &r {
-                Ok(v) => {
-                    let n = v.get("imported").and_then(Value::as_array).map_or(0, Vec::len);
-                    (true, tln!(n, "{n} Public key was imported.", "{n} Public keys were imported."))
-                }
+                Ok(v) => (true, imported_said(v)),
                 Err(e) => (false, e.clone()),
             };
             app.status(said.1.clone());
@@ -896,6 +942,7 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
         ui.label(RichText::new(said).color(hue).size(11.5));
         let source = match key.source {
             KeySource::Imported => tl!("imported"),
+            KeySource::Unconfirmed => tl!("imported, its address not confirmed"),
             KeySource::Chosen => tl!("chosen by you"),
             _ => tl!("collected from mail"),
         };

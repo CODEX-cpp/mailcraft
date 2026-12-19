@@ -638,6 +638,11 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "Ein Schlüssel wird nur von Ihnen in dem Dialog als verifiziert gekennzeichnet, der seinen Fingerabdruck anzeigt"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -25709,6 +25714,11 @@ msgstr "die Wichtigkeit ist {level}"
 msgid "imported"
 msgstr "importiert"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "imported, its address not confirmed"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 msgid "importing a .pst file isn't supported in the browser yet"
@@ -29929,10 +29939,10 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} öffentlicher Schlüssel wurde importiert."
-msgstr[1] "{n} öffentliche Schlüssel wurden importiert."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -31078,7 +31088,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} und {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -31376,6 +31386,11 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} öffentlicher Schlüssel wurde importiert."
+#~ msgstr[1] "{n} öffentliche Schlüssel wurden importiert."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

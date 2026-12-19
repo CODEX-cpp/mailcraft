@@ -33,8 +33,14 @@ const MAX_FINGERPRINT: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// Imported by the owner from a file (`keys.import`).
+    /// Imported by the owner from a file (`keys.import`), for the one address the file names or the
+    /// one the owner gave: the owner's word that it is that address's key.
     Imported,
+    /// From a file the owner imported that names several addresses, none of which the owner gave
+    /// (GHSA-mm4v-vcpc-w9r8): the file's word for each, never the owner's, so trusted as one that
+    /// arrived with mail is (never over a key the owner vouched for, never for one of the owner's
+    /// own addresses for encrypting, and said not to be checked by the owner).
+    Unconfirmed,
     /// One of several keys that arrived for an address, which the owner said to use (#30 part 7):
     /// by their word in the window, never a command's.
     Chosen,
@@ -47,11 +53,12 @@ pub enum KeySource {
 }
 
 impl KeySource {
-    /// Its name for an agent and a script: `collected`, `imported`, or `chosen`.
+    /// Its name for an agent and a script: `collected`, `imported`, `unconfirmed`, or `chosen`.
     pub fn as_str(self) -> &'static str {
         match self {
             KeySource::Collected => "collected",
             KeySource::Imported => "imported",
+            KeySource::Unconfirmed => "unconfirmed",
             KeySource::Chosen => "chosen",
         }
     }

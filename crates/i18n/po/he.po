@@ -680,6 +680,11 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "מפתח מסומן כמאומת רק באישור ידני, בתיבת הדו-שיח המציגה את טביעת האצבע שלו"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -27061,6 +27066,11 @@ msgstr "החשיבות היא {level}"
 msgid "imported"
 msgstr "יובא"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "imported, its address not confirmed"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -31453,11 +31463,10 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "יובא {n} מפתח ציבורי."
-msgstr[1] "יובאו {n} מפתחות ציבוריים."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -32656,7 +32665,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} ו־{nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -32968,6 +32977,12 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "יובא {n} מפתח ציבורי."
+#~ msgstr[1] "יובאו {n} מפתחות ציבוריים."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
