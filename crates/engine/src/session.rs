@@ -2146,6 +2146,16 @@ impl Session {
         if self.agent.is_some() {
             return Err(CmdError::Failed("a message is saved in the background by the window's own timer alone".into()));
         }
+        // An agent's message for a shared mailbox would go up to its Drafts, which its members
+        // read (GHSA-6g63-6m8f-fvgm): it goes there only when the owner saves or sends it.
+        if let Some(c) = self.all_composing().find(|c| c.id == compose)
+            && !c.owner_changed
+            && crate::agent::shared_drafts(self, c)
+        {
+            return Err(CmdError::Failed(
+                "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it".into(),
+            ));
+        }
         let was = std::mem::replace(&mut self.saving, Saving::Background);
         let r = self.run("compose.saveDraft", &serde_json::json!({"compose": compose}));
         self.saving = was;

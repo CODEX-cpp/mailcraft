@@ -104,7 +104,8 @@ pub fn object(id: &str) -> Option<Object> {
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
-        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
+        // (A new contact or a change put in a contacts folder other people read, GHSA-6g63-6m8f-fvgm.)
+        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
@@ -151,7 +152,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "junk.list" => Account,
         "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" | "rules.edit" => Rule,
         _ if id.starts_with("signature.") => Signature,
-        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
+        // (Save Draft too, for a shared mailbox's Drafts, GHSA-6g63-6m8f-fvgm.)
+        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" | "compose.saveDraft" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
         "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,

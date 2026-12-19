@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-6g63-6m8f-fvgm: moving within an account is `safe` only into the owner's own folders; mail moved or copied into another user's or a shared IMAP folder, a draft saved to a shared mailbox's Drafts, and a contact or event written where other people read it ask `send`, and any other way there is an overstep |
