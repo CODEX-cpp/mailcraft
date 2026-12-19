@@ -1297,6 +1297,7 @@ pub(crate) fn side_panel(app: &MailApp) -> egui::Panel {
 /// keeping room for its list beside a task's details) leaves the owner's width alone, and the next
 /// module shows it again ([`crate::mail_view::restore_pane_width`]).
 pub(crate) fn keep_side_width(app: &mut MailApp, ui: &Ui, shown: Rect) {
+    app.hit.add("sidePane", 0, shown);
     crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.width());
 }
 
@@ -1481,7 +1482,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         });
         drag_ghost(app, ui);
     });
-    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.response.rect.width());
+    keep_side_width(app, ui, shown.response.rect);
 }
 
 /// What the window calls a folder: in English always its own name; in another interface language,

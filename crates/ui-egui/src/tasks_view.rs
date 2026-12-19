@@ -41,11 +41,14 @@ const LABEL_W: f32 = 112.0;
 /// Characters of notes the details pane lays out; longer notes end with an ellipsis.
 const NOTES_MAX: usize = 20_000;
 /// The narrowest and widest the pane at the window's left is ([`crate::nav::side_panel`]).
-const SIDE_MIN: f32 = 160.0;
+pub(crate) const SIDE_MIN: f32 = 160.0;
 const SIDE_MOST: f32 = 420.0;
-/// The narrowest a task's details are, and the room the list keeps beside them.
-const DETAILS_MIN: f32 = 260.0;
-const LIST_MIN: f32 = 200.0;
+/// The narrowest a task's details are, and the width they open with when there is room.
+pub(crate) const DETAILS_MIN: f32 = 260.0;
+const DETAILS_W: f32 = 340.0;
+/// The room the list keeps beside a task's details, for its titles: in a small window the pane at
+/// the left gives way first, then the details.
+pub(crate) const LIST_MIN: f32 = 320.0;
 /// The widest the account beside a row's title gets.
 const PLACE_W: f32 = 200.0;
 
@@ -61,9 +64,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // The pane at the window's right edge has the rounded corners: the details when they are shown.
     let mut details_shown = None;
     if let Some(task) = app.session.sel.task.and_then(|id| app.session.mailbox.tasks.get(&id).cloned()) {
-        let max = (ui.available_width() - 320.0).max(DETAILS_MIN);
+        let max = (ui.available_width() - LIST_MIN).max(DETAILS_MIN);
         let shown = egui::Panel::right("task_details")
-            .default_size(340.0f32.min(max))
+            .default_size(DETAILS_W.min(max))
             .size_range(DETAILS_MIN..=max)
             .resizable(true)
             .frame(
@@ -72,6 +75,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                     .inner_margin(egui::Margin { bottom: crate::nav::SHEET_CORNER as i8, ..Default::default() }),
             )
             .show(ui, |ui| details(app, ui, &task));
+        app.hit.add("taskDetails", task.id, shown.response.rect);
         details_shown = Some(shown.response.rect);
     }
     // (The list's own corners are square beside the details.)
@@ -381,11 +385,12 @@ fn open_message(app: &mut MailApp, id: Id) {
 fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
     let t = Tokens::get(ui.ctx());
     crate::nav::restore_side_width(app, ui);
-    // Beside a task's details the list keeps room for its titles: the pane is drawn narrower
-    // when the window is small (the owner's width stays theirs, and comes back with more room).
+    // Beside a task's details the list keeps room for its titles: in a small window this pane
+    // gives way first, before the details (the owner's width stays theirs, and comes back with
+    // more room).
     let panel = crate::nav::side_panel(app);
     let panel = if app.session.sel.task.is_some() {
-        panel.size_range(SIDE_MIN..=(ui.available_width() - DETAILS_MIN - LIST_MIN).clamp(SIDE_MIN, SIDE_MOST))
+        panel.size_range(SIDE_MIN..=(ui.available_width() - DETAILS_W - LIST_MIN).clamp(SIDE_MIN, SIDE_MOST))
     } else {
         panel
     };
