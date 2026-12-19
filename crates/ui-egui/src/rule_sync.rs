@@ -158,6 +158,7 @@ impl MailApp {
         rules_remote::mark_sent(&mut self.session, &sent);
         self.rules.sending = sent;
         self.rules.rx = Some((account, now, given, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Rules, account);
         self.rules.opening = self.session.openings();
         self.session.rules_started(account, now);
         true
@@ -192,7 +193,9 @@ impl MailApp {
             rules_remote::not_sent(&mut self.session, &sending, told);
         }
         let mut errors = result.errors;
-        if let Some(tokens) = &result.tokens
+        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
+        let held = self.job_sign_in_held(crate::jobs::JobKind::Rules, account);
+        if let Some(tokens) = result.tokens.as_ref().filter(|_| held)
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {

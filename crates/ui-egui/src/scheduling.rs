@@ -112,6 +112,7 @@ impl MailApp {
             (true, Ok(ask), Some(host)) => {
                 let request = FreeBusyRequest { account: account.clone(), oauth: self.effective_oauth(oauth), refresh, access, ask };
                 self.free_busy.rx = Some((key.clone(), self.session.openings(), host(request)));
+                self.note_job_sign_in(crate::jobs::JobKind::FreeBusy, key.account);
                 self.free_busy.asked = self.free_busy.asked.saturating_add(1);
                 true
             }
@@ -148,7 +149,9 @@ impl MailApp {
         if result.token_refused {
             self.graph_tokens.remove(&account);
         }
-        if let Some(tokens) = result.tokens
+        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
+        let held = self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account);
+        if let Some(tokens) = result.tokens.filter(|_| held)
             && !self.signed_in_as_other(account, &tokens)
         {
             // The newest refresh token is the account's, for mail and the calendar alike.

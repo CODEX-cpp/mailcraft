@@ -1,0 +1,1 @@
+- A token renewed by a background job that was still running when an account was changed to sign in another way is no longer kept for the new sign-in, so it can't be handed to the new provider ([GHSA-m8gv-9w82-whgj](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-m8gv-9w82-whgj)).

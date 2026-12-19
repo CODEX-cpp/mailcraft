@@ -245,6 +245,7 @@ impl MailApp {
         let job = CategoriesJob { account: owner, oauth: self.effective_oauth(oauth), refresh, upload, cancel: Default::default() };
         let Some(graph) = self.services.graph_categories.as_ref().filter(|_| !self.offline()) else { return false };
         self.category_sync.rx = Some((account, now, given, graph(job)));
+        self.note_job_sign_in(crate::jobs::JobKind::Categories, account);
         self.category_sync.opening = self.session.openings();
         self.category_sync.address = job_address;
         self.category_sync.checked.insert(account, now);
@@ -285,7 +286,9 @@ impl MailApp {
             return;
         }
         let mut errors = result.errors;
-        if let Some(tokens) = &result.tokens
+        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
+        let held = self.job_sign_in_held(crate::jobs::JobKind::Categories, account);
+        if let Some(tokens) = result.tokens.as_ref().filter(|_| held)
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {

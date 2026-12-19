@@ -259,6 +259,7 @@ impl MailApp {
         let job = AutoRepliesJob { account: owner, oauth: self.effective_oauth(oauth), refresh, change: change.clone(), cancel: Default::default() };
         let Some(host) = self.services.graph_auto_replies.as_ref() else { return false };
         self.auto_replies.rx = Some((account, change, given, host(job)));
+        self.note_job_sign_in(crate::jobs::JobKind::AutoReplies, account);
         self.session.auto_replies_started(account, now);
         if changing {
             self.session.sync_status = tl!("Changing your automatic replies…").to_string();
@@ -289,6 +290,7 @@ impl MailApp {
         let job = EwsAutoRepliesJob { request, secret: secret.clone(), cancel: Default::default() };
         let Some(host) = self.services.ews_auto_replies.as_ref() else { return false };
         self.auto_replies.rx = Some((account, change, 0, host(job)));
+        self.note_job_sign_in(crate::jobs::JobKind::AutoReplies, account);
         self.auto_replies.used = Some(secret);
         self.session.auto_replies_started(account, now);
         if changing {
@@ -376,7 +378,9 @@ impl MailApp {
         if change.is_some() {
             self.session.sync_status.clear();
         }
-        if let Some(tokens) = &result.tokens
+        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
+        let held = self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account);
+        if let Some(tokens) = result.tokens.as_ref().filter(|_| held)
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {

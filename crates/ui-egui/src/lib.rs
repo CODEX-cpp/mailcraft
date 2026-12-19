@@ -226,6 +226,9 @@ mod inbox_pass;
 pub mod jmap_mail;
 #[cfg(test)]
 mod job_replacement_tests;
+mod job_sign_in;
+#[cfg(test)]
+mod job_sign_in_tests;
 mod jobs;
 mod keep_offline;
 #[cfg(test)]
@@ -2182,6 +2185,9 @@ pub struct MailApp {
     /// nobody asked, whether the calendar and contacts were asked for, and the answer to come.
     /// And the mailbox opening it was started under ([`Session::openings`]).
     graph_rx: Option<(Id, bool, bool, u64, Receiver<GraphResult>)>,
+    /// The sign-in each job under way was started with: what its answer brings is kept only for
+    /// that one ([`job_sign_in`]).
+    job_sign_ins: job_sign_in::JobSignIns,
     /// The pieces of a Graph mail run as they come (R3.2), and what they had to say.
     graph_pieces: Option<Receiver<mailcraft_model::sync::GraphMailResult>>,
     graph_problems: Vec<String>,
@@ -2648,6 +2654,7 @@ impl MailApp {
             tokens: Default::default(),
             graph_tokens: Default::default(),
             graph_rx: None,
+            job_sign_ins: Default::default(),
             graph_pieces: None,
             graph_problems: Vec::new(),
             graph_pieces_taken: 0,
@@ -5056,6 +5063,7 @@ impl MailApp {
                 let opening = self.session.openings();
                 let rx = self.hand_graph(account, ask)?;
                 self.graph_rx = Some((account, quiet, false, opening, rx));
+                self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
                 return Ok(json!({"pending": "graph", "account": account}));
             }
             // What Graph sent, or couldn't say whether it sent, is not sent again by SMTP.
@@ -5213,6 +5221,7 @@ impl MailApp {
         self.graph_pieces_taken = 0;
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true}))
     }
@@ -5606,6 +5615,13 @@ impl MailApp {
             }
         };
         self.graph_rx = None;
+        // The owner changed how the account signs in while the job ran (another identity
+        // provider, say): what it renewed is the old sign-in's, never kept under the new one,
+        // whose provider it would be handed to (GHSA-m8gv-9w82-whgj). (Before the Inbox pass and
+        // the shared mailbox take theirs.)
+        if !self.job_sign_in_held(crate::jobs::JobKind::Graph, account) {
+            result.tokens = None;
+        }
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {
             self.graph_pieces_taken = 0;
