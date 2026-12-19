@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-pcvw-p8q8-7gc3: a Microsoft account is named in the credential store by its address alone only while it signs in with Microsoft; one a file gives an own provider's sign-in is bound to that provider's settings and never finds the owner's Microsoft sign-in |
