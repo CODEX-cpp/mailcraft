@@ -404,7 +404,14 @@ fn draft_left_after_send_stays_gone(left: &str, refused: bool) {
     let message_id = s.mailbox.message(queued).unwrap().message_id.clone();
     // It went, the draft could not be taken away, and the read of Drafts that follows in the same
     // run still lists it.
-    let sent = SendDone { message: queued, outcome: SendOutcome::Sent, draft: None, draft_left: left.into(), blind_sent: Vec::new() };
+    let sent = SendDone {
+        message: queued,
+        outcome: SendOutcome::Sent,
+        draft: None,
+        draft_left: left.into(),
+        blind_sent: Vec::new(),
+        filed_as: String::new(),
+    };
     let mut said = None;
     let mut sent = Some(sent);
     if refused {
