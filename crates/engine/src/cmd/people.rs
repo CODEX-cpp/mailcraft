@@ -346,6 +346,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // The owner's edit confirms a contact an agent made or gave an address (#891); an agent's
     // edit doesn't, and leaves it as it was.
     c.by_agent = s.agent.is_some() && c.by_agent;
+    if !c.by_agent {
+        c.owner_addresses.clear();
+    }
     *s.mailbox.contact_mut(id)? = c;
     contacts_remote::note_contact(&mut s.mailbox, id, server)?;
     Ok(json!({"id": id}))

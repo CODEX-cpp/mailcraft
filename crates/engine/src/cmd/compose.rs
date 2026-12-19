@@ -3292,7 +3292,8 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
             continue;
         }
-        if !outgoing.contains(&m.folder) {
+        // Mail an agent put among the sent isn't the owner's sending: it counts as mail seen.
+        if !outgoing.contains(&m.folder) || m.by_agent {
             for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
                 tally(&mut tallies, &mut counts.seen_full, a, m.date);
             }

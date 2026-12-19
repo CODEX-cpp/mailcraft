@@ -5700,6 +5700,9 @@ impl Session {
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.
         if result.is_ok() && self.agent.is_some() {
             crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
+            // Nor are whom mail an agent put into Sent Items or the Outbox went to known to the
+            // sender and send warnings.
+            crate::sender_warnings::mark_agent_mail(&before.mailbox, &mut self.mailbox);
         }
         match &result {
             Ok(_) => {

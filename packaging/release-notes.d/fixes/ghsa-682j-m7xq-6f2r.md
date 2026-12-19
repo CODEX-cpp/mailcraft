@@ -1,0 +1,1 @@
+- A contact an agent adds or changes, and mail an agent moves, copies or imports into Sent Items, no longer count as people you know, so an agent steered by a message can't turn off the phishing warnings for its sender ([GHSA-682j-m7xq-6f2r](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-682j-m7xq-6f2r)).

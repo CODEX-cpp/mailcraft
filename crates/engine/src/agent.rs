@@ -4271,32 +4271,43 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
 
 /// Marks the contacts an agent's command made, or gave an address the contact didn't have
 /// (#891), as the agent's ([`mailcraft_model::Contact::by_agent`]): "Download pictures in mail
-/// from people in my contacts" doesn't trust them until the owner edits them. Whatever path the
-/// command took there (`people.new`, `people.edit`, `people.fromMessage`, a vCard or .pst import,
-/// a merge). A merge also preserves any existing mark, even when the owner runs it.
+/// from people in my contacts" doesn't trust them until the owner edits them, and the sender and
+/// send warnings know of them only what the owner had given them before
+/// ([`mailcraft_model::Contact::owner_addresses`]), so an agent can't make an address known and
+/// quiet a warning for it. Whatever path the command took there (`people.new`, `people.edit`,
+/// `people.fromMessage`, a vCard or .pst import, a merge, a mailbox file). A merge also preserves
+/// any existing mark, even when the owner runs it.
 /// [`Session::run`](crate::Session::run) checks what agents do.
 pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
-    let marked: Vec<Id> = after
+    let marked: Vec<(Id, Vec<(String, String)>)> = after
         .contacts
         .iter()
-        .filter(|(_, c)| !c.by_agent)
-        .filter(|(id, c)| match before.contacts.get(id) {
-            // (Not touched: most commands touch no contact, and the copy shares what they leave.)
-            Some(old) if std::sync::Arc::ptr_eq(old, c) => false,
-            None => c.emails.iter().any(|e| !e.value.trim().is_empty()),
-            // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
-            // (the same file opened a second time brings it back unmarked, with the same addresses).
-            // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
-            // toward not trusting.
-            Some(old) if old.by_agent => true,
-            Some(old) => c.emails.iter().any(|e| !e.value.trim().is_empty() && !old.emails.iter().any(|o| same(&o.value, &e.value))),
+        .filter_map(|(id, c)| {
+            let old = before.contacts.get(id);
+            let mark = match old {
+                // (Not touched: most commands touch no contact, and the copy shares what they leave.)
+                Some(old) if std::sync::Arc::ptr_eq(old, c) => return None,
+                // One the agent's command brought marked (from a file) or left marked: what it
+                // tells the warnings is set again here, never taken from the file.
+                _ if c.by_agent => true,
+                None => c.emails.iter().any(|e| !e.value.trim().is_empty()),
+                // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
+                // (the same file opened a second time brings it back unmarked, with the same addresses).
+                // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
+                // toward not trusting.
+                Some(old) if old.by_agent => true,
+                Some(old) => c.emails.iter().any(|e| !e.value.trim().is_empty() && !old.emails.iter().any(|o| same(&o.value, &e.value))),
+            };
+            // What the owner had given it: nothing for one that wasn't theirs before.
+            let owners = old.map(|old| old.known_addresses()).unwrap_or_default();
+            (mark && !(c.by_agent && c.owner_addresses == owners)).then_some((*id, owners))
         })
-        .map(|(id, _)| *id)
         .collect();
-    for id in marked {
+    for (id, owners) in marked {
         if let Ok(c) = after.contact_mut(id) {
             c.by_agent = true;
+            c.owner_addresses = owners;
         }
     }
 }

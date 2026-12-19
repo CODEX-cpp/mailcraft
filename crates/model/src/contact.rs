@@ -199,6 +199,13 @@ pub struct Contact {
     /// the owner's `people.edit` clears it. A command's params cannot set it and vCards omit it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_agent: bool,
+    /// For a contact marked [`Contact::by_agent`]: the addresses it had of the owner's before an
+    /// agent first changed it (in lower case), each with the contact's name then; none for one an
+    /// agent made. They, and not the contact as it is now, are what it gives the known
+    /// correspondents of the sender and send warnings until the owner edits it, so an address an
+    /// agent added never quiets a warning. Set by the engine with the mark, and cleared with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub owner_addresses: Vec<(String, String)>,
     /// Set for a contact that an account's server keeps: it is a copy of the server's, and what
     /// the server calls it is how the next download finds it again.
     #[serde(skip_serializing_if = "Origin::is_local")]
@@ -221,6 +228,18 @@ fn is_no_folder(id: &Id) -> bool {
 impl Contact {
     /// Most keys kept for one contact.
     pub const MAX_KEYS: usize = 32;
+
+    /// What the contact tells the sender and send warnings of the owner's correspondents: each
+    /// address (trimmed, in lower case) with the contact's name. For one an agent made or gave an
+    /// address ([`Contact::by_agent`]), only what the owner had given it before
+    /// ([`Contact::owner_addresses`]).
+    pub fn known_addresses(&self) -> Vec<(String, String)> {
+        if self.by_agent {
+            return self.owner_addresses.clone();
+        }
+        let name = self.name();
+        self.emails.iter().map(|e| (e.value.trim().to_lowercase(), name.clone())).collect()
+    }
 
     /// The name to show: the display name, else first and last, the company, or the first address.
     pub fn name(&self) -> String {

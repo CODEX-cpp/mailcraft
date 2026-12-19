@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-682j-m7xq-6f2r: a contact an agent made or gave an address, and mail an agent put into Sent Items or the Outbox, make nobody a known correspondent, so an agent can't quiet the sender or send warnings, nor lead the suggestions as an address is typed |

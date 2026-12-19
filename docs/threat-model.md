@@ -280,7 +280,15 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
   of its own); the owner's contacts and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
-  is not the correspondent's word); a short look-alike table and a short public-suffix list (a
+  is not the correspondent's word). What an agent put there counts for nothing: a contact an agent
+  made or gave an address (`Contact::by_agent`) gives only what the owner had given it before
+  (`Contact::owner_addresses`, set again by the engine after each agent's command, never taken
+  from a file), and mail an agent's command put into Sent Items or the Outbox, by whatever path
+  (a move, a copy, an import, a mailbox file opened, a change of whom it went to), is marked
+  (`Message::by_agent`, `sender_warnings::mark_agent_mail`) and its recipients are not known, so an
+  agent can't quiet a warning that way either. An agent's move into a
+  server's Sent Items is still the server's, and another program reading it there may count it;
+  a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail
   provider's domain is nobody's lookalike; a name of one word ("Maya") is never compared with
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
@@ -322,9 +330,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   with a known address hides nothing) and 20 lookalikes said; a message to more is a warning of its
   own (`tooManyRecipients`), so what isn't looked at is never let through unasked. What they don't cover: only `compose.send`
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
-  are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
-  that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
-  known; and an agent allowed input (`--allow input`) can press any button, a question's included.
+  are not); the known correspondents are the contacts and Sent Items as the owner made them (a
+  contact or mail an agent put there doesn't count, above); and an agent allowed input (`--allow input`) can press any button, a question's included.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -529,7 +536,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   Outbox is refused (`crates/engine/src/io.rs`).
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
   and ranks by how often each address was sent to from Sent Items or the Outbox, without trusting
-  an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
+  an incoming `From:` (a sender writes that line) or mail an agent put there (`Message::by_agent`,
+  counted as mail seen). When nobody was written to, contacts come ahead
   of people only seen in mail that arrived. A new message's suggestions include the owner's own
   addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
   same ranking and then offer those addresses last. Nothing is asked of a server for them.

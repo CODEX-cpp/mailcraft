@@ -397,6 +397,14 @@ pub struct Message {
     /// Sending rebuilds the message in its chosen format; this flag never becomes a MIME header.
     #[serde(skip_serializing_if = "is_false")]
     pub draft_plain: bool,
+    /// An agent's command put it into Sent Items or an Outbox (moved, copied, imported, opened
+    /// with a mailbox file), or changed whom it went to there: it is not mail the owner sent, so
+    /// its recipients are not among the people the owner wrote to, for the sender and send
+    /// warnings and for the suggestions as an address is typed. Set by the engine after an
+    /// agent's command and kept after that; mail the owner sends, or a server brings into Sent
+    /// Items, never has it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub by_agent: bool,
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.
