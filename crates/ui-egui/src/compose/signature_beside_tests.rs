@@ -143,6 +143,13 @@ fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_
     let on_text = vec2(name.indent() + 2.0, name.top + name.height() / 2.0);
     assert!(layout.picture_hit(on_text).is_none());
     assert_eq!(layout.hit(on_text), name.start, "the start of the name");
+    // Under the text, still beside the picture (taller than the two lines): the last line of the
+    // text, where Up from the original lands, not the original again.
+    let studio = &layout.paras[first + 2];
+    assert!(studio.top + studio.height() < bottom - 4.0, "the picture is taller than the text");
+    let under_text = vec2(studio.indent() + 2.0, bottom - 2.0);
+    let at = layout.hit(under_text);
+    assert!(at >= studio.start && at <= studio.end(), "{at} in the last line {}..{}", studio.start, studio.end());
 }
 
 /// A centred, right-aligned or indented picture, or one after spaces or before a line break, is not where

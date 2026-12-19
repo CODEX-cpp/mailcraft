@@ -637,11 +637,21 @@ impl Layout {
     /// The paragraph a point of the body is in: a signature's picture drawn beside the text where
     /// the point is on it or left of the text (#2068), otherwise by its height.
     fn para_at_point(&self, at: Vec2) -> Option<&Para> {
-        let lead = self.lead.and_then(|i| self.paras.get(i)).filter(|p| {
+        let beside = self.lead.filter(|&i| self.paras.get(i).is_some_and(|p| p.lead && at.y >= p.top && at.y < p.top + p.height()));
+        if let Some(i) = beside {
+            let p = self.paras.get(i)?;
             let right = p.indent() + p.pictures.first().map_or(0.0, |b| b.rect.max.x) + BESIDE_GAP / 2.0;
-            p.lead && at.x < right && at.y >= p.top && at.y < p.top + p.height()
-        });
-        lead.or_else(|| self.para_at_y(at.y))
+            if at.x < right {
+                return Some(p);
+            }
+            // Right of a picture taller than the text beside it, under that text: the text's last
+            // paragraph, so Up from what follows the signature reaches the text, not itself again.
+            let last = self.paras.get(i + 1..)?.iter().take_while(|q| q.left > 0.0).last();
+            if let Some(last) = last.filter(|q| at.y >= q.top + q.height()) {
+                return Some(last);
+            }
+        }
+        self.para_at_y(at.y)
     }
 
     /// The paragraph a position is in.
