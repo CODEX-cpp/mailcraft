@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A paste that brings a look of its own (a colour, a font, a size…) offers to take that look off
-//! that text alone: its colour, font and size the message's own, one undo step; bold, italic,
-//! underline, links and lists kept.
+//! that text alone: written as the rest of the message is, one undo step, links and lists kept.
 
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
@@ -90,26 +89,23 @@ fn a_link_alone_is_no_look_and_a_link_keeps_its_address() {
     run(&mut s, "edit.pastedLook", json!({"keep": false}));
     let runs: Vec<_> = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).cloned().collect();
     assert!(runs.iter().any(|r| r.style.link.as_deref() == Some("https://example.org/x")), "{runs:?}");
-    assert!(runs.iter().all(|r| r.style.color.is_none()), "{runs:?}");
-    // Bold and italic say what the words mean: they stay.
-    assert!(runs.iter().any(|r| r.text == "site" && r.style.bold), "{runs:?}");
-    assert!(runs.iter().any(|r| r.text == "more" && r.style.italic), "{runs:?}");
+    assert!(runs.iter().all(|r| r.style.color.is_none() && !r.style.bold && !r.style.italic), "{runs:?}");
 }
 
 #[test]
-fn bold_italic_and_underline_stay_and_alone_offer_nothing() {
-    let s = pasted("<b>Heading</b> <i>slanted</i> <u>under</u>");
-    assert!(!s.enabled("edit.pastedLook"), "emphasis alone is no look to take off");
+fn bold_italic_and_underline_are_a_look_and_go_with_the_rest() {
+    let mut s = pasted("<b>Heading</b>");
+    assert!(s.enabled("edit.pastedLook"), "a bold paste is offered too");
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    assert!(compose(&s).body.text().all(0, compose(&s).body.text().len(), |st| !st.bold).unwrap());
     let html =
         "<span style=\"font-family:Georgia;font-size:20pt;color:#EAECF0;background-color:#000000\"><b>Big</b> <i>slanted</i> <u>under</u></span>";
     let mut s = pasted(html);
     assert!(s.enabled("edit.pastedLook"));
     run(&mut s, "edit.pastedLook", json!({"keep": false}));
-    assert!(plain_look(&s, 0, compose(&s).body.text().len()));
-    let runs: Vec<_> = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).cloned().collect();
-    assert!(runs.iter().any(|r| r.text == "Big" && r.style.bold), "{runs:?}");
-    assert!(runs.iter().any(|r| r.text == "slanted" && r.style.italic), "{runs:?}");
-    assert!(runs.iter().any(|r| r.text == "under" && r.style.underline), "{runs:?}");
+    let len = compose(&s).body.text().len();
+    assert!(plain_look(&s, 0, len));
+    assert!(compose(&s).body.text().all(0, len, |st| !st.bold && !st.italic && !st.underline).unwrap());
 }
 
 #[test]
@@ -144,7 +140,7 @@ fn a_paste_whose_look_is_in_a_table_alone_is_offered_and_its_cells_written_plain
     let cell = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
     let pieces: Vec<_> = cell.rows().iter().flatten().flat_map(|c| c.lines.iter().flatten()).collect();
     assert!(pieces.iter().any(|p| p.text.contains("grey")));
-    assert!(pieces.iter().any(|p| p.text == "cell" && p.style.bold), "bold stays in a cell too: {pieces:?}");
+    assert!(pieces.iter().all(|p| !p.style.bold), "bold goes in a cell too: {pieces:?}");
     assert!(pieces.iter().any(|p| p.style.link.as_deref() == Some("https://example.org/")), "the link keeps its address");
     assert!(cell.rows().iter().flatten().all(|c| c.background.is_none()), "a dark cell goes with its pale text");
     // One undo step puts the look back in the cells.

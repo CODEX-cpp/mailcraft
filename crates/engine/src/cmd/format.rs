@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_doc),
         CommandSpec::new("edit.pastedLook", "Pasted Look", "Message › Clipboard", pasted_look)
             .pure()
-            .params(r#"{"keep": bool} — what the last paste put in had a look of its own (a colour, highlight, font or size, or a table cell's background), and nothing was edited since. `keep: false` takes that look off that text alone, as one undo step: its colour, font and size become the message's own, highlights and cell backgrounds go, and bold, italic, underline, a link's address, a list's bullets and a table's cells stay; `keep: true` leaves it and drops the offer. Answers the selection, as the edits do"#)
+            .params(r#"{"keep": bool} — what the last paste put in had a look of its own (bold, italic, underline, a colour, highlight, font or size, or a table cell's background), and nothing was edited since. `keep: false` takes that look off that text alone, as one undo step: it is written as the rest of the message is (bold, italic, underline, highlights and cell backgrounds go; colour, font and size are the message's own), and a link keeps its address, a list its bullets and a table its cells; `keep: true` leaves it and drops the offer. Answers the selection, as the edits do"#)
             .when_writing(has_pasted_look),
         CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
         CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),

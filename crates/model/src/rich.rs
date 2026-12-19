@@ -447,16 +447,15 @@ impl Style {
         self
     }
 
-    /// Whether the text has a look of its own: a colour, a highlight, a font or a size. Bold,
-    /// italic and underline say what the words mean, and a link where they lead: none is a look.
+    /// Whether the text has a look of its own (bold, italic, underline, a colour, a highlight, a
+    /// font or a size). A link is where the text leads, not a look.
     pub fn has_look(&self) -> bool {
-        self.color.is_some() || self.highlight.is_some() || self.font.is_some() || self.size.is_some()
+        self.bold || self.italic || self.underline || self.color.is_some() || self.highlight.is_some() || self.font.is_some() || self.size.is_some()
     }
 
-    /// The same text in the message's own colour, font and size, with no highlight: bold, italic,
-    /// underline and the link stay.
+    /// The same text written plainly, as the rest of the message is: only the link stays.
     pub fn without_look(self) -> Style {
-        Style { color: None, highlight: None, font: None, size: None, ..self }
+        Style { link: self.link, ..Style::default() }
     }
 
     /// No formatting at all.
@@ -588,9 +587,8 @@ impl PastedTable {
         self.rows.iter().flatten().any(|cell| cell.background.is_some() || cell.lines.iter().flatten().any(|piece| piece.style.has_look()))
     }
 
-    /// The table with no cell background and every cell's text in the message's own colour, font
-    /// and size ([`Style::without_look`]): bold, italic, underline and links stay, and so does the
-    /// grid. (A background goes with the text colour, or pale text on a dark cell would leave dark
+    /// The table with no cell background and every cell's text written plainly
+    /// ([`Style::without_look`]): links keep their addresses, and the grid stays. (A background goes with the text colour, or pale text on a dark cell would leave dark
     /// text on it.)
     pub fn without_look(&self) -> Self {
         let mut table = self.clone();
@@ -1484,8 +1482,8 @@ impl RichText {
         Ok(())
     }
 
-    /// Whether some text here has a look of its own ([`Style::has_look`]: a colour, a highlight,
-    /// a font or a size), or a table a cell background. Bold, italic, underline and links are not one.
+    /// Whether some text here has a look of its own ([`Style::has_look`]: bold, italic, underline,
+    /// a colour, a highlight, a font or a size), or a table a cell background. A link alone is not one.
     pub fn has_look(&self) -> bool {
         self.paragraphs.iter().flat_map(|p| &p.runs).any(|run| match &run.table {
             Some(table) => table.has_look(),
@@ -1494,8 +1492,7 @@ impl RichText {
     }
 
     /// Take the look off the cells of every table `[from, to)` touches ([`PastedTable::without_look`]):
-    /// no background, the text in the message's own colour, font and size; bold, italic,
-    /// underline, links, the cells, their lines and the grid stay.
+    /// no background, the text written plainly; links, the cells, their lines and the grid stay.
     pub fn plain_tables(&mut self, from: usize, to: usize) -> Result<(), ModelError> {
         for (i, a, b) in self.pieces(from, to)? {
             if let Some(p) = self.paragraphs.get_mut(i) {

@@ -259,8 +259,8 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 }
 
 /// Under the Subject, right after a paste that brought a look of its own (a colour, a font, a
-/// size…): keep it, or take it off that text alone, so that it is written in the message's own
-/// font, size and colour (bold, italic, underline and links stay). Text a page or another program
+/// size…): keep it, or take it off that text alone, so that it is written as the rest of the
+/// message is (a link keeps its address). Text a page or another program
 /// wrote for its own background can be unreadable on the white one a message goes out on. It goes
 /// with the next edit.
 fn pasted_look_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
