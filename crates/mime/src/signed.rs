@@ -70,23 +70,34 @@ pub struct SignedText {
     pub whole: bool,
 }
 
-/// The text part of the message `bytes` a cleartext signature would be in: its body when that is
-/// plain text (RFC 2045: one that doesn't say what it is, is), or the first part of a
-/// `multipart/mixed` wrapping it, as deep as [`MAX_DEPTH`]; never one sent as a file, and never
-/// inside any other multipart (`multipart/alternative`'s other versions are shown instead as
-/// often). `None` for any other message, and for one that is `multipart/signed`
-/// ([`signed_parts`]). Whether the text holds a signature is not looked at. Never fails.
+/// The text part of the message `bytes` a cleartext signature would be in, read as the reading
+/// pane reads it (`parse`): its body when that is plain text (RFC 2045: one that doesn't say what
+/// it is, or says something that isn't a media type, is), or the first part of a `multipart/mixed`
+/// wrapping it, as deep as [`MAX_DEPTH`]. Never a part shown as a file (one that says
+/// `attachment` or gives a file name), never inside any other multipart
+/// (`multipart/alternative`'s other versions are shown instead as often), and never a text in a
+/// character set whose bytes aren't the lines it shows (UTF-16, ISO-2022-JP:
+/// [`mailcraft_charset::keeps_ascii`]). `None` for any other message, and for one that is
+/// `multipart/signed` ([`signed_parts`]). Whether the text holds a signature is not looked at.
+/// Never fails.
 pub fn signed_text(bytes: &[u8]) -> Option<SignedText> {
     let (mut headers, mut body) = header::split(bytes, true);
     let mut part = bytes;
     for depth in 0..=MAX_DEPTH {
         let content_type = headers.get("content-type").map(parse_params).unwrap_or_default();
         let disposition = headers.get("content-disposition").map(parse_params).unwrap_or_default();
-        if disposition.value == "attachment" {
+        let file_name = disposition.text("filename").or_else(|| content_type.text("name")).filter(|n| !n.is_empty());
+        if disposition.value == "attachment" || file_name.is_some() {
             return None;
         }
-        match content_type.value.as_str() {
-            "text/plain" | "" => return Some(SignedText { text: decoded(&headers, body), part: part.to_vec(), whole: depth == 0 }),
+        let media_type = Some(content_type.value.as_str()).filter(|t| crate::parse::is_media_type(t)).unwrap_or("text/plain");
+        match media_type {
+            "text/plain" => {
+                if !mailcraft_charset::keeps_ascii(content_type.get("charset").unwrap_or("")) {
+                    return None;
+                }
+                return Some(SignedText { text: decoded(&headers, body), part: part.to_vec(), whole: depth == 0 });
+            }
             "multipart/mixed" if depth < MAX_DEPTH => {
                 let boundary = content_type.get("boundary").filter(|b| !b.is_empty())?;
                 part = crate::parse::split_multipart(body, boundary, 1).into_iter().next()?;

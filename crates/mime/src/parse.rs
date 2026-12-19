@@ -474,7 +474,7 @@ impl Walk {
 }
 
 /// `type/subtype`, both there.
-fn is_media_type(t: &str) -> bool {
+pub(crate) fn is_media_type(t: &str) -> bool {
     t.split_once('/').is_some_and(|(kind, sub)| !kind.is_empty() && !sub.is_empty() && !sub.contains('/'))
 }
 

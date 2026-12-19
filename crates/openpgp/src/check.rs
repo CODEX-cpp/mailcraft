@@ -135,7 +135,8 @@ pub struct Coverage {
     /// message be Verified.
     pub whole: bool,
     /// The MIME part signed, as the place of each part on the way down from the message (empty:
-    /// the message itself; `[0]`: its first part).
+    /// the message itself, or a part the caller found and handed in, which it knows the place of;
+    /// `[0]`: its first part).
     pub path: Vec<usize>,
     /// For a cleartext-signed text: where the block is in that part's text (decoded from its
     /// transfer encoding), from its first line to the end of its last.

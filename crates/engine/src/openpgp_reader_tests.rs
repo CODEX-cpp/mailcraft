@@ -228,8 +228,55 @@ fn piece() -> impl Strategy<Value = String> {
     ]
 }
 
+/// Lines put into Alice's inline-signed message where two readers have been known to differ: in
+/// the Content-Type's parameters, at the top of the header, just before the body (where a line
+/// with no colon ends the header), before the signed block and after it.
+fn rewrapped_inline(params: &str, top: &str, head_end: &str, before: &str, after: &str) -> String {
+    INLINE
+        .replace("Content-Type: text/plain; charset=utf-8\n", &format!("{top}Content-Type: text/plain; charset=utf-8{params}\n"))
+        .replace("Content-Transfer-Encoding: 7bit\n\n", &format!("Content-Transfer-Encoding: 7bit\n{head_end}\n"))
+        .replace("-----BEGIN PGP SIGNED MESSAGE-----\n", &format!("{before}-----BEGIN PGP SIGNED MESSAGE-----\n"))
+        .replace("-----END PGP SIGNATURE-----\n", &format!("-----END PGP SIGNATURE-----\n{after}"))
+}
+
+fn inline_piece() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just(String::new()),
+        Just("; name=\"note.txt\"".to_string()),
+        Just("; charset=utf-16le".to_string()),
+        Just("; charset*=''iso-2022-jp".to_string()),
+        Just("\nContent-Type: text/html".to_string()),
+        Just("\nContent-Transfer-Encoding: base64".to_string()),
+        Just("Content-Disposition: inline; filename=x.txt\n".to_string()),
+        Just("Content-Type: multipart/mixed; boundary=\"m\"\n".to_string()),
+        Just(format!("PS {INJECTED}\n")),
+        Just(format!("<p>{INJECTED}</p>\n")),
+        Just("-----BEGIN PGP SIGNED MESSAGE-----\n".to_string()),
+        Just("--m\n".to_string()),
+        Just("=\n".to_string()),
+        "[ -~\\n]{0,40}",
+    ]
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+    /// The same for Alice's inline-signed message (review of GHSA-pmw2-38rr-fqq9).
+    #[test]
+    fn alices_whole_inline_signature_is_only_ever_over_her_shown_words(
+        params in inline_piece(),
+        top in inline_piece(),
+        head_end in inline_piece(),
+        before in inline_piece(),
+        after in inline_piece(),
+    ) {
+        let text = rewrapped_inline(&params, &top, &head_end, &before, &after);
+        let (d, shown) = checked(&text);
+        if let Some(d) = d.filter(alices_whole) {
+            prop_assert!(shown.contains(ALICES_WORDS), "{d:?} over {shown:?}");
+            prop_assert!(!shown.contains(INJECTED), "{d:?} over {shown:?}");
+        }
+    }
 
     /// However Alice's message is re-wrapped, a result of Alice's signature over the whole message
     /// is one over what the pane shows: her words, and none of the sender's.

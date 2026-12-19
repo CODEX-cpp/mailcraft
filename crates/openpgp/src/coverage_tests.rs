@@ -6,7 +6,8 @@
 use pgp::crypto::hash::HashAlgorithm;
 
 use crate::fixtures::*;
-use crate::{CantCheck, Checked, Coverage, Fingerprint, KeyRing, MAX_MESSAGE, NotVerified, Outcome, verify, verify_cleartext, verify_detached};
+use crate::message::verify;
+use crate::{CantCheck, Checked, Coverage, Fingerprint, KeyRing, MAX_MESSAGE, NotVerified, Outcome, verify_cleartext, verify_detached};
 
 const ALICE: &str = "Alice <alice@example.org>";
 

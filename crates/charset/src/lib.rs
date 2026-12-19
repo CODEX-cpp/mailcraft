@@ -39,6 +39,15 @@ pub fn decode(bytes: &[u8], label: &str) -> String {
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
 
+/// Whether [`decode`] reads every ASCII byte of text in the set named `label` as that ASCII
+/// character, whatever is around it: true of every set but UTF-16 and ISO-2022-JP (and of a name
+/// it doesn't know, or none, which it reads as UTF-8 or guesses). Lines and markers found in the
+/// bytes of a text in such a set are the lines and markers it shows.
+pub fn keeps_ascii(label: &str) -> bool {
+    let label = normalised(label);
+    guessed(&label) || encoding(&label).unwrap_or(UTF_8).is_ascii_compatible()
+}
+
 /// A name as [`decode`] reads it: without quotes and the white space around it, in lower case.
 fn normalised(label: &str) -> String {
     label.trim().trim_matches(['"', '\'']).trim().to_ascii_lowercase()
@@ -72,6 +81,8 @@ pub fn guess(bytes: &[u8]) -> String {
     }
 }
 
+#[cfg(test)]
+mod keeps_ascii_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

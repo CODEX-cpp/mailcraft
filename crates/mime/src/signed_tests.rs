@@ -235,7 +235,29 @@ fn no_text_is_one_for_an_inline_signature_in_an_alternative_a_file_or_a_pgp_mime
     let html = b"Content-Type: text/html\r\n\r\n<p>Hello</p>\r\n";
     assert_eq!(signed_text(html), None);
     let signed = b"Content-Type: multipart/signed; protocol=\"application/pgp-signature\"; boundary=\"s\"\r\n\r\n--s\r\nContent-Type: text/plain\r\n\r\nHello\r\n--s\r\nContent-Type: application/pgp-signature\r\n\r\nx\r\n--s--\r\n";
-    assert_eq!(signed_text(signed), None);
+    assert_eq!(signed_text(signed), None); // A file name makes a part a file to the pane, with no body shown (review of GHSA-pmw2-38rr-fqq9).
+    for named in [
+        &b"Content-Type: text/plain; name=\"note.txt\"\r\n\r\nHello\r\n"[..],
+        b"Content-Type: text/plain\r\nContent-Disposition: inline; filename=note.txt\r\n\r\nHello\r\n",
+        b"Content-Type: text/plain\r\nContent-Disposition: inline; filename*=utf-8''note.txt\r\n\r\nHello\r\n",
+    ] {
+        assert_eq!(signed_text(named), None, "{}", String::from_utf8_lossy(named));
+    }
+    // A text whose bytes aren't the lines it shows.
+    for charset in ["utf-16le", "UTF-16", "iso-2022-jp"] {
+        let text = format!("Content-Type: text/plain; charset={charset}\r\n\r\nHello\r\n");
+        assert_eq!(signed_text(text.as_bytes()), None, "{charset}");
+    }
+}
+
+#[test]
+fn a_type_that_is_no_media_type_is_plain_text_as_it_is_to_the_pane() {
+    for content_type in ["garbage", "text", "text/plain/extra", "/plain"] {
+        let text = format!("Content-Type: {content_type}\r\n\r\nHello\r\n");
+        assert!(signed_text(text.as_bytes()).is_some_and(|t| t.whole && t.text == b"Hello\r\n"), "{content_type}");
+    }
+    // Usual character sets keep their text.
+    assert!(signed_text(b"Content-Type: text/plain; charset=iso-8859-1\r\n\r\nHello\r\n").is_some());
 }
 
 proptest! {

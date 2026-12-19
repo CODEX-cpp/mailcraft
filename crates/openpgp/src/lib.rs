@@ -10,9 +10,9 @@
 //!   protocol="application/pgp-signature"`, RFC 3156 §5) over the signed part's canonical
 //!   bytes, and [`verify_cleartext`] a cleartext-signed ("inline") text (RFC 9580 §7), each
 //!   saying which of the four results it is ([`Outcome`]). The caller hands in the halves, or
-//!   the text, as the reader that shows the message found them, so that what is checked is what
-//!   is shown; [`verify`] finds them with this crate's own MIME reading, for a caller that shows
-//!   nothing else. OpenPGP has no certificate authorities and MailCraft no web of
+//!   the text, as the reader that shows the message found them (`mailcraft_mime::signed_parts`,
+//!   `mailcraft_mime::signed_text`), so that what is checked is what is shown: this crate finds
+//!   no signed part in a message itself (GHSA-pmw2-38rr-fqq9). OpenPGP has no certificate authorities and MailCraft no web of
 //!   trust (R6): a key is Verified only when the owner marked it after comparing its fingerprint
 //!   or their GnuPG keyring trusts it fully, both of which the caller knows and this doesn't.
 //! - [`keys_in_message`] reads the keys a message carries: attached `application/pgp-keys`
@@ -60,6 +60,9 @@ mod fixtures;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
+#[path = "message_tests.rs"]
+mod message;
+#[cfg(test)]
 mod mime_tests;
 #[cfg(test)]
 mod prop_tests;
@@ -104,7 +107,7 @@ pub enum Error {
     SeveralKeys,
 }
 
-/// The address of a From field's value, lower case: as [`verify`] takes it. Empty when the
+/// The address of a From field's value, lower case: as [`verify_detached`] takes it. Empty when the
 /// field names no one address (none, or several).
 pub fn from_address(value: &str) -> String {
     mime::address(value).trim().to_lowercase()
@@ -117,35 +120,6 @@ pub(crate) fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
-/// Checks the OpenPGP Digital signature of the message `original` (its bytes as they came),
-/// sent from `from` (the From field's value or its address), against `keys`, at `now` (seconds
-/// since 1970). `verified(fingerprint, address)` says whether the owner has Verified that key
-/// for that address (R6): marked it after comparing its fingerprint, or their GnuPG keyring
-/// trusts it fully with that User ID.
-///
-/// `None` when the message has no OpenPGP Digital signature (an S/MIME one isn't this crate's,
-/// and one inside `multipart/alternative` is none: the other alternative would be shown
-/// unsigned). Never fails: what can't be read is [`CantCheck::Unreadable`]. A message is
-/// [`Outcome::Verified`] only when the signature covers all of it ([`Coverage::whole`]); one
-/// that covers part of it is at best [`Outcome::Valid`] with [`NotVerified::partly_signed`].
-///
-/// What is checked is what this crate's own MIME reading finds, which is not every reader's: a
-/// caller that shows the message through another MIME reader hands in what that one found, to
-/// [`verify_detached`] or [`verify_cleartext`], or a sender could show other words than the ones
-/// checked (GHSA-pmw2-38rr-fqq9).
-pub fn verify(original: &[u8], from: &str, keys: &KeyRing, now: u64, verified: impl Fn(&Fingerprint, &str) -> bool) -> Option<Checked> {
-    if original.len() > MAX_MESSAGE {
-        return looks_signed(original).then(|| Checked { outcome: Outcome::cant(CantCheck::TooLarge), coverage: Coverage::default() });
-    }
-    let cx = context(from, keys, now, &verified);
-    let (headers, body) = mime::split(original);
-    let mut checked = find(&headers, body, &mut Vec::new(), &cx)?;
-    if !checked.coverage.whole {
-        checked.outcome = partly(checked.outcome);
-    }
-    Some(checked)
-}
-
 /// Checks the PGP/MIME Digital signature (RFC 3156 §5) of a `multipart/signed` message whose
 /// halves are `signed`, the signed part exactly as it came, MIME header and all (RFC 1847 §2.1),
 /// and `signature`, the signature part's bytes with their transfer encoding undone: as the
@@ -153,7 +127,12 @@ pub fn verify(original: &[u8], from: &str, keys: &KeyRing, now: u64, verified: i
 /// checked is the part shown, never one another reading of the same bytes finds
 /// (GHSA-pmw2-38rr-fqq9). `whole` says the signed part is all of the message (the
 /// `multipart/signed` is at its top); otherwise the result is at best [`Outcome::Valid`] with
-/// [`NotVerified::partly_signed`]. From, keys, time and trust go as in [`verify`].
+/// [`NotVerified::partly_signed`].
+///
+/// `from` is the From field's value or its address; `keys` the Public keys kept; `now` the time,
+/// in seconds since 1970; `verified(fingerprint, address)` whether the owner has Verified that key
+/// for that address (R6): marked it after comparing its fingerprint, or their GnuPG keyring trusts
+/// it fully with that User ID. Never fails: what can't be read is [`CantCheck::Unreadable`].
 pub fn verify_detached(
     signed: &[u8],
     signature: &[u8],
@@ -180,7 +159,7 @@ pub fn verify_detached(
 /// is made from), so that the words checked are the words shown (GHSA-pmw2-38rr-fqq9). `whole`
 /// says the part is the message's own body, not one part of several; it covers the whole message
 /// only when the block is also all of the text. `None` when `text` holds no whole
-/// cleartext-signed block. From, keys, time and trust go as in [`verify`].
+/// cleartext-signed block. From, keys, time and trust go as in [`verify_detached`].
 pub fn verify_cleartext(
     text: &[u8],
     from: &str,
@@ -234,7 +213,7 @@ fn partly(outcome: Outcome) -> Outcome {
 }
 
 /// Checks the Digital signature packets `signatures` (binary) that came inside an Encrypted
-/// message over the `data` it opened to ([`Plaintext`]): as [`verify`] checks any other, with the
+/// message over the `data` it opened to ([`Plaintext`]): as [`verify_detached`] checks any other, with the
 /// same keys, time and trust. The signature covers what was encrypted, so it is
 /// [`Coverage::whole`] of the message unless `whole` is false (an inline message with text around
 /// the encrypted block, which nobody signed).
@@ -251,50 +230,6 @@ pub fn verify_inside(
     let outcome = check::check(signatures, data, &cx);
     let outcome = if whole { outcome } else { partly(outcome) };
     Checked { outcome, coverage: Coverage { whole, path: Vec::new(), span: None } }
-}
-
-/// Whether a message too large to check is a signed one, told cheaply: a PGP/MIME type at the
-/// top, or a cleartext-signed block anywhere in it.
-fn looks_signed(original: &[u8]) -> bool {
-    let (headers, _) = mime::split(original.get(..1 << 20).unwrap_or(original));
-    let content_type = headers.content_type();
-    let pgp_mime = content_type.value == "multipart/signed"
-        && content_type.get("protocol").is_some_and(|p| p.trim().eq_ignore_ascii_case("application/pgp-signature"));
-    pgp_mime || original.windows(34).any(|w| w == b"-----BEGIN PGP SIGNED MESSAGE-----")
-}
-
-/// The signed part of a message at `path`, checked.
-fn find(headers: &mime::Headers, body: &[u8], path: &mut Vec<usize>, cx: &check::Context<'_>) -> Option<Checked> {
-    let content_type = headers.content_type();
-    match content_type.value.as_str() {
-        "multipart/signed" => {
-            let protocol = content_type.get("protocol").unwrap_or_default().trim().to_ascii_lowercase();
-            if protocol != "application/pgp-signature" {
-                return None;
-            }
-            // Only a PGP/MIME message at the top is all of the message.
-            let coverage = Coverage { whole: path.is_empty(), path: path.clone(), span: None };
-            let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
-                return Some(Checked { outcome: Outcome::cant(CantCheck::Unreadable), coverage });
-            };
-            let parts = mime::parts(body, boundary, 3);
-            // RFC 1847 §2.1: exactly two parts, what was signed and the signature.
-            let [signed, signature] = parts.as_slice() else { return Some(Checked { outcome: Outcome::cant(CantCheck::Unreadable), coverage }) };
-            let (sig_headers, sig_body) = mime::split(signature);
-            Some(detached(signed, &mime::decode(&sig_headers.encoding(), sig_body), coverage, cx))
-        }
-        "text/plain" => cleartext(&mime::decode(&headers.encoding(), body), path.is_empty(), path.clone(), cx),
-        // A mailing list's wrapper: its first part, which is then only part of the message.
-        // Never into `multipart/alternative`, whose other alternatives would be shown unsigned.
-        "multipart/mixed" if path.len() < MAX_DEPTH => {
-            let boundary = content_type.get("boundary").filter(|b| !b.is_empty())?;
-            let first = *mime::parts(body, boundary, 1).first()?;
-            let (part_headers, part_body) = mime::split(first);
-            path.push(0);
-            find(&part_headers, part_body, path, cx)
-        }
-        _ => None,
-    }
 }
 
 /// The signature packets of a PGP/MIME signature part: armoured, as RFC 3156 §5 says, or
