@@ -2887,6 +2887,14 @@ impl Mailbox {
                         *p = Pending::Delete { account: *account, from: std::mem::take(from), uid: *uid, message_id, seen };
                     }
                 }
+                // A message kept as sent whose server's copy is still to be listed goes with them
+                // for good: that copy is deleted when it is, as for one deleted on its own
+                // (CodeRabbit on #2964).
+                let copies: Vec<(Id, String)> =
+                    self.messages.values().filter(|m| gone.contains(&m.folder)).filter_map(|m| self.copy_to_come(m.id)).collect();
+                for copy in copies {
+                    self.sent_copy_unwanted(copy);
+                }
                 self.folders.retain(|f| !gone.contains(&f.id));
                 self.messages.retain(|_, m| !gone.contains(&m.folder));
                 for saved in &mut self.search_favorites {
@@ -3205,7 +3213,10 @@ impl Mailbox {
         let into_outbox = self.holds_what_is_moved_in(folder);
         // Kept as sent by the account it leaves, its server's copy still to be listed (#2952
         // review): that copy is deleted when it is, not brought down beside the message moved.
-        let copy_to_come = self.copy_to_come(id).filter(|(from, _)| *from != account);
+        // Only when the move is done once it is here: not into an account whose server is to be
+        // given it, which may refuse it and send it back, its copy then still the one it has
+        // (CodeRabbit on #2964). There the copy comes down beside it rather than be lost.
+        let copy_to_come = self.copy_to_come(id).filter(|(from, _)| *from != account && !self.puts_on_server(account));
         if self.move_between_accounts(id, folder, account, &remote, waits)? {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);

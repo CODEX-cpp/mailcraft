@@ -123,6 +123,7 @@ fn mail_microsoft_wont_take_over_smtp_is_held_saying_what_to_do_instead() {
         draft: None,
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     }];
     super::graph_mail::apply_graph_mail(&mut s, result).unwrap();
     let held = s.mailbox.message(id).unwrap().held.clone();
@@ -148,15 +149,26 @@ fn asked(s: &mut Session, account: Id) -> Vec<Id> {
     request["sends"].as_array().map(|sends| sends.iter().filter_map(|send| send["message"].as_u64()).collect()).unwrap_or_default()
 }
 
+/// The Message-ID Outlook.com's SMTP server gives what it takes, in place of the message's own
+/// (#2952 review): its copy in Sent Items has it.
+const FILED: &str = "AM0PR01MB1234ABCD@AM0PR01MB1234.eurprd01.prod.outlook.example";
+
 /// The run's answer for `message`: `outcome`, and the server's draft of it the run couldn't take
-/// away (`draft_left`, empty for none).
+/// away (`draft_left`, empty for none). One that went was given [`FILED`].
 fn answered(s: &mut Session, account: Id, message: Id, outcome: SendOutcome, draft_left: &str) {
-    let done = SendDone { message, outcome, draft_left: draft_left.into(), ..Default::default() };
+    let filed_as = if outcome == SendOutcome::Sent { FILED } else { "" };
+    answered_as(s, account, message, outcome, draft_left, filed_as);
+}
+
+/// [`answered`], the server having said `filed_as` (empty for nothing).
+fn answered_as(s: &mut Session, account: Id, message: Id, outcome: SendOutcome, draft_left: &str, filed_as: &str) {
+    let done = SendDone { message, outcome, draft_left: draft_left.into(), filed_as: filed_as.into(), ..Default::default() };
     let result = GraphMailResult { account, email: "ada@example.org".into(), sent: vec![done], ..Default::default() };
     super::graph_mail::apply_graph_mail(s, result).unwrap();
 }
 
-/// A later run lists the copy Outlook.com filed in Sent Items: the same Message-ID, an id of its own.
+/// A later run lists the copy Outlook.com filed in Sent Items: an id of its own, and (given) the
+/// Message-ID its SMTP server wrote.
 fn copy_listed(s: &mut Session, account: Id, message_id: &str) {
     let server = ServerMessage { id: "AAkS1".into(), folder: "FS".into(), change_key: "CK1".into(), read: Some(true), ..Default::default() };
     let copy = GraphMessage {
@@ -200,9 +212,9 @@ fn outlook_coms_copy_is_taken_for_the_message_kept_not_added_beside_it() {
     let id = queue_reply(&mut s, account, false);
     asked(&mut s, account);
     answered(&mut s, account, id, SendOutcome::Sent, "");
-    copy_listed(&mut s, account, "reply.1@example.org");
+    copy_listed(&mut s, account, FILED);
 
-    let same: Vec<_> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").collect();
+    let same: Vec<_> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).collect();
     assert_eq!(same.len(), 1, "one message, not the kept one and Outlook.com's");
     assert_eq!(same[0].id, id, "the one kept here");
     assert_eq!(same[0].server.as_ref().map(|server| server.id.as_str()), Some("AAkS1"), "now the server's by its id");
@@ -257,8 +269,8 @@ fn a_sent_message_deleted_for_good_before_its_copy_is_listed_does_not_come_back(
     asked(&mut s, account);
     answered(&mut s, account, id, SendOutcome::Sent, "");
     s.mailbox.remove_message(id).unwrap();
-    copy_listed(&mut s, account, "reply.1@example.org");
-    assert!(!s.mailbox.messages.values().any(|m| m.message_id == "reply.1@example.org"), "the copy doesn't come back");
+    copy_listed(&mut s, account, FILED);
+    assert!(!s.mailbox.messages.values().any(|m| m.message_id == FILED), "the copy doesn't come back");
     assert!(deletes(&s, account, "AAkS1"), "Outlook.com's copy is deleted there too");
 }
 
@@ -306,8 +318,8 @@ fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_co
     let inbox = local_inbox(&mut s);
     s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
     assert!(s.mailbox.message(id).is_some_and(|m| m.folder == inbox && !m.sent_clear));
-    copy_listed(&mut s, account, "reply.1@example.org");
-    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").map(|m| m.id).collect();
+    copy_listed(&mut s, account, FILED);
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).map(|m| m.id).collect();
     assert_eq!(same, [id], "only the message moved");
     assert!(deletes(&s, account, "AAkS1"), "Outlook.com's copy is deleted there");
 }
@@ -325,20 +337,90 @@ fn an_undone_move_to_another_account_leaves_the_message_there_and_its_copy_still
     assert!(s.undo());
     assert!(s.mailbox.message(id).is_some_and(|m| m.folder == inbox && !m.sent_clear));
     assert_eq!(s.mailbox.sent_copies_unwanted.len(), 1);
-    copy_listed(&mut s, account, "reply.1@example.org");
-    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").map(|m| m.id).collect();
+    copy_listed(&mut s, account, FILED);
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).map(|m| m.id).collect();
     assert_eq!(same, [id]);
     assert!(deletes(&s, account, "AAkS1"));
 }
 
-/// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is not kept:
-/// Outlook.com files its copy under an id of its own, which would never be taken for it.
+/// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under
+/// the one Outlook.com gave it, which its copy has: taken for it, not added beside it.
 #[test]
-fn a_message_with_no_message_id_is_not_kept_beside_its_copy() {
+fn a_message_with_no_message_id_is_kept_under_the_one_outlook_com_gave_it() {
     let (mut s, account) = personal();
     let id = queue_reply(&mut s, account, false);
     s.mailbox.message_mut(id).unwrap().message_id.clear();
     asked(&mut s, account);
     answered(&mut s, account, id, SendOutcome::Sent, "");
-    assert!(s.mailbox.message(id).is_none(), "Outlook.com's copy comes down as the message sent");
+    assert_eq!(s.mailbox.message(id).unwrap().message_id, FILED);
+    copy_listed(&mut s, account, FILED);
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.subject == "RE: Rota").map(|m| m.id).collect();
+    assert_eq!(same, [id]);
+}
+
+/// #2952 review, seen on a real account: Outlook.com files its copy under the Message-ID its SMTP
+/// server wrote, not this program's. The message kept takes that one, which its copy (and a reply
+/// to it) carries, and the copy is taken for it, not added beside it.
+#[test]
+fn the_message_kept_takes_the_message_id_outlook_com_gave_it() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert_eq!(s.mailbox.message(id).unwrap().message_id, FILED);
+    copy_listed(&mut s, account, FILED);
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.subject == "RE: Rota").map(|m| m.id).collect();
+    assert_eq!(same, [id], "one message in Sent Items");
+}
+
+/// A server that names no Message-ID, or something that isn't plainly one: the message is
+/// forgotten, as before, and Outlook.com's copy comes down as the message sent. Never two.
+#[test]
+fn a_message_outlook_com_named_no_id_for_is_forgotten_as_before() {
+    for said in ["", "no-at-sign", "<AM0PR@x.example>", "a b@x.example", "a@b@x.example", &format!("{}@x.example", "a".repeat(1_000))] {
+        let (mut s, account) = personal();
+        let id = queue_reply(&mut s, account, false);
+        asked(&mut s, account);
+        answered_as(&mut s, account, id, SendOutcome::Sent, "", said);
+        assert!(s.mailbox.message(id).is_none(), "{said:?}");
+        copy_listed(&mut s, account, FILED);
+        assert_eq!(s.mailbox.messages.values().filter(|m| m.subject == "RE: Rota").count(), 1, "{said:?}");
+    }
+}
+
+/// CodeRabbit on #2964: moved into another account whose server is to be given it, which may
+/// refuse it and send it back, the copy it leaves isn't deleted on its account's server.
+#[test]
+fn a_kept_message_moved_into_another_server_account_leaves_its_copy_alone() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let other = s.run("account.add", &json!({"email": "bea@example.net", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert!(s.mailbox.sent_copies_unwanted.is_empty());
+    copy_listed(&mut s, account, FILED);
+    assert!(!deletes(&s, account, "AAkS1"), "the copy on Outlook.com stays");
+}
+
+/// CodeRabbit on #2964: a folder deleted for good with a kept message in it, before its copy is
+/// listed: the copy is deleted when it is, as for the message deleted on its own.
+#[test]
+fn a_folder_deleted_with_a_kept_message_in_it_does_not_bring_its_copy_back() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let folder = s.mailbox.add_folder(account, None, "Kept").unwrap();
+    s.mailbox.move_message(id, folder).unwrap();
+    assert!(s.mailbox.message(id).is_some_and(|m| m.sent_clear), "moved in its account, still the one sent");
+    // Into Deleted Items first, then for good from there.
+    assert!(!s.mailbox.delete_folder(folder).unwrap());
+    assert!(s.mailbox.message(id).is_some());
+    assert!(s.mailbox.delete_folder(folder).unwrap());
+    assert!(s.mailbox.message(id).is_none());
+    copy_listed(&mut s, account, FILED);
+    assert!(!s.mailbox.messages.values().any(|m| m.message_id == FILED), "the copy doesn't come back");
+    assert!(deletes(&s, account, "AAkS1"));
 }

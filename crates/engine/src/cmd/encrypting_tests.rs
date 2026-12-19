@@ -1829,6 +1829,7 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             draft: up.draft.as_ref().map(|d| mailcraft_model::sync::DraftDone { id: d.id.clone(), ..Default::default() }),
             draft_left: String::new(),
             blind_sent: Vec::new(),
+            filed_as: String::new(),
         };
         crate::cmd::graph_send::send_done(&mut s.mailbox, a, &done, Default::default(), &mut Vec::new());
         if keyed {

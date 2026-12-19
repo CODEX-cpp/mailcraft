@@ -507,3 +507,15 @@ fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_co
     assert_eq!(same, [id], "only the message moved");
     assert!(deletes(&s, account, "S1"));
 }
+
+/// #2952 review: a message with no Message-ID is not kept: the server files its copy under an id
+/// of its own, which would never be taken for it.
+#[test]
+fn a_message_with_no_message_id_is_not_kept_beside_its_copy() {
+    let (mut s, account, original, _) = setup();
+    let id = reply_queued(&mut s, original);
+    s.mailbox.message_mut(id).unwrap().message_id.clear();
+    assert!(asked(&mut s, account).contains(&id));
+    went(&mut s, account, id);
+    assert!(s.mailbox.message(id).is_none(), "the server's copy comes down as the message sent");
+}

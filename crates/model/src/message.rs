@@ -697,7 +697,8 @@ pub struct Message {
     pub sent_here: bool,
     /// An Exchange server account's message (#2211), or a personal Microsoft account's sent over
     /// SMTP (#2952), that the run it was handed to sends neither Signed nor Encrypted, as decided
-    /// when the run was asked for: only such a message, with a Message-ID, is kept here as what
+    /// when the run was asked for: only such a message, with a Message-ID (for one sent over SMTP,
+    /// the one Outlook.com gave it, [`crate::sync::SendDone::filed_as`]), is kept here as what
     /// was sent once it has gone, whatever its account's settings are by the time the answer
     /// comes. Stays with it, through moves within its account, until the server's copy is listed
     /// and taken for it by its Message-ID; one deleted for good or moved to another account before
