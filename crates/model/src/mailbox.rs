@@ -2625,11 +2625,21 @@ impl Mailbox {
         let Ok(f) = self.folder_mut(id) else { return };
         f.forget_move();
         f.place = None;
-        let Some(n) = place.and_then(|n| usize::try_from(n).ok()) else { return };
+        let Some(saved) = place else { return };
         let siblings = self.reorder_siblings(id);
         if siblings.is_empty() {
             return;
         }
+        // Its own number again when none beside it has taken it: the others there keep theirs,
+        // so folders whose moves are refused one after another go back in the old order (#1960).
+        if !siblings.iter().any(|g| *g != id && self.folder(*g).is_some_and(|g| g.place == Some(saved))) {
+            if let Ok(f) = self.folder_mut(id) {
+                f.place = Some(saved);
+            }
+            return;
+        }
+        // Taken (the owner put them in another order meanwhile): at that rank among them.
+        let Ok(n) = usize::try_from(saved) else { return };
         // (Among those the owner placed: one never placed keeps going by its name.)
         let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id && self.folder(*g).is_some_and(|g| g.place.is_some())).collect();
         order.insert(n.min(order.len()), id);
