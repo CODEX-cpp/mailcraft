@@ -14156,8 +14156,9 @@ msgstr "Odpri prilogo"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Odpri prilogo z…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14225,10 +14226,11 @@ msgstr "Odpri datoteko nabiralnika"
 msgid "Open Microsoft's page"
 msgstr "Odpri Microsoftovo stran"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Odpri sliko"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14262,8 +14264,9 @@ msgstr "Odpri koledar v skupni rabi…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Odpri z…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23828,6 +23831,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Te slike ni bilo mogoče prenesti: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Ta slika je v šifriranem sporočilu. Da jo odpre, MailCraft pusti njeno dešifrirano kopijo v tem računalniku, v svoji mapi odprtih datotek, dokler se MailCraft ne zapre. Jo vseeno odprem?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23919,8 +23928,9 @@ msgstr "Ta sistem nima mesta, ki ga MailCraft pozna za potrdila S/MIME z zasebni
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Ta sistem nima okna za izbiro programa, s katerim se datoteka odpre."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

@@ -14125,8 +14125,9 @@ msgstr "Deschidere atașament"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Deschidere atașament cu…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14194,10 +14195,11 @@ msgstr "Deschidere fișier cutie poștală"
 msgid "Open Microsoft's page"
 msgstr "Deschide pagina Microsoft"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Deschidere imagine"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14231,8 +14233,9 @@ msgstr "Deschidere calendar partajat…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Deschidere cu…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23769,6 +23772,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Această imagine nu a putut fi descărcată: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Această imagine este într-un mesaj criptat. Pentru a o deschide, MailCraft lasă o copie decriptată a ei pe acest computer, în dosarul său de fișiere deschise, până când MailCraft se închide. O deschideți totuși?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23860,8 +23869,9 @@ msgstr "Acest sistem nu are un loc cunoscut de MailCraft pentru certificatele S/
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Acest sistem nu are o fereastră pentru a alege programul cu care se deschide un fișier."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

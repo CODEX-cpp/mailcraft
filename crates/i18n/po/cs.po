@@ -14127,8 +14127,9 @@ msgstr "Otevřít přílohu"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Otevřít přílohu v…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14196,10 +14197,11 @@ msgstr "Otevřít soubor poštovní schránky"
 msgid "Open Microsoft's page"
 msgstr "Otevřít stránku Microsoftu"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Otevřít obrázek"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14233,8 +14235,9 @@ msgstr "Otevřít sdílený kalendář…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Otevřít v…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23771,6 +23774,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Tento obrázek se nepodařilo stáhnout: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Tento obrázek je v zašifrované zprávě. Aby ho MailCraft mohl otevřít, ponechá jeho dešifrovanou kopii v tomto počítači, ve své složce otevřených souborů, dokud se MailCraft neukončí. Přesto ho otevřít?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23862,8 +23871,9 @@ msgstr "Tento systém nemá místo, které by MailCraft znal, pro certifikáty S
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Tento systém nemá okno pro výběr programu, kterým se soubor otevře."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

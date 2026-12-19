@@ -657,11 +657,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
-        "mail.openAttachment" | "mail.openAttachmentWith" => {
-            let (title, text, action) = crate::attachment_open::question(app, params)?;
-            question(&title, text, &action)
-        }
+        // The yes is bound to the file asked about: one removed before it meanwhile opens nothing.
+        "mail.openAttachment" | "mail.openAttachmentWith" => crate::attachment_open::question(app, params),
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
+        // A picture of an Encrypted message: opening it leaves a decrypted copy on disk (#288).
+        crate::attachment_open::OPEN_PICTURE => crate::attachment_open::picture_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
             // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.
@@ -1132,7 +1132,9 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
         // The message whose file the question was about, not whatever is selected when the owner
         // says yes.
-        "mail.openAttachment" | "mail.openAttachmentWith" if !named("id") && !named("ids") => app.session.reading().map(|m| ("id", json!(m))),
+        "mail.openAttachment" | "mail.openAttachmentWith" | crate::attachment_open::OPEN_PICTURE if !named("id") && !named("ids") => {
+            app.session.reading().map(|m| ("id", json!(m)))
+        }
         "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };

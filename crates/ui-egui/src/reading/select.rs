@@ -989,6 +989,11 @@ pub(super) fn act(app: &mut MailApp, place: Place, action: Action) {
             let mut params = pick.params(&app.session);
             if let Some(map) = params.as_object_mut() {
                 map.insert("with".into(), json!(with));
+                // The message the picture is shown in, also when its bytes are given: one of an
+                // Encrypted message is asked about first (`attachment_open::picture_question`).
+                if pick.message != 0 {
+                    map.entry("id").or_insert(json!(pick.message));
+                }
             }
             app.run(crate::attachment_open::OPEN_PICTURE, params)
         }

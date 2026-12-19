@@ -14080,8 +14080,9 @@ msgstr "Apri allegato"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Apri allegato con…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14149,10 +14150,11 @@ msgstr "Apri file cassetta postale"
 msgid "Open Microsoft's page"
 msgstr "Apri la pagina di Microsoft"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Apri immagine"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23669,6 +23671,12 @@ msgstr "Questa immagine non può essere copiata"
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
 msgstr "Impossibile scaricare questa immagine: {why}."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Questa immagine è in un messaggio crittografato. Per aprirla, MailCraft ne lascia una copia decrittografata su questo computer, nella sua cartella dei file aperti, finché MailCraft non viene chiuso. Aprirla comunque?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs

@@ -14129,8 +14129,9 @@ msgstr "Otwórz załącznik"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Otwórz załącznik za pomocą…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14198,10 +14199,11 @@ msgstr "Otwórz plik skrzynki pocztowej"
 msgid "Open Microsoft's page"
 msgstr "Otwórz stronę Microsoft"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Otwórz obraz"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14235,8 +14237,9 @@ msgstr "Otwórz kalendarz udostępniony…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Otwórz za pomocą…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23773,6 +23776,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Nie można pobrać tego obrazu: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Ten obraz jest w zaszyfrowanej wiadomości. Aby go otworzyć, MailCraft zostawia jego odszyfrowaną kopię na tym komputerze, w swoim folderze otwartych plików, do zamknięcia MailCraft. Otworzyć mimo to?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23864,8 +23873,9 @@ msgstr "Ten system nie ma miejsca znanego programowi MailCraft dla certyfikatów
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Ten system nie ma okna do wyboru programu, którym otwiera się plik."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

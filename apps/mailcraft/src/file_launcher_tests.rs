@@ -121,8 +121,10 @@ fn a_file_the_desktop_takes_for_its_kind_is_opened_by_the_same_desktop() {
 fn open_with_asks_the_windows_window_and_nothing_elsewhere() {
     let p = r"C:\Users\u\AppData\Local\MailCraft\Attachments\1-2-0\1\a b.png";
     let commands = commands_for(Opener::Explorer, Target::FileWith, Path::new(p));
-    assert_eq!(programs(&commands), ["rundll32.exe"]);
-    assert_eq!(args(&commands[0]), ["shell32.dll,OpenAs_RunDLL", p]);
+    assert_eq!(commands.len(), 1);
+    assert!(programs(&commands)[0].ends_with(r"\System32\rundll32.exe"), "{:?}", programs(&commands));
+    // One line, the path unquoted after the entry point, even with a space in its name.
+    assert_eq!(args(&commands[0]), [format!("shell32.dll,OpenAs_RunDLL {p}")]);
     // No other system has one that a path alone starts.
     for opener in [Opener::MacOpen, Opener::XdgOpen] {
         assert!(commands_for(opener, Target::FileWith, Path::new("/tmp/x.png")).is_empty(), "{opener:?}");
@@ -293,6 +295,36 @@ fn when_no_opener_is_installed_the_answer_is_not_found() {
     });
     assert_eq!(started.unwrap_err().kind(), std::io::ErrorKind::NotFound);
     assert_eq!(tried, 3);
+}
+
+#[test]
+fn a_name_with_a_space_reaches_the_open_with_window_unquoted() {
+    let p = r"C:\Users\u\AppData\Local\MailCraft\Attachments\1\a b.pdf";
+    let line = open_as_line(Path::new(p)).unwrap();
+    assert_eq!(line, OsString::from(r"shell32.dll,OpenAs_RunDLL C:\Users\u\AppData\Local\MailCraft\Attachments\1\a b.pdf"));
+    assert!(!line.to_string_lossy().contains('"'));
+    // A `"` would be read as a quote of the line: refused, and nothing is started.
+    let quoted = r#"C:\x\a" b.pdf"#;
+    assert!(open_as_line(Path::new(quoted)).is_none());
+    assert!(commands_for(Opener::Explorer, Target::FileWith, Path::new(quoted)).is_empty());
+}
+
+/// On Windows the line is given as it is (`raw_arg`), not quoted by Rust for the program.
+#[cfg(windows)]
+#[test]
+fn on_windows_the_open_with_line_is_given_raw() {
+    let p = r"C:\x\a b.pdf";
+    let commands = commands_for(Opener::Explorer, Target::FileWith, Path::new(p));
+    assert_eq!(args(&commands[0]), [format!("shell32.dll,OpenAs_RunDLL {p}")]);
+}
+
+#[test]
+fn rundll32_comes_from_system32_and_never_from_the_path() {
+    let at = |root: Option<&str>| system32_program(root.map(OsString::from), "rundll32.exe");
+    assert_eq!(at(Some(r"D:\WINNT")), PathBuf::from(r"D:\WINNT\System32\rundll32.exe"));
+    for odd in [None, Some(""), Some("Windows"), Some(r"..\x"), Some("-x")] {
+        assert_eq!(at(odd), PathBuf::from(r"C:\Windows\System32\rundll32.exe"), "{odd:?}");
+    }
 }
 
 #[test]

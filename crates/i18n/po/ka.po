@@ -14103,8 +14103,9 @@ msgstr "დანართის გახსნა"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "დანართის გახსნა პროგრამით…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14172,10 +14173,11 @@ msgstr "საფოსტო ყუთის ფაილის გახსნ
 msgid "Open Microsoft's page"
 msgstr "Microsoft-ის გვერდის გახსნა"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "სურათის გახსნა"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14209,8 +14211,9 @@ msgstr "გაზიარებული კალენდრის გახ�
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "გახსნა პროგრამით…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23719,6 +23722,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "ეს სურათი ვერ ჩამოიტვირთა: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "ეს სურათი დაშიფრულ შეტყობინებაშია. მის გასახსნელად MailCraft მის გაშიფრულ ასლს ტოვებს ამ კომპიუტერზე, გახსნილი ფაილების საქაღალდეში, სანამ MailCraft არ დაიხურება. მაინც გაიხსნას?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23810,8 +23819,9 @@ msgstr "ამ სისტემაში MailCraft-მა არ იცის 
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "ამ სისტემას არ აქვს ფანჯარა, რომ აირჩიოთ პროგრამა, რომლითაც ფაილი გაიხსნება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

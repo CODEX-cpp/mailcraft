@@ -42,9 +42,19 @@ fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, String), String> {
 /// What the owner is asked before an Office file with macros, a web page, Markdown, or a key,
 /// certificate or signature is opened; `None`
 /// for everything else (it opens, or it is refused, without a question).
-pub(crate) fn question(app: &MailApp, p: &Value) -> Option<(String, String, String)> {
-    let (_, _, name) = target(app, p).ok()?;
-    warning(&name)
+pub(crate) fn question(app: &MailApp, p: &Value) -> Option<crate::dialogs::Question> {
+    let (message, index, name) = target(app, p).ok()?;
+    let (title, text, action) = warning(&name)?;
+    let asked = app.session.mailbox.message(message)?.attachments.get(index).map(draft_attachment_identity)?;
+    Some(crate::dialogs::Question::new(&title, text, &action, json!({"confirmed": true, "attachmentAsked": asked})))
+}
+
+/// Whether the yes in `p` was given for another file than the one `index` now names in `message`
+/// (one before it was removed while the question was open, and the files moved up).
+fn asked_about_another(app: &MailApp, p: &Value, message: Id, index: usize) -> bool {
+    let Some(asked) = p.get("attachmentAsked") else { return false };
+    let now = app.session.mailbox.message(message).and_then(|m| m.attachments.get(index)).map(draft_attachment_identity);
+    now.as_ref() != Some(asked)
 }
 
 fn warning(name: &str) -> Option<(String, String, String)> {
@@ -73,8 +83,8 @@ fn draft_target<'a>(app: &'a MailApp, p: &Value) -> Result<&'a Attachment, Strin
     index.and_then(|index| draft.attachments.get(index)).ok_or_else(|| tl!("The message has no such attachment").to_string())
 }
 
-/// Bind the question to the name and bytes it asked about, even if the draft is edited while
-/// the question is open. A stored attachment already has the digest of its bytes.
+/// Bind the question to the name and bytes it asked about, even if the draft (or the message) is
+/// edited while the question is open. A stored attachment already has the digest of its bytes.
 fn draft_attachment_identity(attachment: &Attachment) -> Value {
     let digest = match attachment.kept.filter(|_| attachment.data.is_empty()) {
         Some(reference) => reference.sha256,
@@ -121,6 +131,9 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 
 fn open(app: &mut MailApp, p: &Value, with: bool) -> Result<Value, String> {
     let (message, index, name) = target(app, p)?;
+    if asked_about_another(app, p, message, index) {
+        return Err(tl!("Nothing was done: what you were asked about has changed since. Ask again.").into());
+    }
     let file = checked_file(&name, p, false)?;
     // (Before the file is read: a system with no window to pick a program in opens nothing.)
     check_with(app, with)?;
@@ -143,14 +156,44 @@ fn check_with(app: &MailApp, with: bool) -> Result<(), String> {
 /// picture.
 fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let with = p.get("with").and_then(Value::as_bool).unwrap_or(false);
+    // The window asks first ([`picture_question`]) and its yes says so; any other caller says so itself.
+    if picture_decrypted(app, p) && p.get("confirmed").and_then(Value::as_bool) != Some(true) {
+        return Err("bad parameters: a picture of an Encrypted message is asked about first; `\"confirmed\": true` says the owner said yes".into());
+    }
     let mut named = p.clone();
     if let Some(map) = named.as_object_mut() {
         map.remove("with");
+        map.remove("confirmed");
     }
     let (bytes, file) =
         mailcraft_engine::cmd::mail::save_picture::picture_file(&app.session, &named).map_err(|e| e.in_lang(crate::i18n::current()))?;
     check_with(app, with)?;
     handoff(app, file, &bytes, false, with)
+}
+
+/// Whether the picture `ui.openPicture`'s params name is shown in an Encrypted message: the
+/// message they name (`id`), else the one in view. Opening it writes the picture, decrypted, into
+/// the folder of opened files. A message named wrongly counts as one (it is asked about).
+fn picture_decrypted(app: &MailApp, p: &Value) -> bool {
+    let id = match mailcraft_engine::p::id_strict(p, "id") {
+        Ok(named) => named.or(app.session.reading()),
+        Err(_) => return true,
+    };
+    id.and_then(|id| app.session.mailbox.message(id)).is_some_and(|m| app.session.stored_encrypted(m))
+}
+
+/// What the owner is asked before a picture of an Encrypted message is opened, or opened with…:
+/// that a decrypted copy of it is left on this computer. `None` for any other picture.
+pub(crate) fn picture_question(app: &MailApp, p: &Value) -> Option<crate::dialogs::Question> {
+    if !picture_decrypted(app, p) {
+        return None;
+    }
+    Some(crate::dialogs::Question::new(
+        tl!("Open Picture"),
+        tl!("This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?").to_string(),
+        tl!("Open"),
+        json!({"confirmed": true}),
+    ))
 }
 
 fn open_draft(app: &mut MailApp, p: &Value) -> Result<Value, String> {

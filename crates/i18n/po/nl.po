@@ -13693,8 +13693,9 @@ msgstr "Bijlage openen"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Bijlage openen met…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -13758,10 +13759,11 @@ msgstr "Postvakbestand openen"
 msgid "Open Microsoft's page"
 msgstr "Pagina van Microsoft openen"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Afbeelding openen"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -13792,8 +13794,9 @@ msgstr "Gedeelde agenda openen…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Openen met…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23117,6 +23120,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Deze afbeelding kon niet worden gedownload: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Deze afbeelding staat in een versleuteld bericht. Om haar te openen laat MailCraft een ontsleutelde kopie achter op deze computer, in zijn map met geopende bestanden, tot MailCraft wordt afgesloten. Toch openen?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23208,8 +23217,9 @@ msgstr "Dit systeem heeft geen plaats die MailCraft kent voor S/MIME-certificate
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Dit systeem heeft geen venster om het programma te kiezen waarmee een bestand wordt geopend."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

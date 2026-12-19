@@ -14106,8 +14106,9 @@ msgstr "Eki Aç"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "Eki Birlikte Aç…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14175,10 +14176,11 @@ msgstr "Posta Kutusu Dosyasını Aç"
 msgid "Open Microsoft's page"
 msgstr "Microsoft'un sayfasını aç"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "Resmi Aç"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14212,8 +14214,9 @@ msgstr "Paylaşılan Takvimi Aç…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "Birlikte aç…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23724,6 +23727,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Bu resim indirilemedi: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "Bu resim şifreli bir iletide. Açmak için MailCraft, resmin şifresi çözülmüş bir kopyasını MailCraft kapanana kadar bu bilgisayarda, açılan dosyalar klasöründe bırakır. Yine de açılsın mı?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23815,8 +23824,9 @@ msgstr "Bu sistemde MailCraft'ın bildiği, özel anahtarlı S/MIME sertifikalar
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "Bu sistemde bir dosyanın hangi programla açılacağını seçecek bir pencere yok."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

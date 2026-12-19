@@ -14103,8 +14103,9 @@ msgstr "פתיחת קובץ מצורף"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "פתיחת קובץ מצורף באמצעות…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14172,10 +14173,11 @@ msgstr "פתיחת קובץ תיבת דואר"
 msgid "Open Microsoft's page"
 msgstr "פתיחת הדף של Microsoft"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "פתיחת תמונה"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14209,8 +14211,9 @@ msgstr "פתיחת לוח שנה משותף…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "פתיחה באמצעות…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23721,6 +23724,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "לא ניתן להוריד תמונה זו: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "תמונה זו נמצאת בהודעה מוצפנת. כדי לפתוח אותה, MailCraft משאיר עותק מפוענח שלה במחשב זה, בתיקיית הקבצים שנפתחו, עד ש־MailCraft ייסגר. לפתוח בכל זאת?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23812,8 +23821,9 @@ msgstr "במערכת זו אין מיקום המוכר ל־MailCraft עבור ת
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "אין במערכת זו חלון לבחירת התוכנה שבה ייפתח קובץ."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

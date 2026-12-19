@@ -14078,8 +14078,9 @@ msgstr "添付ファイルを開く"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Open Attachment With…"
-msgstr ""
+msgstr "添付ファイルをプログラムから開く…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14147,10 +14148,11 @@ msgstr "メールボックス ファイルを開く"
 msgid "Open Microsoft's page"
 msgstr "Microsoft のページを開く"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Open Picture"
-msgstr ""
+msgstr "画像を開く"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14184,8 +14186,9 @@ msgstr "共有予定表を開く…"
 
 #. interface
 #: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
 msgid "Open With…"
-msgstr ""
+msgstr "プログラムから開く…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23669,6 +23672,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "この画像をダウンロードできませんでした: {why}。"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、MailCraft を終了するまで残します。それでも開きますか?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23760,8 +23769,9 @@ msgstr "このシステムには、秘密鍵付きの S/MIME 証明書につい�
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "This system has no window to pick the program a file opens with."
-msgstr ""
+msgstr "このシステムには、ファイルを開くプログラムを選ぶウィンドウがありません。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

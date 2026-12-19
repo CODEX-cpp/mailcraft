@@ -154,3 +154,76 @@ fn the_question_about_a_file_keeps_the_message_it_was_asked_about() {
         assert_eq!(crate::dialogs::pin_targets(app, id, json!({"index": 0, "id": 7})), json!({"index": 0, "id": 7}), "{id}");
     }
 }
+
+/// An Encrypted message (S/MIME, invented) added to the window's mailbox; its id.
+fn encrypted(h: &mut Window) -> u64 {
+    let bytes = b"From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\nMIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=smime.p7m\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n";
+    let app = h.state_mut();
+    let mut m = mailcraft_mime_model::parse_fetched(bytes);
+    m.folder = app.session.mailbox.inbox().unwrap();
+    app.session.mailbox.add_message(m).unwrap()
+}
+
+/// A picture of an Encrypted message is shown decrypted, and opening it leaves a decrypted copy on
+/// disk: the owner is asked first, with Open and with Open With…, and nothing is handed over
+/// before the yes, by any route.
+#[test]
+fn a_picture_of_an_encrypted_message_is_asked_about_first() {
+    let (mut h, plain, picked) = window(&["notes.pdf"], true);
+    let id = encrypted(&mut h);
+    let app = h.state_mut();
+    let data = mailcraft_engine::cmd::base64_encode(&png());
+    for with in [false, true] {
+        let p = json!({"id": id, "data": &data, "with": with});
+        let ask = crate::dialogs::confirmation(app, crate::attachment_open::OPEN_PICTURE, &p).expect("asked first");
+        assert!(ask.text.contains("decrypted copy"), "{}", ask.text);
+        assert_eq!(app.run(crate::attachment_open::OPEN_PICTURE, p.clone()).unwrap()["pending"], "confirm");
+        app.set_dialog(None);
+        // A caller that goes round the question is refused, and says so.
+        let why = app.execute(crate::attachment_open::OPEN_PICTURE, p.clone()).unwrap_err();
+        assert!(why.contains("asked about first"), "{why}");
+        assert_eq!(seen(&plain).len() + seen(&picked).len(), usize::from(with), "nothing before the yes");
+        let mut yes = p.clone();
+        yes["confirmed"] = json!(true);
+        app.execute(crate::attachment_open::OPEN_PICTURE, yes).unwrap();
+    }
+    assert_eq!((seen(&plain).len(), seen(&picked).len()), (1, 1));
+    // A message named wrongly is asked about too; a picture of any other message is not.
+    assert!(crate::dialogs::confirmation(app, crate::attachment_open::OPEN_PICTURE, &json!({"id": "x", "data": &data})).is_some());
+    assert!(crate::dialogs::confirmation(app, crate::attachment_open::OPEN_PICTURE, &json!({"id": A, "data": &data})).is_none());
+}
+
+/// A picture that can't be opened says why in a box, as a draft's attachment does, not only in the
+/// status bar; a refusal of the parameters stays quiet.
+#[test]
+fn a_picture_that_cannot_be_opened_says_why_in_a_box() {
+    assert!(crate::refusal_worth_a_box(crate::attachment_open::OPEN_PICTURE, "that is not a PNG, JPEG, GIF or WebP picture"));
+    assert!(crate::refusal_worth_a_box(crate::attachment_open::OPEN_DRAFT, "The draft isn't open any more"));
+    assert!(!crate::refusal_worth_a_box(crate::attachment_open::OPEN_PICTURE, "bad parameters: `data` is the picture's bytes as base64"));
+}
+
+/// The yes to a question about a file is bound to that file: if one before it is removed while the
+/// question is open, the file now at its place is not opened under the question asked about another.
+#[test]
+fn the_yes_to_a_file_opens_only_the_file_asked_about() {
+    for id in ["mail.openAttachment", "mail.openAttachmentWith"] {
+        let (mut h, plain, picked) = window(&["first.docm", "second.docm"], true);
+        let app = h.state_mut();
+        let ask = crate::dialogs::confirmation(app, id, &json!({"id": A, "index": 0})).expect("asked first");
+        let mut yes = json!({"id": A, "index": 0});
+        for (k, v) in ask.with.as_object().unwrap() {
+            yes[k] = v.clone();
+        }
+        app.session.mailbox.message_mut(A).unwrap().attachments.remove(0);
+        let why = app.execute(id, yes.clone()).unwrap_err();
+        assert!(why.contains("changed since"), "{id}: {why}");
+        assert!(seen(&plain).is_empty() && seen(&picked).is_empty(), "{id}");
+        // Asked about the file that is there, the yes opens it.
+        let ask = crate::dialogs::confirmation(app, id, &json!({"id": A, "index": 0})).unwrap();
+        for (k, v) in ask.with.as_object().unwrap() {
+            yes[k] = v.clone();
+        }
+        app.execute(id, yes).unwrap();
+        assert_eq!(seen(&plain).len() + seen(&picked).len(), 1, "{id}");
+    }
+}
