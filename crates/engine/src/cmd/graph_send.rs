@@ -370,10 +370,13 @@ pub fn send_done_at(
             // was asked for (`sent_clear`, `note_sends`), whatever the account's settings are now:
             // what is kept here is its clear text, and the server's copy that is matched to it
             // would be the protected one. Any other, or one not known, is forgotten, as it was
-            // before, and the server's copy comes down as the message sent.)
+            // before, and the server's copy comes down as the message sent. So is one with no
+            // Message-ID, an imported message sent from the Outbox, say: its copy, filed under an
+            // id of the server's, would never be taken for it, and would come down beside it,
+            // #2952 review.)
             let by_smtp = mb.account(account).is_some_and(sends_by_smtp);
             if (kind == Some(mailcraft_model::AccountKind::Exchange) || by_smtp)
-                && mb.message(done.message).is_some_and(|m| m.sent_clear)
+                && mb.message(done.message).is_some_and(|m| m.sent_clear && !m.message_id.is_empty())
                 && let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent)
                 && let Ok(m) = mb.message_mut(done.message)
             {

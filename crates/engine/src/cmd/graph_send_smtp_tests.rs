@@ -279,3 +279,66 @@ fn a_run_the_window_plans_records_how_its_messages_go_too() {
     assert!(matches!(planned, Ok(crate::sync_driver::MailStart::Run(_))));
     assert!(s.mailbox.message(id).unwrap().sent_clear);
 }
+
+#[test]
+fn a_host_asking_through_sync_request_records_how_its_messages_go_too() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    let request = s.run("sync.request", &json!({"account": account})).unwrap();
+    assert_eq!(request["graph"], json!(true));
+    assert!(s.mailbox.message(id).unwrap().sent_clear);
+}
+
+/// The local account's Inbox, the account made for it.
+fn local_inbox(s: &mut Session) -> Id {
+    let local = s.run("account.add", &json!({"email": "ada@example.net"})).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.folder_of_kind(local, FolderKind::Inbox).unwrap()
+}
+
+/// #2952 review: kept as sent, then moved to a folder on this computer before Outlook.com's copy
+/// is listed: the copy is deleted there when it is, not brought down beside the message moved.
+#[test]
+fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_come_back() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let inbox = local_inbox(&mut s);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert!(s.mailbox.message(id).is_some_and(|m| m.folder == inbox && !m.sent_clear));
+    copy_listed(&mut s, account, "reply.1@example.org");
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").map(|m| m.id).collect();
+    assert_eq!(same, [id], "only the message moved");
+    assert!(deletes(&s, account, "AAkS1"), "Outlook.com's copy is deleted there");
+}
+
+/// The move undone before the copy is listed: a message moved out of a Microsoft account stays
+/// where it was moved (an undo never makes another server's move), so its copy still goes.
+#[test]
+fn an_undone_move_to_another_account_leaves_the_message_there_and_its_copy_still_goes() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let inbox = local_inbox(&mut s);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert!(s.undo());
+    assert!(s.mailbox.message(id).is_some_and(|m| m.folder == inbox && !m.sent_clear));
+    assert_eq!(s.mailbox.sent_copies_unwanted.len(), 1);
+    copy_listed(&mut s, account, "reply.1@example.org");
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == "reply.1@example.org").map(|m| m.id).collect();
+    assert_eq!(same, [id]);
+    assert!(deletes(&s, account, "AAkS1"));
+}
+
+/// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is not kept:
+/// Outlook.com files its copy under an id of its own, which would never be taken for it.
+#[test]
+fn a_message_with_no_message_id_is_not_kept_beside_its_copy() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    s.mailbox.message_mut(id).unwrap().message_id.clear();
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert!(s.mailbox.message(id).is_none(), "Outlook.com's copy comes down as the message sent");
+}

@@ -489,3 +489,21 @@ fn a_far_future_stamp_from_a_file_is_waited_for_from_now() {
     listed(&mut s, account, "other@example.org", "S1");
     assert_eq!(s.mailbox.sent_copies_unwanted.iter().map(|(_, _, since)| *since).collect::<Vec<_>>(), [now]);
 }
+
+/// #2952 review: a kept message moved to a folder on this computer before the server's copy is
+/// listed: that copy is deleted there when it is, not brought down beside the message moved.
+#[test]
+fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_come_back() {
+    let (mut s, account, original, _) = setup();
+    let id = reply(&mut s, account, original);
+    let message_id = s.mailbox.message(id).unwrap().message_id.clone();
+    went(&mut s, account, id);
+    let local = s.run("account.add", &json!({"email": "ada@example.net"})).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(local, FolderKind::Inbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert_eq!(s.mailbox.sent_copies_unwanted.iter().map(|(a, m, _)| (*a, m.as_str())).collect::<Vec<_>>(), [(account, message_id.as_str())]);
+    listed(&mut s, account, &message_id, "S1");
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == message_id).map(|m| m.id).collect();
+    assert_eq!(same, [id], "only the message moved");
+    assert!(deletes(&s, account, "S1"));
+}

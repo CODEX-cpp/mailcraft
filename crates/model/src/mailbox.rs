@@ -1777,8 +1777,8 @@ pub struct Mailbox {
     /// Reminders of mail sent whose copy the server files in Sent Items ([`PendingFollowUp`], #948).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub follow_ups_pending: Vec<PendingFollowUp>,
-    /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good before
-    /// their server's copy was listed (#2211), by account, Message-ID and when a listing first
+    /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good (#2211), or
+    /// moved to another account (#2952 review), before their server's copy was listed, by account, Message-ID and when a listing first
     /// looked for it (0 until then), the oldest first: that copy, when it is listed, is deleted
     /// there too rather than brought back. At most [`MAX_SENT_COPIES_UNWANTED`], each for
     /// [`SENT_COPY_UNWANTED_KEPT`] after that.
@@ -3203,10 +3203,16 @@ impl Mailbox {
             self.message_mut(id)?.rules_waiting = None;
         }
         let into_outbox = self.holds_what_is_moved_in(folder);
+        // Kept as sent by the account it leaves, its server's copy still to be listed (#2952
+        // review): that copy is deleted when it is, not brought down beside the message moved.
+        let copy_to_come = self.copy_to_come(id).filter(|(from, _)| *from != account);
         if self.move_between_accounts(id, folder, account, &remote, waits)? {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);
             moved_on(m);
+            if let Some(entry) = copy_to_come {
+                self.sent_copy_unwanted(entry);
+            }
             return Ok(());
         }
         // Moved within its account, a message whose copy of what was sent was given up on stays
@@ -3223,6 +3229,9 @@ impl Mailbox {
         }
         hold_if_put_in_outbox(m, into_outbox);
         moved_on(m);
+        if let Some(entry) = copy_to_come {
+            self.sent_copy_unwanted(entry);
+        }
         Ok(())
     }
 
