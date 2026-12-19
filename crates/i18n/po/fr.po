@@ -820,6 +820,11 @@ msgid "A short note with the link to that page, to paste into mail or chat. Mail
 msgstr "Une courte note avec le lien de cette page, à coller dans un e-mail ou une discussion. MailCraft n'envoie rien lui-même."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "A sign-in remembered for one of these addresses and servers is used for it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "A sign-in with your own identity provider is never sent to Microsoft's or Google's mail servers: change the servers above to your own."
@@ -8774,6 +8779,16 @@ msgstr "Émis par :"
 #, fuzzy
 msgid "Issued to"
 msgstr "Émis pour"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -31318,6 +31333,13 @@ msgid "{n} message deleted"
 msgid_plural "{n} messages deleted"
 msgstr[0] "{n} message supprimé"
 msgstr[1] "{n} messages supprimés"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "{n} message in its Outbox isn't sent: it waits there until you choose Send Again for it."
+msgid_plural "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
+msgstr[0] ""
+msgstr[1] ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt

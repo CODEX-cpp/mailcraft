@@ -1,0 +1,1 @@
+- A mailbox file that names your own account no longer sends the mail it brought in its Outbox when you confirm its servers: each such message waits there until you choose Send Again for it, and Confirm servers says how many wait ([GHSA-fc8q-2ch4-j8xp](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-fc8q-2ch4-j8xp)).
