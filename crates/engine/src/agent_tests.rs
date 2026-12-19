@@ -140,12 +140,12 @@ fn a_question_is_shown_in_full_or_refused() {
     let huge = json!({"0": "z".repeat(MAX_QUESTION * 2)});
     assert!(matches!(check(&s, "rules.list", &huge, &[]), Verdict::Refuse(_)));
     assert!(matches!(check(&s, "rules.list", &params, &[]), Verdict::Ask(Class::Settings, _)));
-    // Every recipient is counted, however many.
+    // Every recipient is named, however many (GHSA-f2hx-87rq-pr45): never "and N more".
     let mut s = sample();
     let many: Vec<String> = (0..40).map(|i| format!("p{i}@example.org")).collect();
     s.run("mail.new", &json!({"to": many.join("; "), "subject": "Hi"})).unwrap();
     let d = describe(&s, "compose.send", &json!({}));
-    assert!(d.contains("p0@example.org") && d.contains("and 28 more"), "{d}");
+    assert!(d.contains(&many.join("; ")) && !d.contains(" more"), "{d}");
 }
 
 #[test]

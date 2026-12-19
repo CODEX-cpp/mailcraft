@@ -606,7 +606,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   has a Deleted Items to come back from), and before an Undo or Redo that would put back the
   accounts, rules or signatures of before. The question shows the call in full: one too long to
   show (`MAX_QUESTION`) is refused, never cut; a calendar question names the event and the people
-  it writes to. `ui.copyDiagnostics` is not available to agents.
+  it writes to. What a yes reaches is listed whole, never cut to "and N more": a send names
+  every recipient on its line (To, Cc, Bcc), and a forward, a meeting's invitees, the contacts
+  merged or moved and the senders put on a junk list are named each one (GHSA-f2hx-87rq-pr45).
+  `ui.copyDiagnostics` is not available to agents.
   Undo and redo put back what the step changed (mail, contacts and events that downloads changed
   since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,

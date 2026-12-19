@@ -2606,7 +2606,28 @@ fn plain(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
-/// Up to `n` of `items`, then how many more there are.
+/// Every one of `items`, in full: what a yes reaches (the people it writes to, the senders it
+/// trusts) is never left to "and N more", and a list too long to read is refused by
+/// [`MAX_QUESTION`] instead.
+fn all(items: &[String]) -> String {
+    items.iter().map(|x| plain(x)).collect::<Vec<_>>().join("; ")
+}
+
+/// Every recipient of `c`, by the line it is on (To, then `Cc:` and `Bcc:`), in full: a yes to
+/// a send is a yes to each of them, a Bcc as much as a To.
+fn recipients_text(c: &crate::Compose) -> String {
+    let lines: Vec<String> = [("", c.to.as_str()), ("Cc: ", c.cc.as_str()), ("Bcc: ", c.bcc.as_str())]
+        .into_iter()
+        .filter_map(|(line, l)| {
+            let on = addresses(Some(&Value::String(l.to_string())));
+            (!on.is_empty()).then(|| format!("{line}{}", all(&on)))
+        })
+        .collect();
+    if lines.is_empty() { "nobody yet".to_string() } else { lines.join(", ") }
+}
+
+/// Up to `n` of `items`, then how many more there are (for what a question says beside what
+/// the yes reaches, never for that).
 fn some(items: &[String], n: usize) -> String {
     let more = items.len().saturating_sub(n);
     let shown = items.iter().take(n).map(|x| plain(x)).collect::<Vec<_>>().join("; ");
@@ -2844,9 +2865,9 @@ impl Reaches {
         }
         if !self.answer.is_empty() {
             let to = if self.answer.len() == 1 {
-                format!("its organizer ({})", some(&self.answer, 1))
+                format!("its organizer ({})", all(&self.answer))
             } else {
-                format!("each organizer ({})", some(&self.answer, 8))
+                format!("each organizer ({})", all(&self.answer))
             };
             out.push(format!("send an answer (a decline) to {to}"));
         }
@@ -2860,13 +2881,13 @@ impl Reaches {
     }
 }
 
-/// `n people (a; b; …; k people without an address)`, the question naming the first few of
-/// them, and saying how many it can't name.
+/// `n people (a; b; …; k people without an address)`, the question naming every one of them,
+/// and saying how many it can't name.
 fn people_text(who: &[String], unnamed: usize) -> String {
     let named = match (who.is_empty(), unnamed) {
-        (_, 0) => some(who, 8),
+        (_, 0) => all(who),
         (true, _) => nameless_text(unnamed),
-        (false, _) => format!("{}; {}", some(who, 8), nameless_text(unnamed)),
+        (false, _) => format!("{}; {}", all(who), nameless_text(unnamed)),
     };
     format!("{} ({named})", plural(who.len().saturating_add(unnamed), "{n} person", "{n} people"))
 }
@@ -3194,9 +3215,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "compose.send" => match s.compose_named(params) {
             Some(c) => {
-                let to: Vec<String> =
-                    [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()].into_iter().flat_map(|l| addresses(Some(&Value::String(l.to_string())))).collect();
-                let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
+                let to = recipients_text(c);
                 let files = if c.attachments.is_empty() {
                     String::new()
                 } else {
@@ -3223,11 +3242,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .map_or_else(|| "a time not given".to_string(), |w| format!("{} {:02}:{:02}", w.date.iso(), w.hour, w.minute));
             match s.compose_named(params) {
                 Some(c) => {
-                    let to: Vec<String> = [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()]
-                        .into_iter()
-                        .flat_map(|l| addresses(Some(&Value::String(l.to_string()))))
-                        .collect();
-                    let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
+                    let to = recipients_text(c);
                     // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116; signed
                     // and from where too, #2424.)
                     let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
@@ -3305,7 +3320,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 }
             }
         }
-        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), some(&addresses(params.get("to")), 12)),
+        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), all(&addresses(params.get("to")))),
         "calendar.propose" => format!("propose another time for {} to its organizer", event_title(s, id, params)),
         "calendar.respond" => format!("answer {} ({}) and tell its organizer", event_title(s, id, params), clip(st("response"), 20)),
         "mail.unsubscribe" | "ui.unsubscribe" => {
@@ -3341,7 +3356,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let to = if who.is_empty() {
                 "the people it has invited".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
             };
             format!("{label}: {}, and write to {to}", event_title(s, id, params))
         }
@@ -3350,7 +3365,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let to = if who.is_empty() {
                 "nobody (no one is invited)".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
             };
             format!("{} the appointment or meeting in its window, which can make the account's server write to {to}", clip(st("do"), 20))
         }
@@ -3370,7 +3385,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 if others.is_empty() {
                     "(no contacts)".to_string()
                 } else {
-                    format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), some(&others, 8))
+                    format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), all(&others))
                 },
                 name(p::id(params, "keep"))
             )
@@ -3396,7 +3411,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let who = if names.is_empty() {
                 "(no contacts)".to_string()
             } else {
-                format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), some(&names, 8))
+                format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), all(&names))
             };
             format!("move {who} into {into}, deleting them where they are now")
         }
@@ -3813,7 +3828,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     who.push(e);
                 }
             }
-            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { some(&who, 12) };
+            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { all(&who) };
             if id == "junk.blockSender" {
                 format!("add {who} to the Blocked Senders, whose new mail goes to Junk E-mail, and move {} there", messages_text(s, &ids))
             } else {

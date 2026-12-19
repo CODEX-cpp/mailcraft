@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-f2hx-87rq-pr45: an agent's question lists whole what the yes reaches: a send names every recipient on its line (To, Cc, Bcc), and a forward, a meeting's invitees, contacts merged or moved and junk-list senders are named each one, or the call is refused as too long to show |
