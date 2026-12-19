@@ -9616,8 +9616,9 @@ msgstr "Kuralı Sunucuda Tut"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Stili Koru"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14849,13 +14850,15 @@ msgstr "Yapıştır parametre almaz: kopyalanan veya kesilen öğeyi seçili zam
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Yapıştırılanın Görünümü"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Yapıştırılan metnin kendine ait bir görünümü var."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16005,8 +16008,9 @@ msgstr "Paylaşılan Posta Kutusunu Kaldır"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Stili Kaldır"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27891,8 +27895,9 @@ msgstr "iletide geri alınacak bir şey yok"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "kendine ait görünümü olan hiçbir şey yapıştırılmadı"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

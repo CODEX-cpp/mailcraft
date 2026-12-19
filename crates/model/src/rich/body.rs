@@ -413,7 +413,9 @@ impl RichBody {
         self.pending = None;
         self.typing = None;
         let end = self.selection.head;
-        self.pasted_look = (fragment.has_look() && end > sel.start()).then_some((sel.start(), end, self.undo_pushes));
+        // A paste that changed nothing (the same text over itself) made no undo step and left
+        // Redo as it was: a redo could then put other text where the offer points, so none is made.
+        self.pasted_look = (fragment.has_look() && end > sel.start() && self.redo.is_empty()).then_some((sel.start(), end, self.undo_pushes));
         Ok(())
     }
 
@@ -429,13 +431,16 @@ impl RichBody {
         self.pasted_look = None;
     }
 
-    /// Take the look off what the last paste put in, as one undo step: it is written as the rest
-    /// of the message is (size, font and colour are the message's own), and a link keeps its
-    /// address. Lists, alignment and tables stay. Whether there was something to do.
+    /// Take the look off what the last paste put in, as one undo step: its colour, font and size
+    /// become the message's own and its highlight goes ([`Style::without_look`]); bold, italic,
+    /// underline and a link's address stay, as do lists, alignment and tables, whose cells lose
+    /// their backgrounds. Whether there was something to do.
     pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
         let Some((from, to)) = self.pasted_look() else { return Ok(false) };
         self.edit(false, |t, _| {
-            t.format(from, to, &Format::Look(Style::default()))?;
+            for change in [Format::Color(None), Format::Highlight(None), Format::Font(None), Format::Size(None)] {
+                t.format(from, to, &change)?;
+            }
             t.plain_tables(from, to)
         })?;
         self.pasted_look = None;

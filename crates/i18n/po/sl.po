@@ -9658,8 +9658,9 @@ msgstr "Obdrži pravilo na strežniku"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Ohrani slog"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14899,13 +14900,15 @@ msgstr "Prilepi ne sprejme parametrov: vstavi kopirano ali izrezano tja, kjer je
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Videz prilepljenega besedila"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Prilepljeno besedilo ima svoj videz."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16057,8 +16060,9 @@ msgstr "Odstrani skupni nabiralnik"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Odstrani slog"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -28015,8 +28019,9 @@ msgstr "v sporočilu ni česa razveljaviti"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "nič z lastnim videzom ni bilo prilepljeno"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

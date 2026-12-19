@@ -9157,8 +9157,9 @@ msgstr "Conserver la règle sur le serveur"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Conserver le style"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14328,13 +14329,15 @@ msgstr "Coller ne prend aucun paramètre : il place ce qui a été copié ou cou
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Apparence du texte collé"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Le texte collé a une apparence qui lui est propre."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15460,8 +15463,9 @@ msgstr "Supprimer la boîte aux lettres partagée"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Supprimer le style"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27219,8 +27223,9 @@ msgstr "rien à annuler dans le message"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "rien n'a été collé avec une apparence propre"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

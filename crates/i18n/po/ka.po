@@ -9613,8 +9613,9 @@ msgstr "წესის სერვერზე შენახვა"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "სტილის შენარჩუნება"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14846,13 +14847,15 @@ msgstr "ჩასმა პარამეტრებს არ იღებს
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "ჩასმული ტექსტის სახე"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "ჩასმულ ტექსტს საკუთარი სახე აქვს."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16002,8 +16005,9 @@ msgstr "საერთო საფოსტო ყუთის წაშლა
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "სტილის მოცილება"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27890,8 +27894,9 @@ msgstr "წერილში დასაბრუნებელი არა�
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "საკუთარი სახის მქონე არაფერი ჩასმულა"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

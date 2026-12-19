@@ -259,11 +259,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 }
 
 /// Under the Subject, right after a paste that brought a look of its own (a colour, a font, a
-/// size…): keep it, or take it off that text alone, so that it is written as the rest of the
-/// message is. Text a page or another program wrote for its own background can be unreadable on
-/// the white one a message goes out on. It goes with the next edit.
+/// size…): keep it, or take it off that text alone, so that it is written in the message's own
+/// font, size and colour (bold, italic, underline and links stay). Text a page or another program
+/// wrote for its own background can be unreadable on the white one a message goes out on. It goes
+/// with the next edit.
 fn pasted_look_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    if !app.session.enabled("edit.pastedLook") {
+    // (The signature editor answers for the edits while it is open: the bar is the message's.)
+    if app.session.signature_edit.is_some() || !app.session.enabled("edit.pastedLook") {
         return;
     }
     // (Set off from the line under the Subject, and ruled off from what is written below, like the
@@ -286,9 +288,9 @@ fn pasted_look_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             } else {
                 None
             };
-            // The writing goes on in the message, not on the button.
+            // The writing goes on in the message, not on the button; a failure shows in the status bar.
             if let Some(keep_it) = keep_it
-                && app.execute("edit.pastedLook", json!({"keep": keep_it})).is_ok()
+                && app.run("edit.pastedLook", json!({"keep": keep_it})).is_ok()
             {
                 app.want_body_focus();
             }

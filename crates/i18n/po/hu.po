@@ -9594,8 +9594,9 @@ msgstr "Tartsd meg a szabályt a kiszolgálón"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Stílus megtartása"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14823,13 +14824,15 @@ msgstr "A Beillesztés nem fogad paramétert: oda teszi a másoltat vagy kivágo
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Beillesztett szöveg megjelenése"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "A beillesztett szövegnek saját megjelenése van."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15975,8 +15978,9 @@ msgstr "Megosztott postafiók eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Stílus eltávolítása"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27850,8 +27854,9 @@ msgstr "nincs visszavonható művelet az üzenetben"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "semmi sem lett beillesztve saját megjelenéssel"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

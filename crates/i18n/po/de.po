@@ -9104,8 +9104,9 @@ msgstr "Regel auf dem Server speichern"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Stil beibehalten"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14075,13 +14076,15 @@ msgstr "Einfügen nimmt keine Parameter an: Es fügt das Kopierte oder Ausgeschn
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Aussehen des Eingefügten"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Der eingefügte Text hat ein eigenes Aussehen."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15158,8 +15161,9 @@ msgstr "Freigegebenes Postfach entfernen"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Stil entfernen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -26501,8 +26505,9 @@ msgstr "in der Nachricht ist nichts rückgängig zu machen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "es wurde nichts mit eigenem Aussehen eingefügt"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

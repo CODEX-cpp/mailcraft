@@ -9599,8 +9599,9 @@ msgstr "Guardar la regla en el servidor"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Mantener estilo"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14831,13 +14832,15 @@ msgstr "Pegar no admite parámetros: pone lo que se copió o cortó donde se ha 
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Aspecto de lo pegado"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "El texto pegado tiene un aspecto propio."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15984,8 +15987,9 @@ msgstr "Quitar buzón compartido"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Quitar estilo"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27855,8 +27859,9 @@ msgstr "no hay nada que deshacer en el mensaje"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "no se pegó nada con un aspecto propio"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A paste that brings a look of its own (a colour, a font, a size…) offers to take that look off
-//! that text alone: written as the rest of the message is, one undo step, links and lists kept.
+//! that text alone: its colour, font and size the message's own, one undo step; bold, italic,
+//! underline, links and lists kept.
 
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
@@ -89,7 +90,26 @@ fn a_link_alone_is_no_look_and_a_link_keeps_its_address() {
     run(&mut s, "edit.pastedLook", json!({"keep": false}));
     let runs: Vec<_> = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).cloned().collect();
     assert!(runs.iter().any(|r| r.style.link.as_deref() == Some("https://example.org/x")), "{runs:?}");
-    assert!(runs.iter().all(|r| r.style.color.is_none() && !r.style.bold && !r.style.italic), "{runs:?}");
+    assert!(runs.iter().all(|r| r.style.color.is_none()), "{runs:?}");
+    // Bold and italic say what the words mean: they stay.
+    assert!(runs.iter().any(|r| r.text == "site" && r.style.bold), "{runs:?}");
+    assert!(runs.iter().any(|r| r.text == "more" && r.style.italic), "{runs:?}");
+}
+
+#[test]
+fn bold_italic_and_underline_stay_and_alone_offer_nothing() {
+    let s = pasted("<b>Heading</b> <i>slanted</i> <u>under</u>");
+    assert!(!s.enabled("edit.pastedLook"), "emphasis alone is no look to take off");
+    let html =
+        "<span style=\"font-family:Georgia;font-size:20pt;color:#EAECF0;background-color:#000000\"><b>Big</b> <i>slanted</i> <u>under</u></span>";
+    let mut s = pasted(html);
+    assert!(s.enabled("edit.pastedLook"));
+    run(&mut s, "edit.pastedLook", json!({"keep": false}));
+    assert!(plain_look(&s, 0, compose(&s).body.text().len()));
+    let runs: Vec<_> = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).cloned().collect();
+    assert!(runs.iter().any(|r| r.text == "Big" && r.style.bold), "{runs:?}");
+    assert!(runs.iter().any(|r| r.text == "slanted" && r.style.italic), "{runs:?}");
+    assert!(runs.iter().any(|r| r.text == "under" && r.style.underline), "{runs:?}");
 }
 
 #[test]
@@ -107,7 +127,7 @@ fn a_plain_text_message_and_junk_params_offer_and_do_nothing() {
     assert!(s.enabled("edit.pastedLook"));
 }
 
-const TABLE: &str = "<table><tr><td><span style=\"color:#EAECF0\">grey cell</span> <a href=\"https://example.org/\">link</a></td></tr></table>";
+const TABLE: &str = "<table><tr><td style=\"background-color:#000000\"><span style=\"color:#EAECF0\">grey <b>cell</b></span> <a href=\"https://example.org/\">link</a></td></tr></table>";
 
 /// Whether any table in the message has a cell whose text has a look of its own.
 fn styled_cells(s: &Session) -> bool {
@@ -123,8 +143,10 @@ fn a_paste_whose_look_is_in_a_table_alone_is_offered_and_its_cells_written_plain
     assert!(!styled_cells(&s), "the cells are written as the rest of the message");
     let cell = compose(&s).body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
     let pieces: Vec<_> = cell.rows().iter().flatten().flat_map(|c| c.lines.iter().flatten()).collect();
-    assert!(pieces.iter().any(|p| p.text.contains("grey cell")));
+    assert!(pieces.iter().any(|p| p.text.contains("grey")));
+    assert!(pieces.iter().any(|p| p.text == "cell" && p.style.bold), "bold stays in a cell too: {pieces:?}");
     assert!(pieces.iter().any(|p| p.style.link.as_deref() == Some("https://example.org/")), "the link keeps its address");
+    assert!(cell.rows().iter().flatten().all(|c| c.background.is_none()), "a dark cell goes with its pale text");
     // One undo step puts the look back in the cells.
     run(&mut s, "compose.undo", json!({}));
     assert!(styled_cells(&s));
@@ -141,4 +163,22 @@ fn an_undone_paste_whose_redo_is_gone_offers_nothing() {
     // Correcting the Subject drops what the body could still redo.
     run(&mut s, "compose.replaceSubject", json!({"from": 8, "to": 15, "expected": "tomorow", "text": "tomorrow"}));
     assert!(!s.enabled("edit.pastedLook"), "the paste is gone for good: nothing is left to offer");
+}
+
+#[test]
+fn a_paste_that_changes_nothing_while_redo_waits_offers_nothing() {
+    // Bold "ABC" becomes styled "XYZ", and Undo brings "ABC" back with "XYZ" to redo.
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"color:#EAECF0\">ABC</span>"}));
+    run(&mut s, "edit.pastedLook", json!({"keep": true}));
+    run(&mut s, "compose.select", json!({"from": 0, "to": 3}));
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"color:#EAECF0\">XYZ</span>"}));
+    run(&mut s, "compose.undo", json!({}));
+    // The same "ABC" pasted over itself changes nothing, and Redo still waits.
+    run(&mut s, "compose.select", json!({"from": 0, "to": 3}));
+    run(&mut s, "edit.paste", json!({"html": "<span style=\"color:#EAECF0\">ABC</span>"}));
+    assert!(!s.enabled("edit.pastedLook"));
+    run(&mut s, "compose.redo", json!({}));
+    assert!(!s.enabled("edit.pastedLook"), "a redo must not turn the offer onto other text");
 }

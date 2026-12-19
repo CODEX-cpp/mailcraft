@@ -9613,8 +9613,9 @@ msgstr "שמירת כלל בשרת"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "שמירת הסגנון"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14846,13 +14847,15 @@ msgstr "הדבקה אינה מקבלת פרמטרים: היא מציבה את מ
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "מראה הטקסט המודבק"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "לטקסט המודבק יש מראה משלו."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16002,8 +16005,9 @@ msgstr "הסרת תיבת דואר משותפת"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "הסרת הסגנון"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27890,8 +27894,9 @@ msgstr "אין פעולה לביטול בהודעה"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "לא הודבק דבר עם מראה משלו"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

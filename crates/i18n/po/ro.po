@@ -9631,8 +9631,9 @@ msgstr "Păstrare regulă pe server"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Păstrează stilul"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14868,13 +14869,15 @@ msgstr "Lipirea nu primește parametri: pune ce s-a copiat sau decupat acolo und
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Aspectul textului lipit"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Textul lipit are un aspect propriu."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16025,8 +16028,9 @@ msgstr "Eliminare cutie poștală partajată"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Elimină stilul"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27946,8 +27950,9 @@ msgstr "nimic de anulat în mesaj"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "nu s-a lipit nimic cu un aspect propriu"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

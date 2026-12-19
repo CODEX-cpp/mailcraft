@@ -9588,8 +9588,9 @@ msgstr "在服务器上保留规则"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "保留样式"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14815,13 +14816,15 @@ msgstr "粘贴不接受参数：它将复制或剪切的内容放到选定的时
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "粘贴的样式"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "粘贴的文本带有自己的样式。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15968,8 +15971,9 @@ msgstr "移除共享邮箱"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "移除样式"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27818,8 +27822,9 @@ msgstr "邮件中没有可撤销的操作"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "没有粘贴带有自身样式的内容"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

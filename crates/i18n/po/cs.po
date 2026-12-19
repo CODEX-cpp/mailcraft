@@ -9633,8 +9633,9 @@ msgstr "Uchovávat pravidlo na serveru"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Keep Style"
-msgstr ""
+msgstr "Ponechat styl"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14870,13 +14871,15 @@ msgstr "Vložit nepřijímá žádné parametry: umístí zkopírované nebo vyj
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Vzhled vloženého textu"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Pasted text has a look of its own."
-msgstr ""
+msgstr "Vložený text má vlastní vzhled."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16027,8 +16030,9 @@ msgstr "Odebrat sdílenou poštovní schránku"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
+#, fuzzy
 msgid "Remove Style"
-msgstr ""
+msgstr "Odebrat styl"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27951,8 +27955,9 @@ msgstr "ve zprávě není co vrátit"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "nic s vlastním vzhledem nebylo vloženo"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

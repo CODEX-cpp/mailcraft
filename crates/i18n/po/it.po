@@ -14824,8 +14824,9 @@ msgstr "Incolla non accetta parametri: mette ciò che è stato copiato o tagliat
 
 #. command label
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "Pasted Look"
-msgstr ""
+msgstr "Stile del testo incollato"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -27833,8 +27834,9 @@ msgstr "niente da annullare nel messaggio"
 
 #. why a command can't run
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "nothing was pasted with a look of its own"
-msgstr ""
+msgstr "non è stato incollato niente con uno stile proprio"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
