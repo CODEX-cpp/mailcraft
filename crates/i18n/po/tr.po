@@ -32178,6 +32178,13 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} ileti zaten burada olduğu için hariç tutuldu"
 msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] ""
+msgstr[1] ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."

@@ -32307,6 +32307,14 @@ msgstr[0] "{n} mesaj este deja aici și este omis"
 msgstr[1] "{n} mesaje sunt deja aici și sunt omise"
 msgstr[2] "{n} de mesaje sunt deja aici și sunt omise"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy

@@ -278,12 +278,23 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
             let missing = known.saturating_add(found.count);
             app.later.parts = None;
             app.session.mark_unavailable(&found.refs);
+            // Those surely gone come again from a server that has their message (#3100).
+            let again = app.session.ask_for_lost_content(&found.gone);
             if say && missing > 0 {
-                app.status(crate::tln!(
+                let mut said = crate::tln!(
                     missing,
                     "{n} body or attachment is missing from the mailbox's content folder, or damaged.",
                     "{n} bodies or attachments are missing from the mailbox's content folder, or damaged."
-                ));
+                );
+                if again > 0 {
+                    said.push(' ');
+                    said.push_str(&crate::tln!(
+                        again,
+                        "{n} message is downloaded again from its server.",
+                        "{n} messages are downloaded again from their server."
+                    ));
+                }
+                app.status(said);
             }
         }
     }

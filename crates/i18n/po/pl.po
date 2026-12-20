@@ -32315,6 +32315,14 @@ msgstr[0] "{n} wiadomość już tu jest i została pominięta"
 msgstr[1] "{n} wiadomości już tu są i zostały pominięte"
 msgstr[2] "{n} wiadomości już tu jest i zostało pominiętych"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy

@@ -32452,6 +32452,15 @@ msgstr[1] "{n} sporočili sta že tukaj in sta izpuščeni"
 msgstr[2] "{n} sporočila so že tukaj in so izpuščena"
 msgstr[3] "{n} sporočil je že tukaj in je izpuščenih"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy

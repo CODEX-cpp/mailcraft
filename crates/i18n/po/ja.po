@@ -32035,6 +32035,12 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "すでにここにあるメッセージ {n} 通を除外しました"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy

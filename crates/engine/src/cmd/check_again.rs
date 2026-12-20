@@ -92,6 +92,25 @@ pub(crate) fn lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
     true
 }
 
+/// The text, HTML or a file of `m`, of an account of `kind`, is surely gone from the content
+/// folder (#3100): a message a server still has whole is fetched whole again, files and all, as
+/// one that is only its headers and preview is ([`Message::unfetched`], #143 and #653, an IMAP
+/// message by its UID too): within the account's Mail to keep offline at its next downloads,
+/// older mail once it is opened. (Not as Check again asks for an IMAP message's original,
+/// [`ask`], whose download leaves its files as they are.) It reads as unavailable meanwhile. One
+/// no server has whole (a draft, a part removed here, a local one), or already being asked for,
+/// stays as it is. Each is named in the log, by its id alone. Whether the server was asked.
+pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
+    if m.draft || m.parts_removed || m.original_wanted || m.refetch || !on_server(kind, m) {
+        log::warn!("message {}: its text or a file is missing from the content folder, and no server is asked for it again", m.id);
+        return false;
+    }
+    m.attachments_on_server = m.has_attachments();
+    m.unfetched = true;
+    log::warn!("message {}: its text or a file is missing from the content folder; it is downloaded again from its server", m.id);
+    true
+}
+
 /// Whether the bytes `m` came as are asked for no more (#30): refused too often, too large to
 /// take here ([`Message::original_tries`]), or no room for them here until there is
 /// ([`Message::original_no_room`], which a caller with the mailbox looks at).
