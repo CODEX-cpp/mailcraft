@@ -239,6 +239,14 @@ fn a_copy_on_one_accounts_server_reads_and_answers_only_that_accounts_answer() {
         let answers: Vec<(String, Response)> =
             s.mailbox.event(event).unwrap().attendees.iter().map(|a| (a.address.email.clone(), a.response)).collect();
         assert_eq!(answers, [("ada@example.net".to_string(), Response::Accepted), ("ada@example.org".to_string(), Response::Tentative)], "{uid}");
+        // And what is shown reads that same entry: the list, the calendar's answer menu (which
+        // reads it through `owners_answer`) and the invitation all say Tentative.
+        let calendar = s.mailbox.event(event).unwrap().calendar;
+        let listed = run(&mut s, "calendar.list", json!({"from": "2026-10-15", "to": "2026-10-16", "calendars": [calendar]}));
+        let shown = listed["events"].as_array().unwrap().iter().find(|e| e["id"] == event).cloned().unwrap_or_else(|| panic!("{uid}: {listed}"));
+        assert_eq!(shown["response"], json!(Response::Tentative), "{uid}");
+        assert_eq!(crate::cmd::calendar::owners_answer(&s, s.mailbox.event(event).unwrap()), Some(Response::Tentative), "{uid}");
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["response"], json!(Response::Tentative), "{uid}");
     }
 }
 

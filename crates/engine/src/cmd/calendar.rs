@@ -206,6 +206,14 @@ fn answering_as(s: &Session, event: &Event) -> Vec<String> {
     }
 }
 
+/// What the owner has answered to `event`, as its list of people has it ([`answering_as`]); `None`
+/// when the owner isn't in it. What `calendar.list`, the invitation and the calendar's answer menu
+/// show, so that each reads the entry an answer writes (CodeRabbit on #2809).
+pub fn owners_answer(s: &Session, event: &Event) -> Option<Response> {
+    let answering = answering_as(s, event);
+    event.attendees.iter().take(500).find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
+}
+
 /// Whether the calendar can only be read here, so that every command that would change what is in it
 /// is refused: whoever asks the owner something first asks nothing about one.
 pub fn only_read(s: &Session, calendar: Id) -> bool {
@@ -1114,7 +1122,6 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         return Err(bad("the range is longer than ten years"));
     }
     let named = named_calendars(s, v)?;
-    let mine: Vec<String> = s.mailbox.accounts.iter().map(|a| a.email.to_lowercase()).collect();
     let found = match &named {
         None => occurrences(s, from, to),
         Some(ids) => {
@@ -1129,7 +1136,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         .into_iter()
         .filter_map(|o| {
             let e = s.mailbox.event(o.event)?;
-            let response = e.attendees.iter().find(|a| mine.contains(&a.address.email.to_lowercase())).map(|a| a.response);
+            let response = owners_answer(s, e);
             Some(json!({"id": e.id, "title": e.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": e.all_day, "location": e.location, "repeats": e.recurrence.is_some(), "showAs": e.show_as, "categories": e.categories,
                 "calendar": e.calendar, "uid": e.uid, "private": e.private, "cancelled": e.cancelled, "response": response}))
         })

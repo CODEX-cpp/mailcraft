@@ -598,8 +598,7 @@ fn is_mine(s: &Session, who: &Address) -> bool {
 /// For a meeting an account's server keeps, that account's answer, never another of the owner's
 /// accounts' listed before it ([`super::answering_as`]).
 fn listed_answer(s: &Session, event: &Event) -> Option<Response> {
-    let answering = super::answering_as(s, event);
-    event.attendees.iter().find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
+    super::owners_answer(s, event)
 }
 
 /// What the owner has answered, in an event's list of people.
