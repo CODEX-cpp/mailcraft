@@ -340,8 +340,8 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
         return Err(http::listen::stopped());
     }
     let mut stream = if url.secure {
-        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-        match http::connect_with(&url, within, Some(config)) {
+        let (tls, verifier) = settings(&url, pin, request.older_encryption)?;
+        match http::connect_with(&url, within, Some(tls)) {
             Ok(stream) => stream,
             Err(error @ NetError::Tls { .. }) => {
                 return Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem))));

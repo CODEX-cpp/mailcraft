@@ -461,7 +461,8 @@ fn a_tls_record_sent_a_byte_at_a_time_holds_off_neither_a_stop_nor_the_silence()
     // A record of 400 octets at a byte every 50 ms: over 20 seconds before anything is whole.
     let port = dribbling(config.clone(), 400, Duration::from_millis(50));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (head, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     assert_eq!(head.status, 200);
     let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -478,7 +479,8 @@ fn a_tls_record_sent_a_byte_at_a_time_holds_off_neither_a_stop_nor_the_silence()
     // Bytes that never make a whole record are silence.
     let port = dribbling(config, 400, Duration::from_millis(50));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     let began = std::time::Instant::now();
     let error = body.next(Duration::from_secs(1), &|| false).unwrap_err();
@@ -493,7 +495,8 @@ fn a_tls_stream_in_fragments_comes_whole() {
     // The same record at a byte every millisecond: whole in well under the time given.
     let port = dribbling(config, 300, Duration::from_millis(1));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     let mut all = Vec::new();
     while all.len() < 300 {
