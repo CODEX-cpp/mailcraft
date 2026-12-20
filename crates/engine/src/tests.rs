@@ -3252,7 +3252,9 @@ mod two_way {
             (Some("6 new messages, 1 sent"), Some(6), Some(1))
         );
         assert!(s.sync_status.starts_with("6 new messages, 1 sent — "), "{}", s.sync_status);
-        assert_eq!(totals, SyncTotals { new: 6, sent: 1, matched: 1, finished: true, ..Default::default() });
+        // (Neither reading said it got to its end.)
+        let unfinished = ["Sent".to_string(), "INBOX".to_string()].into();
+        assert_eq!(totals, SyncTotals { new: 6, sent: 1, matched: 1, finished: true, unfinished, ..Default::default() });
         assert_eq!(totals.summary(), "6 new messages, 1 sent");
 
         // A piece that comes a second time brings nothing a second time, and takes nothing back.
@@ -3584,6 +3586,8 @@ fn hostile_params_never_panic() {
             ],
             "contacts": [{"id": "c-1", "displayName": "\u{0}", "emails": [{"value": "a@b.example\r\nBcc: x@example.org"}], "birthday": {"year": 0, "month": 13, "day": 32}}, {"id": "c-1"}, {}],
         }}),
+        // Sender addresses' kinds (#1313): unknown, of the wrong type, none.
+        json!({"id": 1, "addresses": [{"email": "a@example.org", "kind": "boss"}, {"email": "b@example.org", "kind": 5}, {"email": "c@example.org", "kind": null}, {"email": "d@example.org", "kind": "sendAs", "displayName": "\u{0}"}]}),
     ];
     let mut s = session();
     // Shared mailboxes switched on, under a Microsoft account, so that their commands get past
@@ -3732,6 +3736,7 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         parent: parent.into(),
         name: name.into(),
         holds_only: false,
+        theirs: false,
     };
     let tree = vec![
         // Children before their parents, as a server may list them.
