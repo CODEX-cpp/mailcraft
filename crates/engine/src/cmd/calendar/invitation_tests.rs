@@ -216,6 +216,32 @@ fn an_exchange_uid_requires_the_whole_id_and_the_receiving_account() {
     assert!(s.mailbox.event_changes.is_empty());
 }
 
+/// CodeRabbit on #2809: two of the owner's accounts were invited, the other listed first. The
+/// copy the receiving account's server keeps shows that account's answer, and answering it
+/// changes only that account's, under Exchange's wrapped ID as under the plain `UID`.
+#[test]
+fn a_copy_on_one_accounts_server_reads_and_answers_only_that_accounts_answer() {
+    for uid in [EXCHANGE_UID, "uid-1"] {
+        let (mut s, a) = session();
+        let _other = account(&mut s, "ada@example.net");
+        let attendees = vec![
+            Attendee { address: Address::new("Ada", "ada@example.net"), response: Response::Accepted, ..Default::default() },
+            Attendee { address: Address::new("Ada", "ada@example.org"), ..Default::default() },
+        ];
+        serve(&mut s, a, "ada@example.org", vec![RemoteEvent { uid: uid.into(), attendees, ..guest_meeting() }]);
+        let event = s.mailbox.events.values().find(|e| e.uid == uid).unwrap().id;
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!(said["event"], event, "{uid}");
+        assert_eq!(said["response"], json!(Response::None), "{uid}: the receiving account hasn't answered");
+        assert!(said["answered"].is_null(), "{uid}");
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative"}));
+        let answers: Vec<(String, Response)> =
+            s.mailbox.event(event).unwrap().attendees.iter().map(|a| (a.address.email.clone(), a.response)).collect();
+        assert_eq!(answers, [("ada@example.net".to_string(), Response::Accepted), ("ada@example.org".to_string(), Response::Tentative)], "{uid}");
+    }
+}
+
 /// #2807: when the owner and a colleague were both invited, the account may list the colleague's
 /// calendar with a copy of the meeting under the same `UID`, wrapped by Exchange or plain. The
 /// owner's own copy is the one answered, even when the colleague's came first.

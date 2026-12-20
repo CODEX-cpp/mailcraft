@@ -195,6 +195,17 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
     remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
 }
 
+/// The addresses, in lower case, under which the owner's answer to `event` is among its people:
+/// for a meeting an account's server keeps, that account's own address only (another of the
+/// owner's accounts invited too has an answer of its own there, which this copy neither reads nor
+/// changes: CodeRabbit on #2809); for one on this computer, every account's.
+fn answering_as(s: &Session, event: &Event) -> Vec<String> {
+    match remote::keeper(&s.mailbox, &event.origin) {
+        Some(account) => vec![account.email.trim().to_lowercase()],
+        None => s.mailbox.accounts.iter().map(|a| a.email.trim().to_lowercase()).collect(),
+    }
+}
+
 /// Whether the calendar can only be read here, so that every command that would change what is in it
 /// is refused: whoever asks the owner something first asks nothing about one.
 pub fn only_read(s: &Session, calendar: Id) -> bool {
@@ -1175,8 +1186,9 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
                 }
             }
             Part::Series => {
+                let answering = answering_as(s, &before);
                 let e = s.mailbox.event_mut(id)?;
-                for a in e.attendees.iter_mut().filter(|a| mine.contains(&a.address.email.to_lowercase())) {
+                for a in e.attendees.iter_mut().filter(|a| answering.contains(&a.address.email.trim().to_lowercase())) {
                     a.response = response;
                 }
                 e.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };
