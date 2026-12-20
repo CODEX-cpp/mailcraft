@@ -5,7 +5,7 @@
 //! Commands). The folders listed are those of every mailbox the owner has added: the
 //! account in view's first, then the others as the folder pane has them, each as a tree in the
 //! same order under the account's name, since a move reaches another account's server too (#451).
-//! The tree is [`crate::folder_tree::FolderTree`] (#566): a folder's subfolders opened or closed
+//! The tree is [`crate::folder_tree::FolderTree`] (#2370): a folder's subfolders opened or closed
 //! by its arrow (or the Right and Left keys), typing narrows the tree to the
 //! folders whose place or account matches (the folders above each still shown) and marks the
 //! first; the arrow keys, Enter, a click and a double-click choose, and OK runs `mail.move` or

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The folder tree Move Items and Copy Items choose a folder from (#566): it opens all open or
+//! The folder tree Move Items and Copy Items choose a folder from (#2370): it opens all open or
 //! down to the folder chosen, a folder's subfolders are opened and closed, a search narrows it and
 //! keeps the folders above each match, a folder that can't be chosen is shown and never marked,
 //! and a mailbox of thousands of folders is looked through a few thousand a frame. Every name is
@@ -490,4 +490,53 @@ fn accounts_of_the_same_name_have_their_addresses_in_their_headings() {
     for heading in ["Work (anna@one.example)", "Work (anna@two.example)", "anna@three.example"] {
         assert!(harness.query_by_label(heading).is_some(), "the heading {heading} is drawn");
     }
+}
+
+/// A folder picked by a click or a key while a search is still looking through thousands of
+/// folders stays picked when the search ends: the search marks its first match only when nothing
+/// was picked meanwhile (#2376 review).
+#[test]
+fn a_folder_picked_while_a_search_looks_stays_picked_when_it_ends() {
+    let (mb, _, _) = bulk();
+    let picked = mb.folders.iter().find(|f| f.name == "Case001x005").unwrap().id;
+    let mut tree = bulk_tree(&mb, Opened::Down(None), None, &[]);
+    tree.search("case0");
+    assert!(tree.scan(), "more to look through after a frame");
+    assert!(tree.mark(picked), "a folder the first frame found can be clicked");
+    while tree.scan() {}
+    assert_eq!(tree.marked(), Some(picked), "the click is kept, not replaced by the first match");
+
+    let mut tree = bulk_tree(&mb, Opened::Down(None), None, &[]);
+    tree.search("case0");
+    assert!(tree.scan());
+    tree.press(egui::Key::ArrowDown);
+    tree.press(egui::Key::ArrowDown);
+    let keyed = tree.cursor();
+    assert!(keyed.is_some());
+    while tree.scan() {}
+    assert_eq!(tree.marked(), keyed, "the folder the keys went to is kept");
+
+    let mut tree = bulk_tree(&mb, Opened::Down(None), None, &[]);
+    search(&mut tree, "case0");
+    let first = mb.folders.iter().find(|f| f.name == "Case000x000").unwrap().id;
+    assert_eq!(tree.marked(), Some(first), "with nothing picked, the search marks its first match");
+}
+
+/// With nothing marked, Down and Up go on from the folder the tree opened at (Move Items'
+/// folder in view, where the list is scrolled to), not from the top or the end (#2376 review).
+#[test]
+fn down_and_up_with_nothing_marked_start_from_the_folder_in_view() {
+    let t = tree();
+    let mut tree = folder_tree(&t, Opened::Down(Some(t.agard)), None, &[]);
+    let shown = tree.shown_folders();
+    let at = shown.iter().position(|id| *id == t.agard).unwrap();
+    tree.press(egui::Key::ArrowDown);
+    assert_eq!(tree.cursor(), shown.get(at + 1).copied(), "Down goes to the folder after the one in view");
+    let mut tree = folder_tree(&t, Opened::Down(Some(t.agard)), None, &[]);
+    tree.press(egui::Key::ArrowUp);
+    assert_eq!(tree.cursor(), shown.get(at - 1).copied(), "Up goes to the folder above the one in view");
+    assert!(at > 1 && at + 1 < shown.len(), "the folder in view is neither at the top nor at the end");
+    let mut tree = folder_tree(&t, Opened::Down(None), None, &[]);
+    tree.press(egui::Key::ArrowDown);
+    assert_eq!(tree.cursor(), tree.shown_folders().first().copied(), "with no folder in view, Down starts at the top");
 }

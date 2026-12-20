@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A folder tree to choose a folder from, with a search box over it, as Outlook's Choose a Folder
-//! and Move Items show one (#566, #1176): each account's folders under their parents, a folder with
+//! and Move Items show one (#2370, #1176): each account's folders under their parents, a folder with
 //! subfolders opened or closed by its arrow (or the Right and Left keys), and typing narrows the
 //! tree to the folders whose place or account matches, case and accents aside, with the folders
 //! above each match still shown so that it is seen where it is. The arrow keys move the mark among
@@ -78,7 +78,8 @@ pub(crate) struct FolderTree {
     hit: Vec<bool>,
     shown: Vec<bool>,
     scanned: usize,
-    /// A search marks its first match once it has looked through every folder.
+    /// A search marks its first match once it has looked through every folder, unless a key or a
+    /// click marked a folder meanwhile (#2376 review).
     mark_first: bool,
     /// The folder the keyboard is on. It may be one of `fixed` (to open or close it), but then it
     /// isn't the folder chosen: [`FolderTree::marked`] is.
@@ -94,6 +95,9 @@ pub(crate) struct FolderTree {
     /// opens the way to (Move Items' folder in view), which needn't be one that can be chosen.
     /// Only at the first frame.
     aim: Option<Id>,
+    /// Where Down and Up start from while no folder is marked: the same folder, kept after the
+    /// first frame, so that the keys go on from the folder the tree opened at (#2376 review).
+    start: Option<Id>,
     /// The list's scroll offset and height at the last frame.
     view: (f32, f32),
     /// More than one mailbox's folders: each tree has its account's name above it.
@@ -171,6 +175,7 @@ impl FolderTree {
             stale: true,
             reveal: marked.is_some() || aim.is_some(),
             aim,
+            start: aim,
             view: (0.0, 0.0),
             several,
             focus: true,
@@ -218,6 +223,7 @@ impl FolderTree {
         let can = self.shown_folders().contains(&folder) && !self.fixed.contains(&folder);
         if can {
             self.marked = Some(folder);
+            self.mark_first = false;
             self.reveal = true;
         }
         can
@@ -396,14 +402,14 @@ impl FolderTree {
         }
     }
 
-    /// The lines as [`FolderTree::refresh`] makes them afresh, the lines shown then put back,
-    /// for tests: what a search added frame by frame must be the same.
     /// Rows [`FolderTree::refresh`] went through so far, for tests.
     #[cfg(test)]
     pub(crate) fn walked(&self) -> usize {
         self.walked
     }
 
+    /// The lines as [`FolderTree::refresh`] makes them afresh, the lines shown then put back,
+    /// for tests: what a search added frame by frame must be the same.
     #[cfg(test)]
     pub(crate) fn lines_afresh(&mut self) -> (Vec<(bool, usize)>, Vec<(bool, usize)>) {
         let flat = |lines: &[Line]| {
@@ -547,9 +553,11 @@ impl FolderTree {
                                 } else if can && resp.double_clicked() {
                                     // (Chosen as OK and Enter choose: nothing while a search is still looking.)
                                     self.marked = Some(row.id);
+                                    self.mark_first = false;
                                     chosen = self.marked();
                                 } else if can && resp.clicked() {
                                     self.marked = Some(row.id);
+                                    self.mark_first = false;
                                 }
                             }
                         }
@@ -583,7 +591,8 @@ impl FolderTree {
         if down || up {
             let shown: Vec<usize> = self.lines.iter().filter_map(|l| if let Line::Folder(i) = l { Some(*i) } else { None }).collect();
             if let Some(last) = shown.len().checked_sub(1) {
-                let at = self.marked.and_then(|m| shown.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == m)));
+                // (With nothing marked, from the folder the tree opened at, where it is shown.)
+                let at = self.marked.or(self.start).and_then(|m| shown.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == m)));
                 let next = match (at, down) {
                     (None, true) => 0,
                     (None, false) => last,
@@ -597,6 +606,7 @@ impl FolderTree {
                     (Some(i), false) => i.checked_sub(1).unwrap_or(last),
                 };
                 self.marked = shown.get(next).and_then(|i| self.rows.get(*i)).map(|r| r.id);
+                self.mark_first = false;
                 self.reveal = true;
             }
         }
@@ -613,6 +623,7 @@ impl FolderTree {
                 self.set_open(id, false);
             } else if left && let Some(p) = self.parent.get(i).copied().flatten().and_then(|p| self.rows.get(p)) {
                 self.marked = Some(p.id);
+                self.mark_first = false;
                 self.reveal = true;
             }
             self.refresh();

@@ -335,7 +335,7 @@ fn a_search_finds_another_mailboxs_folders() {
     assert_eq!(marked_in, other, "a folder of the mailbox named is marked");
 }
 
-/// Move Items shows the folders as a tree (#566): Left closes the folder marked and Right opens
+/// Move Items shows the folders as a tree (#2370): Left closes the folder marked and Right opens
 /// it again, and a search keeps the folders above each match, so that it is seen where it is.
 #[test]
 fn the_folders_are_a_tree_with_keys_and_a_search_that_keeps_the_parents() {
