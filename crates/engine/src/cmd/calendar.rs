@@ -211,7 +211,7 @@ fn answering_as(s: &Session, event: &Event) -> Vec<String> {
 /// show, so that each reads the entry an answer writes (CodeRabbit on #2809).
 pub fn owners_answer(s: &Session, event: &Event) -> Option<Response> {
     let answering = answering_as(s, event);
-    event.attendees.iter().take(500).find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
+    event.attendees.iter().find(|who| answering.contains(&who.address.email.trim().to_lowercase())).map(|who| who.response)
 }
 
 /// Whether the calendar can only be read here, so that every command that would change what is in it

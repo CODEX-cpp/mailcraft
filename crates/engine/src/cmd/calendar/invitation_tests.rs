@@ -250,6 +250,26 @@ fn a_copy_on_one_accounts_server_reads_and_answers_only_that_accounts_answer() {
     }
 }
 
+/// CodeRabbit on #2809: a meeting made here with 500 people and the owner after them, as an
+/// optional one (a server's copy keeps at most 500). The answer is written to the owner's row
+/// wherever it is, and what is shown reads it there too: before, the reader stopped at the 500th
+/// and the list said the owner hadn't answered.
+#[test]
+fn the_owners_answer_is_read_past_the_five_hundredth_person() {
+    let (mut s, _) = session();
+    let people: Vec<String> = (0..500).map(|n| format!("p{n}@example.com")).collect();
+    let made = json!({"title": "All hands", "start": "2026-10-15T10:00", "end": "2026-10-15T11:00", "attendees": people.join(", "), "optional": "ada@example.org"});
+    let event = run(&mut s, "calendar.new", made)["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(event).unwrap().attendees.len(), 501);
+    run(&mut s, "calendar.respond", json!({"id": event, "response": "tentative"}));
+    assert_eq!(s.mailbox.event(event).unwrap().attendees.get(500).map(|who| who.response), Some(Response::Tentative));
+    assert_eq!(crate::cmd::calendar::owners_answer(&s, s.mailbox.event(event).unwrap()), Some(Response::Tentative));
+    let calendar = s.mailbox.event(event).unwrap().calendar;
+    let listed = run(&mut s, "calendar.list", json!({"from": "2026-10-15", "to": "2026-10-16", "calendars": [calendar]}));
+    let shown = listed["events"].as_array().unwrap().iter().find(|e| e["id"] == event).cloned().unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!(shown["response"], json!(Response::Tentative));
+}
+
 /// #2807: when the owner and a colleague were both invited, the account may list the colleague's
 /// calendar with a copy of the meeting under the same `UID`, wrapped by Exchange or plain. The
 /// owner's own copy is the one answered, even when the colleague's came first.
