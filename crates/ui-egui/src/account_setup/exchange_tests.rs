@@ -495,6 +495,30 @@ fn older_encryption_is_used_only_with_the_owners_tick_and_the_cloud_archive_hold
     assert!(server.older_encryption && server.cloud_archive);
 }
 
+/// #1881: a yes that could not start the test (Work Offline turned on while the question was
+/// open) leaves the question where it was, to be answered again once back online.
+#[test]
+fn a_yes_to_older_encryption_that_could_not_start_is_kept() {
+    let mut a = app();
+    let host = Host::default();
+    host.install(&mut a);
+    let mut h = to_the_form(a);
+    click(&mut h, "Connect");
+    host.end(EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: URL.into(), cloud_archive: false }));
+    h.run_steps(5);
+    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+    h.get_by_role_and_label(Role::CheckBox, "Use older encryption for this account").click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeCertificate), 1), "no test while offline");
+    assert!(says(&h, "Use older encryption for this server?"), "the question is still there");
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeChecking), 2));
+    host.last(|job| assert!(job.older_encryption, "the owner's yes goes with the test"));
+}
+
 #[test]
 fn a_look_at_a_saved_accounts_certificate_goes_with_what_its_owner_said_of_older_encryption() {
     for agreed in [true, false] {

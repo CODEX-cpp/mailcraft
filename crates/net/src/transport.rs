@@ -241,14 +241,18 @@ impl<'a> Stream<'a> {
                     Err(e) => return Err(e),
                 }
             },
-            // Windows' own TLS reads the socket itself: `go_on` is asked between its reads, each of
-            // which gives up at the socket's timeout, as for a plain connection.
+            // Windows' own TLS reads the socket itself, as many times as a record takes: it is let
+            // have one read at a time (each giving up at the socket's timeout), so that `go_on` is
+            // asked between them; what came of a record stays with it for the next.
             #[cfg(windows)]
             Io::System(tls) => loop {
                 if !go_on() {
                     return Err(ErrorKind::TimedOut.into());
                 }
-                match tls.read(buf) {
+                tls.get_mut().reads_left = Some(1);
+                let read = tls.read(buf);
+                tls.get_mut().reads_left = None;
+                match read {
                     Err(e) if waited(&e) => {}
                     other => return other,
                 }

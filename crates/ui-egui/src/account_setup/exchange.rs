@@ -316,14 +316,14 @@ impl AccountSetup {
     }
 
     /// Give the host a job and wait for it on the checking page.
-    fn exchange_run(&mut self, app: &mut MailApp, url: String, trusted: String, certificate_only: bool, cloud_archive: bool) {
+    fn exchange_run(&mut self, app: &mut MailApp, url: String, trusted: String, certificate_only: bool, cloud_archive: bool) -> bool {
         if app.offline() {
             self.error = crate::send_receive::said();
-            return;
+            return false;
         }
         let Some(start) = &app.services.ews_setup else {
             self.error = tl!("This build can't connect to mail servers. Use the desktop app to add an Exchange server account.").to_string();
-            return;
+            return false;
         };
         let (tx, answers) = channel();
         self.exchange.cancel.store(true, Ordering::Relaxed);
@@ -347,6 +347,7 @@ impl AccountSetup {
         self.exchange.events = Some(start(job));
         self.exchange.answers = Some(tx);
         self.go(Page::ExchangeChecking);
+        true
     }
 
     /// File › Info asks again about a certificate of this account's server that changed: look at
@@ -464,10 +465,16 @@ impl AccountSetup {
     fn exchange_trust(&mut self, app: &mut MailApp) -> bool {
         // "Use older encryption for this account": the test is made again, with the owner's yes.
         // (What the search found of the online archive holds for the test made again, #1818.)
-        if let Some(asked) = self.exchange.older_ask.take_if(|_| self.exchange.ticked) {
-            self.exchange.older = true;
+        // (The question stays until the test has started: one refused, Work Offline say, can be
+        // answered again.)
+        if let Some(asked) = self.exchange.older_ask.clone().filter(|_| self.exchange.ticked) {
+            let before = std::mem::replace(&mut self.exchange.older, true);
             let trusted = self.exchange.trusted.clone();
-            self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive);
+            if self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive) {
+                self.exchange.older_ask = None;
+            } else {
+                self.exchange.older = before;
+            }
             return false;
         }
         let Some(certificate) = self.exchange.certificate.clone().filter(|_| self.exchange.ticked) else { return false };

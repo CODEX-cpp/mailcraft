@@ -34,9 +34,18 @@ pub(super) struct Within {
     deadline: Option<Instant>,
     /// The longest one read or write waits.
     io: Duration,
+    /// How many more reads of the socket the system's TLS may make before it is told the socket
+    /// gave up (`None`: as many as it likes). Schannel reads the socket again and again until a
+    /// record is whole; a watched read lets it have one, so that the one who watches is asked
+    /// between each (what came of a record stays with Schannel for the next).
+    pub(super) reads_left: Option<u32>,
 }
 
 impl Within {
+    pub(super) fn new(tcp: TcpStream, deadline: Option<Instant>, io: Duration) -> Within {
+        Within { tcp, deadline, io, reads_left: None }
+    }
+
     fn wait(&self) -> std::io::Result<()> {
         let Some(deadline) = self.deadline else { return Ok(()) };
         let left = deadline.saturating_duration_since(Instant::now());
@@ -50,6 +59,12 @@ impl Within {
 
 impl Read for Within {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(left) = self.reads_left.as_mut() {
+            if *left == 0 {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            *left -= 1;
+        }
         self.wait()?;
         self.tcp.read(buf)
     }
@@ -123,7 +138,7 @@ fn handshake(
         SchannelCred::builder().enabled_protocols(&[Protocol::Tls12]).acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
     let mut builder = Builder::new();
     builder.domain(host).verify_callback(check);
-    match builder.connect(cred, Within { tcp, deadline: Some(deadline), io }) {
+    match builder.connect(cred, Within::new(tcp, Some(deadline), io)) {
         Ok(stream) => Ok(stream),
         Err(HandshakeError::Failure(e)) => Err(failed(handshake_problem(&e))),
         Err(HandshakeError::Interrupted(_)) => Err(failed(said!("the server took too long"))),

@@ -79,3 +79,27 @@ fn a_connection_whose_owner_could_not_be_asked_is_never_looked_at_again() {
     assert!(matches!(open_with(&server, Service::Http, &brief(), Some(settings(OlderEncryption::Ask))), Err(NetError::Tls { .. })));
     assert_eq!(settled(&connections), if cfg!(windows) { 2 } else { 1 });
 }
+
+/// A watched read of a system TLS connection lets Schannel read the socket once (#1881): a
+/// second read in the same call, which it makes while a record is not yet whole, is told the
+/// socket gave up and leaves what is still to come where it is, so that the watcher is asked
+/// between them. Unwatched, it reads as it likes.
+#[cfg(windows)]
+#[test]
+fn a_watched_system_read_reads_the_socket_once() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (server, _) = listener.accept().unwrap();
+    let mut within = system_tls::Within::new(server, None, Duration::from_secs(5));
+    client.write_all(b"a").unwrap();
+    within.reads_left = Some(1);
+    let mut buf = [0u8; 8];
+    assert_eq!(within.read(&mut buf).unwrap(), 1);
+    client.write_all(b"b").unwrap();
+    let started = Instant::now();
+    assert_eq!(within.read(&mut buf).unwrap_err().kind(), ErrorKind::TimedOut);
+    assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+    within.reads_left = None;
+    assert_eq!(within.read(&mut buf).unwrap(), 1);
+    assert_eq!(buf[0], b'b');
+}
