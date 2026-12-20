@@ -1361,6 +1361,11 @@ msgstr "Nog een account toevoegen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Add another address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Add another e-mail address"
 msgstr "Nog een e-mailadres toevoegen"
@@ -1635,8 +1640,8 @@ msgstr ""
 "Alle\n"
 "accounts"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Alle accounts"
@@ -1653,8 +1658,8 @@ msgstr "Alle accounts in het mappenvenster"
 msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
 msgstr "Alle accounts is verborgen in het mappenvenster. Toon het weer met Beeld › Indeling › Alle accounts"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Alle archieven"
@@ -1676,20 +1681,20 @@ msgstr "Alle categorieën"
 msgid "All Categories…"
 msgstr "Alle categorieën…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Alle verwijderde items"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Alle concepten"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Alle Postvakken IN"
@@ -1700,8 +1705,8 @@ msgstr "Alle Postvakken IN"
 msgid "All Mailboxes"
 msgstr "Alle postvakken"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Alle verzonden items"
@@ -22062,6 +22067,11 @@ msgstr "De to-do's konden niet worden opgehaald: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "De verzonden to-do's konden niet worden genoteerd: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

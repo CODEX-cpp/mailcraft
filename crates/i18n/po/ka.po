@@ -1384,6 +1384,11 @@ msgstr "კიდევ ერთი ანგარიშის დამატ
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Add another address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Add another e-mail address"
 msgstr "კიდევ ერთი ელფოსტის მისამართის დამატება"
@@ -1666,8 +1671,8 @@ msgstr ""
 "ყველა\n"
 "ანგარიში"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "ყველა ანგარიში"
@@ -1684,8 +1689,8 @@ msgstr "ყველა ანგარიში საქაღალდეე�
 msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
 msgstr "ყველა ანგარიში დამალულია საქაღალდეების პანელში. ხელახლა საჩვენებლად: ხედი › განლაგება › ყველა ანგარიში"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "ყველა არქივი"
@@ -1708,20 +1713,20 @@ msgstr "ყველა კატეგორია"
 msgid "All Categories…"
 msgstr "ყველა კატეგორია…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "ყველა წაშლილი"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "ყველა მონახაზი"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "ყველა შემოსული"
@@ -1732,8 +1737,8 @@ msgstr "ყველა შემოსული"
 msgid "All Mailboxes"
 msgstr "ყველა საფოსტო ყუთი"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "ყველა გაგზავნილი"
@@ -22657,6 +22662,11 @@ msgstr "To Do-ს დავალებების ჩაწერა ვერ
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "გაგზავნილი To Do-ს დავალებები ვერ აღირიცხა: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

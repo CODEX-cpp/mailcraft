@@ -1383,6 +1383,11 @@ msgstr "Aggiungi un altro account"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Add another address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Add another e-mail address"
 msgstr "Aggiungi un altro indirizzo di posta elettronica"
@@ -1663,8 +1668,8 @@ msgstr ""
 "Tutti gli\n"
 "account"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Tutti gli account"
@@ -1681,8 +1686,8 @@ msgstr "Tutti gli account nel riquadro delle cartelle"
 msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
 msgstr "Tutti gli account è nascosto nel riquadro delle cartelle. Mostralo di nuovo con Visualizza › Layout › Tutti gli account"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Tutti gli archivi"
@@ -1705,20 +1710,20 @@ msgstr "Tutte le categorie"
 msgid "All Categories…"
 msgstr "Tutte le categorie…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Tutta la posta eliminata"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Tutte le bozze"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Tutta la posta in arrivo"
@@ -1729,8 +1734,8 @@ msgstr "Tutta la posta in arrivo"
 msgid "All Mailboxes"
 msgstr "Tutte le cassette postali"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Tutta la posta inviata"
@@ -22610,6 +22615,11 @@ msgstr "Impossibile acquisire le attività: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Impossibile registrare le attività inviate: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
