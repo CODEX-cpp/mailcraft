@@ -9,6 +9,15 @@ use serde_json::Value;
 use crate::theme::{Tokens, regular, semibold};
 use crate::{MailApp, icons};
 
+/// A tooltip for a widget under the pointer (or highlighted), and none for the others: egui asks of
+/// every widget given one, hovered or not, and for a while after a scroll each asks for a repaint
+/// (`containers/tooltip.rs:317`): three to a row of the list, and every button of the ribbon, came
+/// to some 75 a frame. A widget that has a node in the accessibility tree keeps its tooltip, as
+/// the text is its description there.
+pub(crate) fn tip(response: Response, text: impl Into<egui::WidgetText>) -> Response {
+    if response.hovered() || response.highlighted() || response.ctx.has_accesskit_node(response.id) { response.on_hover_text(text) } else { response }
+}
+
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
 pub const CONTENT_H: f32 = 66.0;
 pub const LABEL_H: f32 = 22.0;
@@ -18,6 +27,19 @@ pub fn shortcut_text(app: &MailApp, id: &str) -> String {
     let key = app.session.registry.get(id).and_then(|s| s.shortcut.split(" / ").next()).filter(|k| !k.is_empty());
     // The keys the body of a message being written has for its formatting.
     key.or_else(|| crate::compose::editor::key_of(id)).map(key_text).unwrap_or_default()
+}
+
+/// Shortcut text for the control called `key` that runs command `id`: the body's key for that
+/// control when it has one of its own (Align Left, Center and Align Right run one command), else
+/// the command's.
+pub fn control_shortcut_text(app: &MailApp, key: &str, id: &str) -> String {
+    control_shortcut_in(app, key, id, cfg!(target_arch = "wasm32"))
+}
+
+/// [`control_shortcut_text`] in the browser (`browser`) or out of it: the browser keeps Ctrl+L,
+/// Ctrl+E and Ctrl+R, so Align Left, Center and Align Right say no key there.
+pub(crate) fn control_shortcut_in(app: &MailApp, key: &str, id: &str, browser: bool) -> String {
+    crate::compose::editor::key_in(key, browser).map_or_else(|| shortcut_text(app, id), key_text)
 }
 
 /// A key as the platform writes it (`⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere).
@@ -33,10 +55,10 @@ pub fn key_text(sc: &str) -> String {
     }
 }
 
-/// The tooltip of a control that runs command `id`: its name and key, where it is in the ribbon,
-/// and why it can't run when it can't. `label` is already in the interface language.
-pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, id: &str) -> Response {
-    let sc = shortcut_text(app, id);
+/// The tooltip of the control called `key` that runs command `id`: its name and key, where it is
+/// in the ribbon, and why it can't run when it can't. `label` is already in the interface language.
+pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, key: &str, id: &str) -> Response {
+    let sc = control_shortcut_text(app, key, id);
     let spec = app.session.registry.get(id);
     let desc = spec.map(|s| crate::i18n::location(s.location)).unwrap_or_default();
     let reason = spec.and_then(|s| (s.enabled)(&app.session));

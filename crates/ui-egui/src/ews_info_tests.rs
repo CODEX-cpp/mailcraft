@@ -90,7 +90,7 @@ fn the_folders_a_run_could_not_read_go_with_the_mailbox_that_is_replaced() {
     a.ews_unreadable.insert(id, vec!["Inbox".into()]);
     a.drop_secrets_if_replaced();
     assert!(!a.ews_unreadable.is_empty(), "kept while the mailbox stays");
-    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
     a.drop_secrets_if_replaced();
     assert!(a.ews_unreadable.is_empty());
 }
@@ -113,7 +113,7 @@ fn a_certificate_the_archives_run_meets_is_noted_on_its_owners_card() {
         ..Default::default()
     };
     tx.send(piece).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.ews_certificate.contains_key(&owner), "on the owner's card");
     assert!(!a.ews_certificate.contains_key(&archive));
 }

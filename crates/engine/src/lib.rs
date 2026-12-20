@@ -26,13 +26,19 @@ macro_rules! failed {
 
 pub mod agent;
 pub mod arrivals;
+pub mod attext;
 pub mod catalog;
 pub mod cmd;
+pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
+pub mod decrypt;
+#[cfg(test)]
+mod decrypt_tests;
 mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
@@ -45,6 +51,10 @@ mod launchable_tests;
 pub mod list;
 #[cfg(test)]
 mod load_where_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mailbox_lock;
+#[cfg(test)]
+mod mailbox_lock_tests;
 #[cfg(test)]
 mod mailbox_readers_tests;
 pub mod mark;
@@ -58,6 +68,8 @@ mod opening_tests;
 #[cfg(test)]
 mod openpgp_signature_tests;
 mod picture_fit;
+pub mod print;
+pub mod print_views;
 pub mod private_keys;
 #[cfg(test)]
 #[allow(dead_code)]
@@ -74,12 +86,16 @@ pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store_before;
 pub mod sync_driver;
+pub mod system_fonts;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod undo;
 pub mod unified;
 #[cfg(test)]
 mod unified_tests;
+mod unpushed_cache;
+#[cfg(test)]
+mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -92,9 +108,9 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS, Missing,
-    Module, Pane, Part, PeopleSort, Prefs, Quote, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, Stays, TaskFilter,
-    TaskSort, ViewState, WordIndex,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
+    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy,
+    Stays, TaskFilter, TaskSort, ViewState, WordIndex,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -426,6 +442,8 @@ pub mod p {
 }
 
 #[cfg(test)]
+mod account_oauth_tests;
+#[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
 mod agent_ids_tests;
@@ -454,6 +472,8 @@ mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
 #[cfg(test)]
+mod import_fold_tests;
+#[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]
 mod import_pst_memory_tests;
@@ -474,6 +494,10 @@ mod many_folders_tests;
 #[cfg(test)]
 mod pop_out_tests;
 #[cfg(test)]
+mod print_tests;
+#[cfg(test)]
+mod read_delay_tests;
+#[cfg(test)]
 mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
@@ -485,6 +509,8 @@ mod send_warnings_tests;
 mod sender_trust_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shared_namespace_tests;
 #[cfg(test)]
 mod shown_text_tests;
 #[cfg(test)]
@@ -499,3 +525,5 @@ mod sync_driver_tests;
 mod tests;
 #[cfg(test)]
 mod undo_removes_mail_tests;
+#[cfg(test)]
+mod zimbra_account_tests;

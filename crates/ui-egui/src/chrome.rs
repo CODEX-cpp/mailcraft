@@ -19,7 +19,7 @@ fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
     let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
-    let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
+    let resp = crate::widgets::tip(resp, if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
         let _ = app.run(id, json!({}));
     }
@@ -56,10 +56,14 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
         t.title_bar
     };
     ui.painter().rect(r, h / 2.0, fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
-    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, font, t.text);
+    // Mirrored in Hebrew: the icon at the right end, the label running left from it.
+    let rtl = crate::rtl::is_rtl();
+    let (icon_x, text_x, align) =
+        if rtl { (r.max.x - 15.0, r.max.x - 26.0, Align2::RIGHT_CENTER) } else { (r.min.x + 15.0, r.min.x + 26.0, Align2::LEFT_CENTER) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.on_hover_text(tip).clicked() {
+    if crate::widgets::tip(resp, tip).clicked() {
         let _ = app.run(id, json!({}));
     }
 }
@@ -318,6 +322,11 @@ pub(crate) fn scopes() -> [(Scope, &'static str, &'static str); 4] {
     ]
 }
 
+/// `view.search`'s code for `scope`.
+pub(crate) fn scope_code(scope: Scope) -> &'static str {
+    scopes().into_iter().find(|(s, ..)| *s == scope).map_or("folder", |(_, _, code)| code)
+}
+
 /// The search box's own keys: the arrows, and Tab while the list under it shows. Escape is always
 /// the box's: it closes the list or clears the search. It never reaches the window, where it would
 /// close a message being written (#365).
@@ -487,7 +496,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     let st = |ui: &mut Ui, s: &str, color: egui::Color32| st_most(ui, s, color, f32::INFINITY);
                     match app.session.view.module {
                         Module::Mail => {
-                            let shown = mailcraft_engine::list::listed(&app.session.rows());
+                            let rows = app.session.rows();
+                            let shown = app.listed_in(&rows);
                             let folder = app.session.view.folder;
                             st(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
                             // (Counted once per change, not at every frame: `Session::folder_counts`.)
@@ -603,6 +613,24 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 let _ = app.run("ui.dialog", json!({"name": "syncProblems"}));
                             }
                         }
+                        // An Exchange server account's server turned its password down (#971): a
+                        // click asks for it again, as the account's Send/Receive does. Not while one
+                        // would be turned away as already running (a Graph job too, #2156 review).
+                        if !app.sync_would_wait()
+                            && let Some((account, address)) = app.ews_to_sign_in()
+                        {
+                            let link = ui.link(egui::RichText::new(tl!("Sign In Again")).size(STATUS_TEXT));
+                            app.hit.add("signInAgain", account, link.rect);
+                            let tip = crate::i18n::fmt(
+                                tl!("The server turned down the sign-in for {account}: type its password again"),
+                                &[("account", &address)],
+                            );
+                            if link.on_hover_text(tip).clicked()
+                                && let Err(e) = app.run("ui.sync", json!({"account": account}))
+                            {
+                                app.status(e);
+                            }
+                        }
                         let shown_sync = sync_shown(app);
                         if shown_sync != SyncShown::Nothing {
                             // Waiting for the owner in the browser (or for an administrator on
@@ -611,7 +639,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
                             // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.syncing()
+                            if app.stoppable()
                                 && ui
                                     .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
                                     .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))

@@ -1,12 +1,55 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Windows graphics instance configuration, applied before wgpu can initialize any driver.
+//! Graphics configuration, applied before wgpu can initialize any driver: the device limits on
+//! every platform, and on Windows the instance's backends and DirectX 12 presentation.
+// The Windows choices are built (and tested) everywhere, but called on Windows alone.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+
+use std::sync::Arc;
 
 use eframe::{
     NativeOptions,
     egui_wgpu::WgpuSetup,
-    wgpu::{Backends, DeviceType, Dx12SwapchainKind},
+    wgpu::{Backends, DeviceType, Dx12SwapchainKind, Limits},
 };
+
+/// The limits to ask the device for: the `wanted` ones, lowered to what the `adapter` offers
+/// wherever it offers less.
+///
+/// One limit is not lowered but taken from the adapter: the largest texture, which is never
+/// eframe's 8192 even when the chip offers more, because wgpu refuses a surface wider than it
+/// ([`fit_limits`] on `max_texture_dimension_2d`, #2716). Reading the doc as an upper bound is
+/// wrong for that field alone.
+///
+/// eframe asks for wgpu's defaults with 8192-pixel textures, and creating the device fails when
+/// the graphics chip offers less, so the window never opened on a Raspberry Pi 5 (15 inter-stage
+/// shader variables on Vulkan, 4096-pixel textures on OpenGL, #2069). egui draws within far less
+/// than those defaults and reads the largest texture side from the device it got
+/// (`max_texture_side`), as our pictures do, so a smaller chip only means smaller textures.
+pub fn fit_limits(wanted: &Limits, adapter: &Limits) -> Limits {
+    let mut limits = wanted.clone().or_worse_values_from(adapter);
+    // Lowering is not the whole of fitting. eframe asks for 8192-pixel textures, which is less
+    // than most graphics chips offer and less than a wide window needs: wgpu refuses to make a
+    // surface larger than the device's `max_texture_dimension_2d`, so a 5120-wide display at 2×
+    // scaling (a 10240-pixel surface) aborted the app on a chip that offers 32768 (#2716).
+    // Asking for what the adapter offers costs nothing and asking for more is what fails, so the
+    // largest texture is the adapter's, never eframe's default.
+    limits.max_texture_dimension_2d = limits.max_texture_dimension_2d.max(adapter.max_texture_dimension_2d);
+    limits
+}
+
+/// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]).
+/// Applied after `configure` on Windows, whose probe judges adapters by what eframe wants.
+pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
+    if let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
+        let wanted = Arc::clone(&create.device_descriptor);
+        create.device_descriptor = Arc::new(move |adapter| {
+            let mut descriptor = wanted(adapter);
+            descriptor.required_limits = fit_limits(&descriptor.required_limits, &adapter.limits());
+            descriptor
+        });
+    }
+}
 
 /// What the start-up probe learned about one DirectX 12 adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

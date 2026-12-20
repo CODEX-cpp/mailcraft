@@ -674,6 +674,28 @@ fn tracking_pixels_and_hidden_pictures_are_dropped() {
 }
 
 #[test]
+fn a_zero_max_width_alone_keeps_a_table_cells_confirmation_link() {
+    let button = "<a href='https://example.test/confirm' style='display:inline-block;padding:8px 12px;background:#1863dc'>Confirm email</a>";
+    for cell in ["td", "th"] {
+        let html = |attributes: &str| {
+            format!(
+                "<p>Verify your address.</p><table role='presentation' style='width:100%'><tr><{cell}{attributes}>{button}</{cell}></tr></table><p>End.</p>"
+            )
+        };
+        let control = html("");
+        let expected = parse(&control);
+        for limited in
+            [html(" style='max-width:0'"), format!("<style>.cell{{max-width:0!important}}</style>{}", html(" class='cell' style='max-width:160px'"))]
+        {
+            let (visible, hidden) = crate::text_and_hidden(&limited);
+            assert!(visible.contains("Confirm email"), "{limited}");
+            assert!(!hidden.contains("Confirm email"), "{limited}");
+            assert_eq!(parse(&limited), expected, "the cell and link match the control: {limited}");
+        }
+    }
+}
+
+#[test]
 fn hidden_content_is_not_shown() {
     for hidden in [
         r#"<div style="display:none">SECRET</div>"#,
@@ -684,6 +706,7 @@ fn hidden_content_is_not_shown() {
         r#"<font style="font-size:0">SECRET</font>"#,
         r#"<p style="visibility:hidden">SECRET</p>"#,
         r#"<div style="max-height:0px;overflow:hidden">SECRET</div>"#,
+        r#"<div style="max-width:0">SECRET</div>"#,
         r#"<div style="height:0;overflow:hidden">SECRET</div>"#,
         r#"<div style="mso-hide:all;display:none">SECRET</div>"#,
         r#"<div style="font-size:0;line-height:0">SECRET<b>SECRET</b><p>SECRET</p></div>"#,
@@ -691,6 +714,11 @@ fn hidden_content_is_not_shown() {
         r#"<table style="display:none"><tr><td>SECRET</td></tr></table>"#,
         r#"<table><tr style="display:none"><td>SECRET</td></tr></table>"#,
         r#"<table><tr><td style="display:none">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;display:none">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;visibility:hidden">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;overflow-x:hidden">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0" hidden>SECRET</td></tr></table>"#,
+        r#"<table><tr hidden><td style="max-width:0">SECRET</td></tr></table>"#,
         r#"<ul style="display:none"><li>SECRET</li></ul>"#,
         r#"<h1 style="display:none">SECRET</h1>"#,
         r#"<blockquote style="display:none">SECRET</blockquote>"#,
@@ -802,6 +830,20 @@ fn data_tables() {
     assert_eq!((t.columns, t.rows.first().and_then(|r| r.cells.first()).and_then(|c| c.width)), (2, Some(Length::Percent(50))));
     // `<thead>` and `<caption>` say data; the caption is text above the table.
     assert_eq!(dump("<table><caption>Totals</caption><thead><tr><td>a</td></tr></thead></table>"), ["p|Totals", "data[(p|a)]"]);
+    // Separator rules over all the columns and a short note under the grid keep the grid data.
+    let report = "<table><tr><td><b>Num</b></td><td><b>Name</b></td><td><b>Size</b></td></tr>\
+                  <tr><td colspan=3><hr /></td></tr>\
+                  <tr><td>1</td><td>one.example</td><td>64 GB</td></tr>\
+                  <tr><td colspan=3><hr /></td></tr>\
+                  <tr><td colspan=2>Taken: 17 min</td></tr></table>";
+    assert_eq!(dump(report), ["data[(p|[B:Num])(p|[B:Name])(p|[B:Size])][(x3 hr|)][(p|1)(p|one.example)(p|64 GB)][(x3 hr|)][(x2 p|Taken: 17 min)]"]);
+    // A note over all the columns may say more than a cell of the grid may.
+    let note = format!(
+        "<table><tr><td>a</td><td>1</td></tr><tr><td>b</td><td>2</td></tr><tr><td colspan=2>{}</td></tr></table>",
+        "x".repeat(DATA_CELL_TEXT + 8)
+    );
+    let (_, t) = only_table(&note);
+    assert!(!t.layout, "a note over all the columns is not what lays a table out");
 }
 
 #[test]
@@ -829,6 +871,14 @@ fn layout_tables() {
     // A table with a table inside lays things out.
     let nested = "<table><tr><td><table><tr><th>k</th><th>v</th></tr><tr><td>a</td><td>1</td></tr></table></td><td>side</td></tr></table>";
     assert_eq!(dump(nested), ["layout[(data[(th p|[B:k])(th p|[B:v])][(p|a)(p|1)])(p|side)]"]);
+    // A note over all the columns rescues nothing: a cell of the grid that says too much still
+    // lays the table out.
+    let wrapper = format!(
+        "<table><tr><td>{}</td><td>x</td></tr><tr><td>b</td><td>2</td></tr><tr><td colspan=2>note</td></tr></table>",
+        "a".repeat(DATA_CELL_TEXT + 8)
+    );
+    let (_, t) = only_table(&wrapper);
+    assert!(t.layout, "a grid cell of more than a little text lays the table out");
     // What a wrapper asks for keeps it: a width, a background, a frame.
     assert_eq!(dump("<table width=600 align=center><tr><td>x</td></tr></table>"), ["layout.c w=600[(p|x)]"]);
     assert_eq!(

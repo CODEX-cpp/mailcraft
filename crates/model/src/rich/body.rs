@@ -6,8 +6,10 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod capitals;
+
 use super::find::{Place, moved};
-use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
+use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -81,9 +83,12 @@ pub struct RichBody {
     undo: Vec<Step>,
     #[serde(skip)]
     redo: Vec<Step>,
-    /// Where typing goes on in the same undo step.
+    /// The start and end of the typed text in the current undo step.
     #[serde(skip)]
-    typing: Option<usize>,
+    typing: Option<(usize, usize)>,
+    /// Whether the next typed characters may join the last undo step.
+    #[serde(skip)]
+    typing_continues: bool,
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
@@ -131,9 +136,12 @@ impl RichBody {
         &self.text
     }
 
-    /// The text without formatting (positions count its characters).
+    /// The text without formatting (positions count its characters). A manual line break is a
+    /// newline here, one character for one, so the text an agent reads (`composing.body`) is
+    /// ordinary text. The rich text still holds the line-break character.
     pub fn plain(&self) -> String {
-        self.text.text()
+        let text = self.text.text();
+        if text.contains(super::LINE_BREAK) { text.replace(super::LINE_BREAK, "\n") } else { text }
     }
 
     pub fn selection(&self) -> Selection {
@@ -241,6 +249,18 @@ impl RichBody {
         self.typing = None;
     }
 
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as one step
+    /// whose [`Mark`] its holder puts back when it is undone or redone. The selection stays.
+    pub fn append_marked(&mut self, fragment: &RichText, mark: Mark) -> Result<(), ModelError> {
+        let mut text = self.text.clone();
+        text.append(fragment)?;
+        self.push_step(Some(mark));
+        self.text = text;
+        self.pending = None;
+        self.typing = None;
+        Ok(())
+    }
+
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
         self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });
@@ -302,16 +322,42 @@ impl RichBody {
             self.typing = None;
             return Ok(());
         }
-        let continues = sel.is_empty() && self.typing == Some(sel.head) && !text.contains(['\n', '\r']) && self.can_undo();
+        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !ends_line(text) && self.can_undo());
         let mut end = 0;
-        self.edit(continues, |t, s| {
+        self.edit(start.is_some() && self.typing_continues, |t, s| {
             t.delete(sel.start(), sel.end())?;
             end = t.insert(sel.start(), text, &style)?;
             *s = Selection::caret(end);
             Ok(())
         })?;
         self.pending = None;
-        self.typing = (!text.contains(['\n', '\r'])).then_some(end);
+        self.typing = (!ends_line(text)).then_some((start.map_or(sel.start(), |(start, _)| start), end));
+        self.typing_continues = true;
+        Ok(())
+    }
+
+    /// Finish a typed word, then capitalize the first word of the sentence if needed.
+    /// The correction is its own undo step, so Undo restores what was typed.
+    pub fn type_with_auto_capitalization(&mut self, text: &str, language: &str) -> Result<(), ModelError> {
+        let sel = self.selection;
+        // (U+2028 is a manual line break, `LINE_BREAK`: Shift+Enter.)
+        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n" | "\u{2028}") {
+            self.typing.filter(|&(_, end)| end == sel.head).and_then(|(start, _)| capitals::find(&self.text, start, sel.head, language))
+        } else {
+            None
+        };
+        self.type_text(text)?;
+        let Some(initial) = initial else { return Ok(()) };
+        let extra = initial.extra_chars();
+        if self.text.storage_len().saturating_add(extra) > MAX_CHARS {
+            return Ok(());
+        }
+        self.edit(false, |text, selection| {
+            initial.replace(text)?;
+            *selection = Selection::caret(selection.head.saturating_add(extra));
+            Ok(())
+        })?;
+        self.typing = None;
         Ok(())
     }
 
@@ -339,6 +385,33 @@ impl RichBody {
             *s = Selection::caret(start);
             Ok(())
         })?;
+        self.typing = None;
+        Ok(true)
+    }
+
+    /// After a space or a line end typed at the caret: the word before it, when it is a web
+    /// address (`http://`, `https://`, or `www.` which gets `https://`), becomes a link to itself,
+    /// as an undo step of its own (Undo leaves the address as text). Punctuation that closes the
+    /// sentence around it stays outside the link. Nothing for a word with a link in it already or an
+    /// address [`safe_link`](super::safe_link) refuses. Whether it changed.
+    pub fn auto_link(&mut self) -> Result<bool, ModelError> {
+        let sel = self.selection;
+        if !sel.is_empty() || sel.head == 0 {
+            return Ok(false);
+        }
+        let end = sel.head - 1;
+        let Some((start, _)) = self.text.paragraph_span(end) else { return Ok(false) };
+        let before = self.text.slice(start, end)?.text();
+        let word = before.rsplit(|c: char| c.is_whitespace() || c == OBJECT).next().unwrap_or("");
+        let Some((skip, url)) = web_address(word) else { return Ok(false) };
+        let to = end - (word.chars().count() - skip - url.chars().count());
+        let from = to - url.chars().count();
+        if self.text.slice(from, to)?.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.style.link.is_some()) {
+            return Ok(false);
+        }
+        let www = url.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("www."));
+        let Some(address) = super::safe_link(&if www { format!("https://{url}") } else { url.to_string() }) else { return Ok(false) };
+        self.edit(false, |t, _| t.format(from, to, &Format::Link(Some(address))))?;
         self.typing = None;
         Ok(true)
     }
@@ -376,14 +449,20 @@ impl RichBody {
             return self.delete(sel.start(), sel.end());
         }
         let at = sel.head;
-        let at_start = at == 0 || self.plain().chars().nth(at - 1) == Some('\n');
+        // The paragraph's own start, not a newline in the plain view: a manual line break is a
+        // newline there, and Backspace deletes that break rather than ending the list item.
+        let at_start = self.text.paragraph_span(at).is_some_and(|(start, _)| start == at);
         if at_start && self.text.list_at(at) != ListKind::None {
             return self.edit(false, |t, _| t.set_list(at, at, ListKind::None));
         }
         if at == 0 {
             return Ok(());
         }
-        self.delete(at - 1, at)
+        let typing = self.typing.filter(|&(start, end)| start < at && end == at);
+        self.delete(at - 1, at)?;
+        self.typing = typing.map(|(start, _)| (start, at - 1));
+        self.typing_continues = false;
+        Ok(())
     }
 
     /// Delete: the selection, or the character (or paragraph break) after the caret.
@@ -705,4 +784,55 @@ impl RichBody {
         self.typing = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
+}
+
+/// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+/// The web address a typed word holds, and how many characters of the word come before it: the
+/// word without an opening bracket or quote, and without what closes the sentence after it (a
+/// closing bracket goes only when the address did not open it, so `…/Rust_(language)` stays
+/// whole). `None` when what is left does not start as a web address or is only its start, and
+/// for a word too long to hold one.
+fn web_address(word: &str) -> Option<(usize, &str)> {
+    // No address is longer, and the trimming below is not for a page of brackets.
+    if word.len() > 2 * MAX_LINK {
+        return None;
+    }
+    let inner = word.trim_start_matches(['(', '[', '<', '"', '\'']);
+    let skip = word.chars().count() - inner.chars().count();
+    let count = |s: &str, c: char| s.chars().filter(|x| *x == c).count();
+    let mut url = inner;
+    loop {
+        let cut = url.trim_end_matches(['.', ',', ';', ':', '!', '?', '"', '\'', '>']);
+        // A closing bracket is the sentence's when the address did not open it.
+        let cut = match cut.chars().next_back() {
+            Some(')') if count(cut, ')') > count(cut, '(') => cut.strip_suffix(')').unwrap_or(cut),
+            Some(']') if count(cut, ']') > count(cut, '[') => cut.strip_suffix(']').unwrap_or(cut),
+            _ => cut,
+        };
+        if cut.len() == url.len() {
+            break;
+        }
+        url = cut;
+    }
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        url.get(8..)?
+    } else if lower.starts_with("http://") {
+        url.get(7..)?
+    } else if lower.starts_with("www.") {
+        // `www.` alone, or with one more label only (`www.example`), is not an address yet.
+        let rest = url.get(4..)?;
+        let (name, tld) = rest.split(['/', '?', '#']).next()?.rsplit_once('.')?;
+        if name.is_empty() || tld.is_empty() {
+            return None;
+        }
+        rest
+    } else {
+        return None;
+    };
+    (!rest.is_empty()).then_some((skip, url))
+}
+
+fn ends_line(text: &str) -> bool {
+    text.contains(['\n', '\r', super::LINE_BREAK])
 }

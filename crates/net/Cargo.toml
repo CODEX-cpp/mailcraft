@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 mailcraft-time = { workspace = true }
 mailcraft-model = { workspace = true }
+mailcraft-names = { workspace = true }
 mailcraft-mime = { workspace = true }
 mailcraft-mime-model = { workspace = true }
 mailcraft-proto = { workspace = true }
@@ -33,6 +34,9 @@ flate2 = { workspace = true }
 serde_json = { workspace = true }
 mailcraft-charset = { workspace = true }
 ring = { workspace = true }
+# A card a contacts server sends by `GET` has a character a fold cut in two put back together where
+# a `.vcf` file's is (`mailcraft_vcard::mended`): never in vCard 2.1 or in a set of its own.
+mailcraft-vcard = { workspace = true }
 # The Favorites of Outlook come inside an XML document (`graph::favorites`): read by a reader
 # that takes no DTD and expands no entity.
 quick-xml = { workspace = true }

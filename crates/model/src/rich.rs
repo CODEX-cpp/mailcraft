@@ -19,6 +19,8 @@
 //! one `\n` each. That is also the text a plain editor shows, so a position means the same in
 //! both. Every edit takes any positions and any text: positions past the end are an error, text
 //! loses its control characters, and sizes are capped ([`MAX_CHARS`], [`MAX_PARAGRAPHS`]).
+//! A manual line break ([`LINE_BREAK`]) is one character inside a paragraph. It goes out as
+//! `<br>` in HTML and as a new line in the plain part.
 //!
 //! [`RichBody`] adds what writing needs on top: the selection, the formatting the next typed
 //! character takes, and undo inside the message.
@@ -53,6 +55,12 @@ pub const MAX_LEVEL: u8 = 7;
 
 /// The character a picture stands as in the text (U+FFFC OBJECT REPLACEMENT CHARACTER).
 pub const OBJECT: char = '\u{fffc}';
+
+/// A line break inside a paragraph (Shift+Enter in the composer). It is not a new paragraph:
+/// the paragraph's list and indent continue. The HTML that goes out writes it as `<br>`, and the
+/// plain part as a new line. The editor may draw a return mark over it while editing; that mark
+/// is not this character and is not sent.
+pub const LINE_BREAK: char = '\u{2028}';
 
 /// The most families one font asks for, and the longest of their names: the same shape a
 /// message's `font-family` is kept in (`mailcraft_html::style::family`), so a list that goes out
@@ -482,9 +490,12 @@ pub fn safe_link(url: &str) -> Option<String> {
 }
 
 /// Text as a body may hold it: no control characters but the tab, no line breaks (they split
-/// paragraphs, see [`lines`]), and no [`OBJECT`] (only a picture run holds one).
+/// paragraphs, see [`lines`]), and no [`OBJECT`] (only a picture run holds one). A manual line
+/// break is named beside the tab so it is obvious that it stays. It is not a control character,
+/// so the filter would keep it without that name. It is one character of the paragraph, not a
+/// new paragraph.
 fn clean_line(s: &str) -> String {
-    s.chars().filter(|c| (*c == '\t' || !c.is_control()) && *c != OBJECT).collect()
+    s.chars().filter(|c| (*c == '\t' || *c == LINE_BREAK || !c.is_control()) && *c != OBJECT).collect()
 }
 
 /// The lines of `text`, whatever ends them (`\r\n`, `\r`, `\n`), each cleaned.
@@ -560,6 +571,12 @@ pub struct CellText {
 }
 
 impl PastedTable {
+    /// What this table costs against [`MAX_CHARS`] when rich text keeps it: its grid and the
+    /// bytes of its cells.
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
     pub fn new(columns: u16, mut rows: Vec<Vec<TableCell>>) -> Option<Self> {
         let width = usize::from(columns);
         let height = rows.len();
@@ -653,17 +670,49 @@ impl PastedTable {
 }
 
 fn append_plain_run(out: &mut String, text: &str, style: &Style) {
-    out.push_str(text);
-    if let Some(url) = &style.link {
-        let shown = text.trim();
-        let bare = url.split_once(':').map_or(url.as_str(), |(_, r)| r.trim_start_matches('/'));
-        // A telephone number says its link however it is spaced (`+44 (0)20…`).
-        let digits = |t: &str| t.replace("(0)", "").chars().filter(char::is_ascii_digit).collect::<String>();
-        let number = url.to_ascii_lowercase().starts_with("tel:") && digits(shown) == digits(bare);
-        if !number && !shown.eq_ignore_ascii_case(url) && !shown.eq_ignore_ascii_case(bare) {
-            out.push_str(&format!(" <{url}>"));
-        }
+    // A manual line break is a new line in the plain part, never the separator character itself.
+    if text.contains(LINE_BREAK) {
+        out.push_str(&text.replace(LINE_BREAK, "\n"));
+    } else {
+        out.push_str(text);
     }
+    if let Some(url) = &style.link {
+        append_plain_link(out, text, url);
+    }
+}
+
+/// ` <url>` after `shown` (a link's text, or a picture's description), unless it already says it.
+fn append_plain_link(out: &mut String, shown: &str, url: &str) {
+    let shown = shown.trim();
+    let bare = url.split_once(':').map_or(url, |(_, r)| r.trim_start_matches('/'));
+    // A telephone number says its link however it is spaced (`+44 (0)20…`).
+    let digits = |t: &str| t.replace("(0)", "").chars().filter(char::is_ascii_digit).collect::<String>();
+    let number = url.to_ascii_lowercase().starts_with("tel:") && digits(shown) == digits(bare);
+    // A host after `//` (`https://`, not `mailto:`) may have a user name before it.
+    let authority = url.split_once(':').is_some_and(|(_, r)| r.starts_with("//"));
+    if !number && !same_address(shown, url, authority) && !same_address(shown, bare, authority) {
+        out.push_str(&format!(" <{url}>"));
+    }
+}
+
+/// Whether two addresses are the same: their scheme and host (`https://Lumen.example` of
+/// `https://Lumen.example/Sale`, `Lumen.example` of `Lumen.example/Sale`) in either case, what
+/// follows (path, query) letter for letter, as `/Sale` and `/sale` can be different pages. With an
+/// `authority`, a user name before the host (`Ada@` of `https://Ada@Lumen.example`) is letter for
+/// letter too; a mail address (`Ada@Lumen.example` of `mailto:`) has none and is in either case.
+fn same_address(a: &str, b: &str, authority: bool) -> bool {
+    // Where the user name starts (after the scheme), where the host starts and where it ends.
+    let bounds = |s: &str| {
+        let user = s.find("://").filter(|&i| !s[..i].contains(['/', '?', '#'])).map_or(0, |i| i + 3);
+        let end = s[user..].find(['/', '?', '#']).map_or(s.len(), |i| user + i);
+        let host = if authority { s[user..end].rfind('@').map_or(user, |i| user + i + 1) } else { user };
+        (user, host, end)
+    };
+    let ((a_user, a_host, a_end), (b_user, b_host, b_end)) = (bounds(a), bounds(b));
+    a[..a_user].eq_ignore_ascii_case(&b[..b_user])
+        && a[a_user..a_host] == b[b_user..b_host]
+        && a[a_host..a_end].eq_ignore_ascii_case(&b[b_host..b_end])
+        && a[a_end..] == b[b_end..]
 }
 
 impl Run {
@@ -1035,7 +1084,8 @@ impl RichText {
     }
 
     /// [`RichText::to_plain`], with a picture as its description in brackets when `describe` has
-    /// one for it (`[Lumen Studio logo]`), else left out.
+    /// one for it (`[Lumen Studio logo]`), its link's address after it as a text link's is (one
+    /// [`safe_link`] accepts), else left out.
     pub fn to_plain_with(&self, describe: impl Fn(u32) -> Option<String>) -> String {
         let mut out = String::new();
         let numbers = numbers(&self.paragraphs);
@@ -1059,6 +1109,10 @@ impl RichText {
                 if let Some(id) = run.picture {
                     if let Some(text) = describe(id).map(|t| clean_line(&t)).filter(|t| !t.trim().is_empty()) {
                         out.push_str(&format!("[{}]", text.trim()));
+                        // Only an address the HTML part would write.
+                        if let Some(url) = run.style.link.as_deref().and_then(safe_link) {
+                            append_plain_link(&mut out, &text, &url);
+                        }
                     }
                     continue;
                 }
@@ -1360,6 +1414,18 @@ impl RichText {
         Ok(at + added)
     }
 
+    /// Put another document's paragraphs after the last one, as paragraphs of their own: none
+    /// joins the paragraph there, and none is part of a signature. Nothing when it has none.
+    pub fn append(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        if self.storage_len().saturating_add(fragment.storage_len()).saturating_add(1) > MAX_CHARS
+            || self.paragraphs.len().saturating_add(fragment.paragraphs.len()) > MAX_PARAGRAPHS
+        {
+            return Err(ModelError::Invalid("the message can't hold that much text".into()));
+        }
+        self.paragraphs.extend(fragment.paragraphs.iter().map(|p| Paragraph { signature: false, ..p.clone() }));
+        Ok(())
+    }
+
     /// Text plus the data held by table objects, for storage and history limits.
     pub(super) fn storage_len(&self) -> usize {
         self.pasted_tables().fold(self.len(), |size, table| size.saturating_add(table.size))
@@ -1469,12 +1535,29 @@ impl RichText {
     /// Make the text `text` with as small an edit as there is: the characters both share at the
     /// start and at the end keep their formatting, and what is typed in between takes the style
     /// of the character before it. What a plain editor's change becomes.
+    ///
+    /// A manual line break is a newline in `text`, one character for one, as in
+    /// [`RichBody::plain`](crate::rich::RichBody::plain). One that was already there stays a
+    /// manual line break when this text is written back. A newline in the part that changed
+    /// starts a paragraph. A paragraph break already in the text keeps a newline of its own: a
+    /// manual break beside it is not what an unchanged newline matches.
     pub fn set_text(&mut self, text: &str) -> Result<(), ModelError> {
         let new: Vec<char> = lines(text).join("\n").chars().collect();
         let old: Vec<char> = self.text().chars().collect();
-        let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let (old_nl, new_nl) = (newline_counts(&old), newline_counts(&new));
+        let mut prefix = 0;
+        while prefix < old.len() && prefix < new.len() && same_char(&old, prefix, &new, prefix, &old_nl, &new_nl) {
+            prefix += 1;
+        }
         let max_suffix = old.len().min(new.len()) - prefix;
-        let suffix = old.iter().rev().zip(new.iter().rev()).take(max_suffix).take_while(|(a, b)| a == b).count();
+        let mut suffix = 0;
+        while suffix < max_suffix {
+            let (oi, ni) = (old.len() - 1 - suffix, new.len() - 1 - suffix);
+            if oi < prefix || ni < prefix || !same_char(&old, oi, &new, ni, &old_nl, &new_nl) {
+                break;
+            }
+            suffix += 1;
+        }
         let (old_end, new_end) = (old.len() - suffix, new.len() - suffix);
         let typed: String = new.get(prefix..new_end).map(|s| s.iter().collect()).unwrap_or_default();
         let mut style = self.style_at(prefix);
@@ -1484,6 +1567,35 @@ impl RichText {
         next.insert(prefix, &typed, &style)?;
         *self = next;
         Ok(())
+    }
+}
+
+/// How many `\n` each prefix of `chars` holds. Index `i` is the count in `chars[..i]`.
+fn newline_counts(chars: &[char]) -> Vec<u32> {
+    let mut count = 0u32;
+    let mut out = Vec::with_capacity(chars.len().saturating_add(1));
+    out.push(0);
+    for c in chars {
+        if *c == '\n' {
+            count = count.saturating_add(1);
+        }
+        out.push(count);
+    }
+    out
+}
+
+/// The same character, or a manual break standing for a newline that no paragraph break still needs.
+fn same_char(old: &[char], oi: usize, new: &[char], ni: usize, old_nl: &[u32], new_nl: &[u32]) -> bool {
+    match (old.get(oi), new.get(ni)) {
+        (Some(a), Some(b)) if a == b => true,
+        (Some(&LINE_BREAK), Some(&'\n')) => {
+            let old_after = old_nl.get(old.len()).copied().unwrap_or(0).saturating_sub(old_nl.get(oi.saturating_add(1)).copied().unwrap_or(0));
+            let new_after = new_nl.get(new.len()).copied().unwrap_or(0).saturating_sub(new_nl.get(ni.saturating_add(1)).copied().unwrap_or(0));
+            let old_before = old_nl.get(oi).copied().unwrap_or(0);
+            let new_before = new_nl.get(ni).copied().unwrap_or(0);
+            old_after <= new_after && old_before <= new_before
+        }
+        _ => false,
     }
 }
 
@@ -1519,6 +1631,10 @@ pub fn numbers(paragraphs: &[Paragraph]) -> Vec<u32> {
 
 #[cfg(test)]
 mod align_tests;
+#[cfg(test)]
+mod auto_link_tests;
+#[cfg(test)]
+mod picture_link_tests;
 #[cfg(test)]
 mod tests;
 
