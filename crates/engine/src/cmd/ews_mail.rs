@@ -36,7 +36,7 @@ use mailcraft_model::sync::{
     FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES,
     MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS, MessageOutcome, SendOutcome, SyncPhase, one_line,
 };
-use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox};
+use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
@@ -605,8 +605,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // What was made here from another mailbox (#451): the copy takes the server's id, and its
     // original goes from its own server once it is there.
+    let (lang, mut placed_said) = (s.interface_language, Vec::new());
     for done in &result.placed {
-        if super::graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {
+        if super::graph_place::place_done(&mut s.mailbox, account, done, true, lang, &mut refusals, &mut placed_said) {
             match done.outcome {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
                 _ => taken.updated += 1,
@@ -614,7 +615,21 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // What went to be made there and got no answer that could be used: counted, so that one that
+    // never gets one is refused after a few runs rather than asked for ever (#451).
+    for up in &result.unsettled {
+        for q in &mut s.mailbox.queued {
+            if let Queued::PlaceMessage { account: a, message, marker, tries, .. } = q
+                && *a == account
+                && *message == up.message
+                && *marker == up.marker
+            {
+                *tries = tries.saturating_add(1);
+            }
+        }
+    }
     let mut refused = refusals.lines();
+    refused.extend(placed_said);
     for done in &result.drafts {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
             taken.updated += 1;

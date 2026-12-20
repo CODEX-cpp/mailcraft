@@ -7,11 +7,15 @@
 //! request and recoverable.
 
 use std::cell::Cell;
+use std::future::Future;
 
-use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, MessageChange, MessageOutcome, PlaceUp};
+use mailcraft_model::sync::{
+    EwsMailRequest, EwsMailResult, MAX_PLACE_TRIES, MessageChange, MessageOutcome, PLACE_TOO_LARGE, PLACE_UNANSWERED, PlaceUp,
+};
 use mailcraft_model::{Address, Body, Message};
 
-use crate::standin::StandIn;
+use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
+use crate::standin::{StandIn, block_on};
 use crate::up_tests::{Answering, Losing, answer_of, base, message_of, run, run_with};
 
 fn whole(subject: &str, text: &str) -> Message {
@@ -163,4 +167,152 @@ fn originals_moved_out_of_the_account_go_in_one_request_and_stay_recoverable() {
     // Never for good: the owner can get them back from the dumpster.
     assert_eq!(state.deletes, ["SoftDelete"]);
     assert!(state.items.is_empty());
+}
+
+/// Answers the first `bad` requests of `operation` with `answer` (the stand-in has not seen them),
+/// and the rest as the stand-in does.
+struct FirstAnswered<'a> {
+    inner: &'a StandIn,
+    operation: &'static str,
+    answer: HttpResponse,
+    bad: Cell<u32>,
+}
+
+impl HttpExchange for FirstAnswered<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let hit = body.contains(&format!("<m:{} ", self.operation)) || body.contains(&format!("<m:{}>", self.operation));
+        let bad = hit && self.bad.get() > 0;
+        if bad {
+            self.bad.set(self.bad.get() - 1);
+        }
+        std::future::ready(if bad { Ok(self.answer.clone()) } else { block_on(self.inner.exchange(request)).unwrap() })
+    }
+}
+
+fn joined(pieces: Vec<EwsMailResult>) -> EwsMailResult {
+    let mut result = EwsMailResult::default();
+    pieces.into_iter().for_each(|piece| result.absorb(piece));
+    result
+}
+
+fn tried(mut up: PlaceUp, tries: u8) -> PlaceUp {
+    up.tries = tries;
+    up
+}
+
+#[test]
+fn a_batch_whose_answer_cant_be_used_is_counted_and_the_later_batches_of_its_folder_still_go() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    // 5 MB each: the first goes by itself, the second and the small one after it together.
+    let big = "x".repeat(5_000_000);
+    let places = vec![place(1, &filed, "One", &big, false), place(2, &filed, "Two", &big, false), place(3, &filed, "Three", "small", false)];
+    // (An answer with no message for each: the first batch's.)
+    let answer = answer_of("CreateItem", "");
+    let first_bad = FirstAnswered { inner: &standin, operation: "CreateItem", answer, bad: Cell::new(1) };
+    let (pieces, _) = run_with(&first_bad, &EwsMailRequest { places, ..base() });
+    let result = joined(pieces);
+
+    // The first is not said made nor refused: it is counted, and looked for next run.
+    assert_eq!(result.unsettled.iter().map(|up| up.message).collect::<Vec<_>>(), [1]);
+    assert!(result.unsettled.iter().all(|up| up.whole.is_none()));
+    // The batch after it went all the same, with its own markers.
+    let made: Vec<u64> = result.placed.iter().filter(|d| matches!(d.outcome, MessageOutcome::Done { .. })).map(|d| d.change.message).collect();
+    assert_eq!(made, [2, 3], "{:?}", result.placed);
+    assert_eq!(standin.state().items.iter().filter(|i| i.folder == filed).count(), 2);
+}
+
+#[test]
+fn a_lost_answer_is_counted_too() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let losing = Losing { inner: &standin, operation: "CreateItem", lost: Cell::new(1) };
+    let (pieces, _) = run_with(&losing, &EwsMailRequest { places: vec![place(1, &filed, "One", "a", false)], ..base() });
+    let result = joined(pieces);
+    assert!(result.placed.is_empty(), "{:?}", result.placed);
+    assert_eq!(result.unsettled.iter().map(|up| up.message).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_message_tried_too_often_and_not_on_the_server_is_refused_and_not_asked_again() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let places = vec![tried(place(1, &filed, "One", "a", false), MAX_PLACE_TRIES), tried(place(2, &filed, "Two", "b", false), MAX_PLACE_TRIES - 1)];
+    let result = run(&standin, &EwsMailRequest { places, ..base() });
+
+    // Looked for first; not there, so refused, and not made: the other, not yet tried so often, is.
+    assert!(
+        result.placed.iter().any(|d| d.change.message == 1 && d.outcome == MessageOutcome::Refused { status: PLACE_UNANSWERED }),
+        "{:?}",
+        result.placed
+    );
+    assert!(result.placed.iter().any(|d| d.change.message == 2 && matches!(d.outcome, MessageOutcome::Done { .. })), "{:?}", result.placed);
+    let state = standin.state();
+    let items: Vec<_> = state.items.iter().filter(|i| i.folder == filed).collect();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].marker, "mailcraft-place-2");
+}
+
+#[test]
+fn a_message_tried_too_often_that_an_earlier_try_made_is_that_one() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let up = place(1, &filed, "One", "a", false);
+    // (Made by a try whose answer was lost.)
+    let losing = Losing { inner: &standin, operation: "CreateItem", lost: Cell::new(1) };
+    run_with(&losing, &EwsMailRequest { places: vec![up.clone()], ..base() });
+    let result = run(&standin, &EwsMailRequest { places: vec![tried(up, MAX_PLACE_TRIES)], ..base() });
+    assert!(matches!(result.placed.as_slice(), [d] if matches!(d.outcome, MessageOutcome::Done { .. })), "{:?}", result.placed);
+}
+
+#[test]
+fn a_message_bigger_than_a_request_can_carry_is_refused_at_once() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    // 48 MB: over 64 MB as base64.
+    let huge = "x".repeat(48 * 1024 * 1024);
+    let places = vec![place(1, &filed, "Huge", &huge, false), place(2, &filed, "Small", "b", false)];
+    let result = run(&standin, &EwsMailRequest { places, ..base() });
+    assert!(
+        result.placed.iter().any(|d| d.change.message == 1 && d.outcome == MessageOutcome::Refused { status: PLACE_TOO_LARGE }),
+        "{:?}",
+        result.placed
+    );
+    assert!(result.placed.iter().any(|d| d.change.message == 2 && matches!(d.outcome, MessageOutcome::Done { .. })));
+    assert!(result.unsettled.is_empty());
+    assert_eq!(standin.state().items.iter().filter(|i| i.folder == filed).count(), 1);
+}
+
+#[test]
+fn a_refusal_of_the_whole_request_is_each_ones() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let answer = answer_of("CreateItem", &message_of("CreateItem", "Error", "ErrorAccessDenied"));
+    let refusing = Answering { inner: &standin, operation: "CreateItem", answer };
+    let places = vec![place(1, &filed, "One", "a", false), place(2, &filed, "Two", "b", false)];
+    let (pieces, _) = run_with(&refusing, &EwsMailRequest { places, ..base() });
+    let result = joined(pieces);
+    assert_eq!(result.placed.len(), 2, "{:?}", result.placed);
+    assert!(result.placed.iter().all(|d| d.outcome == MessageOutcome::Refused { status: 403 }), "{:?}", result.placed);
+    assert!(result.unsettled.is_empty());
+}
+
+#[test]
+fn a_look_for_markers_that_fails_is_counted_and_one_tried_too_often_is_refused() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let answer = answer_of("FindItem", &message_of("FindItem", "Error", "ErrorInvalidRestriction"));
+    let failing = Answering { inner: &standin, operation: "FindItem", answer };
+    let places = vec![place(1, &filed, "One", "a", false), tried(place(2, &filed, "Two", "b", false), MAX_PLACE_TRIES)];
+    let (pieces, _) = run_with(&failing, &EwsMailRequest { places, ..base() });
+    let result = joined(pieces);
+    // Nothing is made without the look: one is counted, the one tried too often is refused.
+    assert_eq!(created(&standin), 0);
+    assert_eq!(result.unsettled.iter().map(|up| up.message).collect::<Vec<_>>(), [1]);
+    assert!(
+        matches!(result.placed.as_slice(), [d] if d.change.message == 2 && d.outcome == MessageOutcome::Refused { status: PLACE_UNANSWERED }),
+        "{:?}",
+        result.placed
+    );
 }

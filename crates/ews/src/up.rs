@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::sync::{
     ChangeOutcome, ClearCopies, DraftDone, DraftUp, EwsMailRequest, EwsMailResult, FlagUp, FolderChange, FolderChangeDone, GraphFolder, MAX_DRAFTS,
-    MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MAX_SENDS, MessageChange, MessageChangeDone, MessageOutcome, PlaceDone, PlaceUp, SendDone,
-    SendOutcome, SendUp, SyncedAttachment, marker_id, marker_of, merge_categories,
+    MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACE_TRIES, MAX_PLACES, MAX_SENDS, MessageChange, MessageChangeDone, MessageOutcome,
+    PLACE_TOO_LARGE, PLACE_UNANSWERED, PlaceDone, PlaceUp, SendDone, SendOutcome, SendUp, SyncedAttachment, marker_id, marker_of, merge_categories,
 };
 use mailcraft_model::{FolderKind, Id, Importance, Message};
 
@@ -60,9 +60,16 @@ const MOVE_BATCH: usize = 25;
 /// one (a server takes a request of a few megabytes; one bigger than that goes by itself).
 const PLACE_BATCH: usize = 25;
 const PLACE_REQUEST_BYTES: usize = 8 * 1024 * 1024;
-/// Most markers looked for in one request, and the longest message made from its MIME.
+/// Most markers looked for in one request.
 const PLACE_FIND: usize = 50;
-const MAX_PLACE_MIME: usize = 64 * 1024 * 1024;
+/// The biggest request an Exchange server takes by default (Exchange Web Services'
+/// `maxAllowedContentLength` and `maxReceivedMessageSize`, 64 MB: Microsoft's "Message size
+/// limits in Exchange Server"), with room for the envelope around a message.
+const PLACE_REQUEST_LIMIT: usize = 64 * 1024 * 1024;
+const PLACE_ENVELOPE: usize = 1024 * 1024;
+/// The longest message made from its MIME: one whose base64 fills a request by itself. A longer
+/// one is refused at once, and goes back to where it was (said), not asked again at every run.
+const MAX_PLACE_MIME: usize = (PLACE_REQUEST_LIMIT - PLACE_ENVELOPE) / 4 * 3;
 
 /// The moves at the head of `changes` that can go up in one request: into one folder that is
 /// known to the server already, each a different message. (A copy, a move into a folder made in
@@ -542,6 +549,9 @@ impl<E: HttpExchange> Run<'_, E> {
     async fn place_into(&mut self, folder: &str, ups: &[&PlaceUp], piece: &mut EwsMailResult) -> Result<(), Asked> {
         let done = |up: &PlaceUp, outcome: MessageOutcome| PlaceDone { change: up.without_data(), outcome };
         let made = |saved: &Saved| MessageOutcome::Done { categories: None, flag: None, folder: folder.to_owned(), id: saved.id.clone() };
+        // (Tried too often already: refused, and put back where it was. Only once the server is
+        // known not to have it, or can't be asked: never one it may have made.)
+        let unanswered = MessageOutcome::Refused { status: PLACE_UNANSWERED };
         // What an earlier run made whose answer was lost, found by its marker: that is it.
         let markers: Vec<String> = ups.iter().map(|up| up.marker.clone()).filter(|marker| !marker.is_empty()).collect();
         let mut found: HashMap<String, Saved> = HashMap::new();
@@ -554,8 +564,19 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
                 Err(stop @ Asked::Stop(_)) => return Err(stop),
-                // (Not looked for: none is made now, for one found later would have been made twice.)
-                Err(_) => return Ok(()),
+                // (Not looked for: none is made now, for one found later would have been made
+                // twice. The run is counted for each, and one tried too often goes back, said.)
+                Err(_) => {
+                    log::warn!("ews up: messages from another mailbox couldn't be looked for by their marker; they wait for the next run");
+                    for up in ups {
+                        if up.tries >= MAX_PLACE_TRIES {
+                            piece.placed.push(done(up, unanswered.clone()));
+                        } else {
+                            piece.unsettled.push(up.without_data());
+                        }
+                    }
+                    return Ok(());
+                }
             }
         }
         let mut items: Vec<(&PlaceUp, PlacedItem)> = Vec::new();
@@ -564,16 +585,24 @@ impl<E: HttpExchange> Run<'_, E> {
                 piece.placed.push(done(up, made(saved)));
                 continue;
             }
+            if up.tries >= MAX_PLACE_TRIES {
+                log::warn!("ews up: a message from another mailbox got no answer that could be used {} times; it is not asked again", up.tries);
+                piece.placed.push(done(up, unanswered.clone()));
+                continue;
+            }
             let Some(whole) = up.whole.as_deref() else { continue };
             let date = if whole.date == 0 { mailcraft_time::now() } else { whole.date };
             let offset_minutes = mailcraft_time::local_offset_minutes(date);
             let mime = mailcraft_mime_model::write(&Message { date, ..whole.clone() }, &WriteOptions { include_bcc: false, offset_minutes });
             if mime.len() > MAX_PLACE_MIME {
-                piece.placed.push(done(up, MessageOutcome::Refused { status: 400 }));
+                log::warn!("ews up: a message from another mailbox is bigger than a request to the server can carry; it is not asked");
+                piece.placed.push(done(up, MessageOutcome::Refused { status: PLACE_TOO_LARGE }));
                 continue;
             }
             items.push((up, PlacedItem { mime, read: up.read, sent: up.date, received: up.received, marker: up.marker.clone() }));
         }
+        // (No answer that could be used: maybe made, looked for by the marker next run; counted.)
+        let unsettled = |up: &PlaceUp, piece: &mut EwsMailResult| piece.unsettled.push(up.without_data());
         let mut at = 0;
         while at < items.len() {
             // As many as one request takes: by count, and by the bytes of their MIME.
@@ -586,47 +615,58 @@ impl<E: HttpExchange> Run<'_, E> {
                 end += 1;
             }
             let batch = items.get(at..end).unwrap_or_default();
+            at = end;
             let op = CreatePlaced::new(folder, batch.iter().map(|(_, item)| item.clone()).collect());
             log::info!("ews up: {} messages made from another mailbox in one request", batch.len());
             match self.ask_once(&op.element(), &|reply| op.answers(reply)).await {
                 Ok(answers) => {
                     for ((up, _), answer) in batch.iter().zip(answers) {
                         let outcome = match answer {
-                            Ok(saved) => Some(made(&saved)),
-                            Err(ResponseCode::FolderNotFound) => Some(MessageOutcome::Gone),
+                            Ok(saved) => made(&saved),
+                            Err(ResponseCode::FolderNotFound) => MessageOutcome::Gone,
                             // Busy for this one while the others were made: it is not refused, and is
                             // left for the next run, which looks for it by its marker before it asks again.
-                            Err(ResponseCode::ServerBusy) => None,
-                            Err(code) => settle(Asked::Code(code))?,
+                            Err(ResponseCode::ServerBusy) => continue,
+                            // (A timeout, or the server's own failure, may follow a message made.)
+                            Err(ResponseCode::TimeoutExpired | ResponseCode::InternalServerError { .. }) => {
+                                unsettled(up, piece);
+                                continue;
+                            }
+                            Err(code) => match settle(Asked::Code(code))? {
+                                Some(outcome) => outcome,
+                                None => continue,
+                            },
                         };
-                        if let Some(outcome) = outcome {
-                            piece.placed.push(done(up, outcome));
-                        }
+                        piece.placed.push(done(up, outcome));
                     }
                 }
                 Err(stop @ Asked::Stop(_)) => return Err(stop),
                 Err(Asked::Code(ResponseCode::FolderNotFound)) => {
                     piece.placed.extend(batch.iter().map(|(up, _)| done(up, MessageOutcome::Gone)));
                 }
-                // An answer that can't be read may follow items that were made: it is taken as lost,
-                // not as a refusal of each (they would be put back and made again). The next run
-                // looks for each by its marker before it asks again.
-                Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
+                // An answer that can't be read, or none, may follow items that were made: it is taken
+                // as lost, not as a refusal of each (they would be put back and made again). The next
+                // run looks for each by its marker before it asks again; the batches after this one
+                // go ahead, each with its own markers.
+                Err(
+                    Asked::Bad
+                    | Asked::Unreadable
+                    | Asked::TooLarge
+                    | Asked::Lost
+                    | Asked::Code(ResponseCode::TimeoutExpired | ResponseCode::InternalServerError { .. }),
+                ) => {
                     log::warn!(
-                        "ews up: the answer to messages made from another mailbox could not be read; they are looked for by their marker next run"
+                        "ews up: the answer to messages made from another mailbox could not be used; they are looked for by their marker next run"
                     );
-                    return Ok(());
+                    batch.iter().for_each(|(up, _)| unsettled(up, piece));
                 }
+                // (A refusal of the whole request is each one's.)
                 Err(error) => {
-                    // (A refusal of the whole request is each one's; no answer is found by the marker next run.)
                     if let Some(outcome) = settle(error)? {
                         piece.placed.extend(batch.iter().map(|(up, _)| done(up, outcome.clone())));
-                    } else {
-                        return Ok(());
                     }
                 }
             }
-            at = end;
         }
         Ok(())
     }

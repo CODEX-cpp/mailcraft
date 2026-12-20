@@ -14,7 +14,7 @@ use mailcraft_model::sync::AttachmentUp;
 use mailcraft_model::{Address, Importance, Message};
 
 use crate::basic::base64;
-use crate::changes::{Saved, each_answer, id_element, line, recipients};
+use crate::changes::{Saved, each_answer, id_element, line, recipients, refusal_for_all};
 use crate::error::{Error, ResponseCode};
 use crate::folder::valid_id;
 use crate::reply::Reply;
@@ -449,15 +449,24 @@ impl CreatePlaced {
     /// What became of each message, in the order asked: its ids, or the code the server refused
     /// it with. A busy server with nothing made beside it, or an answer that isn't one for each,
     /// is the whole request's; a busy message beside messages that were made is that message's
-    /// alone ([`ResponseCode::ServerBusy`]), so that what was made is not made again.
+    /// alone ([`ResponseCode::ServerBusy`]), so that what was made is not made again. One refusal
+    /// for the whole request (a folder gone, a request the server won't take) is each one's.
     pub fn answers(&self, reply: &Reply) -> Result<Vec<Result<Saved, ResponseCode>>, Error> {
         let messages = reply.messages("CreateItem")?;
+        if let Some(refusal) = refusal_for_all(&messages, self.items.len()) {
+            let code = refusal?;
+            return Ok(self.items.iter().map(|_| Err(code.clone())).collect());
+        }
         if messages.len() != self.items.len() {
             return Err(Error::Unexpected);
         }
         each_answer(messages.iter().map(|message| message.ok().and_then(saved_in)))
     }
 }
+
+/// Entries asked of a look for markers, for each marker: room for a message made more than once
+/// (by another program, or before this look was there) beside the others, so that none hides one.
+const FIND_ROOM: usize = 4;
 
 /// `FindItem` in a folder for the messages that carry any of the markers: those made by an earlier
 /// run whose answer was lost, found and not made twice. Each is named with the marker it has.
@@ -499,7 +508,7 @@ impl FindPlaced {
             .child(shape)
             .child(
                 Element::new("m:IndexedPageItemView")
-                    .attr("MaxEntriesReturned", &self.markers.len().max(1).to_string())
+                    .attr("MaxEntriesReturned", &self.markers.len().saturating_mul(FIND_ROOM).max(1).to_string())
                     .attr("Offset", "0")
                     .attr("BasePoint", "Beginning"),
             )
