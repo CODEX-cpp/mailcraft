@@ -82,6 +82,44 @@ fn all_accounts_is_turned_off_from_the_view_tab() {
     assert!(harness.state().hit.rect("folderHeading", ALL_ACCOUNTS).is_some());
 }
 
+/// Hidden in the folder pane, All Accounts isn't put in view by `view.allAccounts` either (command
+/// search, the CLI, an agent): it is refused, and the refusal says why. Shown, it is put in view.
+#[test]
+fn hidden_all_accounts_is_refused_with_the_reason() {
+    let mut harness = window();
+    harness.state_mut().session.mailbox.add_account(mailcraft_model::Account {
+        name: "Work".into(),
+        email: "me@work.example".into(),
+        ..Default::default()
+    });
+    harness.run_steps(3);
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": false})).unwrap();
+    let folder = harness.state().session.view.folder;
+    let refused = harness.state_mut().execute("view.allAccounts", serde_json::json!({"kind": "inbox"})).unwrap_err();
+    assert!(refused.contains("All Accounts is hidden in the Folder Pane"), "{refused}");
+    assert!(mailcraft_engine::unified::of(&harness.state().session).is_none(), "not in view");
+    assert_eq!(harness.state().session.view.folder, folder, "the folder in view stays");
+
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": true})).unwrap();
+    harness.state_mut().execute("view.allAccounts", serde_json::json!({"kind": "inbox"})).unwrap();
+    assert_eq!(mailcraft_engine::unified::of(&harness.state().session), Some(FolderKind::Inbox));
+}
+
+/// The pin is `ui.pinFavorites`: `value` sets it, none turns it over, anything else is refused.
+#[test]
+fn the_pin_is_a_command() {
+    let mut harness = window();
+    assert!(!harness.state().ui.pin_favorites);
+    let answer = harness.state_mut().execute("ui.pinFavorites", serde_json::json!({"value": true})).unwrap();
+    assert_eq!(answer, serde_json::json!({"value": true}));
+    assert!(harness.state().ui.pin_favorites);
+    harness.state_mut().execute("ui.pinFavorites", serde_json::json!({})).unwrap();
+    assert!(!harness.state().ui.pin_favorites, "turned over");
+    assert!(harness.state_mut().execute("ui.pinFavorites", serde_json::json!({"value": "yes"})).is_err());
+    assert!(!harness.state().ui.pin_favorites, "left as it was");
+    assert!(crate::UI_COMMANDS.iter().any(|c| c.0 == "ui.pinFavorites"), "in command search");
+}
+
 /// Without Favorites the pin sits on the All Accounts heading and keeps All Accounts at the top
 /// while the folders under it scroll (#2359).
 #[test]
