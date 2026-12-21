@@ -5,6 +5,7 @@
 //! Pure Rust (std + serde_json). `cargo` and `git` are invoked through `std::process::Command`.
 
 mod affected;
+mod alone;
 mod assets;
 mod docs_log;
 mod doctests;
@@ -281,7 +282,18 @@ fn cmd_deny() -> Result<(), String> {
 /// tests it selects, a nextest filter such as `rdeps(=mailcraft-model)`; empty or unset, all of
 /// them. nextest doesn't run doc-tests, and the workspace has none: `cargo test --doc` runs only
 /// when one appears (`doctests.rs`), so a new one is never silently skipped.
+///
+/// One checkout's tests at a time on a machine: two side by side use up its ports (`alone.rs`).
 fn cmd_test() -> Result<(), String> {
+    let _alone = match alone::hold(&alone::path(), || {
+        eprintln!("test: waiting for another checkout's tests on this machine to finish (they would share its ports)")
+    }) {
+        Ok(lock) => Some(lock),
+        Err(why) => {
+            eprintln!("test: running without the lock that keeps one checkout's tests at a time ({why})");
+            None
+        }
+    };
     let nextest = cargo().args(["nextest", "--version"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !nextest {
         let mut c = cargo();
