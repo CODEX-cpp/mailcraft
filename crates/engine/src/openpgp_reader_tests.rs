@@ -164,6 +164,20 @@ fn a_header_line_with_no_colon_in_the_signature_part_keeps_nothing_to_check() {
     assert!(d.is_none(), "{d:?}");
 }
 
+/// Alice's inline-signed text sent as a file (a file name on its Content-Type), or labelled a
+/// character set whose bytes aren't the lines it shows (UTF-16), is no inline signature of the
+/// message: the pane shows no body of it as signed, or shows other text than the bytes hold
+/// (review of GHSA-pmw2-38rr-fqq9).
+#[test]
+fn an_inline_signed_text_shown_as_a_file_or_in_utf16_is_never_alices_signature_of_the_message() {
+    for content_type in ["text/plain; charset=utf-8; name=\"note.txt\"", "text/plain; charset=utf-16le", "text/plain; charset=iso-2022-jp"] {
+        let text = INLINE.replace("Content-Type: text/plain; charset=utf-8\n", &format!("Content-Type: {content_type}\n"));
+        assert!(text.contains(content_type));
+        let (d, _) = checked(&text);
+        assert!(d.as_ref().is_none_or(|d| d.verdict != Verdict::Verified && !alices_whole(d)), "{content_type}: {d:?}");
+    }
+}
+
 /// A PGP/MIME Encrypted message from `from` (the packets aren't read by the engine: the test plays
 /// the key holder).
 fn pgp_mime(from: &str) -> Vec<u8> {
