@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A change the server refuses with a code this program has no words of its own for (#2682): the
 //! reason the owner reads names the code, and the log says the refusal at warn level with the kind
-//! of change. The log names the code only when it is one named here (`ResponseCode::logged`): any
-//! other is whatever the server wrote, which could be the password it was sent. Nothing else the
+//! of change. The log names the code only when it is one named here or one written as the service
+//! writes its codes (`ResponseCode::logged`): any other is whatever the server wrote, which could
+//! be the password it was sent. Nothing else the
 //! server wrote (its `MessageText`) and nothing of the item (a title, a name, a folder's name)
 //! reaches either.
 
@@ -95,6 +96,12 @@ fn assert_not_logged(code: &str) {
 fn assert_warned_unnamed(code: &str, doing: &str) {
     assert_warned(UNLOGGED_CODE, doing);
     assert_not_logged(code);
+}
+
+/// The warn line for `code` and `doing` as the log may say it: [`NEW_CODE`], written as the
+/// service writes its codes, is named; the password never is.
+fn assert_warned_as_logged(code: &str, doing: &str) {
+    if code == NEW_CODE { assert_warned(code, doing) } else { assert_warned_unnamed(code, doing) }
 }
 
 /// The reason names `code`, and nothing of the item or of the server's words.
@@ -189,7 +196,7 @@ fn an_event_refused_with_a_code_of_no_words_here_names_the_code() {
             let outcome = events_refused(kind, operation, code);
             assert_eq!(outcome.result, EventResult::Refused, "{kind:?}: {outcome:?}");
             assert_named(&outcome.error, code);
-            assert_warned_unnamed(code, &format!("{kind:?}"));
+            assert_warned_as_logged(code, &format!("{kind:?}"));
         }
     }
 }
@@ -251,7 +258,7 @@ fn a_contact_refused_with_a_code_of_no_words_here_names_the_code() {
             assert_eq!(outcomes.len(), 1);
             assert_eq!(outcomes[0].result, ContactResult::Refused, "{kind:?}: {:?}", outcomes[0]);
             assert_named(&outcomes[0].error, code);
-            assert_warned_unnamed(code, &format!("{kind:?}"));
+            assert_warned_as_logged(code, &format!("{kind:?}"));
         }
     }
 }
@@ -280,7 +287,7 @@ fn a_folder_change_refused_with_a_code_of_no_words_here_names_the_code() {
             let result = mail(&refusing, &folder_request(change.clone()));
             let ChangeOutcome::Refused { why } = &result.changes[0].outcome else { panic!("{doing}: {:?}", result.changes) };
             assert_named(why, code);
-            assert_warned_unnamed(code, doing);
+            assert_warned_as_logged(code, doing);
         }
     }
 }
@@ -299,7 +306,7 @@ fn a_folder_change_refused_with_a_code_that_has_words_here_says_them() {
 }
 
 /// A message the server won't move, copy, delete or mark has a status only, as before, and the
-/// refusal is said in the log (its code only when it is one named here).
+/// refusal is said in the log (its code only when it is one named here or a plain one of the service's).
 #[test]
 fn a_message_change_refused_with_a_code_is_logged() {
     let changes = [
@@ -309,8 +316,9 @@ fn a_message_change_refused_with_a_code_is_logged() {
         (MessageChange::Update { message: 1, id: "item-1".into(), read: Some(true), flag: None, categories: None, importance: None }, "UpdateItem"),
     ];
     for (change, operation) in changes {
-        // (Two codes none named here, and one that is: it is named in the log, with its own status.)
-        for (code, status, named) in [(NEW_CODE, 400, false), (PASSWORD, 400, false), ("ErrorAccessDenied", 403, true)] {
+        // (A plain code of the service's and one named here are named in the log, each with its
+        // own status; the password is not.)
+        for (code, status, named) in [(NEW_CODE, 400, true), (PASSWORD, 400, false), ("ErrorAccessDenied", 403, true)] {
             keep_log();
             let standin = StandIn::new();
             let refusing = Refusing { inner: &standin, operation, code };
@@ -334,7 +342,7 @@ fn a_message_change_refused_with_a_code_is_logged() {
 }
 
 /// A draft the server won't make or change has a status only, and the refusal is said in the log
-/// (its code only when it is one named here).
+/// (its code only when it is one named here or a plain one of the service's).
 #[test]
 fn a_draft_refused_with_a_code_is_logged() {
     let new = DraftUp { message: 5, marker: "mark-9".into(), saves: 1, subject: Some(TITLE.into()), ..Default::default() };
@@ -353,7 +361,7 @@ fn a_draft_refused_with_a_code_is_logged() {
             };
             let result = mail(&refusing, &request);
             assert_eq!(result.drafts[0].refused, Some(400), "{doing}: {:?}", result.drafts);
-            assert_warned_unnamed(code, doing);
+            assert_warned_as_logged(code, doing);
         }
     }
 }
@@ -400,7 +408,8 @@ fn a_send_turned_away_with_a_code_that_has_words_here_says_them() {
 }
 
 /// A send answered with a code that may follow its being sent is held as "may have been sent", as
-/// before; the log says so (naming the code only when it is one named here), and doesn't call the
+/// before; the log says so (naming the code only when it is one named here or a plain one of the
+/// service's), and doesn't call the
 /// answer lost. (A send turned away before anything was done has a code of `NOT_SENT`'s, each
 /// one named here.)
 #[test]
@@ -408,7 +417,7 @@ fn a_send_answered_with_a_code_that_may_follow_it_is_held_and_logged() {
     for code in [NEW_CODE, PASSWORD] {
         keep_log();
         assert_eq!(send_answered(code), SendOutcome::Held { lost: true, why: String::new() });
-        assert_warned_unnamed(code, "send");
+        assert_warned_as_logged(code, "send");
         assert!(logged().iter().all(|(_, line)| !line.contains("was lost")), "{:?}", logged());
     }
 }
