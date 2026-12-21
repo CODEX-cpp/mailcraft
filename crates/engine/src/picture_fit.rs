@@ -47,6 +47,11 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
     limits.max_alloc = Some(MAX_ALLOC);
     decoder.set_limits(limits).ok()?;
     let (w, h) = decoder.dimensions();
+    // The limits refuse a side over the cap but not a picture whose pixels together are: a GIF's
+    // frame is drawn on a canvas the size of its screen, which its few bytes can declare vast.
+    if decoder.total_bytes() > MAX_ALLOC {
+        return None;
+    }
     if bytes.len() <= MAX_PICTURE_BYTES && w <= u32::from(MAX_SHOWN_WIDTH) {
         return None;
     }
@@ -86,12 +91,32 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
     None
 }
 
-/// Whether the picture has more than one frame.
+/// Whether the picture has more than one frame. A GIF's frames are counted by their headers
+/// alone: none is decoded or drawn, so a small file that declares a vast screen costs nothing
+/// here (decoding frames drew each on a canvas the size of that screen, with no limit).
 fn moves(bytes: &[u8], format: ImageFormat) -> bool {
-    use image::AnimationDecoder as _;
     match format {
-        ImageFormat::Gif => image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).is_ok_and(|d| d.into_frames().take(2).count() > 1),
+        ImageFormat::Gif => gif_frames(bytes, 2) > 1,
         ImageFormat::WebP => image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).is_ok_and(|d| d.has_animation()),
         _ => false,
     }
 }
+
+/// How many frames a GIF has, up to `most`, from their headers: the frames' data is skipped, never
+/// decompressed, and what can't be read ends the count.
+fn gif_frames(bytes: &[u8], most: usize) -> usize {
+    let mut options = gif::DecodeOptions::new();
+    options.skip_frame_decoding(true);
+    let Ok(mut decoder) = options.read_info(Cursor::new(bytes)) else {
+        return 0;
+    };
+    let mut frames = 0;
+    while frames < most && matches!(decoder.next_frame_info(), Ok(Some(_))) {
+        frames += 1;
+    }
+    frames
+}
+
+#[cfg(test)]
+#[path = "picture_fit_tests.rs"]
+mod picture_fit_tests;

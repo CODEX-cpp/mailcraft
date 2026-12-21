@@ -46,6 +46,8 @@ unicode-segmentation = { workspace = true }
 unicode-general-category = { workspace = true }
 # Pictures put in a message are scaled down to fit (`picture_fit`); already in the tree under egui.
 image = { workspace = true }
+# Whether a GIF moves, from its frame headers alone (`picture_fit`); already in the tree under `image`.
+gif = { workspace = true }
 
 # SHA-256 names the content files of a mailbox kept on disk (`store`). Not in the browser, which
 # keeps the mailbox as one file.

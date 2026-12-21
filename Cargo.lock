@@ -3685,6 +3685,7 @@ name = "mailcraft-engine"
 version = "0.18.0"
 dependencies = [
  "flate2",
+ "gif",
  "image",
  "libc",
  "log",
