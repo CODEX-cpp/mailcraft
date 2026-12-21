@@ -526,13 +526,16 @@ fn paste_text(app: &MailApp) -> (Vec<Event>, Option<Captured>) {
 /// A picture on the clipboard, PNG, as egui's backend hands one over (`Event::PasteImage`); none
 /// when it is larger than a picture from the clipboard is taken.
 fn picture(png: &[u8]) -> Option<Event> {
-    let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
-    let (width, height) = reader.into_dimensions().ok()?;
-    let side = |n: u32| usize::try_from(n).is_ok_and(|n| n <= crate::MAX_PICTURE_SIDE);
-    if !side(width) || !side(height) {
-        return None;
-    }
-    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
+    let side = u32::try_from(crate::MAX_PICTURE_SIDE).ok()?;
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(side);
+    limits.max_image_height = Some(side);
+    // A side's worth of pixels each way, at 16-bit RGBA: the most a picture this size decodes to.
+    limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8);
+    reader.limits(limits);
+    // `decode` refuses before decoding when the sides or the whole decoded picture are over these.
+    let image = reader.decode().ok()?.to_rgba8();
     let size = [usize::try_from(image.width()).ok()?, usize::try_from(image.height()).ok()?];
     Some(Event::PasteImage(std::sync::Arc::new(egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()))))
 }
@@ -647,3 +650,7 @@ pub(crate) fn finish(ctx: &Context, scope: Scope) {
         ctx.data_mut(|d| d.remove::<Captured>(captured(id)));
     }
 }
+
+#[cfg(test)]
+#[path = "text_menu_picture_tests.rs"]
+mod text_menu_picture_tests;

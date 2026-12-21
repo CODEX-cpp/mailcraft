@@ -111,6 +111,9 @@ fn source(params: &serde_json::Value) -> Option<(String, Vec<u8>)> {
     Some((name(path), std::fs::read(path).ok()?))
 }
 
+/// Most memory a picture may take decoded to be made smaller.
+const MAX_ALLOC: u64 = 256 * 1024 * 1024;
+
 /// `bytes` as a picture within [`MAX_PICTURE_BYTES`] and [`MAX_WIDTH`] px: PNG, or JPEG when it has
 /// no transparency and PNG is still too big, at half the width again until it fits (a few tries).
 /// And the width and the extension to name it by. `None` when it is no PNG, JPEG, GIF or WebP,
@@ -126,8 +129,13 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(16_384);
     limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(256 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_ALLOC);
     decoder.set_limits(limits).ok()?;
+    // The limits refuse a side over the cap but not a picture whose pixels together are: a GIF's
+    // frame is drawn on a canvas the size of its screen, which its few bytes can declare vast.
+    if decoder.total_bytes() > MAX_ALLOC {
+        return None;
+    }
     let img = image::DynamicImage::from_decoder(decoder).ok()?;
     let opaque = !img.color().has_alpha();
     let mut width = img.width().min(u32::from(MAX_WIDTH));
@@ -797,3 +805,7 @@ fn paper(app: &MailApp, ui: &mut egui::Ui, t: &Tokens) -> egui::Frame {
     let page = if page.fill == egui::Color32::TRANSPARENT { page.fill(t.surface) } else { page };
     page.stroke(egui::Stroke::new(1.0, border)).inner_margin(10.0)
 }
+
+#[cfg(test)]
+#[path = "signatures_shrink_tests.rs"]
+mod signatures_shrink_tests;
