@@ -500,7 +500,11 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut skipped = 0usize;
         // (What is in `unreadable_in` already, looked up in one step: a server may name thousands.)
         let mut seen = std::collections::HashSet::new();
-        for _ in 0..MAX_HIERARCHY_PAGES {
+        // (The pages of this read: a read afresh after a state the server no longer knows follows
+        // as many as any, the answer that refused the state not among them.)
+        let mut pages = 0usize;
+        while pages < MAX_HIERARCHY_PAGES {
+            pages = pages.saturating_add(1);
             let op = SyncFolderHierarchy::new(&state).in_store(self.store);
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
@@ -554,7 +558,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 Err(Asked::Code(ResponseCode::InvalidSyncState)) if !tried_afresh => {
-                    (state, tried_afresh, skipped) = (String::new(), true, 0);
+                    (state, tried_afresh, skipped, pages) = (String::new(), true, 0, 0);
                     seen.clear();
                     deltas = EwsFolderDeltas { afresh: true, ..EwsFolderDeltas::default() };
                     log::info!("ews folders: the server no longer knows the folder list's state; reading it afresh");

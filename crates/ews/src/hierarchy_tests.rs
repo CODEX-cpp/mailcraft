@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An Exchange server's folder list as `SyncFolderHierarchy` answers it: the name of a folder as
 //! its hierarchy says it (#454), where a line break or a tab parts words, as in every name coming
-//! in; and the flag that says a page is the last (#3001).
+//! in; the flag that says a page is the last (#3001); and how far a read afresh of it reads
+//! (#3087).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -123,6 +124,10 @@ impl HttpExchange for Flagged<'_> {
         if !body.contains("<m:SyncState") {
             self.read_from.store(answer, Ordering::SeqCst);
         }
+        // (An answer that refuses the request, as a state the server doesn't know, is no page.)
+        if String::from_utf8_lossy(reply.body()).contains("ResponseClass=\"Error\"") {
+            return Ok(reply);
+        }
         if let Some((name, parent)) = self.later.filter(|_| answer == 0) {
             let mut s = self.stand_in.state();
             let made = s.add_folder(name);
@@ -143,8 +148,14 @@ impl HttpExchange for Flagged<'_> {
 
 /// A run that lists the folders, from the start.
 fn run(server: &Flagged) -> EwsMailResult {
+    run_from(server, "")
+}
+
+/// A run that lists the folders, from the folder list's state `hierarchy` (empty: from the start).
+fn run_from(server: &Flagged, hierarchy: &str) -> EwsMailResult {
     let client = Client::new(URL, Secret::new(AUTHORIZATION)).unwrap();
-    let request = EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, ..Default::default() };
+    let request =
+        EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, hierarchy: hierarchy.into(), ..Default::default() };
     let mut all = EwsMailResult::default();
     block_on(sync_mail(&client, server, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece| all.absorb(piece))).unwrap();
     all
@@ -189,4 +200,21 @@ fn a_folder_list_that_always_says_0_stops_at_the_most_pages_read() {
     assert!(all.folders.is_none() && all.hierarchy.is_empty() && !all.whole);
     assert!(all.pages.is_empty(), "{:?}", all.pages);
     assert!(all.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{:?}", all.errors);
+}
+
+/// A folder list whose state the server no longer knows is read afresh as far as any read from
+/// the start: the answer that refused the state is not one of its pages (CodeRabbit on #3142).
+/// Before, the two shared `MAX_HIERARCHY_PAGES`, so a list of that many pages wasn't read.
+#[test]
+fn a_folder_list_read_afresh_for_a_lost_state_reads_the_most_pages() {
+    let stand_in = with_mail();
+    let mut flags = vec!["false"; crate::run::MAX_HIERARCHY_PAGES - 1];
+    flags.push("true");
+    let server = Flagged::new(&stand_in, &flags);
+    // (A state of another epoch: the stand-in doesn't know it.)
+    let all = run_from(&server, "S9|h|1");
+    assert_eq!(server.answers(), crate::run::MAX_HIERARCHY_PAGES + 1, "{:?}", all.errors);
+    let deltas = all.folders.unwrap();
+    assert!(deltas.afresh && deltas.changed.iter().any(|f| f.name == "Inbox"), "{deltas:?}");
+    assert!(all.errors.is_empty() && !all.pages.is_empty(), "{:?}", all.errors);
 }
