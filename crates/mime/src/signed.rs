@@ -56,6 +56,46 @@ pub fn signed_parts(bytes: &[u8]) -> Option<SignedParts> {
     Some(parts)
 }
 
+/// The line that opens a text signed inline (RFC 9580 §7).
+const SIGNED_TEXT: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
+
+/// A plain text of a message that holds a text signed inline (OpenPGP's Cleartext Signature
+/// Framework, RFC 9580 §7): the bytes to look for it in, and the words they are shown as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignedText {
+    /// The text part's bytes, its transfer encoding undone.
+    pub bytes: Vec<u8>,
+    /// Those bytes as [`crate::parse()`] shows them.
+    pub shown: String,
+    /// The text part is the message itself, not the first part of a `multipart/mixed` (a list's
+    /// footer after it, say).
+    pub whole: bool,
+}
+
+/// The text of the message `bytes` that holds a text signed inline: the message itself, or the first
+/// part of a `multipart/mixed` wrapping it, as deep as [`MAX_DEPTH`]. Read as [`crate::parse()`]
+/// reads it, so that what is checked is what is shown: a text sent as a file is none, and nor is
+/// one that doesn't show the block's first line. `None` for any other message. Never fails.
+pub fn signed_text(bytes: &[u8]) -> Option<SignedText> {
+    let (mut headers, mut body) = header::split(bytes, true);
+    for depth in 0..=MAX_DEPTH {
+        let content_type = headers.get("content-type").map(parse_params).unwrap_or_default();
+        if content_type.value != "multipart/mixed" {
+            let (bytes, shown) = crate::parse::plain_words(&headers, body)?;
+            return shown.contains(SIGNED_TEXT).then_some(SignedText { bytes, shown, whole: depth == 0 });
+        }
+        let boundary = content_type.get("boundary").filter(|b| !b.is_empty())?;
+        (headers, body) = header::split(crate::parse::split_multipart(body, boundary, 1).first()?, false);
+    }
+    None
+}
+
+/// Whether `media_type` (lower case) is that of a detached signature's part: S/MIME's (RFC 8551
+/// §3.5), also in its old form, or PGP/MIME's (RFC 3156 §5).
+pub(crate) fn is_signature_type(media_type: &str) -> bool {
+    matches!(media_type, "application/pkcs7-signature" | "application/x-pkcs7-signature" | "application/pgp-signature")
+}
+
 /// Who the header of a message or entity says sent it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sender {

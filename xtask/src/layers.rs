@@ -101,10 +101,18 @@ pub const TABLE: &[(&str, Class)] = &[
 /// TNEF streams (`tnef`) Outlook wraps files in, read with the code pages and rich text of `.pst`
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
 /// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
-/// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
-/// protocol crate (`zimbra`) shares the web-service transport (`ews`).
-pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
+/// message's bodies the reading pane shows, the text everything else reads of it, the OpenPGP check
+/// (`openpgp`) asks the reader a message is shown with (`mime`) what of it is signed, never one of
+/// its own (GHSA-fq73-px8r-vrp4), and the Zimbra protocol crate (`zimbra`) shares the web-service transport (`ews`).
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
+    &["proto", "net"],
+    &["dav", "net"],
+    &["names", "link"],
+    &["pst", "tnef", "mime", "mime-model"],
+    &["mime", "openpgp"],
+    &["html", "model"],
+    &["ews", "zimbra"],
+];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));

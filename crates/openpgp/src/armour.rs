@@ -109,14 +109,18 @@ struct Body {
     limit: usize,
     too_large: bool,
     done: bool,
+    /// Every line is armour's: a header (`Name: value`), base64, the checksum. Words anywhere
+    /// else in the block would be shown and are nobody's.
+    clean: bool,
 }
 
 impl Body {
     fn new(limit: usize) -> Body {
-        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false }
+        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false, clean: true }
     }
 
     fn line(&mut self, line: &[u8]) {
+        self.clean &= self.is_armour(line);
         if self.done || self.too_large {
             return;
         }
@@ -141,6 +145,30 @@ impl Body {
             return;
         }
         self.data.extend_from_slice(line);
+    }
+
+    /// Whether `line`, which comes next, is one that belongs in armour (RFC 9580 §6.2).
+    fn is_armour(&self, line: &[u8]) -> bool {
+        let base64 = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/');
+        if line.is_empty() {
+            return true;
+        }
+        if self.done {
+            return false;
+        }
+        if self.in_headers && line.contains(&b':') {
+            return line.split(|b| *b == b':').next().is_some_and(|name| !name.is_empty() && name.iter().all(u8::is_ascii_graphic));
+        }
+        match line.strip_prefix(b"=") {
+            Some(checksum) => checksum.len() == 4 && checksum.iter().all(base64),
+            // (`=` only as the padding at the end.)
+            None => {
+                let data = line.iter().rposition(|b| *b != b'=').map_or(0, |i| i.saturating_add(1));
+                // Nothing is decoded past the padding: more after it is only shown.
+                let ended = self.data.last() == Some(&b'=');
+                !ended && line.len().saturating_sub(data) <= 2 && line.iter().take(data).all(base64)
+            }
+        }
     }
 
     fn finish(&mut self) -> Option<Vec<u8>> {
@@ -178,8 +206,9 @@ pub(crate) struct Cleartext {
     pub(crate) span: (usize, usize),
     /// Nothing but white space around the block, and so no other block: the block is the text.
     pub(crate) alone: bool,
-    /// Its armour headers are `Hash:` lines only, and no line of the signed text is unescaped
-    /// armour. One that isn't would show words that aren't signed, so it can't be checked.
+    /// Its armour headers are `Hash:` lines only, no line of the signed text is unescaped armour,
+    /// and its signature block holds nothing but armour. One that isn't would show words that
+    /// aren't signed, so it can't be checked.
     pub(crate) well_formed: bool,
 }
 
@@ -231,6 +260,7 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
             }
             At::Signature if line_text == sig_end.as_slice() => {
                 let signature = body.finish()?;
+                well_formed &= body.clean;
                 alone &= text.get(line.next..).unwrap_or_default().iter().all(u8::is_ascii_whitespace);
                 return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed });
             }

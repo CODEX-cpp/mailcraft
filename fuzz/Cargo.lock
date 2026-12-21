@@ -2002,6 +2002,7 @@ version = "0.18.0"
 dependencies = [
  "aes-kw",
  "hkdf",
+ "mailcraft-mime",
  "mailcraft-names",
  "pgp",
  "rand_core 0.6.4",

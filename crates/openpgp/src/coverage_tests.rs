@@ -36,7 +36,7 @@ fn partly(checked: &Checked) -> bool {
 fn a_pgp_mime_message_at_the_top_covers_the_whole_message() {
     let (alice, keys) = alice();
     let checked = verify(&signed_message(&alice, HashAlgorithm::Sha256), ALICE, &keys, LATER, yes).unwrap();
-    assert_eq!(checked.coverage, Coverage { whole: true, path: vec![], span: None });
+    assert_eq!(checked.coverage, Coverage { whole: true, span: None });
     assert!(matches!(checked.outcome, Outcome::Verified(_)));
 }
 
@@ -60,7 +60,6 @@ fn a_signed_part_beside_an_unsigned_one_is_only_partly_signed() {
     );
     let checked = verify(message.as_bytes(), ALICE, &keys, LATER, yes).unwrap();
     assert!(!checked.coverage.whole);
-    assert_eq!(checked.coverage.path, vec![0]);
     assert!(partly(&checked), "{checked:?}");
 }
 
@@ -161,8 +160,11 @@ fn a_second_part_that_is_not_a_signature_lends_nothing_its_armour() {
         assert_ne!(message, text);
         assert_eq!(verify(message.as_bytes(), ALICE, &keys, LATER, yes), None, "{message}");
     }
-    // The type is read as MIME reads it: in any case, with parameters.
-    let upper = text.replacen("Content-Type: application/pgp-signature;", "Content-Type: Application/PGP-Signature ;", 1);
-    let checked = verify(upper.as_bytes(), ALICE, &keys, LATER, yes).unwrap();
-    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    // The type is read as MIME reads it: in any case, with parameters and a comment.
+    for typed in ["Content-Type: Application/PGP-Signature ;", "Content-Type: application/pgp-signature (a comment);"] {
+        let message = text.replacen("Content-Type: application/pgp-signature;", typed, 1);
+        assert_ne!(message, text);
+        let checked = verify(message.as_bytes(), ALICE, &keys, LATER, yes).unwrap();
+        assert!(matches!(checked.outcome, Outcome::Verified(_)), "{typed}: {checked:?}");
+    }
 }

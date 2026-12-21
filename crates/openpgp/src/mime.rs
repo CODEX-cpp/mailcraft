@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Just enough MIME to find what OpenPGP signed, written from RFC 2045, RFC 2046 and RFC 3156:
+//! Just enough MIME to find the keys a message carries and what of it is encrypted (what of it is
+//! signed, the reader it is shown with finds: `mailcraft_mime`), written from RFC 2045, RFC 2046 and RFC 3156:
 //! a part's header fields and parameters, the parts of a multipart with their bytes exactly as
 //! they came, and the two transfer encodings that carry text. Everything works on borrowed bytes
 //! of the original message and is linear in them.

@@ -146,7 +146,7 @@ fn a_signed_message_inside_a_mailing_list_wrapper_is_found_but_only_partly_signe
     );
     // The footer isn't signed: the signature is good, but the message isn't Verified.
     let checked = crate::verify(wrapped.as_bytes(), ALICE, &ring(&[&alice]), LATER, yes).unwrap();
-    assert_eq!(checked.coverage, Coverage { whole: false, path: vec![0], span: None });
+    assert_eq!(checked.coverage, Coverage { whole: false, span: None });
     let Outcome::Valid { why, .. } = checked.outcome else { panic!("{checked:?}") };
     assert_eq!(why, NotVerified { partly_signed: true, ..NotVerified::default() });
 }
@@ -209,10 +209,11 @@ fn messages_without_an_openpgp_signature_are_none() {
 }
 
 #[test]
-fn a_broken_pgp_mime_layout_cant_be_checked() {
+fn a_broken_pgp_mime_layout_is_never_a_good_signature() {
     let keys = KeyRing::new();
+    // One part, with no signature beside it: an unsigned message, as for S/MIME.
     let one_part = b"Content-Type: multipart/signed; protocol=\"application/pgp-signature\"; boundary=b\r\n\r\n--b\r\n\r\nx\r\n--b--\r\n";
-    assert!(matches!(verify(one_part, ALICE, &keys, LATER, yes), Some(Outcome::CantCheck { why: CantCheck::Unreadable, .. })));
+    assert_eq!(verify(one_part, ALICE, &keys, LATER, yes), None);
     let junk = pgp_mime("alice@example.org", SIGNED_PART, "-----BEGIN PGP SIGNATURE-----\r\n\r\nnot base64 at all!\r\n-----END PGP SIGNATURE-----");
     assert!(matches!(verify(&junk, ALICE, &keys, LATER, yes), Some(Outcome::CantCheck { why: CantCheck::Unreadable, .. })));
 }
