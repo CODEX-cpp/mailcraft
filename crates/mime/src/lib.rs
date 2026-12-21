@@ -82,6 +82,16 @@ pub const DIRECTIONALITY: &str = "X-MS-Exchange-Organization-MessageDirectionali
 /// Most [`AUTH_AS`] fields, and most [`DIRECTIONALITY`] fields, kept from one message.
 pub const MAX_AUTH_AS: usize = 16;
 
+/// Lines a receiving server writes among its own `Authentication-Results` (iCloud's
+/// `X-DMARC-Policy`, its `Received-SPF`…): a run of results goes on past them (#2706). The same
+/// list as `mailcraft_model::headers::RESULTS_ASIDE`.
+pub const RESULTS_ASIDE: &[&str] = &["X-ARC-Info", "X-DMARC-Policy", "X-DMARC-Info", "Received-SPF", "BIMI-Location", "X-BIMI-Indicator-Hash"];
+
+/// Whether a line with this name is one of [`RESULTS_ASIDE`].
+pub fn is_results_aside(name: &str) -> bool {
+    RESULTS_ASIDE.iter().any(|aside| aside.eq_ignore_ascii_case(name))
+}
+
 /// `message` as [`write()`] writes it, for a copy put on a mail server, with [`PLACE_HEADER`]
 /// carrying `marker` first (none when it is empty): for a
 /// Digitally signed or Encrypted message that keeps its original, its body as it came, which a
