@@ -1350,7 +1350,7 @@ impl Prefs {
     /// The kinds a collapsed group is kept under (#2289): the program's own Pinned group, a date
     /// group, each arrangement whose headings are words, and `any`, a heading kept by a MailCraft
     /// from before kinds, which stands for every group of its name.
-    const GROUP_KINDS: [&'static str; 10] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "any"];
+    const GROUP_KINDS: [&'static str; 11] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "read", "any"];
 
     /// The kind of a heading kept by a MailCraft from before kinds (#2289).
     pub const ANY_KIND: &'static str = "any";
@@ -2006,6 +2006,8 @@ impl Session {
         mailcraft_mime_model::mark_parts(&mut copy.attachments, &drawn);
         let stands = self.view.filter == Filter::All
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+            // Arranged by Attachments, a picture drawn inline can move its row (#2828).
+            && !self.sorts_by(SortBy::Attachments)
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
         let counts_before = self.counts_cache.as_ref().map(|(_, counts)| counts.clone());
         let rev_before = self.rev;
@@ -2796,7 +2798,10 @@ impl Session {
         for (id, was, now) in changes {
             let (Some(was), Some(now)) = (was, now) else { return None };
             // The rows' order reads Read and Flag when the list is arranged by them (#2828).
-            if !same(was, now) || (was.flag != now.flag && self.sorts_by(SortBy::Flag)) {
+            if !same(was, now)
+                || (was.flag != now.flag && self.sorts_by(SortBy::Flag))
+                || (self.sorts_by(SortBy::Attachments) && crate::columns::sorts_with_files(was) != crate::columns::sorts_with_files(now))
+            {
                 return None;
             }
             if was.read != now.read {
