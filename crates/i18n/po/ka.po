@@ -16095,7 +16095,7 @@ msgstr "დაყოვნების მოხსნა"
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
-msgstr "ამოშალეთ ისინი ან გააგზავნეთ წერილი დაშიფვრის გარეშე: გზაში მას ნებისმიერი წაიკითხავს."
+msgstr "ამოშალეთ ისინი ან გააგზავნეთ წერილი დაშიფვრის გარეშე: გზაში მისი წაკითხვა ნებისმიერს შეუძლია."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
