@@ -429,9 +429,10 @@ fn header_names(s: &Session) -> [&'static str; 5] {
     [lang.t("From:"), lang.t("Sent:"), lang.t("To:"), lang.t("Cc:"), lang.t("Subject:")]
 }
 
-/// When the original was sent, as its header line says it.
+/// When the original was sent, as its header line says it: by the clock its account's mail is
+/// shown by (#1903), so a reply to a Halifax account's mail says the time the list shows.
 fn sent_on(s: &Session, m: &Message) -> String {
-    let at = s.local(m.date);
+    let at = mailcraft_time::DateTime::from_timestamp(m.date, s.mail_offset_at(m.account, m.date));
     s.date_time_said(at)
 }
 

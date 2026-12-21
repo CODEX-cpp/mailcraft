@@ -130,3 +130,39 @@ fn the_account_on_this_computer_takes_a_zone() {
     s.run("account.edit", &json!({"id": here, "timeZone": "America/Halifax"})).unwrap();
     assert_eq!(s.mailbox.account(here).unwrap().time_zone, "America/Halifax");
 }
+
+/// A reply to, or forward of, a Halifax account's mail says in its quoted header the time the
+/// list shows, by Halifax's clock; the other accounts' mail keeps the computer's (#1903).
+#[test]
+fn a_reply_says_when_the_original_was_sent_by_its_accounts_clock() {
+    let now = at(2026, 12, 14, 12);
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 0), now, Zone::named("Asia/Riyadh").unwrap());
+    s.prefs.twelve_hour = false;
+    let inbox = s.mailbox.inbox().unwrap();
+    let account = s.mailbox.accounts[0].id;
+    // 13:00 in UTC: 09:00 in Halifax in winter, 16:00 in Riyadh.
+    let id = s
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account,
+            folder: inbox,
+            message_id: "zone.1@dal.example".into(),
+            from: mailcraft_model::Address::new("Dal", "office@dal.example"),
+            subject: "Rota".into(),
+            date: at(2026, 12, 14, 13),
+            body: mailcraft_model::Body { text: "Rota".into(), html: Some("<p>Rota</p>".into()) },
+            ..Default::default()
+        })
+        .unwrap();
+    let sent_line = |s: &mut Session, command: &str| {
+        s.run(command, &json!({"id": id})).unwrap();
+        let text = s.compose.as_ref().unwrap().quote.clone().unwrap().text;
+        s.run("compose.close", &json!({"discard": true})).unwrap();
+        text.lines().find(|l| l.starts_with("Sent:")).unwrap().to_string()
+    };
+    let first = sent_line(&mut s, "mail.reply");
+    assert!(first.ends_with(" 16:00"), "{first}");
+    s.run("account.edit", &json!({"id": account, "timeZone": "America/Halifax"})).unwrap();
+    assert!(sent_line(&mut s, "mail.reply").ends_with(" 09:00"));
+    assert!(sent_line(&mut s, "mail.forward").ends_with(" 09:00"));
+}
