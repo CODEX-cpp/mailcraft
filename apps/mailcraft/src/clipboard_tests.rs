@@ -44,6 +44,16 @@ fn a_spreadsheet_range_copied_on_windows_keeps_its_table() {
 }
 
 #[test]
+fn rows_handed_over_without_their_table_are_put_in_one() {
+    // What Windows' reader gives for a range copied in Excel: the fragment alone.
+    let rows = "\r\n <tr height=20>\r\n  <td class=xl65>PC55</td>\r\n  <td>HP ZBook</td>\r\n </tr>\r\n";
+    assert_eq!(html_of(rows).as_deref(), Some(format!("<table>{rows}</table>").as_str()));
+    assert_eq!(html_of("<TD>a</TD>").as_deref(), Some("<table><TD>a</TD></table>"));
+    assert_eq!(html_of("<table><tr><td>a</td></tr></table>").as_deref(), Some("<table><tr><td>a</td></tr></table>"));
+    assert_eq!(html_of("<p>tr</p>").as_deref(), Some("<p>tr</p>"));
+}
+
+#[test]
 fn fallback_html_is_reused_only_for_matching_text_and_cleared_on_mismatch() {
     let cached = FallbackHtml::default();
     cached.remember("A", "<b>A</b>");

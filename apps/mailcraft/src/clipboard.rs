@@ -291,7 +291,17 @@ fn finish_wayland_write(primary: Result<(), String>, text: &str, fallback: impl 
 /// than the engine takes.
 fn html_of(html: &str) -> Option<String> {
     let html = fragment(html);
-    (!html.trim().is_empty() && html.len() <= MAX_HTML).then(|| html.to_string())
+    // Windows' own reader (`clipboard-win`) already hands over the fragment alone: a spreadsheet's
+    // rows with no table around them, which would paste as loose lines of text.
+    let html = if loose_rows(&html.to_ascii_lowercase()) { format!("<table>{html}</table>") } else { html.to_string() };
+    (!html.trim().is_empty() && html.len() <= MAX_HTML).then_some(html)
+}
+
+/// Rows or cells of a table (`lower`, in ASCII lower case) with no table of their own.
+fn loose_rows(lower: &str) -> bool {
+    let inside = lower.trim_start();
+    let rows = ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"].iter().any(|tag| inside.starts_with(tag));
+    rows && !inside.contains("<table")
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
@@ -318,9 +328,7 @@ fn fragment(html: &str) -> &str {
 fn in_its_table(html: &str, from: usize, to: usize) -> Option<&str> {
     // ASCII lower case keeps every byte where it was, so positions carry over to `html`.
     let lower = html.to_ascii_lowercase();
-    let inside = lower.get(from..to)?.trim_start();
-    let rows = ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"].iter().any(|tag| inside.starts_with(tag));
-    if !rows || inside.contains("<table") {
+    if !loose_rows(lower.get(from..to)?) {
         return None;
     }
     let before = lower.get(..from)?;
