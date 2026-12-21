@@ -164,6 +164,7 @@ fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if let Some(map) = named.as_object_mut() {
         map.remove("with");
         map.remove("confirmed");
+        map.remove("quote");
     }
     let (bytes, file) =
         mailcraft_engine::cmd::mail::save_picture::picture_file(&app.session, &named).map_err(|e| e.in_lang(crate::i18n::current()))?;
@@ -173,8 +174,16 @@ fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 /// Whether the picture `ui.openPicture`'s params name is shown in an Encrypted message: the
 /// message they name (`id`), else the one in view. Opening it writes the picture, decrypted, into
-/// the folder of opened files. A message named wrongly counts as one (it is asked about).
+/// the folder of opened files. A message named wrongly counts as one (it is asked about). A
+/// picture of the original quoted below the message being written (`"quote": true`) goes by what
+/// the quote keeps of its original, whether or not that is still here; with no quote to say, it
+/// counts as one too.
 fn picture_decrypted(app: &MailApp, p: &Value) -> bool {
+    if p.get("quote").and_then(Value::as_bool) == Some(true)
+        && app.session.compose.as_ref().and_then(|c| c.quote.as_ref()).is_none_or(|q| q.encrypted)
+    {
+        return true;
+    }
     let id = match mailcraft_engine::p::id_strict(p, "id") {
         Ok(named) => named.or(app.session.reading()),
         Err(_) => return true,
@@ -190,7 +199,7 @@ pub(crate) fn picture_question(app: &MailApp, p: &Value) -> Option<crate::dialog
     }
     Some(crate::dialogs::Question::new(
         tl!("Open Picture"),
-        tl!("This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?").to_string(),
+        tl!("This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?").to_string(),
         tl!("Open"),
         json!({"confirmed": true}),
     ))

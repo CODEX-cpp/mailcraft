@@ -23933,8 +23933,8 @@ msgstr "Nie można pobrać tego obrazu: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "Ten obraz jest w zaszyfrowanej wiadomości. Aby go otworzyć, MailCraft zostawia jego odszyfrowaną kopię na tym komputerze, w swoim folderze otwartych plików, do zamknięcia MailCraft. Otworzyć mimo to?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Ten obraz jest w zaszyfrowanej wiadomości. Aby go otworzyć, MailCraft zostawia jego odszyfrowaną kopię na tym komputerze, w swoim folderze otwartych plików, dopóki nie będzie mógł jej usunąć, zwykle przy zamknięciu MailCraft. Otworzyć mimo to?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33373,6 +33373,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "Ten obraz jest w zaszyfrowanej wiadomości. Aby go otworzyć, MailCraft zostawia jego odszyfrowaną kopię na tym komputerze, w swoim folderze otwartych plików, do zamknięcia MailCraft. Otworzyć mimo to?"
 
 #, fuzzy
 #~ msgid "Add address"

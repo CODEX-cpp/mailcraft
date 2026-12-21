@@ -23931,8 +23931,8 @@ msgstr "Tento obrázek se nepodařilo stáhnout: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "Tento obrázek je v zašifrované zprávě. Aby ho MailCraft mohl otevřít, ponechá jeho dešifrovanou kopii v tomto počítači, ve své složce otevřených souborů, dokud se MailCraft neukončí. Přesto ho otevřít?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Tento obrázek je v zašifrované zprávě. Aby ho MailCraft mohl otevřít, ponechá jeho dešifrovanou kopii v tomto počítači, ve své složce otevřených souborů, dokud ji nebude moci smazat, obvykle při ukončení MailCraftu. Přesto ho otevřít?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33371,6 +33371,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "Tento obrázek je v zašifrované zprávě. Aby ho MailCraft mohl otevřít, ponechá jeho dešifrovanou kopii v tomto počítači, ve své složce otevřených souborů, dokud se MailCraft neukončí. Přesto ho otevřít?"
 
 #, fuzzy
 #~ msgid "Add address"

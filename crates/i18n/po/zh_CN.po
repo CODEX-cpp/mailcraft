@@ -23816,8 +23816,8 @@ msgstr "此图片无法下载：{why}。"
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "此图片位于一封加密邮件中。为打开它，MailCraft 会在这台电脑上其已打开文件的文件夹中留下一份解密副本，直到 MailCraft 退出。仍要打开吗？"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "此图片位于一封加密邮件中。为打开它，MailCraft 会在这台电脑上其已打开文件的文件夹中留下一份解密副本，直到能够将其删除，通常是在 MailCraft 退出时。仍要打开吗？"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -32942,6 +32942,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "此图片位于一封加密邮件中。为打开它，MailCraft 会在这台电脑上其已打开文件的文件夹中留下一份解密副本，直到 MailCraft 退出。仍要打开吗？"
 
 #, fuzzy
 #~ msgid "Add address"

@@ -19810,7 +19810,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
 msgstr ""
 
 #. interface

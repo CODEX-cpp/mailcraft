@@ -23847,8 +23847,8 @@ msgstr "Ezt a képet nem lehet letölteni: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "Ez a kép egy titkosított üzenetben van. A megnyitásához a MailCraft visszafejtett másolatot hagy róla ezen a számítógépen, a megnyitott fájlok mappájában, amíg a MailCraft be nem zárul. Megnyitja mégis?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Ez a kép egy titkosított üzenetben van. A megnyitásához a MailCraft visszafejtett másolatot hagy róla ezen a számítógépen, a megnyitott fájlok mappájában, amíg törölni nem tudja, általában a MailCraft bezárásakor. Megnyitja mégis?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33122,6 +33122,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "Ez a kép egy titkosított üzenetben van. A megnyitásához a MailCraft visszafejtett másolatot hagy róla ezen a számítógépen, a megnyitott fájlok mappájában, amíg a MailCraft be nem zárul. Megnyitja mégis?"
 
 #, fuzzy
 #~ msgid "Add address"

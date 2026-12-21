@@ -23829,8 +23829,8 @@ msgstr "この画像をダウンロードできませんでした: {why}。"
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、MailCraft を終了するまで残します。それでも開きますか?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、削除できるようになるまで (通常は MailCraft の終了時まで) 残します。それでも開きますか?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -32947,6 +32947,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、MailCraft を終了するまで残します。それでも開きますか?"
 
 #, fuzzy
 #~ msgid "Add address"

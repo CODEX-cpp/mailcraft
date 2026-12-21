@@ -23884,8 +23884,8 @@ msgstr "Bu resim indirilemedi: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "Bu resim şifreli bir iletide. Açmak için MailCraft, resmin şifresi çözülmüş bir kopyasını MailCraft kapanana kadar bu bilgisayarda, açılan dosyalar klasöründe bırakır. Yine de açılsın mı?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Bu resim şifreli bir iletide. Açmak için MailCraft, resmin şifresi çözülmüş bir kopyasını silebilene kadar (genellikle MailCraft kapanınca) bu bilgisayarda, açılan dosyalar klasöründe bırakır. Yine de açılsın mı?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33162,6 +33162,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "Bu resim şifreli bir iletide. Açmak için MailCraft, resmin şifresi çözülmüş bir kopyasını MailCraft kapanana kadar bu bilgisayarda, açılan dosyalar klasöründe bırakır. Yine de açılsın mı?"
 
 #, fuzzy
 #~ msgid "Add address"

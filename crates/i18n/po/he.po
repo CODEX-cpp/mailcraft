@@ -23881,8 +23881,8 @@ msgstr "לא ניתן להוריד תמונה זו: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "תמונה זו נמצאת בהודעה מוצפנת. כדי לפתוח אותה, MailCraft משאיר עותק מפוענח שלה במחשב זה, בתיקיית הקבצים שנפתחו, עד ש־MailCraft ייסגר. לפתוח בכל זאת?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "תמונה זו נמצאת בהודעה מוצפנת. כדי לפתוח אותה, MailCraft משאיר עותק מפוענח שלה במחשב זה, בתיקיית הקבצים שנפתחו, עד שיוכל למחוק אותו, בדרך כלל כש־MailCraft נסגר. לפתוח בכל זאת?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33164,6 +33164,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "תמונה זו נמצאת בהודעה מוצפנת. כדי לפתוח אותה, MailCraft משאיר עותק מפוענח שלה במחשב זה, בתיקיית הקבצים שנפתחו, עד ש־MailCraft ייסגר. לפתוח בכל זאת?"
 
 #, fuzzy
 #~ msgid "Add address"

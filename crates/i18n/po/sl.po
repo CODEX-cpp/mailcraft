@@ -23988,8 +23988,8 @@ msgstr "Te slike ni bilo mogoče prenesti: {why}."
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "Ta slika je v šifriranem sporočilu. Da jo odpre, MailCraft pusti njeno dešifrirano kopijo v tem računalniku, v svoji mapi odprtih datotek, dokler se MailCraft ne zapre. Jo vseeno odprem?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Ta slika je v šifriranem sporočilu. Da jo odpre, MailCraft pusti njeno dešifrirano kopijo v tem računalniku, v svoji mapi odprtih datotek, dokler je ne more izbrisati, običajno ob zaprtju MailCrafta. Jo vseeno odprem?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33583,6 +33583,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "Ta slika je v šifriranem sporočilu. Da jo odpre, MailCraft pusti njeno dešifrirano kopijo v tem računalniku, v svoji mapi odprtih datotek, dokler se MailCraft ne zapre. Jo vseeno odprem?"
 
 #, fuzzy
 #~ msgid "Add address"

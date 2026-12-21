@@ -23879,8 +23879,8 @@ msgstr "ეს სურათი ვერ ჩამოიტვირთა: {
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
-msgstr "ეს სურათი დაშიფრულ შეტყობინებაშია. მის გასახსნელად MailCraft მის გაშიფრულ ასლს ტოვებს ამ კომპიუტერზე, გახსნილი ფაილების საქაღალდეში, სანამ MailCraft არ დაიხურება. მაინც გაიხსნას?"
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "ეს სურათი დაშიფრულ შეტყობინებაშია. მის გასახსნელად MailCraft მის გაშიფრულ ასლს ტოვებს ამ კომპიუტერზე, გახსნილი ფაილების საქაღალდეში, სანამ მის წაშლას შეძლებს, ჩვეულებრივ MailCraft-ის დახურვისას. მაინც გაიხსნას?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -33162,6 +33162,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until MailCraft quits. Open it anyway?"
+#~ msgstr "ეს სურათი დაშიფრულ შეტყობინებაშია. მის გასახსნელად MailCraft მის გაშიფრულ ასლს ტოვებს ამ კომპიუტერზე, გახსნილი ფაილების საქაღალდეში, სანამ MailCraft არ დაიხურება. მაინც გაიხსნას?"
 
 #, fuzzy
 #~ msgid "Add address"

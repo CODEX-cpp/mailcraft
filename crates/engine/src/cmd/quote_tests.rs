@@ -336,3 +336,19 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         assert_eq!(compose(&s).quote.clone().unwrap().text, was.text, "{lang:?}");
     }
 }
+
+/// A quote keeps whether its original is an Encrypted message: its pictures are decrypted, and
+/// opening one is asked about first, also once the original is deleted (#288). Any other
+/// original's quote says it isn't.
+#[test]
+fn a_quote_keeps_whether_its_original_was_encrypted() {
+    let mut s = session();
+    let plain = newsletter(&mut s);
+    run(&mut s, "mail.reply", json!({"id": plain}));
+    assert!(!compose(&s).quote.as_ref().unwrap().encrypted);
+    run(&mut s, "compose.close", json!({"discard": true}));
+    let sealed = newsletter(&mut s);
+    s.mailbox.message_mut(sealed).unwrap().attachments.push(Attachment::new("encrypted.asc", "application/pgp-encrypted", b"Version: 1".to_vec()));
+    run(&mut s, "mail.reply", json!({"id": sealed}));
+    assert!(compose(&s).quote.as_ref().unwrap().encrypted);
+}

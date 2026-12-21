@@ -981,6 +981,25 @@ impl Pick {
             _ => json!({"data": mailcraft_engine::cmd::base64_encode(&self.data)}),
         }
     }
+
+    /// The parameters of `ui.openPicture` (#288): those of [`Pick::params`], with the program to
+    /// pick (`with`) and where the picture is shown, so that one of an Encrypted message is asked
+    /// about first (`attachment_open::picture_question`): the message it is shown in, also when
+    /// its bytes are given; and for the original quoted below a message being written, that it is
+    /// that quote's, which keeps whether its original was Encrypted even once that is deleted.
+    pub(super) fn open_params(&self, session: &mailcraft_engine::Session, place: Place, with: bool) -> Value {
+        let mut params = self.params(session);
+        if let Some(map) = params.as_object_mut() {
+            map.insert("with".into(), json!(with));
+            if self.message != 0 {
+                map.entry("id").or_insert(json!(self.message));
+            }
+            if place == Place::Quote {
+                map.insert("quote".into(), json!(true));
+            }
+        }
+        params
+    }
 }
 
 /// `place` as a command's parameters.
@@ -1003,15 +1022,7 @@ pub(super) fn act(app: &mut MailApp, place: Place, action: Action) {
             app.run("mail.savePicture", params)
         }
         Action::OpenPicture(pick, with) => {
-            let mut params = pick.params(&app.session);
-            if let Some(map) = params.as_object_mut() {
-                map.insert("with".into(), json!(with));
-                // The message the picture is shown in, also when its bytes are given: one of an
-                // Encrypted message is asked about first (`attachment_open::picture_question`).
-                if pick.message != 0 {
-                    map.entry("id").or_insert(json!(pick.message));
-                }
-            }
+            let params = pick.open_params(&app.session, place, with);
             app.run(crate::attachment_open::OPEN_PICTURE, params)
         }
     };
