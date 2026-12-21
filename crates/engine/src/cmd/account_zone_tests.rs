@@ -166,3 +166,36 @@ fn a_reply_says_when_the_original_was_sent_by_its_accounts_clock() {
     assert!(sent_line(&mut s, "mail.reply").ends_with(" 09:00"));
     assert!(sent_line(&mut s, "mail.forward").ends_with(" 09:00"));
 }
+
+/// A reply to mail in an online archive is sent from its owner's account, but the quoted date is
+/// still by the archive's own clock, the one its list shows (CodeRabbit on #2830).
+#[test]
+fn a_reply_to_archived_mail_says_the_time_by_the_archives_clock() {
+    let now = at(2026, 12, 14, 12);
+    let mut s = Session::in_zone(Mailbox::default(), now, Zone::named("Asia/Riyadh").unwrap());
+    s.prefs.twelve_hour = false;
+    let owner = add(&mut s, json!({"email": "ada@corp.example", "kind": "exchange", "ews": {"url": "https://mail.corp.example/EWS/Exchange.asmx"}}));
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    let old = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    // (The archive shares its owner's address, so it is given its zone here, not by account.edit.)
+    s.mailbox.accounts.iter_mut().find(|a| a.id == archive).unwrap().time_zone = "America/Halifax".into();
+    // 13:00 in UTC: 09:00 in Halifax in winter, 16:00 in Riyadh.
+    let id = s
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account: archive,
+            folder: old,
+            message_id: "old.1@corp.example".into(),
+            from: mailcraft_model::Address::new("Dal", "office@dal.example"),
+            subject: "Rota".into(),
+            date: at(2026, 12, 14, 13),
+            body: mailcraft_model::Body { text: "Rota".into(), html: Some("<p>Rota</p>".into()) },
+            ..Default::default()
+        })
+        .unwrap();
+    s.run("mail.reply", &json!({"id": id})).unwrap();
+    let quote = s.compose.as_ref().unwrap().quote.clone().unwrap();
+    let line = quote.text.lines().find(|l| l.starts_with("Sent:")).unwrap().to_string();
+    assert!(line.ends_with(" 09:00"), "{line}");
+    assert!(quote.html.contains(" 09:00<br>"), "{}", quote.html);
+}
