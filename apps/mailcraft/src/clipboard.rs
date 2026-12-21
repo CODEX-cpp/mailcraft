@@ -291,54 +291,67 @@ fn finish_wayland_write(primary: Result<(), String>, text: &str, fallback: impl 
 /// than the engine takes.
 fn html_of(html: &str) -> Option<String> {
     let html = fragment(html);
+    if html.trim().is_empty() || html.len() > MAX_HTML {
+        return None;
+    }
     // Windows' own reader (`clipboard-win`) already hands over the fragment alone: a spreadsheet's
     // rows with no table around them, which would paste as loose lines of text.
-    let html = if loose_rows(&html.to_ascii_lowercase()) { format!("<table>{html}</table>") } else { html.to_string() };
-    (!html.trim().is_empty() && html.len() <= MAX_HTML).then_some(html)
+    let html = if loose_rows(&html) { format!("<table>{html}</table>") } else { html.into_owned() };
+    (html.len() <= MAX_HTML).then_some(html)
 }
 
-/// Rows or cells of a table (`lower`, in ASCII lower case) with no table of their own.
-fn loose_rows(lower: &str) -> bool {
-    let inside = lower.trim_start();
-    let rows = ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"].iter().any(|tag| inside.starts_with(tag));
-    rows && !inside.contains("<table")
+/// Rows or cells of a table, first thing (a table inside a cell is still a cell's).
+fn loose_rows(html: &str) -> bool {
+    let inside = html.trim_start();
+    ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"]
+        .iter()
+        .any(|tag| inside.get(..tag.len()).is_some_and(|head| head.eq_ignore_ascii_case(tag)))
+}
+
+/// Where `needle` (ASCII) first or last stands in `hay`, in any case.
+fn find_any_case(hay: &str, needle: &str, last: bool) -> Option<usize> {
+    let mut windows = hay.as_bytes().windows(needle.len());
+    let same = |w: &[u8]| w.eq_ignore_ascii_case(needle.as_bytes());
+    if last { windows.rposition(same) } else { windows.position(same) }
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
 /// header (`Version:0.9 StartHTML:… <html>… <!--StartFragment-->…<!--EndFragment-->…`): then
 /// what was copied is the fragment between the markers, else everything from the first tag.
 /// A spreadsheet (Excel) puts the markers inside its `<table>`, around the rows alone: then the
-/// fragment takes in the table around them, or the rows would paste as loose lines of text.
-fn fragment(html: &str) -> &str {
+/// rows go back into that table's own start (its tag and columns), with none of its other rows.
+fn fragment(html: &str) -> std::borrow::Cow<'_, str> {
     if !html.starts_with("Version:") {
-        return html;
+        return html.into();
     }
     const START: &str = "<!--StartFragment-->";
     const END: &str = "<!--EndFragment-->";
-    if let Some(from) = html.find(START).map(|i| i + START.len())
+    if let Some((at, from)) = html.find(START).map(|i| (i, i + START.len()))
         && let Some(to) = html.get(from..).and_then(|rest| rest.find(END)).map(|i| from + i)
     {
-        return in_its_table(html, from, to).or_else(|| html.get(from..to)).unwrap_or_default();
+        return in_its_table(html, at, from, to).map_or_else(|| html.get(from..to).unwrap_or_default().into(), Into::into);
     }
-    html.find('<').and_then(|i| html.get(i..)).unwrap_or_default()
+    html.find('<').and_then(|i| html.get(i..)).unwrap_or_default().into()
 }
 
-/// The `<table …>…</table>` around `[from, to)` when what is there are rows or cells with no
-/// table of their own and a table opened before them is still open; none otherwise.
-fn in_its_table(html: &str, from: usize, to: usize) -> Option<&str> {
-    // ASCII lower case keeps every byte where it was, so positions carry over to `html`.
-    let lower = html.to_ascii_lowercase();
-    if !loose_rows(lower.get(from..to)?) {
+/// The rows `[from, to)` inside the start of the table still open before the marker at `at`
+/// (`<table …>` and any `<col>`, up to its first row), then `</table>`; none when what is there
+/// is not rows, no table is open there, or it would be more than the engine takes.
+fn in_its_table(html: &str, at: usize, from: usize, to: usize) -> Option<String> {
+    let rows = html.get(from..to)?;
+    if !loose_rows(rows) {
         return None;
     }
-    let before = lower.get(..from)?;
-    let open = before.rfind("<table")?;
-    if before.get(open..)?.contains("</table") {
+    let before = html.get(..at)?;
+    let open = find_any_case(before, "<table", true)?;
+    let head = before.get(open..)?;
+    if find_any_case(head, "</table", false).is_some() {
         return None;
     }
+    let first_row = ["<tr", "<tbody", "<thead", "<tfoot", "<td", "<th"].iter().filter_map(|tag| find_any_case(head, tag, false)).min();
+    let head = head.get(..first_row.unwrap_or(head.len()))?;
     const CLOSE: &str = "</table>";
-    let close = lower.get(to..)?.find(CLOSE).map(|i| to + i + CLOSE.len())?;
-    html.get(open..close)
+    (head.len().saturating_add(rows.len()).saturating_add(CLOSE.len()) <= MAX_HTML).then(|| format!("{head}{rows}{CLOSE}"))
 }
 
 #[cfg(test)]
