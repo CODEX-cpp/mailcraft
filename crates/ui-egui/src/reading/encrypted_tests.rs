@@ -857,7 +857,7 @@ fn an_agent_is_told_truly_why_it_has_no_screenshot_of_what_a_message_opened_to()
 /// of any other message is not.
 #[test]
 fn a_quoted_picture_of_a_deleted_encrypted_original_is_asked_about_first() {
-    let (mut app, _, _) = app_with(0);
+    let (mut app, ids, _) = app_with(1);
     let shown = super::layout::PictureItem {
         data: Arc::new(vec![1, 2, 3]),
         alt: String::new(),
@@ -886,6 +886,13 @@ fn a_quoted_picture_of_a_deleted_encrypted_original_is_asked_about_first() {
     assert!(why.contains("asked about first"), "{why}");
     app.session.compose = Some(written(quote(false)));
     assert!(!asked(&app));
+    // Only the quote says: an Encrypted message in view, or named, changes nothing.
+    let sealed = ids[0];
+    app.execute("mail.select", json!({"id": sealed})).unwrap();
+    assert_eq!(app.session.reading(), Some(sealed));
+    let named = json!({"quote": true, "id": sealed, "data": params["data"].clone()});
+    assert!(!asked(&app));
+    assert!(crate::dialogs::confirmation(&app, crate::attachment_open::OPEN_PICTURE, &named).is_none());
     // In the reading pane the same picture says nothing of a quote.
     assert!(super::select::Pick::new(0, &shown).open_params(&app.session, super::Place::Pane, true).get("quote").is_none());
 }

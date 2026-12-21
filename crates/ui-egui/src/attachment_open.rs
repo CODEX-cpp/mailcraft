@@ -175,14 +175,12 @@ fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// Whether the picture `ui.openPicture`'s params name is shown in an Encrypted message: the
 /// message they name (`id`), else the one in view. Opening it writes the picture, decrypted, into
 /// the folder of opened files. A message named wrongly counts as one (it is asked about). A
-/// picture of the original quoted below the message being written (`"quote": true`) goes by what
-/// the quote keeps of its original, whether or not that is still here; with no quote to say, it
-/// counts as one too.
+/// picture of the original quoted below the message being written (`"quote": true`) goes only by
+/// what the quote keeps of its original, whether or not that is still here and whatever is in
+/// view; with no quote to say, it counts as one too.
 fn picture_decrypted(app: &MailApp, p: &Value) -> bool {
-    if p.get("quote").and_then(Value::as_bool) == Some(true)
-        && app.session.compose.as_ref().and_then(|c| c.quote.as_ref()).is_none_or(|q| q.encrypted)
-    {
-        return true;
+    if p.get("quote").and_then(Value::as_bool) == Some(true) {
+        return app.session.compose.as_ref().and_then(|c| c.quote.as_ref()).is_none_or(|q| q.encrypted);
     }
     let id = match mailcraft_engine::p::id_strict(p, "id") {
         Ok(named) => named.or(app.session.reading()),
