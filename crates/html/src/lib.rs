@@ -778,6 +778,8 @@ mod bg_tests;
 #[cfg(test)]
 mod cid_sources_tests;
 #[cfg(test)]
+mod comment_tests;
+#[cfg(test)]
 mod data_svg_tests;
 #[cfg(test)]
 mod data_tests;
