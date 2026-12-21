@@ -42,9 +42,9 @@ pub fn decode(bytes: &[u8], label: &str) -> String {
 /// Whether the lines and markers found in the bytes of a text in the set named `label` are the
 /// lines and markers [`decode`] shows of it: true of every set but UTF-16 and ISO-2022-JP (and of
 /// a name it doesn't know, or none, which it reads as UTF-8 or guesses). In such a set a line end
-/// and `-` are never part of another character. A byte from 0x40 to 0x7E can be (the second byte
-/// of a Shift_JIS, GBK or Big5 character), but only straight after a byte above 0x7F, so a line of
-/// ASCII alone still reads as itself.
+/// and `-` are never part of another character. A byte from 0x30 to 0x7E can be (a later byte of a
+/// Shift_JIS, GBK/GB18030, Big5 or EUC-KR character), but only straight after a byte above 0x7F,
+/// so a line of ASCII alone still reads as itself.
 pub fn keeps_ascii(label: &str) -> bool {
     let label = normalised(label);
     guessed(&label) || encoding(&label).unwrap_or(UTF_8).is_ascii_compatible()
