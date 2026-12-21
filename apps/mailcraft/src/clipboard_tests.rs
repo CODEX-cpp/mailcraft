@@ -23,6 +23,27 @@ fn the_html_is_taken_out_of_what_windows_hands_over() {
 }
 
 #[test]
+fn a_spreadsheet_range_copied_on_windows_keeps_its_table() {
+    // Excel opens the table and its columns before the start marker and closes it after the end one.
+    let excel = "Version:1.0\r\nStartHTML:0000000105\r\n<html><body>\r\n<table border=0 cellpadding=0 cellspacing=0 width=128>\r\n \
+                 <col width=64 span=2>\r\n<!--StartFragment-->\r\n <tr height=20>\r\n  <td height=20 class=xl65>PC55</td>\r\n  \
+                 <td class=xl65>HP ZBook</td>\r\n </tr>\r\n <TR height=20>\r\n  <td>PC56</td>\r\n  <td>Lenovo</td>\r\n </TR>\r\n\
+                 <!--EndFragment-->\r\n</TABLE>\r\n</body>\r\n</html>";
+    let pasted = fragment(excel);
+    assert!(pasted.starts_with("<table border=0") && pasted.ends_with("</TABLE>"), "{pasted}");
+    assert!(pasted.contains("<col width=64 span=2>") && pasted.contains("PC56"), "{pasted}");
+    // A whole table between the markers, or cells of a table already closed, are taken as they are.
+    let whole = "Version:0.9\r\n<html><body><!--StartFragment--><table><tr><td>a</td></tr></table><!--EndFragment--></body></html>";
+    assert_eq!(fragment(whole), "<table><tr><td>a</td></tr></table>");
+    let closed = "Version:0.9\r\n<table><tr><td>x</td></tr></table><!--StartFragment--><td>b</td><!--EndFragment-->";
+    assert_eq!(fragment(closed), "<td>b</td>");
+    let unclosed = "Version:0.9\r\n<table><!--StartFragment--><tr><td>c</td></tr><!--EndFragment-->";
+    assert_eq!(fragment(unclosed), "<tr><td>c</td></tr>");
+    let text = "Version:0.9\r\n<table><tr><td><!--StartFragment-->only words<!--EndFragment--></td></tr></table>";
+    assert_eq!(fragment(text), "only words");
+}
+
+#[test]
 fn fallback_html_is_reused_only_for_matching_text_and_cleared_on_mismatch() {
     let cached = FallbackHtml::default();
     cached.remember("A", "<b>A</b>");

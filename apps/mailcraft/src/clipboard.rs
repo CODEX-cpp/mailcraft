@@ -297,6 +297,8 @@ fn html_of(html: &str) -> Option<String> {
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
 /// header (`Version:0.9 StartHTML:… <html>… <!--StartFragment-->…<!--EndFragment-->…`): then
 /// what was copied is the fragment between the markers, else everything from the first tag.
+/// A spreadsheet (Excel) puts the markers inside its `<table>`, around the rows alone: then the
+/// fragment takes in the table around them, or the rows would paste as loose lines of text.
 fn fragment(html: &str) -> &str {
     if !html.starts_with("Version:") {
         return html;
@@ -306,9 +308,29 @@ fn fragment(html: &str) -> &str {
     if let Some(from) = html.find(START).map(|i| i + START.len())
         && let Some(to) = html.get(from..).and_then(|rest| rest.find(END)).map(|i| from + i)
     {
-        return html.get(from..to).unwrap_or_default();
+        return in_its_table(html, from, to).or_else(|| html.get(from..to)).unwrap_or_default();
     }
     html.find('<').and_then(|i| html.get(i..)).unwrap_or_default()
+}
+
+/// The `<table …>…</table>` around `[from, to)` when what is there are rows or cells with no
+/// table of their own and a table opened before them is still open; none otherwise.
+fn in_its_table(html: &str, from: usize, to: usize) -> Option<&str> {
+    // ASCII lower case keeps every byte where it was, so positions carry over to `html`.
+    let lower = html.to_ascii_lowercase();
+    let inside = lower.get(from..to)?.trim_start();
+    let rows = ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"].iter().any(|tag| inside.starts_with(tag));
+    if !rows || inside.contains("<table") {
+        return None;
+    }
+    let before = lower.get(..from)?;
+    let open = before.rfind("<table")?;
+    if before.get(open..)?.contains("</table") {
+        return None;
+    }
+    const CLOSE: &str = "</table>";
+    let close = lower.get(to..)?.find(CLOSE).map(|i| to + i + CLOSE.len())?;
+    html.get(open..close)
 }
 
 #[cfg(test)]
