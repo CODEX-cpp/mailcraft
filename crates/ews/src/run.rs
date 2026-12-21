@@ -71,8 +71,10 @@ pub(crate) const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
 const MAX_FOLDERS: usize = 2_000;
 const MAX_PAGES: usize = 5_000;
-/// The most pages of the folder list one read follows.
-pub(crate) const MAX_HIERARCHY_PAGES: usize = 20;
+/// The most pages of the folder list one read follows: a run's, and the check's before a folder is
+/// deleted for good, so that a folder the check keeps on the server, having read the list to its
+/// end, comes back in the next read of the list afresh, which reads as far (#3087).
+pub(crate) const MAX_HIERARCHY_PAGES: usize = 50;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so

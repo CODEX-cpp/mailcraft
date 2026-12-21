@@ -81,8 +81,9 @@ fn an_answer_without_the_flag_is_still_the_last_page() {
 }
 
 /// The stand-in, with the last-page flag of its folder list's answers rewritten, as a server that
-/// speaks EWS other than Exchange may write it: answer `n` (from 0) says `flags[n]`, and every
-/// answer after them the last of `flags`.
+/// speaks EWS other than Exchange may write it: answer `n` (from 0) of each read from the start (no
+/// `SyncState`) says `flags[n]`, and every answer after them the last of `flags`, so that each such
+/// read is as many pages long.
 pub(crate) struct Flagged<'a> {
     stand_in: &'a StandIn,
     flags: &'a [&'a str],
@@ -90,11 +91,13 @@ pub(crate) struct Flagged<'a> {
     /// folder it is made in; `None`: the top of the mailbox): only a later page has it.
     later: Option<(&'a str, Option<&'a str>)>,
     answers: AtomicUsize,
+    /// The answer the latest read from the start began with.
+    read_from: AtomicUsize,
 }
 
 impl<'a> Flagged<'a> {
     pub(crate) fn new(stand_in: &'a StandIn, flags: &'a [&'a str]) -> Self {
-        Self { stand_in, flags, later: None, answers: AtomicUsize::new(0) }
+        Self { stand_in, flags, later: None, answers: AtomicUsize::new(0), read_from: AtomicUsize::new(0) }
     }
 
     /// With a folder named `name` made in `parent` (`None`: the top of the mailbox) once the first
@@ -112,10 +115,14 @@ impl<'a> Flagged<'a> {
 impl HttpExchange for Flagged<'_> {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let reply = self.stand_in.exchange(request).await?;
-        if !String::from_utf8_lossy(request.body()).contains("<m:SyncFolderHierarchy") {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if !body.contains("<m:SyncFolderHierarchy") {
             return Ok(reply);
         }
         let answer = self.answers.fetch_add(1, Ordering::SeqCst);
+        if !body.contains("<m:SyncState") {
+            self.read_from.store(answer, Ordering::SeqCst);
+        }
         if let Some((name, parent)) = self.later.filter(|_| answer == 0) {
             let mut s = self.stand_in.state();
             let made = s.add_folder(name);
@@ -125,7 +132,8 @@ impl HttpExchange for Flagged<'_> {
                 f.parent = parent.to_owned();
             }
         }
-        let says = self.flags.get(answer).or(self.flags.last()).copied().unwrap_or_default();
+        let page = answer.saturating_sub(self.read_from.load(Ordering::SeqCst));
+        let says = self.flags.get(page).or(self.flags.last()).copied().unwrap_or_default();
         let flag = format!("<m:IncludesLastFolderInRange>{says}</m:IncludesLastFolderInRange>");
         let text = String::from_utf8_lossy(reply.body()).replace("<m:IncludesLastFolderInRange>true</m:IncludesLastFolderInRange>", &flag);
         assert!(text.contains(&flag), "the stand-in's answer has the flag");
