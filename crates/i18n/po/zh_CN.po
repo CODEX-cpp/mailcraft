@@ -29270,6 +29270,12 @@ msgid "the message isn't Encrypted"
 msgstr "邮件未加密"
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "邮件正在等待从其服务器重新下载；下载完成后才能删除附件"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"
@@ -32032,9 +32038,10 @@ msgstr[0] "{n} 封邮件已存在，已跳过"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "{n} message is downloaded again from its server."
 msgid_plural "{n} messages are downloaded again from their server."
-msgstr[0] ""
+msgstr[0] "正在从服务器重新下载 {n} 封邮件。"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

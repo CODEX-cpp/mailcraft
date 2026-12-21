@@ -281,3 +281,38 @@ fn a_protected_message_whose_text_is_found_gone_once_the_window_shows_is_fetched
     assert!(asked(&s.mailbox, id) && !m.original_wanted);
     comes_whole(&mut s.mailbox, id, AccountKind::Microsoft);
 }
+
+/// A message with one file, as its server gives it.
+const WITH_A_FILE: &[u8] = b"From: Ada <ada@example.org>\r\nTo: Bea <bea@example.org>\r\nSubject: Figures\r\nMessage-ID: <lost-2@example.org>\r\n\
+MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nThe figures.\r\n\
+--b\r\nContent-Type: application/pdf; name=\"figures.pdf\"\r\nContent-Disposition: attachment; filename=\"figures.pdf\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b--\r\n";
+
+#[test]
+fn a_file_is_not_removed_while_its_message_waits_to_be_downloaded_again() {
+    for kind in [AccountKind::Exchange, AccountKind::Imap] {
+        let mb = on_server(24, kind);
+        let (text, file) = text_and_file(&mb);
+        let tmp = Temp::new("lost-remove");
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        clear_cache();
+        lose(&path, &mb, text, file);
+        let opened = opened_as(&path, Launch::default());
+        let mut s = Session::new(opened.mailbox);
+        assert!(asked(&s.mailbox, file), "{kind:?}");
+        let had = s.mailbox.message(file).unwrap().attachments.len();
+        // The download would bring the file back: refused until it has come, and nothing changes.
+        let refused = s.run("mail.removeAttachment", &serde_json::json!({"id": file, "index": 0})).unwrap_err();
+        assert!(refused.to_string().contains("waits to be downloaded again"), "{kind:?}: {refused}");
+        let m = s.mailbox.message(file).unwrap();
+        assert_eq!((m.attachments.len(), m.parts_removed, m.attachments_changed_here), (had, false, None), "{kind:?}");
+        assert!(asked(&s.mailbox, file), "{kind:?}");
+        // Come, it can be.
+        let account = s.mailbox.message(file).unwrap().account;
+        assert_eq!(crate::cmd::graph_down::take_mime(&mut s.mailbox, file, account, WITH_A_FILE, false), Some(true), "{kind:?}");
+        assert!(!s.mailbox.message(file).unwrap().unfetched, "{kind:?}");
+        s.run("mail.removeAttachment", &serde_json::json!({"id": file, "index": 0})).unwrap();
+        assert!(s.mailbox.message(file).unwrap().parts_removed, "{kind:?}");
+    }
+}

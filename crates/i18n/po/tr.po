@@ -29343,6 +29343,12 @@ msgid "the message isn't Encrypted"
 msgstr "ileti Şifreli değil"
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "ileti sunucusundan yeniden indirilmeyi bekliyor; ek, ileti geldikten sonra kaldırılabilir"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"
@@ -32180,10 +32186,11 @@ msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "{n} message is downloaded again from its server."
 msgid_plural "{n} messages are downloaded again from their server."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} ileti sunucusundan yeniden indiriliyor."
+msgstr[1] "{n} ileti sunucusundan yeniden indiriliyor."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

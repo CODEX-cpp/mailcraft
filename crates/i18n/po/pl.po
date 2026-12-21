@@ -29405,6 +29405,12 @@ msgid "the message isn't Encrypted"
 msgstr "wiadomość nie jest zaszyfrowana"
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "wiadomość czeka na ponowne pobranie ze swojego serwera; załącznik można usunąć, gdy dotrze"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"
@@ -32317,11 +32323,12 @@ msgstr[2] "{n} wiadomości już tu jest i zostało pominiętych"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "{n} message is downloaded again from its server."
 msgid_plural "{n} messages are downloaded again from their server."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "{n} wiadomość jest ponownie pobierana z serwera."
+msgstr[1] "{n} wiadomości są ponownie pobierane z serwera."
+msgstr[2] "{n} wiadomości jest ponownie pobieranych z serwera."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

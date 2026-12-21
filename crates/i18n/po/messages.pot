@@ -24346,6 +24346,11 @@ msgid "the message isn't Encrypted"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr ""
