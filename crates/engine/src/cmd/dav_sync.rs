@@ -203,8 +203,8 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_seen.remove(&account);
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(file) = s.path.clone() {
-        crate::dav_raw::drop_all(&file, account);
+    if let Some(place) = s.mailbox_place() {
+        crate::dav_raw::drop_all(&place, account);
     }
 }
 
@@ -313,6 +313,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         collections,
         no_room: s.mailbox.calendars.len() >= MAX_CALENDARS,
         generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
+        writes: Vec::new(),
     };
     // (After every other, even within one second.)
     let turn = now.max(s.dav_asked.values().map(|(at, _)| *at).max().map_or(i64::MIN, |last| last.saturating_add(1)));

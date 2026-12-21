@@ -1022,3 +1022,77 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
 }
+
+/// Review of #2330: a new contact the server took nothing of, whatever the status (a refusal made
+/// to a sign-in let go of), isn't taken for sent: deleted here, it is never matched with another
+/// of the server's contacts of the same name, and that one is not deleted there.
+#[test]
+fn a_new_contact_the_server_took_nothing_of_is_never_a_twin() {
+    let (mut s, account) = session();
+    let dee = run(&mut s, "people.new", json!({"first": "Dee", "email": "dee@example.org"}))["id"].as_u64().unwrap();
+    let op = upload(&mut s, account).ops.remove(0);
+    let outcome = ContactOutcome { op: op.clone(), result: ContactResult::Failed, status: 403, taken_nothing: true, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+    run(&mut s, "sync.applyContactChanges", json!({"result": uploaded}));
+    assert!(!s.mailbox.contact_changes[0].sent);
+    run(&mut s, "people.delete", json!({"id": dee}));
+    let theirs = RemoteContact { id: "c-other".into(), change_key: "ck-other".into(), ..op.values.clone() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-bo", "Bo"), person("c-cy", "Cy"), theirs])}));
+    assert!(s.mailbox.contact_changes.iter().all(|c| c.kind != ContactChangeKind::Delete), "{:?}", notes(&s));
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-other"), "the server's Dee is taken in");
+}
+
+/// #3036: an address edited and sent up says the new text in its server entry now, so the key it
+/// keeps here reads as that text: a second edit before the next download still edits that entry
+/// (its hidden parts stay with it) rather than making a new one and deleting it. One edited again
+/// while the first was on its way reads as what was sent too.
+#[test]
+fn an_address_sent_up_reads_as_what_it_was_sent_as() {
+    let (mut s, account) = session();
+    let old = mailcraft_model::PostalAddress { label: "home".into(), street: "1 Hill Street".into(), key: "k1".into(), ..Default::default() };
+    let old = mailcraft_model::PostalAddress { read_as: old.said(), ..old };
+    let other = mailcraft_model::PostalAddress { street: "2 Dock Road".into(), key: "k2".into(), ..old.clone() };
+    let other = mailcraft_model::PostalAddress { read_as: other.said(), ..other };
+    let bo = RemoteContact { addresses: vec![old, other], ..person("c-bo", "Bo") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![bo])}));
+    let bo = called(&s, "Bo");
+    let edit = |s: &mut Session, streets: [&str; 2]| {
+        let mut listed = run(s, "people.get", json!({"id": bo}))["addresses"].clone();
+        listed[0]["street"] = json!(streets[0]);
+        listed[1]["street"] = json!(streets[1]);
+        run(s, "people.edit", json!({"id": bo, "addresses": listed}));
+    };
+    edit(&mut s, ["3 Hill Street", "4 Dock Road"]);
+    let op = upload(&mut s, account).ops.remove(0);
+    // Edited again while on its way: the first address.
+    edit(&mut s, ["6 Hill Street", "4 Dock Road"]);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    assert_eq!(notes(&s), [(bo, ContactChangeKind::Change, vec![ContactField::Addresses])]);
+    // Before any download, the next upload names both entries as the server has them now.
+    let op = upload(&mut s, account).ops.remove(0);
+    let sent: Vec<(&str, &str, &str)> = op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str(), a.read_as.as_str())).collect();
+    let said = |street: &str| mailcraft_model::PostalAddress { label: "home".into(), street: street.into(), ..Default::default() }.said();
+    assert_eq!(sent, [("6 Hill Street", "k1", said("3 Hill Street").as_str()), ("4 Dock Road", "k2", said("4 Dock Road").as_str())]);
+}
+
+/// #3036: a command that gives an address another address's key (home's text with work's key,
+/// as pairing keys by position can) sends neither key: each address then finds its own entry by
+/// its text, so work's hidden parts (an apartment, coordinates) never land on home's street.
+#[test]
+fn an_address_with_another_addresss_key_keeps_neither() {
+    let (mut s, account) = session();
+    let home = mailcraft_model::PostalAddress { label: "home".into(), street: "1 Hill Street".into(), key: "a1".into(), ..Default::default() };
+    let home = mailcraft_model::PostalAddress { read_as: home.said(), ..home };
+    let work = mailcraft_model::PostalAddress { label: "work".into(), street: "2 Dock Road".into(), key: "a2".into(), ..Default::default() };
+    let work = mailcraft_model::PostalAddress { read_as: work.said(), ..work };
+    let bo = RemoteContact { addresses: vec![home, work], ..person("c-bo", "Bo") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![bo])}));
+    let bo = called(&s, "Bo");
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed[0]["key"] = json!("a2");
+    listed[1]["key"] = json!("a1");
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let sent: Vec<(&str, &str, &str)> = op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str(), a.read_as.as_str())).collect();
+    assert_eq!(sent, [("1 Hill Street", "", ""), ("2 Dock Road", "", "")]);
+}
