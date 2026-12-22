@@ -4,8 +4,8 @@
 //! connections, and each one keeps a port for a while after it closes (two minutes on Windows,
 //! which has some 16,000 to hand out): the tests of two checkouts run side by side, as parallel
 //! agents with a `CARGO_TARGET_DIR` each run them, use the ports up and fail in ways that look like
-//! bugs ("the network couldn't get there"). `cargo xtask test` holds this lock while the tests
-//! run, so a second checkout's tests wait for the first's.
+//! bugs ("the network couldn't get there"). The test step of `cargo xtask ci` holds this lock
+//! while the tests run, so a second checkout's tests wait for the first's.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};

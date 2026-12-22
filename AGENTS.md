@@ -80,7 +80,7 @@ Before every commit: `cargo xtask ci` (fmt, clippy -D warnings, tests, assets, s
 - CLI: `mailcraft-cli run --sample --cmd mail.markAllRead --save out.mailcraft`, `mailcraft-cli list out.mailcraft --query "is:flagged"`, `mailcraft-cli commands`, `mailcraft-cli parity`.
 - MCP: `mailcraft-cli mcp` (headless) or `mailcraft-cli mcp --connect 127.0.0.1:7991` (drives the running app). See `docs/mcp.md`.
 - Web: `cd apps/mailcraft-web && trunk serve`, then http://127.0.0.1:8772/?sample.
-- Parallel agents: separate `CARGO_TARGET_DIR` per agent; edit only the crates (or files) you own; format only your own files; delete your target dir when done (disk). `cargo xtask test` (and so `ci`) runs one checkout's tests at a time on a machine and waits for the other's: two side by side use up its ports and fail.
+- Parallel agents: separate `CARGO_TARGET_DIR` per agent; edit only the crates (or files) you own; format only your own files; delete your target dir when done (disk). The tests of `cargo xtask ci` (alone: `XTASK_CI_ONLY=test cargo xtask ci`) run one checkout's at a time on a machine, waiting for the other's: two side by side use up its ports and fail.
 
 ## Contributor credits (About window)
 - About ▸ Contributors is compiled into the binary from `contributors/contributors.json` (commit stats; generated, never hand-edit) and `contributors/people.toml` (names people chose for themselves). See `docs/contributors.md`. There is no About ▸ Models: commits and PRs carry no `Co-Authored-By` trailer for an AI; they end with the line `Human-reviewed, AI-assisted, nobody's mailbox harmed.`
