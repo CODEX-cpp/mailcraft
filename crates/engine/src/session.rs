@@ -5355,21 +5355,17 @@ impl Session {
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
-        // Undone, the step is to be done again from here: what that does is the way back (with
-        // the events it told their servers of again), but for the subscribed calendars' events,
-        // put back as now has them (#1709).
-        let touched = crate::undo::touched(&now, &self.mailbox).without_subscribed(&now);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
         self.ews_run_read.clear();
         self.run_had.clear();
         let mail = u.mail;
-        let cur = Undo {
+        let mut cur = Undo {
             token: u.token,
             label: u.label,
             mailbox: now,
-            touched,
+            touched: Default::default(),
             sel: std::mem::replace(&mut self.sel, u.sel),
             folder: self.view.folder,
             mail,
@@ -5377,21 +5373,6 @@ impl Session {
         self.rev += 1;
         self.restored = self.restored.wrapping_add(1);
         self.dirty = true;
-        if mail {
-            self.view.folder = u.folder;
-            // What it selects again is in the list (#485), in its folder when that isn't the one in
-            // view, and in sight: a step taken back is asked for from outside the list (#929).
-            self.show_selected(true);
-        } else {
-            // A step that changed no mail (a task, an appointment) leaves the message list as it
-            // is, and what is selected in it (#485).
-            self.sel.messages_of(&cur.sel);
-        }
-        // The contact selected again is shown in People's list (#631): a New Contact that moved
-        // the list to this computer, undone, has it back on the account it showed.
-        if let Some(contact) = self.sel.contact {
-            crate::cmd::people::reveal(self, contact);
-        }
         // What the step puts back is by its clock, and the settle moves it to this one (as
         // `normalize` would). The subscribed calendars' events are now's (`subscribed_stay`), by
         // the step's clock only to come through that move, which one at a time that clock can't
@@ -5408,6 +5389,27 @@ impl Session {
                     self.sel.event_day = day(self);
                 }
             }
+        }
+        // Undone, the step is to be done again from here: what that does is the way back (with
+        // the events it told their servers of again), but for the subscribed calendars' events,
+        // put back as now has them (#1709). Told apart once both are by one clock: by two, every
+        // event at a time would count as the step's (#3086).
+        cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
+        // (Only then the list: a search in it reads texts in from the disk, which isn't the step's.)
+        if mail {
+            self.view.folder = u.folder;
+            // What it selects again is in the list (#485), in its folder when that isn't the one in
+            // view, and in sight: a step taken back is asked for from outside the list (#929).
+            self.show_selected(true);
+        } else {
+            // A step that changed no mail (a task, an appointment) leaves the message list as it
+            // is, and what is selected in it (#485).
+            self.sel.messages_of(&cur.sel);
+        }
+        // The contact selected again is shown in People's list (#631): a New Contact that moved
+        // the list to this computer, undone, has it back on the account it showed.
+        if let Some(contact) = self.sel.contact {
+            crate::cmd::people::reveal(self, contact);
         }
         self.normalize();
         // Undo and Redo put a selection back and open nothing. A message waiting for File ›
