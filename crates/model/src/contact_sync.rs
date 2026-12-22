@@ -451,6 +451,22 @@ pub struct ContactOp {
     pub fields: BTreeSet<ContactField>,
     /// The contact's values (its `change_key` the server's mark of the version changed).
     pub values: RemoteContact,
+    /// For a change of the addresses: those its server was last known to have
+    /// ([`addresses_that_came`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_addresses: Option<Vec<PostalAddress>>,
+}
+
+/// The addresses of `theirs` (the server's, each under its key) that came there since it was last
+/// known to have `known`, and that `mine` doesn't have: another device added them, and a list of
+/// the owner's that waits to go up says nothing about them, so they stay (#3105). One at the place
+/// of one of `mine` or `known` is that one, whatever its key and label: the owner's own, which
+/// arrived, is given its key there. (One that arrived with its answer lost and was edited here
+/// since can't be told from another device's: both are kept, rather than one lost.)
+pub fn addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+    let place = |a: &PostalAddress| [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.trim().to_string());
+    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| b.key == a.key || place(b) == place(a));
+    theirs.iter().filter(|a| !a.key.is_empty() && !has(known, a) && !has(mine, a)).cloned().collect()
 }
 
 /// The changes to an account's contacts that its server is to be told now, oldest first.

@@ -7,7 +7,7 @@ use mailcraft_model::contact_sync::{
     RemoteContactFolder,
 };
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
-use mailcraft_model::{Id, Labeled};
+use mailcraft_model::{Id, Labeled, PostalAddress};
 use serde_json::{Value, json};
 
 use crate::{CmdError, Session};
@@ -1114,6 +1114,109 @@ fn an_address_with_another_addresss_key_keeps_neither() {
     let op = upload(&mut s, account).ops.remove(0);
     let sent: Vec<(&str, &str, &str)> = op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str(), a.read_as.as_str())).collect();
     assert_eq!(sent, [("1 Hill Street", "", ""), ("2 Dock Road", "", "")]);
+}
+
+/// An address as a JMAP card says it, read under `key`: label, street, city.
+fn keyed(key: &str, label: &str, street: &str, city: &str) -> PostalAddress {
+    let a = PostalAddress { label: label.into(), street: street.into(), city: city.into(), ..Default::default() };
+    PostalAddress { key: key.into(), read_as: a.said(), ..a }
+}
+
+/// What goes up of Bo's addresses: street and key.
+fn addresses_sent(op: &ContactOp) -> Vec<(&str, &str)> {
+    op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str())).collect()
+}
+
+/// #3105: keys swapped in a command that edits an address too: the edited one keeps no other
+/// address's key either, so nothing hidden of the one follows it to the other. An address edited
+/// under its own key keeps it, whatever it has in common with the others.
+#[test]
+fn an_edited_address_with_another_addresss_key_keeps_neither() {
+    let edited = |rows: [(&str, &str, &str, &str); 2]| {
+        let (mut s, account) = session();
+        let addresses = vec![keyed("a1", "home", "1 Hill Street", "Hull"), keyed("a2", "work", "2 Dock Road", "York")];
+        run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![RemoteContact { addresses, ..person("c-bo", "Bo") }])}));
+        let list: Vec<Value> = rows.iter().map(|(k, l, st, c)| json!({"key": k, "label": l, "street": st, "city": c})).collect();
+        let bo = called(&s, "Bo");
+        run(&mut s, "people.edit", json!({"id": bo, "addresses": list}));
+        let op = upload(&mut s, account).ops.remove(0);
+        op.values.addresses.into_iter().map(|a| a.key).collect::<Vec<_>>()
+    };
+    // Swapped, one edited (in full, so only the other row tells), then both.
+    assert_eq!(edited([("a2", "home", "1 Hill Street", "Hull"), ("a1", "other", "5 Station Lane", "Leeds")]), ["", ""]);
+    assert_eq!(edited([("a2", "home", "3 Hill Street", "Hull"), ("a1", "work", "4 Dock Road", "York")]), ["", ""]);
+    // Its own key: moved to another town, a new label, its town filled in as the other's.
+    assert_eq!(edited([("a1", "home", "9 Quay", "Bath"), ("a2", "work", "2 Dock Road", "York")]), ["a1", "a2"]);
+    assert_eq!(edited([("a1", "work", "9 Quay", "York"), ("a2", "work", "2 Dock Road", "York")]), ["a1", "a2"]);
+    assert_eq!(edited([("a1", "work", "9 Quay", "York"), ("a2", "work", "22 Dock Road", "York")]), ["a1", "a2"]);
+    assert_eq!(edited([("a1", "work", "1 Hill Street", "York"), ("a2", "work", "2 Dock Road", "York")]), ["a1", "a2"]);
+}
+
+/// #3105: two addresses that say the same, one of them edited: it keeps its key.
+#[test]
+fn one_of_two_addresses_that_say_the_same_is_edited_under_its_key() {
+    let (mut s, account) = session();
+    let addresses = vec![keyed("a1", "home", "1 Hill Street", ""), keyed("a2", "home", "1 Hill Street", "")];
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![RemoteContact { addresses, ..person("c-bo", "Bo") }])}));
+    let bo = called(&s, "Bo");
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed[0]["street"] = json!("9 Quay");
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    assert_eq!(addresses_sent(&upload(&mut s, account).ops[0]), [("9 Quay", "a1"), ("1 Hill Street", "a2")]);
+}
+
+/// #3105: another device adds an address while a change to the addresses waits here: the download
+/// takes it in beside the change, it goes up with it, and removed here afterwards it goes. An
+/// address removed here before stays removed.
+#[test]
+fn an_address_added_elsewhere_while_a_change_waits_is_taken_in() {
+    let (mut s, account) = session();
+    let (one, two, came) = (keyed("a1", "home", "1 Hill Street", ""), keyed("a2", "work", "2 Dock Road", ""), keyed("a3", "other", "9 Oak Ave", ""));
+    let bo_with = |addresses: Vec<PostalAddress>| download(account, vec![RemoteContact { addresses, ..person("c-bo", "Bo") }]);
+    run(&mut s, "sync.applyContacts", json!({"download": bo_with(vec![one.clone(), two.clone()])}));
+    let bo = called(&s, "Bo");
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed[0]["street"] = json!("3 Hill Street");
+    listed.as_array_mut().unwrap().remove(1);
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let known = |op: &ContactOp| op.known_addresses.iter().flatten().map(|a| a.key.clone()).collect::<Vec<_>>();
+    assert_eq!(addresses_sent(&op), [("3 Hill Street", "a1")]);
+    assert_eq!(known(&op), ["a1", "a2"]);
+    // Twice: the second changes nothing.
+    for _ in 0..2 {
+        run(&mut s, "sync.applyContacts", json!({"download": bo_with(vec![one.clone(), two.clone(), came.clone()])}));
+        let op = upload(&mut s, account).ops.remove(0);
+        assert_eq!(addresses_sent(&op), [("3 Hill Street", "a1"), ("9 Oak Ave", "a3")]);
+        assert_eq!(known(&op), ["a1", "a2", "a3"]);
+    }
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed.as_array_mut().unwrap().remove(1);
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    run(&mut s, "sync.applyContacts", json!({"download": bo_with(vec![one, two, came])}));
+    assert_eq!(addresses_sent(&upload(&mut s, account).ops[0]), [("3 Hill Street", "a1")]);
+}
+
+/// #3105: what counts as added elsewhere, read beside a change that waits: not the owner's own
+/// address that arrived (new, or under a new key as its entry had changed), and also beside one
+/// the server took that has no key here yet, edited again since.
+#[test]
+fn the_owners_own_address_that_arrived_is_not_one_added_elsewhere() {
+    let read_with = |known: &[PostalAddress], mine: &[PostalAddress], theirs: &[PostalAddress]| {
+        let came = mailcraft_model::contact_sync::addresses_that_came(mine, known, theirs);
+        came.into_iter().map(|a| a.key).collect::<Vec<_>>()
+    };
+    let (one, own, came) = (keyed("a1", "home", "1 Hill Street", ""), keyed("a4", "work", "7 Ropery Row", ""), keyed("a3", "other", "9 Oak Ave", ""));
+    let unkeyed = PostalAddress { label: "Business".into(), ..own.text() };
+    let edited = PostalAddress { street: "8 Ropery Row".into(), ..unkeyed.clone() };
+    let theirs = [one.clone(), came.clone(), own.clone()];
+    // New here, its answer lost.
+    assert_eq!(read_with(std::slice::from_ref(&one), &[one.clone(), unkeyed.clone()], &theirs), ["a3"]);
+    // Under its old key here still.
+    assert_eq!(read_with(std::slice::from_ref(&one), &[PostalAddress { key: "a1".into(), ..unkeyed.clone() }], &[own.clone(), came.clone()]), ["a3"]);
+    // Taken by the server (so in what it is known to have), and edited or removed since.
+    assert_eq!(read_with(&[one.clone(), unkeyed.clone()], &[one.clone(), edited], &theirs), ["a3"]);
+    assert_eq!(read_with(&[one.clone(), unkeyed], &[one], &theirs), ["a3"]);
 }
 
 /// The sample mailbox with an Exchange server account whose server has Bo and Cy.
