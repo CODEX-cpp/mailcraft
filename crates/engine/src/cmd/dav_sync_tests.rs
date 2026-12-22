@@ -4005,12 +4005,8 @@ fn long_and_short() -> (Session, Id, [Id; 2], String, Kept) {
     let many: Vec<String> = (0..60).map(|n| format!("K{n}")).collect();
     // (A space where the title is cut: what is kept ends before it.)
     let title = format!("{} {}", "t".repeat(499), "u".repeat(50));
-    let texts = format!(
-        "LOCATION:{}\r\nDESCRIPTION:{}\r\nCATEGORIES:{}\r\nEND:VEVENT",
-        "o".repeat(600),
-        "d".repeat(100_001),
-        format!("\u{200b},{}", many.join(","))
-    );
+    let texts =
+        format!("LOCATION:{}\r\nDESCRIPTION:{}\r\nCATEGORIES:\u{200b},{}\r\nEND:VEVENT", "o".repeat(600), "d".repeat(100_001), many.join(","));
     let long = event("a", 22, &title).replace("END:VEVENT", &texts);
     let short = event("b", 23, "Kurz").replace("END:VEVENT", "CATEGORIES:K1\r\nEND:VEVENT");
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &long), change("b.ics", "\"8\"", &short)], true, true, "t1")]);
