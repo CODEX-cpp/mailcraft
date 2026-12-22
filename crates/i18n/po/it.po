@@ -10685,6 +10685,12 @@ msgstr "Posta, o il modulo aperto alla chiusura di MailCraft: Posta, Calendario,
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft ora può mantenere {account} sincronizzato con Microsoft tramite Microsoft Graph, come fa Outlook sul web, invece che tramite IMAP. Cartelle, contrassegni, categorie e bozze corrispondono allora a ciò che si vede in Outlook, e la posta continua ad arrivare anche dove l'organizzazione ha disattivato IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft non può chiedere al server che conserva questo calendario quando gli altri sono occupati: viene mostrato solo il proprio calendario."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11544,6 +11550,12 @@ msgstr "Microsoft non permette a MailCraft di sincronizzare questa casella con O
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft non lo offre per questo tipo di account."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft non comunica a un account personale (Outlook.com) quando gli altri sono occupati: viene mostrato solo il proprio calendario."
 
 #. name
 #: crates/model/src/sync.rs
