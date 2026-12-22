@@ -106,7 +106,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 `ci-ok` is the check a pull request must pass (with `cla`). CI runs in tiers:
 
 - **Every run** scans the tree for secrets (`secrets`: gitleaks, `.gitleaks.toml`), and a pull request's
-  `quick` also refuses a security baseline status that got worse.
+  `quick` also refuses a security baseline status that got worse. A pull request is held to the
+  exceptions already on `main` as well as its own, so a new one is merged first, by itself.
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in
   a few minutes. Beside it, the tests of the packages it changes and of every package that depends

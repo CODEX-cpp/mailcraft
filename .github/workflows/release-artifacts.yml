@@ -2,7 +2,8 @@
 # hardening and signatures of what people download, on each system (packaging/ci/artifact-checks.sh).
 # A known FAIL of the baseline is reported and doesn't stop the run; anything that is worse than
 # the baseline says does. Read-only, with no secret: the files are inspected, never run.
-# A pull request that changes these checks tries them on the latest published release.
+# A pull request that changes these checks, or the baseline they are read against, tries them on
+# the latest published release.
 name: Release artifact checks
 
 on:
@@ -13,6 +14,7 @@ on:
       - 'packaging/ci/artifact-checks.sh'
       - 'packaging/ci/install-gitleaks.sh'
       - 'xtask/artifact-failures.txt'
+      - 'docs/casa-requirements.md'
       - 'xtask/src/baseline.rs'
       - '.github/workflows/release-artifacts.yml'
   workflow_dispatch:

@@ -13,6 +13,7 @@ on:
       - 'packaging/web/**'
       - 'packaging/ci/serve-web.py'
       - 'packaging/ci/zap-rules.tsv'
+      - 'packaging/ci/secret-scan.sh'
       - '.gitleaks.toml'
       - '.github/workflows/security-baseline.yml'
   workflow_dispatch:
@@ -34,7 +35,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: packaging/ci/install-gitleaks.sh
-      - run: gitleaks git . --config .gitleaks.toml --ignore-gitleaks-allow --redact --no-banner
+      - env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: packaging/ci/secret-scan.sh git "$BASE"
 
   web:
     name: Scan the browser build
