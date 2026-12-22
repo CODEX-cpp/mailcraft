@@ -28,7 +28,7 @@ fn sealed() -> &'static [u8] {
         let _ = fs::create_dir_all(&dir);
         let made = save(&path, &mailcraft_model::Mailbox::with_local_account("", "")).ok().and_then(|_| {
             let (id, key) = (seal::MailboxId::random().ok()?, seal::MailboxKey::random().ok()?);
-            convert::encrypt(&path, id, &key, &Default::default()).ok()?;
+            convert::encrypt(&path, id, &key, 0, &Default::default()).ok()?;
             fs::read(&path).ok()
         });
         made.unwrap_or_default()
