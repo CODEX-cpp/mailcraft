@@ -169,7 +169,7 @@ and **Last reviewed** above is updated.
 
 A row has one status: the worst among its components (FAIL, then UNKNOWN, then PASS). Its
 evidence says how each stands. Evidence is a file and symbol, a test (a name like
-`hostile_params_never_panic`) or a run (**V1** to **V14**, under [Verification runs](#verification-runs)).
+`hostile_params_never_panic`) or a run (**V1** to **V15**, under [Verification runs](#verification-runs)).
 Summaries are in our own words. For a requirement whose AL1 evidence is a DAST scan, tests in this
 repository are noted but don't make it a PASS while a deployed component is unscanned.
 
@@ -238,7 +238,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
 | CASA-3.1.1 | PORT, RELAY | Least privilege, enforced where it can't be bypassed (ASVS 4.1.1) | UNKNOWN | Agents' access is decided in the engine, not the window: every command has a class (Safe, Owner, Asked, Never), an unclassified command is refused, and Owner commands need the owner's yes, or `--allow` when headless (`crates/engine/src/agent.rs`: `access`, `verdict`). Provider permissions are those of features MailCraft has; Favorites' are asked separately, only after the owner agrees ([`AGENTS.md`](../AGENTS.md)). **PORT PASS:** decided in the engine; tests `every_command_has_a_class`, `every_window_command_has_a_class`, `with_agents_only_every_request_is_an_agents_allowed_nothing`. **RELAY UNKNOWN:** its source, configuration and tests are not in this repository. **Missing:** the relay's access rules and the rights of its GitHub and Azure identities. | `cargo test -p mailcraft-engine --locked agent`; review the relay's repository | `crates/engine/src/agent*`, `crates/mcp`, `control_server.rs`, relay |
-| CASA-3.1.2 | PORT, RELAY | Users can't change what access control relies on (ASVS 4.1.2) | UNKNOWN | A command's class comes from the engine's table, not from the request. The key file (mode 0600, in a 0700 folder) is the owner's credential: whatever holds it is treated as the owner unless `--control-agents-only` treats every request as an agent's (`control_server.rs`; [threat model](threat-model.md)). **PORT on Unix PASS:** test `the_key_file_is_written_after_the_bind_and_removed_on_exit`. **PORT on Windows UNKNOWN:** the key file has no explicit ACL (`control_server.rs`: `write_key_file`). **RELAY UNKNOWN:** its source, configuration and tests are not in this repository (can a caller choose what its rate limit counts?). **Missing:** `icacls` on the key file on Windows; the relay's code. | On Windows: `icacls` on `%APPDATA%\MailCraft\control-key.*`; review the relay | `write_key_file`, `create_private_dir_all`, `single_instance.rs`, relay |
+| CASA-3.1.2 | PORT, RELAY | Users can't change what access control relies on (ASVS 4.1.2) | UNKNOWN | A command's class comes from the engine's table, not from the request. The key file (mode 0600, in a 0700 folder) is the owner's credential: whatever holds it is treated as the owner unless `--control-agents-only` treats every request as an agent's (`control_server.rs`; [threat model](threat-model.md)). **PORT on Unix PASS:** test `the_key_file_is_written_after_the_bind_and_removed_on_exit`. **PORT on Windows UNKNOWN:** the key file has no explicit ACL (`control_server.rs`: `write_key_file`); in v0.18.0 it inherited the profile's (SYSTEM, administrators, its owner), and a second standard user couldn't read it (V15, a contributor's run). **RELAY UNKNOWN:** its source, configuration and tests are not in this repository (can a caller choose what its rate limit counts?). **Missing:** V15 repeated by the project; the relay's code. | On Windows: `icacls` on `%APPDATA%\MailCraft\control-key.*`; review the relay | `write_key_file`, `create_private_dir_all`, `single_instance.rs`, relay |
 | CASA-3.1.3 | PORT, RELAY | Access control fails closed, exceptions included (ASVS 4.1.5) | UNKNOWN | No key file: every request refused. A line that isn't JSON: connection closed. Unclassified command: refused. A failing command leaves the mailbox as it was, and `Session::run` turns an escaped panic into an error (`control_server.rs`; `crates/engine/src/session.rs`). **PORT PASS:** tests `bad_json_closes_the_connection`, `a_panicking_command_is_contained`, and `crates/engine/src/tests.rs`: `hostile_params_never_panic`. **RELAY UNKNOWN:** its source, configuration and tests are not in this repository (does its rate limit fail closed?). **Missing:** the relay's code or tests. | `cargo test -p mailcraft --locked control_server`; review the relay | `control_server.rs`, `session.rs`, relay |
 | CASA-3.1.4 | PORT, RELAY | No insecure direct object references (ASVS 4.2.1) | UNKNOWN | One owner per mailbox: every object in it is the owner's, and agents are gated per command, not per id. Ids that would mean something to a server (Graph folder ids for Favorites) never leave `mailcraft-net`. **PORT:** one owner per mailbox; test `every_command_refuses_an_id_or_ids_named_wrongly_and_changes_nothing`. **RELAY UNKNOWN:** its source, configuration and tests are not in this repository: it answers with a reference number (`crates/net/src/report.rs`), and whether that number opens anything is not known. **Missing:** the list of the relay's routes. | `cargo test -p mailcraft-engine --locked strict_ids`; review the relay's routes | Commands that take ids, `crates/mcp`, relay routes |
 | CASA-3.1.5 | PORT, AUTH, WEB, RELAY | Strong anti-CSRF, and anti-automation where there's no sign-in (ASVS 4.2.2) | UNKNOWN | A web page can't drive the control port: it speaks JSON lines over raw TCP, closes on the first line that isn't JSON (so an HTTP request is refused; test `http_request_cannot_smuggle_a_command`), and needs the key. The sign-in loopback accepts only a redirect carrying the `state` it gave out, from a loopback peer (`oauth.rs`: `brought`). No DAST scan is recorded in this repository (AL1 asks for an authenticated Burp scan). **PORT, AUTH:** tests `http_request_cannot_smuggle_a_command`, `strangers_at_the_port_are_turned_away_and_the_wait_goes_on`. **RELAY:** 10 reports a day from an address is stated in `PRIVACY.md`, not verified. **Missing:** the scan; the relay's anti-automation test. | `cargo test -p mailcraft --locked http_request_cannot_smuggle`; DAST; review the relay | `control_server.rs`, `oauth.rs`, `packaging/web/_headers`, relay |
@@ -392,8 +392,8 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-1.7.1 | PORT, APP | IPC endpoints check who connects | UNKNOWN | Endpoints: the control port and the single-instance hand-over (loopback TCP), each keyed by a file. **Linux, macOS PASS:** files are 0600; tests `a_request_without_the_key_is_refused_and_closed`, `only_the_key_holder_is_listened_to_and_only_within_bounds`, `the_app_answers_a_challenge_with_a_proof_of_the_key`. **Windows UNKNOWN:** the key files take the folder's ACL. **Missing:** `icacls` on those files on Windows. API side: CASA-3.1.2. | `cargo test -p mailcraft --locked -- control_server single_instance`; `icacls` on Windows | `control_server.rs`, `single_instance.rs`, `crates/control-key`, `crates/mcp`, D-Bus, gpg-agent |
-| DASA-1.7.2 | PORT, APP | Sensitive data sent over IPC is protected | UNKNOWN | Mail goes over the control port in clear on loopback, which other users can't read without administrator rights, and only after the key is given. The bridge proves the window first and sends the key only to loopback (`crates/control-key/src/proof.rs`). What guards the channel is the key file. **Missing:** the same Windows ACL evidence as DASA-1.7.1. | As DASA-1.7.1 | As DASA-1.7.1 |
+| DASA-1.7.1 | PORT, APP | IPC endpoints check who connects | UNKNOWN | Endpoints: the control port and the single-instance hand-over (loopback TCP), each keyed by a file. **Linux, macOS PASS:** files are 0600; tests `a_request_without_the_key_is_refused_and_closed`, `only_the_key_holder_is_listened_to_and_only_within_bounds`, `the_app_answers_a_challenge_with_a_proof_of_the_key`. **Windows UNKNOWN:** the key files take the folder's ACL: SYSTEM, administrators and their owner in v0.18.0, where a second standard user was refused both files, and the control port refused that user's request without the key (V15, a contributor's run). **Missing:** V15 repeated by the project. API side: CASA-3.1.2. | `cargo test -p mailcraft --locked -- control_server single_instance`; `icacls` on Windows | `control_server.rs`, `single_instance.rs`, `crates/control-key`, `crates/mcp`, D-Bus, gpg-agent |
+| DASA-1.7.2 | PORT, APP | Sensitive data sent over IPC is protected | UNKNOWN | Mail goes over the control port in clear on loopback, which other users can't read without administrator rights, and only after the key is given. The bridge proves the window first and sends the key only to loopback (`crates/control-key/src/proof.rs`). What guards the channel is the key file. On Windows a second standard user couldn't read it in v0.18.0 (V15, a contributor's run). **Missing:** as DASA-1.7.1. | As DASA-1.7.1 | As DASA-1.7.1 |
 
 **1.8 Logging and error handling**
 
@@ -406,7 +406,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-1.9.1 | APP | One local user can't read another's data | UNKNOWN | **Linux, macOS PASS:** folders 0700 and files 0600 (`crates/engine/src/store.rs`: `create_private_dir_all`); tests `the_logs_are_the_owners_alone`, `the_folder_and_its_files_are_the_owners_alone`. **Windows UNKNOWN:** relies on the ACL of the user's profile. **Missing:** `icacls` on `%APPDATA%\MailCraft` and a try from a second account. | `cargo test -p mailcraft -p mailcraft-engine --locked`; `icacls` on Windows | `store.rs`, `logging.rs`, picture cache, any shared folder |
+| DASA-1.9.1 | APP | One local user can't read another's data | UNKNOWN | **Linux, macOS PASS:** folders 0700 and files 0600 (`crates/engine/src/store.rs`: `create_private_dir_all`); tests `the_logs_are_the_owners_alone`, `the_folder_and_its_files_are_the_owners_alone`. **Windows UNKNOWN:** relies on the ACL of the user's profile. In v0.18.0 the data folder, its logs, settings, lock and key files had only the inherited entries for SYSTEM, administrators and their owner, and a second standard user was refused all of them (V15, a contributor's run). No account was set up, so there was no mailbox file; one kept outside the profile takes that place's ACL. **Missing:** the same with a mailbox and its content folder there, by the project. | `cargo test -p mailcraft -p mailcraft-engine --locked`; `icacls` on Windows | `store.rs`, `logging.rs`, picture cache, any shared folder |
 
 **1.10 User interface**
 
@@ -436,7 +436,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-2.3.1 | PORT, APP | Windows IPC has proper access control | UNKNOWN | Our code makes no named pipe; its IPC is loopback TCP guarded by a key file with no explicit DACL (`apps/mailcraft/src/control_server.rs`: `write_key_file`). **Missing:** a list of the pipes and objects the running program makes on Windows (libraries included), and `icacls` on the key files. | On Windows: Sysinternals `pipelist` and `accesschk`; `icacls` | As DASA-1.7.1; Windows-only crates |
+| DASA-2.3.1 | PORT, APP | Windows IPC has proper access control | UNKNOWN | Our code makes no named pipe; its IPC is loopback TCP guarded by a key file with no explicit DACL (`apps/mailcraft/src/control_server.rs`: `write_key_file`). In v0.18.0 the key files had only the inherited entries for SYSTEM, administrators and their owner, and no pipe that appeared as it started had its process ID in its name (V15, a contributor's run: told apart by name alone). **Missing:** which process owns each pipe, and the other objects the running program makes on Windows (libraries included), with their access lists. | On Windows: Sysinternals `pipelist` and `accesschk`; `icacls` | As DASA-1.7.1; Windows-only crates |
 
 #### DASA 3 macOS annex
 
@@ -479,7 +479,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 ## Verification runs
 
 Done on 2026-12-22 at commit `e778aaaa3`, and on the published v0.18.0 files. The files were
-inspected, never run.
+inspected, never run, except in V15.
 
 | Run | What was done | Result |
 |---|---|---|
@@ -497,6 +497,7 @@ inspected, never run.
 | V12 | `curl -I` and `openssl s_client` on `mailcraft.work` | TLS 1.2 and 1.3; 1.0 and 1.1 refused with a protocol alert; HSTS; no cookie; the relay's address answers a `HEAD` with 404 |
 | V13 | Open code-scanning and Dependabot alerts | Two CodeQL `rust/cleartext-logging` (a count and a local account number); Dependabot: medium only |
 | V14 | Repository settings | `ci-ok` and `cla` required, a CodeQL rule and a merge queue on `main`; secret scanning and push protection on |
+| V15 | A contributor's run, reported on [#3159](https://github.com/UCSLabs/mailcraft/pull/3159#issuecomment-7971961526) and not repeated by the project: v0.18.0's portable x64 zip on Windows 11 Pro 26300, started with `--control 7991`; `icacls` on `%APPDATA%\MailCraft` and the files in it; reads and a request to the control port from a second, standard account; the pipes there before and after the start. No account was set up | The reported SHA-256 is the release's. Only inherited entries, for SYSTEM, administrators and the first user; the second user could read a control file and was refused the folder, its logs and all five files; the port listened on `127.0.0.1` only and answered `unauthorized` without the key; no new pipe named after MailCraft's process |
 
 **Changed on 2026-12-22.** The statuses of the earlier CASA list, checked again against the pinned
 version. CASA's text is the same as in the version used before. What changed is the scope (the
@@ -596,9 +597,9 @@ What each UNKNOWN row waits for is in the row. By who can supply it:
   evidence.
 - **A release's SBOM:** a software bill of materials in CycloneDX or SPDX form, made with the release
   (DASA-1.5.1).
-- **A Windows computer with two accounts:** `icacls` on `%APPDATA%\MailCraft` and its key files, a
-  read from the second account, and the list of named pipes (CASA-3.1.2, DASA-1.7.1, DASA-1.7.2,
-  DASA-1.9.1, DASA-2.3.1).
+- **A Windows computer with two accounts:** V15 repeated by the project, with an account set up so
+  that there is a mailbox (CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1), and the pipes and other
+  objects by the process that owns them, with `pipelist` and `accesschk` (DASA-2.3.1).
 
 ## Exceptions
 
