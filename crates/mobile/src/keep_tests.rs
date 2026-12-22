@@ -280,7 +280,7 @@ fn an_encrypted_mailbox_is_left_where_it_is_and_nothing_is_kept_over_it() {
     std::fs::create_dir_all(&dir.0).unwrap();
     store::save(&dir.file(), &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
     let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
-    convert::encrypt(&dir.file(), id, &key, 0, &Default::default()).unwrap();
+    convert::encrypt(&dir.file(), id, &key, &Default::default(), &Default::default()).unwrap();
     store::lock_again(&dir.file()).unwrap();
     let before = std::fs::read(dir.file()).unwrap();
     let core = open(&dir);

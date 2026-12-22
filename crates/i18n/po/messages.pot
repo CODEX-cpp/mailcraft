@@ -890,6 +890,11 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "A word to look for is at most 200 characters."
 msgstr ""
@@ -3011,6 +3016,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Cancel This Meeting?"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
 msgstr ""
 
 #. interface
@@ -5994,7 +6004,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
 msgstr ""
 
 #. interface
@@ -6005,6 +6015,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
 msgstr ""
 
 #. android, ribbon
@@ -7892,6 +7907,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "Issued to"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "It Is Gone for Good"
 msgstr ""
 
 #. what a command says
@@ -12587,6 +12607,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
 msgstr ""
 
 #. interface
@@ -22428,6 +22453,16 @@ msgstr ""
 msgid "a category needs a name"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr ""
+
 #. what a command says
 #: crates/model/src/rich.rs
 msgid "a colour is written #rrggbb"
@@ -23986,11 +24021,6 @@ msgstr ""
 msgid "owner"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr ""
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "past"
@@ -24918,6 +24948,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/io.rs
 msgid "the mailbox has no folders"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
 msgstr ""
 
 #. what a command says

@@ -206,12 +206,18 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     says that a conversion began, and lets the next opening take away what is left of the form the
     mailbox doesn't have. Turning it on also removes the older plain copies MailCraft kept beside it
     (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
-    is shown first. **Mail is never lost to it**: it doesn't begin while content is away (a cloud
-    drive's stand-in, a folder or pack that isn't there); parts that are missing or damaged are
-    counted, and it goes on without them only on the owner's say-so; and what wasn't copied, a
-    stand-in, and what isn't MailCraft's stay where they are when the old form is removed. So do
+    is shown first: those and no others, and with another mailbox in the folder only the reports
+    that name this one. **Mail is never lost to it**: only who holds the mailbox's lock converts it
+    or tidies up beside it; it doesn't begin while a cloud drive has content, or a copy kept beside
+    the mailbox, put away; a folder or pack that isn't there is asked about twice, first whether it is
+    gone for good; it goes on without missing or damaged parts only on the owner's say-so, for the
+    very parts they were told of; and what wasn't copied, a part that comes back later, a stand-in,
+    and what isn't MailCraft's stay where they are when the old form is removed. When it fails and
+    what it wrote can't be removed, the owner is told and `<file>.converting` stays, for the next
+    opening to try again. What stays when the old form goes includes
     the encrypted `.damaged-*` and `.changed-*` files when it is turned off, with the content they
-    name.
+    name. (A sweep of an encrypted mailbox removes nothing while such a file can't be read through;
+    one that only ends in a save cut short can.)
 - **A Send/Receive arrives in pieces.** `mailcraft_net::sync_with` emits what was sent, what the
   server was told, then mail folder by folder (the Inbox first, newest first, fifty at a time),
   each piece safe to apply by itself (`apply_sync_part`), so mail shows while the rest is on its

@@ -1064,6 +1064,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "网址、电子邮件地址、电话号码（tel:）或其他地址，如 ms-settings:network-vpn。未选中文本时，直接插入该地址。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "邮箱的一整部分内容不在此处：其文件夹，或保存大量邮件标头的文件。最常见的原因是磁盘或共享未连接，或文件夹仍在复制。尚未做任何更改。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3616,6 +3622,12 @@ msgstr "取消登录"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "取消本次会议？"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "请取消，将其恢复后重试。仅当您确定它已永久丢失时才继续：系统会再次询问您。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7200,8 +7212,8 @@ msgstr "文件："
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "更改加密之前的文件仍留在邮箱旁边。下次打开邮箱时，MailCraft 会再次尝试删除它们。"
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "更改加密时产生的文件仍留在邮箱旁边，其中可能包含未加密的邮件。下次打开邮箱时，MailCraft 会再次尝试删除它们。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7214,6 +7226,12 @@ msgstr "暂时无法打开或保存加密邮件中的文件"
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "此类文件可能包含能像程序一样运行的宏。只有在确认发件人且预期会收到该文件时才打开。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "无法删除为此次更改写入的文件，其中可能包含未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序）：下次打开邮箱时，MailCraft 会再次尝试。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9494,6 +9512,12 @@ msgstr "颁发者："
 #, fuzzy
 msgid "Issued to"
 msgstr "发给"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "已永久丢失"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15143,6 +15167,12 @@ msgstr "段落"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "邮箱文件的一部分已损坏，未能读取，因此最近的部分更改可能丢失。下次保存邮箱时，原文件将保留在同一文件夹中。"
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "部分设置尚无法读取，因此为其他邮箱记住的登录信息可能仍在凭据存储中。MailCraft 能够读取是哪些之后，会将其删除。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -26970,6 +27000,18 @@ msgstr "名为“{name}”的日历已存在"
 msgid "a category needs a name"
 msgstr "类别必须有名称"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "云盘移走了 MailCraft 保存在邮箱旁边的一个邮箱副本；未做任何更改：请让云盘下载邮箱旁边的文件后重试"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "云盘移走了邮箱的部分内容；未做任何更改：请让云盘下载邮箱的文件夹后重试"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28832,12 +28874,6 @@ msgstr "逾期的"
 msgid "owner"
 msgstr "所有者"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "邮箱的部分内容目前不在此计算机上（被云盘移走、磁盘或共享未连接，或其文件夹仍在复制）；未做任何更改：请将其恢复后重试"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29951,6 +29987,12 @@ msgstr "无法先保存邮箱，因此邮箱仍保持打开（{e}）"
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "邮箱没有文件夹"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "邮箱已在另一个 MailCraft 中打开：请在那里关闭后重试"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33725,6 +33767,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "更改加密之前的文件仍留在邮箱旁边。下次打开邮箱时，MailCraft 会再次尝试删除它们。"
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "邮箱的部分内容目前不在此计算机上（被云盘移走、磁盘或共享未连接，或其文件夹仍在复制）；未做任何更改：请将其恢复后重试"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

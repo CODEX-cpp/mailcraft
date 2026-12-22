@@ -766,9 +766,11 @@ fn replay_records(
 
 /// Give `each` the payload of every record of an encrypted mailbox's file kept aside, in the clear
 /// (`r` stands after its header), whether a commit closes it or not. Whether all of it was read:
-/// one that doesn't decrypt says that something of the file isn't known, and so does one that goes
-/// past the end of the file. That may be a save that was cut short, or damage to the length of a
-/// record with others after it: the two look the same, and the second may name anything.
+/// one that doesn't decrypt says that something of the file isn't known, and so does one whose
+/// length was damaged, so that it goes past the end of the file with others after it. A save that
+/// was cut short also ends in a record that goes past the end, with nothing after it: nobody can
+/// decrypt that one any more, and it hides nothing that could be wanted back. The two are told apart
+/// by the commit that every finished save ends with ([`only_torn`]).
 pub fn each_payload(mut r: impl Read, file_len: u64, vault: &Arc<Vault>, head: &seal::Header, mut each: impl FnMut(&[u8])) -> std::io::Result<bool> {
     let (segment, chain) = vault.first_segment(head).map_err(std::io::Error::other)?;
     let mut opening = Opening { sealed: Some((vault, segment, chain)), closed: false };
@@ -787,10 +789,33 @@ pub fn each_payload(mut r: impl Read, file_len: u64, vault: &Arc<Vault>, head: &
                     Rec::Op(Op::Delete(_)) | Rec::Commit(_) | Rec::Segment => {}
                 }
             }
-            Err(Stop::Short) => return Ok(false),
+            Err(Stop::Short) => return only_torn(&mut r, left.saturating_sub(5)),
             Err(Stop::Bad { zero, framed: None, .. }) => return Ok(zero && zeros(&mut r)?),
             Err(Stop::Bad { .. }) => return Ok(false),
         }
+    }
+}
+
+/// Whether the `left` bytes after the frame of a record that goes past the end of the file are the
+/// rest of that record alone: no frame of a commit is among them. (By chance one is, once in some
+/// 2^40 bytes, and then the record is taken for a damaged one, which only keeps more.)
+fn only_torn(r: &mut impl Read, left: u64) -> std::io::Result<bool> {
+    const FRAMED: [u8; 5] = [4, 0, 0, 0, COMMIT];
+    let mut buf: Vec<u8> = Vec::new();
+    let mut piece = vec![0u8; 1 << 16];
+    let mut seen = 0u64;
+    loop {
+        let n = fill(r, &mut piece)?;
+        seen = seen.saturating_add(n as u64);
+        buf.extend_from_slice(piece.get(..n).unwrap_or(&[]));
+        if buf.windows(FRAMED.len()).any(|w| w == FRAMED) {
+            return Ok(false);
+        }
+        if n < piece.len() {
+            // (Fewer than there were: the file changed meanwhile.)
+            return Ok(seen == left);
+        }
+        buf.drain(..buf.len().saturating_sub(FRAMED.len() - 1));
     }
 }
 

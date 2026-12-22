@@ -1066,6 +1066,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "כתובת אתר, כתובת דוא\"ל, מספר טלפון (tel:) או כתובת אחרת כגון ms-settings:network-vpn. אם לא נבחר דבר, הכתובת מוכנסת כפי שהיא."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "חלק שלם מתוכן תיבת הדואר חסר: התיקייה שלה, או קובץ שמכיל את הכותרות של הודעות רבות. לרוב דיסק או שיתוף אינם מחוברים, או שהתיקייה עדיין מועתקת. עדיין דבר לא השתנה."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3624,6 +3630,12 @@ msgstr "ביטול הכניסה"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "לבטל פגישה זו?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "יש לבטל, להחזיר אותו ולנסות שוב. יש להמשיך רק אם ידוע שהוא אבד לתמיד: תוצג שאלה נוספת."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7218,8 +7230,8 @@ msgstr "קובץ:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "קבצים מלפני שינוי ההצפנה של תיבת הדואר עדיין נמצאים לצידה. MailCraft ינסה להסיר אותם שוב בפעם הבאה שתיבת הדואר תיפתח."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "קבצים משינוי ההצפנה של תיבת הדואר עדיין נמצאים לצידה, וייתכן שהם מכילים דואר לא מוצפן. MailCraft ינסה להסיר אותם שוב בפעם הבאה שתיבת הדואר תיפתח."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7232,6 +7244,12 @@ msgstr "עדיין לא ניתן לפתוח או לשמור קבצים בהוד�
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "קבצים מסוג זה עלולים להכיל פקודות מאקרו, הפועלות כמו תוכנות. יש לפתוח אותו רק אם השולח מוכר והקובץ צפוי."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "לא ניתן היה להסיר את הקבצים שנכתבו לצורך השינוי, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שאולי משתמש בהם (גיבוי, תוכנת אנטי-וירוס): MailCraft ינסה שוב בפעם הבאה שתיבת הדואר תיפתח."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9519,6 +9537,12 @@ msgstr "הונפק על ידי:"
 #, fuzzy
 msgid "Issued to"
 msgstr "הונפק עבור"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "הוא אבד לתמיד"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15175,6 +15199,12 @@ msgstr "פסקאות"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "חלק מקובץ תיבת הדואר פגום והושמט, ולכן ייתכן שחלק מהשינויים האחרונים חסרים. הקובץ במצבו המקורי יישמר לצידו בפעם הבאה שתיבת הדואר תישמר."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "חלק מההגדרות עדיין אינו ניתן לקריאה, ולכן ייתכן שפרטי התחברות שנזכרו עבור תיבות דואר אחרות עדיין נמצאים במאגר פרטי ההתחברות. MailCraft יסיר אותם כשיוכל לקרוא אילו הם."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -27045,6 +27075,18 @@ msgstr "לוח שנה בשם \"{name}\" כבר קיים"
 msgid "a category needs a name"
 msgstr "קטגוריה צריכה שם"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "כונן ענן פינה עותק של תיבת הדואר ש-MailCraft שמר לצידה; דבר לא השתנה: יש להורות לכונן להוריד את הקבצים שלצד תיבת הדואר ולנסות שוב"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "כונן ענן פינה חלק מתוכן תיבת הדואר; דבר לא השתנה: יש להורות לכונן להוריד את התיקייה של תיבת הדואר ולנסות שוב"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28911,12 +28953,6 @@ msgstr "באיחור"
 msgid "owner"
 msgstr "בעלים"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "חלק מתוכן תיבת הדואר אינו נמצא כרגע במחשב זה (כונן ענן פינה אותו, דיסק או שיתוף אינם מחוברים, או שהתיקייה שלו עדיין מועתקת); דבר לא השתנה: יש להחזיר אותו ולנסות שוב"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -30030,6 +30066,12 @@ msgstr "לא ניתן היה לשמור תחילה את תיבת הדואר, ו�
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "לתיבת הדואר אין תיקיות"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "תיבת הדואר פתוחה ב-MailCraft אחר: יש לסגור אותה שם ולנסות שוב"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33956,6 +33998,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "קבצים מלפני שינוי ההצפנה של תיבת הדואר עדיין נמצאים לצידה. MailCraft ינסה להסיר אותם שוב בפעם הבאה שתיבת הדואר תיפתח."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "חלק מתוכן תיבת הדואר אינו נמצא כרגע במחשב זה (כונן ענן פינה אותו, דיסק או שיתוף אינם מחוברים, או שהתיקייה שלו עדיין מועתקת); דבר לא השתנה: יש להחזיר אותו ולנסות שוב"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

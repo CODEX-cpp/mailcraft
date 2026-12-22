@@ -140,7 +140,7 @@ fn an_encrypted_mailbox_without_its_key_is_kept_nowhere_and_opens_with_the_recov
     mb.add_message(mailcraft_model::Message { folder, subject: "Hello".into(), ..Default::default() }).unwrap();
     store::save(&file, &mb).unwrap();
     let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
-    convert::encrypt(&file, id, &key, 0, &Default::default()).unwrap();
+    convert::encrypt(&file, id, &key, &Default::default(), &Default::default()).unwrap();
     store::lock_again(&file).unwrap();
     let before = everything(&tmp.0);
     let keys: std::sync::Arc<dyn mailcraft_host::SecretStore> = std::sync::Arc::new(Store::default());

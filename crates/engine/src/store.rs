@@ -4730,7 +4730,8 @@ fn each_named(path: &Path, mut each: impl FnMut(&WireParts)) -> Result<Option<()
 const MAX_KEPT_ASIDE: usize = 64;
 
 /// The files kept aside beside the mailbox file `file` whose names go on from its own with one of
-/// `families` ([`DAMAGED`], [`CHANGED`], [`FORMAT`]), at most [`MAX_ENTRIES`] looked at.
+/// `families` ([`DAMAGED`], [`CHANGED`], [`FORMAT`]), at most [`MAX_ENTRIES`] looked at. One a cloud
+/// drive put away is among them, by its stand-in ([`stood_in`]).
 fn kept_aside(file: &Path, families: &[&str]) -> Vec<PathBuf> {
     let (Some(parent), Some(stem)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else { return Vec::new() };
     let parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
@@ -4740,9 +4741,25 @@ fn kept_aside(file: &Path, families: &[&str]) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .take(MAX_ENTRIES)
-        .filter(|e| e.file_name().to_str().is_some_and(|n| prefixes.iter().any(|p| n.starts_with(p.as_str()))))
+        .filter(|e| {
+            e.file_name().to_str().is_some_and(|n| {
+                let n = stood_in(n).unwrap_or(n);
+                prefixes.iter().any(|p| n.starts_with(p.as_str()))
+            })
+        })
         .map(|e| e.path())
         .collect()
+}
+
+/// The name of the file that `name`, a cloud drive's stand-in (iCloud's `.<name>.icloud`), stands
+/// for: it is away, not gone, and what is in it isn't known.
+pub(crate) fn stood_in(name: &str) -> Option<&str> {
+    name.strip_prefix('.')?.strip_suffix(".icloud").filter(|n| !n.is_empty())
+}
+
+/// Whether `file` is such a stand-in.
+fn is_stand_in(file: &Path) -> bool {
+    file.file_name().and_then(|n| n.to_str()).and_then(stood_in).is_some()
 }
 
 /// Every content name that appears anywhere in the bytes `r` gives (a `"`, 64 lowercase hex
@@ -4806,11 +4823,11 @@ fn pack_after(bytes: &[u8]) -> Option<u32> {
 /// What the mailbox files kept aside beside `file` name (damaged, changed by somebody else, or of
 /// an earlier form), by the look of every byte of them: they may name content the mailbox no
 /// longer does, which someone may want back, or an older MailCraft may open. `None` when one of
-/// them can't be read through (or there are too many): then nothing is swept. With the content
-/// names, the packs of header blocks they name.
+/// them can't be read through (a cloud drive put it away), or there are too many: then nothing is
+/// swept. With the content names, the packs of header blocks they name.
 fn named_by_kept_aside(file: &Path) -> Option<(HashSet<Digest>, HashSet<u32>)> {
     let kept = kept_aside(file, &[DAMAGED, CHANGED, FORMAT, crate::store_before::BEFORE, crate::store_before::AFTER]);
-    if kept.len() > MAX_KEPT_ASIDE {
+    if kept.len() > MAX_KEPT_ASIDE || kept.iter().any(|p| is_stand_in(p)) {
         return None;
     }
     let (mut named, mut packs) = (HashSet::new(), HashSet::new());

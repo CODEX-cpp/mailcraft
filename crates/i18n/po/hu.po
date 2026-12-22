@@ -1070,6 +1070,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "Webcím, e-mail cím, telefonszám (tel:) vagy más cím, mint például ms-beállítások:network-vpn. A semmi sem válogatott, a cím kerül be, mint van."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "A postafiók tartalmának egy egész része hiányzik: a mappája, vagy egy fájl, amely sok üzenet fejlécét tartalmazza. Legtöbbször egy lemez vagy megosztás nincs csatlakoztatva, vagy a mappa másolása még tart. Még semmi sem változott."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3624,6 +3630,12 @@ msgstr "Bejelentkezés törlése"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Lemondani ezt a találkozót?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "Kattintson a Mégse gombra, állítsa vissza, és próbálja újra. Csak akkor folytassa, ha tudja, hogy végleg elveszett: a program még egyszer rákérdez."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7205,8 +7217,8 @@ msgstr "Fájl:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "A postafiók mellett még ott vannak a titkosítás megváltoztatása előtti fájlok. A MailCraft a postafiók következő megnyitásakor újra megpróbálja eltávolítani őket."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "A postafiók mellett még ott vannak a titkosítás egy módosításából származó fájlok, és titkosítatlan leveleket tartalmazhatnak. A MailCraft a postafiók következő megnyitásakor újra megpróbálja eltávolítani őket."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7219,6 +7231,12 @@ msgstr "A titkosított levelek fájljai még nem nyithatók meg vagy menthetők"
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "Az ilyen fájlok makrókat hordozhatnak, amik programként futnak. Csak akkor nyissa ki, ha tudja, ki küldte és számít rá."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "A módosításhoz írt fájlokat nem sikerült eltávolítani, és titkosítatlan leveleket tartalmazhatnak. Zárja be, ami használhatja őket (biztonsági mentés, víruskereső): a MailCraft a postafiók következő megnyitásakor újra megpróbálja."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9500,6 +9518,12 @@ msgstr "Kibocsátó:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Kibocsátva"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "Végleg elveszett"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15152,6 +15176,12 @@ msgstr "bekezdés"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "A postafiókfájl sérült része kimaradt, ezért egyes újabb módosítások hiányozhatnak. A következő mentéskor a MailCraft megőrzi az eredeti fájlt az új mellett."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "A beállítások egy része még nem olvasható, ezért a más postafiókokhoz megjegyzett bejelentkezések még a hitelesítőadat-tárolóban lehetnek. A MailCraft eltávolítja őket, amint el tudja olvasni, melyek azok."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -27003,6 +27033,18 @@ msgstr "már létezik \"{name}\" nevű naptár."
 msgid "a category needs a name"
 msgstr "egy kategória neve szükséges"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "egy felhőmeghajtó eltette a postafióknak a MailCraft által mellette őrzött másolatát; semmi sem változott: töltesse le a meghajtóval a postafiók melletti fájlokat, és próbálja újra"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "egy felhőmeghajtó eltette a postafiók tartalmának egy részét; semmi sem változott: töltesse le a meghajtóval a postafiók mappáját, és próbálja újra"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28869,12 +28911,6 @@ msgstr "lejárt"
 msgid "owner"
 msgstr "tulajdonos"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "a postafiók tartalmának egy része most nincs ezen a számítógépen (egy felhőmeghajtó eltette, egy lemez vagy megosztás nincs csatlakoztatva, vagy a mappája másolása még tart); semmi sem változott: állítsa vissza, és próbálja újra"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29988,6 +30024,12 @@ msgstr "A postafiókát nem lehetett először megmenteni, így nyitva maradt ({
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "a postafiókának nincs mappája"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "a postafiók egy másik MailCraftban van megnyitva: zárja be ott, és próbálja újra"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33914,6 +33956,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "A postafiók mellett még ott vannak a titkosítás megváltoztatása előtti fájlok. A MailCraft a postafiók következő megnyitásakor újra megpróbálja eltávolítani őket."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "a postafiók tartalmának egy része most nincs ezen a számítógépen (egy felhőmeghajtó eltette, egy lemez vagy megosztás nincs csatlakoztatva, vagy a mappája másolása még tart); semmi sem változott: állítsa vissza, és próbálja újra"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

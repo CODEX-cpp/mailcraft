@@ -4,7 +4,7 @@
 //! was moved or changed told from what was written, and one whole mailbox left wherever turning
 //! encryption on or off is stopped.
 
-use super::super::convert::{self, ConvertProgress, FREE, Refused, STOP_AT, STOPPED, UNREADABLE};
+use super::super::convert::{self, Agreed, ConvertProgress, FREE, Lost, REMAINS, Refused, STOP_AT, STOPPED, UNREADABLE, UNREMOVABLE};
 use super::super::seal::{self, MailboxId, MailboxKey, MailboxKeys};
 use super::headers::with_exchange_headers;
 use super::*;
@@ -36,6 +36,11 @@ fn secret_mailbox(messages: usize) -> Mailbox {
     mb
 }
 
+/// What the owner agrees to who goes on when shown the copies there are.
+fn shown(path: &Path) -> Agreed {
+    Agreed { copies: convert::plain_copies(path), ..Agreed::default() }
+}
+
 struct Sealed {
     id: MailboxId,
     key: MailboxKey,
@@ -47,7 +52,7 @@ impl Sealed {
     }
 
     fn encrypt(&self, path: &Path) -> convert::Converted {
-        convert::encrypt(path, self.id, &self.key, 0, &ConvertProgress::default()).unwrap()
+        convert::encrypt(path, self.id, &self.key, &shown(path), &ConvertProgress::default()).unwrap()
     }
 
     /// As when the program is started again: nothing is known of the mailbox but what is on disk.
@@ -67,9 +72,9 @@ impl MailboxKeys for Sealed {
     }
 }
 
-/// Every file under `dir`, with its bytes.
+/// Every file under `dir`, with its bytes; but for the mailbox's lock, which is there or not.
 fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    files(dir).into_iter().map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
+    files(dir).into_iter().filter(|(f, _)| f.extension().is_none_or(|x| x != "lock")).map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
 }
 
 #[track_caller]
@@ -186,7 +191,7 @@ fn an_encrypted_mailbox_is_the_same_mailbox_with_nothing_of_it_in_the_clear() {
     assert_is(&path, &mb);
 
     // And in the clear again.
-    let done = convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap();
+    let done = convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
     assert_eq!((done.missing, done.left), (0, Vec::new()));
     assert!(!beside(&path, seal::FOLDER).exists() && !beside(&path, SEALED_DAV).exists());
     assert!(fs::read(&path).unwrap().starts_with(crate::io::INDEX_MAGIC));
@@ -255,9 +260,9 @@ fn without_the_key_nothing_is_opened_written_swept_or_begun_anew() {
         locked(save_copy(&path, &t.0.join("other.mailcraft"), fresh).unwrap_err());
         locked(keep_sealed(&path, &t.0.join("other.mailcraft")).unwrap_err());
         locked(sweep(&path, Duration::ZERO).unwrap_err());
-        locked(convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap_err().to_string());
+        locked(convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap_err().to_string());
         locked(
-            convert::encrypt(&path, MailboxId::random().unwrap(), &MailboxKey::random().unwrap(), 0, &ConvertProgress::default())
+            convert::encrypt(&path, MailboxId::random().unwrap(), &MailboxKey::random().unwrap(), &Agreed::default(), &ConvertProgress::default())
                 .unwrap_err()
                 .to_string(),
         );
@@ -534,9 +539,9 @@ fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
             let before = fs::read(&path).unwrap();
             STOP_AT.set(step);
             let done = if on {
-                convert::encrypt(&path, sealed.id, &sealed.key, 0, &ConvertProgress::default())
+                convert::encrypt(&path, sealed.id, &sealed.key, &shown(&path), &ConvertProgress::default())
             } else {
-                convert::decrypt(&path, 0, &ConvertProgress::default())
+                convert::decrypt(&path, &Lost::default(), &ConvertProgress::default())
             };
             STOP_AT.set(0);
             assert_eq!(done.unwrap_err().to_string(), STOPPED, "{on} {step}");
@@ -574,7 +579,7 @@ fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
                 sealed.encrypt(&path);
                 assert_nothing_in_the_clear(&t.0, &mb);
             } else {
-                convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap();
+                convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
             }
             assert_is(&path, &mb);
         }
@@ -596,9 +601,9 @@ fn a_file_that_cannot_be_read_right_after_the_switch_loses_nothing() {
         }
         UNREADABLE.set(how);
         let done = if on {
-            convert::encrypt(&path, sealed.id, &sealed.key, 0, &ConvertProgress::default())
+            convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &ConvertProgress::default())
         } else {
-            convert::decrypt(&path, 0, &ConvertProgress::default())
+            convert::decrypt(&path, &Lost::default(), &ConvertProgress::default())
         };
         UNREADABLE.set(0);
         assert_eq!(done.is_ok(), how == 1, "{on} {how}: {done:?}");
@@ -622,7 +627,7 @@ fn encryption_that_cannot_be_turned_on_changes_nothing() {
     let mb = secret_mailbox(4);
     save(&path, &mb).unwrap();
     let sealed = Sealed::new();
-    let encrypt = || convert::encrypt(&path, sealed.id, &sealed.key, 0, &ConvertProgress::default());
+    let encrypt = || convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &ConvertProgress::default());
     let before = snapshot(&t.0);
     FREE.set(Some(10_000));
     let e = encrypt().unwrap_err().to_string();
@@ -635,7 +640,7 @@ fn encryption_that_cannot_be_turned_on_changes_nothing() {
     assert!(encrypt().unwrap_err().to_string().contains("in the way"));
     assert_eq!(fs::read(beside(&path, seal::FOLDER).join("note.txt")).unwrap(), b"mine");
     fs::remove_dir_all(beside(&path, seal::FOLDER)).unwrap();
-    assert!(convert::decrypt(&path, 0, &ConvertProgress::default()).is_err(), "it isn't encrypted");
+    assert!(convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).is_err(), "it isn't encrypted");
     assert_eq!(snapshot(&t.0), before);
     // A file of another program's making since.
     open(&path).unwrap();
@@ -673,20 +678,37 @@ fn content_that_is_really_missing_or_damaged_is_lost_only_on_the_owners_word() {
         fs::write(&pack, &bytes).unwrap();
         clear_cache();
 
-        let convert = |without| {
+        let convert = |without: &Lost| {
             if on {
-                convert::encrypt(&path, sealed.id, &sealed.key, without, &ConvertProgress::default())
+                convert::encrypt(
+                    &path,
+                    sealed.id,
+                    &sealed.key,
+                    &Agreed { without: without.clone(), ..Agreed::default() },
+                    &ConvertProgress::default(),
+                )
             } else {
                 convert::decrypt(&path, without, &ConvertProgress::default())
             }
         };
         let before = snapshot(&t.0);
-        for without in [0, 2] {
-            assert_eq!(convert(without).unwrap_err(), Refused::Missing(3), "{on}");
-            assert_eq!(snapshot(&t.0), before, "{on}: nothing was changed");
-        }
+        let Err(Refused::Missing(lost)) = convert(&Lost::default()) else { panic!("{on}: not asked") };
+        assert_eq!((lost.count(), lost.looks_away()), (3, false), "{on}");
+        assert_eq!(snapshot(&t.0), before, "{on}: nothing was changed");
+        // As many, but not the same ones: asked about again.
+        let third = blob_path(&dir, &html[2].hash).unwrap().1;
+        let (kept, was_damaged) = (fs::read(&third).unwrap(), fs::read(&damaged).unwrap());
+        fs::remove_file(&third).unwrap();
+        let mut whole = was_damaged.clone();
+        whole[40] ^= 1;
+        fs::write(&damaged, whole).unwrap();
+        clear_cache();
+        assert!(matches!(convert(&lost), Err(Refused::Missing(other)) if other.count() == 3 && other != lost), "{on}");
+        fs::write(&third, kept).unwrap();
+        fs::write(&damaged, was_damaged).unwrap();
+        clear_cache();
         // Told, the owner goes on: what couldn't be read is the only one there is, and stays.
-        let done = convert(3).unwrap();
+        let done = convert(&lost).unwrap();
         assert_eq!((done.missing, done.left), (3, vec![dir.clone()]), "{on}");
         assert_eq!(files(&dir).into_iter().map(|(f, _)| f).collect::<HashSet<_>>(), HashSet::from([damaged, pack]), "{on}");
         assert!(!convert::unfinished(&path), "{on}: there is nothing to try again");
@@ -731,14 +753,18 @@ fn content_that_is_away_stops_a_conversion_before_it_begins_and_is_whole_once_it
             }
             clear_cache();
             let before = snapshot(&t.0);
-            let convert = || {
+            let convert = |without: &Lost| {
                 if on {
-                    convert::encrypt(&path, sealed.id, &sealed.key, usize::MAX, &ConvertProgress::default())
+                    let agreed = Agreed { without: without.clone(), ..Agreed::default() };
+                    convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default())
                 } else {
-                    convert::decrypt(&path, usize::MAX, &ConvertProgress::default())
+                    convert::decrypt(&path, without, &ConvertProgress::default())
                 }
             };
-            assert_eq!(convert().unwrap_err(), Refused::Why(convert::AWAY.into()), "{on} {how}");
+            match convert(&Lost::default()).unwrap_err() {
+                Refused::Why(why) => assert!(how.contains("evicted") && why == convert::AWAY, "{on} {how}: {why}"),
+                Refused::Missing(lost) => assert!(!how.contains("evicted") && lost.looks_away() && lost.count() > 0, "{on} {how}: {lost:?}"),
+            }
             assert_eq!(snapshot(&t.0), before, "{on} {how}");
             assert!(!convert::unfinished(&path));
             // Back again.
@@ -749,7 +775,7 @@ fn content_that_is_away_stops_a_conversion_before_it_begins_and_is_whole_once_it
                 fs::remove_file(stand_in(&gone)).unwrap();
             }
             fs::rename(&elsewhere, &gone).unwrap();
-            let done = convert().unwrap();
+            let done = convert(&Lost::default()).unwrap();
             assert_eq!((done.missing, done.left), (0, vec![]), "{on} {how}");
             assert_is(&path, &mb);
         }
@@ -773,7 +799,7 @@ fn a_stand_in_and_a_strangers_file_stay_and_a_file_managers_litter_goes() {
     assert!(!dir.exists() && !convert::unfinished(&path));
     // Off again, though the encrypted folder has some as well.
     fs::write(beside(&path, seal::FOLDER).join(".DS_Store"), b"finder").unwrap();
-    assert_eq!(convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap().left, Vec::<PathBuf>::new());
+    assert_eq!(convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap().left, Vec::<PathBuf>::new());
     assert_is(&path, &mb);
 
     let stand_in = sub.join(format!(".{}.icloud", "ab".repeat(32)));
@@ -784,10 +810,10 @@ fn a_stand_in_and_a_strangers_file_stay_and_a_file_managers_litter_goes() {
         assert_eq!(files(&dir).into_iter().map(|(f, _)| f).collect::<Vec<_>>(), [stray]);
         assert!(!convert::unfinished(&path), "nothing of ours is left to remove");
         // It is in the way of turning it off, which says so, and goes once it isn't.
-        let why = convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap_err().to_string();
+        let why = convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap_err().to_string();
         assert!(why.contains("in the way"), "{why}");
         fs::remove_dir_all(&dir).unwrap();
-        convert::decrypt(&path, 0, &ConvertProgress::default()).unwrap();
+        convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
         assert_is(&path, &mb);
     }
 }
@@ -818,7 +844,7 @@ fn what_an_encrypted_file_kept_aside_names_outlives_turning_encryption_off() {
             let folder = beside(&path, seal::FOLDER);
             let named = blob_path(&folder, &html.hash).unwrap().1;
             STOP_AT.set(step);
-            let done = convert::decrypt(&path, 0, &ConvertProgress::default());
+            let done = convert::decrypt(&path, &Lost::default(), &ConvertProgress::default());
             STOP_AT.set(0);
             if step == 0 {
                 let done = done.unwrap();
@@ -869,7 +895,7 @@ fn a_change_cut_short_is_tidied_when_the_mailbox_is_opened_from_the_file_menu() 
     save(&path, &mb).unwrap();
     let sealed = Sealed::new();
     STOP_AT.set(7);
-    assert!(convert::encrypt(&path, sealed.id, &sealed.key, 0, &ConvertProgress::default()).is_err());
+    assert!(convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &ConvertProgress::default()).is_err());
     STOP_AT.set(0);
     assert!(convert::unfinished(&path) && beside(&path, PLAIN).exists());
     let mut s = Session::new(Mailbox::with_local_account("Nobody", "nobody@example.org"));
@@ -917,6 +943,27 @@ fn the_reports_of_imports_go_with_the_other_copies_in_the_clear() {
     assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&report));
     Sealed::new().encrypt(&path);
     assert!(!report.exists() && others.iter().all(|f| f.exists()));
+}
+
+/// A folder may hold more than one mailbox: a report goes with the one it says it is of.
+#[test]
+fn the_reports_of_another_mailbox_in_the_folder_stay() {
+    let t = Temp::new("sealed-reports-two");
+    let path = t.file();
+    save(&path, &secret_mailbox(2)).unwrap();
+    let report = |name: &str, end: &str| {
+        let file = t.0.join(format!("{name} import report 2026-10-16T09-00-00Z.txt"));
+        fs::write(&file, format!("MailCraft: import of the .pst file {name}.pst \n{}\n{end}", SECRETS[0])).unwrap();
+        file
+    };
+    let ours = report("a", "Mailbox file: mailbox.mailcraft\n");
+    let theirs = report("b", "Mailbox file: other.mailcraft\n");
+    let unsaid = report("c", "");
+    assert_eq!(convert::plain_copies(&path).len(), 3, "there is no other mailbox");
+    save(&t.0.join("other.mailcraft"), &Mailbox::with_local_account("Nobody", "nobody@example.org")).unwrap();
+    assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&ours));
+    Sealed::new().encrypt(&path);
+    assert!(!ours.exists() && theirs.exists() && unsaid.exists());
 }
 
 #[test]
@@ -1000,4 +1047,296 @@ proptest! {
         let read = index::replay_within(&bytes[..], bytes.len() as u64, 100, None, &|_| Ok(vault.clone()));
         prop_assert!(read.is_err());
     }
+}
+
+/// The mailbox's lock as another program has it.
+fn held_elsewhere(path: &Path) -> fs::File {
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(crate::mailbox_lock::lock_path(path)).unwrap();
+    file.try_lock().unwrap();
+    file
+}
+
+/// A second program that opens the mailbox while it is converted must not take what is being
+/// written for what an earlier conversion left.
+#[test]
+fn nothing_is_tidied_up_or_converted_while_another_program_holds_the_mailbox() {
+    for (on, step) in [(true, 5), (false, 5), (true, 7), (false, 7)] {
+        let t = Temp::new(&format!("sealed-held-{on}-{step}"));
+        let path = t.file();
+        let mb = secret_mailbox(6);
+        save(&path, &mb).unwrap();
+        let sealed = Sealed::new();
+        if !on {
+            sealed.encrypt(&path);
+        }
+        // As far as the other program has got.
+        STOP_AT.set(step);
+        let progress = ConvertProgress::default();
+        let stopped = if on {
+            convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &progress)
+        } else {
+            convert::decrypt(&path, &Lost::default(), &progress)
+        };
+        STOP_AT.set(0);
+        assert_eq!(stopped.unwrap_err().to_string(), STOPPED);
+        let other = held_elsewhere(&path);
+        let before = snapshot(&t.0);
+        let mut s = Session::new(Mailbox::with_local_account("Nobody", "nobody@example.org"));
+        s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(snapshot(&t.0), before, "{on} {step}");
+        let is_sealed = sealed_id(&path).unwrap().is_some();
+        let again = if is_sealed {
+            convert::decrypt(&path, &Lost::default(), &progress)
+        } else {
+            convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &progress)
+        };
+        assert_eq!(again.unwrap_err().to_string(), convert::ELSEWHERE, "{on} {step}");
+        assert_eq!(snapshot(&t.0), before, "{on} {step}");
+        // Let go of, it is tidied up by the next who opens it.
+        drop(other);
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(!convert::unfinished(&path), "{on} {step}");
+        assert_is(&path, &mb);
+    }
+}
+
+/// What the owner agreed to go on without is the only one there is, should it come back.
+#[test]
+fn a_missing_piece_that_comes_back_after_the_switch_is_not_removed() {
+    for on in [true, false] {
+        for step in [7, 8] {
+            let t = Temp::new(&format!("sealed-back-{on}-{step}"));
+            let path = t.file();
+            let mb = secret_mailbox(6);
+            save(&path, &mb).unwrap();
+            let sealed = Sealed::new();
+            if !on {
+                sealed.encrypt(&path);
+            }
+            let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
+            let piece = blob_path(&blob_dir(&path), &html.hash).unwrap().1;
+            let bytes = fs::read(&piece).unwrap();
+            fs::remove_file(&piece).unwrap();
+            clear_cache();
+            let convert = |without: &Lost| {
+                if on {
+                    let agreed = Agreed { without: without.clone(), ..Agreed::default() };
+                    convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default())
+                } else {
+                    convert::decrypt(&path, without, &ConvertProgress::default())
+                }
+            };
+            let Err(Refused::Missing(lost)) = convert(&Lost::default()) else { panic!("not asked") };
+            STOP_AT.set(step);
+            assert_eq!(convert(&lost).unwrap_err().to_string(), STOPPED);
+            STOP_AT.set(0);
+            fs::create_dir_all(piece.parent().unwrap()).unwrap();
+            fs::write(&piece, &bytes).unwrap();
+            sealed.restart(&path);
+            if on {
+                unlock_with(&path, &sealed).unwrap();
+            }
+            open_for_window(&path, &OpenProgress::default()).unwrap();
+            assert_eq!(fs::read(&piece).unwrap(), bytes, "{on} {step}");
+            assert!(!convert::unfinished(&path), "{on} {step}");
+        }
+    }
+}
+
+/// A conversion that fails, and whose files can't be removed again: said, and tried again.
+#[test]
+fn what_a_failed_conversion_could_not_remove_is_told_and_goes_later() {
+    for on in [true, false] {
+        let t = Temp::new(&format!("sealed-remains-{on}"));
+        let path = t.file();
+        let mb = secret_mailbox(6);
+        save(&path, &mb).unwrap();
+        let sealed = Sealed::new();
+        if !on {
+            sealed.encrypt(&path);
+        }
+        let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
+        let piece = blob_path(&blob_dir(&path), &html.hash).unwrap().1;
+        let elsewhere = t.0.join("elsewhere");
+        fs::rename(&piece, &elsewhere).unwrap();
+        clear_cache();
+        let convert = || {
+            if on {
+                convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &ConvertProgress::default())
+            } else {
+                convert::decrypt(&path, &Lost::default(), &ConvertProgress::default())
+            }
+        };
+        let other = beside(&path, if on { seal::FOLDER } else { PLAIN });
+        UNREMOVABLE.set(true);
+        let why = convert().unwrap_err().to_string();
+        assert!(why.lines().any(|line| line == REMAINS), "{on}: {why}");
+        assert!(convert::unfinished(&path) && !files(&other).is_empty(), "{on}");
+        // Opened again while they still can't be: it is still said.
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(convert::unfinished(&path), "{on}");
+        UNREMOVABLE.set(false);
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(!convert::unfinished(&path) && !other.exists(), "{on}");
+        fs::rename(&elsewhere, &piece).unwrap();
+        clear_cache();
+        convert().unwrap();
+        assert_is(&path, &mb);
+    }
+}
+
+/// A copy kept aside that a cloud drive put away may be encrypted or not, and name anything.
+#[test]
+fn a_copy_that_a_cloud_drive_put_away_stops_a_conversion_and_every_sweep() {
+    let t = Temp::new("sealed-copy-away");
+    let path = t.file();
+    let mut mb = secret_mailbox(6);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    let progress = ConvertProgress::default();
+    let backup = t.0.join(".mailbox (backup 2026-10-16).mailcraft.icloud");
+    let damaged = t.0.join(format!(".mailbox.mailcraft.{DAMAGED}17.icloud"));
+    for stand_in in [&backup, &damaged] {
+        fs::write(stand_in, b"stand-in").unwrap();
+        let before = snapshot(&t.0);
+        assert_eq!(convert::copies_here(&path).unwrap_err(), convert::COPY_AWAY);
+        assert!(convert::plain_copies(&path).is_empty());
+        let why = convert::encrypt(&path, sealed.id, &sealed.key, &Agreed::default(), &progress).unwrap_err();
+        assert_eq!(why, Refused::Why(convert::COPY_AWAY.into()));
+        assert_eq!(snapshot(&t.0), before);
+        fs::remove_file(stand_in).unwrap();
+    }
+    sealed.encrypt(&path);
+    fs::write(&damaged, b"stand-in").unwrap();
+    let id = *mb.messages.keys().next().unwrap();
+    let html = Ref::of(mb.message(id).unwrap().body.html.as_ref().unwrap().as_bytes());
+    let named = blob_path(&beside(&path, seal::FOLDER), &html.hash).unwrap().1;
+    mb.messages.remove(&id);
+    save(&path, &mb).unwrap();
+    assert_eq!(sweep(&path, Duration::ZERO).unwrap().removed, 0);
+    assert_eq!(convert::decrypt(&path, &Lost::default(), &progress).unwrap_err(), Refused::Why(convert::COPY_AWAY.into()));
+    assert!(named.exists() && damaged.exists());
+    fs::remove_file(&damaged).unwrap();
+    convert::decrypt(&path, &Lost::default(), &progress).unwrap();
+    assert_is(&path, &mb);
+}
+
+/// Content that is gone for good doesn't keep a mailbox in its form for ever.
+#[test]
+fn a_folder_or_pack_that_is_gone_for_good_is_gone_on_without_once_its_owner_says_so() {
+    for on in [true, false] {
+        for how in ["no folder", "no pack"] {
+            let t = Temp::new(&format!("sealed-gone-{on}-{}", how.replace(' ', "-")));
+            let path = t.file();
+            let mb = secret_mailbox(6);
+            save(&path, &mb).unwrap();
+            let sealed = Sealed::new();
+            if !on {
+                sealed.encrypt(&path);
+            }
+            let dir = blob_dir(&path);
+            if how == "no folder" {
+                fs::remove_dir_all(&dir).unwrap();
+            } else {
+                fs::remove_file(pack::on_disk(&dir).remove(0).1).unwrap();
+            }
+            clear_cache();
+            let convert = |without: &Lost| {
+                if on {
+                    let agreed = Agreed { without: without.clone(), ..Agreed::default() };
+                    convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default())
+                } else {
+                    convert::decrypt(&path, without, &ConvertProgress::default())
+                }
+            };
+            let Err(Refused::Missing(lost)) = convert(&Lost::default()) else { panic!("{on} {how}: not asked") };
+            assert!(lost.looks_away(), "{on} {how}");
+            let done = convert(&lost).unwrap();
+            assert_eq!(done.missing, lost.count(), "{on} {how}");
+            assert_eq!(sealed_id(&path).unwrap().is_some(), on);
+            clear_cache();
+            assert_eq!(open(&path).unwrap().mailbox.messages.len(), 6, "{on} {how}");
+        }
+    }
+}
+
+/// Of the plain copies, only those the owner was shown go, after a crash too.
+#[test]
+fn a_copy_nobody_was_shown_stays_and_is_told() {
+    for step in [0, 7] {
+        let t = Temp::new(&format!("sealed-unshown-{step}"));
+        let path = t.file();
+        save(&path, &secret_mailbox(4)).unwrap();
+        let (seen, late) = (t.0.join("mailbox (backup 2026-10-16).mailcraft"), t.0.join("mailbox (backup 2026-10-17).mailcraft"));
+        fs::copy(&path, &seen).unwrap();
+        let agreed = shown(&path);
+        assert_eq!(agreed.copies, std::slice::from_ref(&seen));
+        fs::copy(&path, &late).unwrap();
+        let sealed = Sealed::new();
+        STOP_AT.set(step);
+        let done = convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default());
+        STOP_AT.set(0);
+        if step == 0 {
+            assert_eq!(done.unwrap().left, std::slice::from_ref(&late));
+        } else {
+            open_for_window(&path, &OpenProgress::default()).unwrap();
+        }
+        assert!(!seen.exists() && late.exists() && !convert::unfinished(&path), "{step}");
+    }
+}
+
+/// The header lines of a message that only Undo holds, where they can't be read: their pack stays.
+#[test]
+fn the_pack_of_a_block_only_undo_holds_stays_when_it_cannot_be_read() {
+    let t = Temp::new("sealed-held-block");
+    let path = t.file();
+    save(&path, &secret_mailbox(4)).unwrap();
+    let mut mb = open(&path).unwrap().mailbox;
+    let id = *mb.messages.keys().next().unwrap();
+    let undo = mb.messages.remove(&id).unwrap();
+    let kept = Ref::from_model(&undo.header_block.kept.unwrap());
+    let dir = beside(&path, PLAIN);
+    let loc = pack::find(&dir, &kept.hash).unwrap();
+    save(&path, &mb).unwrap();
+    let pack = dir.join(pack::name(loc.pack).unwrap());
+    let mut bytes = fs::read(&pack).unwrap();
+    bytes[loc.at as usize + 30] ^= 1;
+    fs::write(&pack, &bytes).unwrap();
+    clear_cache();
+    let done = Sealed::new().encrypt(&path);
+    assert_eq!((done.missing, done.left), (0, vec![dir]));
+    assert_eq!(fs::read(&pack).unwrap(), bytes);
+    drop(undo);
+}
+
+/// The file kept aside after a save that was only cut short is known for all it can say: it doesn't
+/// stop the sweeps.
+#[test]
+fn a_file_kept_aside_after_a_torn_save_does_not_stop_sweeps() {
+    let t = Temp::new("sealed-torn-sweep");
+    let path = t.file();
+    let sealed = Sealed::new();
+    let mut mb = secret_mailbox(6);
+    appended(&path, &sealed, &mut mb, 2);
+    let named_aside = *mb.messages.keys().next().unwrap();
+    let html = |mb: &Mailbox, id: Id| Ref::of(mb.message(id).unwrap().body.html.as_ref().unwrap().as_bytes());
+    let folder = beside(&path, seal::FOLDER);
+    let kept = blob_path(&folder, &html(&mb, named_aside).hash).unwrap().1;
+    // Cut inside the last save, in the middle of a record.
+    let bytes = fs::read(&path).unwrap();
+    let last = frames(&bytes).pop().unwrap();
+    let aside = t.0.join(format!("mailbox.mailcraft.{DAMAGED}17"));
+    fs::write(&aside, &bytes[..last.0 - 7]).unwrap();
+    mb.messages.remove(&named_aside);
+    save(&path, &mb).unwrap();
+    // And content that neither names.
+    let stray = b"stray content ".repeat(400);
+    put(&folder, &Ref::of(&stray), &stray).unwrap();
+    let stray = blob_path(&folder, &Digest::of(&stray)).unwrap().1;
+    assert!(stray.exists());
+    lock(&shared(&path).state).ahead = None;
+    assert!(sweep(&path, Duration::ZERO).unwrap().removed > 0);
+    assert!(!stray.exists() && kept.exists());
 }

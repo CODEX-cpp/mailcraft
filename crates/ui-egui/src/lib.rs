@@ -1358,6 +1358,11 @@ pub struct UiState {
     /// are for when it has it again ([`private_settings`]); the latest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sealed_aside: Vec<String>,
+    /// Remembering was turned off while sealed parts of the settings, which name entries of the
+    /// credential store, couldn't be read: the entries they name go once they can, even if
+    /// remembering is on again by then ([`private_settings`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub forget_sealed_sign_ins: bool,
     /// Domains whose senders' pictures are downloaded without asking (`shop.example`: what
     /// follows the `@` of an address, in lower case, and that domain only).
     pub picture_domains: Vec<String>,
@@ -1481,6 +1486,7 @@ impl Default for UiState {
             download_pictures_from_contacts: false,
             sealed: String::new(),
             sealed_aside: Vec::new(),
+            forget_sealed_sign_ins: false,
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
@@ -4118,9 +4124,9 @@ impl MailApp {
                 let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
                 self.ui.remember_sign_in = on;
                 if !on {
-                    // Switched off: what was kept goes too. (Names still sealed: once they are
-                    // read, [`private_settings`].)
+                    // Switched off: what was kept goes too.
                     self.stop_remembering();
+                    self.forget_sealed_sign_ins();
                 }
                 Ok(json!({"value": on}))
             }
@@ -4646,9 +4652,14 @@ impl MailApp {
     /// Remembering is off: every entry goes, and the status bar says when some couldn't.
     pub(crate) fn stop_remembering(&mut self) {
         let left = self.forget_every_secret();
-        if !left.is_empty() {
+        self.say_not_forgotten(left.len());
+    }
+
+    /// So many remembered sign-ins couldn't be deleted: said, if there are any.
+    pub(crate) fn say_not_forgotten(&mut self, left: usize) {
+        if left > 0 {
             self.status(tln!(
-                left.len(),
+                left,
                 "{n} remembered sign-in could not be removed from the credential store",
                 "{n} remembered sign-ins could not be removed from the credential store"
             ));

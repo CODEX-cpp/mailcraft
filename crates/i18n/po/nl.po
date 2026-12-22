@@ -1064,6 +1064,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "Een webadres, een e-mailadres, een telefoonnummer (tel:) of een ander adres zoals ms-settings:network-vpn. Als er niets is geselecteerd, wordt het adres ingevoegd zoals het is."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "Een heel deel van de inhoud van het postvak ontbreekt: de map ervan, of een bestand met de kopteksten van veel berichten. Meestal is een schijf of share niet verbonden, of wordt de map nog gekopieerd. Er is nog niets gewijzigd."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3528,6 +3534,12 @@ msgstr "Aanmelden annuleren"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Deze vergadering annuleren?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "Annuleer, zet het terug en probeer het opnieuw. Ga alleen door als u weet dat het voorgoed weg is: het wordt u nog één keer gevraagd."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7000,8 +7012,8 @@ msgstr "Bestand:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Er staan nog bestanden van vóór de wijziging van de versleuteling naast het postvak. MailCraft probeert ze opnieuw te verwijderen wanneer het postvak de volgende keer wordt geopend."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "Er staan nog bestanden van een wijziging van de versleuteling naast het postvak, en die kunnen onversleutelde e-mail bevatten. MailCraft probeert ze opnieuw te verwijderen wanneer het postvak de volgende keer wordt geopend."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7014,6 +7026,12 @@ msgstr "Bestanden in een versleuteld bericht kunnen nog niet worden geopend of o
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "Bestanden zoals deze kunnen macro's bevatten, die net als programma's worden uitgevoerd. Open het bestand alleen als u weet wie het heeft verzonden en u het verwacht."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "De bestanden die voor de wijziging zijn geschreven, konden niet worden verwijderd en kunnen onversleutelde e-mail bevatten. Sluit wat ze mogelijk gebruikt (een back-up, een virusscanner): MailCraft probeert het opnieuw wanneer het postvak de volgende keer wordt geopend."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9218,6 +9236,12 @@ msgstr "Uitgegeven door:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Uitgegeven aan"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "Het is voorgoed weg"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -14752,6 +14776,12 @@ msgstr "Alinea's"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "Een deel van het postvakbestand is beschadigd en is weggelaten, waardoor sommige recente wijzigingen kunnen ontbreken. Het bestand zoals het was, wordt ernaast bewaard de volgende keer dat het postvak wordt opgeslagen."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "Een deel van de instellingen kan nog niet worden gelezen, dus aanmeldingen die voor andere postvakken zijn onthouden, kunnen nog in de referentieopslag staan. MailCraft verwijdert ze zodra het kan lezen welke het zijn."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -26391,6 +26421,18 @@ msgstr "er bestaat al een agenda met de naam „{name}”"
 msgid "a category needs a name"
 msgstr "een categorie heeft een naam nodig"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "een cloudstation heeft een kopie van het postvak weggezet die MailCraft ernaast bewaarde; er is niets gewijzigd: laat het station de bestanden naast het postvak downloaden en probeer het opnieuw"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "een cloudstation heeft een deel van de inhoud van het postvak weggezet; er is niets gewijzigd: laat het station de map van het postvak downloaden en probeer het opnieuw"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28255,12 +28297,6 @@ msgstr "te laat"
 msgid "owner"
 msgstr "eigenaar"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "een deel van de inhoud van het postvak staat op dit moment niet op deze computer (een cloudstation heeft het weggezet, een schijf of share is niet verbonden, of de map wordt nog gekopieerd); er is niets gewijzigd: zet het terug en probeer het opnieuw"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29371,6 +29407,12 @@ msgstr "het postvak kon niet eerst worden opgeslagen, dus het blijft open ({e})"
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "het postvak heeft geen mappen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "het postvak is geopend in een andere MailCraft: sluit het daar en probeer het opnieuw"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33288,6 +33330,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Er staan nog bestanden van vóór de wijziging van de versleuteling naast het postvak. MailCraft probeert ze opnieuw te verwijderen wanneer het postvak de volgende keer wordt geopend."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "een deel van de inhoud van het postvak staat op dit moment niet op deze computer (een cloudstation heeft het weggezet, een schijf of share is niet verbonden, of de map wordt nog gekopieerd); er is niets gewijzigd: zet het terug en probeer het opnieuw"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -1066,6 +1066,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "Un indirizzo web, un indirizzo email, un numero di telefono (tel:) o un altro indirizzo come ms-settings:network-vpn. Senza selezione, l'indirizzo viene inserito così com'è."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "Manca un'intera parte del contenuto della cassetta postale: la sua cartella, o un file che contiene le intestazioni di molti messaggi. Di solito un disco o una condivisione non è connesso, oppure la cartella è ancora in fase di copia. Non è stato ancora modificato nulla."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3619,6 +3625,12 @@ msgstr "Annulla accesso"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Annullare questa riunione?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "Annulla, rimettila al suo posto e riprova. Procedi solo se sai che è persa per sempre: ti verrà chiesto ancora una volta."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7209,8 +7221,8 @@ msgstr "File:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Accanto alla cassetta postale ci sono ancora file precedenti alla modifica della crittografia. MailCraft proverà di nuovo a rimuoverli alla prossima apertura della cassetta postale."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "Accanto alla cassetta postale ci sono ancora file di una modifica della sua crittografia, che possono contenere posta non crittografata. MailCraft proverà di nuovo a rimuoverli alla prossima apertura della cassetta postale."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7223,6 +7235,12 @@ msgstr "I file di un messaggio crittografato non possono ancora essere aperti o 
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "File come questo possono contenere macro, che vengono eseguite come programmi. Aprirlo solo se si conosce il mittente e lo si aspettava."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "Non è stato possibile rimuovere i file scritti per la modifica, che possono contenere posta non crittografata. Chiudi ciò che potrebbe usarli (un backup, un antivirus): MailCraft riproverà alla prossima apertura della cassetta postale."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9500,6 +9518,12 @@ msgstr "Emesso da:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Rilasciato a"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "È persa per sempre"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15152,6 +15176,12 @@ msgstr "Paragrafi"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "Parte del file della cassetta postale è danneggiata ed è stata esclusa, quindi alcune modifiche recenti potrebbero mancare. Al prossimo salvataggio della cassetta postale, il file così com'era viene conservato accanto."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "Una parte delle impostazioni non può ancora essere letta, quindi gli accessi memorizzati per altre cassette postali potrebbero essere ancora nell'archivio credenziali. MailCraft li rimuoverà quando potrà leggere quali sono."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -26984,6 +27014,18 @@ msgstr "esiste già un calendario denominato «{name}»"
 msgid "a category needs a name"
 msgstr "una categoria richiede un nome"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "un'unità cloud ha spostato altrove una copia della cassetta postale che MailCraft conservava accanto ad essa; non è stato modificato nulla: fai scaricare all'unità i file accanto alla cassetta postale e riprova"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "un'unità cloud ha spostato altrove una parte del contenuto della cassetta postale; non è stato modificato nulla: fai scaricare all'unità la cartella della cassetta postale e riprova"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28849,12 +28891,6 @@ msgstr "scaduta"
 msgid "owner"
 msgstr "owner"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "una parte del contenuto della cassetta postale al momento non è su questo computer (un'unità cloud l'ha spostata altrove, un disco o una condivisione non è connesso, oppure la sua cartella è ancora in fase di copia); non è stato modificato nulla: rimettila al suo posto e riprova"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29967,6 +30003,12 @@ msgstr "non è stato possibile salvare prima la cassetta postale, quindi resta a
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "la cassetta postale non ha cartelle"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "la cassetta postale è aperta in un altro MailCraft: chiudila lì e riprova"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33889,6 +33931,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Accanto alla cassetta postale ci sono ancora file precedenti alla modifica della crittografia. MailCraft proverà di nuovo a rimuoverli alla prossima apertura della cassetta postale."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "una parte del contenuto della cassetta postale al momento non è su questo computer (un'unità cloud l'ha spostata altrove, un disco o una condivisione non è connesso, oppure la sua cartella è ancora in fase di copia); non è stato modificato nulla: rimettila al suo posto e riprova"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -1069,6 +1069,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "Bir web adresi, e-posta adresi, telefon numarası (tel:) veya ms-settings:network-vpn gibi başka bir adres. Hiçbir şey seçili değilse adres olduğu gibi eklenir."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "Posta kutusu içeriğinin koca bir bölümü burada değil: klasörü veya birçok iletinin üst bilgilerini tutan bir dosya. Çoğunlukla bir disk veya paylaşım bağlı değildir ya da klasör hâlâ kopyalanıyordur. Henüz hiçbir şey değiştirilmedi."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3627,6 +3633,12 @@ msgstr "Oturum Açmayı İptal Et"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Bu Toplantı İptal Edilsin mi?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "İptal edin, onu geri getirin ve yeniden deneyin. Yalnızca kalıcı olarak kaybolduğunu biliyorsanız devam edin: size bir kez daha sorulur."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7221,8 +7233,8 @@ msgstr "Dosya:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Posta kutusunun şifrelemesi değişmeden önceki dosyalar hâlâ yanında duruyor. MailCraft, posta kutusu bir sonraki açılışında onları yeniden kaldırmayı dener."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "Posta kutusunun şifrelemesinin değiştirilmesinden kalan dosyalar hâlâ yanında duruyor ve şifrelenmemiş posta içerebilir. MailCraft, posta kutusu bir sonraki açılışında onları yeniden kaldırmayı dener."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7235,6 +7247,12 @@ msgstr "Şifreli bir iletideki dosyalar henüz açılamaz veya kaydedilemez"
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "Bunun gibi dosyalar, programlar gibi çalışan makrolar içerebilir. Yalnızca kimin gönderdiğini biliyorsanız ve beklediğiniz bir dosyaysa açın."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "Değişiklik için yazılan dosyalar kaldırılamadı ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri kapatın (bir yedekleme, bir virüs tarayıcı): MailCraft, posta kutusu bir sonraki açılışında yeniden dener."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9522,6 +9540,12 @@ msgstr "Veren:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Verilen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "Kalıcı Olarak Kayboldu"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15178,6 +15202,12 @@ msgstr "Paragraflar"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "Posta kutusu dosyasının bir bölümü bozuk olduğu için atlandı; bu nedenle son değişikliklerden bazıları eksik olabilir. Posta kutusu bir sonraki kaydedilişinde dosyanın önceki hâli yanında saklanır."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "Ayarların bir bölümü henüz okunamıyor, bu nedenle başka posta kutuları için hatırlanan oturum açma bilgileri hâlâ kimlik bilgisi deposunda olabilir. MailCraft, hangileri olduğunu okuyabildiğinde onları kaldırır."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -27045,6 +27075,18 @@ msgstr "\"{name}\" adında bir takvim zaten var"
 msgid "a category needs a name"
 msgstr "bir kategori için ad gereklidir"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "bir bulut sürücüsü, MailCraft'ın posta kutusunun yanında sakladığı bir kopyasını kaldırmış; hiçbir şey değiştirilmedi: sürücünün posta kutusunun yanındaki dosyaları indirmesini sağlayın ve yeniden deneyin"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "bir bulut sürücüsü posta kutusu içeriğinin bir bölümünü kaldırmış; hiçbir şey değiştirilmedi: sürücünün posta kutusunun klasörünü indirmesini sağlayın ve yeniden deneyin"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28910,12 +28952,6 @@ msgstr "süresi geçmiş"
 msgid "owner"
 msgstr "sahip"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "posta kutusu içeriğinin bir bölümü şu anda bu bilgisayarda değil (bir bulut sürücüsü onu kaldırmış, bir disk veya paylaşım bağlı değil ya da klasörü hâlâ kopyalanıyor); hiçbir şey değiştirilmedi: onu geri getirin ve yeniden deneyin"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -30029,6 +30065,12 @@ msgstr "posta kutusu önce kaydedilemediği için açık kalıyor ({e})"
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "posta kutusunda klasör yok"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "posta kutusu başka bir MailCraft'ta açık: orada kapatın ve yeniden deneyin"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33954,6 +33996,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Posta kutusunun şifrelemesi değişmeden önceki dosyalar hâlâ yanında duruyor. MailCraft, posta kutusu bir sonraki açılışında onları yeniden kaldırmayı dener."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "posta kutusu içeriğinin bir bölümü şu anda bu bilgisayarda değil (bir bulut sürücüsü onu kaldırmış, bir disk veya paylaşım bağlı değil ya da klasörü hâlâ kopyalanıyor); hiçbir şey değiştirilmedi: onu geri getirin ve yeniden deneyin"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

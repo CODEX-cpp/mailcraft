@@ -1070,6 +1070,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "O adresă web, o adresă de e-mail, un număr de telefon (tel:) sau altă adresă, de exemplu ms-settings:network-vpn. Fără nimic selectat, adresa este inserată așa cum este."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "Lipsește o parte întreagă din conținutul cutiei poștale: dosarul ei sau un fișier care conține anteturile multor mesaje. De cele mai multe ori, un disc sau o partajare nu este conectată ori dosarul este încă în curs de copiere. Încă nu s-a modificat nimic."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3630,6 +3636,12 @@ msgstr "Anulare conectare"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Anulați această întâlnire?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "Anulați, aduceți-o înapoi și încercați din nou. Continuați numai dacă știți că s-a pierdut definitiv: veți fi întrebat încă o dată."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7233,8 +7245,8 @@ msgstr "Fișier:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Lângă cutia poștală se află încă fișiere dinainte de modificarea criptării ei. MailCraft încearcă din nou să le elimine la următoarea deschidere a cutiei poștale."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării ei, care pot conține e-mailuri necriptate. MailCraft încearcă din nou să le elimine la următoarea deschidere a cutiei poștale."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7247,6 +7259,12 @@ msgstr "Fișierele dintr-un mesaj criptat nu pot fi încă deschise sau salvate"
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "Fișierele de acest tip pot conține macrocomenzi, care rulează ca programele. Deschideți-l doar dacă știți cine l-a trimis și îl așteptați."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "Fișierele scrise pentru modificare nu au putut fi eliminate și pot conține e-mailuri necriptate. Închideți ce le-ar putea folosi (o copiere de rezervă, un antivirus): MailCraft încearcă din nou la următoarea deschidere a cutiei poștale."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9537,6 +9555,12 @@ msgstr "Emis de:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Emis pentru"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "S-a pierdut definitiv"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15198,6 +15222,12 @@ msgstr "Paragrafe"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "O parte din fișierul cutiei poștale este deteriorată și a fost omisă, deci unele modificări recente pot lipsi. Fișierul în forma de acum se păstrează lângă el la următoarea salvare a cutiei poștale."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "O parte din setări nu poate fi citită încă, așa că autentificările reținute pentru alte cutii poștale pot fi încă în depozitul de acreditări. MailCraft le elimină când poate citi care sunt."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -27101,6 +27131,18 @@ msgstr "există deja un calendar numit „{name}”"
 msgid "a category needs a name"
 msgstr "o categorie are nevoie de un nume"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "o unitate cloud a mutat o copie a cutiei poștale pe care MailCraft o păstra lângă ea; nu s-a modificat nimic: descărcați prin unitatea cloud fișierele de lângă cutia poștală și încercați din nou"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "o unitate cloud a mutat o parte din conținutul cutiei poștale; nu s-a modificat nimic: descărcați prin unitatea cloud dosarul cutiei poștale și încercați din nou"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28970,12 +29012,6 @@ msgstr "restant"
 msgid "owner"
 msgstr "owner"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "o parte din conținutul cutiei poștale nu este acum pe acest computer (o unitate cloud a mutat-o, un disc sau o partajare nu este conectată ori dosarul ei este încă în curs de copiere); nu s-a modificat nimic: aduceți-o înapoi și încercați din nou"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -30088,6 +30124,12 @@ msgstr "cutia poștală nu a putut fi salvată înainte, deci rămâne deschisă
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "cutia poștală nu are dosare"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "cutia poștală este deschisă în alt MailCraft: închideți-o acolo și încercați din nou"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -34166,6 +34208,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Lângă cutia poștală se află încă fișiere dinainte de modificarea criptării ei. MailCraft încearcă din nou să le elimine la următoarea deschidere a cutiei poștale."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "o parte din conținutul cutiei poștale nu este acum pe acest computer (o unitate cloud a mutat-o, un disc sau o partajare nu este conectată ori dosarul ei este încă în curs de copiere); nu s-a modificat nimic: aduceți-o înapoi și încercați din nou"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

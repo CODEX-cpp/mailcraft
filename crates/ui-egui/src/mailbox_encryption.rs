@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Margin, TextEdit, Ui};
-use mailcraft_engine::store::convert::{ConvertProgress, Converted};
+use mailcraft_engine::store::convert::{ConvertProgress, Converted, Lost};
 use mailcraft_host::mailbox_keys::{Answer, Job, Prepared};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -51,7 +51,7 @@ pub(crate) const MAX_TYPED: usize = 200;
 /// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
 /// shown through `tl!`.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const SAID_ELSEWHERE: [&str; 6] = [
+pub(crate) const SAID_ELSEWHERE: [&str; 9] = [
     tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
     tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
     tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
@@ -60,7 +60,14 @@ pub(crate) const SAID_ELSEWHERE: [&str; 6] = [
     ),
     tl_later!("The key isn't in the system's credential store. The recovery key you wrote down is the only copy."),
     tl_later!(
-        "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+        "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+    ),
+    tl_later!(
+        "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+    ),
+    tl_later!("the mailbox is open in another MailCraft: close it there, and try again"),
+    tl_later!(
+        "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
     ),
 ];
 
@@ -68,8 +75,10 @@ pub(crate) const SAID_ELSEWHERE: [&str; 6] = [
 enum Step {
     /// The host is asked something short (the credential store may be asking the owner).
     Asking,
-    /// Turning it on: what it means, before a key is made.
-    TurnOn,
+    /// Turning it on: what it means, before a key is made. With the copies in the clear that go.
+    TurnOn {
+        copies: Vec<PathBuf>,
+    },
     /// The recovery key, to be written down.
     Show(Box<Prepared>),
     /// One group of it typed back.
@@ -84,10 +93,12 @@ enum Step {
         progress: Arc<ConvertProgress>,
         on: bool,
     },
-    /// So many parts of the mail are missing or damaged: whether to go on without them. With the key
-    /// made for it, when it is being turned on.
+    /// Parts of the mail are missing or damaged: whether to go on without them, and, before that,
+    /// whether they are `gone` for good, where it looks as if they were only away. With the key made
+    /// for it, when it is being turned on.
     Missing {
-        count: usize,
+        lost: Lost,
+        gone: bool,
         prepared: Option<Box<Prepared>>,
     },
     /// The recovery key of an encrypted mailbox, shown again.
@@ -137,11 +148,12 @@ impl State {
         match &self.step {
             None => Value::Null,
             Some(Step::Asking) => json!("asking"),
-            Some(Step::TurnOn) => json!("turnOn"),
+            Some(Step::TurnOn { .. }) => json!("turnOn"),
             Some(Step::Show(_)) => json!("recoveryKey"),
             Some(Step::TypeBack { .. }) => json!("typeBack"),
             Some(Step::TurnOff) => json!("turnOff"),
             Some(Step::Converting { .. }) => json!("converting"),
+            Some(Step::Missing { gone: false, .. }) => json!("away"),
             Some(Step::Missing { .. }) => json!("missing"),
             Some(Step::ShowAgain(_)) => json!("recoveryKeyAgain"),
             Some(Step::Unlock { .. }) => json!("unlock"),
@@ -179,7 +191,7 @@ pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
     let Some(path) = app.session.path.clone() else { return Err(String::new()) };
     app.mailbox_encryption.of = Some((path.clone(), app.session.openings()));
     match id {
-        "ui.encryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOn),
+        "ui.encryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOn { copies: mailcraft_engine::store::convert::plain_copies(&path) }),
         "ui.decryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOff),
         _ => ask(app, Job::Recovery { path }, Step::Asking),
     }
@@ -258,7 +270,7 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
         Ok(Answer::Recovery(text)) => state.step = Some(Step::ShowAgain(text)),
         Ok(Answer::Forgotten) => {}
         Ok(Answer::Converted(done)) => converted(app, &done, matches!(was, Some(Step::Converting { on: true, .. }))),
-        Ok(Answer::Missing { count, prepared }) => state.step = Some(Step::Missing { count, prepared }),
+        Ok(Answer::Missing { lost, prepared }) => state.step = Some(Step::Missing { gone: !lost.looks_away(), lost, prepared }),
         Ok(Answer::Unlocked { kept }) => {
             if !kept {
                 app.status(tl!("The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."));
@@ -273,7 +285,7 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
                     Some(Step::Unlock { path, typed: Zeroizing::new(String::new()), shown: false, why: tl!(&why).to_string() })
             }
             None => {
-                let mut lines = vec![tl!(&why).to_string()];
+                let mut lines: Vec<String> = why.lines().map(|line| tl!(line).to_string()).collect();
                 if let Some(Step::Converting { .. }) = was {
                     lines.insert(0, tl!("The mailbox's encryption wasn't changed.").to_string());
                 }
@@ -328,7 +340,7 @@ enum Pressed {
 fn call_off_if_moved(app: &mut MailApp) {
     let asks = matches!(
         app.mailbox_encryption.step,
-        Some(Step::TurnOn | Step::Show(_) | Step::TypeBack { .. } | Step::TurnOff | Step::Missing { .. } | Step::ShowAgain(_))
+        Some(Step::TurnOn { .. } | Step::Show(_) | Step::TypeBack { .. } | Step::TurnOff | Step::Missing { .. } | Step::ShowAgain(_))
     );
     let same = app
         .mailbox_encryption
@@ -360,7 +372,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     crate::dialogs::window_in(ctx, id, false, title, WIDTH, |ui| {
         // (All of a page can be reached in a window that is small, or zoomed.)
         let tallest = (ctx.content_rect().height() - 150.0).max(60.0);
-        egui::ScrollArea::vertical().max_height(tallest).auto_shrink([false, true]).show(ui, |ui| pressed = page(ui, &t, &mut step, watch, app));
+        egui::ScrollArea::vertical().max_height(tallest).auto_shrink([false, true]).show(ui, |ui| pressed = page(ui, &t, &mut step, watch));
     });
     let layer = egui::LayerId::new(egui::Order::Middle, id);
     ctx.memory_mut(|m| m.set_modal_layer(layer));
@@ -404,26 +416,27 @@ fn next(app: &mut MailApp) {
     // (The mailbox asked about, which is the one open: `call_off_if_moved` came first.)
     let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path.clone());
     match (app.mailbox_encryption.step.take(), path) {
-        (Some(Step::TurnOn), Some(path)) => ask(app, Job::Prepare { path }, Step::Asking),
+        (Some(Step::TurnOn { copies }), Some(path)) => ask(app, Job::Prepare { path, copies }, Step::Asking),
         (Some(Step::Show(prepared)), _) => app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed: String::new(), wrong: false }),
         (Some(Step::TypeBack { prepared, typed, .. }), Some(path)) => {
             if prepared.has_group(prepared.asked_group(), &typed) {
                 let progress = Arc::new(ConvertProgress::default());
-                convert(app, Job::TurnOn { path, prepared, without: 0, progress: progress.clone() }, progress, true);
+                convert(app, Job::TurnOn { path, prepared, without: Lost::default(), progress: progress.clone() }, progress, true);
             } else {
                 app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed, wrong: true });
             }
         }
         (Some(Step::TurnOff), Some(path)) => {
             let progress = Arc::new(ConvertProgress::default());
-            convert(app, Job::TurnOff { path, without: 0, progress: progress.clone() }, progress, false);
+            convert(app, Job::TurnOff { path, without: Lost::default(), progress: progress.clone() }, progress, false);
         }
-        (Some(Step::Missing { count, prepared }), Some(path)) => {
+        (Some(Step::Missing { lost, gone: false, prepared }), _) => app.mailbox_encryption.step = Some(Step::Missing { lost, gone: true, prepared }),
+        (Some(Step::Missing { lost, prepared, .. }), Some(path)) => {
             let progress = Arc::new(ConvertProgress::default());
             let on = prepared.is_some();
             let job = match prepared {
-                Some(prepared) => Job::TurnOn { path, prepared, without: count, progress: progress.clone() },
-                None => Job::TurnOff { path, without: count, progress: progress.clone() },
+                Some(prepared) => Job::TurnOn { path, prepared, without: lost, progress: progress.clone() },
+                None => Job::TurnOff { path, without: lost, progress: progress.clone() },
             };
             convert(app, job, progress, on);
         }
@@ -435,7 +448,7 @@ fn next(app: &mut MailApp) {
     }
 }
 
-fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Watch, app: &MailApp) -> Option<Pressed> {
+fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Watch) -> Option<Pressed> {
     let mut pressed = None;
     let dim = |ui: &mut Ui, text: String| {
         ui.label(egui::RichText::new(text).color(t.text_dim));
@@ -447,7 +460,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                 ui.label(tl!("Asking the system's credential store…"));
             });
         }
-        Step::TurnOn => {
+        Step::TurnOn { copies } => {
             ui.label(tl!(
                 "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
             ));
@@ -460,7 +473,6 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                 tl!("The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them.")
                     .to_string(),
             );
-            let copies = app.session.path.as_deref().map(mailcraft_engine::store::convert::plain_copies).unwrap_or_default();
             if !copies.is_empty() {
                 ui.label(
                     egui::RichText::new(tln!(
@@ -470,7 +482,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                     ))
                     .color(t.red),
                 );
-                named(ui, &copies);
+                named(ui, copies);
             }
             pressed = buttons(ui, tl!("Continue"), true, true);
         }
@@ -510,9 +522,16 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             ui.add(egui::ProgressBar::new(share).desired_height(6.0));
             dim(ui, tl!("Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole.").to_string());
         }
-        Step::Missing { count, .. } => {
+        Step::Missing { gone: false, .. } => {
+            ui.label(tl!(
+                "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+            ));
+            ui.label(tl!("Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."));
+            pressed = buttons(ui, tl!("It Is Gone for Good"), true, true);
+        }
+        Step::Missing { lost, .. } => {
             ui.label(tln!(
-                *count,
+                lost.count(),
                 "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet.",
                 "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
             ));
@@ -629,7 +648,7 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if known.unfinished {
         ui.label(
             egui::RichText::new(tl!(
-                "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+                "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
             ))
             .color(t.red),
         );

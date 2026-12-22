@@ -345,9 +345,13 @@ impl MailApp {
     fn settings_opened(&mut self, key: Key) {
         let newly = !self.ui.sealed.is_empty();
         let mut aside = Vec::new();
+        let mut unwanted = Vec::new();
         for (n, sealed) in self.take_sealed().into_iter().enumerate() {
             match open(&key, &sealed) {
-                Some(private) => {
+                Some(mut private) => {
+                    if self.ui.forget_sealed_sign_ins {
+                        unwanted.append(&mut private.remembered_keys);
+                    }
                     self.ui.options = self.session.prefs.clone();
                     private.give(&mut self.ui);
                     self.private_settings_back();
@@ -370,10 +374,35 @@ impl MailApp {
         }
         self.ui.sealed_aside = aside;
         self.settings_seal = Seal::Open(key);
-        // Remembering was turned off while the names of what is remembered couldn't be read.
+        // Remembering was turned off while the names of what was remembered couldn't be read. (What
+        // was remembered since, with it on again, is wanted.)
+        self.ui.forget_sealed_sign_ins &= !self.ui.sealed_aside.is_empty();
+        unwanted.retain(|key| !self.ui.remembered_keys.contains(key));
+        if !unwanted.is_empty()
+            && let Some(store) = &self.services.secrets
+        {
+            let left = crate::delete_and_check(store.as_ref(), unwanted);
+            self.say_not_forgotten(left.len());
+            self.ui.remembered_keys.extend(left);
+        }
         if !self.ui.remember_sign_in && !self.ui.remembered_keys.is_empty() {
             self.stop_remembering();
         }
+    }
+
+    /// Remembering was just turned off: the sign-ins that only sealed parts of the settings name go
+    /// once those can be read, which is tried now if it wasn't possible at the start.
+    pub(crate) fn forget_sealed_sign_ins(&mut self) {
+        if self.ui.sealed.is_empty() && self.ui.sealed_aside.is_empty() {
+            return;
+        }
+        self.ui.forget_sealed_sign_ins = true;
+        if matches!(self.settings_seal, Seal::Without) {
+            self.settings_seal = Seal::Unasked;
+        }
+        self.status(tl!(
+            "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+        ));
     }
 
     /// Every sealed part that isn't open, the latest first, taken out of the settings.

@@ -1067,6 +1067,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "ვებმისამართი, ელფოსტის მისამართი, ტელეფონის ნომერი (tel:) ან სხვა მისამართი, მაგალითად ms-settings:network-vpn. თუ არაფერია მონიშნული, მისამართი ისე ჩაისმება, როგორც არის."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "საფოსტო ყუთის შიგთავსის მთელი ნაწილი აკლია: მისი საქაღალდე, ან ფაილი, რომელიც მრავალი წერილის სათაურებს შეიცავს. ხშირად დისკი ან საზიარო საქაღალდე დაკავშირებული არ არის, ან საქაღალდე ჯერ კიდევ კოპირდება. ჯერ არაფერი შეცვლილა."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3625,6 +3631,12 @@ msgstr "შესვლის გაუქმება"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "გავაუქმო ეს შეხვედრა?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "გააუქმეთ, დააბრუნეთ ის და კიდევ სცადეთ. გააგრძელეთ მხოლოდ მაშინ, თუ იცით, რომ ის სამუდამოდ დაიკარგა: კიდევ ერთხელ შეგეკითხებით."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7218,8 +7230,8 @@ msgstr "ფაილი:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "საფოსტო ყუთის დაშიფვრის შეცვლამდე არსებული ფაილები ჯერ კიდევ მის გვერდითაა. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის შეცვლისას დარჩენილი ფაილები, რომლებიც შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7232,6 +7244,12 @@ msgstr "დაშიფრულ წერილში არსებული 
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "ასეთ ფაილებს შეიძლება მაკროსები ჰქონდეს, რომლებიც პროგრამებივით ეშვება. გახსენით მხოლოდ მაშინ, თუ იცით, ვინ გამოგიგზავნათ და ელოდით მას."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "ცვლილებისთვის ჩაწერილი ფაილების წაშლა ვერ მოხერხდა და ისინი შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლის შექმნა, ანტივირუსი): MailCraft კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9519,6 +9537,12 @@ msgstr "გამცემი:"
 #, fuzzy
 msgid "Issued to"
 msgstr "ვის გაიცა"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "სამუდამოდ დაიკარგა"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15175,6 +15199,12 @@ msgstr "აბზაცები"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "საფოსტო ყუთის ფაილის ნაწილი დაზიანებულია და გამოტოვებულია, ამიტომ ზოგიერთი ბოლო ცვლილება შეიძლება აკლდეს. ფაილი, როგორიც იყო, მის გვერდით შეინახება საფოსტო ყუთის შემდეგი შენახვისას."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "პარამეტრების ნაწილის წაკითხვა ჯერ შეუძლებელია, ამიტომ სხვა საფოსტო ყუთებისთვის დამახსოვრებული შესვლის მონაცემები შეიძლება ჯერ კიდევ ავტორიზაციის მონაცემების საცავში იყოს. MailCraft მათ წაშლის, როგორც კი შეძლებს წაიკითხოს, რომლებია ისინი."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -27043,6 +27073,18 @@ msgstr "კალენდარი სახელით „{name}“ უკვ
 msgid "a category needs a name"
 msgstr "კატეგორიას სახელი სჭირდება"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "ღრუბლოვანმა დისკმა გაიტანა საფოსტო ყუთის ასლი, რომელსაც MailCraft მის გვერდით ინახავდა; არაფერი შეცვლილა: ჩამოატვირთინეთ დისკს საფოსტო ყუთის გვერდით მყოფი ფაილები და კიდევ სცადეთ"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "ღრუბლოვანმა დისკმა გაიტანა საფოსტო ყუთის შიგთავსის ნაწილი; არაფერი შეცვლილა: ჩამოატვირთინეთ დისკს საფოსტო ყუთის საქაღალდე და კიდევ სცადეთ"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28909,12 +28951,6 @@ msgstr "ვადაგადაცილებული"
 msgid "owner"
 msgstr "მფლობელი"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "საფოსტო ყუთის შიგთავსის ნაწილი ამჟამად ამ კომპიუტერზე არ არის (ღრუბლოვანმა დისკმა გაიტანა, დისკი ან საზიარო საქაღალდე დაკავშირებული არ არის, ან მისი საქაღალდე ჯერ კიდევ კოპირდება); არაფერი შეცვლილა: დააბრუნეთ ის და კიდევ სცადეთ"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -30028,6 +30064,12 @@ msgstr "საფოსტო ყუთის წინასწარ შენ
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "საფოსტო ყუთს საქაღალდეები არ აქვს"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "საფოსტო ყუთი სხვა MailCraft-შია გახსნილი: დახურეთ იქ და კიდევ სცადეთ"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33954,6 +33996,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "საფოსტო ყუთის დაშიფვრის შეცვლამდე არსებული ფაილები ჯერ კიდევ მის გვერდითაა. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "საფოსტო ყუთის შიგთავსის ნაწილი ამჟამად ამ კომპიუტერზე არ არის (ღრუბლოვანმა დისკმა გაიტანა, დისკი ან საზიარო საქაღალდე დაკავშირებული არ არის, ან მისი საქაღალდე ჯერ კიდევ კოპირდება); არაფერი შეცვლილა: დააბრუნეთ ის და კიდევ სცადეთ"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

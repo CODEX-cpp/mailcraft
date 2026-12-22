@@ -60,7 +60,7 @@ impl Drop for Temp {
 }
 
 fn prepare(path: &Path, keys: &Arc<Store>) -> Result<Box<Prepared>, String> {
-    match run(Job::Prepare { path: path.into() }, Some(keys.clone()))? {
+    match run(Job::Prepare { path: path.into(), copies: convert::plain_copies(path) }, Some(keys.clone()))? {
         Answer::Prepared(p) => Ok(p),
         _ => Err("another answer".into()),
     }
@@ -78,7 +78,7 @@ fn a_mailbox_is_encrypted_with_a_key_the_store_has_and_opens_with_it() {
     let n = prepared.asked_group();
     assert!((2..=14).contains(&n) && prepared.has_group(n, recovery.split('-').nth(n - 1).unwrap()));
     assert!(!format!("{prepared:?}").contains(&recovery[..4]));
-    let on = Job::TurnOn { path: path.clone(), prepared, without: 0, progress: Arc::default() };
+    let on = Job::TurnOn { path: path.clone(), prepared, without: Lost::default(), progress: Arc::default() };
     assert!(matches!(run(on, Some(keys.clone())), Ok(Answer::Converted(_))));
     assert_eq!(store::sealed_id(&path).unwrap(), Some(id));
     store::unlock_with(&path, &Keys(keys.clone())).unwrap();
@@ -97,7 +97,7 @@ fn a_mailbox_is_encrypted_with_a_key_the_store_has_and_opens_with_it() {
     assert!(matches!(run(typed(&recovery.to_lowercase()), Some(keys.clone())), Ok(Answer::Unlocked { kept: true })));
     assert_eq!(keys.get(&entry(&id)).as_deref(), Some(recovery.as_str()));
     assert!(matches!(run(typed(&recovery), None), Ok(Answer::Unlocked { kept: false })));
-    let off = Job::TurnOff { path: path.clone(), without: 0, progress: Arc::default() };
+    let off = Job::TurnOff { path: path.clone(), without: Lost::default(), progress: Arc::default() };
     assert!(matches!(run(off, Some(keys.clone())), Ok(Answer::Converted(_))));
     assert_eq!(store::sealed_id(&path).unwrap(), None);
     assert!(keys.get(&entry(&id)).is_some(), "a backup may need it yet");
@@ -107,13 +107,13 @@ fn a_mailbox_is_encrypted_with_a_key_the_store_has_and_opens_with_it() {
 fn without_a_store_that_gives_the_key_back_nothing_is_encrypted() {
     let (_t, path) = Temp::new("no-store");
     let before = std::fs::read(&path).unwrap();
-    assert!(run(Job::Prepare { path: path.clone() }, None).is_err_and(|e| e == NO_STORE));
+    assert!(run(Job::Prepare { path: path.clone(), copies: Vec::new() }, None).is_err_and(|e| e == NO_STORE));
     let forgetful = Arc::new(Store { forgetful: true, ..Default::default() });
     assert_eq!(prepare(&path, &forgetful).err().as_deref(), Some(NO_STORE));
     // Working at first, and not when it comes to it.
     let good = Arc::new(Store::default());
     let prepared = prepare(&path, &good).unwrap();
-    let on = Job::TurnOn { path: path.clone(), prepared, without: 0, progress: Arc::default() };
+    let on = Job::TurnOn { path: path.clone(), prepared, without: Lost::default(), progress: Arc::default() };
     assert!(run(on, Some(forgetful)).is_err_and(|e| e == NO_STORE));
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
@@ -128,7 +128,7 @@ fn a_key_nothing_was_encrypted_with_is_let_go_of() {
     // A folder in the way: the mailbox stays as it is, and so does the store.
     std::fs::create_dir(t.0.join("mailbox.mailcraft.sealed")).unwrap();
     let prepared = prepare(&path, &keys).unwrap();
-    assert!(run(Job::TurnOn { path, prepared, without: 0, progress: Arc::default() }, Some(keys.clone())).is_err());
+    assert!(run(Job::TurnOn { path, prepared, without: Lost::default(), progress: Arc::default() }, Some(keys.clone())).is_err());
     assert!(keys.kept.lock().unwrap().is_empty());
 }
 
@@ -152,14 +152,15 @@ fn a_mailbox_with_parts_missing_is_converted_only_once_its_owner_says_so_and_the
     let prepared = prepare(&path, &keys).unwrap();
     let id = prepared.id;
     let on = |prepared, without| Job::TurnOn { path: path.clone(), prepared, without, progress: Arc::default() };
-    let Ok(Answer::Missing { count: 1, prepared: Some(prepared) }) = run(on(prepared, 0), Some(keys.clone())) else { panic!("not asked") };
+    let Ok(Answer::Missing { lost, prepared: Some(prepared) }) = run(on(prepared, Lost::default()), Some(keys.clone())) else { panic!("not asked") };
+    assert_eq!(lost.count(), 1);
     assert_eq!(store::sealed_id(&path).unwrap(), None);
     assert!(keys.get(&entry(&id)).is_some(), "the key the owner wrote down is the one it will have");
-    assert!(matches!(run(on(prepared, 1), Some(keys.clone())), Ok(Answer::Converted(done)) if done.missing == 1));
+    assert!(matches!(run(on(prepared, lost), Some(keys.clone())), Ok(Answer::Converted(done)) if done.missing == 1));
     assert_eq!(store::sealed_id(&path).unwrap(), Some(id));
     let off = |without| Job::TurnOff { path: path.clone(), without, progress: Arc::default() };
     // (The damaged original stayed in the folder of the other form.)
     std::fs::remove_dir_all(&content).unwrap();
-    assert!(matches!(run(off(0), Some(keys.clone())), Ok(Answer::Missing { count: 1, prepared: None })));
-    assert!(matches!(run(off(1), Some(keys)), Ok(Answer::Converted(_))));
+    let Ok(Answer::Missing { lost, prepared: None }) = run(off(Lost::default()), Some(keys.clone())) else { panic!("not asked") };
+    assert!(matches!(run(off(lost), Some(keys)), Ok(Answer::Converted(_))));
 }

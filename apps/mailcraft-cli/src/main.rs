@@ -159,7 +159,7 @@ fn open_or_new(path: &str) -> Result<Session, String> {
 
 /// The lock the window takes on a mailbox file (#517): held by what is returned, for as long as
 /// it lives. A file another MailCraft or MCP server holds is refused (#2184).
-fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
+fn hold(path: &str) -> Result<Option<mailcraft_engine::mailbox_lock::Lock>, String> {
     mailcraft_engine::mailbox_lock::lock(std::path::Path::new(path)).map_err(|_| {
         format!("{path} is open in MailCraft or in another MCP server. To share it, start the app with `mailcraft --control <port>` and use `mailcraft-cli mcp --connect 127.0.0.1:<port>`")
     })
@@ -168,7 +168,7 @@ fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
 /// The locks a command holds, one per mailbox file it writes (#2432): each taken before the first
 /// write, and two names of one file share one (a second lock of the same file would be refused).
 #[derive(Default)]
-struct Held(Vec<(std::path::PathBuf, Option<std::fs::File>)>);
+struct Held(Vec<(std::path::PathBuf, Option<mailcraft_engine::mailbox_lock::Lock>)>);
 
 impl Held {
     /// Hold the lock of the mailbox file `path`, unless it is held already.

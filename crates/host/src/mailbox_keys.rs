@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use mailcraft_engine::store::convert::{self, ConvertProgress, Converted, Refused};
+use mailcraft_engine::store::convert::{self, Agreed, ConvertProgress, Converted, Lost, Refused};
 use mailcraft_engine::store::seal::{LOCKED, MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_engine::store::{self};
 use zeroize::Zeroizing;
@@ -58,7 +58,7 @@ impl MailboxKeys for Keys {
 pub struct Prepared {
     id: MailboxId,
     key: MailboxKey,
-    /// The copies of the mailbox in the clear that go when it is encrypted.
+    /// The copies of the mailbox in the clear that its owner was shown: they go when it is encrypted.
     pub copies: Vec<PathBuf>,
 }
 
@@ -88,25 +88,27 @@ impl Prepared {
 
 /// What a front end asks for.
 pub enum Job {
-    /// Make a key for the mailbox at `path`, and keep it in the store.
+    /// Make a key for the mailbox at `path`, and keep it in the store. `copies`: those in the clear
+    /// beside it ([`convert::plain_copies`]) that its owner was shown, and agreed to lose.
     Prepare {
         path: PathBuf,
+        copies: Vec<PathBuf>,
     },
     /// The owner didn't go on: the key made is let go of.
     Forget {
         prepared: Box<Prepared>,
     },
-    /// Encrypt the mailbox at `path`: its owner has the recovery key. `without`: how many missing or
+    /// Encrypt the mailbox at `path`: its owner has the recovery key. `without`: the missing or
     /// damaged parts they agreed to go on without ([`Answer::Missing`]).
     TurnOn {
         path: PathBuf,
         prepared: Box<Prepared>,
-        without: usize,
+        without: Lost,
         progress: Arc<ConvertProgress>,
     },
     TurnOff {
         path: PathBuf,
-        without: usize,
+        without: Lost,
         progress: Arc<ConvertProgress>,
     },
     /// The recovery key of the encrypted mailbox at `path`, to be shown again.
@@ -125,10 +127,10 @@ pub enum Answer {
     Prepared(Box<Prepared>),
     Forgotten,
     Converted(Converted),
-    /// Nothing was changed: so many parts of the mail are missing or damaged, and the owner is asked
+    /// Nothing was changed: these parts of the mail are missing or damaged, and the owner is asked
     /// whether to go on without them. The key made for it, still in the store, comes back.
     Missing {
-        count: usize,
+        lost: Lost,
         prepared: Option<Box<Prepared>>,
     },
     Recovery(Zeroizing<String>),
@@ -141,17 +143,15 @@ pub enum Answer {
 /// Do `job` with the credential store `keys` (`None`: this computer has none).
 pub fn run(job: Job, keys: Option<Arc<dyn SecretStore>>) -> Result<Answer, String> {
     match job {
-        Job::Prepare { path } => {
+        Job::Prepare { path, copies } => {
             let keys = keys.ok_or(NO_STORE)?;
             match store::sealed_id(&path)? {
                 None => {}
                 Some(_) => return Err("this mailbox is encrypted already".into()),
             }
-            let prepared = Prepared {
-                id: MailboxId::random().map_err(|e| e.to_string())?,
-                key: MailboxKey::random().map_err(|e| e.to_string())?,
-                copies: convert::plain_copies(&path),
-            };
+            convert::copies_here(&path)?;
+            let prepared =
+                Prepared { id: MailboxId::random().map_err(|e| e.to_string())?, key: MailboxKey::random().map_err(|e| e.to_string())?, copies };
             if keep(&keys, &prepared.id, &prepared.key) {
                 Ok(Answer::Prepared(Box::new(prepared)))
             } else {
@@ -171,19 +171,20 @@ pub fn run(job: Job, keys: Option<Arc<dyn SecretStore>>) -> Result<Answer, Strin
             if !is_kept(&keys, &prepared.id, &prepared.key) && !keep(&keys, &prepared.id, &prepared.key) {
                 return Err(NO_STORE.into());
             }
-            let done = convert::encrypt(&path, prepared.id, &prepared.key, without, &progress);
-            if let Err(Refused::Missing(count)) = done {
-                return Ok(Answer::Missing { count, prepared: Some(prepared) });
-            }
+            let agreed = Agreed { without, copies: prepared.copies.clone() };
+            let done = match convert::encrypt(&path, prepared.id, &prepared.key, &agreed, &progress) {
+                Err(Refused::Missing(lost)) => return Ok(Answer::Missing { lost, prepared: Some(prepared) }),
+                done => done,
+            };
             // A mailbox that is still in the clear needs no key; one that can't be looked at might.
             if done.is_err() && matches!(store::sealed_id(&path), Ok(None)) {
                 keys.delete(&entry(&prepared.id));
             }
             done.map(Answer::Converted).map_err(|e| e.to_string())
         }
-        Job::TurnOff { path, without, progress } => match convert::decrypt(&path, without, &progress) {
+        Job::TurnOff { path, without, progress } => match convert::decrypt(&path, &without, &progress) {
             Ok(done) => Ok(Answer::Converted(done)),
-            Err(Refused::Missing(count)) => Ok(Answer::Missing { count, prepared: None }),
+            Err(Refused::Missing(lost)) => Ok(Answer::Missing { lost, prepared: None }),
             Err(Refused::Why(why)) => Err(why),
         },
         Job::Recovery { path } => {

@@ -177,7 +177,8 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
         })
 }
 
-/// The copies [`backup_path`] named beside the mailbox file at `path`.
+/// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by
+/// its stand-in.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
     let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
@@ -189,7 +190,8 @@ pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
         let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
         date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
     };
-    let ours = |name: &str| name.strip_prefix(&start).and_then(|rest| rest.strip_suffix(&end)).is_some_and(dated);
+    let ours =
+        |name: &str| crate::store::stood_in(name).unwrap_or(name).strip_prefix(&start).and_then(|rest| rest.strip_suffix(&end)).is_some_and(dated);
     std::fs::read_dir(listed)
         .into_iter()
         .flatten()

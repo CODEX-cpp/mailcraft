@@ -1066,6 +1066,12 @@ msgid "A web address, an email address, a phone number (tel:) or another address
 msgstr "Web アドレス、メール アドレス、電話番号 (tel:)、または ms-settings:network-vpn のようなその他のアドレス。何も選択していない場合、アドレスはそのまま挿入されます。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "メールボックスの内容のまとまった部分がありません (そのフォルダー、または多数のメッセージのヘッダーを収めたファイル)。多くの場合、ディスクや共有が接続されていないか、フォルダーがまだコピー中です。まだ何も変更されていません。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A word to look for is at most 200 characters."
@@ -3618,6 +3624,12 @@ msgstr "サインインのキャンセル"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "この会議をキャンセルしますか?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "キャンセルし、元に戻してからもう一度お試しください。完全に失われたとわかっている場合にのみ続行してください。もう一度確認します。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7202,8 +7214,8 @@ msgstr "ファイル:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "暗号化を変更する前のファイルが、まだ隣に残っています。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr "暗号化の変更時のファイルがまだメールボックスの隣に残っており、暗号化されていないメールが含まれている可能性があります。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7216,6 +7228,12 @@ msgstr "暗号化されたメッセージ内のファイルは、まだ開いた
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "この種のファイルにはマクロが含まれることがあり、プログラムと同じように実行されます。差出人がわかっていて、受信を予期している場合にのみ開いてください。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を終了してください。次回メールボックスを開くときに、MailCraft がもう一度試みます。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -9498,6 +9516,12 @@ msgstr "発行者:"
 #, fuzzy
 msgid "Issued to"
 msgstr "発行先"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "完全に失われた"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -15149,6 +15173,12 @@ msgstr "段落"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "メールボックス ファイルの一部が破損していたため除外しました。最近の変更の一部が失われている可能性があります。次回メールボックスを保存するときに、元のファイルが隣に残されます。"
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "設定の一部をまだ読み取れないため、ほかのメールボックス用に記憶されたサインイン情報が資格情報ストアに残っている可能性があります。どれであるかを読み取れるようになったら、MailCraft が削除します。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -26976,6 +27006,18 @@ msgstr "「{name}」という名前の予定表は既に存在します"
 msgid "a category needs a name"
 msgstr "分類項目には名前が必要です"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "MailCraft がメールボックスの隣に保管していたコピーを、クラウド ドライブが退避しました。何も変更されていません。メールボックスの隣にあるファイルをクラウド ドライブにダウンロードさせてから、もう一度お試しください"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "メールボックスの内容の一部を、クラウド ドライブが退避しました。何も変更されていません。メールボックスのフォルダーをクラウド ドライブにダウンロードさせてから、もう一度お試しください"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -28837,12 +28879,6 @@ msgstr "期限超過"
 msgid "owner"
 msgstr "所有者"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
-msgstr "メールボックスの内容の一部が、現在このコンピューターにありません (クラウド ドライブが退避した、ディスクや共有が接続されていない、またはフォルダーがまだコピー中です)。何も変更されていません。元に戻してから、もう一度お試しください"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29956,6 +29992,12 @@ msgstr "先にメールボックスを保存できなかったため、開いた
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "メールボックスにフォルダーがありません"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "メールボックスは別の MailCraft で開かれています。そちらで閉じてから、もう一度お試しください"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -33730,6 +33772,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "暗号化を変更する前のファイルが、まだ隣に残っています。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "メールボックスの内容の一部が、現在このコンピューターにありません (クラウド ドライブが退避した、ディスクや共有が接続されていない、またはフォルダーがまだコピー中です)。何も変更されていません。元に戻してから、もう一度お試しください"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

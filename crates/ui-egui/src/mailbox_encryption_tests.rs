@@ -200,7 +200,15 @@ fn nobody_but_the_owner_turns_it_on_or_off_or_sees_the_key() {
         assert_eq!(step(&w), Value::Null);
     }
     // Buttons pressed by input the control channel injected go nowhere.
-    let answer = w.state_mut().services.mailbox_keys.as_ref().map(|host| host(Job::Prepare { path: file.clone() })).unwrap().recv().unwrap();
+    let answer = w
+        .state_mut()
+        .services
+        .mailbox_keys
+        .as_ref()
+        .map(|host| host(Job::Prepare { path: file.clone(), copies: Vec::new() }))
+        .unwrap()
+        .recv()
+        .unwrap();
     let Ok(Answer::Prepared(prepared)) = answer else { panic!("no key") };
     w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
     w.state_mut().mailbox_encryption.step = Some(Step::Show(prepared));
@@ -252,7 +260,7 @@ fn encrypted(path: &Path) -> Zeroizing<String> {
     use store::seal::{MailboxId, MailboxKey};
     store::save(path, &mailbox("Another")).unwrap();
     let key = MailboxKey::random().unwrap();
-    store::convert::encrypt(path, MailboxId::random().unwrap(), &key, 0, &Default::default()).unwrap();
+    store::convert::encrypt(path, MailboxId::random().unwrap(), &key, &Default::default(), &Default::default()).unwrap();
     store::lock_again(path).unwrap();
     key.recovery()
 }
@@ -292,10 +300,20 @@ fn opening_another_encrypted_mailbox_asks_for_its_recovery_key() {
 
 #[test]
 fn what_the_engine_and_the_host_say_is_what_is_translated() {
+    use store::convert;
     use store::seal;
-    let said =
-        [seal::LOCKED, seal::WRONG_KEY, &seal::BadRecovery::Check.to_string(), mailbox_keys::NO_STORE, mailbox_keys::NOT_KEPT, store::convert::AWAY]
-            .map(str::to_string);
+    let said = [
+        seal::LOCKED,
+        seal::WRONG_KEY,
+        &seal::BadRecovery::Check.to_string(),
+        mailbox_keys::NO_STORE,
+        mailbox_keys::NOT_KEPT,
+        convert::AWAY,
+        convert::COPY_AWAY,
+        convert::ELSEWHERE,
+        convert::REMAINS,
+    ]
+    .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
 }
 
@@ -349,6 +367,11 @@ fn the_pages_fit_in_both_looks() {
         look(&mut w, "I have kept it");
         press(&mut w, "I have kept it");
         look(&mut w, "Encrypt");
+        press(&mut w, "Cancel");
+        w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
+        w.state_mut().mailbox_encryption.step = Some(Step::Missing { lost: Lost::default(), gone: false, prepared: None });
+        w.run_steps(4);
+        look(&mut w, "It Is Gone for Good");
         press(&mut w, "Cancel");
         w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
         w.run_steps(4);
@@ -450,4 +473,37 @@ fn every_button_can_be_reached_in_a_small_window() {
     assert!(bottom(&w) <= 260.0, "{}", bottom(&w));
     press(&mut w, "Continue");
     assert_eq!(step(&w), "recoveryKey");
+}
+
+/// A whole folder of content that isn't there: the owner says that it is gone for good first, and
+/// then that they go on without it.
+#[test]
+fn content_that_looks_away_is_asked_about_twice() {
+    let (_t, file, _keys, mut w) = window("away");
+    let mut mb = mailbox("Hello");
+    let folder = mb.inbox().unwrap();
+    let html = Some("<p>long</p>".repeat(400));
+    mb.add_message(mailcraft_model::Message { folder, body: mailcraft_model::Body { html, ..Default::default() }, ..Default::default() }).unwrap();
+    store::save(&file, &mb).unwrap();
+    std::fs::remove_dir_all(file.with_file_name("mailbox.mailcraft.blobs")).unwrap();
+    encrypted_away(&mut w);
+    assert_eq!(step(&w), "away");
+    press(&mut w, "It Is Gone for Good");
+    assert_eq!(step(&w), "missing");
+    assert_eq!(store::sealed_id(&file).unwrap(), None);
+    press(&mut w, "Go On Without Them");
+    w.run_steps(4);
+    assert!(store::sealed_id(&file).unwrap().is_some());
+}
+
+/// As far as the first answer of the host to a conversion.
+fn encrypted_away(w: &mut Window) {
+    for page in ["Encrypt This Mailbox…", "Continue", "I have kept it"] {
+        press(w, page);
+    }
+    let Some(Step::TypeBack { prepared, typed, .. }) = &mut w.state_mut().mailbox_encryption.step else { panic!("another page") };
+    *typed = prepared.recovery().split('-').nth(prepared.asked_group() - 1).unwrap().into();
+    w.run_steps(2);
+    press(w, "Encrypt");
+    w.run_steps(4);
 }

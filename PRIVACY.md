@@ -191,9 +191,14 @@ computer, for you, and for nothing else:
   mailbox's calendar is read before you tick it in the calendar's folder list; the address you type goes only
   to your own Microsoft servers; either is read with your own sign-in, a calendar opened by address is kept on
   this computer only, and what you may see of it is up to its owner and your organisation;
+- reading the calendar of a Microsoft 365 group (`Group.Read.All`), only once you open one by its address:
+  Microsoft has no permission for a group's calendar alone, and this one would let a program read more of your
+  organisation's groups. MailCraft reads the calendar of the group you opened with it, and changes nothing;
+- signing a work or school account out everywhere (`User.RevokeSessions.All`), only if you choose that when you
+  remove the account: it ends every sign-in of that account, in every program and on every device;
 - keeping you signed in (a refresh token, stored as described above).
 
-All of these but the Favorites are on the page of a sign-in, so that you are asked once. When
+All of these but the Favorites, a group's calendar and signing out everywhere are on the page of a sign-in, so that you are asked once. When
 Microsoft's page won't have them all, it is asked again: a personal account is never asked for the
 shared mailboxes and calendars (it has none); a page that won't have some of the permissions is asked
 again without the shared mailboxes' and calendars', then without the to-dos' and the settings' too; an
@@ -202,6 +207,7 @@ asked again for a bit less, only (for an administrator's approval) once more for
 so that signing in for mail never waits on the rest.
 The Favorites' two (`MailboxConfigItem.Read`, `Mail.ReadBasic`) are asked for by themselves, only
 when you ask for them, because an organisation may need an administrator to approve them.
+So are `Group.Read.All` and `User.RevokeSessions.All`, for the same reason; mail never waits for either.
 
 An account that signed in before MailCraft asked for all of this on one page is asked by the
 program, when it first needs one it doesn't have, in one question ("Keep in Step with Outlook", or

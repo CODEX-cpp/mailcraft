@@ -219,6 +219,31 @@ fn remembering_turned_off_before_the_names_are_read_forgets_them_once_they_are()
     assert!(store.get(STORE_KEY).is_some(), "the settings' key is no sign-in");
 }
 
+/// The names couldn't be read when it was turned off: the wish outlives its being on again, and what
+/// was remembered since stays.
+#[test]
+fn remembering_turned_off_and_on_again_still_forgets_what_was_sealed() {
+    let store = Store::default();
+    let text = file(&store);
+    store.set("password:ada@example.org", "pw").unwrap();
+    let mut b = window(Some(&Store { locked: true, ..store.clone() }));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    settle(&mut b);
+    b.execute("ui.rememberSignIn", serde_json::json!({"value": false})).unwrap();
+    assert!(said(&b).contains("can't be read yet"), "{}", said(&b));
+    assert!(matches!(b.settings_seal, Seal::Unasked), "asked for once more");
+    settle(&mut b);
+    b.execute("ui.rememberSignIn", serde_json::json!({"value": true})).unwrap();
+    store.set("password:new@example.org", "pw").unwrap();
+    b.ui.remembered_keys.push("password:new@example.org".into());
+
+    let c = reopened(&store, &written(&b));
+    assert_eq!(store.get("password:ada@example.org"), None);
+    assert_eq!(store.get("password:new@example.org").as_deref(), Some("pw"));
+    assert_eq!(c.ui.remembered_keys, ["password:new@example.org"]);
+    assert!(c.ui.remember_sign_in && !c.ui.forget_sealed_sign_ins, "once");
+}
+
 #[test]
 fn a_changed_or_foreign_seal_is_not_read() {
     let key = cipher::random_key().unwrap();

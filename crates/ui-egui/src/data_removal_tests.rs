@@ -657,7 +657,7 @@ fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
         let file = dir.join("mailbox.mailcraft");
         store::save(&file, &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
         let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
-        convert::encrypt(&file, id, &key, 0, &Default::default()).unwrap();
+        convert::encrypt(&file, id, &key, &Default::default(), &Default::default()).unwrap();
         let entry = mailcraft_host::mailbox_keys::entry(&id);
         let store = Store::default();
         store.set(&entry, &key.recovery()).unwrap();
