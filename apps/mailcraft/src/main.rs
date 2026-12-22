@@ -1023,6 +1023,21 @@ fn admin_consent_with(request: AdminConsentRequest, open_page: &dyn Fn(&str) -> 
     }
 }
 
+/// [`mailcraft_ui_egui::Services::end_microsoft_sessions`]: the owner signs in on Microsoft's page
+/// for that alone, and every sign-in of that account is ended.
+fn end_microsoft_sessions(oauth: &mailcraft_model::OAuth, who: &[String]) -> Result<(), String> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    // (The page's address names the owner: it isn't logged.)
+    let open = |url: &str| {
+        if !open_in_browser(url) {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
+    let who: Vec<&str> = who.iter().map(String::as_str).collect();
+    let tokens = mailcraft_net::oauth::sign_in_to_end_sessions(oauth, &who, &open, &cancel).map_err(favorites_refusal)?;
+    mailcraft_net::graph::end_sessions(&tokens.access).map_err(|e| e.to_string())
+}
+
 /// Why the owner's yes to reading Outlook's Favorites wasn't had, in the words the window knows
 /// each kind of no by: an administrator has to approve it first, the organisation has shut the
 /// door, this kind of account has no such thing. Anything else is said as it is.
@@ -1269,6 +1284,7 @@ fn services(
     updates: Option<&HostUpdates>,
 ) -> Services {
     let (pictures_ctx, plain_pictures_ctx) = (ctx.clone(), ctx.clone());
+    let end_sessions_ctx = ctx.clone();
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
@@ -1513,6 +1529,11 @@ fn services(
                     })
                     .map_err(|e| in_window_language(&e))
             })
+        })),
+        // Every sign-in of a removed work account ended at Microsoft, once the owner chose that: its
+        // page for the one permission, then the one request. The token goes with this thread.
+        end_microsoft_sessions: Some(Box::new(move |oauth: mailcraft_model::OAuth, who: Vec<String>| {
+            background(&end_sessions_ctx, "end sign-ins", move || end_microsoft_sessions(&oauth, &who))
         })),
         revoke_sign_in: Some(Box::new(|oauth: mailcraft_model::OAuth, secret: String, refresh: String| {
             let started = std::thread::Builder::new().name("give back a sign-in".into()).spawn(move || {

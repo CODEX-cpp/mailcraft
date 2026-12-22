@@ -2564,3 +2564,32 @@ fn a_shared_run_whose_answer_names_a_lesser_scope_is_a_consent_needed() {
     let server = FakeHttp::answering(ok(&full));
     assert!(refresh_graph_shared_send_at(&endpoints_of(&server), &oauth(), "re").is_ok());
 }
+
+/// Signing out of Microsoft everywhere (G1): the page asks for that one permission and no refresh
+/// token, an ordinary sign-in never does, and another account's tokens are never handed over.
+#[test]
+fn ending_every_sign_in_asks_for_that_alone_and_for_the_same_account() {
+    for resource in [Resource::Mail, Resource::Graph] {
+        let e = Endpoints::for_resource(&oauth(), resource);
+        assert!(!format!("{} {} {}", e.scope, e.consent, e.lesser).contains("RevokeSessions"));
+    }
+    let wanted = "https://graph.microsoft.com/User.RevokeSessions.All openid profile email";
+    assert_eq!(end_sessions_endpoints(&oauth()).scope, wanted);
+
+    let tid = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    let id = |email: &str| {
+        let claims = format!(
+            r#"{{"aud":"client-1","iss":"https://login.microsoftonline.com/{tid}/v2.0","tid":"{tid}","iat":1000,"exp":4102444800,"email":"{email}","sub":"1"}}"#
+        );
+        format!(r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"one-use","id_token":"{}"}}"#, id_token(&claims))
+    };
+    for (signed_in, ours) in [("Ada@Example.org", true), ("bob@example.org", false)] {
+        let server = FakeHttp::answering(ok(&id(signed_in)));
+        let endpoints = Endpoints { scope: wanted.into(), ..endpoints_of(&server) };
+        let (open, visits) = browser_answering(&["GET /?code=the-code&state={state}"]);
+        let got = sign_in_to_end_sessions_at(&endpoints, &oauth(), &["ada@example.org", ""], &open, &AtomicBool::new(false), PATIENCE);
+        assert_eq!(got.is_ok(), ours, "{signed_in}: {got:?}");
+        assert_eq!(visit_asked(&visits, 0)["login_hint"], "ada@example.org");
+        assert_eq!(visit_asked(&visits, 0)["scope"], wanted);
+    }
+}

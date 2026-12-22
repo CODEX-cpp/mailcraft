@@ -647,6 +647,11 @@ pub struct Services {
     /// issuer, on a background thread (OpenID Connect Discovery, RFC 8414). Only the issuer's
     /// address goes out; only when the owner presses Discover.
     pub oauth_discover: Option<Box<dyn Fn(String) -> Receiver<Result<OAuthFound, String>>>>,
+    /// Desktop: end every sign-in of a removed Microsoft work or school account, on a background
+    /// thread: the owner signs in on Microsoft's page, with the account's sign-in settings and as one
+    /// of the names given (its address, its sign-in name), for that permission alone. Why it didn't
+    /// happen comes back otherwise. Only on the owner's own yes ([`microsoft_removed`]).
+    pub end_microsoft_sessions: Option<Box<dyn Fn(mailcraft_model::OAuth, Vec<String>) -> Receiver<Result<(), String>>>>,
     /// Desktop: give an own identity provider a refresh token back (RFC 7009) on a thread of its
     /// own, with the account's sign-in settings and its client secret (empty for none), when the
     /// account is removed. Best effort: nothing waits for it, and nothing it says is shown.
@@ -1783,6 +1788,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"account"?: number, "confirmed": true} — on the account's real server: makes one appointment called "MailCraft connection check" a year from today in its main calendar, reads it back, changes its time (once as an instant, once said in this computer's time zone), reads it back each time, and deletes it; nothing else is read or changed and nobody is written to. Every step is reported with the server's status and words, in a report dialog ("calendarCheck") and in the log. It asks first; a script says "confirmed": true. Answers {"pending": "calendarCheck", "account"}"#,
     ),
     (
+        "ui.endMicrosoftSessions",
+        "Sign Out of Microsoft Everywhere",
+        "The line above the status bar after a Microsoft work or school account is removed",
+        "{} — ends every sign-in of the account that was just removed, in every program and browser, through Microsoft's page; asks first. The owner's own click only: never a script or an agent",
+    ),
+    (
         "ui.connectFavorites",
         "Show Outlook's Favorites",
         "File › Options",
@@ -2341,6 +2352,8 @@ pub struct MailApp {
     /// Removed accounts' Microsoft sign-ins, which Microsoft keeps: the lines that offer their
     /// page are owed, first one first ([`microsoft_removed`], #2633).
     microsoft_removed: Vec<microsoft_removed::MicrosoftRemoved>,
+    /// Every sign-in of a removed Microsoft account being ended, on the owner's yes.
+    ending_sessions: Option<microsoft_removed::Ending>,
     /// The application and kind of account each account's last sign-in in this window went
     /// through (ids, not secrets): whose grant its tokens are ([`microsoft_removed`]).
     signed_in_grant: std::collections::HashMap<Id, microsoft_removed::Grant>,
@@ -2764,6 +2777,7 @@ impl MailApp {
             revoking_sign_ins: Vec::new(),
             google_not_revoked: false,
             microsoft_removed: Vec::new(),
+            ending_sessions: None,
             signed_in_grant: Default::default(),
             setup_client: None,
             decrypting: Default::default(),
@@ -4219,6 +4233,7 @@ impl MailApp {
                     .or_else(|| reading::remote::ui_command(self, id, p))
                     .or_else(|| calendar_view::ui_command(self, id, p))
                     .or_else(|| meeting_dialogs::ui_command(self, id, p))
+                    .or_else(|| (id == "ui.endMicrosoftSessions").then(|| self.end_microsoft_sessions()))
                     .or_else(|| favorites_sync::ui_command(self, id, p))
                     .or_else(|| approval::ui_command(self, id, p))
                     .or_else(|| graph_switch::ui_command(self, id, p))
@@ -6933,6 +6948,7 @@ impl MailApp {
         control::trail(self, ctx);
         self.poll_sign_in();
         self.poll_revoking();
+        self.poll_ending_sessions();
         // A sign-in for an account that is being set up has nobody waiting for it once that dialog
         // is gone, however it went (a script closing it, say): the host is told to stop.
         if self.signing_in.as_ref().is_some_and(|s| s.account == 0) && !matches!(&self.dialog, Some(d) if d.name() == "account") {

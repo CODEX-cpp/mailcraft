@@ -352,6 +352,8 @@ enum Doing {
     /// Reading the automatic replies, and changing them.
     Replies,
     ChangingReplies,
+    /// Ending every sign-in of the owner's ([`end_sessions`]).
+    Sessions,
 }
 
 impl Doing {
@@ -368,6 +370,7 @@ impl Doing {
             Doing::Tasks => "tasks",
             Doing::Rules => "rules",
             Doing::Replies | Doing::ChangingReplies => "automatic replies",
+            Doing::Sessions => "sign-ins",
         }
     }
 }
@@ -867,6 +870,7 @@ fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetErr
                 Doing::Rules => "this account may not read or change its rules through Microsoft Graph",
                 Doing::Replies => "this account may not read its automatic replies through Microsoft Graph",
                 Doing::ChangingReplies => "this account may not change its automatic replies through Microsoft Graph",
+                Doing::Sessions => "this account may not end its sign-ins through Microsoft Graph",
             };
             NetError::Forbidden(format!("{what}{}", code()))
         }
@@ -2453,6 +2457,9 @@ pub use settings::{MailboxSettings, WorkingHours, mailbox_settings};
 mod auto_replies;
 pub use auto_replies::{automatic_replies, set_automatic_replies};
 
+mod sessions;
+pub use sessions::end_sessions;
+
 mod favorites;
 pub use favorites::favorites;
 
@@ -2469,6 +2476,8 @@ pub mod standin;
 
 #[cfg(test)]
 mod auto_replies_tests;
+#[cfg(test)]
+mod sessions_tests;
 #[cfg(test)]
 mod categories_tests;
 #[cfg(test)]
