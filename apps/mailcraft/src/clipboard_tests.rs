@@ -149,3 +149,29 @@ fn html_goes_on_the_system_clipboard_and_comes_back() {
     arboard::Clipboard::new().unwrap().set_text("plain").unwrap();
     assert_eq!(other.html(), None);
 }
+
+/// #3128: the table the rows go back into is the one still open where they were copied, with its
+/// columns alone: not one closed again in an earlier cell, nor a caption, nor what a comment or an
+/// attribute says.
+#[test]
+fn copied_rows_go_into_the_table_open_around_them_without_the_rest_of_it() {
+    let copied = |before: &str| {
+        html_of(&format!("Version:0.9\r\n<html><body>{before}<!--StartFragment--><tr><td>picked</td></tr><!--EndFragment--></table>")).unwrap()
+    };
+    let rows = "<tr><td>picked</td></tr></table>";
+    let nested = "<table border=0><col width=64><tr><td><table><col width=9><tr><td>in</td></tr></table></td></tr>";
+    assert_eq!(copied(nested), format!("<table border=0><col width=64>{rows}"));
+    assert_eq!(copied("<table><!-- <tr> --><col width=5>"), format!("<table><col width=5>{rows}"));
+    assert_eq!(copied("<table title=\"a > <tr>\"><col width=5>"), format!("<table title=\"a > <tr>\"><col width=5>{rows}"));
+    assert_eq!(
+        copied("<table><caption>Not copied</caption><colgroup><col width=5></colgroup>"),
+        format!("<table><colgroup><col width=5></colgroup>{rows}")
+    );
+    // One that never ends: the rows in a table of their own.
+    for broken in ["<table", "<table title=\"x>", "<!-- <table>", "a < b"] {
+        assert!(!copied(broken).contains("Version"), "{broken}");
+    }
+    // Rows as large as is taken aren't lost for want of room for the table around them.
+    let most = format!("<td>{}", "x".repeat(MAX_HTML - 4));
+    assert_eq!(html_of(&most).as_deref(), Some(most.as_str()));
+}

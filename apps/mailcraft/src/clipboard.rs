@@ -296,8 +296,10 @@ fn html_of(html: &str) -> Option<String> {
     }
     // Windows' own reader (`clipboard-win`) already hands over the fragment alone: a spreadsheet's
     // rows with no table around them, which would paste as loose lines of text.
-    let html = if loose_rows(&html) { format!("<table>{html}</table>") } else { html.into_owned() };
-    (html.len() <= MAX_HTML).then_some(html)
+    // (Unless that alone would make it more than the engine takes: then as it came.)
+    const AROUND: usize = "<table></table>".len();
+    let wrap = loose_rows(&html) && html.len().saturating_add(AROUND) <= MAX_HTML;
+    Some(if wrap { format!("<table>{html}</table>") } else { html.into_owned() })
 }
 
 /// Rows or cells of a table, first thing (a table inside a cell is still a cell's).
@@ -306,13 +308,6 @@ fn loose_rows(html: &str) -> bool {
     ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"]
         .iter()
         .any(|tag| inside.get(..tag.len()).is_some_and(|head| head.eq_ignore_ascii_case(tag)))
-}
-
-/// Where `needle` (ASCII) first or last stands in `hay`, in any case.
-fn find_any_case(hay: &str, needle: &str, last: bool) -> Option<usize> {
-    let mut windows = hay.as_bytes().windows(needle.len());
-    let same = |w: &[u8]| w.eq_ignore_ascii_case(needle.as_bytes());
-    if last { windows.rposition(same) } else { windows.position(same) }
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
@@ -334,24 +329,84 @@ fn fragment(html: &str) -> std::borrow::Cow<'_, str> {
     html.find('<').and_then(|i| html.get(i..)).unwrap_or_default().into()
 }
 
-/// The rows `[from, to)` inside the start of the table still open before the marker at `at`
-/// (`<table …>` and any `<col>`, up to its first row), then `</table>`; none when what is there
-/// is not rows, no table is open there, or it would be more than the engine takes.
+/// The rows `[from, to)` inside the start of the table still open before the marker at `at` (its
+/// `<table …>` tag and its columns, without its caption or its other rows), then `</table>`; none
+/// when what is there is not rows, no table is open there, or it would be more than the engine
+/// takes.
 fn in_its_table(html: &str, at: usize, from: usize, to: usize) -> Option<String> {
     let rows = html.get(from..to)?;
     if !loose_rows(rows) {
         return None;
     }
-    let before = html.get(..at)?;
-    let open = find_any_case(before, "<table", true)?;
-    let head = before.get(open..)?;
-    if find_any_case(head, "</table", false).is_some() {
-        return None;
-    }
-    let first_row = ["<tr", "<tbody", "<thead", "<tfoot", "<td", "<th"].iter().filter_map(|tag| find_any_case(head, tag, false)).min();
-    let head = head.get(..first_row.unwrap_or(head.len()))?;
+    let head = open_table(html.get(..at)?)?;
     const CLOSE: &str = "</table>";
     (head.len().saturating_add(rows.len()).saturating_add(CLOSE.len()) <= MAX_HTML).then(|| format!("{head}{rows}{CLOSE}"))
+}
+
+/// The start of the innermost table `html` leaves open: its tag and the columns before its first
+/// row. A table in one of its cells that is closed again is not it.
+fn open_table(html: &str) -> Option<String> {
+    /// A table left open so far.
+    struct Open {
+        head: String,
+        /// Past its columns: a row or a cell has begun.
+        rows: bool,
+    }
+    let mut open: Vec<Open> = Vec::new();
+    let mut rest = html;
+    while let Some(tag) = next_tag(&mut rest) {
+        let name: String =
+            tag.chars().skip(1).take_while(|c| *c == '/' || c.is_ascii_alphanumeric()).take(12).collect::<String>().to_ascii_lowercase();
+        match name.as_str() {
+            "table" => open.push(Open { head: tag.to_owned(), rows: false }),
+            "/table" => {
+                open.pop();
+            }
+            "col" | "colgroup" | "/colgroup" => {
+                if let Some(table) = open.last_mut().filter(|table| !table.rows) {
+                    table.head.push_str(tag);
+                }
+            }
+            "tr" | "td" | "th" | "tbody" | "thead" | "tfoot" => {
+                if let Some(table) = open.last_mut() {
+                    table.rows = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    open.pop().map(|table| table.head)
+}
+
+/// The next tag in `rest`, whole, which then goes on after it. Comments are passed over, and a `>`
+/// in a quoted attribute doesn't end a tag. None at the end, or when a tag or a comment never ends.
+fn next_tag<'a>(rest: &mut &'a str) -> Option<&'a str> {
+    loop {
+        let from = rest.get(rest.find('<')?..)?;
+        if let Some(comment) = from.strip_prefix("<!--") {
+            *rest = comment.split_once("-->")?.1;
+            continue;
+        }
+        // (A `<` that starts no tag is text.)
+        if !from.get(1..).is_some_and(|after| after.starts_with(|c: char| c == '/' || c == '!' || c == '?' || c.is_ascii_alphabetic())) {
+            *rest = from.get(1..)?;
+            continue;
+        }
+        let mut quote = None;
+        let end = from.char_indices().find_map(|(i, c)| {
+            match quote {
+                Some(q) if q == c => quote = None,
+                Some(_) => {}
+                None if c == '"' || c == '\'' => quote = Some(c),
+                None if c == '>' => return Some(i.saturating_add(1)),
+                None => {}
+            }
+            None
+        })?;
+        let (tag, after) = from.split_at_checked(end)?;
+        *rest = after;
+        return Some(tag);
+    }
 }
 
 #[cfg(test)]
