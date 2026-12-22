@@ -291,12 +291,21 @@ fn in_someone_elses(s: &Session, event: &Event) -> bool {
     calendar_settings::is_shared_with(&s.mailbox, account, calendar)
 }
 
+/// Whether the event is in a calendar known to be its account's own: the main one, or one whose
+/// owner the server named and who is the account. A calendar that came without an owner may be a
+/// colleague's, so it isn't one (benandez on #2809).
+fn in_own_calendar(s: &Session, event: &Event) -> bool {
+    s.mailbox.calendar(event.calendar).is_some_and(|calendar| {
+        calendar.origin.id.is_empty() || (calendar.owner.as_ref().is_some_and(|o| !o.address.trim().is_empty()) && !in_someone_elses(s, event))
+    })
+}
+
 fn matches_uid(s: &Session, event: &Event, uid: &str, account: Id) -> bool {
     let stored = event.uid.trim();
-    // (Exchange's wrapped ID only in the account's own calendars: a colleague's copy of the same
+    // (Exchange's wrapped ID only in calendars known to be the account's own: a colleague's copy of the same
     // meeting is never taken for the owner's while the owner's hasn't come down.)
     stored.eq_ignore_ascii_case(uid)
-        || (event.origin.account == account && exchange_uid_matches(stored, uid) && answered_there(s, event) && !in_someone_elses(s, event))
+        || (event.origin.account == account && exchange_uid_matches(stored, uid) && answered_there(s, event) && in_own_calendar(s, event))
 }
 
 /// The events of the calendar that have a `UID`, best first: the copy that the server of the

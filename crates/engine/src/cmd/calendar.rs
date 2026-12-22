@@ -198,10 +198,20 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
 /// The addresses, in lower case, under which the owner's answer to `event` is among its people:
 /// for a meeting an account's server keeps, that account's own address only (another of the
 /// owner's accounts invited too has an answer of its own there, which this copy neither reads nor
-/// changes: CodeRabbit on #2809); for one on this computer, every account's.
+/// changes: CodeRabbit on #2809), or, in somebody else's calendar that the account lists, the
+/// address of the calendar's owner, whom the server answers for there (benandez on #2809); for one
+/// on this computer, every account's.
 fn answering_as(s: &Session, event: &Event) -> Vec<String> {
     match remote::keeper(&s.mailbox, &event.origin) {
-        Some(account) => vec![account.email.trim().to_lowercase()],
+        Some(account) => {
+            let theirs =
+                s.mailbox.calendar(event.calendar).filter(|c| super::calendar_settings::is_shared_with(&s.mailbox, account, c)).and_then(|c| {
+                    // (One opened by address, #70, is named by it when the server said no owner.)
+                    let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(str::to_string);
+                    owner.or_else(|| mailcraft_model::remote::opened_address(&c.origin.id))
+                });
+            vec![theirs.unwrap_or_else(|| account.email.trim().to_string()).to_lowercase()]
+        }
         None => s.mailbox.accounts.iter().map(|a| a.email.trim().to_lowercase()).collect(),
     }
 }
