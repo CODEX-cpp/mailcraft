@@ -97,6 +97,7 @@ mod graph_folders_flow;
 #[cfg(test)]
 mod graph_mail_flow;
 mod graphics;
+mod graphics_start;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
@@ -795,10 +796,17 @@ impl winit::application::ApplicationHandler<eframe::UserEvent> for WithTokens<'_
 }
 
 /// Run the window: on Linux and FreeBSD on an event loop of our own, so that the activation
-/// tokens reach `WithTokens`; elsewhere as eframe runs it.
-fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, close_to_tray: bool) -> eframe::Result {
+/// tokens reach `WithTokens`; on Windows with the graphics `drawing` names, or the other one when
+/// that can't draw it (`graphics_start`); elsewhere as eframe runs it.
+fn run_window(
+    options: eframe::NativeOptions,
+    drawing: Option<graphics_start::Drawing>,
+    creator: eframe::AppCreator<'_>,
+    close_to_tray: bool,
+) -> eframe::Result {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
+        let _ = drawing;
         let _ = BROWSER.set(browser::Browser::new(std::sync::Arc::new(browser::Desktop)));
         let mut builder = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event();
         // winit 0.30's native Wayland set_visible is a no-op. X11 (including XWayland)
@@ -828,7 +836,10 @@ fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, c
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     {
         let _ = close_to_tray;
-        eframe::run_native("MailCraft", options, creator)
+        match drawing {
+            Some(drawing) => graphics_start::run(&options, drawing, creator),
+            None => eframe::run_native("MailCraft", options, creator),
+        }
     }
 }
 
@@ -1863,8 +1874,9 @@ fn main() -> eframe::Result {
             let folders = updates.folders.clone();
             let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
                 std::thread::sleep(self_update::SETTLED_AFTER);
-                // Not into a folder MailCraft's data was removed from (#177).
-                if !wipe::begun() {
+                // Not into a folder MailCraft's data was removed from (#177), and not for a start
+                // that is only saying why there is no window.
+                if !wipe::begun() && !graphics_start::gave_up() {
                     self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
                 }
             });
@@ -1964,7 +1976,9 @@ fn main() -> eframe::Result {
     // premultiplied alpha, so that NVIDIA's overlay doesn't take a maximized window for a game
     // (see graphics.rs).
     #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
+    let drawing = Some(graphics::choose(&options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env()));
+    #[cfg(not(target_os = "windows"))]
+    let drawing = None;
     // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
@@ -1992,6 +2006,7 @@ fn main() -> eframe::Result {
     }
     run_window(
         options,
+        drawing,
         Box::new(move |cc| {
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             if let Some(browser) = BROWSER.get() {

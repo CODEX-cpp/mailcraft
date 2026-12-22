@@ -39,7 +39,7 @@ pub fn fit_limits(wanted: &Limits, adapter: &Limits) -> Limits {
 }
 
 /// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]).
-/// Applied after `configure` on Windows, whose probe judges adapters by what eframe wants.
+/// Applied after `choose` on Windows, whose probe judges adapters by what eframe wants.
 pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
     if let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
         let wanted = Arc::clone(&create.device_descriptor);
@@ -147,11 +147,15 @@ pub fn configure_presentation(options: &mut NativeOptions, backends: Backends, p
 }
 
 /// Chooses the backends ([`choose_backends`]) and the DirectX 12 presentation
-/// ([`choose_presentation`]) and applies them to `options`. Without a `backend_override` this
-/// first probes DirectX 12 with a short-lived instance of its own, which is dropped before eframe
-/// creates the real one.
+/// ([`choose_presentation`]) of the window `options` describes; `graphics_start` applies them.
+/// Without a `backend_override` this first probes DirectX 12 with a short-lived instance of its
+/// own, which is dropped before the real one is created.
 #[cfg(target_os = "windows")]
-pub fn configure(options: &mut NativeOptions, backend_override: Option<Backends>, presentation_override: Option<Dx12SwapchainKind>) {
+pub fn choose(
+    options: &NativeOptions,
+    backend_override: Option<Backends>,
+    presentation_override: Option<Dx12SwapchainKind>,
+) -> crate::graphics_start::Drawing {
     let backends = match backend_override {
         Some(backends) => {
             log::info!("graphics: WGPU_BACKEND override, backends {backends:?}");
@@ -164,11 +168,10 @@ pub fn configure(options: &mut NativeOptions, backend_override: Option<Backends>
             backends
         }
     };
-    configure_backends(options, backends);
     let presentation = choose_presentation(presentation_override);
     let premultiplied = premultiplied_backbuffer(backends, presentation);
     log::info!("graphics: DirectX 12 presents through {presentation:?}, premultiplied alpha: {premultiplied}");
-    configure_presentation(options, backends, presentation);
+    crate::graphics_start::Drawing { backends, named: backend_override.is_some(), presentation }
 }
 
 /// Lists the DirectX 12 adapters, checking each against the limits eframe's device descriptor

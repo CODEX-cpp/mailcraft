@@ -3610,6 +3610,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tray-icon",
+ "wgpu",
  "windows 0.101.0",
  "windows-native-keyring-store",
  "winit",

@@ -1,0 +1,1 @@
+- The 32-bit Windows program no longer closes itself at the start: it can't draw with DirectX 12 yet, so it draws with OpenGL. On any Windows computer, when one graphics system refuses to draw the window MailCraft tries the other, and when neither works it says so instead of vanishing.
