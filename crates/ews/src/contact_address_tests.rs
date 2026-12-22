@@ -129,8 +129,9 @@ fn no_address_change_writes_an_entry_empty() {
         let server = Strict::default();
         let outcome = push(&server, emails.clone());
         assert_eq!(outcome.result, ContactResult::Done, "{emails:?}: {outcome:?}");
-        for update in server.asked() {
-            assert!(!empty_entry(&update), "{emails:?}: {update}");
-        }
+        // Each list changes the contact's addresses, so each sends its one change.
+        let asked = server.asked();
+        let [update] = asked.as_slice() else { panic!("{emails:?}: one request: {asked:?}") };
+        assert!(!empty_entry(update), "{emails:?}: {update}");
     }
 }
