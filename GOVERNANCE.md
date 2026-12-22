@@ -39,7 +39,7 @@ Every change reaches `main` through a pull request. A reviewer checks, before ap
 - **The CASA and DASA floor.** Whoever raised the pull request has gone through the security
   baseline gate ([`AGENTS.md`](AGENTS.md#security-baseline-gate)) against
   [`docs/casa-requirements.md`](docs/casa-requirements.md), and its report is in the pull request;
-  one without it is sent back. The reviewer checks again
+  one without it is sent back, and one that says BLOCKED or INCOMPLETE doesn't merge. The reviewer checks again
   (sign-in, secrets, connections, anything read from outside, the control port or MCP,
   dependencies, logs), and the change doesn't merge if it leaves one unmet or erodes one (a
   row's status lowered, its evidence removed, an N/A widened), whatever its

@@ -431,6 +431,12 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The commit to compare with: where this branch left `rev`, so that what `rev` has gained since isn't
+/// taken for something this branch lost. `rev` itself where git can't tell (a shallow clone).
+fn branched_from(root: &Path, rev: &str) -> String {
+    git(root, &["merge-base", rev, "HEAD"]).map(|out| out.trim().to_string()).ok().filter(|id| !id.is_empty()).unwrap_or_else(|| rev.to_string())
+}
+
 /// An error when `rev` is no commit here.
 fn commit(root: &Path, rev: &str) -> Result<(), String> {
     git(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).map(|_| ()).map_err(|_| format!("no commit `{rev}`"))
@@ -495,7 +501,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
     if let Some(rev) = base {
         // (A revision that isn't there is an error; a revision without the document has no rows.)
         commit(root, rev)?;
-        let old = git(root, &["show", &format!("{rev}:{DOC}")]).unwrap_or_default();
+        let from = branched_from(root, rev);
+        let old = git(root, &["show", &format!("{from}:{DOC}")]).unwrap_or_default();
         let (bad, let_through) = worse(&old, &text, &today);
         problems.extend(bad);
         let_through.iter().for_each(|n| println!("::warning::{n}"));

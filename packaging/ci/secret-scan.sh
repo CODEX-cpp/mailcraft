@@ -6,8 +6,12 @@
 # With a base, only a secret the change adds fails it; one that was there before is a warning.
 # (Without one, as in the weekly run, any secret fails.)
 #
-# With a base, a change is held to the base's exceptions as well as its own, so it can't excuse
-# itself: an exception is merged first, and what needs it comes in a later change.
+# With a base, a change is held to the base's exceptions as well as its own: an exception is merged
+# first, and what needs it comes in a later change. That holds for .gitleaks.toml alone. A pull request
+# runs its own copy of this script and of the workflow, so one that edits those (or the list) can still
+# pass what it shouldn't: whoever reviews it has to look.
+#
+# secret-scan-tests.sh tries this script.
 set -euo pipefail
 
 mode="${1:-}"
@@ -26,15 +30,18 @@ leaks() { gitleaks "$1" . --config "$2" --ignore-gitleaks-allow --redact --no-ba
 
 scan() {
   local rules="$1" found=0
-  leaks "$mode" "$rules" || found=$?
+  # (--text: git shows no content for a file it takes for binary, by .gitattributes or a NUL byte.)
+  local all=()
+  [[ "$mode" == dir ]] || all=(--log-opts="--text --full-history --all")
+  leaks "$mode" "$rules" "${all[@]}" || found=$?
   [[ "$found" == 3 && -n "$base" ]] || return "$found"
   # Is it this change's? What isn't committed can't be told apart, so it counts as the change's.
   [[ -z "$(git status --porcelain)" ]] || return 3
   echo "looking at what the change adds alone:"
   # The change as a whole (of a pull request's merge commit, what it brings to the base).
-  leaks git "$rules" --log-opts="-m --first-parent $base..HEAD" || return $?
+  leaks git "$rules" --log-opts="--text -m --first-parent $base..HEAD" || return $?
   # And each of its commits, where the history is looked at.
-  [[ "$mode" == dir ]] || leaks git "$rules" --log-opts="$base..HEAD" || return $?
+  [[ "$mode" == dir ]] || leaks git "$rules" --log-opts="--text $base..HEAD" || return $?
   echo "::warning::a secret that was there before this change (above): it doesn't block it, but has to be dealt with"
 }
 

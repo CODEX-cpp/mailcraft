@@ -9,7 +9,7 @@ sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 : "${RUNNER_TEMP:?for GitHub Actions runners}" "${GITHUB_PATH:?for GitHub Actions runners}"
 at="$RUNNER_TEMP/gitleaks"
 mkdir -p "$at"
-curl --proto '=https' --tlsv1.2 -fsSL -o "$at/gitleaks.tar.gz" \
+curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors --max-time 120 -o "$at/gitleaks.tar.gz" \
   "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_linux_x64.tar.gz"
 echo "$sum  $at/gitleaks.tar.gz" | sha256sum -c -
 tar -xzf "$at/gitleaks.tar.gz" -C "$at" gitleaks
