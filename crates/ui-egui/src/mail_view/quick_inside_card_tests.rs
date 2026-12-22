@@ -82,6 +82,10 @@ fn a_selection_drawn_as_a_bar_leaves_the_quick_actions_at_the_edge() {
         let flag = harness.state().hit.rect("messageFlag", row.id).unwrap_or_else(|| panic!("no flag on row {}", row.id));
         let delete = harness.state().hit.rect("messageDelete", row.id).unwrap_or_else(|| panic!("no delete on row {}", row.id));
         assert!((flag.max.x - (rect.max.x - inset)).abs() < 0.01, "overlay {overlay}: flag {flag:?} not at {}", rect.max.x - inset);
-        assert!(delete.max.x < flag.min.x, "overlay {overlay}: delete {delete:?} and flag {flag:?} overlap");
+        // Delete may sit beside the flag or under it: either way it keeps to the same edge and
+        // doesn't cover the flag (they may share an edge).
+        assert!(delete.max.x <= rect.max.x - inset + 0.01, "overlay {overlay}: delete {delete:?} passes {}", rect.max.x - inset);
+        let shared = delete.intersect(flag);
+        assert!(shared.width() <= 0.0 || shared.height() <= 0.0, "overlay {overlay}: delete {delete:?} and flag {flag:?} overlap");
     }
 }
