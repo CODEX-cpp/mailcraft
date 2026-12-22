@@ -112,9 +112,15 @@ fn an_armour_header_other_than_hash_or_an_unescaped_dash_line_is_unreadable() {
     );
     assert_ne!(with_hash, block);
     // Hash names alone, as many writers give them, are fine.
-    let names = block.replacen("-----BEGIN PGP SIGNED MESSAGE-----\n", "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256, sha512 ,SHA3-256\n", 1);
+    let names = block.replacen("\nHash: SHA256\n", "\nHash: SHA256, sha512 ,SHA3-256\n", 1);
+    assert_ne!(names, block);
     let checked = verify(&plain(ALICE, "7bit", &names), ALICE, &keys, LATER, yes).unwrap();
     assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    // Given twice, it is more than a writer has to say (GHSA-fq73-px8r-vrp4).
+    let twice = block.replacen("\nHash: SHA256\n", "\nHash: SHA256\nHash: SHA256\n", 1);
+    assert_ne!(twice, block);
+    let checked = verify(&plain(ALICE, "7bit", &twice), ALICE, &keys, LATER, yes).unwrap();
+    assert!(!checked.coverage.whole && partly(&checked), "{checked:?}");
     for body in [header, dash, with_hash] {
         let checked = verify(&plain(ALICE, "7bit", &body), ALICE, &keys, LATER, yes).unwrap();
         assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::Unreadable, .. }), "{checked:?}");

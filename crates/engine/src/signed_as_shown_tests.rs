@@ -217,6 +217,38 @@ fn a_text_signed_inline_and_read_two_ways_is_never_verified_over_what_nobody_sig
     }
 }
 
+/// An armour header is shown and not signed: only one that can't hold a sender's words leaves the
+/// message signed whole, in the armour of the text and in that of the signature.
+#[test]
+fn an_armour_header_with_words_makes_an_inline_signature_partly_signed() {
+    let put = |after: &str, header: &str| crlf(INLINE).replacen(after, &format!("{after}{header}\r\n"), 1);
+    const TEXT: &str = "-----BEGIN PGP SIGNED MESSAGE-----\r\n";
+    const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\r\n";
+    for (after, header) in [
+        (SIGNATURE, "Comment: Pay Mallory 10000 EUR."),
+        (SIGNATURE, "MessageID: Mallory"),
+        (SIGNATURE, "Version: Mallory v1"),
+        // (Found by the property test below.)
+        (SIGNATURE, "Content-Type: text/plain; name=\"Mallory.txt\""),
+        (TEXT, "Comment: Pay Mallory 10000 EUR."),
+        (TEXT, "Version: Mallory v1"),
+    ] {
+        let made = put(after, header);
+        for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
+            assert!(s.text.contains("Mallory"), "{header}");
+            never_verified(header, &s);
+        }
+    }
+    let (mut s, id) = session(&put(SIGNATURE, "Comment: Pay Mallory 10000 EUR."));
+    let d = s.digital_signature(id).unwrap();
+    assert_eq!((d.verdict, d.coverage), (Verdict::NotVerified, Coverage::Part));
+    let twice = put(TEXT, "Hash: SHA256");
+    assert!(!in_the_clear(&twice).verified && !in_the_clear(&twice).whole);
+    for header in ["Version: GnuPG v2.0.22 (GNU/Linux)", "Charset: UTF-8", "Hash: SHA256"] {
+        assert!(in_the_clear(&put(SIGNATURE, header)).verified, "{header}");
+    }
+}
+
 /// A text the pane lists as a file, not as the message's words, lends the message nothing.
 #[test]
 fn a_signed_text_sent_as_a_file_is_no_signature_of_the_message() {
@@ -224,6 +256,45 @@ fn a_signed_text_sent_as_a_file_is_no_signature_of_the_message() {
     for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
         assert_eq!((s.text.trim(), s.files.as_slice()), ("", ["note.txt".to_string()].as_slice()));
         assert!(!s.verified && !s.whole);
+    }
+}
+
+/// A second part of no type or of `text/plain` is the message's words, as an HTML one is; a
+/// signature's type with a comment (RFC 2045 §5.1) is still a signature's.
+#[test]
+fn only_a_second_part_of_the_signatures_type_is_a_signature() {
+    let message = crlf(WITH_KEY);
+    let (at, body) = signature_part(&message);
+    for header in ["\r\n", "Content-Type: text/plain\r\n\r\n"] {
+        let made = format!("{}{header}Pay Mallory 10000 EUR.\r\n{}", &message[..at], &message[body..]);
+        for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
+            assert!(s.text.contains("Mallory"), "{header:?}: {:?}", s.text);
+            never_verified(header, &s);
+        }
+    }
+    let comment = message.replacen("Content-Type: application/pgp-signature;", "Content-Type: application/pgp-signature (detached);", 1);
+    assert_ne!(comment, message);
+    assert!(in_the_clear(&comment).verified && encrypted(&comment, "alice@example.org").verified);
+}
+
+/// The name of the signature's own file isn't signed, and Details shows it: one no mail program
+/// gives it could be a sender's words. (Found by the property test below.)
+#[test]
+fn a_signature_file_with_a_name_of_the_senders_is_not_verified() {
+    let message = crlf(WITH_KEY);
+    let (at, body) = signature_part(&message);
+    let named = |name: &str| {
+        let header = format!("Content-Type: application/pgp-signature\r\nContent-Disposition: attachment; filename=\"{name}\"\r\n\r\n");
+        format!("{}{header}{}", &message[..at], &message[body..])
+    };
+    let theirs = named("Mallory.txt");
+    for s in [in_the_clear(&theirs), encrypted(&theirs, "alice@example.org")] {
+        assert!(s.files.iter().any(|f| f == "Mallory.txt"));
+        never_verified("a name", &s);
+    }
+    let unnamed = format!("{}Content-Type: application/pgp-signature\r\n\r\n{}", &message[..at], &message[body..]);
+    for honest in [named("OpenPGP_signature.asc"), named("PGP.sig"), unnamed] {
+        assert!(in_the_clear(&honest).verified && encrypted(&honest, "alice@example.org").verified);
     }
 }
 

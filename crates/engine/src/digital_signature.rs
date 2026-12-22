@@ -751,7 +751,13 @@ impl Session {
 
     /// What `pane` shows of the message `bytes` beside what is signed with OpenPGP in it (`parts`,
     /// or a text signed inline).
-    fn pane_shows(&self, m: &Message, parts: Option<&mailcraft_mime::SignedParts>, text: Option<&mailcraft_mime::SignedText>, pane: Pane<'_>) -> Shows {
+    fn pane_shows(
+        &self,
+        m: &Message,
+        parts: Option<&mailcraft_mime::SignedParts>,
+        text: Option<&mailcraft_mime::SignedText>,
+        pane: Pane<'_>,
+    ) -> Shows {
         let loaded;
         let shown = match pane {
             // (All of it was signed; what is beside it in the clear, the caller looks at.)
@@ -1023,8 +1029,24 @@ enum Shows {
     Other,
 }
 
+/// The names mail programs give the file of an OpenPGP signature. The name isn't signed and is
+/// shown (in Details), so any other could be a sender's words (GHSA-fq73-px8r-vrp4).
+const SIGNATURE_FILES: [&str; 9] = [
+    "signature.asc",
+    "signature.sig",
+    "signature.pgp",
+    "openpgp_signature.asc",
+    "openpgp_signature",
+    "openpgp-digital-signature.asc",
+    "pgp.sig",
+    "attachment.sig",
+    // (One with no name, as `mailcraft-mime` calls it.)
+    "attachment.asc",
+];
+
 /// What `shown` shows next to the words `text` and the files of the sizes `files` that were
-/// signed. The signature's own part, of `signature` bytes, is no file beside them, once.
+/// signed. The signature's own part, of `signature` bytes, is no file beside them, once, when it has
+/// a name of [`SIGNATURE_FILES`].
 fn shows(shown: &Message, text: &str, mut files: Vec<usize>, signature: Option<usize>) -> Shows {
     let words = shown.shown_text();
     let same = words.split_whitespace().eq(text.split_whitespace());
@@ -1038,7 +1060,8 @@ fn shows(shown: &Message, text: &str, mut files: Vec<usize>, signature: Option<u
     // is more than was signed is what matters, and names were read otherwise by older builds.)
     files.sort_unstable();
     let only = shown.attachments.iter().all(|a| {
-        if signature == Some(a.size()) && a.mime.to_ascii_lowercase().contains("pgp-signature") {
+        let usual = SIGNATURE_FILES.iter().any(|name| a.name.eq_ignore_ascii_case(name));
+        if usual && signature == Some(a.size()) && a.mime.to_ascii_lowercase().contains("pgp-signature") {
             signature = None;
             return true;
         }

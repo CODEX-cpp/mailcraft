@@ -158,7 +158,8 @@ pub fn verify_detached(
 /// transfer encoding undone, as the reader that shows the message decoded it (the bytes its text
 /// is made from), so that the words checked are the words shown (GHSA-pmw2-38rr-fqq9). `whole`
 /// says the part is the message's own body, not one part of several; it covers the whole message
-/// only when the block is also all of the text. `None` when `text` holds no whole
+/// only when the block is also all of the text, and no armour header in it (`Comment:`, say), which
+/// is shown and not signed, could hold a sender's words. `None` when `text` holds no whole
 /// cleartext-signed block. From, keys, time and trust go as in [`verify_detached`].
 pub fn verify_cleartext(
     text: &[u8],
@@ -196,7 +197,7 @@ fn detached(signed: &[u8], signature: &[u8], coverage: Coverage, cx: &check::Con
 /// message's own body when `top`.
 fn cleartext(text: &[u8], top: bool, path: Vec<usize>, cx: &check::Context<'_>) -> Option<Checked> {
     let clear = armour::cleartext(text, check::MAX_SIGNATURE_BYTES)?;
-    let coverage = Coverage { whole: top && clear.alone, path, span: Some(clear.span) };
+    let coverage = Coverage { whole: top && clear.alone && !clear.header_words, path, span: Some(clear.span) };
     // Words shown in the block that aren't signed: nothing in it can be vouched for.
     let outcome = if clear.well_formed { check::check(&clear.signature, &clear.signed, cx) } else { Outcome::cant(CantCheck::Unreadable) };
     Some(Checked { outcome, coverage })

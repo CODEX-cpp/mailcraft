@@ -1,0 +1,1 @@
+| 2026-12-22 | patch | GHSA-fq73-px8r-vrp4: an OpenPGP signature is of the whole message only when the pane shows nothing else; an inline one with an armour header that could hold a sender's words is at best partly signed; a signature's part is never opened as TNEF |
