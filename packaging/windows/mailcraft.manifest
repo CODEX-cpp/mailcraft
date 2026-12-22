@@ -117,4 +117,5 @@
   <file name="hid.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="avrt.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="mmdevapi.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="microsoft.internal.warppal.dll" loadFrom="%SystemRoot%\system32\"/>
 </assembly>
