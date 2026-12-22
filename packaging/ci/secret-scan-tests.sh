@@ -15,19 +15,23 @@ key="ghp""_a8Kd03mZq7Lw2Xc9Vb4Nt6Rj1Hs5Fy0GpUeT"
 
 commit() { git add -A && git commit -qm "$1"; }
 plain() { echo "token = $key" >"$1"; }
-with_nul() { printf 'token = %s\n\0\n' "$key" >"$1"; }
 
-# What each case has before the change, and what the change does.
-before_clean() { :; }
-before_binary() { echo '*.dat binary' >.gitattributes; }
-before_leaked() { plain old.txt; }
-before_leaked_binary() { before_binary; plain old.dat; }
-change_nothing() { echo more >>readme; }
-change_text() { plain new.txt; }
-change_binary() { plain new.dat; }
-change_attribute() { before_binary; plain new.dat; }
-change_no_diff() { echo '*.txt -diff' >.gitattributes; plain new.txt; }
-change_nul() { with_nul new.txt; }
+# What a case has before the change, or what its change does.
+make() {
+  case "$1" in
+    clean) ;;
+    more) echo more >>readme ;;
+    binary) echo '*.dat binary' >.gitattributes ;;
+    leaked) plain old.txt ;;
+    leaked-binary) make binary; plain old.dat ;;
+    text) plain new.txt ;;
+    data) plain new.dat ;;
+    attribute) make binary; plain new.dat ;;
+    no-diff) echo '*.txt -diff' >.gitattributes; plain new.txt ;;
+    nul) printf 'token = %s\n\0\n' "$key" >new.txt ;;
+    *) echo "no case $1" >&2; exit 2 ;;
+  esac
+}
 
 failed=0
 # try <passes|warns|fails> <before> <change>: as on a pull request, whose merge commit is looked at.
@@ -38,10 +42,10 @@ try() {
   git init -q -b main .
   cp "$here/../../.gitleaks.toml" .
   echo hello >readme
-  "before_$2"
+  make "$2"
   commit before
   git switch -qc change
-  "change_$3"
+  make "$3"
   commit change
   git switch -q main
   git merge -q --no-ff -m merge change
@@ -60,18 +64,18 @@ try() {
   done
 }
 
-try passes clean nothing
-try warns leaked nothing
-try warns leaked_binary nothing
+try passes clean more
+try warns leaked more
+try warns leaked-binary more
 try fails clean text
-try fails binary binary
+try fails binary data
 try fails clean attribute
-try fails clean no_diff
+try fails clean no-diff
 try fails clean nul
 try fails leaked nul
 
 # The whole history (the weekly run): a secret that was in a binary file and is gone from the tree.
-cd "$work/binary-binary"
+cd "$work/binary-data"
 git rm -q new.dat
 commit gone
 if "$here/secret-scan.sh" git >/dev/null 2>&1; then
