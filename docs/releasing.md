@@ -54,7 +54,9 @@ WordCraft does.
    published, the Release artifact checks workflow (`.github/workflows/release-artifacts.yml`)
    looks at the published files' hardening and signatures and holds them against that document: a
    red run there is a release blocker for the next one, at least. A failure that is known is in
-   `xtask/artifact-failures.txt`, check by check; take a line out when it is fixed. A run started by
+   `xtask/artifact-failures.txt`, check by check; take a line out when it is fixed. On a pull
+   request the files are those of the last release, so what that release was known to fail is only
+   a warning there, and the change that fixes a gap can make its row a PASS. A run started by
    hand uses the baseline of the branch it is started on and says so: it doesn't clear a red run
    made at publication.
 2. Bump the version in a pull request of its own: `cargo xtask version set 0.2.0` (the one source
@@ -211,8 +213,8 @@ account may have merged); only an admin's account could then publish it. Run art
 while they exist: a release run's are kept a day and deleted as soon as the draft holds the
 files, so they are there for about as long as the run takes; when the Android run failed, or the
 run failed before the draft, they stay their day, and `android-signed-aab` always does. Without the secrets the builds are unsigned
-(ad-hoc on macOS) and the scripts say so, so forks still build. None is set yet, so every
-release so far is unsigned. There is no riscv64 Linux build, and no Flathub manifest is published.
+(ad-hoc on macOS) and the scripts say so, so forks still build. The Windows files are
+signed since v0.17.0; the Apple secrets aren't set yet, so the macOS builds are signed ad hoc. There is no riscv64 Linux build, and no Flathub manifest is published.
 
 ### Repository settings
 

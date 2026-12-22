@@ -73,12 +73,61 @@ fn counts_that_dont_agree_with_the_rows_are_found() {
 #[test]
 fn evidence_that_is_gone_is_found() {
     let text = with_row("DASA-2.1.1", |l| l.replacen("V8:", "`crates/gone.rs: thing`, `a_test_that_was_deleted`:", 1));
-    let problems = missing_evidence(&text, |p| p != "crates/gone.rs", &BTreeSet::new());
+    let problems = missing_evidence(&text, |p| p != "crates/gone.rs", &BTreeMap::new());
     assert!(says(&problems, "names `crates/gone.rs`"));
     assert!(says(&problems, "names `a_test_that_was_deleted`"));
     let mut found = BTreeSet::new();
     functions_in("pub fn one_two_three() {}\nasync fn four<'a>(x: &'a str) {}", &mut found);
     assert!(found.contains("one_two_three") && found.contains("four"));
+}
+
+#[test]
+fn evidence_is_looked_for_in_the_file_it_is_said_to_be_in() {
+    let sources: BTreeMap<String, String> =
+        [("crates/a/src/one.rs", "fn never_panics_at_all() {}\nfn short() {}"), ("crates/b/src/two.rs", "fn never_panics_at_all() {}\nstruct Kept;")]
+            .map(|(path, source)| (path.to_string(), source.to_string()))
+            .into();
+    let problems = |evidence: &str| {
+        let text = format!("## The requirements\n| DASA-2.1.1 | a | b | PASS | {evidence} | c | d |\n");
+        missing_evidence(&text, |p| sources.contains_key(p), &sources)
+    };
+    for fine in [
+        "`crates/a/src/one.rs`: `never_panics_at_all`, `short`",
+        "`one.rs`: `short` and `never_panics_at_all`; `two.rs`: `Kept::new_is_not_looked_for()`",
+        "`crates/b/src/two.rs: Kept`",
+        "`one.rs`, `Elsewhere`",
+        "`one.rs`; test `never_panics_at_all`",
+    ] {
+        assert_eq!(problems(fine), Vec::<String>::new(), "{fine}");
+    }
+    assert!(says(&problems("`crates/b/src/two.rs`: `short`"), "`short` is in `crates/b/src/two.rs`"));
+    assert!(says(&problems("`crates/b/src/two.rs: short`"), "`short` is in `crates/b/src/two.rs`"));
+    assert!(says(&problems("`one.rs`: `short`, `gone`"), "`gone` is in `one.rs`"), "every name after the file");
+    assert!(says(&problems("`three.rs`"), "no Rust file ends in that"));
+}
+
+#[test]
+fn nothing_becomes_not_applicable_without_the_owner_and_a_fail_that_is_unknown_is_said() {
+    let old = real();
+    for (id, was) in [("DASA-1.2.2", "FAIL"), ("DASA-1.9.1", "UNKNOWN")] {
+        let gone = with_row(id, |l| l.replacen(&format!("| {was} |"), "| N/A |", 1));
+        let (bad, _) = worse(&old, &gone, "2026-12-22");
+        assert!(says(&bad, &format!("{id} went from {was} to N/A")) && !says(&bad, "Found, not caused"), "{id}");
+        let head = "| ID | Reason | Owner | Expires (YYYY-MM-DD) |\n|---|---|---|---|";
+        let row = format!("{head}\n| {id} | why | who | 2027-01-31 |");
+        let (bad, said) = worse(&old, &gone.replacen(head, &row, 1), "2026-12-22");
+        assert!(bad.is_empty() && says(&said, "check that the owner approved it"), "{id}: {bad:?}");
+    }
+    let unsure = with_row("DASA-1.2.2", |l| l.replacen("| FAIL |", "| UNKNOWN |", 1));
+    let (bad, said) = worse(&old, &unsure, "2026-12-22");
+    assert!(bad.is_empty() && says(&said, "DASA-1.2.2 went from FAIL to UNKNOWN"));
+}
+
+#[test]
+fn an_exception_that_has_ended_is_said() {
+    let text = "## Exceptions\n| ID | Reason | Owner | Expires (YYYY-MM-DD) |\n|---|---|---|---|\n| DASA-2.1.1 | why | who | 2026-12-21 |\n";
+    assert!(says(&expired(text, "2026-12-22"), "the exception for DASA-2.1.1 ended on 2026-12-21"));
+    assert!(expired(text, "2026-12-21").is_empty(), "it holds on its last day");
 }
 
 #[test]
@@ -145,7 +194,7 @@ fn a_better_status_and_a_document_from_before_the_ids_are_no_regression() {
 #[test]
 fn results_are_held_against_the_rows() {
     let text = real();
-    let against = |known: &str, results: &str| super::against(&text, known, results);
+    let against = |known: &str, results: &str| super::against(&text, known, results, |_| false);
     assert!(says(&against("", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"));
     assert!(says(&against("DASA-2.1.1 x: ASLR", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"), "the list waives no PASS");
     assert!(says(&against("", "DASA-1.2.4 bad a key\n").0, "DASA-1.2.4 is UNKNOWN"));
@@ -155,13 +204,26 @@ fn results_are_held_against_the_rows() {
 }
 
 #[test]
+fn a_gap_fixed_before_the_release_that_has_the_fix_is_a_warning() {
+    let fixed = with_row("DASA-2.1.2", |l| l.replacen("| FAIL |", "| PASS |", 1));
+    let results = "DASA-2.1.2 bad x: Control Flow Guard\nDASA-2.1.1 bad x: ASLR\n";
+    let (bad, notes) = against(&fixed, "", results, |check| check == "DASA-2.1.2 x: Control Flow Guard");
+    assert!(says(&notes, "::warning::the release from before this change fails this"));
+    assert!(bad.len() == 1 && says(&bad, "DASA-2.1.1 is PASS"), "what the release wasn't known to fail still fails");
+    assert_eq!(against(&fixed, "", results, |_| false).0.len(), 2, "a release is held to its own baseline");
+    // Its row still a FAIL, the line taken out of the list.
+    let (bad, _) = against(&real(), "", "DASA-2.1.2 bad x: Control Flow Guard\n", |_| true);
+    assert!(bad.is_empty());
+}
+
+#[test]
 fn a_known_failure_hides_no_other_of_its_requirement() {
     let known = "# why\nDASA-3.2.1 app: stapled\n";
-    let (bad, notes) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 ok app: signed\n");
+    let (bad, notes) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 ok app: signed\n", |_| false);
     assert!(bad.is_empty() && notes.len() == 2);
-    let (bad, _) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 bad app: signed\n");
+    let (bad, _) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 bad app: signed\n", |_| false);
     assert!(bad.len() == 1 && says(&bad, "which is new"));
-    let (bad, notes) = against(&real(), known, "DASA-3.2.1 ok app: stapled\n");
+    let (bad, notes) = against(&real(), known, "DASA-3.2.1 ok app: stapled\n", |_| false);
     assert!(bad.is_empty() && says(&notes, "take it out"));
 }
 

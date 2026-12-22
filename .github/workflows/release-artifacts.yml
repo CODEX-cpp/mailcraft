@@ -3,7 +3,8 @@
 # A known FAIL of the baseline is reported and doesn't stop the run; anything that is worse than
 # the baseline says does. Read-only, with no secret: the files are inspected, never run.
 # A pull request that changes these checks, or the baseline they are read against, tries them on
-# the latest published release.
+# the latest published release: what that release was already known to fail is then a warning, so that
+# the change that fixes a gap can say so before the release that has the fix.
 name: Release artifact checks
 
 on:
@@ -145,6 +146,13 @@ jobs:
           if [[ "$released" != "$GITHUB_SHA" ]]; then
             echo "::warning::checked against the baseline of $GITHUB_SHA, not of $TAG: this doesn't replace the result of the run at publication"
           fi
-      - run: |
+      - env:
+          EVENT: ${{ github.event_name }}
+        run: |
           cat results/linux.txt results/windows.txt results/macos.txt >all.txt
-          cargo run --locked --package xtask -- baseline --results all.txt
+          released=()
+          if [[ "$EVENT" == pull_request ]]; then
+            git fetch --quiet --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            released=(--released "$TAG")
+          fi
+          cargo run --locked --package xtask -- baseline --results all.txt "${released[@]}"

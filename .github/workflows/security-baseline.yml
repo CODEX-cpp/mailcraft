@@ -13,6 +13,7 @@ on:
       - 'packaging/web/**'
       - 'packaging/ci/serve-web.py'
       - 'packaging/ci/zap-rules.tsv'
+      - 'packaging/ci/install-gitleaks.sh'
       - 'packaging/ci/secret-scan.sh'
       - '.gitleaks.toml'
       - '.github/workflows/security-baseline.yml'
