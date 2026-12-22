@@ -33272,8 +33272,20 @@ msgstr "{why} რაც მანამდე შემოვიდა, რჩ�
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}, ამიტომ დამახსოვრებული შესვლები შესაძლოა კვლავ იქ იყოს. MailCraft შემდეგ გაშვებაზე ხელახლა სცდის; ახლავე საცდელად ჩართეთ და ისევ გამორთეთ დამახსოვრება."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, ამიტომ შესვლები არ ინახება: MailCraft ყოველ გაშვებაზე ხელახლა გკითხავთ."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}, ამიტომ ის, რაც MailCraft-მა იქ შეინახა, შესაძლოა კვლავ იქ იყოს: მოძებნეთ ჩანაწერები სახელით MailCraft და წაშალეთ."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

@@ -163,31 +163,36 @@ mod os {
             self.store()?.build(SERVICE, &format!("{key}#{part}"), None)
         }
 
-        fn entry(&self, key: &str, part: &str) -> Option<Entry> {
-            self.build(key, part).map_err(|e| self.note(&e)).ok()
+        /// What the store gave, nothing when it has nothing usable, or its trouble (noted).
+        fn told<T>(&self, got: keyring_core::Result<T>) -> Result<Option<T>, StoreTrouble> {
+            got.map(Some).or_else(|e| {
+                self.note(&e);
+                trouble(&e).map_or(Ok(None), Err)
+            })
         }
 
-        fn read(&self, key: &str, part: &str) -> Option<String> {
-            let entry = self.entry(key, part)?;
+        fn entry(&self, key: &str, part: &str) -> Result<Option<Entry>, StoreTrouble> {
+            self.told(self.build(key, part))
+        }
+
+        fn piece(&self, key: &str, part: &str) -> Result<Option<String>, StoreTrouble> {
+            let Some(entry) = self.entry(key, part)? else { return Ok(None) };
             match entry.get_password() {
-                Err(Error::Ambiguous(found)) => agreed(&found).map_err(|t| self.note_trouble(t)).ok().flatten(),
-                got => got.map_err(|e| self.note(&e)).ok(),
+                Err(Error::Ambiguous(found)) => agreed(&found).inspect_err(|t| self.note_trouble(*t)),
+                got => self.told(got),
             }
         }
 
         /// Whether anything is kept under `<key>#<part>` at all, readable or not: entries found
         /// more than once that don't agree, or one that can't be decoded, are still there to be
-        /// swept away (#2622 review). One the store can't be asked about is noted, and isn't.
-        fn present(&self, key: &str, part: &str) -> bool {
-            let Some(entry) = self.entry(key, part) else { return false };
+        /// swept away (#2622 review). One the store can't be asked about is its trouble.
+        fn present(&self, key: &str, part: &str) -> Result<bool, StoreTrouble> {
+            let Some(entry) = self.entry(key, part)? else { return Ok(false) };
             match entry.get_password() {
-                Ok(_) | Err(Error::Ambiguous(_)) => true,
-                Err(Error::NoEntry) => false,
-                Err(e) if trouble(&e).is_some() => {
-                    self.note(&e);
-                    false
-                }
-                Err(_) => true,
+                Err(Error::Ambiguous(_)) => Ok(true),
+                Err(Error::NoEntry) => Ok(false),
+                // (Nothing given and no trouble: there, but not to be decoded.)
+                got => self.told(got).map(|_| true),
             }
         }
 
@@ -200,16 +205,58 @@ mod os {
             }
         }
 
-        fn count(&self, key: &str) -> Option<usize> {
-            self.read(key, "n")?.parse::<usize>().ok().filter(|n| (1..=MAX_PIECES).contains(n))
+        fn count(&self, key: &str) -> Result<Option<usize>, StoreTrouble> {
+            Ok(self.piece(key, "n")?.and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=MAX_PIECES).contains(n)))
+        }
+
+        /// Delete all that is kept under `key`, and say whether it is gone. The first time the
+        /// store can't be used is the last it is asked: every question could prompt again (#3186).
+        fn sweep(&self, key: &str) -> Result<bool, StoreTrouble> {
+            // A failed older write may have stored #0, #1... without ever committing #n.
+            // A damaged or stale #n can also underestimate the parts. Probe #0 or the
+            // first uncounted piece, then sweep the bounded number of parts only if needed.
+            // An ordinary missing entry costs one extra lookup, not sixteen round-trips.
+            let pieces = match self.count(key)? {
+                Some(n) if n < MAX_PIECES && self.present(key, &n.to_string())? => MAX_PIECES,
+                Some(n) => n,
+                None if self.present(key, "0")? || self.present(key, "n")? => MAX_PIECES,
+                None => 0,
+            };
+            let mut gone = true;
+            for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
+                let Some(e) = self.entry(key, &part)? else { continue };
+                // Nothing kept under the key is what deleting wants anyway; an entry the
+                // store finds more than once goes in each place it is found.
+                match e.delete_credential() {
+                    Err(Error::Ambiguous(found)) => {
+                        // (One item listed twice is gone after the first: the second's
+                        // complaint says nothing about the store. So a complaint counts only
+                        // while something is still kept under the name: then a sign-in the
+                        // owner let go of is still readable, and they are told, #2622 review.)
+                        let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
+                        if done.iter().any(Result::is_err) && self.present(key, &part)? {
+                            if let Some(t) = done.iter().find_map(|d| d.as_ref().err().and_then(trouble)) {
+                                self.note_trouble(t);
+                                return Err(t);
+                            }
+                            log::warn!("credential store: an entry found {} times couldn't all be deleted", found.len());
+                            gone = false;
+                        }
+                    }
+                    Err(Error::NoEntry) => {}
+                    // (An error that isn't the store's trouble still leaves the entry there.)
+                    done => gone &= self.told(done)?.is_some(),
+                }
+            }
+            Ok(gone)
         }
     }
 
     impl SecretStore for OsStore {
         fn get(&self, key: &str) -> Option<String> {
             let mut secret = String::new();
-            for i in 0..self.count(key)? {
-                secret.push_str(&self.read(key, &i.to_string())?);
+            for i in 0..self.count(key).ok()?? {
+                secret.push_str(&self.piece(key, &i.to_string()).ok()??);
             }
             Some(secret)
         }
@@ -242,39 +289,12 @@ mod os {
         }
 
         fn delete(&self, key: &str) {
-            // A failed older write may have stored #0, #1... without ever committing #n.
-            // A damaged or stale #n can also underestimate the parts. Probe #0 or the
-            // first uncounted piece, then sweep the bounded number of parts only if needed.
-            // An ordinary missing entry costs one extra lookup, not sixteen round-trips.
-            let pieces = match self.count(key) {
-                Some(n) if n < MAX_PIECES && self.present(key, &n.to_string()) => MAX_PIECES,
-                Some(n) => n,
-                None if self.present(key, "0") || self.present(key, "n") => MAX_PIECES,
-                None => 0,
-            };
-            for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
-                if let Some(e) = self.entry(key, &part) {
-                    // Nothing kept under the key is what deleting wants anyway; an entry the
-                    // store finds more than once goes in each place it is found.
-                    match e.delete_credential() {
-                        Err(Error::Ambiguous(found)) => {
-                            // (One item listed twice is gone after the first: the second's
-                            // complaint says nothing about the store. So a complaint counts only
-                            // while something is still kept under the name: then a sign-in the
-                            // owner let go of is still readable, and they are told, #2622 review.)
-                            let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
-                            if done.iter().any(Result::is_err) && self.present(key, &part) {
-                                match done.iter().find_map(|d| d.as_ref().err().and_then(trouble)) {
-                                    Some(t) => self.note_trouble(t),
-                                    None => log::warn!("credential store: an entry found {} times couldn't all be deleted", found.len()),
-                                }
-                            }
-                        }
-                        Err(err) => self.note(&err),
-                        Ok(()) => {}
-                    }
-                }
-            }
+            // (What went wrong is noted.)
+            let _ = self.sweep(key);
+        }
+
+        fn remove(&self, key: &str) -> Result<(), SecretError> {
+            if self.sweep(key) == Ok(true) { Ok(()) } else { Err(SecretError::Refused) }
         }
 
         fn take_trouble(&self) -> Option<StoreTrouble> {

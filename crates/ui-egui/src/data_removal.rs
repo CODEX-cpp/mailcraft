@@ -265,9 +265,9 @@ fn forget_in_store(
     keys: Vec<String>,
 ) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>, Option<crate::StoreTrouble>) {
     let Some(store) = store else { return (Vec::new(), Vec::new(), None) };
-    let imported_left = crate::security::forget_imported_keys(store, imported);
-    let keys_left = crate::delete_and_check(store, keys);
-    (imported_left, keys_left, store.take_trouble())
+    let (imported_left, earlier) = crate::security::forget_imported_keys(store, imported);
+    let (keys_left, trouble) = crate::delete_and_check(store, keys);
+    (imported_left, keys_left, trouble.or(earlier))
 }
 
 /// What a removal whose thread died says.
@@ -339,10 +339,10 @@ impl MailApp {
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
-        let mut left = crate::security::forget_imported(self);
-        left.extend(self.forget_every_secret());
-        let trouble = self.services.secrets.as_ref().and_then(|store| store.take_trouble());
-        Ok(self.report_removal(report, left, trouble, false))
+        let (mut left, earlier) = crate::security::forget_imported(self);
+        let (keys_left, trouble) = self.forget_every_secret();
+        left.extend(keys_left);
+        Ok(self.report_removal(report, left, trouble.or(earlier), false))
     }
 
     /// By hand, once the owner said yes: the same removal, with the same refusals and with
@@ -421,6 +421,7 @@ impl MailApp {
     /// The files and the entries are gone: what could not be removed, in the report the owner
     /// reads, and the answer. `left` names the credential-store entries still there.
     fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, trouble: Option<crate::StoreTrouble>, bring_forward: bool) -> Value {
+        let stayed = !left.is_empty();
         for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
@@ -433,7 +434,7 @@ impl MailApp {
         self.tokens.clear();
         self.graph_tokens.clear();
         if let Some(trouble) = trouble {
-            report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
+            report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_removal_notice(trouble, stayed))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
             self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report) }));
@@ -473,7 +474,7 @@ impl MailApp {
                 let (imported, keys) = (removal.imported.clone(), removal.keys.clone());
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
-                    let left = self.sign_ins_left(imported, keys);
+                    let left = self.sign_ins_left(imported, keys, false);
                     self.report_removal(died(), left, None, true);
                     return;
                 }
@@ -503,16 +504,15 @@ impl MailApp {
         if let Some(host) = finished.host {
             self.services.data_wipe = Some(host);
         }
-        let left = self.sign_ins_left(finished.imported_left, finished.keys_left);
+        let left = self.sign_ins_left(finished.imported_left, finished.keys_left, finished.trouble.is_some());
         self.report_removal(finished.report, left, finished.trouble, true);
     }
 
     /// Note which entries of the credential store stayed, and name them for the report.
-    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>, troubled: bool) -> Vec<String> {
         let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
         self.ui.imported_keys = imported_left;
-        left.extend(keys_left.iter().cloned());
-        self.secrets_forgotten(keys_left);
+        left.extend(self.secrets_forgotten(keys_left, troubled));
         left
     }
 

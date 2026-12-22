@@ -33480,8 +33480,20 @@ msgstr "{why} Ce a intrat înainte rămâne; importați din nou fișierul pentru
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}, deci conectările memorate pot fi încă în el. MailCraft încearcă din nou la următoarea pornire; pentru a încerca acum, activați și dezactivați din nou memorarea."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, deci conectările nu sunt memorate: MailCraft întreabă din nou la fiecare pornire."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}, deci ceea ce a păstrat MailCraft în el poate fi încă acolo: căutați intrările cu numele MailCraft și ștergeți-le."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

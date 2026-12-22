@@ -33486,8 +33486,20 @@ msgstr "{why} Co se načetlo dříve, zůstává; zbytek přinese opětovný imp
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}, takže v něm mohou být stále zapamatovaná přihlášení. MailCraft to zkusí znovu při příštím spuštění; chcete-li to zkusit hned, zapněte a znovu vypněte pamatování."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, takže se přihlášení nepamatují: MailCraft se při každém spuštění zeptá znovu."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}, takže v něm může stále být to, co tam MailCraft uložil: vyhledejte položky s názvem MailCraft a odstraňte je."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

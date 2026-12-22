@@ -32606,8 +32606,20 @@ msgstr "{why} Wat er eerder binnenkwam, blijft; importeer het bestand opnieuw vo
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}, waardoor onthouden aanmeldingen er nog in kunnen staan. MailCraft probeert het opnieuw bij de volgende start; om het nu te proberen, zet u het onthouden aan en weer uit."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, waardoor aanmeldingen niet worden onthouden: MailCraft vraagt het opnieuw telkens wanneer het start."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}, waardoor wat MailCraft erin bewaarde er nog kan staan: zoek naar vermeldingen met de naam MailCraft en verwijder ze."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

@@ -32591,8 +32591,20 @@ msgstr "{why} Ce qui est arrivé avant est conservé ; importez de nouveau le fi
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why} ; des connexions mémorisées peuvent donc encore s'y trouver. MailCraft réessaiera au prochain démarrage ; pour réessayer maintenant, activez puis désactivez à nouveau la mémorisation."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why} ; les connexions ne sont donc pas mémorisées : MailCraft les redemande à chaque démarrage."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why} ; ce que MailCraft y a conservé peut donc encore s'y trouver : recherchez les entrées nommées MailCraft et supprimez-les."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

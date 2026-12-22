@@ -33047,8 +33047,20 @@ msgstr "{why} 此前导入的内容会保留；请重新导入文件以导入剩
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}，因此记住的登录信息可能仍在其中。MailCraft 会在下次启动时重试；若要立即重试，请开启后再次关闭记住功能。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会再次询问。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}，因此 MailCraft 保存在其中的内容可能仍然存在：请查找名为 MailCraft 的条目并将其删除。"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

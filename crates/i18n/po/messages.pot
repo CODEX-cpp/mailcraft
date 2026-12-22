@@ -27673,7 +27673,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
 msgstr ""
 
 #. interface

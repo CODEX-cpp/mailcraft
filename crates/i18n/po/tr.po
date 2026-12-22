@@ -33272,8 +33272,20 @@ msgstr "{why} Önceden aktarılanlar kalır; geri kalanı için dosyayı yeniden
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
+msgstr "{why}; bu nedenle hatırlanan oturum açma bilgileri hâlâ içinde olabilir. MailCraft bir sonraki başlangıçta yeniden dener; şimdi denemek için hatırlamayı açıp yeniden kapatın."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}; bu nedenle oturum açma bilgileri hatırlanmaz: MailCraft her başlangıçta yeniden sorar."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
+msgstr "{why}; bu nedenle MailCraft'ın burada sakladıkları hâlâ duruyor olabilir: MailCraft adlı girdileri bulup silin."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

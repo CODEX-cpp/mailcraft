@@ -74,3 +74,30 @@ fn credential_backend_error_must_never_echo_a_private_token() {
     assert!(!error.contains(&secret));
     assert!(error.contains("credential store"));
 }
+
+/// A locked store is asked once for an entry that is to go, not once for each piece (each could
+/// prompt the owner again), and the entry isn't said to be gone; unlocked, it goes (#3186).
+#[test]
+fn a_locked_store_is_asked_once_and_never_says_an_entry_is_gone() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let mock: Arc<CredentialStore> = mock::Store::new().unwrap();
+    let (locked, asked) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicUsize::new(0)));
+    let store = {
+        let (mock, locked, asked) = (mock.clone(), locked.clone(), asked.clone());
+        OsStore::with(Box::new(move || {
+            asked.fetch_add(1, Ordering::SeqCst);
+            if locked.load(Ordering::SeqCst) { Err(Error::NoStorageAccess(Box::new(std::io::Error::other("dismissed")))) } else { Ok(mock.clone()) }
+        }))
+    };
+    let key = "password:one@example.org";
+    entry(&mock, &format!("{key}#n")).set_password("1").unwrap();
+    entry(&mock, &format!("{key}#0")).set_password("invented").unwrap();
+    assert!(store.remove(key).is_err());
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!(store.take_trouble(), Some(mailcraft_host::StoreTrouble::Locked));
+    locked.store(false, Ordering::SeqCst);
+    assert_eq!(store.remove(key), Ok(()));
+    assert!(matches!(entry(&mock, &format!("{key}#0")).get_password(), Err(Error::NoEntry)));
+    assert_eq!(store.remove(key), Ok(()), "nothing kept is gone too");
+    assert_eq!(store.take_trouble(), None);
+}
