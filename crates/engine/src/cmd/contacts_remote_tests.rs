@@ -1205,12 +1205,14 @@ fn an_address_added_elsewhere_while_a_change_waits_is_taken_in() {
 /// the server took that has no key here yet, edited again since.
 #[test]
 fn the_owners_own_address_that_arrived_is_not_one_added_elsewhere() {
+    let (one, own, came) = (keyed("a1", "home", "1 Hill Street", ""), keyed("a4", "work", "7 Ropery Row", ""), keyed("a3", "other", "9 Oak Ave", ""));
     let read_with = |known: &[PostalAddress], mine: &[PostalAddress], theirs: &[PostalAddress]| {
         let list = mailcraft_model::contact_sync::with_addresses_that_came(mine, known, theirs);
-        assert_eq!(&list[..mine.len()], mine);
+        assert!(list.iter().zip(mine).all(|(a, b)| a.text() == b.text()));
+        // The one that arrived has its key.
+        assert!(list.iter().zip(mine).all(|(a, b)| a.key == b.key || (b.key.is_empty() && a.key == "a4" && a.read_as == own.read_as)));
         list.into_iter().skip(mine.len()).map(|a| a.key).collect::<Vec<_>>()
     };
-    let (one, own, came) = (keyed("a1", "home", "1 Hill Street", ""), keyed("a4", "work", "7 Ropery Row", ""), keyed("a3", "other", "9 Oak Ave", ""));
     let unkeyed = PostalAddress { label: "Business".into(), ..own.text() };
     let edited = PostalAddress { street: "8 Ropery Row".into(), ..unkeyed.clone() };
     let theirs = [one.clone(), came.clone(), own.clone()];
@@ -1264,7 +1266,7 @@ fn an_address_changed_elsewhere_while_a_change_waits_is_taken_in() {
     assert_eq!(after(json!([row(&x), row(&w), added]), &[&twin, &w]), ["2 Dock Road a1", "2 Dock Road a2", "5 New Row "]);
     // The server gave its entries new keys: "a1" is another address, and the one it was is there.
     let moved = PostalAddress { key: "a3".into(), ..x.clone() };
-    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["1 Hill Street ", "2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
+    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["1 Hill Street a3", "2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
 }
 
 /// #3105: two of a contact's addresses at one place (home and work), one changed elsewhere: it isn't
@@ -1291,6 +1293,33 @@ fn an_address_given_the_key_of_a_removed_one_is_no_change() {
     for mine in [vec![x.clone(), w.clone()], vec![x.clone()], vec![x.clone(), edited]] {
         assert_eq!(mailcraft_model::contact_sync::with_addresses_that_came(&mine, &[x.clone(), w.clone()], &theirs), mine);
     }
+}
+
+/// #3105: two addresses at one place. Another device adds the one added here, under another label:
+/// the owner's has its key, so its entry stays. It adds one where another address is: it comes too.
+#[test]
+fn an_address_added_elsewhere_at_the_place_of_another_isnt_lost() {
+    let merged = |mine: &[&PostalAddress], known: &[&PostalAddress], theirs: &[&PostalAddress]| {
+        let [mine, known, theirs] = [mine, known, theirs].map(|l| l.iter().map(|a| (*a).clone()).collect::<Vec<_>>());
+        let list = mailcraft_model::contact_sync::with_addresses_that_came(&mine, &known, &theirs);
+        list.into_iter().map(|a| format!("{} {}", a.label, a.key)).collect::<Vec<_>>()
+    };
+    let (one, home, work) =
+        (keyed("a1", "other", "9 Oak Ave", ""), keyed("a2", "home", "1 Hill Street", ""), keyed("a3", "work", "1 Hill Street", ""));
+    let own = home.text();
+    assert_eq!(merged(&[&one, &own], &[&one], &[&one, &work]), ["other a1", "home a3"]);
+    // Both there: the owner's is the one that says the same, whichever comes first.
+    assert_eq!(merged(&[&one, &own], &[&one], &[&one, &home, &work]), ["other a1", "home a2", "work a3"]);
+    assert_eq!(merged(&[&one, &own], &[&one], &[&one, &work, &home]), ["other a1", "home a2", "work a3"]);
+    // Beside one the contact had; not again once known, nor when it was removed here.
+    assert_eq!(merged(&[&one, &home], &[&home], &[&home, &work]), ["other a1", "home a2", "work a3"]);
+    assert_eq!(merged(&[&one, &home], &[&home, &work], &[&home, &work]), ["other a1", "home a2"]);
+    // Two added there at the owner's place, neither under its label: one is it, the other comes too.
+    let other = keyed("a4", "other", "1 Hill Street", "");
+    assert_eq!(merged(&[&own], &[], &[&work, &other]), ["home a3", "other a4"]);
+    // Labelled here as the one added there is: it is there once.
+    let relabelled = PostalAddress { label: "work".into(), ..home.clone() };
+    assert_eq!(merged(&[&relabelled], &[&home], &[&home, &work]), ["work a2"]);
 }
 
 /// The sample mailbox with an Exchange server account whose server has Bo and Cy.

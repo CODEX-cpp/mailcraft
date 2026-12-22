@@ -462,9 +462,11 @@ pub struct ContactOp {
 /// known to have `known` (#3105): the list says nothing about them, so they stay.
 ///
 /// - One changed there and as it was here takes the place of what it was.
+/// - One at the place of an address the owner added is that one, which arrived or was added there
+///   too: the owner's words stand, and it is given its key, so that what the entry hides stays.
 /// - Any other that is new there goes beside the owner's. One that says what its entry did when it
-///   was read, or is at the place of one of `mine` or `known`, isn't new: the owner's own, which
-///   arrived, is given its key there.
+///   was read isn't new, nor is one at the place of one of `mine` or `known` that has no entry of
+///   its own there.
 ///
 /// One that arrived with its answer lost and was edited here since can't be told from another
 /// device's: both are kept, rather than one lost. One removed there goes up again with the list.
@@ -474,7 +476,12 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
     // tidied, what it was read as is as the server has it.)
     let as_read = |b: &PostalAddress, a: &PostalAddress| b.key == a.key && b.read_as == a.read_as;
     let as_known = |a: &PostalAddress| known.iter().any(|k| as_read(k, a) || (k.key == a.key && k.text() == a.text()));
-    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| as_read(b, a) || place(b) == place(a));
+    // (Another entry there is `b`'s: under its key or, for one with none yet, that says just the same.)
+    let own_entry = |b: &PostalAddress, a: &PostalAddress| {
+        let is = |t: &PostalAddress| if b.key.is_empty() { t.text() == b.text() } else { t.key == b.key };
+        theirs.iter().any(|t| t.key != a.key && place(t) == place(a) && is(t))
+    };
+    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| as_read(b, a) || (place(b) == place(a) && !own_entry(b, a)));
     let mut out = mine.to_vec();
     for came in theirs.iter().filter(|a| !a.key.is_empty() && !as_known(a)) {
         let untouched = |m: &PostalAddress| known.iter().any(|k| k.key == m.key && k.text() == m.text());
@@ -487,12 +494,25 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
             *old = came.clone();
             // The owner added the same here: once is enough.
             out.retain(|o| !o.key.is_empty() || o.text() != came.text());
-        } else if !has(known, came) && !has(mine, came) {
-            // The key names the other device's address now.
-            for m in out.iter_mut().filter(|m| m.key == came.key) {
-                *m = m.text();
-            }
-            out.push(came.clone());
+            continue;
+        }
+        // (Of two at one place, the one that says just what the owner's does.)
+        let added = |m: &PostalAddress| {
+            m.key.is_empty() && place(m) == place(came) && (m.text() == came.text() || !theirs.iter().any(|t| t.text() == m.text()))
+        };
+        let own = out.iter().position(added);
+        // (An address here that says just that and has no such entry there is this one.)
+        let here = |m: &PostalAddress| m.text() == came.text() && !theirs.iter().any(|t| t.key == m.key && t.text() == m.text());
+        if own.is_none() && (out.iter().any(here) || has(known, came) || has(&out, came)) {
+            continue;
+        }
+        // The key names this address now.
+        for m in out.iter_mut().filter(|m| m.key == came.key) {
+            *m = m.text();
+        }
+        match own.and_then(|i| out.get_mut(i)) {
+            Some(own) => (own.key, own.read_as) = (came.key.clone(), came.read_as.clone()),
+            None => out.push(came.clone()),
         }
     }
     out
