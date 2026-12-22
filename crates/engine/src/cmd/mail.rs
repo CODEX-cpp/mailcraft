@@ -1210,8 +1210,9 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     // One waiting to be downloaded whole from its server (its content gone from the content
     // folder, #3100, or text read wrongly, #185) would have the file brought back by that
     // download, and the bytes it came as with it: refused until it has come. (One whose original
-    // alone is asked for keeps its files, [`check_again::ask`].)
-    if s.mailbox.message(id).is_some_and(|m| m.unfetched && !m.original_wanted) {
+    // alone is asked for keeps its files, [`check_again::ask`], unless its server has had another
+    // version of it since, [`Message::stale`]: what comes is then taken whole, `take_mime`.)
+    if s.mailbox.message(id).is_some_and(|m| m.unfetched && (!m.original_wanted || m.stale)) {
         return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
     }
     let m = s.mailbox.message_mut(id)?;
