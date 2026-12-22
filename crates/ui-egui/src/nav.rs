@@ -492,7 +492,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
         ui.painter().rect_stroke(r.shrink2(vec2(HIGHLIGHT_LEFT, 1.0)), 4.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
         app.hit.add("folderHeadingDrop", id, r);
     }
-    if let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
+    // (Only while a folder is what is dragged: letting go takes whatever is, an account too.)
+    if egui::DragAndDrop::has_payload_of_type::<FolderDrag>(ui.ctx())
+        && let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
         && !drag.favorite
         && app.session.mailbox.folder(drag.id).is_some_and(|f| moves_to(&app.session.mailbox, f, id, None))
     {
