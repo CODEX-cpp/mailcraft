@@ -5267,21 +5267,6 @@ impl Session {
         self.rev += 1;
         self.restored = self.restored.wrapping_add(1);
         self.dirty = true;
-        if mail {
-            self.view.folder = u.folder;
-            // What it selects again is in the list (#485), in its folder when that isn't the one in
-            // view, and in sight: a step taken back is asked for from outside the list (#929).
-            self.show_selected(true);
-        } else {
-            // A step that changed no mail (a task, an appointment) leaves the message list as it
-            // is, and what is selected in it (#485).
-            self.sel.messages_of(&cur.sel);
-        }
-        // The contact selected again is shown in People's list (#631): a New Contact that moved
-        // the list to this computer, undone, has it back on the account it showed.
-        if let Some(contact) = self.sel.contact {
-            crate::cmd::people::reveal(self, contact);
-        }
         // What the step puts back is by its clock, and the settle moves it to this one (as
         // `normalize` would). The subscribed calendars' events are now's (`subscribed_stay`), by
         // the step's clock only to come through that move, which one at a time that clock can't
@@ -5304,6 +5289,22 @@ impl Session {
         // put back as now has them (#1709). Told apart once both are by one clock: by two, every
         // event at a time would count as the step's (#3086).
         cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
+        // (Only then the list: a search in it reads texts in from the disk, which isn't the step's.)
+        if mail {
+            self.view.folder = u.folder;
+            // What it selects again is in the list (#485), in its folder when that isn't the one in
+            // view, and in sight: a step taken back is asked for from outside the list (#929).
+            self.show_selected(true);
+        } else {
+            // A step that changed no mail (a task, an appointment) leaves the message list as it
+            // is, and what is selected in it (#485).
+            self.sel.messages_of(&cur.sel);
+        }
+        // The contact selected again is shown in People's list (#631): a New Contact that moved
+        // the list to this computer, undone, has it back on the account it showed.
+        if let Some(contact) = self.sel.contact {
+            crate::cmd::people::reveal(self, contact);
+        }
         self.normalize();
         // Undo and Redo put a selection back and open nothing. A message waiting for File ›
         // Options' seconds (#1757) waits no more once the selection is another: the window would
