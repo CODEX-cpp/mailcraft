@@ -130,6 +130,9 @@ pub(super) fn sends(
         let message = crate::send::dated(message);
         let mut went = Vec::new();
         let mut receipt = false;
+        // (`deliver_all` may have nobody left to send to: the Message-ID given to the message before
+        // is never taken for this one's, #2964 review.)
+        smtp.forget_queued_as();
         let result = deliver_all(&mut smtp, account, &message, &mut went, &mut receipt);
         // A delivery receipt the server can't give is said, and is not a failure of the send.
         if message.delivery_receipt && !receipt && (result.is_ok() || !went.is_empty()) {

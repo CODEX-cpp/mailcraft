@@ -375,6 +375,12 @@ impl<S: Read + Write> Smtp<S> {
         self.queued_as.as_deref()
     }
 
+    /// Forget what [`queued_as`](Self::queued_as) answers, before what may send nothing: the
+    /// message before keeps its Message-ID to itself.
+    pub fn forget_queued_as(&mut self) {
+        self.queued_as = None;
+    }
+
     /// QUIT. A server that hangs up without answering has quit all the same.
     pub fn quit(mut self) -> Result<(), ProtoError> {
         match self.command("QUIT") {

@@ -145,8 +145,6 @@ impl Mailbox {
         Ok(moved)
     }
 
-    /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
-    /// done for every message removed at once is left to [`Mailbox::end_removal`].
     /// The account and Message-ID of `id` when it is a message kept here as sent whose server's
     /// copy is still to be listed (#2211, #2952): that copy is to be deleted when it is, should the
     /// message leave its account. (Not one still in the Outbox: nothing says it went.)
@@ -170,6 +168,8 @@ impl Mailbox {
         self.sent_copies_unwanted.push((account, message_id, 0));
     }
 
+    /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
+    /// done for every message removed at once is left to [`Mailbox::end_removal`].
     pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {
         let (was_in, account, uid, message_id, seen, awaiting) = {
             let m = self.message(id).ok_or(not_found("message", id))?;
