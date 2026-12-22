@@ -3,6 +3,9 @@
 #
 #   packaging/ci/secret-scan.sh dir|git [<base>]
 #
+# With a base, only a secret the change adds fails it; one that was there before is a warning.
+# (Without one, as in the weekly run, any secret fails.)
+#
 # With a base, a change is held to the base's exceptions as well as its own, so it can't excuse
 # itself: an exception is merged first, and what needs it comes in a later change.
 set -euo pipefail
@@ -18,13 +21,31 @@ if [[ -e .gitleaksignore ]]; then
   exit 1
 fi
 
-scan() { gitleaks "$mode" . --config "$1" --ignore-gitleaks-allow --redact --no-banner; }
+# 3 is a secret found; anything else that isn't 0 is the scan going wrong.
+leaks() { gitleaks "$1" . --config "$2" --ignore-gitleaks-allow --redact --no-banner --exit-code 3 "${@:3}"; }
+
+scan() {
+  local rules="$1" found=0
+  leaks "$mode" "$rules" || found=$?
+  [[ "$found" == 3 && -n "$base" ]] || return "$found"
+  # Is it this change's? What isn't committed can't be told apart, so it counts as the change's.
+  [[ -z "$(git status --porcelain)" ]] || return 3
+  echo "looking at what the change adds alone:"
+  # The change as a whole (of a pull request's merge commit, what it brings to the base).
+  leaks git "$rules" --log-opts="-m --first-parent $base..HEAD" || return $?
+  # And each of its commits, where the history is looked at.
+  [[ "$mode" == dir ]] || leaks git "$rules" --log-opts="$base..HEAD" || return $?
+  echo "::warning::a secret that was there before this change (above): it doesn't block it, but has to be dealt with"
+}
+
+if [[ -n "$base" ]]; then
+  git rev-parse --quiet --verify "$base^{commit}" >/dev/null || { echo "::error::no commit $base to compare with"; exit 1; }
+fi
 
 failed=0
 scan .gitleaks.toml || failed=1
 
 if [[ -n "$base" ]]; then
-  git rev-parse --quiet --verify "$base^{commit}" >/dev/null || { echo "::error::no commit $base to compare with"; exit 1; }
   if [[ -z "$(git ls-tree "$base" -- .gitleaks.toml)" ]]; then
     echo "::warning file=.gitleaks.toml::the base has no list of exceptions: check each one before merging"
   elif ! git diff --quiet "$base" -- .gitleaks.toml; then

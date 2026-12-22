@@ -85,7 +85,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   pull request. A change may not erode the floor: no row's status lowered, no evidence removed, no
   N/A widened, no new way to turn a control off
   ([Before you raise a pull request](docs/casa-requirements.md#before-you-raise-a-pull-request)).
-  Leaving one unmet blocks the change.
+  Leaving one unmet in what the change introduces blocks it. A problem that was there before
+  doesn't: highlight it in the report.
 - **Tests go in files of their own**: `tests.rs`, `<name>_tests.rs` or a `tests/` directory,
   brought in with `#[cfg(test)] mod <name>_tests;`, not an inline `mod tests { … }` in a source
   file. Code scanning ([`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml))
@@ -106,7 +107,9 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 `ci-ok` is the check a pull request must pass (with `cla`). CI runs in tiers:
 
 - **Every run** scans the tree for secrets (`secrets`: gitleaks, `.gitleaks.toml`), and a pull request's
-  `quick` also refuses a security baseline status that got worse. A pull request is held to the
+  `quick` also refuses a security baseline status that got worse, unless the baseline records it
+  as found in code that was already there. A secret that was there before is a warning, not a
+  failure. A pull request is held to the
   exceptions already on `main` as well as its own, so a new one is merged first, by itself.
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in

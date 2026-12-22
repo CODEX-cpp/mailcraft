@@ -43,7 +43,8 @@ Every change reaches `main` through a pull request. A reviewer checks, before ap
   (sign-in, secrets, connections, anything read from outside, the control port or MCP,
   dependencies, logs), and the change doesn't merge if it leaves one unmet or erodes one (a
   row's status lowered, its evidence removed, an N/A widened), whatever its
-  severity. Meeting both is the minimum.
+  severity. What was wrong before the change is highlighted, and doesn't hold it up. Meeting both
+  is the minimum.
 - **Tests.** New behaviour has tests; a crash or data-loss fix has a regression test; nothing
   touches a real mailbox.
 - **Docs.** What a user or contributor would need to know is updated in the same pull request,

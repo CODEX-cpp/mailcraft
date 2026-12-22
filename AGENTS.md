@@ -35,13 +35,16 @@ People trust MailCraft with years of correspondence; a crash loses their work an
 - **Whoever raises the pull request is responsible for it.** Before opening it (an agent preparing one for its human included), go through the gate below on the change, as the baseline's "Before you raise a pull request" says, and put the gate's report in the PR body. A reviewer's check is a second line, never a substitute: "the reviewer will catch it" is not a check.
 - **No erosion.** A change may not lower any row's status, remove or weaken the code or test a row names as evidence, widen an N/A reason, add a way to switch a control off, or loosen one of the minimums beyond CASA. If the work can't be done without that, stop and ask the owner; don't raise it and hope. Raising the floor is welcome; lowering it is never a trade-off an agent makes.
 - **Every security review checks the change against the baseline.** That covers a pull-request review, a release, an audit, `/security-review`, a code audit and any review an agent runs. Find the requirements the change touches (the doc's table maps areas to them), confirm each one's row still holds, and update the row in the same pull request when how it is met changes.
-- **A failure against either standard blocks the change, whatever its severity or CWE.** An assessment passes only when every applicable requirement does.
-- A new gap goes into the doc's Gaps and into `docs/gaps.md`, and is fixed before feature work, with a test over every site of its root cause.
+- **A failure the change introduces or makes worse blocks it, whatever its severity or CWE.** One that was there before doesn't: highlight it (the gate's step 6). An assessment still passes only when every applicable requirement does.
+- A gap found in code that was already there goes into the doc's Gaps and into `docs/gaps.md`, and is fixed in a change of its own, before feature work, with a test over every site of its root cause. It doesn't hold up the change that found it.
 - A server that holds or passes on anyone's mail would bring every CASA requirement in full.
 
 ## Security baseline gate
 Applies to every change, including dependencies, build, CI, packaging,
-deployment and configuration. Before you call a change complete:
+deployment and configuration. It judges what the change introduces: new and
+changed code, and existing code that the change exposes or relies on in a new
+way. Problems that were there before don't block it, but are highlighted.
+Before you call a change complete:
 1. Read docs/casa-requirements.md and inspect the full diff.
 2. List the affected CASA and DASA IDs. Consider indirect effects, not only
    the mapped paths. If there are none in a standard, say why.
@@ -49,14 +52,22 @@ deployment and configuration. Before you call a change complete:
    check both the client and the server.
 4. Verify each affected ID against the pinned Test Guide. Run the relevant
    checks and inspect their exit status.
-5. The change is BLOCKED if a PASS becomes FAIL or UNKNOWN, if a FAIL gets
-   worse, or if new functionality does not meet an applicable requirement.
-6. Re-evaluate N/A entries when the change adds a platform, component,
+5. The change is BLOCKED if it turns a PASS into FAIL or UNKNOWN, makes a
+   FAIL worse, or adds functionality that does not meet an applicable
+   requirement.
+6. Highlight a problem you find that was there before the change; it does not
+   block. Show that it was there (the base has it), correct its row, and
+   record it under the baseline's "Found, not caused" and Gaps. If it can be
+   exploited, report it privately first (SECURITY.md) and give only its ID in
+   the pull request. If you can't tell whether the change caused it, treat it
+   as caused by the change.
+7. Re-evaluate N/A entries when the change adds a platform, component,
    data type or trust boundary.
-7. Update the baseline evidence in the same change. Never weaken a status,
-   requirement, test or CI check to make a change pass. Only the user can
+8. Update the baseline evidence in the same change. Never weaken a status,
+   requirement, test or CI check to make a change pass (correcting a row
+   under step 6 is not weakening it). Only the user can
    approve an exception; record the ID, reason, owner and expiry date.
-8. End with this report:
+9. End with this report:
 
    ```
    Security baseline: PASS | BLOCKED | INCOMPLETE
@@ -64,12 +75,13 @@ deployment and configuration. Before you call a change complete:
    DASA affected: <ID: before -> after, evidence>
    Checks run: <command, exit status>
    Not verified: <items, or none>
-   Existing gaps: <FAIL and UNKNOWN IDs>
+   Existing gaps (not blocking): <FAIL and UNKNOWN IDs; mark the newly found>
    ```
 
-PASS means no regression was found in the affected requirements. It does
-not mean that the project is CASA or DASA certified. Use INCOMPLETE if any
-required check did not run to completion.
+PASS means the change introduces no regression in the affected requirements,
+even when there are existing gaps. It does not mean that the project is CASA
+or DASA certified. Use INCOMPLETE if any required check did not run to
+completion.
 
 `cargo xtask baseline --base origin/main` checks the baseline's form, its evidence and that no status got worse; the judgement is still yours.
 

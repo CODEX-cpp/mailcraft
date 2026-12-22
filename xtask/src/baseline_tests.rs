@@ -107,6 +107,34 @@ fn a_worse_status_needs_an_exception_that_has_not_expired() {
 }
 
 #[test]
+fn a_problem_that_was_there_before_is_said_and_blocks_nothing() {
+    let old = real();
+    let head = "| ID | What was found | How it is known to have been there before | Found (YYYY-MM-DD) |\n|---|---|---|---|";
+    let with = |text: &str, row: &str| {
+        assert!(text.contains(head));
+        text.replacen(head, &format!("{head}\n{row}"), 1)
+    };
+    let row = "| DASA-2.1.1 | what | in v0.18.0 | 2026-12-22 |";
+    for now in ["FAIL", "UNKNOWN"] {
+        let corrected = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", &format!("| {now} |"), 1));
+        let (bad, said) = worse(&old, &with(&corrected, row), "2026-12-22");
+        assert!(bad.is_empty() && says(&said, "check that the base has the problem"), "{now}");
+        // A row from an earlier change excuses nothing.
+        assert!(!worse(&with(&old, row), &with(&corrected, row), "2026-12-22").0.is_empty(), "{now}");
+        for row in [
+            "| DASA-2.1.2 | what | in v0.18.0 | 2026-12-22 |",
+            "| DASA-2.1.1 |  | in v0.18.0 | 2026-12-22 |",
+            "| DASA-2.1.1 | what |  | 2026-12-22 |",
+            "| DASA-2.1.1 | what | in v0.18.0 | lately |",
+        ] {
+            assert!(!worse(&old, &with(&corrected, row), "2026-12-22").0.is_empty(), "{row}");
+        }
+    }
+    let dodged = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", "| N/A |", 1));
+    assert!(!worse(&old, &with(&dodged, row), "2026-12-22").0.is_empty(), "nothing found makes a requirement not apply");
+}
+
+#[test]
 fn a_better_status_and_a_document_from_before_the_ids_are_no_regression() {
     let better = with_row("DASA-1.9.1", |l| l.replacen("| UNKNOWN |", "| PASS |", 1));
     assert!(worse(&real(), &better, "2026-12-22").0.is_empty());
