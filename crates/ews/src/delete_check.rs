@@ -4,11 +4,13 @@
 //!
 //! `DeleteFolder` takes with the folder whatever the server holds in it and under it, including
 //! what this program hasn't brought down yet: mail that arrived since the last run, a folder made
-//! elsewhere. So before it is asked, the folder list is read from its start (`SyncFolderHierarchy`
-//! with no state), the folders under the one to delete are found in it (mail folders only, as the
-//! list has them), and each one's items are read from their start (`SyncFolderItems` with no
-//! state), and set against what the owner had of them when he deleted it ([`Shown`]). Anything
-//! more keeps the folder on the server.
+//! elsewhere. So before it is asked, the folder list (the mailbox's, or its online archive's in a
+//! run of that) is read from its start (`SyncFolderHierarchy` with no state), the folders under
+//! the one to delete are found in it (mail folders only, as the list has them), and each one's
+//! items are read from their start (`SyncFolderItems` with no state), and set against what the
+//! owner had of them when he deleted it ([`Shown`]). Anything more keeps the folder on the server,
+//! and so does a folder under it that isn't a mail folder, or can't be read: the owner isn't shown
+//! it, and it may hold mail, or a mail folder (#3141).
 //!
 //! Every list is capped and every walk bounded; a check that can't be finished is no check, and
 //! the folder isn't deleted. Nothing read here is kept: the states the server gives are let go.
@@ -48,12 +50,14 @@ impl<E: HttpExchange> Run<'_, E> {
         // Every mail folder the server has, by the folder it lies in.
         let mut under: HashMap<String, Vec<String>> = HashMap::new();
         let mut known: HashSet<String> = HashSet::new();
-        let mut unreadable: HashSet<String> = HashSet::new();
+        // The folders that can't be looked into, by the folder each lies in.
+        let mut unchecked: HashSet<String> = HashSet::new();
         let mut state = String::new();
         let mut ended = false;
         // (No more pages than a run's read follows: a folder kept comes back only in that read.)
         for _ in 0..MAX_HIERARCHY_PAGES {
-            let op = SyncFolderHierarchy::new(&state);
+            // (The run's own store's: a folder of the online archive is only in the archive's, #3141.)
+            let op = SyncFolderHierarchy::new(&state).in_store(self.store);
             let page = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => page,
                 Err(stop @ Asked::Stop(_)) => return Err(stop),
@@ -67,12 +71,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     under.entry(folder.parent).or_default().push(folder.id);
                 }
             }
-            // Mail folders the list couldn't read (no usable id or name), by where they lie.
-            for parent in page.unreadable {
-                if unreadable.len() >= MAX_SHOWN_FOLDERS {
+            // Mail folders the list couldn't read (no usable id or name), and those that aren't mail
+            // folders.
+            for parent in page.unreadable.into_iter().chain(page.not_mail) {
+                if unchecked.len() >= MAX_SHOWN_FOLDERS {
                     return Ok(Found::Unknown);
                 }
-                unreadable.insert(parent);
+                unchecked.insert(parent);
             }
             state = page.state;
             if page.last {
@@ -117,9 +122,9 @@ impl<E: HttpExchange> Run<'_, E> {
         if !level.is_empty() {
             return Ok(Found::Unknown);
         }
-        // A mail folder in it that couldn't be read (or one whose place couldn't be): what it
-        // holds can't be told, and the deletion would take it unseen.
-        if unreadable.contains("") || walked.iter().any(|f| unreadable.contains(f)) {
+        // A folder in it that can't be looked into (or one whose place couldn't be read): what it
+        // holds, and what lies under it, can't be told, and the deletion would take it unseen.
+        if unchecked.contains("") || walked.iter().any(|f| unchecked.contains(f)) {
             return Ok(Found::Unknown);
         }
         // The items of each.

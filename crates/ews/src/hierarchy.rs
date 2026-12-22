@@ -56,6 +56,9 @@ pub struct HierarchyPage {
     /// each, empty when that couldn't be read either (AU3-H7: a folder above one isn't deleted
     /// unseen with it).
     pub unreadable: Vec<String>,
+    /// Where the folders that aren't mail folders lie, said the same way: they aren't shown here,
+    /// and one may hold mail, or a mail folder (AU3-H7, #3141).
+    pub not_mail: Vec<String>,
 }
 
 impl std::fmt::Debug for HierarchyPage {
@@ -66,6 +69,7 @@ impl std::fmt::Debug for HierarchyPage {
             .field("deleted", &self.deleted.len())
             .field("skipped", &self.skipped)
             .field("unreadable", &self.unreadable.len())
+            .field("not_mail", &self.not_mail.len())
             .finish()
     }
 }
@@ -127,7 +131,10 @@ impl SyncFolderHierarchy {
             match change.name.as_str() {
                 "Create" | "Update" => match read_folder(change) {
                     Read::Folder(folder) => page.changed.push(folder),
-                    Read::Other => page.skipped = page.skipped.saturating_add(1),
+                    Read::Other { parent } => {
+                        page.skipped = page.skipped.saturating_add(1);
+                        page.not_mail.push(parent.unwrap_or_default());
+                    }
                     Read::Unreadable { parent } => {
                         page.skipped = page.skipped.saturating_add(1);
                         page.unreadable.push(parent.unwrap_or_default());
@@ -149,8 +156,9 @@ impl SyncFolderHierarchy {
 enum Read {
     /// A mail folder that can be taken in.
     Folder(GraphFolder),
-    /// No folder of mail (a calendar, contacts, tasks or search folder), or nothing at all.
-    Other,
+    /// No folder of mail (a calendar, contacts, tasks or search folder), in the folder `parent`
+    /// when that could be read, or nothing at all.
+    Other { parent: Option<String> },
     /// A folder of mail that can't be taken in (no usable id or name), in the folder `parent`
     /// when that could be read.
     Unreadable { parent: Option<String> },
@@ -158,19 +166,19 @@ enum Read {
 
 /// The folder in a `Create` or `Update`, when it is a mail folder that can be taken in.
 fn read_folder(change: &Node) -> Read {
-    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other };
+    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other { parent: None } };
+    let parent = folder.child_in(TYPES, "ParentFolderId").and_then(|p| p.attribute("Id")).and_then(FolderId::new).map(|p| p.as_str().to_owned());
     // A calendar, contacts, tasks or search folder is no folder of mail, whatever class it says
     // (or doesn't: Grommunio's listing gave none without being asked).
     if ["CalendarFolder", "ContactsFolder", "TasksFolder", "SearchFolder"].contains(&&*folder.name) {
-        return Read::Other;
+        return Read::Other { parent };
     }
     let class = folder.child_in(TYPES, "FolderClass").map_or("", |c| c.text.trim());
     // (A folder without a class is a plain folder of mail; `IPF.Note.*` are its kinds.)
     if !(class.is_empty() || class == "IPF.Note" || class.starts_with("IPF.Note.")) {
-        return Read::Other;
+        return Read::Other { parent };
     }
-    let parent = folder.child_in(TYPES, "ParentFolderId").and_then(|p| p.attribute("Id")).and_then(FolderId::new);
-    let unreadable = || Read::Unreadable { parent: parent.as_ref().map(|p| p.as_str().to_owned()) };
+    let unreadable = || Read::Unreadable { parent: parent.clone() };
     let Some(id) = folder.child_in(TYPES, "FolderId").and_then(|id| id.attribute("Id")).and_then(FolderId::new) else {
         return unreadable();
     };
@@ -187,7 +195,7 @@ fn read_folder(change: &Node) -> Read {
     let (total, unread) = (count("TotalCount"), count("UnreadCount"));
     Read::Folder(GraphFolder {
         id: id.as_str().to_owned(),
-        parent: parent.map(|p| p.as_str().to_owned()).unwrap_or_default(),
+        parent: parent.unwrap_or_default(),
         name,
         kind: FolderKind::Custom,
         total: total.unwrap_or(0),
