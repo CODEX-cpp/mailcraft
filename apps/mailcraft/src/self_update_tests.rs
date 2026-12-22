@@ -646,6 +646,19 @@ fn a_start_that_never_gets_its_window_does_not_hide_the_others() {
 }
 
 #[test]
+fn a_window_that_comes_late_is_seen_by_the_next_start() {
+    let (folders, _) = updated("late-window");
+    // Two starts at once, both counted before either has its window.
+    assert_eq!(count_start(&folders, "0.5.0"), None);
+    assert_eq!(count_start(&folders, "0.5.0"), None);
+    // One of them gets it: the third start offers nothing, though two are unfinished.
+    let window = register_window(&folders);
+    assert_eq!(count_start(&folders, "0.5.0"), None);
+    drop(window);
+    assert!(count_start(&folders, "0.5.0").is_some());
+}
+
+#[test]
 fn a_window_is_registered_though_another_start_is_looking() {
     let folders = Folders::new(scratch("looking"));
     let looking = open_running(&folders).unwrap();
@@ -654,7 +667,9 @@ fn a_window_is_registered_though_another_start_is_looking() {
         let folders = folders.clone();
         move || register_window(&folders)
     });
-    std::thread::sleep(Duration::from_millis(50));
+    // For longer than any other lock is waited for: the window isn't given up on.
+    std::thread::sleep(BRIEFLY + Duration::from_millis(200));
+    assert!(!registering.is_finished());
     drop(looking);
     let registered = registering.join().unwrap();
     assert!(registered.is_some() && a_window_is_there(&folders));

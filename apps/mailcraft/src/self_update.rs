@@ -313,7 +313,9 @@ pub fn settle_after_window(window: &Receiver<()>, there: impl FnOnce(), lasting:
 /// Held, shared, while this program has a window.
 static WINDOW: OnceLock<File> = OnceLock::new();
 
-/// This program has its window: other starts can tell ([`count_start`]) until it ends.
+/// This program has its window: other starts can tell ([`count_start`]) until it ends. Until then
+/// they count as if it weren't there: a start that hangs before its window is one that failed.
+/// May wait, so not for the window's own thread.
 pub fn window_is_there(folders: &Folders) {
     if let Some(file) = register_window(folders) {
         let _ = WINDOW.set(file);
@@ -328,8 +330,9 @@ fn open_running(folders: &Folders) -> io::Result<File> {
 /// The file that says a window is there, for as long as it is kept: only ever with its lock.
 fn register_window(folders: &Folders) -> Option<File> {
     let file = open_running(folders).ok()?;
-    // (Another start may be looking at this moment: `a_window_is_there`.)
-    matches!(keep_trying(BRIEFLY, || file.try_lock_shared()), Ok(true)).then_some(file)
+    // Waited for however long it takes, on a thread of its own: only another start that is looking
+    // has it otherwise (`a_window_is_there`), and a window that gave up would never be seen.
+    file.lock_shared().is_ok().then_some(file)
 }
 
 /// Whether a window of MailCraft is there with these folders; `false` where there is no way to
