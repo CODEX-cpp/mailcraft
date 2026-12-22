@@ -23,16 +23,18 @@ Fixes go into the latest release only. Please check that a problem still happens
 ## The minimum we hold ourselves to
 
 MailCraft holds itself to every applicable requirement of the App Defense Alliance's Cloud
-Application Security Assessment (CASA), as an absolute minimum. Every security review checks
-against it. MailCraft passed a CASA assessment at assurance level 1 (AL1) in December 2026. **It doesn't meet that minimum yet:** three gaps are open, and they are fixed before
-feature work. [`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements,
+Application Security Assessment (CASA) and Desktop Application Security Assessment (DASA), as an
+absolute minimum. Every security review checks
+against them. MailCraft passed a CASA assessment at assurance level 1 (AL1) in December 2026; it
+has had no DASA assessment. **It doesn't meet that minimum yet:** requirements of both are open or
+not yet verified, and gaps are fixed before feature work. [`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements,
 where each is met and the gaps still open. A requirement there that MailCraft doesn't meet is a
 vulnerability.
 
 ## What counts
 
 Anything that breaks what MailCraft promises (see `PRIVACY.md`, the rules in `AGENTS.md` and the
-CASA requirements), for example:
+CASA and DASA requirements), for example:
 
 - something in a message that runs, fetches from the network by itself, or reaches outside its
   display (HTML, CSS, a link, a picture, an attachment, a header);

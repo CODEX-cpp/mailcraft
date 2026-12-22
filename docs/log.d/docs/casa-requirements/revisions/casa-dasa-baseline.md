@@ -1,0 +1,1 @@
+| 2026-12-22 | major | The security baseline now covers DASA beside CASA, both pinned at ASA-WG v2.2.0: scope and components (the report relay is in), one row for each of the 89 requirements with PASS, FAIL, UNKNOWN or N/A, verification runs, gaps D1 to D10, exceptions, and every CASA status checked again |

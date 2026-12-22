@@ -1,0 +1,93 @@
+# The published release files, held against the security baseline (docs/casa-requirements.md):
+# hardening and signatures of what people download, on each system (packaging/ci/artifact-checks.sh).
+# A known FAIL of the baseline is reported and doesn't stop the run; anything that is worse than
+# the baseline says does. Read-only, with no secret: the files are inspected, never run.
+name: Release artifact checks
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release's tag, e.g. v0.19.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  linux:
+    name: Linux and Windows programs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packaging/ci/install-gitleaks.sh
+      - run: command -v llvm-readobj || { sudo apt-get update && sudo apt-get install -y llvm; }
+      - run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files -p '*-linux-*.tar.gz' -p '*-linux-x86_64.deb' \
+            -p '*-windows-*-portable.zip' -p 'SHA256SUMS*'
+      - run: packaging/ci/artifact-checks.sh linux files | tee linux.txt
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-linux, path: linux.txt, retention-days: 30 }
+
+  windows:
+    name: Windows signatures
+    runs-on: windows-latest
+    steps:
+      - name: Authenticode, on every program and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -D files -p '*-windows-*.msi' -p '*-windows-*-portable.zip'
+          if ($LASTEXITCODE) { throw 'the release files could not be downloaded' }
+          Get-ChildItem files -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName "files/$($_.BaseName)" }
+          $files = @(Get-ChildItem files -Recurse -Include *.exe, *.msi)
+          # Three architectures: two programs and an installer each.
+          if ($files.Count -ne 9) { throw "9 files expected, $($files.Count) found" }
+          $files | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            $ok = $s.Status -eq 'Valid' -and $null -ne $s.TimeStamperCertificate
+            $word = if ($ok) { 'ok' } else { 'bad' }
+            "DASA-2.2.1 $word $($_.Directory.Name)/$($_.Name): $($s.Status), timestamp $($null -ne $s.TimeStamperCertificate)"
+          } | Tee-Object -FilePath windows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-windows, path: windows.txt, retention-days: 30 }
+
+  macos:
+    name: macOS programs
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files -p '*-macos-universal.dmg' -p 'mailcraft-cli-*-macos-universal.zip'
+      - run: packaging/ci/artifact-checks.sh macos files | tee macos.txt
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: results-macos, path: macos.txt, retention-days: 30 }
+
+  baseline:
+    name: Against the baseline
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: results-*, path: results, merge-multiple: true }
+      - run: |
+          cat results/linux.txt results/windows.txt results/macos.txt >all.txt
+          cargo run --locked --package xtask -- baseline --results all.txt
