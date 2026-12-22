@@ -351,6 +351,46 @@ fn an_address_changed_elsewhere_while_a_change_waited_stays_on_the_card() {
     assert_eq!(after_known(&tidied, vec![edited, dock.clone()], "1 Mill\u{7} Lane"), ["11 Mill Lane A", "2 Engine Row B"]);
 }
 
+/// #3105: an address another device added at the place of one the card had, or of one added here,
+/// while a change waited stays on the card, with what this program doesn't show of it.
+#[test]
+fn an_address_added_elsewhere_at_the_place_of_another_stays_on_the_card() {
+    let at = |context: &str, flat: &str| json!({"contexts": {context: true}, "components": [{"kind": "name", "value": "1 Hill Street"}, {"kind": "apartment", "value": flat}]});
+    let row = |label: &str| PostalAddress { label: label.into(), street: "1 Hill Street".into(), ..Default::default() };
+    let home = PostalAddress { key: "a1".into(), read_as: row("home").said(), ..row("home") };
+    let elsewhere = PostalAddress { street: "7 Ropery Row".into(), ..Default::default() };
+    let after = |known: &[&PostalAddress], mine: &[&PostalAddress], there: Value| {
+        let [known, mine] = [known, mine].map(|l| l.iter().map(|a| (*a).clone()).collect::<Vec<_>>());
+        let (stand_in, [personal, ..]) = served();
+        let bo = stand_in.with(|d| {
+            let mut card = person("Bo Park", "bo@example.org", &personal);
+            card["addresses"] = there;
+            d.contacts.card(ACCOUNT, card)
+        });
+        let values = RemoteContact { addresses: mine, ..Default::default() };
+        let op = ContactOp { known_addresses: Some(known), ..op(ContactChangeKind::Change, 1, &bo, &[ContactField::Addresses], values) };
+        run_stand_in(&stand_in, &ask(JmapContactsRequest { ops: vec![op], ..Default::default() }));
+        stand_in.with(|d| {
+            let now = d.contacts.get(&bo).unwrap()["addresses"].as_object().cloned().unwrap();
+            let mut flats: Vec<String> = now
+                .values()
+                .flat_map(|a| a["components"].as_array().unwrap())
+                .filter(|p| p["kind"] == "apartment")
+                .map(|p| p["value"].as_str().unwrap().to_string())
+                .collect();
+            flats.sort();
+            (now.len(), flats.join(" "))
+        })
+    };
+    // Beside the one the card had, whatever its label; the change waiting is an address added here.
+    for context in ["work", "private"] {
+        let there = json!({"a1": at("private", "A"), "a3": at(context, "C")});
+        assert_eq!(after(&[&home], &[&home, &elsewhere], there), (3, "A C".to_string()), "{context}");
+    }
+    // At the place of the one added here: once, and it is the entry that is there.
+    assert_eq!(after(&[], &[&row("home")], json!({"a3": at("work", "C")})), (1, "C".to_string()));
+}
+
 #[test]
 fn what_the_server_says_no_with_comes_to_gone_denied_refused_or_failed() {
     let (stand_in, [personal, archive, _, _]) = served();
