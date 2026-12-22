@@ -686,7 +686,7 @@ fn free_space(file: &Path) -> Option<u64> {
         let dir = fs::canonicalize(dir).ok()?;
         // (`\\?\C:\…`, as Windows spells a path in full, against `C:\`.)
         let plain = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\").to_string());
-        let disks = sysinfo::Disks::new_with_refreshed_list();
+        let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
         disks.iter().filter(|d| plain.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(|d| d.available_space())
     }
     #[cfg(not(any(unix, windows)))]
