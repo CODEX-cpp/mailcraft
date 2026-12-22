@@ -76,31 +76,31 @@ fn a_failed_start_twice_running_offers_going_back() {
     let dir = scratch("starts");
     let folders = Folders::new(dir.clone());
     // Nothing installed: nothing is said, nothing written.
-    assert_eq!(at_start(&folders, "0.5.0"), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.5.0", true), UpdateStart::default());
     assert!(!folders.starts().exists());
     // 0.4.3 installed 0.5.0 and kept itself.
     write_record(&folders, &Record { from: "0.4.3".into(), to: "0.5.0".into(), back: false, settled: false }).unwrap();
     fs::create_dir_all(folders.previous()).unwrap();
     write_kept(&folders.previous(), &Kept { version: "0.4.3".into(), file: "m.AppImage".into(), sha256: None }).unwrap();
     // Two starts that didn't last; the third offers.
-    assert_eq!(at_start(&folders, "0.5.0"), UpdateStart::default());
-    assert_eq!(at_start(&folders, "0.5.0"), UpdateStart::default());
-    assert_eq!(at_start(&folders, "0.5.0").didnt_start, Some(("0.5.0".into(), "0.4.3".into())));
+    assert_eq!(at_start(&folders, "0.5.0", true), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.5.0", true), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.5.0", true).didnt_start, Some(("0.5.0".into(), "0.4.3".into())));
     // A run that lasted: the start worked, and nothing more is counted.
     settle(&folders, "0.5.0");
     assert!(!folders.starts().exists());
-    assert_eq!(at_start(&folders, "0.5.0"), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.5.0", true), UpdateStart::default());
     assert!(!folders.starts().exists());
     // Without a kept version to go back to, nothing is offered.
     write_record(&folders, &Record { from: "0.4.3".into(), to: "0.5.0".into(), back: false, settled: false }).unwrap();
     fs::remove_dir_all(folders.previous()).unwrap();
     for _ in 0..4 {
-        assert_eq!(at_start(&folders, "0.5.0").didnt_start, None);
+        assert_eq!(at_start(&folders, "0.5.0", true).didnt_start, None);
     }
     // Gone back: the version gone back to isn't offered going back again.
     write_record(&folders, &Record { from: "0.5.0".into(), to: "0.4.3".into(), back: true, settled: false }).unwrap();
     for _ in 0..4 {
-        assert_eq!(at_start(&folders, "0.4.3").didnt_start, None);
+        assert_eq!(at_start(&folders, "0.4.3", true).didnt_start, None);
     }
     let _ = fs::remove_dir_all(&dir);
 }
@@ -111,15 +111,15 @@ fn an_update_that_didnt_happen_is_said_once() {
     let folders = Folders::new(dir.clone());
     write_record(&folders, &Record { from: "0.4.3".into(), to: "0.5.0".into(), back: false, settled: false }).unwrap();
     // Windows' prompt answered no: 0.4.3 starts again.
-    assert_eq!(at_start(&folders, "0.4.3").not_installed.as_deref(), Some("0.5.0"));
-    assert_eq!(at_start(&folders, "0.4.3"), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.4.3", true).not_installed.as_deref(), Some("0.5.0"));
+    assert_eq!(at_start(&folders, "0.4.3", true), UpdateStart::default());
     write_record(&folders, &Record { from: "0.5.0".into(), to: "0.4.3".into(), back: true, settled: false }).unwrap();
-    assert_eq!(at_start(&folders, "0.5.0").not_gone_back.as_deref(), Some("0.4.3"));
+    assert_eq!(at_start(&folders, "0.5.0", true).not_gone_back.as_deref(), Some("0.4.3"));
     // A hostile or broken record is none.
     fs::write(folders.record(), b"{\"from\": \"0.4.3\", \"to\": \"../../x\"}").unwrap();
-    assert_eq!(at_start(&folders, "0.4.3"), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.4.3", true), UpdateStart::default());
     fs::write(folders.record(), vec![b'['; 100_000]).unwrap();
-    assert_eq!(at_start(&folders, "0.4.3"), UpdateStart::default());
+    assert_eq!(at_start(&folders, "0.4.3", true), UpdateStart::default());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -599,4 +599,45 @@ fn a_start_counts_as_working_only_once_its_window_is_there() {
     assert!(settled(true));
     // No graphics system could draw it: never, however long that took.
     assert!(!settled(false));
+}
+
+#[test]
+fn starts_beside_a_running_window_are_not_failed_ones() {
+    let folders = Folders::new(scratch("others-running"));
+    write_record(&folders, &Record { from: "0.4.3".into(), to: "0.5.0".into(), back: false, settled: false }).unwrap();
+    fs::create_dir_all(folders.previous()).unwrap();
+    write_kept(&folders.previous(), &Kept { version: "0.4.3".into(), file: "m.AppImage".into(), sha256: None }).unwrap();
+    let start = || {
+        let (others, held) = others_running(&folders);
+        (at_start(&folders, "0.5.0", !others), others, held)
+    };
+    // Four mailboxes opened within the first minute: nothing failed, nothing is offered.
+    let windows: Vec<_> = (0..4).map(|_| start()).collect();
+    assert_eq!(windows.iter().map(|w| w.1).collect::<Vec<_>>(), [false, true, true, true]);
+    assert!(windows.iter().all(|w| w.0 == UpdateStart::default()));
+    // One of them still runs.
+    let last = windows.into_iter().next_back();
+    assert!(start().1);
+    // None does: the first, that never settled, and the next count, and the one after offers.
+    drop(last);
+    assert_eq!(start().0, UpdateStart::default());
+    assert!(start().0.didnt_start.is_some());
+}
+
+#[test]
+fn an_update_being_installed_is_left_alone_by_another_start() {
+    let folders = Folders::new(scratch("being-installed"));
+    let record = Record { from: "0.4.3".into(), to: "0.5.0".into(), back: false, settled: false };
+    write_record(&folders, &record).unwrap();
+    fs::create_dir_all(folders.handed()).unwrap();
+    let installer = open_lock(&folders).unwrap();
+    installer.try_lock().unwrap();
+    assert_eq!(at_start(&folders, "0.4.3", true), UpdateStart::default());
+    assert_eq!(read_record(&folders), Some(record));
+    assert!(folders.handed().exists());
+    // It has gone, and 0.4.3 is still the one here: the update didn't happen.
+    drop(installer);
+    assert_eq!(at_start(&folders, "0.4.3", true).not_installed.as_deref(), Some("0.5.0"));
+    assert_eq!(read_record(&folders), None);
+    assert!(!folders.handed().exists());
 }

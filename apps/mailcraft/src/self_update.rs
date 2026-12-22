@@ -37,7 +37,7 @@
 //! wasn't installed after all, or one that didn't start twice running, which offers to go back.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -102,6 +102,10 @@ impl Folders {
     }
     fn lock(&self) -> PathBuf {
         self.root.join("update.lock")
+    }
+    /// Held, shared, by every window that is running ([`others_running`]).
+    fn running(&self) -> PathBuf {
+        self.root.join("running.lock")
     }
     /// On Windows: the copy of the program that installs the `.msi`, and the installer's log.
     fn helper(&self) -> PathBuf {
@@ -222,15 +226,25 @@ fn write_kept(dir: &Path, kept: &Kept) -> io::Result<()> {
 /// At the start of version `running`, before the window and once it is known that there will be one
 /// (not for a start that hands over to a window already open): what came of the last update, and a
 /// start of a newly installed version counted until it has run a minute ([`settle`]).
-pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
+///
+/// Not `alone` ([`others_running`]): a start beside a window that runs is neither counted nor offers
+/// to go back, as the starts not finished yet may be those windows' own.
+///
+/// While an update is being installed (its lock is held, [`on_exit`]) nothing of it is touched: its
+/// record is not one of an update that failed, and what it hands over is in use.
+pub fn at_start(folders: &Folders, running: &str, alone: bool) -> UpdateStart {
     let mut out = UpdateStart::default();
-    // What is left of an `.msi` installed from a copy of the program: it has done its work.
-    let _ = fs::remove_dir_all(folders.helper().join("program"));
-    let _ = fs::remove_dir_all(folders.mount());
-    let _ = fs::remove_dir_all(folders.handed());
+    let lock = open_lock(folders).ok();
+    let installing = lock.as_ref().is_some_and(|l| matches!(l.try_lock(), Err(TryLockError::WouldBlock)));
+    if !installing {
+        // What is left of an `.msi` installed from a copy of the program: it has done its work.
+        let _ = fs::remove_dir_all(folders.helper().join("program"));
+        let _ = fs::remove_dir_all(folders.mount());
+        let _ = fs::remove_dir_all(folders.handed());
+    }
     let Some(record) = read_record(folders) else { return out };
     if record.to == running {
-        if !record.settled {
+        if !record.settled && alone {
             let starts = read_json(&folders.starts());
             let same = starts.as_ref().and_then(|s| s.get("version")).and_then(Value::as_str) == Some(running);
             let unfinished = if same { starts.as_ref().and_then(|s| s.get("unfinished")).and_then(Value::as_u64).unwrap_or(0) } else { 0 };
@@ -242,6 +256,8 @@ pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
                 log::warn!("couldn't note this start of a newly installed MailCraft: {}", e.kind());
             }
         }
+    } else if installing {
+        log::info!("an update to MailCraft {} is being installed; its record is left alone", record.to);
     } else {
         if record.from == running {
             // What was to be installed when MailCraft last closed wasn't.
@@ -277,6 +293,21 @@ pub fn settle_after_window(window: &Receiver<()>, lasting: Duration, settle: imp
         std::thread::sleep(lasting);
         settle();
     }
+}
+
+/// Whether other windows of MailCraft are running with these folders (each has a mailbox of its
+/// own), and the file that says so of this one for as long as it is kept open. `false` where there
+/// is no way to tell.
+pub fn others_running(folders: &Folders) -> (bool, Option<File>) {
+    let file = mailcraft_engine::store::create_private_dir_all(&folders.root)
+        .and_then(|()| fs::OpenOptions::new().create(true).truncate(false).write(true).open(folders.running()));
+    let Ok(file) = file else { return (false, None) };
+    let others = matches!(file.try_lock(), Err(TryLockError::WouldBlock));
+    if !others {
+        let _ = file.unlock();
+    }
+    let _ = file.try_lock_shared();
+    (others, Some(file))
 }
 
 /// Held by a program that has installed a new version and is about to exit, until it has.

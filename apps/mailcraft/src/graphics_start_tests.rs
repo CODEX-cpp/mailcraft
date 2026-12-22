@@ -31,11 +31,15 @@ fn make(creator: AppCreator<'_>) -> Result<(), String> {
 
 /// A device of wgpu's own stand-in for a graphics card, which draws nothing.
 fn stand_in_device() -> eframe::wgpu::Device {
+    stand_in_device_and_queue().0
+}
+
+fn stand_in_device_and_queue() -> (eframe::wgpu::Device, eframe::wgpu::Queue) {
     let mut descriptor = InstanceDescriptor { backends: Backends::NOOP, ..InstanceDescriptor::new_without_display_handle() };
     descriptor.backend_options.noop.enable = true;
     let instance = Instance::new(descriptor);
     let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
-    block_on(adapter.request_device(&Default::default())).unwrap().0
+    block_on(adapter.request_device(&Default::default())).unwrap()
 }
 
 /// Asks `device` for a buffer it refuses.
@@ -206,11 +210,16 @@ fn a_device_lost_before_the_window_gives_way_to_the_other_backend() {
 
 #[test]
 fn a_device_the_program_lets_go_of_is_no_trouble() {
-    let device = stand_in_device();
+    // (Without its queue a device that is let go of isn't told as lost.)
+    let (device, _queue) = stand_in_device_and_queue();
     let troubles = Troubles::default();
     troubles.listen_to(&device);
+    // (wgpu's stand-in can't be lost by itself; its callback, once called, is let go of, and with it
+    // its share of `troubles`: so it was registered, and called.)
+    let shares = Arc::strong_count(&troubles.0);
     device.destroy();
     let _ = device.poll(eframe::wgpu::PollType::Poll);
+    assert_eq!(Arc::strong_count(&troubles.0), shares - 1);
     drop(device);
     assert_eq!(troubles.first(), None);
     troubles.lost(DeviceLostReason::Destroyed, "");

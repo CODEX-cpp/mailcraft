@@ -1918,9 +1918,12 @@ fn main() -> eframe::Result {
     // minute worked. Only now that this start makes a window of its own: one that handed its files
     // to the window already open is not a start that failed.
     let (window_there, window) = std::sync::mpsc::channel();
+    let mut _running = None; // (Held until this program ends.)
     let update_start = match &updates {
         Some(updates) => {
-            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
+            let (others, held) = self_update::others_running(&updates.folders);
+            _running = held;
+            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"), !others);
             let folders = updates.folders.clone();
             let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
                 self_update::settle_after_window(&window, self_update::SETTLED_AFTER, || {
