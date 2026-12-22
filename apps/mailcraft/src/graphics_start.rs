@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use eframe::{
     AppCreator, NativeOptions,
     egui_wgpu::{WgpuSetup, WgpuSetupExisting},
-    wgpu::{Backends, Dx12SwapchainKind, RequestAdapterOptions},
+    wgpu::{Backends, DeviceLostReason, Dx12SwapchainKind, RequestAdapterOptions},
 };
 
 use crate::block_on::block_on;
@@ -73,10 +73,21 @@ impl Troubles {
     }
 
     /// Hears every error of `device` that nothing else catches, in place of wgpu's own handler,
-    /// which panics.
+    /// which panics; and that the device is lost, which wgpu tells nobody else: it only leaves a
+    /// device that does nothing, and egui panics at the first frame drawn with it.
     pub fn listen_to(&self, device: &eframe::wgpu::Device) {
         let troubles = self.clone();
         device.on_uncaptured_error(Arc::new(move |error: eframe::wgpu::Error| troubles.note(&error.to_string())));
+        let troubles = self.clone();
+        device.set_device_lost_callback(move |reason, message| troubles.lost(reason, &message));
+    }
+
+    /// Notes that the device is lost (a driver that was reset, or that failed in a way wgpu doesn't
+    /// know), unless the program let go of it itself.
+    fn lost(&self, reason: DeviceLostReason, message: &str) {
+        if reason != DeviceLostReason::Destroyed {
+            self.note(&format!("the graphics device is lost: {message}"));
+        }
     }
 }
 

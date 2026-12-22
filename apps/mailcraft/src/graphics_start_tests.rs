@@ -187,3 +187,32 @@ fn a_device_that_is_refused_rules_out_its_own_backend_alone() {
     let none = open_device(&options(false), &Troubles::default()).map(|_| ()).unwrap_err();
     assert_eq!(none.0, Backends::NOOP | Backends::BROWSER_WEBGPU, "{}", none.1);
 }
+
+#[test]
+fn a_device_lost_before_the_window_gives_way_to_the_other_backend() {
+    // wgpu reports a lost device to its own callback alone, never as an error.
+    let (made, mut seen) = (Rc::new(Cell::new(0)), Vec::new());
+    let ended = start(Backends::DX12, BOTH, counting(&made), |backends, troubles, creator| {
+        seen.push(backends);
+        if backends == Backends::DX12 {
+            troubles.lost(DeviceLostReason::Unknown, "a driver");
+        }
+        (backends, make(creator))
+    });
+    assert_eq!(ended, Ok(Ok(())));
+    assert_eq!(seen, [Backends::DX12, Backends::GL]);
+    assert_eq!(made.get(), 1);
+}
+
+#[test]
+fn a_device_the_program_lets_go_of_is_no_trouble() {
+    let device = stand_in_device();
+    let troubles = Troubles::default();
+    troubles.listen_to(&device);
+    device.destroy();
+    let _ = device.poll(eframe::wgpu::PollType::Poll);
+    drop(device);
+    assert_eq!(troubles.first(), None);
+    troubles.lost(DeviceLostReason::Destroyed, "");
+    assert_eq!(troubles.first(), None);
+}

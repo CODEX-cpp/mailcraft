@@ -8,6 +8,8 @@
 #   tree needs are allowed for exactly the crate that needs them.
 # - bans: two versions of one crate warn (the GUI stack brings some).
 # - sources: crates.io, and our forks of winit and wgpu from their git repositories alone.
+#   An advisory is never matched to a crate from git: xtask/forks has the same versions from
+#   crates.io, checked in the forks' place.
 
 [graph]
 all-features = true

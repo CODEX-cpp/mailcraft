@@ -240,7 +240,7 @@ gap is listed under [Gaps against CASA](#gaps-against-casa).
 
 | CASA | ASVS | Requirement (our words) | How MailCraft meets it | Status |
 |---|---|---|---|---|
-| 6.1.1 | — | No component with a known exploitable vulnerability | `cargo deny` refuses RustSec advisories in CI (`deny` job), in `cargo xtask ci` and daily for both lock files (`.github/workflows/audit.yml`); Dependabot weekly for crates and actions (`.github/dependabot.yml`); an advisory may be ignored only with its reason in `deny.toml` | Met |
+| 6.1.1 | — | No component with a known exploitable vulnerability | `cargo deny` refuses RustSec advisories in CI (`deny` job), in `cargo xtask ci` and daily for both lock files (`.github/workflows/audit.yml`); Dependabot weekly for crates and actions (`.github/dependabot.yml`). cargo-deny matches no advisory to a crate that comes from git, so the crates of our own forks (winit, wgpu) are checked in the same places as the crates.io versions they start from (`xtask/forks`; `xtask/src/forks.rs` fails when one is missing), and are moved by hand, not by Dependabot; an advisory may be ignored only with its reason in `deny.toml` | Met |
 
 **6.2 Disable debug modes in production environments**
 
