@@ -405,6 +405,23 @@ Each release also carries `mailcraft-<version>.intoto.jsonl`: the build provenan
 (which workflow run, at which commit, made each file), as a file, so it can be checked without
 GitHub's command line (`gh attestation verify <file> -R UCSLabs/mailcraft` does the same
 online).
+## The GPG key
+
+Linux package managers check GPG signatures, not the ed25519 one above. `packaging/sign-gpg.sh`
+signs each .deb inside itself (`_gpgorigin`, as `debsigs` does) and `SHA256SUMS.txt` beside itself
+(`SHA256SUMS.txt.asc`), and checks every signature with the public key alone before it is published.
+Until there is a key it says so and the release goes on without.
+
+- **Making the key (once, by the owner, offline):** an ed25519 signing key of the project's own, with
+  no passphrase and an expiry date: `gpg --quick-generate-key "MailCraft releases" ed25519 sign 2y`.
+- **The public key** goes into the repository as `packaging/release-gpg.asc`
+  (`gpg --armor --export <fingerprint>`), and its fingerprint on the website.
+- **The secret** goes into the `release` environment as `MAILCRAFT_GPG_KEY`
+  (`gpg --armor --export-secret-keys <fingerprint>`), and nowhere else. The script holds it in a folder
+  of its own, removed when it ends.
+- **Checking by hand:** `gpg --import packaging/release-gpg.asc`, then
+  `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`.
+
 ## The Android release
 
 **On again from 0.17.0:** `release.yml`'s `android` and `android-e2e` jobs run only when the

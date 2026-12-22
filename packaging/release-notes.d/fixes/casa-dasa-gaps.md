@@ -1,0 +1,4 @@
+- Pictures with an `http` address are now downloaded over an encrypted connection. When a picture's server has none, MailCraft asks before downloading it without encryption ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).
+- On Windows, MailCraft loads the system's libraries from the system folder alone, never one placed beside a portable copy ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).
+- The senders, files and searches your settings remember are encrypted in the settings file, with the key in the system's credential store. An older version of MailCraft can't read them and starts those lists afresh ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).
+- Errors in the window name a file without saying which folder it is in ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).

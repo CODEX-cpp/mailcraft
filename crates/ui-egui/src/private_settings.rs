@@ -176,11 +176,8 @@ fn from_hex(text: &str) -> Option<Zeroizing<Vec<u8>>> {
         return None;
     }
     let digit = |b: u8| char::from(b).to_digit(16).and_then(|d| u8::try_from(d).ok());
-    text.as_bytes()
-        .chunks_exact(2)
-        .map(|pair| Some(digit(*pair.first()?)? << 4 | digit(*pair.get(1)?)?))
-        .collect::<Option<Vec<u8>>>()
-        .map(Zeroizing::new)
+    let (pairs, _) = text.as_bytes().as_chunks::<2>();
+    pairs.iter().map(|[high, low]| Some(digit(*high)? << 4 | digit(*low)?)).collect::<Option<Vec<u8>>>().map(Zeroizing::new)
 }
 
 /// `private` sealed: a nonce, the ciphertext and its tag, in hexadecimal.

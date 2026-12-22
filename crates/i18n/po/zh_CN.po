@@ -1688,6 +1688,11 @@ msgstr "日程"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "同意身份提供程序域之外的地址，或输入其他地址"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5314,6 +5319,11 @@ msgstr "流量节省程序已开启，因此图片会等到您要求时再下载
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "Data in this browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Data on this computer"
 msgstr "这台计算机上的数据"
@@ -6054,6 +6064,11 @@ msgstr "下载完整邮件"
 msgid "Download Pictures"
 msgstr "下载图片"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Download Pictures Without Encryption"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -6077,6 +6092,11 @@ msgstr "自动下载邮件中的图片"
 #, fuzzy
 msgid "Download Pictures in Mail from Contacts"
 msgstr "下载来自联系人的邮件中的图片"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download Without Encryption"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6161,6 +6181,16 @@ msgstr "再次下载此邮件送达时的原始字节"
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "重新下载此邮件的原始字节，以检查其数字签名"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download without encryption"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Download without encryption…"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6852,6 +6882,11 @@ msgstr "其中的其他所有内容都将照常打开。"
 #, fuzzy
 msgid "Everything else is gone. MailCraft quits when you close this."
 msgstr "其余内容均已删除。关闭此窗口时 MailCraft 将退出。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Everything else is gone. MailCraft starts again when you close this."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -8457,6 +8492,11 @@ msgstr "隐藏详细信息"
 msgid "Hide MailCraft"
 msgstr "隐藏 MailCraft"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Hide Names and Subjects in Titles and Alerts"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -8474,6 +8514,11 @@ msgstr "隐藏此副本"
 #, fuzzy
 msgid "Hide details"
 msgstr "隐藏详细信息"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Hide names and subjects in desktop alerts and window titles"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -11335,7 +11380,7 @@ msgid "Merged PRs"
 msgstr "已合并的 PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "邮件"
@@ -11542,6 +11587,16 @@ msgstr "Microsoft 不为此类账户提供此功能。"
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft 在此地址没有邮箱"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is being asked already: finish on its page in the browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
 #, fuzzy
@@ -11691,6 +11746,11 @@ msgstr "Microsoft 页面未返回批准结果：可能是在该页面拒绝了�
 #, fuzzy
 msgid "Microsoft's page opens in your browser to ask for your permission, once."
 msgstr "系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -14193,6 +14253,11 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "只有会议组织者可以更改会议时间。"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Only the owner can sign out of Microsoft everywhere, in the window"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
@@ -16118,6 +16183,11 @@ msgstr "删除 MailCraft 的数据"
 #, fuzzy
 msgid "Remove MailCraft's Data from This Computer"
 msgstr "从此计算机中删除 MailCraft 的数据"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Remove MailCraft's data from this browser…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18927,6 +18997,16 @@ msgstr "再次登录"
 msgid "Sign In Again for Automatic Replies"
 msgstr "重新登录以使用自动回复"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign Out Everywhere"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Sign Out of Microsoft Everywhere"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18974,6 +19054,11 @@ msgstr "管理员批准后重新登录"
 #, fuzzy
 msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "请重新登录：Microsoft 页面将在浏览器中打开。期间邮件和日历仍可照常使用。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19076,6 +19161,16 @@ msgstr "使用“发送/接收”登录，以查看其他人的忙闲状态。"
 #, fuzzy
 msgid "Sign in with your identity provider (OAuth 2.0) instead"
 msgstr "改为使用身份提供程序登录（OAuth 2.0）"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19401,6 +19496,11 @@ msgstr "部分邮件无法拖出：前 20 封之后的邮件，以及无法写�
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
 msgstr "如上所列，部分内容仍然保留。关闭此窗口时，MailCraft 将退出。"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -19424,6 +19524,11 @@ msgstr "其中一些位于选择时间处显示的日历中，另一些位于其
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "其中一些会邀请人们参加新会议，另一些会通知他们有更改：请逐个剪切，以便分别询问每一项。未做任何更改。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -20006,6 +20111,11 @@ msgstr "标签"
 #, fuzzy
 msgid "Take back that you verified it"
 msgstr "取消已验证标记"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21393,6 +21503,11 @@ msgstr "生成该签名的密钥不具备签名权限。"
 msgid "The key was removed from this computer."
 msgstr "密钥已从此计算机上移除。"
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "The line above the status bar after a Microsoft work or school account is removed"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
@@ -22119,6 +22234,11 @@ msgstr "发件人名称显示为 {brand}，但此邮件来自 {real}，而 {doma
 #, fuzzy
 msgid "The sender's name shows {shown}, but the message came from {real}."
 msgstr "发件人名称显示为 {shown}，但邮件来自 {real}。"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22857,6 +22977,11 @@ msgstr "没有其他可移动到的联系人文件夹。"
 #, fuzzy
 msgid "There is no picture on the clipboard."
 msgstr "剪贴板上没有图片。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "There is no removed Microsoft account to sign out"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23972,6 +24097,11 @@ msgid "This message's Digital signature can't be checked."
 msgstr "无法验证此邮件的数字签名。"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "This message's pictures are downloaded over an encrypted connection only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
@@ -24047,6 +24177,11 @@ msgstr "图片已下载，但无法显示。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "这将删除 MailCraft 在此计算机上保存的所有内容：所有账户的邮件、附件、联系人、日历和设置，系统凭据存储中记住的登录信息，以及已下载的图片、已打开的附件和日志。"
@@ -24092,6 +24227,11 @@ msgstr "此共享邮箱所属的账户已不存在：请移除共享邮箱后重
 #, fuzzy
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "此签名含有图片或自定义版式。请在电脑上修改。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26406,7 +26546,7 @@ msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` 为 installsItself 或 didntStart"
 
 #. interface
-#: crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
 msgstr "`value` 为 true 或 false"
@@ -27576,6 +27716,11 @@ msgstr "它会打开、替换或保存邮箱文件"
 #, fuzzy
 msgid "it sets more than one importance"
 msgstr "它设置了多个重要性级别"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "it stopped before it was done"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
@@ -31103,6 +31248,11 @@ msgstr "{address} 不是此账户的发件人地址（请在账户设置中添�
 #, fuzzy
 msgid "{address} looks like {like}, which you write to, but isn't the same address."
 msgstr "{address} 与你写信的 {like} 很相似，但不是同一个地址。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "{address} wasn't signed out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

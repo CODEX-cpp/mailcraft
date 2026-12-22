@@ -531,8 +531,9 @@ Watches or changes traffic between MailCraft and its servers.
   the domain, and has the sign-in only after the owner's yes inside it too (AU3-V1, as §3.1.5.4 asks
   the user, and RFC 9525 §6.1.1 lets a name from the DNS be checked against only once the user has
   associated it). A forged or stale alias costs a question, never the password.
-- The one thing fetched over plain `http` is a picture the owner asked for, when that is the address
-  the message gives; nothing of the owner's travels with it.
+- The one thing that can be fetched over plain `http` is a picture the owner asked for whose address
+  is `http`: it is asked for over `https` first, and over `http` only when that fails and the owner
+  says so for that message; nothing of the owner's travels with it.
 
 ### A hostile mailbox or import file
 

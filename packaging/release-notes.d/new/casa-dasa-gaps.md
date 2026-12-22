@@ -1,0 +1,3 @@
+- File › Options can leave names and subjects out of window titles and new-mail alerts ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).
+- After you remove a work or school Microsoft account, Sign out everywhere… ends all of its sign-ins at Microsoft ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).
+- The browser build can remove everything it keeps in your browser, from File › Info ([#3150](https://github.com/UCSLabs/mailcraft/pull/3150)).

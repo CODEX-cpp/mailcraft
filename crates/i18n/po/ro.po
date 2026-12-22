@@ -1696,6 +1696,11 @@ msgstr "Agendă"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Acceptați adresele din afara domeniului furnizorului de identitate sau introduceți altele"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5328,6 +5333,11 @@ msgstr "Economizorul de date este activat, așa că imaginile așteaptă până 
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "Data in this browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Data on this computer"
 msgstr "Date pe acest computer"
@@ -6069,6 +6079,11 @@ msgstr "Descărcare integrală mesaje"
 msgid "Download Pictures"
 msgstr "Descărcare imagini"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Download Pictures Without Encryption"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -6092,6 +6107,11 @@ msgstr "Descărcare automată imagini din e-mail"
 #, fuzzy
 msgid "Download Pictures in Mail from Contacts"
 msgstr "Descarcă imaginile din mesajele de la contacte"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download Without Encryption"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6176,6 +6196,16 @@ msgstr "Descărcați din nou octeții cu care a sosit acest mesaj"
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "Descărcați din nou octeții cu care a sosit acest mesaj, ca să-i verificați semnătura digitală"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download without encryption"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Download without encryption…"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6885,6 +6915,11 @@ msgstr "Restul conținutului se deschide ca de obicei."
 #, fuzzy
 msgid "Everything else is gone. MailCraft quits when you close this."
 msgstr "Restul a dispărut. MailCraft se închide când închideți această fereastră."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Everything else is gone. MailCraft starts again when you close this."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -8498,6 +8533,11 @@ msgstr "Ascundere detalii"
 msgid "Hide MailCraft"
 msgstr "Ascundere MailCraft"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Hide Names and Subjects in Titles and Alerts"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -8515,6 +8555,11 @@ msgstr "Ascundere această copie"
 #, fuzzy
 msgid "Hide details"
 msgstr "Ascunde detaliile"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Hide names and subjects in desktop alerts and window titles"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -11384,7 +11429,7 @@ msgid "Merged PRs"
 msgstr "PR-uri îmbinate"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Mesaj"
@@ -11591,6 +11636,16 @@ msgstr "Microsoft nu oferă aceasta pentru acest tip de cont."
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft nu are o cutie poștală la această adresă"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is being asked already: finish on its page in the browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
 #, fuzzy
@@ -11740,6 +11795,11 @@ msgstr "Pagina Microsoft a revenit fără aprobare: a fost refuzată acolo sau p
 #, fuzzy
 msgid "Microsoft's page opens in your browser to ask for your permission, once."
 msgstr "Pagina Microsoft se deschide în browser ca să vă ceară permisiunea, o singură dată."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -14248,6 +14308,11 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Doar organizatorul întâlnirii îi poate schimba ora."
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Only the owner can sign out of Microsoft everywhere, in the window"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
@@ -16177,6 +16242,11 @@ msgstr "Eliminare date MailCraft"
 #, fuzzy
 msgid "Remove MailCraft's Data from This Computer"
 msgstr "Eliminare date MailCraft de pe acest computer"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Remove MailCraft's data from this browser…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -19000,6 +19070,16 @@ msgstr "Conectare din nou"
 msgid "Sign In Again for Automatic Replies"
 msgstr "Conectare din nou pentru răspunsuri automate"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign Out Everywhere"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Sign Out of Microsoft Everywhere"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19047,6 +19127,11 @@ msgstr "Conectați-vă din nou, după ce un administrator a aprobat"
 #, fuzzy
 msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "Conectați-vă din nou: pagina Microsoft se deschide în browser. Între timp, e-mailul și calendarul funcționează ca până acum."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19149,6 +19234,16 @@ msgstr "Conectați-vă cu Trimitere/primire ca să vedeți când sunt ocupate al
 #, fuzzy
 msgid "Sign in with your identity provider (OAuth 2.0) instead"
 msgstr "Conectați-vă în schimb cu furnizorul de identitate (OAuth 2.0)"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19474,6 +19569,11 @@ msgstr "Unele mesaje nu au putut fi trase afară: cele de după primele 20 și c
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
 msgstr "O parte din ele sunt încă acolo, așa cum se vede mai sus. MailCraft se închide când închideți această fereastră."
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -19497,6 +19597,11 @@ msgstr "Unele sunt în calendarele afișate acolo unde s-a ales ora, iar altele 
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Unele invită oamenii la o întâlnire nouă, iar altele îi anunță de o schimbare: decupați-le pe rând, ca fiecare să fie întrebată separat. Nu s-a schimbat nimic."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -20079,6 +20184,11 @@ msgstr "Etichete"
 #, fuzzy
 msgid "Take back that you verified it"
 msgstr "Retrageți confirmarea că ați verificat-o"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21478,6 +21588,11 @@ msgstr "Cheia care a creat-o nu are voie să semneze."
 msgid "The key was removed from this computer."
 msgstr "Cheia a fost eliminată de pe acest computer."
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "The line above the status bar after a Microsoft work or school account is removed"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
@@ -22206,6 +22321,11 @@ msgstr "Numele expeditorului spune {brand}, dar acest mesaj a venit de la {real}
 #, fuzzy
 msgid "The sender's name shows {shown}, but the message came from {real}."
 msgstr "Numele expeditorului arată {shown}, dar mesajul a venit de la {real}."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22956,6 +23076,11 @@ msgstr "Nu există alt dosar de contacte în care să muți."
 #, fuzzy
 msgid "There is no picture on the clipboard."
 msgstr "Nu există nicio imagine în clipboard."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "There is no removed Microsoft account to sign out"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -24089,6 +24214,11 @@ msgid "This message's Digital signature can't be checked."
 msgstr "Semnătura digitală a acestui mesaj nu poate fi verificată."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "This message's pictures are downloaded over an encrypted connection only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
@@ -24168,6 +24298,11 @@ msgstr "Această imagine a fost descărcată, dar nu poate fi afișată."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Aceasta elimină tot ce păstrează MailCraft pe acest computer: e-mailurile, atașamentele, contactele, calendarul și setările tuturor conturilor, conectările memorate în depozitul de acreditări al sistemului, imaginile descărcate, atașamentele deschise și jurnalele."
@@ -24213,6 +24348,11 @@ msgstr "Contul acestei cutii poștale partajate nu mai există: eliminați cutia
 #, fuzzy
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Această semnătură are o imagine sau o aranjare proprie. Modificați-o pe computer."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26535,7 +26675,7 @@ msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` este installsItself sau didntStart"
 
 #. interface
-#: crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
 msgstr "`value` este true sau false"
@@ -27712,6 +27852,11 @@ msgstr "deschide, înlocuiește sau salvează fișierul cutiei poștale"
 #, fuzzy
 msgid "it sets more than one importance"
 msgstr "setează mai multe niveluri de importanță"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "it stopped before it was done"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
@@ -31244,6 +31389,11 @@ msgstr "{address} nu este una dintre adresele de expeditor ale acestui cont (ad�
 #, fuzzy
 msgid "{address} looks like {like}, which you write to, but isn't the same address."
 msgstr "{address} seamănă cu {like}, căruia îi scrii, dar nu este aceeași adresă."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "{address} wasn't signed out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

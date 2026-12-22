@@ -787,7 +787,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                             if mailcraft_engine::sync_driver::signed_in_as_other(&request.account, &tokens) {
                                 return Err(SOMEONE_ELSE.to_string().into());
                             }
-                            tokens.access.into()
+                            tokens.access
                         }
                     };
                 }

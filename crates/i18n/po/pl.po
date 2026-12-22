@@ -1698,6 +1698,11 @@ msgstr "Agenda"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Zaakceptuj adresy spoza domeny dostawcy tożsamości lub wprowadź inne"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5330,6 +5335,11 @@ msgstr "Oszczędzanie danych jest włączone, więc obrazy czekają, aż o nie p
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "Data in this browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Data on this computer"
 msgstr "Dane na tym komputerze"
@@ -6071,6 +6081,11 @@ msgstr "Pobierz wiadomości w całości"
 msgid "Download Pictures"
 msgstr "Pobierz obrazy"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Download Pictures Without Encryption"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -6094,6 +6109,11 @@ msgstr "Pobieraj obrazy w wiadomościach automatycznie"
 #, fuzzy
 msgid "Download Pictures in Mail from Contacts"
 msgstr "Pobieraj obrazy w wiadomościach od kontaktów"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download Without Encryption"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6178,6 +6198,16 @@ msgstr "Pobierz ponownie bajty, w których przyszła ta wiadomość"
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "Pobierz ponownie bajty, w których przyszła ta wiadomość, aby sprawdzić jej podpis cyfrowy"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Download without encryption"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "Download without encryption…"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6887,6 +6917,11 @@ msgstr "Wszystko inne w nim otwiera się jak zwykle."
 #, fuzzy
 msgid "Everything else is gone. MailCraft quits when you close this."
 msgstr "Cała reszta zniknęła. MailCraft zamknie się po zamknięciu tego okna."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Everything else is gone. MailCraft starts again when you close this."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -8502,6 +8537,11 @@ msgstr "Ukryj szczegóły"
 msgid "Hide MailCraft"
 msgstr "Ukryj MailCraft"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Hide Names and Subjects in Titles and Alerts"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -8519,6 +8559,11 @@ msgstr "Ukryj tę kopię"
 #, fuzzy
 msgid "Hide details"
 msgstr "Ukryj szczegóły"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Hide names and subjects in desktop alerts and window titles"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -11388,7 +11433,7 @@ msgid "Merged PRs"
 msgstr "Scalone PR-y"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Wiadomość"
@@ -11595,6 +11640,16 @@ msgstr "Microsoft nie oferuje tego dla tego rodzaju konta."
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft nie ma skrzynki pocztowej pod tym adresem"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is being asked already: finish on its page in the browser"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
 #, fuzzy
@@ -11744,6 +11799,11 @@ msgstr "Strona Microsoft wróciła bez zatwierdzenia: odmówiono tam zgody albo 
 #, fuzzy
 msgid "Microsoft's page opens in your browser to ask for your permission, once."
 msgstr "Strona Microsoftu otworzy się w przeglądarce, aby jednorazowo poprosić o zgodę."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -14252,6 +14312,11 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Tylko organizator spotkania może zmienić jego termin."
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Only the owner can sign out of Microsoft everywhere, in the window"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
@@ -16181,6 +16246,11 @@ msgstr "Usuń dane programu MailCraft"
 #, fuzzy
 msgid "Remove MailCraft's Data from This Computer"
 msgstr "Usuń dane programu MailCraft z tego komputera"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Remove MailCraft's data from this browser…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -19004,6 +19074,16 @@ msgstr "Zaloguj się ponownie"
 msgid "Sign In Again for Automatic Replies"
 msgstr "Zaloguj się ponownie dla odpowiedzi automatycznych"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign Out Everywhere"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Sign Out of Microsoft Everywhere"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19051,6 +19131,11 @@ msgstr "Zaloguj się ponownie, gdy administrator zatwierdzi"
 #, fuzzy
 msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "Zaloguj się ponownie: strona Microsoft otworzy się w przeglądarce. Poczta i kalendarz działają w międzyczasie jak dotąd."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19153,6 +19238,16 @@ msgstr "Zaloguj się przez Wyślij/Odbierz, aby zobaczyć, kiedy inni są zajęc
 #, fuzzy
 msgid "Sign in with your identity provider (OAuth 2.0) instead"
 msgstr "Zamiast tego zaloguj się przez dostawcę tożsamości (OAuth 2.0)"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "Sign out everywhere…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19478,6 +19573,11 @@ msgstr "Niektórych wiadomości nie udało się przeciągnąć na zewnątrz: wsz
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
 msgstr "Część nadal tam jest, jak wymieniono powyżej. MailCraft zakończy działanie po zamknięciu tego okna."
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -19501,6 +19601,11 @@ msgstr "Część z nich jest w kalendarzach pokazanych tam, gdzie wybrano godzin
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Część z nich zaprasza osoby na nowe spotkanie, a część informuje je o zmianie: wytnij je po jednym, aby o każdy zapytano osobno. Nic nie zostało zmienione."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -20083,6 +20188,11 @@ msgstr "Tagi"
 #, fuzzy
 msgid "Take back that you verified it"
 msgstr "Cofnij potwierdzenie weryfikacji"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21482,6 +21592,11 @@ msgstr "Klucz, który go utworzył, nie może podpisywać."
 msgid "The key was removed from this computer."
 msgstr "Klucz został usunięty z tego komputera."
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "The line above the status bar after a Microsoft work or school account is removed"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
@@ -22210,6 +22325,11 @@ msgstr "Nazwa nadawcy mówi {brand}, ale ta wiadomość przyszła z adresu {real
 #, fuzzy
 msgid "The sender's name shows {shown}, but the message came from {real}."
 msgstr "Nazwa nadawcy pokazuje {shown}, ale wiadomość przyszła z adresu {real}."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22960,6 +23080,11 @@ msgstr "Nie ma innego folderu kontaktów, do którego można przenieść."
 #, fuzzy
 msgid "There is no picture on the clipboard."
 msgstr "W schowku nie ma obrazu."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "There is no removed Microsoft account to sign out"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -24093,6 +24218,11 @@ msgid "This message's Digital signature can't be checked."
 msgstr "Nie można sprawdzić podpisu cyfrowego tej wiadomości."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "This message's pictures are downloaded over an encrypted connection only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
@@ -24172,6 +24302,11 @@ msgstr "Ten obraz został pobrany, ale nie można go wyświetlić."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Spowoduje to usunięcie wszystkiego, co MailCraft przechowuje na tym komputerze: poczty każdego konta, załączników, kontaktów, kalendarza i ustawień, logowań zapamiętanych w magazynie poświadczeń systemu, pobranych obrazów, otwartych załączników i dzienników."
@@ -24217,6 +24352,11 @@ msgstr "Konto tej udostępnionej skrzynki pocztowej już nie istnieje: usuń udo
 #, fuzzy
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Ten podpis zawiera obraz lub własny układ. Zmień go na komputerze."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26541,7 +26681,7 @@ msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` to installsItself lub didntStart"
 
 #. interface
-#: crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
 msgstr "`value` to true lub false"
@@ -27719,6 +27859,11 @@ msgstr "otwiera, zastępuje lub zapisuje plik skrzynki pocztowej"
 #, fuzzy
 msgid "it sets more than one importance"
 msgstr "ustawia więcej niż jedną ważność"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "it stopped before it was done"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
@@ -31252,6 +31397,11 @@ msgstr "{address} nie jest adresem nadawcy tego konta (dodaj go w Ustawieniach k
 #, fuzzy
 msgid "{address} looks like {like}, which you write to, but isn't the same address."
 msgstr "{address} wygląda jak {like}, do którego piszesz, ale nie jest tym samym adresem."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+msgid "{address} wasn't signed out everywhere"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

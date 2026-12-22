@@ -5193,7 +5193,7 @@ impl MailApp {
                 .filter(|t| t.fresh_for(mailcraft_time::now(), 600) || (retried && !t.access.is_empty()))
                 .map(|t| t.access.clone())
             {
-                Some(access) => request.access_token = access.into(),
+                Some(access) => request.access_token = access,
                 None => {
                     self.begin_sign_in(account, oauth, &address, refresh.to_string(), quiet, false)?;
                     return Ok(json!({"pending": "signIn", "account": account}));
@@ -5254,14 +5254,14 @@ impl MailApp {
             } else if !self.passwords.contains_key(&account)
                 && let Some(pw) = self.remembered("password", account)
             {
-                self.passwords.insert(account, pw.into());
+                self.passwords.insert(account, pw);
             }
             let Some(password) = self.passwords.get(&account).cloned() else {
                 let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
                 self.set_dialog(dialog);
                 return Ok(json!({"pending": "password"}));
             };
-            request.password = password.into();
+            request.password = password;
             // The outgoing server's own sign-in details, when the account has them (#1089).
             let own = self.session.mailbox.account(account).map(|a| (a.outgoing_own_sign_in, a.outgoing_login().to_string()));
             if let Some((true, login)) = own {
@@ -5274,10 +5274,10 @@ impl MailApp {
                     } else if !self.outgoing_passwords.contains_key(&account)
                         && let Some(pw) = self.remembered("smtp", account)
                     {
-                        self.outgoing_passwords.insert(account, pw.into());
+                        self.outgoing_passwords.insert(account, pw);
                     }
                     match self.outgoing_passwords.get(&account).cloned() {
-                        Some(pw) => request.smtp_password = Some(pw.into()),
+                        Some(pw) => request.smtp_password = Some(pw),
                         // A run nobody asked for doesn't open a dialog: it brings the mail in, and
                         // what waits to go waits for the owner's Send/Receive.
                         None if quiet => {
