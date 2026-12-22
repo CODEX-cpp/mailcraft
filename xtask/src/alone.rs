@@ -5,12 +5,14 @@
 //! which has some 16,000 to hand out): the tests of two checkouts run side by side, as parallel
 //! agents with a `CARGO_TARGET_DIR` each run them, use the ports up and fail in ways that look like
 //! bugs ("the network couldn't get there"). The test step of `cargo xtask ci` holds this lock
-//! while the tests run, so a second checkout's tests wait for the first's.
+//! while the tests run, so a second checkout's tests wait for the first's. It is best effort: only
+//! checkouts with the same temporary directory share the lock, and when it can't be had the tests
+//! run without it.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
-/// The lock every checkout on this machine shares, in the temporary directory they all have.
+/// The lock, in the temporary directory: every checkout that has the same one shares it.
 pub fn path() -> PathBuf {
     std::env::temp_dir().join("mailcraft-xtask-test.lock")
 }
