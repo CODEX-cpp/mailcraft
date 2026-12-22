@@ -7,7 +7,8 @@
 //!   with every column filled in and one of the four statuses; an UNKNOWN says what is missing.
 //! - The table of counts agrees with the rows.
 //! - The files and the tests the evidence names exist, so evidence can't be deleted unnoticed.
-//! - `--base <rev>`: no status is worse than at `<rev>` without an exception that has not expired.
+//! - `--base <rev>`: no status is worse than at `<rev>` without an exception that has not expired,
+//!   or a new row saying that the problem was found and not caused by the change.
 //! - `--results <file>`: what the release artifact checks found (`<ID> ok|bad <words>` a line)
 //!   agrees with the rows: a `bad` passes only when its row is a FAIL and that very check is in
 //!   `xtask/artifact-failures.txt`, so a known gap hides no new one.
@@ -247,15 +248,31 @@ fn excepted(text: &str, today: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The IDs with a row under "Found, not caused" that says what was found, how it is known to have been
+/// there before, and when. `old`'s rows don't count: each covers only the change that adds it.
+fn found(old: &str, new: &str) -> BTreeSet<String> {
+    const HEADING: &str = "## Found, not caused";
+    let before: BTreeSet<Vec<&str>> = section(old, HEADING).into_iter().filter_map(|(_, l)| cells(l)).collect();
+    section(new, HEADING)
+        .into_iter()
+        .filter_map(|(_, l)| cells(l))
+        .filter(|row| !before.contains(row))
+        .filter_map(|row| match row.as_slice() {
+            [id, what, shown, date] if !what.is_empty() && !shown.is_empty() && crate::docs_log::is_date(date) => Some((*id).to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The rows of `new` that are worse than in `old`: a PASS that is anything else (N/A has to be the
 /// owner's word too), and anything that has become FAIL. A document from before the IDs had their
 /// prefixes has no rows to compare.
 ///
-/// The second list is what an exception let through. That the owner approved it is for whoever
-/// reviews the change to see: the document can't prove it, as the change may have written both.
+/// The second list is what an exception, or a problem found and not caused, let through. That it is
+/// so is for whoever reviews the change to see: the document can't prove it, as the change may have written both.
 fn worse(old: &str, new: &str, today: &str) -> (Vec<String>, Vec<String>) {
     let before: BTreeMap<String, Status> = rows(old).0.into_iter().filter_map(|r| Some((r.id, r.status?))).collect();
-    let excepted = excepted(new, today);
+    let (excepted, found) = (excepted(new, today), found(old, new));
     let (mut problems, mut let_through) = (Vec::new(), Vec::new());
     for row in rows(new).0 {
         let (Some(now), Some(was)) = (row.status, before.get(&row.id).copied()) else { continue };
@@ -266,8 +283,10 @@ fn worse(old: &str, new: &str, today: &str) -> (Vec<String>, Vec<String>) {
         let change = format!("{} went from {} to {}", row.id, was.word(), now.word());
         if excepted.contains(&row.id) {
             let_through.push(format!("{change} under an exception: check that the owner approved it, before this is merged"));
+        } else if now != Status::NotApplicable && found.contains(&row.id) {
+            let_through.push(format!("{change}, said to be found and not caused by this change: check that the base has the problem"));
         } else {
-            problems.push(format!("{DOC}:{}: {change} without an exception the owner approved (› Exceptions)", row.line));
+            problems.push(format!("{DOC}:{}: {change} without an exception the owner approved (› Exceptions), or a new row saying it was there before (› Found, not caused)", row.line));
         }
     }
     (problems, let_through)

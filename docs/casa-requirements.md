@@ -105,11 +105,16 @@ change can each weaken a control. Review is a second line of defence, not the fi
 
    If the work can't be done without one of these, stop and ask the owner before raising it.
 3. **Update the rows** whose evidence or wording the change alters, in the same pull request.
-4. **Put the gate's report in the pull request.** The pull-request template asks for it.
+4. **Highlight what was already wrong.** A problem that was there before the change doesn't block
+   it. Correct its row, and record it under [Found, not caused](#found-not-caused) and
+   [Gaps](#gaps). Code the change exposes or relies on in a new way counts as the change's own, and
+   so does anything you can't show was there before.
+5. **Put the gate's report in the pull request.** The pull-request template asks for it.
 
 `cargo xtask baseline` (part of `cargo xtask ci`) checks that all 89 IDs are here once, each with a
 valid status, that the counts add up, and that the files and tests named as evidence exist. With
-`--base <rev>` it also refuses a status that got worse without a recorded exception. It can't
+`--base <rev>` it also refuses a status that got worse, unless the change records an exception or
+says that the problem was found, not caused; it then shows a warning. It can't
 judge whether the evidence is right: that is yours and the reviewer's to do.
 
 ## How a security review uses this list
@@ -135,9 +140,10 @@ judge whether the evidence is right: that is yours and the reviewer's to do.
 
 2. **Check each touched requirement** on the client and on the server separately, against the
    pinned test guide. Confirm the evidence is still there and still shows what the row says.
-3. **A failure blocks the change, whatever its CWE or severity.**
-4. **A newly found gap** goes into [Gaps](#gaps) and into [`gaps.md`](gaps.md), and is fixed before
-   other feature work (as [`SECURITY.md`](../SECURITY.md) asks for every security problem). A fix
+3. **A failure the change introduces or makes worse blocks it, whatever its CWE or severity.** One
+   that was there before is highlighted and doesn't.
+4. **A newly found gap** goes into [Gaps](#gaps) and into [`gaps.md`](gaps.md), and is fixed in a
+   change of its own, before other feature work (as [`SECURITY.md`](../SECURITY.md) asks for every security problem). A fix
    comes with a test that covers every site of its root cause ([`CONTRIBUTING.md`](../CONTRIBUTING.md)).
 5. **Then go beyond the floor.** Check [MailCraft's own minimums](#beyond-casa-mailcrafts-own-minimums),
    the threat model and the mail privacy rules.
@@ -597,6 +603,21 @@ ID that has a row here whose date has not passed. It can't tell who approved the
 a warning on the pull request: whoever reviews it checks the owner's approval before merging.
 
 | ID | Reason | Owner | Expires (YYYY-MM-DD) |
+|---|---|---|---|
+
+None are recorded.
+
+## Found, not caused
+
+A status corrected because the problem was already there, not because a change caused it.
+`cargo xtask baseline --base` accepts a PASS, UNKNOWN or N/A that becomes FAIL, or a PASS that
+becomes UNKNOWN, when the same change adds the ID's row here, and shows a warning on the pull
+request. It can't tell whether the row is true: whoever reviews it checks that the base has the
+problem. A row covers only the change that adds it, so it excuses no later one. If a problem can
+be exploited, report it privately first ([`SECURITY.md`](../SECURITY.md)) and describe it here once
+it is fixed.
+
+| ID | What was found | How it is known to have been there before | Found (YYYY-MM-DD) |
 |---|---|---|---|
 
 None are recorded.
