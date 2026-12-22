@@ -53,7 +53,10 @@ WordCraft does.
    that no longer holds stops the release, as a failing check would. Once the release is
    published, the Release artifact checks workflow (`.github/workflows/release-artifacts.yml`)
    looks at the published files' hardening and signatures and holds them against that document: a
-   red run there is a release blocker for the next one, at least.
+   red run there is a release blocker for the next one, at least. A failure that is known is in
+   `xtask/artifact-failures.txt`, check by check; take a line out when it is fixed. A run started by
+   hand uses the baseline of the branch it is started on and says so: it doesn't clear a red run
+   made at publication.
 2. Bump the version in a pull request of its own: `cargo xtask version set 0.2.0` (the one source
    of truth is `[workspace.package] version`; the app shows it in `--version` and About, with the
    commit from `MAILCRAFT_BUILD_SHA`) and `Cargo.lock`, nothing else, so it says nothing about the

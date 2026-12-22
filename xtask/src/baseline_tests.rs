@@ -84,39 +84,56 @@ fn evidence_that_is_gone_is_found() {
 fn a_worse_status_needs_an_exception_that_has_not_expired() {
     let old = real();
     let lost = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", "| UNKNOWN |", 1));
-    assert!(says(&worse(&old, &lost, "2026-12-22"), "DASA-2.1.1 went from PASS to UNKNOWN"));
+    assert!(says(&worse(&old, &lost, "2026-12-22").0, "DASA-2.1.1 went from PASS to UNKNOWN"));
     let dodged = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", "| N/A |", 1));
-    assert!(says(&worse(&old, &dodged, "2026-12-22"), "from PASS to N/A"));
+    assert!(says(&worse(&old, &dodged, "2026-12-22").0, "from PASS to N/A"));
     let failed = with_row("DASA-1.9.1", |l| l.replacen("| UNKNOWN |", "| FAIL |", 1));
-    assert!(says(&worse(&old, &failed, "2026-12-22"), "from UNKNOWN to FAIL"));
+    assert!(says(&worse(&old, &failed, "2026-12-22").0, "from UNKNOWN to FAIL"));
 
     let head = "| ID | Reason | Owner | Expires (YYYY-MM-DD) |\n|---|---|---|---|";
     assert!(lost.contains(head));
     let with = |row: &str| lost.replacen(head, &format!("{head}\n{row}"), 1);
-    assert!(worse(&old, &with("| DASA-2.1.1 | why | who | 2027-01-31 |"), "2026-12-22").is_empty());
-    for row in ["| DASA-2.1.1 | why | who | 2026-12-21 |", "| DASA-2.1.1 |  | who | 2027-01-31 |", "| DASA-2.1.1 | why | who | never |"] {
-        assert!(!worse(&old, &with(row), "2026-12-22").is_empty(), "{row}");
+    let (bad, let_through) = worse(&old, &with("| DASA-2.1.1 | why | who | 2027-01-31 |"), "2026-12-22");
+    assert!(bad.is_empty() && says(&let_through, "check that the owner approved it"), "let through, and said");
+    for row in [
+        "| DASA-2.1.1 | why | who | 2026-12-21 |",
+        "| DASA-2.1.1 |  | who | 2027-01-31 |",
+        "| DASA-2.1.1 | why | who | never |",
+        "| DASA-2.1.1 | why | who | 2026-13-01 |",
+        "| DASA-2.1.1 | why | who | 2027-02-29 |",
+    ] {
+        assert!(!worse(&old, &with(row), "2026-12-22").0.is_empty(), "{row}");
     }
 }
 
 #[test]
 fn a_better_status_and_a_document_from_before_the_ids_are_no_regression() {
     let better = with_row("DASA-1.9.1", |l| l.replacen("| UNKNOWN |", "| PASS |", 1));
-    assert!(worse(&real(), &better, "2026-12-22").is_empty());
-    assert!(worse("## The requirements\n| 1.1.1 | 2.2.1 | a | b | Met |\n", &real(), "2026-12-22").is_empty());
+    assert!(worse(&real(), &better, "2026-12-22").0.is_empty());
+    assert!(worse("## The requirements\n| 1.1.1 | 2.2.1 | a | b | Met |\n", &real(), "2026-12-22").0.is_empty());
 }
 
 #[test]
 fn results_are_held_against_the_rows() {
     let text = real();
-    let (bad, _) = against(&text, "DASA-2.1.1 bad no ASLR\n");
-    assert!(says(&bad, "DASA-2.1.1 is PASS"));
-    let (bad, _) = against(&text, "DASA-1.2.4 bad a key\n");
-    assert!(says(&bad, "DASA-1.2.4 is UNKNOWN"));
-    let (bad, notes) = against(&text, "DASA-2.1.2 bad no CFG\nDASA-4.1.3 ok fortified\nDASA-2.1.1 ok\n");
-    assert!(bad.is_empty() && says(&notes, "DASA-4.1.3 is a FAIL") && says(&notes, "DASA-2.1.2 bad"));
-    assert!(!against(&text, "").0.is_empty(), "no results is no pass");
-    assert!(!against(&text, "DASA-2.1.1 maybe\n").0.is_empty());
+    let against = |known: &str, results: &str| super::against(&text, known, results);
+    assert!(says(&against("", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"));
+    assert!(says(&against("DASA-2.1.1 x: ASLR", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"), "the list waives no PASS");
+    assert!(says(&against("", "DASA-1.2.4 bad a key\n").0, "DASA-1.2.4 is UNKNOWN"));
+    assert!(against("", "DASA-2.1.1 ok x: ASLR\n").0.is_empty());
+    assert!(!against("", "").0.is_empty(), "no results is no pass");
+    assert!(!against("", "DASA-2.1.1 maybe\n").0.is_empty());
+}
+
+#[test]
+fn a_known_failure_hides_no_other_of_its_requirement() {
+    let known = "# why\nDASA-3.2.1 app: stapled\n";
+    let (bad, notes) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 ok app: signed\n");
+    assert!(bad.is_empty() && notes.len() == 2);
+    let (bad, _) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 bad app: signed\n");
+    assert!(bad.len() == 1 && says(&bad, "which is new"));
+    let (bad, notes) = against(&real(), known, "DASA-3.2.1 ok app: stapled\n");
+    assert!(bad.is_empty() && says(&notes, "take it out"));
 }
 
 #[test]

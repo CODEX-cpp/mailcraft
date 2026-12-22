@@ -593,7 +593,8 @@ What each UNKNOWN row waits for is in the row. By who can supply it:
 ## Exceptions
 
 Only the owner can approve one. `cargo xtask baseline --base` accepts a worse status only for an
-ID that has a row here whose date has not passed.
+ID that has a row here whose date has not passed. It can't tell who approved the row, so it shows
+a warning on the pull request: whoever reviews it checks the owner's approval before merging.
 
 | ID | Reason | Owner | Expires (YYYY-MM-DD) |
 |---|---|---|---|

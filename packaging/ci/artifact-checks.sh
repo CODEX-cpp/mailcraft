@@ -22,11 +22,12 @@ die() {
   exit 1
 }
 
-# `say <ID> <name> <words> <command...>`: ok when the command succeeds.
+# `say <ID> <name> <words> <command...>`: whether the file is what the words say (ok) or not (bad).
+# The words are the same either way: `xtask/artifact-failures.txt` names a check by them.
 say() {
   local id="$1" name="$2" words="$3"
   shift 3
-  if "$@"; then echo "$id ok $name: $words"; else echo "$id bad $name: not $words"; fi
+  if "$@"; then echo "$id ok $name: $words"; else echo "$id bad $name: $words"; fi
 }
 has() { grep -qE -- "$1" "$2"; }
 hasnt() { ! grep -qE -- "$1" "$2"; }
@@ -74,9 +75,16 @@ pe() { # <program> <name> <x64|x86|arm64>
   say DASA-1.2.4 "$2" "free of known secrets" clean "$1"
 }
 
-# SHA256SUMS.txt is signed with one of the program's own release keys, and every file matches it.
+# SHA256SUMS.txt is signed with one of the program's own release keys, and every file in $dir is in
+# it and matches. (A file of the list may be missing here: not every run downloads them all. The
+# build's provenance is made after the list and isn't in it.)
 sums() {
-  local key raw ok=1
+  local key raw f ok=1
+  while IFS= read -r f; do
+    case "$f" in SHA256SUMS* | *.intoto.jsonl) continue ;; esac
+    awk -v f="$f" '{ sub(/^\*/, "", $2) } NF == 2 && $2 == f { found = 1 } END { exit !found }' "$dir/SHA256SUMS.txt" ||
+      { echo "::error::$f isn't in SHA256SUMS.txt" >&2; return 1; }
+  done < <(cd "$dir" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||')
   (cd "$dir" && sha256sum --quiet --strict --ignore-missing -c SHA256SUMS.txt) >&2 || return 1
   openssl base64 -d -A -in "$(one SHA256SUMS.txt.sig)" -out "$work/sig" || return 1
   # shellcheck disable=SC2013 # one key a word, no spaces in base64
@@ -128,12 +136,15 @@ macho() { # <what codesign reads> <program> <name>
     nm -arch "$a" -u "$2" >"$s"
     say DASA-3.1.1 "$3 ($a)" "PIE" has '[[:space:]]PIE([[:space:]]|$)' "$h"
     say DASA-3.1.2 "$3 ($a)" "with stack canaries" has '___stack_chk_(fail|guard)' "$s"
+    # Each architecture has a signature of its own, and codesign shows this computer's alone.
+    codesign -d -a "$a" --verbose=4 "$1" >"$h" 2>&1 || die "$3 ($a): codesign can't read it"
+    codesign -d -a "$a" --entitlements - --xml "$1" >"$e" 2>/dev/null || die "$3 ($a): codesign can't read its entitlements"
+    say DASA-3.3.1 "$3 ($a)" "under the Hardened Runtime" has 'flags=.*runtime' "$h"
+    say DASA-3.3.2 "$3 ($a)" "free of dangerous entitlements" hasnt 'com\.apple\.security\.cs\.' "$e"
+    say DASA-3.2.1 "$3 ($a)" "signed with a Developer ID" has '^Authority=Developer ID Application' "$h"
   done
-  codesign -d --verbose=4 "$1" >"$h" 2>&1 || true
-  codesign -d --entitlements - --xml "$1" >"$e" 2>/dev/null || true
-  say DASA-3.3.1 "$3" "under the Hardened Runtime" has 'flags=.*runtime' "$h"
-  say DASA-3.3.2 "$3" "free of dangerous entitlements" hasnt 'com\.apple\.security\.cs\.' "$e"
-  say DASA-3.2.1 "$3" "signed with a Developer ID" has '^Authority=Developer ID Application' "$h"
+  # What is above is only what the signature says; this is whether the code still matches it.
+  say DASA-3.2.1 "$3" "as it was signed" codesign --verify --strict --all-architectures "$1"
 }
 
 macos() {
@@ -141,7 +152,9 @@ macos() {
   mkdir "$mnt" "$work/cli"
   dmg="$(one 'mailcraft-[0-9]*-macos-universal.dmg')"
   hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >&2
-  trap 'hdiutil detach "$mnt" >&2 || true; rm -rf "$work"' EXIT
+  # ($work and not $mnt, which is gone by the time the script ends. Nothing is removed under a
+  # disk image that is still mounted.)
+  trap 'hdiutil detach "$work/mnt" >&2 && rm -rf "$work"' EXIT
   macho "$mnt/MailCraft.app" "$mnt/MailCraft.app/Contents/MacOS/MailCraft" "macos/MailCraft.app"
   spctl -a -vv -t exec "$mnt/MailCraft.app" >"$work/g" 2>&1 || true
   say DASA-3.2.1 "macos/MailCraft.app" "accepted by Gatekeeper as notarized" has 'source=Notarized Developer ID' "$work/g"

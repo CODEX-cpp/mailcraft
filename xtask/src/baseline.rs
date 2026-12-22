@@ -9,7 +9,8 @@
 //! - The files and the tests the evidence names exist, so evidence can't be deleted unnoticed.
 //! - `--base <rev>`: no status is worse than at `<rev>` without an exception that has not expired.
 //! - `--results <file>`: what the release artifact checks found (`<ID> ok|bad <words>` a line)
-//!   agrees with the rows: a `bad` against anything but a FAIL fails, an `ok` against a FAIL is pointed out.
+//!   agrees with the rows: a `bad` passes only when its row is a FAIL and that very check is in
+//!   `xtask/artifact-failures.txt`, so a known gap hides no new one.
 //!
 //! It can't tell whether the evidence shows what a row says: whoever changes a row does.
 
@@ -21,6 +22,8 @@ pub const DOC: &str = "docs/casa-requirements.md";
 /// The commit of the specification the rows are read against (the document must name it).
 const PIN: &str = "63be51be0977512225c0bedf69c5dd69b98eab90";
 const COLUMNS: usize = 7;
+/// The artifact checks known to fail, one a line: `<ID> <words>`, as the checks write them.
+const FAILURES: &str = "xtask/artifact-failures.txt";
 
 /// How many requirements each group of the pinned specification has.
 const CASA: &[(&str, u8)] = &[
@@ -236,41 +239,45 @@ fn excepted(text: &str, today: &str) -> BTreeSet<String> {
     section(text, "## Exceptions")
         .into_iter()
         .filter_map(|(_, l)| match cells(l)?.as_slice() {
-            [id, reason, owner, until] if !reason.is_empty() && !owner.is_empty() && is_date(until) && *until >= today => Some((*id).to_string()),
+            [id, reason, owner, until] if !reason.is_empty() && !owner.is_empty() && crate::docs_log::is_date(until) && *until >= today => {
+                Some((*id).to_string())
+            }
             _ => None,
         })
         .collect()
 }
 
-fn is_date(text: &str) -> bool {
-    text.len() == 10 && text.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
-}
-
 /// The rows of `new` that are worse than in `old`: a PASS that is anything else (N/A has to be the
 /// owner's word too), and anything that has become FAIL. A document from before the IDs had their
 /// prefixes has no rows to compare.
-fn worse(old: &str, new: &str, today: &str) -> Vec<String> {
+///
+/// The second list is what an exception let through. That the owner approved it is for whoever
+/// reviews the change to see: the document can't prove it, as the change may have written both.
+fn worse(old: &str, new: &str, today: &str) -> (Vec<String>, Vec<String>) {
     let before: BTreeMap<String, Status> = rows(old).0.into_iter().filter_map(|r| Some((r.id, r.status?))).collect();
     let excepted = excepted(new, today);
-    let mut problems = Vec::new();
+    let (mut problems, mut let_through) = (Vec::new(), Vec::new());
     for row in rows(new).0 {
         let (Some(now), Some(was)) = (row.status, before.get(&row.id).copied()) else { continue };
         let bad = now != was && (was == Status::Pass || now == Status::Fail);
-        if bad && !excepted.contains(&row.id) {
-            problems.push(format!(
-                "{DOC}:{}: {} went from {} to {} without an exception the owner approved (› Exceptions)",
-                row.line,
-                row.id,
-                was.word(),
-                now.word()
-            ));
+        if !bad {
+            continue;
+        }
+        let change = format!("{} went from {} to {}", row.id, was.word(), now.word());
+        if excepted.contains(&row.id) {
+            let_through.push(format!("{change} under an exception: check that the owner approved it, before this is merged"));
+        } else {
+            problems.push(format!("{DOC}:{}: {change} without an exception the owner approved (› Exceptions)", row.line));
         }
     }
-    problems
+    (problems, let_through)
 }
 
 /// What the artifact checks found, held against the rows: what fails, and what is only said.
-fn against(text: &str, results: &str) -> (Vec<String>, Vec<String>) {
+/// A `bad` passes only when its row is a FAIL and `failures` ([`FAILURES`]) lists that very check: a
+/// row stands for several checks on several files, and a known one must not hide another.
+fn against(text: &str, failures: &str, results: &str) -> (Vec<String>, Vec<String>) {
+    let known: BTreeSet<&str> = failures.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
     let status: BTreeMap<String, Status> = rows(text).0.into_iter().filter_map(|r| Some((r.id, r.status?))).collect();
     let (mut problems, mut notes) = (Vec::new(), Vec::new());
     let mut any = false;
@@ -279,8 +286,13 @@ fn against(text: &str, results: &str) -> (Vec<String>, Vec<String>) {
         let (id, found, what) = (words.next().unwrap_or_default(), words.next().unwrap_or_default(), words.next().unwrap_or_default());
         any = true;
         match (status.get(id), found) {
+            (Some(Status::Fail), "bad") if !known.contains(format!("{id} {what}").as_str()) => {
+                problems.push(format!("{id} is a FAIL in {DOC}, but not for this, which is new ({FAILURES}): {what}"));
+            }
             (Some(was), "bad") if *was != Status::Fail => problems.push(format!("{id} is {} in {DOC}, and the check says: {what}", was.word())),
-            (Some(Status::Fail), "ok") => notes.push(format!("{id} is a FAIL in {DOC}, and this check passes: {what}")),
+            (Some(_), "ok") if known.contains(format!("{id} {what}").as_str()) => {
+                notes.push(format!("::warning::{id} now passes, so take it out of {FAILURES}: {what}"));
+            }
             (Some(_), "ok" | "bad") => notes.push(format!("{id} {found}: {what}")),
             _ => problems.push(format!("not a result: `{line}`")),
         }
@@ -352,11 +364,15 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         // (A revision that isn't there is an error; a revision without the document has no rows.)
         git(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).map_err(|_| format!("no commit `{rev}`"))?;
         let old = git(root, &["show", &format!("{rev}:{DOC}")]).unwrap_or_default();
-        problems.extend(worse(&old, &text, &today()?));
+        let (bad, let_through) = worse(&old, &text, &today()?);
+        problems.extend(bad);
+        // (`::warning::` shows on the pull request itself, beside a green check.)
+        let_through.iter().for_each(|n| println!("::warning::{n}"));
     }
     if let Some(file) = results {
         let found = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-        let (bad, notes) = against(&text, &found);
+        let failures = std::fs::read_to_string(root.join(FAILURES)).map_err(|e| format!("{FAILURES}: {e}"))?;
+        let (bad, notes) = against(&text, &failures, &found);
         problems.extend(bad);
         notes.iter().for_each(|n| println!("{n}"));
     }
