@@ -3,15 +3,19 @@
 # (docs/casa-requirements.md): one line a finding, `<ID> ok|bad <words>`, for
 # `cargo xtask baseline --results`. The files are read, never run.
 #
-#   packaging/ci/artifact-checks.sh linux <dir>     the Linux and Windows programs (readelf,
+#   packaging/ci/artifact-checks.sh linux <dir> [--part]
+#                                                   the Linux and Windows programs (readelf,
 #                                                   llvm-readobj, gitleaks), the .deb, the signed checksums
 #   packaging/ci/artifact-checks.sh macos <dir>     the .dmg's app and the CLI (macOS only)
 #
-# <dir> holds the release's files. A file that isn't there is an error: nothing is passed over.
+# <dir> holds the release's files: all of them, or, with --part (a look by hand), at least those
+# the checks open. A file that isn't there is an error: nothing is passed over.
 # The Windows signatures are checked by the workflow itself, on Windows. Bash 3.2 (macOS) runs it.
 set -euo pipefail
 
 mode="${1:?linux or macos}"
+part="${3:-}"
+[[ -z "$part" || "$part" == --part ]] || { echo "--part, not $part" >&2; exit 2; }
 dir="$(cd "${2:?the folder with the release files}" && pwd)"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
@@ -76,16 +80,17 @@ pe() { # <program> <name> <x64|x86|arm64>
 }
 
 # SHA256SUMS.txt is signed with one of the program's own release keys, and every file in $dir is in
-# it and matches. (A file of the list may be missing here: not every run downloads them all. The
-# build's provenance is made after the list and isn't in it.)
+# it and matches; every file of the list is here, unless --part. (The build's provenance is made
+# after the list and isn't in it.)
 sums() {
   local key raw f ok=1
+  sed -E 's/^[0-9a-f]{64} [ *]//' "$dir/SHA256SUMS.txt" >"$work/listed"
   while IFS= read -r f; do
     case "$f" in SHA256SUMS* | *.intoto.jsonl) continue ;; esac
-    awk -v f="$f" '{ sub(/^\*/, "", $2) } NF == 2 && $2 == f { found = 1 } END { exit !found }' "$dir/SHA256SUMS.txt" ||
+    grep -qxF -- "$f" "$work/listed" ||
       { echo "::error::$f isn't in SHA256SUMS.txt" >&2; return 1; }
   done < <(cd "$dir" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||')
-  (cd "$dir" && sha256sum --quiet --strict --ignore-missing -c SHA256SUMS.txt) >&2 || return 1
+  (cd "$dir" && sha256sum --quiet --strict ${part:+--ignore-missing} -c SHA256SUMS.txt) >&2 || return 1
   openssl base64 -d -A -in "$(one SHA256SUMS.txt.sig)" -out "$work/sig" || return 1
   # shellcheck disable=SC2013 # one key a word, no spaces in base64
   for key in $(grep -E '^pub const RELEASE_KEYS' "$root/crates/net/src/update.rs" | grep -oE '[A-Za-z0-9+/]{43}='); do
@@ -95,6 +100,16 @@ sums() {
     if openssl pkeyutl -verify -pubin -keyform DER -inkey "$raw" -rawin -in "$dir/SHA256SUMS.txt" -sigfile "$work/sig" >/dev/null 2>&1; then ok=0; fi
   done
   return "$ok"
+}
+
+# SHA256SUMS.txt.asc is a good GPG signature of the list by the release's key, kept in the
+# repository. There is neither yet (the baseline's D6): the check fails until there are both.
+gpg_signed() {
+  local key="$root/packaging/release-gpg.asc" home="$work/gpg"
+  [[ -s "$key" && -s "$dir/SHA256SUMS.txt.asc" ]] || return 1
+  mkdir -m 700 "$home" || return 1
+  gpg --homedir "$home" --batch --quiet --import "$key" >&2 || return 1
+  gpg --homedir "$home" --batch --verify "$dir/SHA256SUMS.txt.asc" "$dir/SHA256SUMS.txt" >&2
 }
 
 linux() {
@@ -126,7 +141,7 @@ linux() {
   ar t "$(one 'mailcraft-[0-9]*-linux-x86_64.deb')" >"$work/deb"
   say DASA-1.6.3 "deb" "signed" has '^_gpg' "$work/deb"
   say DASA-1.6.2 "SHA256SUMS.txt" "signed with a release key, and every file here matching" sums
-  say DASA-4.2.1 "SHA256SUMS.txt" "signed with GPG" test -s "$dir/SHA256SUMS.txt.asc"
+  say DASA-4.2.1 "SHA256SUMS.txt" "signed with GPG" gpg_signed
 }
 
 macho() { # <what codesign reads> <program> <name>

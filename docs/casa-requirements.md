@@ -479,7 +479,7 @@ inspected, never run.
 | V4 | `cargo deny --locked check`; the same for `fuzz/` (advisories) | Exit 0, exit 0 |
 | V5 | `gitleaks dir .` and `gitleaks git` over main's history (8.30.1); GitHub secret scanning | 16 findings in the tree and 18 in history, all test keys, published test vectors or marker text in code; no open GitHub alert |
 | V6 | `strings` of the v0.18.0 programs (all ten) through `gitleaks stdin`, its rules for named kinds of key; a search for the Google client value's known prefix | No finding; the Google Desktop client's value is there, as expected |
-| V7 | `packaging/ci/artifact-checks.sh linux` (runs V6 to V8 and V11 again); `readelf` on the four Linux programs; the `.deb`'s members | `DYN`, `GNU_STACK` RW, `GNU_RELRO` with `BIND_NOW`, no run path, stack-check symbols, no fortified functions, stripped; no signature member |
+| V7 | `packaging/ci/artifact-checks.sh linux <dir> --part` (runs V6 to V8 and V11 again); `readelf` on the four Linux programs; the `.deb`'s members | `DYN`, `GNU_STACK` RW, `GNU_RELRO` with `BIND_NOW`, no run path, stack-check symbols, no fortified functions, stripped; no signature member |
 | V8 | PE headers, load configuration and imports of the six Windows programs | As the DASA 2.1 rows say |
 | V9 | Log of release run [49194879026](https://github.com/UCSLabs/mailcraft/actions/runs/49194879026): `signtool verify /pa /v` on Windows; `openssl smime -verify` here | Six programs and three MSIs verified, 0 errors; the six programs' signatures also verify here |
 | V10 | Mach-O headers, code directory and entitlements of the app and CLI | PIE, stack-check symbols, flags 0x10002 (ad hoc, runtime), no entitlements |
