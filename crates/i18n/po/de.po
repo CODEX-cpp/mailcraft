@@ -10159,6 +10159,12 @@ msgstr "E-Mail oder das Modul, das beim Schließen von MailCraft geöffnet war: 
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft kann {account} jetzt statt über IMAP über Microsoft Graph mit Microsoft abgleichen, wie es Outlook im Web tut. Ihre Ordner, Kennzeichnungen, Kategorien und Entwürfe entsprechen dann dem, was Sie in Outlook sehen, und Ihre E-Mails kommen weiterhin an, auch wenn Ihre Organisation IMAP abgeschaltet hat."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft kann den Server, auf dem dieser Kalender liegt, nicht fragen, wann andere gebucht sind: Nur Ihr eigener Kalender wird angezeigt."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10969,6 +10975,12 @@ msgstr "Microsoft erlaubt MailCraft nicht, dieses Postfach mit Outlook abzugleic
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft bietet diese Möglichkeit für diesen Kontotyp nicht an."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft teilt einem persönlichen Konto (Outlook.com) nicht mit, wann andere gebucht sind: Nur Ihr eigener Kalender wird angezeigt."
 
 #. name
 #: crates/model/src/sync.rs

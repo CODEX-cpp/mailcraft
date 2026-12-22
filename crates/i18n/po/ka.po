@@ -10704,6 +10704,12 @@ msgstr "ფოსტა, ან მოდული, რომელიც MailCr
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft-ს ახლა შეუძლია {account} Microsoft-თან სინქრონიზებული იყოს Microsoft Graph-ის მეშვეობით, ისე, როგორც Outlook-ის ვებვერსია აკეთებს, IMAP-ის ნაცვლად. მაშინ თქვენი საქაღალდეები, დროშები, კატეგორიები და მონახაზები დაემთხვევა იმას, რასაც Outlook-ში ხედავთ, ფოსტა კი მოსვლას განაგრძობს იქაც, სადაც თქვენმა ორგანიზაციამ IMAP გამორთო."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft-ს არ შეუძლია ამ კალენდრის შემნახველ სერვერს ჰკითხოს, როდის არიან სხვები დაკავებული: ნაჩვენებია მხოლოდ თქვენი კალენდარი."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11563,6 +11569,12 @@ msgstr "Microsoft არ აძლევს MailCraft-ს ამ საფოს
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft ამას ამ ტიპის ანგარიშისთვის არ გთავაზობთ."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft პირად ანგარიშს (Outlook.com) არ ატყობინებს, როდის არიან სხვები დაკავებული: ნაჩვენებია მხოლოდ თქვენი კალენდარი."
 
 #. name
 #: crates/model/src/sync.rs

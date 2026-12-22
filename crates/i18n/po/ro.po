@@ -10723,6 +10723,12 @@ msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, P
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft poate acum să sincronizeze {account} cu Microsoft prin Microsoft Graph, așa cum face Outlook pe web, în loc de IMAP. Dosarele, marcajele, categoriile și ciornele se vor potrivi cu ce vedeți în Outlook, iar e-mailurile vor continua să vină chiar și acolo unde organizația a dezactivat IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft nu poate întreba serverul care păstrează acest calendar când sunt ocupate alte persoane: se afișează doar calendarul dvs."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11584,6 +11590,12 @@ msgstr "Microsoft nu permite MailCraft să sincronizeze această cutie poștală
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft nu oferă aceasta pentru acest tip de cont."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft nu comunică unui cont personal (Outlook.com) când sunt ocupate alte persoane: se afișează doar calendarul dvs."
 
 #. name
 #: crates/model/src/sync.rs

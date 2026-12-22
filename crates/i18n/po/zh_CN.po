@@ -10678,6 +10678,12 @@ msgstr "邮件，或 MailCraft 关闭时打开的模块：邮件、日历、联�
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft 现在可以像 Outlook 网页版一样，通过 Microsoft Graph 而非 IMAP 将 {account} 与 Microsoft 同步。您的文件夹、标记、类别和草稿将与 Outlook 中看到的一致，即使组织关闭了 IMAP，您仍能收到邮件。"
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft 无法向保存此日历的服务器查询其他人的忙闲信息：仅显示您自己的日历。"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11535,6 +11541,12 @@ msgstr "Microsoft 不允许 MailCraft 将此邮箱与 Outlook 保持同步"
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft 不为此类账户提供此功能。"
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft 不向个人账户（Outlook.com）提供其他人的忙闲信息：仅显示您自己的日历。"
 
 #. name
 #: crates/model/src/sync.rs
