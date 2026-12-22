@@ -68,7 +68,12 @@ function Start-Window([string] $dir) {
     if (-not $p.HasExited) {
       Stop-Process -Id $p.Id -Force
       $p.WaitForExit()
-      return @{ Open = $true; Modules = @($modules.Keys) }
+      # (Still running isn't enough: it may be showing the message that it can't draw its window.)
+      if (-not (Select-String -Quiet -SimpleMatch "the window can't be drawn" $said)) {
+        return @{ Open = $true; Modules = @($modules.Keys) }
+      }
+      Write-Host "start $try from '$(Split-Path -Leaf $dir)': it says it can't draw its window"
+      continue
     }
     # (On the sample mailbox, so nothing it says is anybody's.)
     Write-Host "start $try from '$(Split-Path -Leaf $dir)': it closed by itself ($($p.ExitCode))"
