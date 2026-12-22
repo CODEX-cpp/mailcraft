@@ -4,13 +4,17 @@
 
     python3 packaging/ci/serve-web.py dist/web 8772
 
-Listens on 127.0.0.1 alone. For tests, never for hosting.
+Listens on 127.0.0.1 alone, over TLS as a host would, with a certificate made for this one run
+(nothing trusts it: the scan doesn't check). Needs `openssl`. For tests, never for hosting.
 """
 
 import fnmatch
 import http.server
 import pathlib
+import ssl
+import subprocess
 import sys
+import tempfile
 
 
 def rules(text):
@@ -25,6 +29,21 @@ def rules(text):
             name, _, value = line.strip().partition(":")
             found.append((pattern, name.strip(), value.strip()))
     return found
+
+
+def tls():
+    """A server's TLS settings with a new self-signed certificate for 127.0.0.1."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    with tempfile.TemporaryDirectory() as folder:
+        cert, key = f"{folder}/cert.pem", f"{folder}/key.pem"
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+             "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+             "-keyout", key, "-out", cert],
+            check=True, capture_output=True)
+        context.load_cert_chain(cert, key)
+    return context
 
 
 def main():
@@ -53,7 +72,10 @@ def main():
                     self.send_header(name, value)
             super().end_headers()
 
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    # The handshake is each connection's own thread's: one that never speaks holds up no other.
+    server.socket = tls().wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server.serve_forever()
 
 
 main()

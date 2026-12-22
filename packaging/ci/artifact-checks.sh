@@ -41,8 +41,8 @@ clean() { strings -n 8 "$1" | gitleaks stdin --config "$work/gitleaks.toml" --no
 one() {
   local found
   found="$(find "$dir" -maxdepth 1 -name "$1" | LC_ALL=C sort)"
-  [ -n "$found" ] || die "no $1 in $dir"
-  [ "$(printf '%s\n' "$found" | wc -l)" -eq 1 ] || die "more than one $1 in $dir"
+  [[ -n "$found" ]] || die "no $1 in $dir"
+  [[ "$(printf '%s\n' "$found" | wc -l)" -eq 1 ]] || die "more than one $1 in $dir"
   printf '%s\n' "$found"
 }
 
@@ -66,7 +66,7 @@ pe() { # <program> <name> <x64|x86|arm64>
   say DASA-2.1.1 "$2" "ASLR" has 'CHARACTERISTICS_DYNAMIC_BASE' "$h"
   say DASA-2.1.1 "$2" "DEP" has 'CHARACTERISTICS_NX_COMPAT' "$h"
   say DASA-2.1.2 "$2" "Control Flow Guard" has 'CHARACTERISTICS_GUARD_CF' "$h"
-  if [ "$3" = x86 ]; then
+  if [[ "$3" = x86 ]]; then
     say DASA-2.1.4 "$2" "SafeSEH" has 'SEHandlerCount: [1-9]' "$h"
   else
     say DASA-2.1.3 "$2" "high-entropy ASLR" has 'CHARACTERISTICS_HIGH_ENTROPY_VA' "$h"
@@ -100,7 +100,7 @@ linux() {
     tar -xzf "$f" -C "$at"
     for p in mailcraft mailcraft-cli; do
       f="$(find "$at" -type f -name "$p" -path '*/bin/*' | head -n 1)"
-      [ -n "$f" ] || die "no $p in the $arch tar.gz"
+      [[ -n "$f" ]] || die "no $p in the $arch tar.gz"
       elf "$f" "linux-$arch/$p"
     done
   done
@@ -111,7 +111,7 @@ linux() {
     unzip -q "$f" -d "$at"
     for p in mailcraft.exe mailcraft-cli.exe; do
       f="$(find "$at" -type f -name "$p" | head -n 1)"
-      [ -n "$f" ] || die "no $p in the $arch zip"
+      [[ -n "$f" ]] || die "no $p in the $arch zip"
       pe "$f" "windows-$arch/$p" "$arch"
     done
   done
@@ -150,7 +150,7 @@ macos() {
   say DASA-1.6.3 "dmg" "signed by a known developer" has 'accepted' "$work/g"
   ditto -x -k "$(one 'mailcraft-cli-[0-9]*-macos-universal.zip')" "$work/cli"
   cli="$(find "$work/cli" -type f -name mailcraft-cli | head -n 1)"
-  [ -n "$cli" ] || die "no mailcraft-cli in the zip"
+  [[ -n "$cli" ]] || die "no mailcraft-cli in the zip"
   macho "$cli" "$cli" "macos/mailcraft-cli"
 }
 
