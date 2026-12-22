@@ -120,6 +120,7 @@ jobs:
       - env:
           BASE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'HEAD^1' || '' }}
         run: packaging/ci/secret-scan.sh dir "$BASE"
+      - run: packaging/ci/secret-scan-tests.sh
 
   ci:
     needs: changes

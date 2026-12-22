@@ -58,8 +58,9 @@ Before you call a change complete:
 6. Highlight a problem you find that was there before the change; it does not
    block. Show that it was there (the base has it), correct its row, and
    record it under the baseline's "Found, not caused" and Gaps. If it can be
-   exploited, report it privately first (SECURITY.md) and give only its ID in
-   the pull request. If you can't tell whether the change caused it, treat it
+   exploited, don't do that yet: report it privately (SECURITY.md), give only
+   its ID in the pull request, and leave the row and both lists as they are
+   until the fix is published. If you can't tell whether the change caused it, treat it
    as caused by the change.
 7. Re-evaluate N/A entries when the change adds a platform, component,
    data type or trust boundary.
@@ -82,7 +83,9 @@ Before you call a change complete:
 PASS means the change introduces no regression in the affected requirements,
 even when there are existing gaps. It does not mean that the project is CASA
 or DASA certified. Use INCOMPLETE if any required check did not run to
-completion.
+completion. INCOMPLETE stops a merge, and a release, as BLOCKED does, until
+the check has run (in CI counts) and the report says PASS. A row that was
+UNKNOWN before the change isn't a check that didn't run: it is an existing gap.
 
 `cargo xtask baseline --base origin/main` checks the baseline's form, its evidence and that no status got worse; the judgement is still yours.
 

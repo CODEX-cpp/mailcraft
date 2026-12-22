@@ -7,12 +7,33 @@ fn real() -> String {
     std::fs::read_to_string(crate::root().join(DOC)).unwrap().replace("\r\n", "\n")
 }
 
-/// The document with the row of `id` put through `change`.
+/// A document made for the tests, in the form of the real one, whose rows' statuses change as gaps are
+/// closed: a PASS each, but for these.
+const NOT_PASS: &[(&str, &str)] =
+    &[("DASA-1.2.2", "FAIL"), ("DASA-2.1.2", "FAIL"), ("DASA-3.2.1", "FAIL"), ("DASA-1.2.4", "UNKNOWN"), ("DASA-1.9.1", "UNKNOWN")];
+
+fn made() -> String {
+    let rows: String = ids()
+        .iter()
+        .map(|id| {
+            let status = NOT_PASS.iter().find(|(i, _)| i == id).map_or("PASS", |(_, s)| s);
+            let missing = if status == "UNKNOWN" { " **Missing:** a look." } else { "" };
+            format!("| {id} | APP | words | {status} | V8: seen.{missing} | look | files |\n")
+        })
+        .collect();
+    format!(
+        "# Baseline\n{PIN}\n| CASA | 48 | 0 | 0 | 0 | 48 |\n| DASA | 36 | 3 | 2 | 0 | 41 |\n\n## The requirements\n\n{rows}\n\
+         ## Exceptions\n\n| ID | Reason | Owner | Expires (YYYY-MM-DD) |\n|---|---|---|---|\n\n\
+         ## Found, not caused\n\n| ID | What was found | How it is known to have been there before | Found (YYYY-MM-DD) |\n|---|---|---|---|\n"
+    )
+}
+
+/// That document with the row of `id` put through `change`.
 fn with_row(id: &str, change: impl Fn(&str) -> String) -> String {
     let start = format!("| {id} | ");
     let mut in_rows = false;
     let mut hit = 0;
-    let out: Vec<String> = real()
+    let out: Vec<String> = made()
         .lines()
         .map(|l| {
             if l.starts_with("## ") {
@@ -46,6 +67,13 @@ fn the_specification_has_48_and_41_requirements() {
 #[test]
 fn the_baseline_in_the_repository_holds() {
     assert_eq!(check(&real()), Vec::<String>::new());
+    // What the tests of exceptions and of what was found look for is in it.
+    for head in
+        ["| ID | Reason | Owner | Expires (YYYY-MM-DD) |", "| ID | What was found | How it is known to have been there before | Found (YYYY-MM-DD) |"]
+    {
+        assert!(real().contains(head), "{head}");
+    }
+    assert_eq!(check(&made()), Vec::<String>::new(), "and the one made for the tests is as good");
 }
 
 #[test]
@@ -108,7 +136,7 @@ fn evidence_is_looked_for_in_the_file_it_is_said_to_be_in() {
 
 #[test]
 fn nothing_becomes_not_applicable_without_the_owner_and_a_fail_that_is_unknown_is_said() {
-    let old = real();
+    let old = made();
     for (id, was) in [("DASA-1.2.2", "FAIL"), ("DASA-1.9.1", "UNKNOWN")] {
         let gone = with_row(id, |l| l.replacen(&format!("| {was} |"), "| N/A |", 1));
         let (bad, _) = worse(&old, &gone, "2026-12-22");
@@ -132,7 +160,7 @@ fn an_exception_that_has_ended_is_said() {
 
 #[test]
 fn a_worse_status_needs_an_exception_that_has_not_expired() {
-    let old = real();
+    let old = made();
     let lost = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", "| UNKNOWN |", 1));
     assert!(says(&worse(&old, &lost, "2026-12-22").0, "DASA-2.1.1 went from PASS to UNKNOWN"));
     let dodged = with_row("DASA-2.1.1", |l| l.replacen("| PASS |", "| N/A |", 1));
@@ -158,7 +186,7 @@ fn a_worse_status_needs_an_exception_that_has_not_expired() {
 
 #[test]
 fn a_problem_that_was_there_before_is_said_and_blocks_nothing() {
-    let old = real();
+    let old = made();
     let head = "| ID | What was found | How it is known to have been there before | Found (YYYY-MM-DD) |\n|---|---|---|---|";
     let with = |text: &str, row: &str| {
         assert!(text.contains(head));
@@ -187,13 +215,13 @@ fn a_problem_that_was_there_before_is_said_and_blocks_nothing() {
 #[test]
 fn a_better_status_and_a_document_from_before_the_ids_are_no_regression() {
     let better = with_row("DASA-1.9.1", |l| l.replacen("| UNKNOWN |", "| PASS |", 1));
-    assert!(worse(&real(), &better, "2026-12-22").0.is_empty());
-    assert!(worse("## The requirements\n| 1.1.1 | 2.2.1 | a | b | Met |\n", &real(), "2026-12-22").0.is_empty());
+    assert!(worse(&made(), &better, "2026-12-22").0.is_empty());
+    assert!(worse("## The requirements\n| 1.1.1 | 2.2.1 | a | b | Met |\n", &made(), "2026-12-22").0.is_empty());
 }
 
 #[test]
 fn results_are_held_against_the_rows() {
-    let text = real();
+    let text = made();
     let against = |known: &str, results: &str| super::against(&text, known, results, |_| false);
     assert!(says(&against("", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"));
     assert!(says(&against("DASA-2.1.1 x: ASLR", "DASA-2.1.1 bad x: ASLR\n").0, "DASA-2.1.1 is PASS"), "the list waives no PASS");
@@ -212,18 +240,18 @@ fn a_gap_fixed_before_the_release_that_has_the_fix_is_a_warning() {
     assert!(bad.len() == 1 && says(&bad, "DASA-2.1.1 is PASS"), "what the release wasn't known to fail still fails");
     assert_eq!(against(&fixed, "", results, |_| false).0.len(), 2, "a release is held to its own baseline");
     // Its row still a FAIL, the line taken out of the list.
-    let (bad, _) = against(&real(), "", "DASA-2.1.2 bad x: Control Flow Guard\n", |_| true);
+    let (bad, _) = against(&made(), "", "DASA-2.1.2 bad x: Control Flow Guard\n", |_| true);
     assert!(bad.is_empty());
 }
 
 #[test]
 fn a_known_failure_hides_no_other_of_its_requirement() {
     let known = "# why\nDASA-3.2.1 app: stapled\n";
-    let (bad, notes) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 ok app: signed\n", |_| false);
+    let (bad, notes) = against(&made(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 ok app: signed\n", |_| false);
     assert!(bad.is_empty() && notes.len() == 2);
-    let (bad, _) = against(&real(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 bad app: signed\n", |_| false);
+    let (bad, _) = against(&made(), known, "DASA-3.2.1 bad app: stapled\nDASA-3.2.1 bad app: signed\n", |_| false);
     assert!(bad.len() == 1 && says(&bad, "which is new"));
-    let (bad, notes) = against(&real(), known, "DASA-3.2.1 ok app: stapled\n", |_| false);
+    let (bad, notes) = against(&made(), known, "DASA-3.2.1 ok app: stapled\n", |_| false);
     assert!(bad.is_empty() && says(&notes, "take it out"));
 }
 
@@ -232,4 +260,30 @@ fn dates_are_the_calendars() {
     assert_eq!(date(0), "1970-01-01");
     assert_eq!(date(11_016), "2000-02-29");
     assert_eq!(date(20_454), "2026-01-01");
+}
+
+#[test]
+fn a_branch_is_compared_with_where_it_left_the_base() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-baseline-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let run = |args: &[&str]| {
+        let who = ["-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"];
+        git(&dir, &[&who[..], args].concat()).unwrap().trim().to_string()
+    };
+    run(&["init", "-q", "-b", "main"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "one"]);
+    let left = run(&["rev-parse", "HEAD"]);
+    run(&["switch", "-qc", "branch"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "two"]);
+    run(&["switch", "-q", "main"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "three"]);
+    run(&["switch", "-q", "branch"]);
+    assert_eq!(branched_from(&dir, "main"), left);
+    // A merge commit's first parent, as in CI, is its own base.
+    run(&["merge", "-q", "--no-edit", "main"]);
+    assert_eq!(branched_from(&dir, "HEAD^1"), run(&["rev-parse", "HEAD^1"]));
+    run(&["switch", "-q", "--orphan", "elsewhere"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "four"]);
+    assert_eq!(branched_from(&dir, "main"), "main", "nothing in common");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
