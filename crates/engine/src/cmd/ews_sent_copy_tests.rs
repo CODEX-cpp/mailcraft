@@ -505,7 +505,14 @@ fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_co
     listed(&mut s, account, &message_id, "S1");
     let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == message_id).map(|m| m.id).collect();
     assert_eq!(same, [id], "only the message moved");
-    assert!(deletes(&s, account, "S1"));
+    // (Once the message is saved here, as any original moved out: #2964 review.)
+    let goes = |s: &Session| {
+        let out = mailcraft_model::sync::MessageChange::MovedOut { message: id, id: "S1".into() };
+        ews_mail_request(s, account, false).unwrap().messages.contains(&out)
+    };
+    assert!(!goes(&s) && !deletes(&s, account, "S1"));
+    s.note_saved();
+    assert!(goes(&s));
 }
 
 /// #2952 review: a message with no Message-ID is not kept: the server files its copy under an id

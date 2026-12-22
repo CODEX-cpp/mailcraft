@@ -191,6 +191,26 @@ fn deletes(s: &Session, account: Id, server: &str) -> bool {
     request.messages.iter().any(|c| matches!(c, MessageChange::Delete { id } if id == server))
 }
 
+/// Whether the next run removes the server's message `server` as the original of one moved out.
+fn moves_out(s: &Session, account: Id, message: Id, server: &str) -> bool {
+    let request = super::graph_mail::graph_mail_request(s, account).unwrap();
+    request.messages.contains(&MessageChange::MovedOut { message, id: server.into() })
+}
+
+/// A message kept as sent, moved to a folder on this computer, and Outlook.com's copy then listed.
+fn moved_then_listed() -> (Session, Id, Id) {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let inbox = local_inbox(&mut s);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    copy_listed(&mut s, account, FILED);
+    let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).map(|m| m.id).collect();
+    assert_eq!(same, [id], "only the message moved");
+    (s, account, id)
+}
+
 #[test]
 fn a_message_sent_over_smtp_stays_in_sent_items_while_outlook_coms_copy_is_to_come() {
     let (mut s, account) = personal();
@@ -321,7 +341,8 @@ fn a_sent_message_moved_to_another_account_before_its_copy_is_listed_does_not_co
     copy_listed(&mut s, account, FILED);
     let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).map(|m| m.id).collect();
     assert_eq!(same, [id], "only the message moved");
-    assert!(deletes(&s, account, "AAkS1"), "Outlook.com's copy is deleted there");
+    s.note_saved();
+    assert!(moves_out(&s, account, id, "AAkS1"), "Outlook.com's copy is deleted there");
 }
 
 /// The move undone before the copy is listed: a message moved out of a Microsoft account stays
@@ -340,7 +361,58 @@ fn an_undone_move_to_another_account_leaves_the_message_there_and_its_copy_still
     copy_listed(&mut s, account, FILED);
     let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == FILED).map(|m| m.id).collect();
     assert_eq!(same, [id]);
-    assert!(deletes(&s, account, "AAkS1"));
+    s.note_saved();
+    assert!(moves_out(&s, account, id, "AAkS1"));
+}
+
+/// CodeRabbit on #2964: Outlook.com's copy of a message moved to this computer goes only as any
+/// original moved out does, once the message is saved here and whole.
+#[test]
+fn the_copy_of_a_message_moved_here_stays_until_the_message_is_saved_and_can_be_read() {
+    let (mut s, account, id) = moved_then_listed();
+    let goes = |s: &Session| moves_out(s, account, id, "AAkS1") || deletes(s, account, "AAkS1");
+    assert!(!goes(&s), "not saved yet");
+    s.note_saved();
+    assert!(moves_out(&s, account, id, "AAkS1"));
+    // A file kept outside memory that can't be read back: the server's copy is all there is of it.
+    let mut file = mailcraft_model::Attachment::new("plan.pdf", "application/pdf", Vec::new());
+    file.kept = Some(mailcraft_model::ContentRef { sha256: [7; 32], len: 4096 });
+    s.mailbox.message_mut(id).unwrap().attachments = vec![file];
+    assert!(!goes(&s), "an attachment can't be read here");
+}
+
+/// The move undone once the copy is listed and before it goes: the message is back in the account
+/// as the server's, one message, and nothing is deleted.
+#[test]
+fn a_move_undone_after_the_copy_is_listed_takes_the_copy_back() {
+    let (mut s, account, id) = moved_then_listed();
+    s.note_saved();
+    assert!(s.undo());
+    let back = s.mailbox.message(id).unwrap();
+    assert!(back.account == account && back.moving_out.is_none() && !back.sent_clear, "{back:?}");
+    assert_eq!(back.server.as_ref().map(|server| server.id.as_str()), Some("AAkS1"));
+    assert!(!moves_out(&s, account, id, "AAkS1") && !deletes(&s, account, "AAkS1"));
+    copy_listed(&mut s, account, FILED);
+    assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
+}
+
+/// Moved here, then deleted for good: before the copy is listed or after, the copy goes too.
+#[test]
+fn a_message_moved_here_and_then_deleted_for_good_has_its_copy_deleted() {
+    let (mut s, account, id) = moved_then_listed();
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    assert!(deletes(&s, account, "AAkS1"), "deleted after the copy was listed");
+
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let inbox = local_inbox(&mut s);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    copy_listed(&mut s, account, FILED);
+    assert!(!s.mailbox.messages.values().any(|m| m.message_id == FILED));
+    assert!(deletes(&s, account, "AAkS1"), "deleted before it was");
 }
 
 /// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under

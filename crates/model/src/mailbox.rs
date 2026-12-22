@@ -1786,7 +1786,9 @@ pub struct Mailbox {
     /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good (#2211), or
     /// moved to another account (#2952 review), before their server's copy was listed, by account, Message-ID and when a listing first
     /// looked for it (0 until then), the oldest first: that copy, when it is listed, is deleted
-    /// there too rather than brought back. At most [`MAX_SENT_COPIES_UNWANTED`], each for
+    /// there too rather than brought back; that of one moved goes as any original moved out of its
+    /// account does ([`Message::moving_out`]), once the message is whole and saved where it is now.
+    /// At most [`MAX_SENT_COPIES_UNWANTED`], each for
     /// [`SENT_COPY_UNWANTED_KEPT`] after that.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sent_copies_unwanted: Vec<(Id, String, crate::time::Timestamp)>,
