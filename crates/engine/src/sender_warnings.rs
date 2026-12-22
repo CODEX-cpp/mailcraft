@@ -112,12 +112,13 @@ impl Known {
         }
         let chunks = mailbox.messages.chunks();
         let mut moved = false;
+        // What no longer counts is forgotten once all that does is counted: someone written to from
+        // one chunk before and from another now is known throughout, and isn't a change.
+        let mut before: Vec<Sent> = Vec::new();
         let gone: Vec<Id> = self.chunks.keys().filter(|k| !chunks.contains_key(k)).copied().collect();
         for k in gone {
             if let Some((_, sent)) = self.chunks.remove(&k) {
-                for s in sent {
-                    moved |= forget(&mut self.written_to, s.addresses);
-                }
+                before.extend(sent);
             }
         }
         for (k, chunk) in chunks {
@@ -131,8 +132,8 @@ impl Known {
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
             // for it, or Send would let a lookalike in it go unasked (#1747).
             for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
-                // (One that changed stays in `was`: what it went to before is forgotten below, once
-                // what it goes to now is counted.)
+                // (One that changed stays in `was`: what it went to before is forgotten at the end,
+                // once what every message goes to now is counted.)
                 if was.get(&m.id).is_some_and(|s| std::ptr::eq(s.message.as_ptr(), Arc::as_ptr(m)))
                     && let Some(same) = was.remove(&m.id)
                 {
@@ -147,11 +148,12 @@ impl Known {
                 }
                 sent.push(Sent { id: m.id, message: Arc::downgrade(m), addresses });
             }
-            // (Those of it that changed, went, or no longer count: what they went to, forgotten.)
-            for (_, s) in was {
-                moved |= forget(&mut self.written_to, s.addresses);
-            }
+            // (Those of it that changed, went, or no longer count.)
+            before.extend(was.into_values());
             self.chunks.insert(*k, (Arc::downgrade(chunk), sent));
+        }
+        for s in before {
+            moved |= forget(&mut self.written_to, s.addresses);
         }
         if moved {
             self.changed();

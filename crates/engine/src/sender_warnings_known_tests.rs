@@ -108,6 +108,41 @@ fn reading_only_the_messages_that_changed_finds_what_reading_afresh_does() {
     as_read_afresh(&mut known, &s, "many at once");
 }
 
+/// One update in which the only message to someone stops being it and another, in another chunk,
+/// starts: the same people, whichever chunk is read first, or when the first chunk went whole.
+#[test]
+fn someone_written_to_from_another_chunk_in_the_same_update_is_no_change() {
+    let (mut s, sent, _) = session(5_000);
+    let mut known = Known::default();
+    let in_sent: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == sent).map(|m| m.id).collect();
+    let (low, high) = (in_sent[0], in_sent[in_sent.len() - 1]);
+    let low_chunk = *s.mailbox.messages.chunks().keys().next().unwrap();
+    let noor = vec![Address::new("Noor Haddad", "noor@new.example")];
+    let usual = vec![Address::new("Person 0", "person0@corp.example")];
+    s.mailbox.message_mut(low).unwrap().to = noor.clone();
+    as_read_afresh(&mut known, &s, "at first");
+    for (from, to, step) in [(low, high, "to a higher chunk"), (high, low, "to a lower chunk")] {
+        let generation = known.generation;
+        s.mailbox.message_mut(from).unwrap().to = usual.clone();
+        s.mailbox.message_mut(to).unwrap().to = noor.clone();
+        s.mailbox_changed();
+        as_read_afresh(&mut known, &s, step);
+        assert_eq!(known.written_to.get("noor@new.example"), Some(&1), "{step}");
+        assert_eq!(known.generation, generation, "{step}");
+    }
+    // Every message of the lower chunk deleted as the higher one takes the address over.
+    let generation = known.generation;
+    let ids: Vec<Id> = s.mailbox.messages.chunks()[&low_chunk].keys().copied().collect();
+    for id in ids {
+        s.mailbox.messages.remove(&id);
+    }
+    assert!(!s.mailbox.messages.chunks().contains_key(&low_chunk), "the chunk went");
+    s.mailbox.message_mut(high).unwrap().to = noor;
+    s.mailbox_changed();
+    as_read_afresh(&mut known, &s, "from a chunk that went");
+    assert_eq!(known.generation, generation, "from a chunk that went");
+}
+
 /// One sent message changed in each of the chunks: read now, the message alone; as before, each
 /// of those chunks whole (every message of them changed, as reading the chunk read them all).
 #[test]
