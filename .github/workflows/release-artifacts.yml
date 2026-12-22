@@ -2,11 +2,19 @@
 # hardening and signatures of what people download, on each system (packaging/ci/artifact-checks.sh).
 # A known FAIL of the baseline is reported and doesn't stop the run; anything that is worse than
 # the baseline says does. Read-only, with no secret: the files are inspected, never run.
+# A pull request that changes these checks tries them on the latest published release.
 name: Release artifact checks
 
 on:
   release:
     types: [published]
+  pull_request:
+    paths:
+      - 'packaging/ci/artifact-checks.sh'
+      - 'packaging/ci/install-gitleaks.sh'
+      - 'xtask/artifact-failures.txt'
+      - 'xtask/src/baseline.rs'
+      - '.github/workflows/release-artifacts.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -17,14 +25,34 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-artifacts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
-  TAG: ${{ inputs.tag || github.event.release.tag_name }}
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  release:
+    name: Which release
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          NAMED: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          tag="${NAMED:-$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release's tag: $tag"; exit 1; }
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+
   linux:
     name: Linux and Windows programs
+    needs: release
     runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +68,10 @@ jobs:
 
   windows:
     name: Windows signatures
+    needs: release
     runs-on: windows-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
       - name: Authenticode, on every program and installer
         shell: pwsh
@@ -63,7 +94,10 @@ jobs:
 
   macos:
     name: macOS programs
+    needs: release
     runs-on: macos-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,13 +105,17 @@ jobs:
       - run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files -p '*-macos-universal.dmg' -p 'mailcraft-cli-*-macos-universal.zip'
       - run: packaging/ci/artifact-checks.sh macos files | tee macos.txt
         shell: bash
+      - name: The signature check refuses a changed app and CLI
+        run: packaging/ci/artifact-checks.sh macos-damaged files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: results-macos, path: macos.txt, retention-days: 30 }
 
   baseline:
     name: Against the baseline
-    needs: [linux, windows, macos]
+    needs: [release, linux, windows, macos]
     runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

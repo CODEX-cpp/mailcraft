@@ -7,13 +7,17 @@
 #                                                   the Linux and Windows programs (readelf,
 #                                                   llvm-readobj, gitleaks), the .deb, the signed checksums
 #   packaging/ci/artifact-checks.sh macos <dir>     the .dmg's app and the CLI (macOS only)
+#   packaging/ci/artifact-checks.sh macos-damaged <dir>
+#                                                   a test of these checks: the signature check
+#                                                   passes the app and the CLI as they are, and
+#                                                   refuses copies changed in either architecture
 #
 # <dir> holds the release's files: all of them, or, with --part (a look by hand), at least those
 # the checks open. A file that isn't there is an error: nothing is passed over.
 # The Windows signatures are checked by the workflow itself, on Windows. Bash 3.2 (macOS) runs it.
 set -euo pipefail
 
-mode="${1:?linux or macos}"
+mode="${1:?linux, macos or macos-damaged}"
 part="${3:-}"
 [[ -z "$part" || "$part" == --part ]] || { echo "--part, not $part" >&2; exit 2; }
 dir="$(cd "${2:?the folder with the release files}" && pwd)"
@@ -159,31 +163,74 @@ macho() { # <what codesign reads> <program> <name>
     say DASA-3.2.1 "$3 ($a)" "signed with a Developer ID" has '^Authority=Developer ID Application' "$h"
   done
   # What is above is only what the signature says; this is whether the code still matches it.
-  say DASA-3.2.1 "$3" "as it was signed" codesign --verify --strict --all-architectures "$1"
+  say DASA-3.2.1 "$3" "as it was signed" sealed "$1"
 }
 
-macos() {
-  local dmg cli mnt="$work/mnt"
+# Whether the code of an app or a program is what was signed, in every architecture.
+sealed() { codesign --verify --strict --all-architectures "$1"; }
+
+# Mount the disk image at $work/mnt and unpack the CLI into $work/cli.
+unpack_macos() {
+  local dmg mnt="$work/mnt"
   mkdir "$mnt" "$work/cli"
   dmg="$(one 'mailcraft-[0-9]*-macos-universal.dmg')"
   hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >&2
   # ($work and not $mnt, which is gone by the time the script ends. Nothing is removed under a
   # disk image that is still mounted.)
   trap 'hdiutil detach "$work/mnt" >&2 && rm -rf "$work"' EXIT
+  ditto -x -k "$(one 'mailcraft-cli-[0-9]*-macos-universal.zip')" "$work/cli"
+  cli="$(find "$work/cli" -type f -name mailcraft-cli | head -n 1)"
+  [[ -n "$cli" ]] || die "no mailcraft-cli in the zip"
+}
+
+macos_damaged() {
+  local a app at cli
+  unpack_macos
+  app="$work/mnt/MailCraft.app"
+  sealed "$app" || die "the app's signature doesn't verify as it is"
+  sealed "$cli" || die "the CLI's signature doesn't verify as it is"
+  for a in x86_64 arm64; do
+    rm -rf "$work/copy.app" "$work/copy"
+    ditto "$app" "$work/copy.app"
+    ditto "$cli" "$work/copy"
+    damage "$work/copy.app/Contents/MacOS/MailCraft" "$a"
+    damage "$work/copy" "$a"
+    for at in "$work/copy.app" "$work/copy"; do
+      if sealed "$at" 2>/dev/null; then die "${at##*/} changed in its $a code still verifies"; fi
+      echo "refused, as it should be: ${at##*/} changed in its $a code"
+    done
+  done
+}
+
+# Change a few bytes in the middle of one architecture of a universal program.
+damage() { # <program> <architecture>
+  local offset size was now
+  read -r offset size < <(lipo -detailed_info "$1" |
+    awk -v a="$2" '$1 == "architecture" { on = $2 == a } on && $1 == "offset" { o = $2 } on && $1 == "size" { print o, $2; exit }')
+  [[ -n "$offset" && -n "$size" ]] || die "no $2 in $1"
+  chmod u+w "$1"
+  was="$(shasum -a 256 <"$1")"
+  printf 'MailCraft test' | dd of="$1" bs=1 seek=$((offset + size / 2)) conv=notrunc 2>/dev/null
+  now="$(shasum -a 256 <"$1")"
+  [[ "$was" != "$now" ]] || die "$1 wasn't changed"
+}
+
+macos() {
+  local dmg cli mnt="$work/mnt"
+  unpack_macos
+  dmg="$(one 'mailcraft-[0-9]*-macos-universal.dmg')"
   macho "$mnt/MailCraft.app" "$mnt/MailCraft.app/Contents/MacOS/MailCraft" "macos/MailCraft.app"
   spctl -a -vv -t exec "$mnt/MailCraft.app" >"$work/g" 2>&1 || true
   say DASA-3.2.1 "macos/MailCraft.app" "accepted by Gatekeeper as notarized" has 'source=Notarized Developer ID' "$work/g"
   say DASA-3.2.1 "macos/MailCraft.app" "stapled" xcrun stapler validate -q "$mnt/MailCraft.app"
   spctl -a -vv -t open --context context:primary-signature "$dmg" >"$work/g" 2>&1 || true
   say DASA-1.6.3 "dmg" "signed by a known developer" has 'accepted' "$work/g"
-  ditto -x -k "$(one 'mailcraft-cli-[0-9]*-macos-universal.zip')" "$work/cli"
-  cli="$(find "$work/cli" -type f -name mailcraft-cli | head -n 1)"
-  [[ -n "$cli" ]] || die "no mailcraft-cli in the zip"
   macho "$cli" "$cli" "macos/mailcraft-cli"
 }
 
 case "$mode" in
   linux) linux ;;
   macos) macos ;;
-  *) die "linux or macos, not $mode" ;;
+  macos-damaged) macos_damaged ;;
+  *) die "linux, macos or macos-damaged, not $mode" ;;
 esac
