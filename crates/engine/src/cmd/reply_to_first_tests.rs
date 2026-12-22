@@ -345,3 +345,19 @@ fn a_sent_copy_with_somebody_else_in_bcc_is_not_one_sent_to_itself() {
     let (to, cc) = reply(&mut s, "mail.reply", id);
     assert_eq!((to.as_str(), cc.as_str()), (OWNER, ""), "the reply goes to the sender, and Bcc is never answered");
 }
+
+#[test]
+fn a_sent_copy_from_a_send_as_address_is_not_a_form_to_itself() {
+    // #1313: sent as a list, to the owner's own mailbox, with another of the owner's accounts in Reply-To.
+    const TEAM: &str = "team@example.org";
+    let mut s = Session::empty();
+    let imap = |email: &str| json!({"email": email, "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}});
+    let ada = s.run("account.add", &imap("ada@example.org")).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setSenderAddresses", &json!({"id": ada, "addresses": [{"email": TEAM, "kind": "sendAs"}]})).unwrap();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let id = message(&mut s, ada, TEAM, &["ada@example.org"], &[], &[OFFICE, TEAM]);
+    let sent = s.mailbox.folder_of_kind(ada, FolderKind::Sent).unwrap();
+    s.mailbox.message_mut(id).unwrap().folder = sent;
+    let (to, cc) = reply(&mut s, "mail.reply", id);
+    assert_eq!((to.as_str(), cc.as_str()), ("ada@example.org", ""), "the people it was sent to");
+}
