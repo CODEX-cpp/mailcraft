@@ -1052,6 +1052,8 @@ pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
     let mailbox = &mut s.mailbox;
     let made = mailbox.event_mut(id)?;
     made.origin = Origin { account, ..Default::default() };
+    // (Moved here from another server's calendar: this one gets all that is here.)
+    made.categories_cut = false;
     // (A calendar server names the event by its UID, and the resource by the token.)
     if dav && made.uid.is_empty() {
         made.uid = token.clone();

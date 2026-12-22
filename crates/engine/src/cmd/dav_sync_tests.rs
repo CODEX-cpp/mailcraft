@@ -4067,6 +4067,45 @@ fn a_category_is_renamed_though_an_appointment_has_more_than_are_shown() {
     s.run("calendar.edit", &json!({"id": long, "start": "2026-11-22T12:00", "end": "2026-11-22T13:00"})).unwrap();
 }
 
+/// A category deleted leaves fewer than are kept of an appointment that has more on the server:
+/// it still counts as one, so none is put on it, and nothing goes up over the server's list.
+#[test]
+fn an_appointment_with_more_categories_than_are_shown_stays_so_when_one_is_deleted() {
+    let (mut s, id, [long, short], _, _kept) = long_and_short();
+    let calendar = s.mailbox.event(long).unwrap().calendar;
+    let many: Vec<String> = (0..50).map(|n| format!("K{n}")).collect();
+    let new = json!({"title": "Neu", "start": "2026-11-25T10:00", "categories": many, "calendar": calendar});
+    let unsent = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+    s.run("category.set", &json!({"name": "K1", "color": "#cc0000"})).unwrap();
+    s.run("category.remove", &json!({"name": "K1"})).unwrap();
+    assert_eq!(s.mailbox.event(long).unwrap().categories.len(), 49);
+    // (One the server doesn't have yet has no more there.)
+    assert_eq!(s.mailbox.event(unsent).map(|e| (e.categories.len(), e.categories_cut)).unwrap(), (49, false));
+    // Also once the mailbox was saved and opened again.
+    let saved = serde_json::to_value(s.mailbox.event(long).unwrap()).unwrap();
+    *s.mailbox.event_mut(long).unwrap() = serde_json::from_value(saved).unwrap();
+    for (edit, params) in
+        [("calendar.categorize", json!({"id": long, "category": "Neu"})), ("calendar.edit", json!({"id": long, "categories": ["Neu"]}))]
+    {
+        let said = s.run(edit, &params).map_err(|e| e.to_string());
+        assert!(said.as_ref().is_err_and(|e| e.contains("lose the rest")), "{edit}: {said:?}");
+    }
+    // Another change of it goes up, with the server's list as it was.
+    s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
+    let up = updates(&mut s, id);
+    let body = up.iter().find(|u| u.href.ends_with("a.ics")).unwrap().body.replace("\r\n ", "");
+    assert!(body.contains("K1,K2,") && body.contains("K59") && body.contains("CLASS:PRIVATE"), "{body}");
+    // One whose categories are all here may change as ever.
+    s.run("calendar.categorize", &json!({"id": short, "category": "Neu"})).unwrap();
+    assert!(!s.mailbox.event(short).unwrap().categories_cut);
+    // So may one moved into the calendar, which had more on the server it was on before.
+    let moved = s.run("calendar.new", &json!({"title": "Umzug", "start": "2026-11-24T10:00", "categories": ["K2"]})).unwrap()["id"].as_u64().unwrap();
+    assert_ne!(s.mailbox.event(moved).unwrap().calendar, calendar);
+    s.mailbox.event_mut(moved).unwrap().categories_cut = true;
+    s.run("calendar.edit", &json!({"id": moved, "calendar": calendar})).unwrap();
+    assert_eq!(s.mailbox.event(moved).map(|e| (e.calendar, e.categories_cut)).unwrap(), (calendar, false));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_documents_folder_that_cannot_be_read_is_said_at_the_opening() {

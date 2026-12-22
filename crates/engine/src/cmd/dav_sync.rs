@@ -45,7 +45,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
+use mailcraft_model::dav_down::{
+    MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CATEGORIES, MAX_CHANGES, MAX_KNOWN, MAX_LINE, MAX_READ, MAX_RESOURCES, categories_cut, line_cut,
+};
 use mailcraft_model::remote::MAX_KEY;
 use mailcraft_model::remote::{EventChange, EventChangeKind, MAX_EVENT_CHANGES, MAX_EVENT_OPS, MAX_TRIED};
 use mailcraft_model::{
@@ -85,11 +87,9 @@ pub struct Seen {
 pub(super) const MAX_PER_RESOURCE: usize = 1_000;
 /// Most calendars a mailbox has (as for those made elsewhere).
 pub(crate) const MAX_CALENDARS: usize = 200;
-/// Longest line (a title, a place, a name, a category) and note kept of a server's event, and
-/// most categories, attendees and skipped days: as for a subscribed calendar.
-const MAX_LINE: usize = 500;
+/// Longest note kept of a server's event, and most attendees and skipped days: as for a subscribed
+/// calendar.
 const MAX_NOTE: usize = 100_000;
-const MAX_CATEGORIES: usize = 50;
 const MAX_ATTENDEES: usize = 500;
 const MAX_EXCEPTIONS: usize = 5_000;
 
@@ -348,7 +348,7 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
         let title = e.title.clone();
         if single && e.recurrence.is_none() && e.attendees.is_empty() && super::remote::dav_addable(&s.mailbox, e.calendar) {
             if let Ok(e) = s.mailbox.event_mut(id) {
-                e.origin = Origin { account, ..Default::default() };
+                (e.origin, e.categories_cut) = (Origin { account, ..Default::default() }, false);
             }
             // (The mark is new: the resource the server had under the old one is gone.)
             let token = super::remote::new_token(id, s.now().unsigned_abs());
@@ -2126,11 +2126,6 @@ fn tidy(event: &mut Event) {
     event.exceptions.truncate(MAX_EXCEPTIONS);
 }
 
-/// Whether `event`'s categories may be only the first of those its server has ([`tidy`]).
-pub(crate) fn categories_cut(event: &Event) -> bool {
-    event.categories.len() >= MAX_CATEGORIES || event.categories.iter().any(|c| line_cut(c))
-}
-
 /// Whether a change from `before` to `after` writes a text over one of the server's (`theirs`: the
 /// event as it has it) that [`tidy`] may have cut on the way in: the rest of it would be lost
 /// there. (One exactly as long as what is kept counts too: nothing here tells the two apart.)
@@ -2140,12 +2135,6 @@ pub(crate) fn writes_over_cut(theirs: &Event, before: &Event, after: &Event) -> 
         || (writes(|e| &e.location) && line_cut(&theirs.location))
         || (writes(|e| &e.description) && theirs.description.chars().count() >= MAX_NOTE)
         || (before.categories != after.categories && theirs.categories != after.categories && categories_cut(theirs))
-}
-
-/// Whether [`mailcraft_names::incoming`] may have cut `text` to [`MAX_LINE`]: it stops one
-/// character short rather than end with a space or a joiner.
-fn line_cut(text: &str) -> bool {
-    text.chars().count() >= MAX_LINE.saturating_sub(1)
 }
 
 /// `event` as it comes back from the server ([`tidy`]): what was made here may hold what is cut
