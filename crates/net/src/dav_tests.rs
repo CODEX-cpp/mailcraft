@@ -777,6 +777,10 @@ fn a_relative_address_in_a_home_spelled_otherwise_is_read_from_the_one_asked() {
         assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}{found}")], "{typed} {child}");
         assert!(listing.complete, "{typed} {child}");
     }
+    // The home has a query, which is no part of the folder.
+    let listing = list_of("/owner@example.org/?view=1", false, move |_| listed("/owner%40example.org/?view=1", "one/"));
+    assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}/owner%40example.org/one/")]);
+    assert!(listing.complete);
     // Cut short, the server says under its own spelling: no proof of what is gone.
     let cut = "<d:response><d:href>/owner%40example.org/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>";
     let listing = list_of("/owner@example.org/", false, move |_| multistatus(cut));

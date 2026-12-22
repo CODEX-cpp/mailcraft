@@ -829,7 +829,8 @@ impl Run<'_> {
             && let Some(own) = ms.entries.iter_mut().find(|e| held.origin.is_same(&home, &e.href))
         {
             own.is_base = true;
-            let (typed, spelled) = (format!("{}/", home.trim_end_matches('/')), format!("{}/", own.href.trim_end_matches('/')));
+            let folder = |url: &str| format!("{}/", url.split('?').next().unwrap_or(url).trim_end_matches('/'));
+            let (typed, spelled) = (folder(&home), folder(&own.href));
             home = own.href.clone();
             for e in ms.entries.iter_mut().filter(|e| !e.is_base) {
                 if let Some(rest) = e.href.strip_prefix(&typed) {
