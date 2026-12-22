@@ -132,6 +132,8 @@ const SAFE: &[&str] = &[
     "file.print",
     "file.saveAsPdf",
     "file.info",
+    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
+    "file.encryption",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
     "edit.undo",

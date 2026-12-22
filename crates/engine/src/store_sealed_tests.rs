@@ -1,0 +1,683 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! An encrypted mailbox on disk: nothing of it in the clear, nothing written without its key, what
+//! was moved or changed told from what was written, and one whole mailbox left wherever turning
+//! encryption on or off is stopped.
+
+use super::super::convert::{self, ConvertProgress, FREE, STOP_AT, STOPPED};
+use super::super::seal::{self, MailboxId, MailboxKey, MailboxKeys};
+use super::headers::with_exchange_headers;
+use super::*;
+
+/// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
+const SECRETS: [&str; 7] = [
+    "Zanzibar-subject",
+    "quokka.sender@example.org",
+    "body-marmalade",
+    "html-tangerine",
+    "attachment-periwinkle",
+    "contact-obsidian",
+    "document-saffron",
+];
+
+fn secret_mailbox(messages: usize) -> Mailbox {
+    let mut mb = with_exchange_headers(messages);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for (n, id) in ids.iter().enumerate() {
+        let mut m = Message::clone(mb.message(*id).unwrap());
+        m.subject = format!("{} {n}", SECRETS[0]);
+        m.from = Address::new("Quokka", SECRETS[1]);
+        m.body.text = if n % 2 == 0 { SECRETS[2].into() } else { format!("{} {n}\n", SECRETS[2]).repeat(200) };
+        m.body.html = Some(format!("<p>{} {n}</p>", SECRETS[3]).repeat(150));
+        m.attachments.push(Attachment::new(format!("{}.txt", SECRETS[4]), "text/plain", format!("{} {n}\n", SECRETS[4]).repeat(300).into_bytes()));
+        mb.messages.insert(*id, Arc::new(m));
+    }
+    mb.add_contact(mailcraft_model::Contact { display_name: SECRETS[5].into(), ..Default::default() });
+    mb
+}
+
+struct Sealed {
+    id: MailboxId,
+    key: MailboxKey,
+}
+
+impl Sealed {
+    fn new() -> Sealed {
+        Sealed { id: MailboxId::random().unwrap(), key: MailboxKey::random().unwrap() }
+    }
+
+    fn encrypt(&self, path: &Path) -> convert::Converted {
+        convert::encrypt(path, self.id, &self.key, &ConvertProgress::default()).unwrap()
+    }
+
+    /// As when the program is started again: nothing is known of the mailbox but what is on disk.
+    fn restart(&self, path: &Path) {
+        seal::forget_all_for_test(&self.id);
+        *lock(&shared(path).state) = State::default();
+        for end in [PLAIN, seal::FOLDER] {
+            pack::forget(&beside(path, end));
+        }
+        clear_cache();
+    }
+}
+
+impl MailboxKeys for Sealed {
+    fn key(&self, id: &MailboxId) -> Result<Option<MailboxKey>, String> {
+        Ok((*id == self.id).then(|| self.key.clone()))
+    }
+}
+
+/// Every file under `dir`, with its bytes.
+fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    files(dir).into_iter().map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
+}
+
+#[track_caller]
+fn assert_nothing_in_the_clear(dir: &Path, mb: &Mailbox) {
+    let mut names: Vec<String> = Vec::new();
+    for m in mb.messages.values() {
+        names.extend(content_names(m.id, m).iter().map(|r| Digest(r.sha256).hex()));
+    }
+    for (file, bytes) in snapshot(dir) {
+        for secret in SECRETS {
+            assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()), "{secret} is in {}", file.display());
+            assert!(!file.to_string_lossy().contains(secret));
+        }
+        assert!(!names.iter().any(|n| file.to_string_lossy().contains(n.as_str())), "{} is named by what it holds", file.display());
+    }
+}
+
+/// The mailbox at `path`, read whole, is `mb`.
+#[track_caller]
+fn assert_is(path: &Path, mb: &Mailbox) {
+    clear_cache();
+    let mut opened = open(path).unwrap();
+    assert_eq!((opened.unavailable, opened.lost_saves, opened.lost_records, opened.unfinished), (0, 0, 0, 0));
+    load(path, &mut opened);
+    let said = |mb: &Mailbox| -> Vec<String> {
+        mb.messages
+            .values()
+            .map(|m| {
+                let parts: Vec<&[u8]> = m.attachments.iter().map(|a| a.data.as_slice()).collect();
+                format!(
+                    "{} {} {} {:?} {:?} {:?} {:?}",
+                    m.id,
+                    m.subject,
+                    m.read,
+                    m.body.text,
+                    m.body.html,
+                    Digest::of(&parts.concat()),
+                    m.all_headers()
+                )
+            })
+            .collect()
+    };
+    assert_eq!(said(&opened.mailbox), said(mb));
+    assert_eq!(opened.mailbox.contacts, mb.contacts);
+}
+
+fn read_one(mb: &mut Mailbox, n: usize) {
+    let id = *mb.messages.keys().nth(n).unwrap();
+    let m = Arc::make_mut(mb.messages.get_mut(&id).unwrap());
+    m.read = !m.read;
+}
+
+#[test]
+fn an_encrypted_mailbox_is_the_same_mailbox_with_nothing_of_it_in_the_clear() {
+    let mut mb = secret_mailbox(12);
+    let t = Temp::new("sealed-whole");
+    let path = t.file();
+    save(&path, &mb).unwrap();
+    // What else MailCraft keeps beside it: documents of a calendar server, the word index, and
+    // copies of earlier files.
+    let mut docs = crate::dav_raw::Store::open(&path, 7);
+    assert!(docs.keep("/cal/one.ics", "\"1\"", SECRETS[6], 0, &HashMap::new));
+    drop(docs);
+    let mut words = crate::words::Words::open(&path, mb.messages.values().cloned().collect());
+    words.wait();
+    assert!(words_file(&path).exists());
+    for aside in
+        ["mailbox.mailcraft.format1", "mailbox.mailcraft.damaged-17", "mailbox.mailcraft.before-0.9.0", "mailbox (backup 2026-10-16).mailcraft"]
+    {
+        fs::copy(&path, t.0.join(aside)).unwrap();
+    }
+    fs::write(t.0.join("mailbox.mailcraft.1-ab-2.tmp"), SECRETS[2]).unwrap();
+    assert_eq!(convert::plain_copies(&path).len(), 4);
+
+    let sealed = Sealed::new();
+    let done = sealed.encrypt(&path);
+    assert_eq!((done.missing, done.left), (0, Vec::new()));
+    assert!(done.pieces > 12);
+    assert_nothing_in_the_clear(&t.0, &mb);
+    assert!(!convert::unfinished(&path) && !beside(&path, PLAIN).exists() && !words_file(&path).exists());
+    assert_is(&path, &mb);
+    assert_eq!(crate::dav_raw::read(&path, 7, "/cal/one.ics", "\"1\"").as_deref(), Some(SECRETS[6]));
+    assert!(crate::dav_raw::has(&path, 7, "/cal/one.ics", "\"1\"") && !crate::dav_raw::has(&path, 7, "/cal/one.ics", "\"2\""));
+
+    // Saves appended, the whole rewrite, a sweep, more documents, the words again.
+    for n in 0..8 {
+        read_one(&mut mb, n);
+        let saved = save(&path, &mb).unwrap();
+        assert!(!saved.compacted || n == 0, "{n}: {saved:?}");
+    }
+    let mut m = Message::clone(mb.messages.values().next().unwrap());
+    (m.id, m.body.text) = (0, format!("{} late", SECRETS[2]).repeat(500));
+    mb.add_message(m).unwrap();
+    save(&path, &mb).unwrap();
+    let mut docs = crate::dav_raw::Store::open(&path, 7);
+    assert!(docs.has_one("/cal/one.ics"));
+    assert!(docs.keep("/cal/two.ics", "\"2\"", SECRETS[6], 0, &HashMap::new));
+    drop(docs);
+    crate::dav_raw::settle();
+    drop(words);
+    let mut words = crate::words::Words::open(&path, mb.messages.values().cloned().collect());
+    words.wait();
+    assert!(words.complete() || words.lock().is_some());
+    sweep(&path, Duration::ZERO).unwrap();
+    assert_nothing_in_the_clear(&t.0, &mb);
+    assert!(!words_file(&path).exists());
+    assert_is(&path, &mb);
+
+    // A new start: nothing without the key, everything with it.
+    drop(words);
+    sealed.restart(&path);
+    assert!(is_locked(&path) && sealed_id(&path).unwrap() == Some(sealed.id));
+    unlock_with(&path, &sealed).unwrap();
+    assert_is(&path, &mb);
+
+    // And in the clear again.
+    let done = convert::decrypt(&path, &ConvertProgress::default()).unwrap();
+    assert_eq!((done.missing, done.left), (0, Vec::new()));
+    assert!(!beside(&path, seal::FOLDER).exists() && !beside(&path, SEALED_DAV).exists());
+    assert!(fs::read(&path).unwrap().starts_with(crate::io::INDEX_MAGIC));
+    assert_is(&path, &mb);
+    assert_eq!(crate::dav_raw::read(&path, 7, "/cal/two.ics", "\"2\"").as_deref(), Some(SECRETS[6]));
+    read_one(&mut mb, 1);
+    save(&path, &mb).unwrap();
+    assert_is(&path, &mb);
+}
+
+#[test]
+fn a_mailbox_open_while_it_is_encrypted_goes_on_as_it_was() {
+    let t = Temp::new("sealed-live");
+    let path = t.file();
+    save(&path, &secret_mailbox(10)).unwrap();
+    // Opened as a window does: most of its content stays on disk, named on the messages.
+    let mut mb = with_budget(1, || open(&path).unwrap().mailbox);
+    let whole_one = whole(&path);
+    let reader = Reader::new(&path);
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    clear_cache();
+    let m = mb.messages.values().find(|m| m.kept.as_deref().is_some_and(|k| k.html.is_some())).unwrap().clone();
+    let html = m.kept.as_deref().unwrap().html.unwrap();
+    assert!(fetch(&path, &html).is_ok(), "read from where it is now");
+    assert!(reader.read(&html).is_some(), "by a reader from before, too");
+    assert!(save(&path, &mb).unwrap().compacted || !is_locked(&path));
+    read_one(&mut mb, 2);
+    save(&path, &mb).unwrap();
+    // Content written ahead of its message goes into the sealed folder.
+    let ahead = format!("{} ahead", SECRETS[4]).repeat(100).into_bytes();
+    let r = stash(&path, &Digest::of(&ahead), &ahead).unwrap();
+    assert_eq!(fetch(&path, &r).unwrap().as_slice(), ahead);
+    assert_nothing_in_the_clear(&t.0, &whole_one);
+    let mut now = whole_one.clone();
+    read_one(&mut now, 2);
+    assert_is(&path, &now);
+}
+
+/// Everything that writes, asked to write a mailbox it has no key for.
+#[test]
+fn without_the_key_nothing_is_opened_written_swept_or_begun_anew() {
+    let mb = secret_mailbox(8);
+    let t = Temp::new("sealed-locked");
+    let path = t.file();
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    // Something for a sweep, and an interrupted change, to be tempted by.
+    fs::create_dir_all(beside(&path, seal::FOLDER).join("ab")).unwrap();
+    fs::write(beside(&path, seal::FOLDER).join("ab").join("ab".repeat(32)), b"orphan").unwrap();
+    fs::write(beside(&path, convert::CONVERTING), b"plain\n").unwrap();
+    sealed.restart(&path);
+    let before = snapshot(&t.0);
+    let fresh = Mailbox::with_local_account("Nobody", "nobody@example.org");
+    let locked = |e: String| assert!(e.contains("encrypted"), "{e}");
+    let all = |fresh: &Mailbox| {
+        locked(open(&path).unwrap_err());
+        locked(open_for_window(&path, &OpenProgress::default()).unwrap_err());
+        locked(open_ahead(&path, &OpenProgress::default()).unwrap_err());
+        locked(save(&path, fresh).unwrap_err());
+        locked(save_within(&path, fresh, Duration::from_millis(50)).unwrap_err());
+        locked(save_single(&path, fresh).unwrap_err());
+        locked(stash(&path, &Digest::of(b"x"), b"x").unwrap_err());
+        locked(copy_content(&path, &t.0.join("other.mailcraft"), &mb).unwrap_err());
+        locked(save_copy(&path, &t.0.join("other.mailcraft"), fresh).unwrap_err());
+        locked(keep_sealed(&path, &t.0.join("other.mailcraft")).unwrap_err());
+        locked(sweep(&path, Duration::ZERO).unwrap_err());
+        locked(convert::decrypt(&path, &ConvertProgress::default()).unwrap_err());
+        locked(convert::encrypt(&path, MailboxId::random().unwrap(), &MailboxKey::random().unwrap(), &ConvertProgress::default()).unwrap_err());
+        forget_when_saved(&path, 1, content_names(1, mb.messages.values().next().unwrap()));
+        assert_eq!(forget_due(&path, 1), Swept::default());
+        assert_eq!(remove_unwritten(&path), 0);
+        convert::clean_up(&path);
+        let mut docs = crate::dav_raw::Store::open(&path, 7);
+        docs.keep("/cal/one.ics", "\"1\"", "x", 0, &HashMap::new);
+        drop(docs);
+        crate::dav_raw::sweep(&path, 7, &HashSet::new());
+        crate::dav_raw::settle();
+        let mut words = crate::words::Words::open(&path, mb.messages.values().cloned().collect());
+        words.wait();
+        drop(words);
+        let saver = Saver::spawn(|| {}).unwrap();
+        saver.submit(&path, fresh, 9);
+        saver.sweep_later(&path);
+        saver.flush();
+        assert!(saver.reports().iter().all(|r| r.result.is_err()));
+        drop(saver);
+        assert_eq!(snapshot(&t.0), before);
+    };
+    all(&fresh);
+    // A wrong key opens nothing and changes nothing either.
+    assert_eq!(unlock(&path, &MailboxKey::random().unwrap()).unwrap_err(), seal::WRONG_KEY);
+    all(&fresh);
+    struct Refusing;
+    impl MailboxKeys for Refusing {
+        fn key(&self, _: &MailboxId) -> Result<Option<MailboxKey>, String> {
+            Err("the credential store is locked".into())
+        }
+    }
+    locked(unlock_with(&path, &Refusing).unwrap_err());
+    // Through a session, as File › Open, File › Save As over it, and a new mailbox saved there.
+    let mut s = Session::new(fresh.clone());
+    let file = json!({"path": path.to_string_lossy()});
+    assert!(s.run("file.open", &file).is_err());
+    assert!(s.path.is_none(), "a mailbox that didn't open is no place to save to");
+    assert!(s.run("file.save", &file).is_err() && s.run("file.saveAs", &file).is_err());
+    assert_eq!(snapshot(&t.0), before);
+    // And with the key it is all there still.
+    unlock_with(&path, &sealed).unwrap();
+    assert_is(&path, &mb);
+}
+
+#[test]
+fn a_file_that_changed_form_under_a_program_is_not_written_over() {
+    let mb = secret_mailbox(4);
+    let t = Temp::new("sealed-swapped");
+    let path = t.file();
+    save(&path, &mb).unwrap();
+    let plain = fs::read(&path).unwrap();
+    Sealed::new().encrypt(&path);
+    // The plain file is put back by something else, while the encrypted one is open here.
+    fs::write(&path, &plain).unwrap();
+    let mut changed = mb.clone();
+    read_one(&mut changed, 0);
+    assert_eq!(save(&path, &changed).unwrap_err(), format!("{}: {NOT_SEALED_NOW}", path.display()));
+    assert_eq!(fs::read(&path).unwrap(), plain);
+}
+
+#[test]
+fn an_older_mailcraft_takes_it_for_a_newer_ones() {
+    let t = Temp::new("sealed-older");
+    let path = t.file();
+    save(&path, &secret_mailbox(2)).unwrap();
+    Sealed::new().encrypt(&path);
+    let bytes = fs::read(&path).unwrap();
+    // What every MailCraft before this looks at: not its own form, but the family's name.
+    assert!(!bytes.starts_with(crate::io::INDEX_MAGIC) && bytes.starts_with(crate::io::FAMILY) && index::is_ours(&bytes[..16]));
+    // The browser and a phone, which have no key, say what it is.
+    let e = crate::io::read_mailbox(&bytes).unwrap_err();
+    assert!(e.contains("encrypted"), "{e}");
+    assert_eq!(crate::io::Format::detect("mail.bin", &bytes), Some(crate::io::Format::Mailbox));
+    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+}
+
+/// The frames of a sealed file after its header: where each begins, its kind.
+fn frames(bytes: &[u8]) -> Vec<(usize, usize, u8)> {
+    let mut at = seal::HEADER_LEN as usize;
+    let mut out = Vec::new();
+    while at < bytes.len() {
+        let len = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize + index::FRAME as usize;
+        out.push((at, at + len, bytes[at + 4]));
+        at += len;
+    }
+    out
+}
+
+/// An encrypted mailbox of `mb` with `saves` changes appended; its bytes after each save.
+fn appended(path: &Path, sealed: &Sealed, mb: &mut Mailbox, saves: usize) -> Vec<Vec<u8>> {
+    save(path, mb).unwrap();
+    sealed.encrypt(path);
+    let mut out = vec![];
+    for n in 0..=saves {
+        read_one(mb, n);
+        save(path, mb).unwrap();
+        out.push(fs::read(path).unwrap());
+    }
+    out
+}
+
+fn put_back(sealed: &Sealed, path: &Path, bytes: &[u8]) -> Result<Opened, String> {
+    fs::write(path, bytes).unwrap();
+    sealed.restart(path);
+    unlock_with(path, sealed)?;
+    open(path)
+}
+
+#[test]
+fn records_and_saves_moved_left_out_or_brought_from_elsewhere_are_not_read() {
+    let t = Temp::new("sealed-moved");
+    let path = t.file();
+    let sealed = Sealed::new();
+    let mut mb = secret_mailbox(6);
+    let states = appended(&path, &sealed, &mut mb, 3);
+    let last = states.last().unwrap().clone();
+    let read = |mb: &Mailbox| mb.messages.values().map(|m| m.read).collect::<Vec<_>>();
+    assert_eq!(read(&put_back(&sealed, &path, &last).unwrap().mailbox), read(&mb));
+    // Each save begins with a salt nothing else has.
+    let begins: Vec<Vec<u8>> = frames(&last).iter().filter(|f| f.2 == 5).map(|f| last[f.0 + 5..f.0 + 37].to_vec()).collect();
+    assert_eq!(begins.iter().collect::<HashSet<_>>().len(), 3);
+    // A file cut back to the end of an earlier save is that save (no file can say it isn't the newest).
+    let one = states[1].len();
+    assert_eq!(put_back(&sealed, &path, &last[..one]).unwrap().unfinished, 0);
+    let (first, second, third) = (&last[states[0].len()..one], &last[one..states[2].len()], &last[states[2].len()..]);
+    let base = &last[..states[0].len()];
+    for (what, bytes, kept) in [
+        ("two saves swapped", [base, second, first, third].concat(), 0),
+        ("one left out", [base, first, third].concat(), 1),
+        ("one twice", [base, first, first, second].concat(), 1),
+    ] {
+        let opened = put_back(&sealed, &path, &bytes).unwrap();
+        assert!(opened.unfinished > 0 && opened.lost_saves > 0, "{what}: {opened:?}");
+        let mut expected = open_state(&sealed, &path, &states[kept]);
+        assert_eq!(read(&opened.mailbox), read(&expected), "{what}");
+        expected.messages = Default::default();
+    }
+    // Two messages' records swapped in the whole mailbox: both are lost, nothing is mixed up.
+    let puts: Vec<_> = frames(base).into_iter().filter(|f| f.2 == 2).collect();
+    let swapped = [&base[..puts[0].0], &base[puts[1].0..puts[1].1], &base[puts[0].0..puts[0].1], &base[puts[1].1..]].concat();
+    assert_eq!(put_back(&sealed, &path, &swapped).unwrap().lost_records, 2);
+    // A save of the same mailbox's file from before it was written whole again.
+    put_back(&sealed, &path, &last).unwrap();
+    let other = {
+        let shared = shared(&path);
+        let mut st = lock(&shared.state);
+        compact(&mut st, &path, &mb, None, 0, &[], &Progress::default()).unwrap();
+        fs::read(&path).unwrap()
+    };
+    assert_ne!(other[..120], base[..120]);
+    let opened = put_back(&sealed, &path, &[other.as_slice(), first].concat()).unwrap();
+    assert!(opened.lost_saves > 0 && read(&opened.mailbox) == read(&mb), "{opened:?}");
+    // The kind of a record changed.
+    let mut kind = last.clone();
+    let at = frames(&last).iter().rfind(|f| f.2 == 2).unwrap().0;
+    kind[at + 4] = 1;
+    assert!(put_back(&sealed, &path, &kind).unwrap().lost_saves > 0);
+}
+
+fn open_state(sealed: &Sealed, path: &Path, bytes: &[u8]) -> Mailbox {
+    put_back(sealed, path, bytes).unwrap().mailbox
+}
+
+#[test]
+fn a_save_cut_short_at_any_byte_leaves_the_one_before_it_and_the_next_is_whole() {
+    let t = Temp::new("sealed-torn");
+    let path = t.file();
+    let sealed = Sealed::new();
+    let mut mb = secret_mailbox(3);
+    let states = appended(&path, &sealed, &mut mb, 1);
+    let read = |mb: &Mailbox| mb.messages.values().map(|m| m.read).collect::<Vec<_>>();
+    let before = read(&open_state(&sealed, &path, &states[0]));
+    let mut salts = HashSet::new();
+    for len in states[0].len()..states[1].len() {
+        let mut opened = put_back(&sealed, &path, &states[1][..len]).unwrap();
+        assert_eq!(read(&opened.mailbox), before, "cut to {len}");
+        assert_eq!(opened.unfinished, (len - states[0].len()) as u64);
+        // (Every so often, for the time it takes.)
+        if len % 97 == 0 {
+            read_one(&mut opened.mailbox, 1);
+            save(&path, &opened.mailbox).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            assert!(salts.insert(bytes[40..88].to_vec()), "a file's id and salt come twice");
+            assert_eq!(read(&open_state(&sealed, &path, &bytes)), read(&opened.mailbox));
+        }
+    }
+    // Zeros where a save was to go.
+    let opened = put_back(&sealed, &path, &[states[0].as_slice(), &[0; 5_000]].concat()).unwrap();
+    assert_eq!((read(&opened.mailbox), opened.unfinished), (before, 0));
+}
+
+#[test]
+fn a_damaged_file_is_kept_aside_encrypted_and_what_it_may_name_is_not_swept() {
+    let t = Temp::new("sealed-damaged");
+    let path = t.file();
+    let sealed = Sealed::new();
+    let mut mb = secret_mailbox(6);
+    let states = appended(&path, &sealed, &mut mb, 2);
+    let mut spoilt = states[2].clone();
+    let at = states[1].len() + 60;
+    spoilt[at] ^= 1;
+    let mut opened = put_back(&sealed, &path, &spoilt).unwrap();
+    assert!(opened.lost_saves > 0);
+    let id = *opened.mailbox.messages.keys().next().unwrap();
+    opened.mailbox.messages.remove(&id);
+    save(&path, &opened.mailbox).unwrap();
+    let aside: Vec<PathBuf> = kept_aside(&path, &[DAMAGED]);
+    assert_eq!(aside.len(), 1);
+    assert_eq!(fs::read(&aside[0]).unwrap(), spoilt);
+    let count = files(&beside(&path, seal::FOLDER)).len();
+    drop(opened);
+    assert_eq!(sweep(&path, Duration::ZERO).unwrap().removed, 0);
+    assert_eq!(files(&beside(&path, seal::FOLDER)).len(), count);
+    fs::remove_file(&aside[0]).unwrap();
+    assert!(sweep(&path, Duration::ZERO).unwrap().removed > 0, "and goes when the damaged file does");
+    assert_nothing_in_the_clear(&t.0, &mb);
+}
+
+#[test]
+fn a_content_file_or_block_put_in_anothers_place_is_unavailable() {
+    let t = Temp::new("sealed-content");
+    let path = t.file();
+    let mb = secret_mailbox(6);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let dir = blob_dir(&path);
+    let bodies: Vec<Ref> = mb.messages.values().filter_map(|m| m.body.html.as_ref()).map(|h| Ref::of(h.as_bytes())).collect();
+    let (one, two) = (bodies[0], *bodies.iter().find(|r| r.len == bodies[0].len && r.hash != bodies[0].hash).unwrap());
+    let file = |r: &Ref| blob_path(&dir, &r.hash).unwrap().1;
+    let was = fs::read(file(&one)).unwrap();
+    assert_eq!(was.len() as u64, one.len + seal::EXTRA);
+    fs::copy(file(&two), file(&one)).unwrap();
+    assert!(get(&dir, &one, &Folders::new()).is_none() && get(&dir, &two, &Folders::new()).is_some());
+    let mut spoilt = was.clone();
+    spoilt[40] ^= 1;
+    fs::write(file(&one), &spoilt).unwrap();
+    assert!(get(&dir, &one, &Folders::new()).is_none());
+    fs::write(file(&one), &was).unwrap();
+    assert!(get(&dir, &one, &Folders::new()).is_some());
+    // A block moved within its pack doesn't open where it isn't.
+    let r = mb.messages.values().map(|m| Ref::of(&m.header_block.data)).find(|r| r.len > INLINE_MAX as u64).unwrap();
+    let loc = pack::find(&dir, &r.hash).unwrap();
+    let file = dir.join(pack::name(loc.pack).unwrap());
+    let bytes = fs::read(&file).unwrap();
+    let at = loc.at as usize;
+    let sealed_block = bytes[at..at + (r.len + seal::EXTRA) as usize].to_vec();
+    fs::write(&file, [bytes.as_slice(), &sealed_block].concat()).unwrap();
+    assert!(pack::read_at(&dir, loc, &r).is_some());
+    assert!(pack::read_at(&dir, pack::Loc { pack: loc.pack, at: bytes.len() as u64 }, &r).is_none());
+}
+
+/// Turning encryption on, and off, stopped after each step as the power going would.
+#[test]
+fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
+    for on in [true, false] {
+        for step in 1..=9 {
+            let t = Temp::new(&format!("sealed-stop-{on}-{step}"));
+            let path = t.file();
+            let mb = secret_mailbox(6);
+            save(&path, &mb).unwrap();
+            let mut docs = crate::dav_raw::Store::open(&path, 7);
+            assert!(docs.keep("/cal/one.ics", "\"1\"", SECRETS[6], 0, &HashMap::new));
+            drop(docs);
+            crate::dav_raw::settle();
+            let sealed = Sealed::new();
+            if on {
+                fs::copy(&path, t.0.join("mailbox.mailcraft.format1")).unwrap();
+            } else {
+                sealed.encrypt(&path);
+            }
+            let before = fs::read(&path).unwrap();
+            STOP_AT.set(step);
+            let done = if on {
+                convert::encrypt(&path, sealed.id, &sealed.key, &ConvertProgress::default())
+            } else {
+                convert::decrypt(&path, &ConvertProgress::default())
+            };
+            STOP_AT.set(0);
+            assert_eq!(done.unwrap_err(), STOPPED, "{on} {step}");
+            assert!(convert::unfinished(&path));
+            if step <= 6 {
+                assert_eq!(fs::read(&path).unwrap(), before, "{on} {step}: the mailbox file is as it was");
+            }
+            // Started again: whichever form it is in, it is all there, and what is left of the
+            // other goes.
+            sealed.restart(&path);
+            let is_sealed = sealed_id(&path).unwrap().is_some();
+            assert_eq!(is_sealed, on == (step > 6), "{on} {step}");
+            if is_sealed {
+                // Without the key nothing is tidied up.
+                let there = snapshot(&t.0);
+                assert!(open_for_window(&path, &OpenProgress::default()).is_err());
+                assert_eq!(snapshot(&t.0), there);
+                unlock_with(&path, &sealed).unwrap();
+            }
+            open_for_window(&path, &OpenProgress::default()).unwrap();
+            assert!(!convert::unfinished(&path), "{on} {step}");
+            assert_is(&path, &mb);
+            assert_eq!(beside(&path, PLAIN).exists(), !is_sealed);
+            assert_eq!(beside(&path, seal::FOLDER).exists(), is_sealed);
+            assert_eq!(crate::dav_raw::read(&path, 7, "/cal/one.ics", "\"1\"").as_deref(), Some(SECRETS[6]));
+            assert_eq!(t.0.join("mailbox.mailcraft.format1").exists(), on && !is_sealed, "removed only once it is encrypted");
+            if is_sealed {
+                assert_nothing_in_the_clear(&t.0, &mb);
+            }
+            // And it can be done again.
+            if is_sealed == on {
+                continue;
+            }
+            if on {
+                sealed.encrypt(&path);
+                assert_nothing_in_the_clear(&t.0, &mb);
+            } else {
+                convert::decrypt(&path, &ConvertProgress::default()).unwrap();
+            }
+            assert_is(&path, &mb);
+        }
+    }
+}
+
+#[test]
+fn encryption_that_cannot_be_turned_on_changes_nothing() {
+    let t = Temp::new("sealed-refused");
+    let path = t.file();
+    let mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    let encrypt = || convert::encrypt(&path, sealed.id, &sealed.key, &ConvertProgress::default());
+    let before = snapshot(&t.0);
+    FREE.set(Some(10_000));
+    let e = encrypt().unwrap_err();
+    FREE.set(None);
+    assert!(e.contains("room"), "{e}");
+    assert_eq!(snapshot(&t.0), before);
+    // Something of its folder's name that isn't ours is neither written into nor removed.
+    fs::create_dir(beside(&path, seal::FOLDER)).unwrap();
+    fs::write(beside(&path, seal::FOLDER).join("note.txt"), b"mine").unwrap();
+    assert!(encrypt().unwrap_err().contains("in the way"));
+    assert_eq!(fs::read(beside(&path, seal::FOLDER).join("note.txt")).unwrap(), b"mine");
+    fs::remove_dir_all(beside(&path, seal::FOLDER)).unwrap();
+    assert!(convert::decrypt(&path, &ConvertProgress::default()).is_err(), "it isn't encrypted");
+    assert_eq!(snapshot(&t.0), before);
+    // A file of another program's making since.
+    open(&path).unwrap();
+    let mut other = fs::read(&path).unwrap();
+    other.extend_from_slice(b"more");
+    fs::write(&path, &other).unwrap();
+    assert!(encrypt().unwrap_err().contains("another program"));
+    assert_eq!(fs::read(&path).unwrap(), other);
+}
+
+#[test]
+fn content_that_was_missing_already_is_counted_and_stops_nothing() {
+    let t = Temp::new("sealed-missing");
+    let path = t.file();
+    let mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let html = mb.messages.values().next().unwrap().body.html.clone().unwrap();
+    fs::remove_file(blob_file(&path, html.as_bytes())).unwrap();
+    assert_eq!(Sealed::new().encrypt(&path).missing, 1);
+    clear_cache();
+    let opened = open(&path).unwrap();
+    assert_eq!((opened.unavailable, opened.mailbox.messages.len()), (1, 4));
+}
+
+#[test]
+fn a_mailbox_kept_elsewhere_or_copied_stays_encrypted() {
+    let t = Temp::new("sealed-elsewhere");
+    let path = t.file();
+    let mb = secret_mailbox(5);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let copy = t.0.join("copy.mailcraft");
+    save_copy(&path, &copy, &mb).unwrap();
+    assert_eq!(sealed_id(&copy).unwrap(), Some(sealed.id));
+    let mut s = Session::new(open(&path).unwrap().mailbox);
+    s.path = Some(path.clone());
+    let moved = t.0.join("moved.mailcraft");
+    s.run("file.save", &json!({"path": moved.to_string_lossy()})).unwrap();
+    assert_eq!(sealed_id(&moved).unwrap(), Some(sealed.id));
+    assert_nothing_in_the_clear(&t.0, &mb);
+    assert_is(&copy, &mb);
+    assert_is(&moved, &mb);
+    // One file to carry somewhere is in the clear: its owner asked for just that.
+    let one = t.0.join("one.mailcraft");
+    s.run("file.saveAs", &json!({"path": one.to_string_lossy()})).unwrap();
+    assert_eq!(sealed_id(&one).unwrap(), None);
+    assert_is(&one, &mb);
+}
+
+/// (Each try in a place of its own: a file known to be encrypted stays so when it is gone.)
+static TRIES: AtomicU64 = AtomicU64::new(0);
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 40, ..ProptestConfig::default() })]
+
+    /// Any byte of the file changed, or cut anywhere: what opens is what was written.
+    #[test]
+    fn a_sealed_file_changed_anywhere_never_says_what_was_not_written(at in any::<proptest::sample::Index>(), bit in 0u8..8, cut in any::<bool>()) {
+        let t = Temp::new(&format!("sealed-any-byte-{}", TRIES.fetch_add(1, Ordering::Relaxed)));
+        let path = t.file();
+        let sealed = Sealed::new();
+        let mut mb = secret_mailbox(4);
+        let mut bytes = appended(&path, &sealed, &mut mb, 1).pop().unwrap();
+        let at = at.index(bytes.len());
+        if cut { bytes.truncate(at) } else { bytes[at] ^= 1 << bit }
+        if let Ok(opened) = put_back(&sealed, &path, &bytes) {
+            for m in opened.mailbox.messages.values() {
+                prop_assert!(mb.message(m.id).is_some_and(|was| was.subject == m.subject && was.from == m.from));
+            }
+        }
+    }
+
+    /// Arbitrary bytes after a header of ours: read to nothing, without a panic.
+    #[test]
+    fn arbitrary_records_after_a_sealed_header_are_no_mailbox(tail in proptest::collection::vec(any::<u8>(), 0..600)) {
+        let vault = Arc::new(seal::Vault::new(MailboxId::random().unwrap(), &MailboxKey::random().unwrap()).unwrap());
+        let (mut bytes, ..) = vault.new_file(INDEX_VERSION).unwrap();
+        bytes.extend_from_slice(&tail);
+        let read = index::replay_within(&bytes[..], bytes.len() as u64, 100, None, &|_| Ok(vault.clone()));
+        prop_assert!(read.is_err());
+    }
+}
