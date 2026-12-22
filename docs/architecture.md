@@ -203,11 +203,21 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     looks at the header of the file that is there (`store::vault_of`).
   - **Turned on or off by writing the mailbox again** (`store_convert.rs`): all of it in the other
     form beside itself, flushed, read back and compared, and then one rename; `<file>.converting`
-    says that a conversion began, and lets the next opening take away what is left of the form the
-    mailbox doesn't have. Turning it on also removes the older plain copies MailCraft kept beside it
+    says that a conversion began: which files it is between (an encrypted one by its id, one in the
+    clear by its length and hash), on which computer, and, once the rename is made, that it was. The
+    next opening takes away what is left of the other form **only when that and the mailbox file agree
+    on which form is the mailbox's**, and all that the file names is in its own folder. Otherwise (a
+    file put back or begun anew at that path, a folder kept in step with a computer that is still
+    converting) nothing is touched, and File › Info says so. `<file>.encryption` remembers that, that a
+    mailbox is in the clear by its owner's choice, and the ids it was encrypted by. A file in the clear,
+    or none, where an encrypted mailbox's content is isn't opened or begun anew until its owner says so.
+    Turning it on also removes the older plain copies MailCraft kept beside it
     (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
-    is shown first: those and no others, and with another mailbox in the folder only the reports
-    that name this one. **Mail is never lost to it**: only who holds the mailbox's lock converts it
+    is shown first, looked for again just before the rename: one that they weren't shown stops it. With
+    another mailbox in the folder only the reports that name this one go, and File › Info lists those
+    that don't say. Documents, backups and reports are kept beside the file itself, whatever link it is
+    opened through; those that earlier versions left beside the link are found too. File › Info lists
+    whatever is in the clear beside an encrypted mailbox, looked for anew, for as long as it is there. **Mail is never lost to it**: only who holds the mailbox's lock converts it
     or tidies up beside it; it doesn't begin while a cloud drive has content, or a copy kept beside
     the mailbox, put away; a folder or pack that isn't there is asked about twice, first whether it is
     gone for good; it goes on without missing or damaged parts only on the owner's say-so, for the

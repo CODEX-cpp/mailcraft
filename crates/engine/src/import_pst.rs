@@ -1577,12 +1577,14 @@ fn write_report(s: &Session, report: &Report) -> Option<String> {
     if !matches!(crate::store::sealed_id(s.path.as_ref()?), Ok(None)) {
         return None;
     }
-    let dir = s.path.as_ref()?.parent()?.to_path_buf();
+    // (Beside the file itself, not a link to it: where its encryption finds it.)
+    let file = crate::store::resolve(s.path.as_ref()?);
+    let dir = file.parent()?.to_path_buf();
     let when = mailcraft_time::format_iso_utc(s.now());
     let stem: String = folder_name(&report.file).chars().take(REPORT_NAME_CHARS).collect();
     let mut text = report.to_text(&when);
     // (For [`reports_beside`]: a folder may hold more than one mailbox.)
-    if let Some(name) = s.path.as_ref()?.file_name().and_then(|n| n.to_str()).filter(|n| !n.contains(char::is_control)) {
+    if let Some(name) = file.file_name().and_then(|n| n.to_str()).filter(|n| !n.contains(char::is_control)) {
         text.push_str(&format!("{MAILBOX}{name}\n"));
     }
     for n in 1..=100u32 {
@@ -1606,11 +1608,21 @@ fn write_report(s: &Session, report: &Report) -> Option<String> {
 #[cfg(not(target_arch = "wasm32"))]
 const MAILBOX: &str = "Mailbox file: ";
 
-/// The reports [`write_report`] left beside the mailbox file `file`: called as it calls them, and
-/// beginning as it begins them. With another mailbox in the folder, only those that say they are
-/// this one's: an older report, which doesn't say, may be the other's.
+/// What [`reports_beside`] found.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn reports_beside(file: &std::path::Path) -> Vec<std::path::PathBuf> {
+#[derive(Default)]
+pub(crate) struct Reports {
+    /// This mailbox's; and any that a cloud drive put away, by its stand-in: whose it is can't be seen.
+    pub(crate) ours: Vec<std::path::PathBuf>,
+    /// Those that may be another mailbox's.
+    pub(crate) unsure: Vec<std::path::PathBuf>,
+}
+
+/// The reports [`write_report`] left beside the mailbox file `file`: called as it calls them, and
+/// beginning as it begins them. With another mailbox in the folder, one that doesn't say whose it is
+/// (those of released versions don't) may be the other's, and one that says it is another's is.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn reports_beside(file: &std::path::Path) -> Reports {
     use std::io::{Read as _, Seek as _};
     let parent = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let begins = |path: &std::path::Path| {
@@ -1618,7 +1630,8 @@ pub(crate) fn reports_beside(file: &std::path::Path) -> Vec<std::path::PathBuf> 
         crate::io::regular_file(path).is_ok_and(|mut f| f.read_exact(&mut head).is_ok()) && head == *report::BEGINS.as_bytes()
     };
     let named = |name: &str| name.contains(" import report ") && name.ends_with(".txt");
-    let its_own = |path: &std::path::Path| {
+    // (Whether it is this mailbox's; `None` where it doesn't say.)
+    let its_own = |path: &std::path::Path| -> Option<bool> {
         let mut end = Vec::new();
         let read = crate::io::regular_file(path).ok().and_then(|mut f| {
             let len = f.metadata().ok()?.len();
@@ -1626,7 +1639,9 @@ pub(crate) fn reports_beside(file: &std::path::Path) -> Vec<std::path::PathBuf> 
             f.take(4096).read_to_end(&mut end).ok()
         });
         let end = String::from_utf8_lossy(&end);
-        read.is_some() && end.lines().last().and_then(|l| l.strip_prefix(MAILBOX)).is_some_and(|name| file.file_name().is_some_and(|f| f == name))
+        read?;
+        let name = end.lines().last().and_then(|l| l.strip_prefix(MAILBOX))?;
+        Some(file.file_name().is_some_and(|f| f == name))
     };
     let backups = crate::cmd::graph_switch::backups_of(file);
     let is_other = |name: &std::ffi::OsStr| {
@@ -1636,18 +1651,28 @@ pub(crate) fn reports_beside(file: &std::path::Path) -> Vec<std::path::PathBuf> 
     };
     let mut others = false;
     let mut found = Vec::new();
+    let mut out = Reports::default();
     for entry in std::fs::read_dir(parent).into_iter().flatten().flatten().take(100_000) {
         let name = entry.file_name();
         if !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
         others |= is_other(&name);
-        if name.to_str().is_some_and(named) && begins(&entry.path()) {
+        if name.to_str().and_then(crate::store::stood_in).is_some_and(named) {
+            out.ours.push(entry.path());
+        } else if name.to_str().is_some_and(named) && begins(&entry.path()) {
             found.push(entry.path());
         }
     }
-    found.retain(|path| !others || its_own(path));
-    found
+    for path in found {
+        match its_own(&path) {
+            _ if !others => out.ours.push(path),
+            Some(true) => out.ours.push(path),
+            Some(false) => {}
+            None => out.unsure.push(path),
+        }
+    }
+    out
 }
 
 /// Most characters of the file's name in its report's name, so that "import report" and the

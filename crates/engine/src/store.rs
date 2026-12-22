@@ -191,8 +191,11 @@ pub fn blob_dir(path: &Path) -> PathBuf {
 /// Where the documents a calendar server sent are kept as they came (#209, ADR 0026): `<file>.dav`
 /// beside the mailbox file, a folder for each account, a file for each resource named by a hash of
 /// its address. Never named by anything the server wrote.
-/// (`<file>.sealed-dav` beside an encrypted one.)
+/// (`<file>.sealed-dav` beside an encrypted one.) Beside the file itself, whatever link it is opened
+/// through: what an earlier version kept beside the link is brought there as it is opened
+/// ([`crate::dav_raw::bring`]).
 pub fn dav_dir(path: &Path) -> PathBuf {
+    let path = &resolve(path);
     beside(path, if seal::of_file(path).is_some() { SEALED_DAV } else { PLAIN_DAV })
 }
 
@@ -332,9 +335,9 @@ const PLAIN_THERE: &str =
     "this mailbox is encrypted, and the file there isn't; nothing was written: save it under another name, or remove that file first";
 
 /// Where whatever MailCraft keeps beside the mailbox file `path` is, in either form, there or not:
-/// its content, its documents, its word index.
+/// its content, its documents, its word index, and what is noted of its encryption.
 pub fn parts_beside(path: &Path) -> Vec<PathBuf> {
-    [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS].iter().map(|end| beside(&resolve(path), end)).collect()
+    [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS, convert::CONVERTING, convert::NOTE].iter().map(|end| beside(&resolve(path), end)).collect()
 }
 
 /// Whether a content folder of either form is beside `path`.
@@ -351,6 +354,8 @@ pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, Strin
     }
     keep_sealed(from, to)?;
     copy_content(from, to, mailbox)?;
+    // (What is missing here is missing there: named, and unavailable. It is no reason to have no copy.)
+    lock(&shared(to).state).named_before.extend(kept_on_disk(mailbox).iter().map(|r| r.hash));
     save(to, mailbox).map(|saved| saved.bytes)
 }
 
@@ -1500,6 +1505,10 @@ impl Drop for AtomicFile {
         // Not renamed over: what was written goes (whether or not it was renamed, it is no
         // longer under this name).
         drop(self.out.take());
+        #[cfg(test)]
+        if convert::UNREMOVABLE.get() {
+            return;
+        }
         let _ = fs::remove_file(&self.tmp);
     }
 }
@@ -1672,15 +1681,8 @@ pub fn copy_content(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
     while_form_stays(|| copy_content_now(from, to, mailbox))
 }
 
-fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
-    let (from, to) = (resolve(from), resolve(to));
-    let (sealed, sealed_there) = (vault_of(&from)?, vault_of(&to)?);
-    // (Sealed with the same key, or neither sealed: the files are the same there as here.)
-    let same = sealed.as_ref().map(|v| v.id()) == sealed_there.as_ref().map(|v| v.id());
-    let (src, dst) = (blob_dir(&from), blob_dir(&to));
-    if src == dst {
-        return Ok(0);
-    }
+/// The content that messages of `mailbox` keep outside memory.
+fn kept_on_disk(mailbox: &Mailbox) -> HashSet<Ref> {
     let mut wanted: HashSet<Ref> = HashSet::new();
     for m in mailbox.messages.values() {
         if let Some(k) = m.kept.as_deref() {
@@ -1690,6 +1692,19 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
         wanted.extend(m.original.as_ref().filter(|o| o.data.is_empty()).and_then(|o| o.kept.as_ref()).map(Ref::from_model));
         wanted.extend(m.header_block.kept.as_ref().filter(|_| m.header_block.data.is_empty()).map(Ref::from_model));
     }
+    wanted
+}
+
+fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
+    let (from, to) = (resolve(from), resolve(to));
+    let (sealed, sealed_there) = (vault_of(&from)?, vault_of(&to)?);
+    // (Sealed with the same key, or neither sealed: the files are the same there as here.)
+    let same = sealed.as_ref().map(|v| v.id()) == sealed_there.as_ref().map(|v| v.id());
+    let (src, dst) = (blob_dir(&from), blob_dir(&to));
+    if src == dst {
+        return Ok(0);
+    }
+    let wanted = kept_on_disk(mailbox);
     if wanted.is_empty() {
         return Ok(0);
     }
@@ -2206,9 +2221,16 @@ fn open_locked(st: &mut State, path: &Path, progress: &OpenProgress, launch: Lau
     // How the file there now is kept, whatever was here before: an encrypted one whose key isn't
     // here is not opened, and nothing known or on disk changes.
     if header_of(&file).map_err(|e| format!("{show}: {e}"))?.is_some_and(|head| head.is_none()) {
+        // (Not one that somebody put where an encrypted one was, before its owner says so.)
+        if convert::in_sealed_place(path) {
+            return Err(convert::PLAIN_HERE.into());
+        }
         seal::set_file(&file, None);
     }
     let vault = vault_of(&file).map_err(|e| format!("{show}: {e}"))?;
+    if file != path {
+        crate::dav_raw::bring(path, &file, vault.as_deref());
+    }
     // Read ahead, and the file is still what was read then: that is the mailbox.
     if let Some((ahead, stamp)) = st.ahead.take()
         && stamp.still(&file)

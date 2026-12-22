@@ -1737,6 +1737,16 @@ msgid "An authority on the way to a trusted one doesn't allow the certificate to
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
 msgstr ""
@@ -6004,6 +6014,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
 msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
 msgstr ""
 
@@ -7413,6 +7428,11 @@ msgid "If you have one, paste its application (client) ID here. It comes from a 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr ""
@@ -8722,7 +8742,7 @@ msgid "Logs"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 msgid "Look Again"
 msgstr ""
 
@@ -11643,6 +11663,11 @@ msgstr ""
 #. date and time
 #: crates/i18n/src/date.rs
 msgid "October"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
 msgstr ""
 
 #. android, interface
@@ -19438,7 +19463,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
 msgstr ""
 
 #. interface
@@ -19467,8 +19492,18 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
 msgstr ""
 
 #. interface
@@ -21161,6 +21196,11 @@ msgid "Use Google sign-in instead"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+msgid "Use It without Encryption"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 msgid "Use Send/Receive to sign in to {address}"
 msgstr ""
@@ -22089,6 +22129,11 @@ msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't nam
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Your encrypted mailbox's file isn't here"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your identity provider's page came back without signing you in"
 msgstr ""
@@ -22484,6 +22529,11 @@ msgstr ""
 msgid "a contact's card keeps at most 32 keys"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 msgid "a copy saved on the server before, not Encrypted, is in Drafts there and the server wouldn't let it be taken away: delete it there"
@@ -22819,6 +22869,11 @@ msgstr ""
 msgid "an account has {max} sender addresses at most"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 msgid "an event needs a title"
@@ -23056,6 +23111,11 @@ msgstr ""
 #. what a command says
 #: crates/model/src/rich/body.rs
 msgid "expected and replacement must be on one line"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
 msgstr ""
 
 #. what a command says

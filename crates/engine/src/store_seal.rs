@@ -104,6 +104,18 @@ impl MailboxId {
         random().map(MailboxId)
     }
 
+    /// The id [`MailboxId::hex`] writes so.
+    pub fn parse(hex: &str) -> Option<MailboxId> {
+        let mut id = [0u8; 16];
+        if hex.len() != 32 {
+            return None;
+        }
+        for (n, byte) in id.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(hex.get(n * 2..n * 2 + 2)?, 16).ok()?;
+        }
+        Some(MailboxId(id))
+    }
+
     /// 32 lowercase hex digits.
     pub fn hex(&self) -> String {
         self.0.iter().map(|b| format!("{b:02x}")).collect()

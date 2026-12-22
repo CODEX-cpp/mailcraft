@@ -148,6 +148,8 @@ fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, Mailbox), CmdError> {
     let path = s.path.clone().ok_or_else(|| fail("save the mailbox to a file first: the switch keeps a copy of it beside that file"))?;
+    // (Beside the file itself, not a link to it: where its encryption finds it.)
+    let path = crate::store::resolve(&path);
     let target = backup_path(&path, &s.today().iso()).ok_or_else(|| fail("there is no free name for the copy of the mailbox beside it"))?;
     let mut copy = s.mailbox.clone();
     if let Ok(a) = copy.account_mut(account) {
@@ -181,6 +183,20 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
 /// its stand-in.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| Some(crate::store::stood_in(name).unwrap_or(name)))
+}
+
+/// What is beside such copies, there or gone, whose name goes on from theirs with one of `ends` (the
+/// content folder of one that was opened).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
+}
+
+/// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
+/// of its backups.
+#[cfg(not(target_arch = "wasm32"))]
+fn called_as_backups(path: &std::path::Path, of: impl for<'a> Fn(&'a str) -> Option<&'a str>) -> Vec<std::path::PathBuf> {
     let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
     let listed = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
     let start = format!("{stem} (backup ");
@@ -190,8 +206,7 @@ pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
         let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
         date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
     };
-    let ours =
-        |name: &str| crate::store::stood_in(name).unwrap_or(name).strip_prefix(&start).and_then(|rest| rest.strip_suffix(&end)).is_some_and(dated);
+    let ours = |name: &str| of(name).and_then(|name| name.strip_prefix(&start)?.strip_suffix(&end)).is_some_and(dated);
     std::fs::read_dir(listed)
         .into_iter()
         .flatten()

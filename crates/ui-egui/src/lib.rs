@@ -1358,11 +1358,11 @@ pub struct UiState {
     /// are for when it has it again ([`private_settings`]); the latest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sealed_aside: Vec<String>,
-    /// Remembering was turned off while sealed parts of the settings, which name entries of the
-    /// credential store, couldn't be read: the entries they name go once they can, even if
-    /// remembering is on again by then ([`private_settings`]).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub forget_sealed_sign_ins: bool,
+    /// Remembering was turned off while these sealed parts of the settings (the beginning of each),
+    /// which name entries of the credential store, couldn't be read: the entries they name go once
+    /// they can, even if remembering is on again by then ([`private_settings`]). No other part's do.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub forget_sign_ins_in: Vec<String>,
     /// Domains whose senders' pictures are downloaded without asking (`shop.example`: what
     /// follows the `@` of an address, in lower case, and that domain only).
     pub picture_domains: Vec<String>,
@@ -1486,7 +1486,7 @@ impl Default for UiState {
             download_pictures_from_contacts: false,
             sealed: String::new(),
             sealed_aside: Vec::new(),
-            forget_sealed_sign_ins: false,
+            forget_sign_ins_in: Vec::new(),
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,

@@ -96,7 +96,7 @@ impl Keep {
         }
         // An encrypted mailbox (a phone has no key for one) stays where it is, beside its content:
         // it isn't damaged, and nothing is kept in its place.
-        if mailcraft_engine::store::is_locked(&self.path) {
+        if mailcraft_engine::store::is_locked(&self.path) || mailcraft_engine::store::convert::in_sealed_place(&self.path) {
             log::error!("the mailbox file is an encrypted one, and its key isn't here");
             self.lock().writable = false;
             self.sink.push(Event::StorageNotice { notice: StorageNotice::NotKept, detail: String::new() });

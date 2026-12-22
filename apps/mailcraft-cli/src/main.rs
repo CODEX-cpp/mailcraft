@@ -152,6 +152,9 @@ fn open_or_new(path: &str) -> Result<Session, String> {
     if std::path::Path::new(path).exists() {
         return open(path);
     }
+    if mailcraft_engine::store::convert::in_sealed_place(std::path::Path::new(path)) {
+        return Err(format!("{path}: {}", mailcraft_engine::store::convert::PLAIN_HERE));
+    }
     let mut s = trusting(Session::new(Mailbox::with_local_account("", "")));
     s.path = Some(path.into());
     Ok(s)

@@ -298,6 +298,41 @@ fn opening_another_encrypted_mailbox_asks_for_its_recovery_key() {
     assert_eq!(keys.0.lock().unwrap().values().next(), Some(&*recovery), "and kept for the next time");
 }
 
+/// A file in the clear in an encrypted mailbox's place is opened only on its owner's click.
+#[test]
+fn a_file_in_an_encrypted_mailboxs_place_is_asked_about() {
+    let (t, file, _keys, mut w) = window("plain-here");
+    let other = t.0.join("other.mailcraft");
+    // (Large enough to keep content beside its file.)
+    let mut mb = mailbox("Old");
+    let folder = mb.inbox().unwrap();
+    let mut long = Message { folder, subject: "Long".into(), ..Default::default() };
+    long.body.text = "words ".repeat(4000);
+    mb.add_message(long).unwrap();
+    store::save(&other, &mb).unwrap();
+    let key = store::seal::MailboxKey::random().unwrap();
+    store::convert::encrypt(&other, store::seal::MailboxId::random().unwrap(), &key, &Default::default(), &Default::default()).unwrap();
+    store::lock_again(&other).unwrap();
+    store::save(&t.0.join("new.mailcraft"), &mailbox("New")).unwrap();
+    std::fs::copy(t.0.join("new.mailcraft"), &other).unwrap();
+    w.state_mut().services.read_ahead = Some(Box::new(|path, progress| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(store::open_ahead(&path, &progress)).unwrap();
+        rx
+    }));
+    w.state_mut().run("file.open", json!({"path": other.to_string_lossy()})).unwrap();
+    w.run_steps(4);
+    assert_eq!(step(&w), "plainHere");
+    assert_eq!(w.state().session.path.as_deref(), Some(file.as_path()));
+    w.state_mut().driven = true;
+    press(&mut w, "Use It without Encryption");
+    assert!(store::convert::in_sealed_place(&other), "not for the control channel");
+    w.state_mut().driven = false;
+    press(&mut w, "Use It without Encryption");
+    w.run_steps(6);
+    assert_eq!(w.state().session.path.as_deref(), Some(other.as_path()));
+}
+
 #[test]
 fn what_the_engine_and_the_host_say_is_what_is_translated() {
     use store::convert;
@@ -312,6 +347,9 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         convert::COPY_AWAY,
         convert::ELSEWHERE,
         convert::REMAINS,
+        convert::UNSHOWN,
+        convert::LEFT_ALONE,
+        convert::PLAIN_HERE,
     ]
     .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
@@ -373,6 +411,25 @@ fn the_pages_fit_in_both_looks() {
         w.run_steps(4);
         look(&mut w, "It Is Gone for Good");
         press(&mut w, "Cancel");
+        let copies: Vec<PathBuf> = ["mailbox.mailcraft.damaged-17", "mailbox (backup 2026-10-16).mailcraft"].map(PathBuf::from).into();
+        let unsure = vec![PathBuf::from("archive import report 2026-10-16T09-00-00Z.txt")];
+        w.state_mut().mailbox_encryption.step = Some(Step::TurnOn { leaning: copies.iter().take(1).cloned().collect(), copies, unsure });
+        w.run_steps(4);
+        look(&mut w, "Mailbox Encryption");
+        w.state_mut().mailbox_encryption.step = Some(Step::PlainHere(file.clone()));
+        w.run_steps(4);
+        look(&mut w, "Use It without Encryption");
+        press(&mut w, "Cancel");
+        let known = Known {
+            encrypted: true,
+            unfinished: true,
+            left_alone: true,
+            in_the_clear: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.blobs".into()],
+            until: None,
+        };
+        w.state_mut().mailbox_encryption.known = Some((file.clone(), w.state().session.openings(), known));
+        w.run_steps(4);
+        look(&mut w, "Show Recovery Key…");
         w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
         w.run_steps(4);
         look(&mut w, "Open");

@@ -68,6 +68,9 @@ pub enum Trouble {
     /// The mailbox is encrypted and its key isn't here (why): nothing is read or written, and the
     /// owner may type its recovery key.
     Locked(String),
+    /// This file is in the clear, or gone, where an encrypted mailbox was: nothing is read, written or
+    /// begun until the owner says that it is to be used so.
+    PlainHere(PathBuf),
     /// Reading it stopped before it was done (the reading thread ended unexpectedly): as
     /// unreadable.
     Stopped,
@@ -408,6 +411,8 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mut pressed = None;
     let watch = app.secret_watch();
+    #[cfg(not(target_arch = "wasm32"))]
+    let owner = crate::mailbox_encryption::by_owner(app);
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
         let Some(o) = &mut app.opening else { return };
         let waited = crate::now_ms() - o.since.unwrap_or_else(crate::now_ms);
@@ -442,6 +447,36 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
                             let typed = std::mem::take(&mut o.typed).0;
                             if let Some(unlock) = &o.unlock {
                                 o.rx = unlock(matches!(with, Locked::Typed).then_some(typed));
+                                o.held = None;
+                                o.since = Some(crate::now_ms());
+                            }
+                        }
+                        None => {}
+                    }
+                    return;
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(Trouble::PlainHere(path)) = o.held.as_ref().and_then(|a| a.trouble.clone())
+                    && o.unlock.is_some()
+                {
+                    let chosen = egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| ui.vertical_centered(|ui| plain_here(ui, &t)).inner)
+                        .inner;
+                    match chosen {
+                        Some(PlainHere::GoOn) => pressed = Some(None),
+                        // (To keep mail in the clear is the owner's own click, as turning it off is.)
+                        Some(PlainHere::Use) if !owner => {}
+                        Some(with) => {
+                            if matches!(with, PlainHere::Use)
+                                && let Err(why) = mailcraft_engine::store::convert::accept_plain(&path)
+                            {
+                                log::error!("{}: {why}", path.display());
+                                if let Some(held) = &mut o.held {
+                                    held.trouble = Some(Trouble::Unreadable(why));
+                                }
+                            } else if let Some(unlock) = &o.unlock {
+                                o.rx = unlock(None);
                                 o.held = None;
                                 o.since = Some(crate::now_ms());
                             }
@@ -527,6 +562,11 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
         Some(Trouble::Locked(why)) => {
             (tl!("Your mailbox is encrypted"), tl!(why).to_string(), tl!("MailCraft starts with an empty mailbox and leaves the file as it is."))
         }
+        Some(Trouble::PlainHere(_)) => (
+            tl!("Your encrypted mailbox's file isn't here"),
+            tl!("An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone.").to_string(),
+            tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
+        ),
         Some(Trouble::Stopped) | None => (
             tl!("Your mailbox couldn't be opened"),
             tl!("MailCraft stopped reading it before it was done.").to_string(),
@@ -607,6 +647,44 @@ fn locked(ui: &mut Ui, t: &Tokens, why: &str, typed: &mut (Zeroizing<String>, bo
     ui.add_space(8.0);
     if crate::widgets::plain_button(ui, tl!("Continue Without It")).clicked() {
         chosen = Some(Locked::GoOn);
+    }
+    chosen
+}
+
+/// What the owner does about a file in the clear where an encrypted mailbox was.
+#[cfg(not(target_arch = "wasm32"))]
+enum PlainHere {
+    Again,
+    Use,
+    GoOn,
+}
+
+/// The opening screen of one.
+#[cfg(not(target_arch = "wasm32"))]
+fn plain_here(ui: &mut Ui, t: &Tokens) -> Option<PlainHere> {
+    ui.label(egui::RichText::new(tl!("Your encrypted mailbox's file isn't here")).font(semibold(18.0)).color(t.text));
+    ui.add_space(12.0);
+    ui.label(egui::RichText::new(tl!(crate::mailbox_encryption::PLAIN_WHY)).font(regular(13.0)).color(t.text));
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new(tl!(crate::mailbox_encryption::PLAIN_THEN)).font(regular(13.0)).color(t.text_dim));
+    ui.add_space(20.0);
+    let mut chosen = None;
+    if crate::widgets::primary_button(ui, tl!("Look Again"), true).clicked() {
+        chosen = Some(PlainHere::Again);
+    }
+    ui.add_space(8.0);
+    if crate::widgets::plain_button(ui, tl!("Use It without Encryption")).clicked() {
+        chosen = Some(PlainHere::Use);
+    }
+    ui.add_space(20.0);
+    ui.label(
+        egui::RichText::new(tl!("Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."))
+            .font(regular(13.0))
+            .color(t.text_dim),
+    );
+    ui.add_space(8.0);
+    if crate::widgets::plain_button(ui, tl!("Continue Without It")).clicked() {
+        chosen = Some(PlainHere::GoOn);
     }
     chosen
 }

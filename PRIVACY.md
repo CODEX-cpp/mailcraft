@@ -23,7 +23,10 @@ send ([Problem reports](#problem-reports)).
   attachments, calendars and contacts are then encrypted on this computer, with a key kept in the
   credential store and as a recovery key you write down. If both are lost, nobody can open the
   mailbox, us included. Files MailCraft made beside the mailbox before that, older copies of it and
-  reports of imports, are deleted, after you are shown them. Settings, downloaded pictures, attachments you opened and what you export
+  reports of imports, are deleted, after you are shown them. What can't be deleted, or may belong to
+  another mailbox in the same folder, stays readable, and File › Info lists it for as long as it is there.
+  If you stop encrypting, the key stays in the credential store until you remove MailCraft's data, and
+  after that too if encrypted copies are still beside a mailbox you keep; the removal then names it. Settings, downloaded pictures, attachments you opened and what you export
   aren't covered by it.
 - **Passwords and sign-in tokens** are kept in memory while the program runs. When you let the
   program remember a sign-in, the password or the refresh token goes to your operating system's

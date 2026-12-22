@@ -2093,6 +2093,18 @@ msgid "An authority on the way to a trusted one doesn't allow the certificate to
 msgstr "Autorita na cestě k důvěryhodné autoritě nedovoluje certifikát takto použít."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+msgstr "Byla tu zašifrovaná poštovní schránka a její zašifrovaný obsah je stále vedle ní. Její soubor však chybí, nebo je na jeho místě jiný, který není zašifrovaný. Cloudový disk ho sem možná ještě nepřenesl, nebo ho někdo nahradil."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr "Byla tu zašifrovaná poštovní schránka a soubor na jejím místě není zašifrovaný, nebo chybí."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
@@ -7245,6 +7257,12 @@ msgstr "Soubor:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování a neodpovídají jejímu nynějšímu souboru: ten mohl být nahrazen nebo změněn na jiném počítači. MailCraft je nechává být, protože v nich může být jediná kopie některých zpráv."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
 msgstr "Vedle poštovní schránky jsou stále soubory ze změny jejího šifrování a mohou obsahovat nezašifrovanou poštu. MailCraft se je pokusí znovu odebrat při příštím otevření schránky."
 
@@ -8963,6 +8981,12 @@ msgid "If you have one, paste its application (client) ID here. It comes from a 
 msgstr "Pokud ho máte, vložte sem jeho ID aplikace (klienta). Pochází z registrace aplikace v Microsoft Entra: veřejný klient s URI přesměrování http://localhost, pro účty v libovolném adresáři a osobní účty."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
+msgstr "Použijete-li to, co je tu teď, pošta, kterou tu MailCraft od této chvíle uchovává, nebude zašifrovaná. Zašifrovaný obsah zůstane, kde je."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr "Pokud vaše organizace MailCraft blokuje, obraťte se na jejího správce Workspace. Tato stránka se sem nemusí vrátit: zrušte to a zkuste znovu, až bude přístup udělen, nebo použijte heslo aplikace, je-li povoleno."
@@ -10534,7 +10558,7 @@ msgid "Logs"
 msgstr "Protokoly"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
 msgstr "Podívat se znovu"
@@ -14065,6 +14089,12 @@ msgstr "říj"
 #, fuzzy
 msgid "October"
 msgstr "října"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
+msgstr "Z nich tyto mají text zpráv a přílohy ve vlastní složce poštovní schránky: přesunete-li je jinam samotné, přijdou o ně. Chcete-li je zachovat celé, zkopírujte nejprve jinam celou složku, ve které schránka je:"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
@@ -23481,8 +23511,8 @@ msgstr "Tyto položky tu stále jsou, protože je nešlo odebrat nebo obsahují 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
-msgstr "Tyto položky tu stále jsou, protože je nešlo odebrat nebo obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu. Může v nich být nezašifrovaná pošta. Až je nebudete potřebovat, odeberte je sami:"
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "Tyto položky tu stále jsou: nešlo je odebrat, obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu, nebo mohou patřit k jiné poštovní schránce. Může v nich být nezašifrovaná pošta. Až je nebudete potřebovat, odeberte je sami:"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23515,10 +23545,22 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr "Tyto nešlo odstranit. Odstraňte je sami:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr "Tyto soubory a složky vedle schránky nejsou zašifrované a může v nich být vaše pošta. Až je nebudete potřebovat, odeberte je sami:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr "Tito příjemci nemají veřejný klíč, takže zprávu pro ně nelze zašifrovat:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
+msgstr "Tyto zprávy o importech neuvádějí, ke které poštovní schránce patří, a ve složce je ještě jiná. Zůstanou, jak jsou, nezašifrované, a uvádějí názvy zpráv a složek:"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25579,6 +25621,12 @@ msgid "Use Google sign-in instead"
 msgstr "Místo toho použít přihlášení přes Google"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Use It without Encryption"
+msgstr "Použít bez šifrování"
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
@@ -26699,6 +26747,12 @@ msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't nam
 msgstr "DNS vaší domény směruje název autodiscover na {host}, ale neuvádí ho v záznamu pro automatické nastavení Exchange. Může jít spíš o webhosting než o poštovní server vaší organizace."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your encrypted mailbox's file isn't here"
+msgstr "Soubor vaší zašifrované poštovní schránky tu není"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
@@ -27172,6 +27226,12 @@ msgstr "Domácí"
 msgid "a contact's card keeps at most 32 keys"
 msgstr "karta kontaktu uchovává nejvýše 32 klíčů"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr "vedle poštovní schránky se objevila její kopie nebo zpráva o importu, která vám nebyla ukázána; nic se nezměnilo: začněte znovu, abyste ji viděli"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
@@ -27574,6 +27634,12 @@ msgstr "účet nelze zařadit před sebe sama"
 msgid "an account has {max} sender addresses at most"
 msgstr "účet může mít nejvýše {max} adres odesílatele"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+msgstr "byla tu zašifrovaná poštovní schránka a soubor na jejím místě není zašifrovaný; její zašifrovaný obsah je stále vedle něj: otevřete ho v okně MailCraftu a rozhodněte, co s ním"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27862,6 +27928,12 @@ msgstr "všichni na @{domain}"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "hledaný i náhradní text musí být na jednom řádku"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+msgstr "vedle poštovní schránky jsou soubory z dřívější změny jejího šifrování a neodpovídají jejímu nynějšímu souboru; nic se nezměnilo a zůstávají, jak jsou"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -34214,6 +34286,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "Tyto položky tu stále jsou, protože je nešlo odebrat nebo obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu. Může v nich být nezašifrovaná pošta. Až je nebudete potřebovat, odeberte je sami:"
 
 #, fuzzy
 #~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."

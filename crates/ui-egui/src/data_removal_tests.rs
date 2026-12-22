@@ -720,3 +720,30 @@ fn entries_only_sealed_settings_name_go_too_or_the_owner_is_told() {
         assert_eq!((left, told), if key_there { (0, false) } else { (2, true) }, "{by_hand} {key_there}");
     }
 }
+
+/// The key a mailbox had before its encryption was turned off goes too; it stays, and is told, only
+/// while encrypted copies are beside a mailbox that stays.
+#[test]
+fn the_key_of_before_encryption_was_turned_off_goes_or_is_told() {
+    use mailcraft_engine::store::{self, convert, seal};
+    let dir = std::env::temp_dir().join(format!("mailcraft-removal-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("mailbox.mailcraft");
+    store::save(&file, &mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@example.org")).unwrap();
+    let id = seal::MailboxId::random().unwrap();
+    convert::encrypt(&file, id, &seal::MailboxKey::random().unwrap(), &Default::default(), &Default::default()).unwrap();
+    convert::decrypt(&file, &Default::default(), &Default::default()).unwrap();
+    let entry = mailcraft_host::mailbox_keys::entry(&id);
+    let store = Store::default();
+    let remove = || {
+        store.set(&entry, "key").unwrap();
+        forget_sealed_keys(Some(&store), Some(&file), sealed_keys(Some(&file)))
+    };
+    assert!(remove().is_empty() && store.get(&entry).is_none());
+    let copies = dir.join("mailbox.mailcraft.sealed");
+    std::fs::create_dir_all(&copies).unwrap();
+    assert_eq!(remove(), std::slice::from_ref(&entry));
+    assert!(store.get(&entry).is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

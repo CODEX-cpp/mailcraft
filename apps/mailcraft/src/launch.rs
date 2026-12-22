@@ -55,6 +55,12 @@ pub fn first_mailbox(
     let ours = chosen.is_none();
     let path = chosen.or_else(|| crate::default_mailbox_path().filter(|_| crate::prefs_enabled()));
     let Some(path) = path else { return Arrival::opened(Mailbox::with_local_account("", ""), None) };
+    // An encrypted mailbox's content without its file: neither a first start nor a mailbox in the clear
+    // until its owner says so.
+    if mailcraft_engine::store::convert::in_sealed_place(&path) {
+        log::error!("{}: {}", path.display(), mailcraft_engine::store::convert::PLAIN_HERE);
+        return Arrival::unreadable(Trouble::PlainHere(path));
+    }
     match path.try_exists() {
         Ok(true) => {}
         Ok(false) => {

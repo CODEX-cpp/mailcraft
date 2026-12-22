@@ -164,6 +164,21 @@ fn an_encrypted_mailbox_without_its_key_is_kept_nowhere_and_opens_with_the_recov
     assert_eq!(start(Some(&keys), None).mailbox.messages.len(), 1);
 }
 
+/// Its encrypted content without its file, or beside one in the clear, is no first start.
+#[test]
+fn an_encrypted_mailbox_whose_file_is_gone_is_not_begun_anew() {
+    let tmp = Temp::new("sealed-gone");
+    let file = tmp.0.join("mailbox.mailcraft");
+    std::fs::create_dir_all(tmp.0.join("mailbox.mailcraft.sealed/ab")).unwrap();
+    std::fs::write(tmp.0.join("mailbox.mailcraft.sealed/ab").join(format!("ab{}", "0".repeat(62))), "x").unwrap();
+    let start = || first_mailbox(false, Some(file.clone()), &OpenProgress::default(), None, None);
+    let arrival = start();
+    assert_eq!(arrival.trouble, Some(Trouble::PlainHere(file.clone())));
+    assert!(arrival.path.is_none() && !file.exists());
+    mailcraft_engine::store::convert::accept_plain(&file).unwrap();
+    assert_eq!(start().path.as_deref(), Some(file.as_path()));
+}
+
 #[test]
 fn a_mailbox_not_there_yet_starts_empty_where_it_will_be_kept() {
     let tmp = Temp::new("new");

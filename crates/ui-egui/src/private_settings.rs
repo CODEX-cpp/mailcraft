@@ -192,6 +192,11 @@ fn from_hex(text: &str) -> Option<Zeroizing<Vec<u8>>> {
 }
 
 /// `private` sealed: a nonce, the ciphertext and its tag, in hexadecimal.
+/// The beginning of the sealed part `sealed`: its nonce, which no two have in common.
+fn mark_of(sealed: &str) -> String {
+    sealed.chars().take(24).collect()
+}
+
 fn seal(key: &Key, private: &Private) -> Option<String> {
     let text = Zeroizing::new(serde_json::to_vec(private).ok()?);
     cipher::seal(key, &text).map(|sealed| to_hex(&sealed)).filter(|sealed| sealed.len() <= MAX_SEALED)
@@ -349,7 +354,7 @@ impl MailApp {
         for (n, sealed) in self.take_sealed().into_iter().enumerate() {
             match open(&key, &sealed) {
                 Some(mut private) => {
-                    if self.ui.forget_sealed_sign_ins {
+                    if self.ui.forget_sign_ins_in.contains(&mark_of(&sealed)) {
                         unwanted.append(&mut private.remembered_keys);
                     }
                     self.ui.options = self.session.prefs.clone();
@@ -372,11 +377,12 @@ impl MailApp {
             log::warn!("more parts of the settings than are kept couldn't be decrypted: the oldest go");
             aside.truncate(MAX_ASIDE);
         }
+        // Remembering was turned off while the names of what was remembered couldn't be read: that goes
+        // with the parts that had them. (What was remembered since, with it on again, is wanted.)
+        let marks: Vec<String> = aside.iter().map(|sealed| mark_of(sealed)).collect();
+        self.ui.forget_sign_ins_in.retain(|mark| marks.contains(mark));
         self.ui.sealed_aside = aside;
         self.settings_seal = Seal::Open(key);
-        // Remembering was turned off while the names of what was remembered couldn't be read. (What
-        // was remembered since, with it on again, is wanted.)
-        self.ui.forget_sealed_sign_ins &= !self.ui.sealed_aside.is_empty();
         unwanted.retain(|key| !self.ui.remembered_keys.contains(key));
         if !unwanted.is_empty()
             && let Some(store) = &self.services.secrets
@@ -396,7 +402,8 @@ impl MailApp {
         if self.ui.sealed.is_empty() && self.ui.sealed_aside.is_empty() {
             return;
         }
-        self.ui.forget_sealed_sign_ins = true;
+        let parts = std::iter::once(&self.ui.sealed).chain(&self.ui.sealed_aside).filter(|sealed| !sealed.is_empty());
+        self.ui.forget_sign_ins_in = parts.map(|sealed| mark_of(sealed)).collect();
         if matches!(self.settings_seal, Seal::Without) {
             self.settings_seal = Seal::Unasked;
         }

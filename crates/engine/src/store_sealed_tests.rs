@@ -9,6 +9,9 @@ use super::super::seal::{self, MailboxId, MailboxKey, MailboxKeys};
 use super::headers::with_exchange_headers;
 use super::*;
 
+#[path = "store_tidy_tests.rs"]
+mod tidy;
+
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [
     "Zanzibar-subject",
@@ -521,7 +524,7 @@ fn a_content_file_or_block_put_in_anothers_place_is_unavailable() {
 #[test]
 fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
     for on in [true, false] {
-        for step in 1..=9 {
+        for step in 1..=10 {
             let t = Temp::new(&format!("sealed-stop-{on}-{step}"));
             let path = t.file();
             let mb = secret_mailbox(6);
@@ -962,8 +965,10 @@ fn the_reports_of_another_mailbox_in_the_folder_stay() {
     assert_eq!(convert::plain_copies(&path).len(), 3, "there is no other mailbox");
     save(&t.0.join("other.mailcraft"), &Mailbox::with_local_account("Nobody", "nobody@example.org")).unwrap();
     assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&ours));
-    Sealed::new().encrypt(&path);
+    assert_eq!(convert::unsure_reports(&path), std::slice::from_ref(&unsaid));
+    let done = Sealed::new().encrypt(&path);
     assert!(!ours.exists() && theirs.exists() && unsaid.exists());
+    assert_eq!(done.left, [unsaid], "and it is told");
 }
 
 #[test]
@@ -1262,29 +1267,20 @@ fn a_folder_or_pack_that_is_gone_for_good_is_gone_on_without_once_its_owner_says
     }
 }
 
-/// Of the plain copies, only those the owner was shown go, after a crash too.
+/// With a copy there that the owner wasn't shown, nothing is changed: it would lose its content.
 #[test]
-fn a_copy_nobody_was_shown_stays_and_is_told() {
-    for step in [0, 7] {
-        let t = Temp::new(&format!("sealed-unshown-{step}"));
-        let path = t.file();
-        save(&path, &secret_mailbox(4)).unwrap();
-        let (seen, late) = (t.0.join("mailbox (backup 2026-10-16).mailcraft"), t.0.join("mailbox (backup 2026-10-17).mailcraft"));
-        fs::copy(&path, &seen).unwrap();
-        let agreed = shown(&path);
-        assert_eq!(agreed.copies, std::slice::from_ref(&seen));
-        fs::copy(&path, &late).unwrap();
-        let sealed = Sealed::new();
-        STOP_AT.set(step);
-        let done = convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default());
-        STOP_AT.set(0);
-        if step == 0 {
-            assert_eq!(done.unwrap().left, std::slice::from_ref(&late));
-        } else {
-            open_for_window(&path, &OpenProgress::default()).unwrap();
-        }
-        assert!(!seen.exists() && late.exists() && !convert::unfinished(&path), "{step}");
-    }
+fn a_copy_nobody_was_shown_stops_a_conversion() {
+    let t = Temp::new("sealed-unshown");
+    let path = t.file();
+    save(&path, &secret_mailbox(4)).unwrap();
+    fs::copy(&path, t.0.join("mailbox (backup 2026-10-16).mailcraft")).unwrap();
+    let agreed = shown(&path);
+    fs::copy(&path, t.0.join("mailbox.mailcraft.damaged-17")).unwrap();
+    let before = snapshot(&t.0);
+    let sealed = Sealed::new();
+    let refused = convert::encrypt(&path, sealed.id, &sealed.key, &agreed, &ConvertProgress::default());
+    assert_eq!(refused.unwrap_err().to_string(), convert::UNSHOWN);
+    assert_eq!(snapshot(&t.0), before);
 }
 
 /// The header lines of a message that only Undo holds, where they can't be read: their pack stays.

@@ -913,7 +913,8 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   It doesn't protect against a program running as the owner, who can ask that store; it doesn't
   cover MailCraft's settings, downloaded pictures, opened attachments, logs, or what is exported or
   saved; sizes, counts and times of files show; an earlier state of the whole mailbox put back isn't
-  noticed. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
+  noticed, but a file in the clear put in its place isn't opened until its owner says so. What couldn't
+  be removed, or may be another mailbox's, is listed in File › Info while it is there. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
   a snapshot or in a backup. With the key and the recovery key both lost, the mailbox is lost.
 - **Builds not signed by Windows or macOS.** Releases carry MailCraft's own signature over their
   checksums, which the program checks before it installs an update, but the Windows and macOS

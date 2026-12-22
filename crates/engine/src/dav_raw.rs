@@ -255,6 +255,30 @@ pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&
     Ok(())
 }
 
+/// The documents of the mailbox file `file` that an earlier version kept beside the link `link` it
+/// is opened through, brought beside the file, sealed with `vault` when it is encrypted. Where there
+/// are some already, those are the ones in use, and the link's go: a document that isn't here is asked
+/// for again. Not while another program has the mailbox.
+pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
+    let mut name = link.file_name().unwrap_or_default().to_os_string();
+    name.push(".dav");
+    let (from, to) = (link.with_file_name(name), crate::store::dav_dir(file));
+    if from == to || !matches!(root_state(&from), Ok(Root::Folder)) {
+        return;
+    }
+    let Ok(_ours) = crate::mailbox_lock::share(file) else { return };
+    let brought = match root_state(&to) {
+        Ok(Root::Folder) => Ok(()),
+        Ok(Root::Missing) if vault.is_none() && std::fs::rename(&from, &to).is_ok() => return,
+        Ok(Root::Missing) => copy_all(&from, &to, None, vault),
+        Ok(Root::Other) => Err(std::io::Error::other("something else is in their place")),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = brought.and_then(|()| std::fs::remove_dir_all(&from)) {
+        log::warn!("{}: the documents kept there couldn't be brought beside the mailbox file ({e})", from.display());
+    }
+}
+
 /// Where the cards of the account's address books are kept ([`crate::dav_cards`]): a folder of
 /// their own in the account's, with a cap of their own, so that the calendars' documents and these
 /// never make room for each other.
@@ -695,7 +719,7 @@ static REFUSED: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
 
 /// The one spelling of where the mailbox file is, however it was opened (relative, with `..`,
 /// through a linked folder): its folder resolved when that can be, else the path as given. Its own
-/// name is kept, so that its `.dav` stays beside the name it was opened by. Refusals, and the
+/// name is kept: what is refused is said of the mailbox by the name it was opened by. Refusals, and the
 /// folders they name, are kept and found under it (#3059 review). It touches the file system, so
 /// a host works it out once, when the mailbox is opened or kept elsewhere
 /// ([`crate::Session::mailbox_place`]), never each frame.

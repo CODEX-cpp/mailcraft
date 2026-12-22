@@ -2092,6 +2092,18 @@ msgid "An authority on the way to a trusted one doesn't allow the certificate to
 msgstr "Egy megbízható személyhez vezető út nem teszi lehetővé, hogy a tanúsítványt így használják."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+msgstr "Itt egy titkosított postafiók volt, és a titkosított tartalma még mellette van. A fájlja viszont hiányzik, vagy egy másik, nem titkosított fájl van a helyén. Lehet, hogy egy felhőmeghajtó még nem hozta ide, vagy valaki kicserélte."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr "Itt egy titkosított postafiók volt, és a helyén lévő fájl nincs titkosítva, vagy hiányzik."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
@@ -7217,6 +7229,12 @@ msgstr "Fájl:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+msgstr "A titkosítás módosításából származó fájlok még a postafiók mellett vannak, és nem illenek a mostani fájljához: lehet, hogy azt kicserélték, vagy egy másik számítógépen módosították. A MailCraft nem nyúl hozzájuk, mert egyes levelek egyetlen példányát tartalmazhatják."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
 msgstr "A postafiók mellett még ott vannak a titkosítás egy módosításából származó fájlok, és titkosítatlan leveleket tartalmazhatnak. A MailCraft a postafiók következő megnyitásakor újra megpróbálja eltávolítani őket."
 
@@ -8925,6 +8943,12 @@ msgid "If you have one, paste its application (client) ID here. It comes from a 
 msgstr "Ha már van saját alkalmazásregisztrációja, illessze be az alkalmazás (ügyfél) azonosítóját. A Microsoft Entra nyilvános ügyfélalkalmazást vár, http://localhost átirányítási URI-val, bármely címtár fiókjaihoz és személyes fiókokhoz."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
+msgstr "Ha azt használja, ami most itt van, a MailCraft által ezután itt őrzött levelek nem lesznek titkosítva. A titkosított tartalom ott marad, ahol van."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr "Ha szervezete blokkolja a MailCraft-t, kérdezze meg a Workspace-kezelőjét. Ez az oldal nem biztos, hogy visszatér ide: szakítsa meg, majd próbálja újra, ha a hozzáférés engedélyezett, vagy ha engedélyezett, használja az alkalmazás jelszavát."
@@ -10494,7 +10518,7 @@ msgid "Logs"
 msgstr "Naplók"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
 msgstr "Nézd meg újra!"
@@ -14018,6 +14042,12 @@ msgstr "okt."
 #, fuzzy
 msgid "October"
 msgstr "október"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
+msgstr "Ezek közül a következők üzeneteinek szövege és mellékletei a postafiók saját mappájában vannak: ha csak ezeket helyezi át, elveszítik azokat. Ha teljes egészükben meg szeretné tartani őket, előbb másolja máshová a teljes mappát, amelyben a postafiók van:"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
@@ -23403,8 +23433,8 @@ msgstr "Ezek még megvannak, mert nem lehetett eltávolítani őket, vagy olyasm
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
-msgstr "Ezek még megvannak, mert nem lehetett eltávolítani őket, vagy olyasmit tartalmaznak, ami nem olvasható, vagy nem a MailCrafté. Titkosítatlan leveleket is tartalmazhatnak. Távolítsa el őket saját maga, ha már nincs rájuk szüksége:"
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "Ezek még megvannak: nem lehetett eltávolítani őket, olyasmit tartalmaznak, ami nem olvasható vagy nem a MailCrafté, vagy lehet, hogy egy másik postafiókhoz tartoznak. Titkosítatlan leveleket is tartalmazhatnak. Távolítsa el őket saját maga, ha már nincs rájuk szüksége:"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23437,10 +23467,22 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr "Ezeket nem lehetett eltávolítani."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr "Ezek a postafiók melletti fájlok és mappák nincsenek titkosítva, és a leveleit tartalmazhatják. Távolítsa el őket saját maga, ha már nincs rájuk szüksége:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr "Ezeknek a címzetteknek nincs nyilvános kulcsuk, ezért az üzenet nem titkosítható nekik:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
+msgstr "Ezek az importálási jelentések nem mondják meg, melyik postafiókhoz tartoznak, és a mappában van egy másik is. Úgy maradnak, ahogy vannak, titkosítatlanul, és üzeneteket és mappákat neveznek meg:"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25483,6 +25525,12 @@ msgid "Use Google sign-in instead"
 msgstr "A Google-bejelentkezés használata helyett"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Use It without Encryption"
+msgstr "Használat titkosítás nélkül"
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
@@ -26597,6 +26645,12 @@ msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't nam
 msgstr "A tartomány DNS-e a {host}-ra mutat, de nem adja meg a rekordot Exchange automatikus beállításához. Lehet, hogy webes fogadó, nem pedig a szervezet e-mail szervere."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your encrypted mailbox's file isn't here"
+msgstr "A titkosított postafiók fájlja nincs itt"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
@@ -27070,6 +27124,12 @@ msgstr "Otthoni"
 msgid "a contact's card keeps at most 32 keys"
 msgstr "a kapcsolati kártya legfeljebb 32 kulcsot tartalmaz"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr "a postafiók mellett megjelent egy másolat vagy egy importálás jelentése, amelyet nem láthatott; semmi sem változott: kezdje újra, hogy lássa"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
@@ -27472,6 +27532,12 @@ msgstr "a fiók nem helyezhető saját maga elé"
 msgid "an account has {max} sender addresses at most"
 msgstr "egy fióknak legfeljebb {max} feladócíme lehet"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+msgstr "itt egy titkosított postafiók volt, és a helyén lévő fájl nincs titkosítva; a titkosított tartalma még mellette van: nyissa meg a MailCraft ablakában, és döntse el, mi legyen vele"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27756,6 +27822,12 @@ msgstr "Mindenki a @{domain}-n"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "a keresett és a helyettesítő szövegnek egy sorban kell lennie"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+msgstr "a postafiók mellett a titkosítás egy korábbi módosításából származó fájlok vannak, amelyek nem illenek a mostani fájljához; semmi sem változott, és érintetlenül maradnak"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -33956,6 +34028,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "Ezek még megvannak, mert nem lehetett eltávolítani őket, vagy olyasmit tartalmaznak, ami nem olvasható, vagy nem a MailCrafté. Titkosítatlan leveleket is tartalmazhatnak. Távolítsa el őket saját maga, ha már nincs rájuk szüksége:"
 
 #, fuzzy
 #~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."

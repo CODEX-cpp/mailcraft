@@ -2093,6 +2093,18 @@ msgid "An authority on the way to a trusted one doesn't allow the certificate to
 msgstr "Güvenilen bir sertifika yetkilisine giden zincirdeki bir yetkili, sertifikanın bu şekilde kullanılmasına izin vermiyor."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+msgstr "Burada şifreli bir posta kutusu tutuluyordu ve şifreli içeriği hâlâ yanında. Ancak dosyası yok ya da yerinde şifreli olmayan başka bir dosya var. Bir bulut sürücüsü onu henüz buraya getirmemiş ya da biri onu değiştirmiş olabilir."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr "Burada şifreli bir posta kutusu tutuluyordu ve yerindeki dosya şifreli değil ya da yok."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
@@ -7233,6 +7245,12 @@ msgstr "Dosya:"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+msgstr "Posta kutusunun yanında hâlâ şifreleme değişikliğinden kalan ve şimdiki posta kutusu dosyasına uymayan dosyalar var: dosya değiştirilmiş ya da başka bir bilgisayarda düzenlenmiş olabilir. Bazı postaların tek kopyasını içerebilecekleri için MailCraft onlara dokunmaz."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
 msgstr "Posta kutusunun şifrelemesinin değiştirilmesinden kalan dosyalar hâlâ yanında duruyor ve şifrelenmemiş posta içerebilir. MailCraft, posta kutusu bir sonraki açılışında onları yeniden kaldırmayı dener."
 
@@ -8947,6 +8965,12 @@ msgid "If you have one, paste its application (client) ID here. It comes from a 
 msgstr "Varsa uygulama (istemci) kimliğini buraya yapıştırın. Bu kimlik, tüm dizinlerdeki hesaplar ve kişisel hesaplar için yönlendirme URI'si http://localhost olan herkese açık bir istemci şeklindeki Microsoft Entra uygulama kaydından gelir."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
+msgstr "Şu anda orada olanı kullanırsanız MailCraft'ın bundan sonra burada tuttuğu postalar şifreli olmaz. Şifreli içerik olduğu yerde bırakılır."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr "Kuruluşunuz MailCraft'ı engelliyorsa Workspace yöneticinize başvurun. Bu sayfa buraya dönmeyebilir: İptal edin, ardından erişim verildiğinde yeniden deneyin veya izin veriliyorsa bir uygulama şifresi kullanın."
@@ -10516,7 +10540,7 @@ msgid "Logs"
 msgstr "Günlükler"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
 msgstr "Yeniden Ara"
@@ -14044,6 +14068,12 @@ msgstr "Eki"
 #, fuzzy
 msgid "October"
 msgstr "Ekim"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
+msgstr "Bunlardan aşağıdakiler iletilerinin metnini ve eklerini posta kutusunun kendi klasöründe tutar: tek başlarına taşınırlarsa bunları kaybederler. Eksiksiz saklamak için önce posta kutusunun bulunduğu klasörün tamamını başka bir yere kopyalayın:"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
@@ -23440,8 +23470,8 @@ msgstr "Bunlar hâlâ duruyor, çünkü kaldırılamadılar ya da okunamayan vey
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
-msgstr "Bunlar hâlâ duruyor, çünkü kaldırılamadılar ya da okunamayan veya MailCraft'a ait olmayan bir şey içeriyorlar. Şifrelenmemiş postalar içerebilirler. Artık gerek duymadığınızda onları kendiniz kaldırın:"
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "Bunlar hâlâ duruyor: kaldırılamadılar, okunamayan veya MailCraft'a ait olmayan bir şey içeriyorlar ya da başka bir posta kutusuna ait olabilirler. Şifrelenmemiş postalar içerebilirler. Artık gerek duymadığınızda onları kendiniz kaldırın:"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23474,10 +23504,22 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr "Bunlar kaldırılamadı. Kendiniz kaldırın:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr "Posta kutusunun yanındaki bu dosya ve klasörler şifreli değil ve postalarınızı içerebilir. Artık gerek duymadığınızda onları kendiniz kaldırın:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr "Bu alıcıların genel anahtarı yok, bu yüzden ileti onlar için Şifrelenemez:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
+msgstr "Bu içe aktarma raporları hangi posta kutusuna ait olduklarını söylemiyor ve klasörde başka bir posta kutusu daha var. Şifrelenmeden oldukları gibi kalırlar ve ileti ve klasör adları içerirler:"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25521,6 +25563,12 @@ msgid "Use Google sign-in instead"
 msgstr "Bunun yerine Google ile oturum açmayı kullan"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Use It without Encryption"
+msgstr "Şifreleme Olmadan Kullan"
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
@@ -26639,6 +26687,12 @@ msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't nam
 msgstr "Alan adınızın DNS kayıtları otomatik keşif adını {host} sunucusuna yönlendiriyor ancak Exchange otomatik kurulum kaydında bu sunucuyu belirtmiyor. Bu, kuruluşunuzun posta sunucusu yerine bir web barındırıcısı olabilir."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your encrypted mailbox's file isn't here"
+msgstr "Şifreli posta kutunuzun dosyası burada değil"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
@@ -27112,6 +27166,12 @@ msgstr "Ev"
 msgid "a contact's card keeps at most 32 keys"
 msgstr "bir kişi kartı en fazla 32 anahtar tutar"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr "posta kutusunun yanında size gösterilmemiş bir kopyası veya içe aktarma raporu belirdi; hiçbir şey değiştirilmedi: görmek için yeniden başlayın"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
@@ -27514,6 +27574,12 @@ msgstr "bir hesap kendi önüne konulamaz"
 msgid "an account has {max} sender addresses at most"
 msgstr "bir hesapta en fazla {max} gönderen adresi bulunabilir"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+msgstr "burada şifreli bir posta kutusu tutuluyordu ve yerindeki dosya şifreli değil; şifreli içeriği hâlâ yanında: ne yapılacağını belirtmek için MailCraft penceresinde açın"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27797,6 +27863,12 @@ msgstr "@{domain} alanındaki herkes"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "beklenen ve değiştirilecek metin aynı satırda olmalıdır"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+msgstr "posta kutusunun yanında önceki bir şifreleme değişikliğinden kalan ve şimdiki posta kutusu dosyasına uymayan dosyalar var; hiçbir şey değiştirilmedi ve oldukları gibi bırakıldılar"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -33996,6 +34068,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "Bunlar hâlâ duruyor, çünkü kaldırılamadılar ya da okunamayan veya MailCraft'a ait olmayan bir şey içeriyorlar. Şifrelenmemiş postalar içerebilirler. Artık gerek duymadığınızda onları kendiniz kaldırın:"
 
 #, fuzzy
 #~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."

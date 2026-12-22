@@ -241,7 +241,31 @@ fn remembering_turned_off_and_on_again_still_forgets_what_was_sealed() {
     assert_eq!(store.get("password:ada@example.org"), None);
     assert_eq!(store.get("password:new@example.org").as_deref(), Some("pw"));
     assert_eq!(c.ui.remembered_keys, ["password:new@example.org"]);
-    assert!(c.ui.remember_sign_in && !c.ui.forget_sealed_sign_ins, "once");
+    assert!(c.ui.remember_sign_in && c.ui.forget_sign_ins_in.is_empty(), "once");
+}
+
+/// With a part of another key aside, the wish to forget stays for that part alone: what is remembered
+/// since isn't deleted at each start.
+#[test]
+fn what_is_remembered_after_it_was_turned_off_and_on_stays_at_every_start() {
+    let elsewhere = Store::default();
+    let text = file(&elsewhere);
+    elsewhere.set("password:ada@example.org", "pw").unwrap();
+    let store = Store::default();
+    let mut b = reopened(&store, &text);
+    assert_eq!(b.ui.sealed_aside.len(), 1);
+    b.execute("ui.rememberSignIn", serde_json::json!({"value": false})).unwrap();
+    b.execute("ui.rememberSignIn", serde_json::json!({"value": true})).unwrap();
+    store.set("password:new@example.org", "pw").unwrap();
+    b.ui.remembered_keys.push("password:new@example.org".into());
+    let mut text = written(&b);
+    for start in 0..3 {
+        let c = reopened(&store, &text);
+        assert_eq!(store.get("password:new@example.org").as_deref(), Some("pw"), "{start}");
+        assert_eq!(c.ui.remembered_keys, ["password:new@example.org"], "{start}");
+        assert_eq!(c.ui.forget_sign_ins_in.len(), 1, "{start}: still to be forgotten");
+        text = written(&c);
+    }
 }
 
 #[test]

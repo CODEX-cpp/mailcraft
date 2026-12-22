@@ -300,24 +300,58 @@ fn with<T: PartialEq>(mut list: Vec<T>, more: Vec<T>) -> Vec<T> {
     list
 }
 
-/// What the key of the mailbox about to be removed is kept under, when it is encrypted.
-fn sealed_key(mailbox: Option<&std::path::Path>) -> Option<String> {
+/// What the keys of the mailbox about to be removed are kept under: the one it is encrypted with, and
+/// those of before its encryption was turned off.
+#[derive(Default)]
+struct SealedKeys {
+    current: Option<String>,
+    earlier: Vec<String>,
+}
+
+fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        mailcraft_engine::store::sealed_id(mailbox?).ok().flatten().map(|id| mailcraft_host::mailbox_keys::entry(&id))
+        let entry = mailcraft_host::mailbox_keys::entry;
+        let Some(mailbox) = mailbox else { return SealedKeys::default() };
+        SealedKeys {
+            current: mailcraft_engine::store::sealed_id(mailbox).ok().flatten().map(|id| entry(&id)),
+            earlier: mailcraft_engine::store::convert::earlier_ids(mailbox).iter().map(entry).collect(),
+        }
     }
     #[cfg(target_arch = "wasm32")]
     {
         let _ = mailbox;
-        None
+        SealedKeys::default()
     }
 }
 
 /// The key of an encrypted mailbox goes with it, and only with it: one that was left (the owner
-/// keeps it elsewhere, or it couldn't be removed) couldn't be opened without. What is still there.
-fn forget_sealed_key(store: Option<&dyn crate::SecretStore>, mailbox: Option<&std::path::Path>, key: Option<String>) -> Vec<String> {
-    let (Some(store), Some(mailbox), Some(key)) = (store, mailbox, key) else { return Vec::new() };
-    if matches!(mailbox.try_exists(), Ok(false)) { crate::delete_and_check(store, vec![key]) } else { Vec::new() }
+/// keeps it elsewhere, or it couldn't be removed) couldn't be opened without. An earlier key goes too,
+/// unless encrypted copies of the mailbox are still beside it. What is still there of them; an earlier
+/// key that stays is among it.
+fn forget_sealed_keys(store: Option<&dyn crate::SecretStore>, mailbox: Option<&std::path::Path>, keys: SealedKeys) -> Vec<String> {
+    let (Some(store), Some(mailbox)) = (store, mailbox) else { return Vec::new() };
+    let gone = matches!(mailbox.try_exists(), Ok(false));
+    #[cfg(not(target_arch = "wasm32"))]
+    let needed = mailcraft_engine::store::convert::has_sealed_content(mailbox);
+    #[cfg(target_arch = "wasm32")]
+    let needed = false;
+    let SealedKeys { current, mut earlier } = keys;
+    let (mut going, mut left) = (Vec::new(), Vec::new());
+    if gone {
+        going.extend(current);
+    }
+    // (One can be the mailbox's again: put back from a backup.)
+    earlier.retain(|key| !going.contains(key));
+    if needed {
+        left = earlier
+    } else {
+        going.extend(earlier)
+    }
+    if !going.is_empty() {
+        left.extend(crate::delete_and_check(store, going));
+    }
+    left
 }
 
 /// What a removal whose thread died says.
@@ -385,14 +419,14 @@ impl MailApp {
     pub(crate) fn remove_all_data(&mut self) -> Result<Value, String> {
         let mailbox = self.stop_writing()?;
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
-        let sealed = sealed_key(mailbox.as_deref());
+        let sealed = sealed_keys(mailbox.as_deref());
         let report = host.erase(mailbox.as_deref());
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
         let (imported, keys, parts) = self.entries_to_forget();
         let store = self.services.secrets.clone();
-        let sealed_left = forget_sealed_key(store.as_deref(), mailbox.as_deref(), sealed);
+        let sealed_left = forget_sealed_keys(store.as_deref(), mailbox.as_deref(), sealed);
         let mut entries = forget_in_store(store.as_deref(), imported, keys, &parts);
         entries.keys_left.extend(sealed_left);
         let left = self.sign_ins_left(entries.imported_left, entries.keys_left);
@@ -417,10 +451,10 @@ impl MailApp {
         let shared = progress.clone();
         let (kept_imported, kept_keys, kept_parts) = (imported.clone(), keys.clone(), parts.clone());
         let done = parked.start(move || {
-            let sealed = sealed_key(mailbox.as_deref());
+            let sealed = sealed_keys(mailbox.as_deref());
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
-            let sealed_left = forget_sealed_key(store.as_deref(), mailbox.as_deref(), sealed);
+            let sealed_left = forget_sealed_keys(store.as_deref(), mailbox.as_deref(), sealed);
             let mut entries = forget_in_store(store.as_deref(), imported, keys, &parts);
             entries.keys_left.extend(sealed_left);
             // (The window may be asleep, minimised or behind another. This asks before the answer
