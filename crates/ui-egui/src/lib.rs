@@ -749,7 +749,11 @@ pub struct Services {
     /// browser and the tests: pictures on the web then stay placeholders, and nothing is offered.
     /// The flag says whether the host may look in and keep it in `picture_cache`: never for a
     /// picture of an opened Encrypted message, which is held in memory only (#2413).
+    /// An `http://` address is asked for over `https`.
     pub pictures: Option<Box<dyn Fn(String, bool) -> Receiver<Result<Vec<u8>, String>>>>,
+    /// Desktop: `pictures` for an `http://` address that `https` didn't bring, by plain `http`. Only
+    /// for the pictures of a message the owner said yes to that for (`ui.downloadPicturesUnencrypted`).
+    pub pictures_unencrypted: Option<Box<dyn Fn(String, bool) -> Receiver<Result<Vec<u8>, String>>>>,
     /// Desktop: the pictures the host keeps on disk between runs, so that a picture the owner
     /// asked for once is not asked of its server again at every start ([`PictureCache`]). The
     /// host looks there before it downloads, and what it finds comes through `pictures` like
@@ -1372,6 +1376,10 @@ pub struct UiState {
     pub alert_new_mail: bool,
     /// Show a desktop alert for each reminder as it falls due: on unless the owner turns it off.
     pub alert_reminders: bool,
+    /// Leave subjects, senders, titles, places and account names out of desktop alerts and window
+    /// titles, which the system shows to whoever sees the screen (a lock screen, a task switcher, a
+    /// shared window) and hands to other programs: off unless the owner turns it on.
+    pub private_titles: bool,
     /// macOS: the number of unread messages in the Inboxes of the owner's own server accounts on
     /// MailCraft's icon in the Dock (#2859), the mail the tray's dot stands for: on unless the
     /// owner turns it off.
@@ -1466,6 +1474,7 @@ impl Default for UiState {
             software_told: false,
             alert_new_mail: true,
             alert_reminders: true,
+            private_titles: false,
             dock_badge: true,
             imported_keys: Vec::new(),
         }
@@ -1874,6 +1883,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "File › Options",
         r#"{"newMail"?: bool, "reminders"?: bool} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches"#,
     ),
+    (
+        "ui.privateTitles",
+        "Hide Names and Subjects in Titles and Alerts",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — leaves the subject, the sender, an appointment's title and place, and the account's name out of window titles and desktop alerts (off unless turned on). Answers the switch"#,
+    ),
     ("ui.open", "Open Mailbox", "File › Open & Export", "{}"),
     ("ui.import", "Import", "File › Open & Export", "{}"),
     ("ui.attach", "Attach File", "Message › Include", "{}"),
@@ -1957,6 +1972,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Try Downloading Pictures Again",
         "Message",
         r#"{"message"?: number (default: the selected message)} — asks once more for those of its pictures that couldn't be downloaded"#,
+    ),
+    (
+        "ui.downloadPicturesUnencrypted",
+        "Download Pictures Without Encryption",
+        "Message",
+        r#"{"message"?: number (default: the selected message)} — asks by plain http for those of its pictures whose address is an http one and that couldn't be downloaded over https, this once; asks first. Never for an agent"#,
     ),
     (
         "ui.clearPictureCache",
@@ -4020,6 +4041,17 @@ impl MailApp {
                 };
                 (self.ui.alert_new_mail, self.ui.alert_reminders) = (mail, reminders);
                 Ok(json!({"newMail": mail, "reminders": reminders}))
+            }
+            "ui.privateTitles" => {
+                let on = match p.get("value") {
+                    None | Some(Value::Null) => !self.ui.private_titles,
+                    Some(value) => match value.as_bool() {
+                        Some(on) => on,
+                        None => return Some(Err(tl!("`value` is true or false").to_string())),
+                    },
+                };
+                self.ui.private_titles = on;
+                Ok(json!({"value": on}))
             }
             "ui.dismissReminder" => {
                 let one = p.get("event").and_then(Value::as_u64).zip(s("occurrence"));
@@ -6720,8 +6752,11 @@ impl MailApp {
             .mailbox
             .folder(self.session.view.folder)
             .and_then(|f| self.session.mailbox.account(f.account))
+            .filter(|_| !self.ui.private_titles)
             .map(crate::nav::account_title);
         match self.session.view.module {
+            // (A folder of the owner's own has a name of the owner's own.)
+            Module::Mail if self.ui.private_titles => tl!("Mail").to_string(),
             Module::Mail => {
                 // Every account's Inbox and the like (#625): no one account's.
                 if let Some(kind) = mailcraft_engine::unified::of(&self.session) {

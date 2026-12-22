@@ -88,7 +88,7 @@ fn failure(error: PictureError) -> Failure {
         PictureError::TooLarge => Failure::TooLarge,
         PictureError::TimedOut => Failure::TimedOut,
         PictureError::Packed => Failure::Packed,
-        PictureError::Net(_) | PictureError::Cancelled => Failure::Network,
+        PictureError::Net(_) | PictureError::NoHttps | PictureError::Cancelled => Failure::Network,
     }
 }
 

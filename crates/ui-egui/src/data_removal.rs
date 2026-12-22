@@ -103,6 +103,12 @@ pub trait DataWipe: Send {
         let _ = progress;
         self.erase(mailbox)
     }
+
+    /// Whether what is removed is in a browser's storage, not in this computer's folders: what the
+    /// owner is asked says so, and the page starts afresh instead of quitting.
+    fn in_browser(&self) -> bool {
+        false
+    }
 }
 
 /// What a removal is busy with ([`WipeProgress::area`]).
@@ -436,7 +442,8 @@ impl MailApp {
             report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
-            self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report) }));
+            let in_browser = self.services.data_wipe.as_ref().is_some_and(|host| host.in_browser());
+            self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report, in_browser) }));
             // By hand the owner reads it, wherever the window is (minimised, or behind another).
             if let (true, Some(ctx)) = (bring_forward, &self.ctx) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -594,7 +601,7 @@ impl MailApp {
 }
 
 /// The report, as the lines the owner reads.
-fn lines(report: &WipeReport) -> Vec<String> {
+fn lines(report: &WipeReport, in_browser: bool) -> Vec<String> {
     let mut lines = Vec::new();
     if !report.failed.is_empty() {
         lines.push(tl!("These could not be removed. Remove them yourself:").to_string());
@@ -605,16 +612,32 @@ fn lines(report: &WipeReport) -> Vec<String> {
         lines.extend(report.left.iter().map(line));
     }
     // By outcome: a folder that was left (a link, a locked file) is still there.
-    if report.failed.is_empty() {
-        lines.push(tl!("Everything else is gone. MailCraft quits when you close this.").to_string());
-    } else {
-        lines.push(tl!("Some of it is still there, as listed above. MailCraft quits when you close this.").to_string());
-    }
+    let then = match (report.failed.is_empty(), in_browser) {
+        (true, false) => tl!("Everything else is gone. MailCraft quits when you close this."),
+        (false, false) => tl!("Some of it is still there, as listed above. MailCraft quits when you close this."),
+        (true, true) => tl!("Everything else is gone. MailCraft starts again when you close this."),
+        (false, true) => tl!("Some of it is still there, as listed above. MailCraft starts again when you close this."),
+    };
+    lines.push(then.to_string());
     lines
 }
 
 /// What the owner is asked before the data goes.
-pub(crate) fn question() -> Question {
+pub(crate) fn question(in_browser: bool) -> Question {
+    if in_browser {
+        return Question::new(
+            tl!("Remove MailCraft's Data"),
+            format!(
+                "{}\n\n{}",
+                tl!(
+                    "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+                ),
+                tl!("Mail on the servers is not touched. This can't be undone."),
+            ),
+            tl!("Remove Everything"),
+            Value::Null,
+        );
+    }
     Question::new(
         tl!("Remove MailCraft's Data"),
         format!(
@@ -636,6 +659,14 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     ui.add_space(10.0);
+    if app.services.data_wipe.as_ref().is_some_and(|host| host.in_browser()) {
+        ui.label(egui::RichText::new(tl!("Data in this browser")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+        ui.label(egui::RichText::new(tl!("Take everything MailCraft keeps here with you when you are done with a shared computer.")).color(t.text_dim));
+        if ui.button(tl!("Remove MailCraft's data from this browser…")).on_hover_text(tl!("Mail on the servers is not touched.")).clicked() {
+            let _ = app.run("ui.removeAllData", json!({}));
+        }
+        return;
+    }
     ui.label(egui::RichText::new(tl!("Data on this computer")).font(crate::theme::semibold(14.0)).color(t.accent_text));
     ui.label(
         egui::RichText::new(tl!(

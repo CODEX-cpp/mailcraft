@@ -325,9 +325,9 @@ fn sign_ins_go_after_the_files_and_not_before() {
 
 #[test]
 fn the_last_line_says_what_became_of_it() {
-    let gone = lines(&WipeReport { removed: 2, left: vec![("/usb/m".into(), Why::KeptByOwner)], ..Default::default() });
+    let gone = lines(&WipeReport { removed: 2, left: vec![("/usb/m".into(), Why::KeptByOwner)], ..Default::default() }, false);
     assert!(gone.last().unwrap().contains("Everything else is gone"), "{gone:?}");
-    let link = lines(&WipeReport { failed: vec![("/home/ada/.config/mailcraft".into(), Why::IsLink)], ..Default::default() });
+    let link = lines(&WipeReport { failed: vec![("/home/ada/.config/mailcraft".into(), Why::IsLink)], ..Default::default() }, false);
     let last = link.last().unwrap();
     assert!(last.contains("still there") && !last.contains("is gone"), "{last}");
 }
@@ -623,4 +623,16 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
     a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
     finish(&mut a);
     assert!(a.subscribed.addresses_are_empty());
+}
+
+/// The browser's own words (G3): the question names the browser, and the report says that MailCraft
+/// starts again, for a page can't quit.
+#[test]
+fn in_a_browser_it_says_so() {
+    let asked = super::question(true).text;
+    assert!(asked.contains("in this browser") && !asked.contains("credential store"), "{asked}");
+    assert!(super::question(false).text.contains("on this computer"));
+    let report = WipeReport { failed: vec![("mailcraft.ui.v1".into(), Why::Io("refused".into()))], ..WipeReport::default() };
+    assert!(super::lines(&report, true).last().unwrap().contains("starts again"));
+    assert!(super::lines(&report, false).last().unwrap().contains("quits"));
 }

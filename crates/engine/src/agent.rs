@@ -693,6 +693,7 @@ const SETTINGS: &[&str] = &[
     "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
+    "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
     "ui.repliesInWindow",
@@ -706,6 +707,8 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Pictures by plain http, where https didn't bring them: the owner's yes alone.
+    "ui.downloadPicturesUnencrypted",
     // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
     "mail.decryptAgain",
     // Which key an account Digitally signs with, and whether always (#30): the owner's alone.

@@ -1268,12 +1268,12 @@ fn services(
     kept_pictures: Option<std::sync::Arc<picture_cache::Cache>>,
     updates: Option<&HostUpdates>,
 ) -> Services {
-    let pictures_ctx = ctx.clone();
+    let (pictures_ctx, plain_pictures_ctx) = (ctx.clone(), ctx.clone());
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
     let dav_find_ctx = ctx.clone();
-    let pictures_kept = kept_pictures.clone();
+    let (pictures_kept, plain_pictures_kept) = (kept_pictures.clone(), kept_pictures.clone());
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
     // The owner's "Keep downloaded pictures on this computer" (#1346): the cache's own switch.
@@ -1580,6 +1580,11 @@ fn services(
         pictures: Some(Box::new(move |url, keep| {
             let kept = pictures_kept.clone();
             background(&pictures_ctx, "picture", move || picture_cache::picture(&url, kept.as_ref(), keep))
+        })),
+        // The same for an `http://` one that `https` didn't bring, once the owner said yes to that.
+        pictures_unencrypted: Some(Box::new(move |url, keep| {
+            let kept = plain_pictures_kept.clone();
+            background(&plain_pictures_ctx, "picture", move || picture_cache::picture_unencrypted(&url, kept.as_ref(), keep))
         })),
         // One-click unsubscribe (#1207): a POST the owner asked for, on its own thread.
         unsubscribe: Some(Box::new(move |url| background(&unsubscribe_ctx, "unsubscribe", move || mailcraft_net::pictures::unsubscribe(&url)))),

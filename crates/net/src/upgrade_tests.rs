@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A message's `http://` picture is asked for over `https`, and never otherwise by `fetch` (G2):
+//! the address itself, and one a redirect leads to.
+//!
+//! The server here listens on this machine in the internet's stead and writes down the first bytes
+//! it is sent: a TLS handshake, or a request anybody on the way could read.
+
+use std::io::Read;
+use std::net::{SocketAddr, TcpListener};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use super::{Cancel, Limits, PictureError, Reach, address, fetch_with, follow, over_https};
+
+fn quick(limits: Limits) -> Limits {
+    Limits { patience: Duration::from_secs(5), connect: Duration::from_secs(3), ..limits }
+}
+
+fn names(_: &str, _: u16, _: Duration, _: &Cancel) -> Vec<SocketAddr> {
+    Vec::new()
+}
+
+/// A server that reads the start of what each connection sends, and hangs up.
+fn listening() -> (SocketAddr, mpsc::Receiver<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = listener.accept() {
+            let _ = tcp.set_read_timeout(Some(Duration::from_secs(3)));
+            let mut start = [0u8; 16];
+            let n = tcp.read(&mut start).unwrap_or(0);
+            if tx.send(start[..n].to_vec()).is_err() {
+                return;
+            }
+        }
+    });
+    (at, rx)
+}
+
+#[test]
+fn an_http_address_is_asked_for_with_a_handshake_and_nothing_readable() {
+    let (at, sent) = listening();
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    let url = format!("http://{at}/who-opened-it.gif");
+    assert_eq!(fetch_with(&url, &reach, &quick(Limits::encrypted())), Err(PictureError::NoHttps));
+    let first = sent.recv_timeout(Duration::from_secs(5)).unwrap();
+    // A TLS record of a handshake (22, 3), not a GET.
+    assert_eq!(first.get(..2), Some(&[22u8, 3][..]), "{first:?}");
+    // It isn't tried again without: one connection was made.
+    assert!(sent.recv_timeout(Duration::from_millis(300)).is_err());
+
+    // The owner's yes is the other way, and it alone sends a request in the open.
+    assert!(fetch_with(&url, &reach, &quick(Limits::default())).is_err());
+    assert!(sent.recv_timeout(Duration::from_secs(5)).unwrap().starts_with(b"GET /who"));
+}
+
+#[test]
+fn an_https_address_that_fails_says_what_failed() {
+    let (at, _sent) = listening();
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    let result = fetch_with(&format!("https://{at}/a.gif"), &reach, &quick(Limits::encrypted()));
+    assert!(matches!(result, Err(PictureError::Net(_))), "{result:?}");
+}
+
+#[test]
+fn a_refused_address_is_refused_as_before() {
+    let reach = Reach { lookup: &names, stand_ins: &[], dial: None };
+    for url in ["http://127.0.0.1/a.gif", "http://10.0.0.1/a.gif", "http://localhost/a.gif", "http://[::1]:80/a.gif"] {
+        assert_eq!(fetch_with(url, &reach, &quick(Limits::encrypted())), Err(PictureError::NotPublic), "{url}");
+    }
+    assert_eq!(fetch_with("ftp://pictures.example/a.gif", &reach, &quick(Limits::encrypted())), Err(PictureError::Address));
+}
+
+#[test]
+fn an_address_and_a_redirect_become_the_https_one_of_the_same_place() {
+    for (from, port, was) in [
+        ("http://pictures.example/a.gif?x=1", 0, true),
+        ("http://pictures.example:80/a.gif?x=1", 0, true),
+        ("http://pictures.example:8080/a.gif?x=1", 8080, true),
+        ("https://pictures.example/a.gif?x=1", 0, false),
+        ("https://pictures.example:80/a.gif?x=1", 80, false),
+    ] {
+        let mut at = address(from).unwrap();
+        assert_eq!(over_https(&mut at), was, "{from}");
+        assert!(at.secure && at.host == "pictures.example" && at.path == "/a.gif?x=1", "{from}: {at:?}");
+        assert_eq!(at.port, port, "{from}");
+    }
+    let from = address("https://pictures.example/a.gif").unwrap();
+    let mut led = follow(&from, "http://other.example/b.gif").unwrap();
+    assert!(over_https(&mut led) && led.secure);
+}

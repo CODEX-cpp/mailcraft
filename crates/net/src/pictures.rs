@@ -21,10 +21,13 @@
 //!   that says "not now" (429, 503) is asked once more after a moment; nothing else is tried
 //!   twice.
 //!
-//! Unlike everything else in this crate, a picture may be asked for over plain `http://` from
-//! anywhere: nothing secret travels with the request. That is why the connections are made here
-//! and not by [`crate::transport`], which goes on refusing unencrypted connections to anything
-//! but this machine. The answer is read by [`crate::http`], within its limits.
+//! An `http://` address, the message's or one a redirect leads to, is asked for over `https`
+//! instead, and never otherwise by [`fetch`]. Unlike everything else in this crate a picture may
+//! still be had over plain `http://`, by [`fetch_unencrypted`] alone: the host calls that one only
+//! once `https` failed and the owner, told so, said yes to that message's pictures. Nothing secret
+//! travels with the request. That is why the connections are made here and not by
+//! [`crate::transport`], which goes on refusing unencrypted connections to anything but this
+//! machine. The answer is read by [`crate::http`], within its limits.
 //!
 //! The web is not as tidy as its standards, so a few things are taken as they come: an address
 //! with a space or an accented letter in it is written the way a browser writes it (`%20`); a
@@ -112,6 +115,9 @@ pub enum PictureError {
     /// It came packed in a way that isn't unpacked here, or what was packed is damaged.
     #[error("the server sent it packed in a way that can't be read")]
     Packed,
+    /// Its address is an `http://` one and asking over `https` instead came to nothing.
+    #[error("its server couldn't be reached over an encrypted connection")]
+    NoHttps,
     #[error(transparent)]
     Net(#[from] NetError),
 }
@@ -131,7 +137,16 @@ fn status_text(status: u16) -> String {
 ///
 /// It blocks, for [`PATIENCE`] at most, so a host calls it on a background thread. The bytes are
 /// whatever the server sent, [`MAX_BYTES`] of them at most: hostile, and not necessarily a picture.
+/// An `http://` address is asked for over `https` alone, and so is one a redirect leads to
+/// ([`PictureError::NoHttps`] when nothing answers there).
 pub fn fetch(url: &str) -> Result<Vec<u8>, PictureError> {
+    fetch_with(url, &Reach::web(), &Limits::encrypted())
+}
+
+/// [`fetch`], but by the address as it stands, so over plain `http` for an `http://` one: whoever
+/// is on the way sees which picture is asked for, and may change what comes. Only for a picture
+/// that [`fetch`] couldn't get, once the owner was told that and said yes.
+pub fn fetch_unencrypted(url: &str) -> Result<Vec<u8>, PictureError> {
     fetch_with(url, &Reach::web(), &Limits::default())
 }
 
@@ -139,7 +154,7 @@ pub fn fetch(url: &str) -> Result<Vec<u8>, PictureError> {
 /// redirect followed, no retry made after it, and a read or write waiting ends within a moment
 /// ([`PictureError::Cancelled`]). What had arrived is dropped.
 pub fn fetch_cancellable(url: &str, cancel: &Cancel) -> Result<Vec<u8>, PictureError> {
-    fetch_with_cancel(url, &Reach::web(), &Limits::default(), cancel)
+    fetch_with_cancel(url, &Reach::web(), &Limits::encrypted(), cancel)
 }
 
 /// [`fetch_cancellable`] for a picture a person chose to take (one pasted from the clipboard):
@@ -185,11 +200,21 @@ pub(crate) struct Limits {
     /// Only `https://` addresses, the first and every one a redirect leads to: a picture a person
     /// chose to take ([`fetch_secure_cancellable`]), whose address must not travel unencrypted.
     pub(crate) https_only: bool,
+    /// An `http://` address, the first or one a redirect leads to, is asked for over `https`
+    /// ([`over_https`]): a message's pictures, but for the ones the owner said yes to otherwise.
+    pub(crate) upgrade: bool,
+}
+
+impl Limits {
+    /// What a message's pictures are fetched with: nothing goes unencrypted.
+    pub(crate) fn encrypted() -> Self {
+        Limits { upgrade: true, ..Limits::default() }
+    }
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_bytes: MAX_BYTES, patience: PATIENCE, connect: CONNECT, head_start: HEAD_START, retry_wait: RETRY_WAIT, https_only: false }
+        Limits { max_bytes: MAX_BYTES, patience: PATIENCE, connect: CONNECT, head_start: HEAD_START, retry_wait: RETRY_WAIT, https_only: false, upgrade: false }
     }
 }
 
@@ -357,6 +382,19 @@ fn escaped(rest: &str) -> String {
         }
     }
     out
+}
+
+/// Make an `http://` address the `https://` one of the same place; whether it was one. A port it
+/// names is kept, unless it is `http`'s own (80).
+pub(crate) fn over_https(at: &mut Url) -> bool {
+    if at.secure {
+        return false;
+    }
+    at.secure = true;
+    if at.port == 80 {
+        at.port = 0;
+    }
+    true
 }
 
 /// Read `text` as the address of a picture: `http://` or `https://`, a host, a port perhaps, a
@@ -941,12 +979,16 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
     let deadline = Instant::now() + limits.patience;
     let mut at = address(url)?;
     scheme_allowed(limits, &at)?;
+    let mut upgraded = limits.upgrade && over_https(&mut at);
     let mut left = limits.max_bytes;
     let (mut redirects, mut asked_again) = (0, false);
     // The address itself, then as many redirects as are followed, and one asking again: every
     // turn but the last of these is one or the other, so the turns are counted.
     loop {
-        let answer = ask(&at, reach, limits, left, deadline, None, cancel)?;
+        let answer = ask(&at, reach, limits, left, deadline, None, cancel).map_err(|e| match e {
+            PictureError::Net(_) if upgraded => PictureError::NoHttps,
+            e => e,
+        })?;
         match answer.status {
             // What came packed (nobody asked for that) is unpacked, to no more than may be taken.
             200 => {
@@ -964,6 +1006,7 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
                 at = follow(&at, &location)?;
                 // (Before anything is asked of it: a downgrade to `http://` is refused unsent.)
                 scheme_allowed(limits, &at)?;
+                upgraded = limits.upgrade && over_https(&mut at);
                 left = left.saturating_sub(answer.body.len());
             }
             // "Not now": once more, after as long as it says or a moment, if there is the time.
@@ -1025,6 +1068,10 @@ mod unsubscribe_tests;
 #[cfg(test)]
 #[path = "cancel_tests.rs"]
 mod cancel_tests;
+
+#[cfg(test)]
+#[path = "upgrade_tests.rs"]
+mod upgrade_tests;
 
 #[cfg(test)]
 #[path = "secure_tests.rs"]

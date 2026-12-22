@@ -620,13 +620,19 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
         // Everything MailCraft keeps on this computer (#177).
-        "ui.removeAllData" if app.services.data_wipe.is_some() && !app.data_removed => Some(crate::data_removal::question()),
+        "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // Pictures that https didn't bring, by plain http: who can see it.
+        "ui.downloadPicturesUnencrypted" => question(
+            tl!("Download Without Encryption"),
+            tl!("Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them.").to_string(),
+            tl!("Download without encryption"),
+        ),
         // Pictures in all mail, switched on from the bar above a message or File › Options (#910):
         // what it tells every sender. Turning it off asks nothing.
         "ui.downloadPicturesAutomatically" if !app.ui.download_pictures && params.get("value").and_then(Value::as_bool) != Some(false) => {
