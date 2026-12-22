@@ -94,6 +94,34 @@ fn in_a_single_line_delete_stays_beside_the_flag() {
     assert!(delete.max.x <= flag.min.x, "{delete:?} {flag:?}");
 }
 
+/// At rest, the time of a flagged or completed message in a single line ends clear of its mark;
+/// one with no mark, and every row of two lines (the mark is on the line above), end it where the
+/// column does.
+#[test]
+fn in_a_single_line_the_time_keeps_clear_of_the_mark() {
+    for one_line in [true, false] {
+        for command in ["mail.flag", "mail.complete", "mail.clearFlag"] {
+            let (mut w, id) = window(one_line);
+            w.state_mut().execute("mail.clearFlag", json!({"ids": [id]})).unwrap();
+            w.state_mut().execute(command, json!({"ids": [id]})).unwrap();
+            let row = hit(&w, "message", id).unwrap();
+            hover(&mut w, egui::pos2(row.center().x, row.min.y - 200.0));
+            assert!(hit(&w, "messageFlag", id).is_none(), "at rest");
+            let time = hit(&w, "messageTime", id).unwrap_or_else(|| panic!("no time on {id}"));
+            // The mark, 12 wide, is in the middle of where the quick flag comes.
+            hover(&mut w, row.center());
+            let mark = hit(&w, "messageFlag", id).unwrap().center().x - 6.0;
+            let end = row.max.x - super::TIME_RIGHT;
+            if one_line && command != "mail.clearFlag" {
+                assert!((time.max.x - end.min(mark - 2.0)).abs() <= 0.01, "{command}: {time:?}, the mark from {mark}");
+                assert!(time.max.x < end, "{command}: {time:?} makes room, {end}");
+            } else {
+                assert!((time.max.x - end).abs() <= 0.01, "one line {one_line}, {command}: {time:?} {end}");
+            }
+        }
+    }
+}
+
 /// In the shortest row of two lines (Classic Light, tighter spacing, nothing previewed) Delete
 /// still takes its clicks inside its row, under the flag and sharing its edge.
 #[test]
