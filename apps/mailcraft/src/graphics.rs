@@ -73,7 +73,8 @@ const AMD: u32 = 0x1002;
 /// contains a usable hardware GPU. Without one, OpenGL is the way to the GPU: graphics chips whose
 /// driver has no DirectX 12 support (Intel 4th generation on Windows 11, #316) still have an
 /// OpenGL driver, and GL can't reach the AMD driver crash described in [`configure_backends`],
-/// because an AMD GPU with a driver shows up as a DirectX 12 adapter and keeps us on DirectX 12.
+/// because an AMD GPU with a driver shows up as a DirectX 12 adapter and keeps us on DirectX 12,
+/// also when it offers less than eframe wants (the device is asked for what it has, [`fit_limits`]).
 /// When DirectX 12 offers only WARP, it stays enabled next to GL as a last resort for machines
 /// without an OpenGL driver either (virtual machines): wgpu prefers any GPU over a software
 /// adapter, so it's only picked when GL has nothing better.
@@ -82,7 +83,7 @@ pub fn choose_backends(backend_override: Option<Backends>, dx12_adapters: &[Dx12
         return backends;
     }
     let hardware = |a: &&Dx12Adapter| a.device_type != DeviceType::Cpu;
-    if dx12_adapters.iter().filter(hardware).any(|a| a.meets_limits) {
+    if dx12_adapters.iter().filter(hardware).any(|a| a.meets_limits || a.amd) {
         Backends::DX12
     } else if !dx12_adapters.is_empty() && !dx12_adapters.iter().any(|a| hardware(&a)) {
         Backends::DX12 | Backends::GL

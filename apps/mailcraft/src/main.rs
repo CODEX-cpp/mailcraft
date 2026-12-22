@@ -1862,29 +1862,11 @@ fn main() -> eframe::Result {
             _ => files.push(a),
         }
     }
-    // A copy that updates itself: a new version waits for the one it replaced to have gone, and
-    // finds out what came of the last update (`self_update`); a start whose window lasts a minute worked.
+    // A copy that updates itself: a new version waits for the one it replaced to have gone.
     let updates = HostUpdates::of_this_copy();
-    let (window_there, window) = std::sync::mpsc::channel();
-    let update_start = match &updates {
-        Some(updates) => {
-            if after_update {
-                self_update::wait_for_the_old_one(&updates.folders);
-            }
-            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
-            let folders = updates.folders.clone();
-            let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
-                self_update::settle_after_window(&window, self_update::SETTLED_AFTER, || {
-                    // Not into a folder MailCraft's data was removed from (#177).
-                    if !wipe::begun() {
-                        self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
-                    }
-                });
-            });
-            start
-        }
-        None => Default::default(),
-    };
+    if let Some(updates) = updates.as_ref().filter(|_| after_update) {
+        self_update::wait_for_the_old_one(&updates.folders);
+    }
     // What an update that stopped partway left beside a copy this program replaces, also where it
     // no longer updates itself (a Mac app, #497), and a Mac copy's leftovers in the data folder.
     // Not while another start is installing (the update lock).
@@ -1931,6 +1913,26 @@ fn main() -> eframe::Result {
         },
         // Nothing held yet: a mailbox file opened later in the window is locked all the same.
         None => Some(single_instance::none()),
+    };
+    // It finds out what came of the last update (`self_update`); a start whose window lasts a
+    // minute worked. Only now that this start makes a window of its own: one that handed its files
+    // to the window already open is not a start that failed.
+    let (window_there, window) = std::sync::mpsc::channel();
+    let update_start = match &updates {
+        Some(updates) => {
+            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
+            let folders = updates.folders.clone();
+            let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
+                self_update::settle_after_window(&window, self_update::SETTLED_AFTER, || {
+                    // Not into a folder MailCraft's data was removed from (#177).
+                    if !wipe::begun() {
+                        self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
+                    }
+                });
+            });
+            start
+        }
+        None => Default::default(),
     };
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Runs without preferences (agents' test

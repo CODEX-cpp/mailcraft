@@ -219,7 +219,8 @@ fn write_kept(dir: &Path, kept: &Kept) -> io::Result<()> {
     write_json(&dir.join("kept.json"), &json!({"version": kept.version, "file": kept.file, "sha256": kept.sha256.map(|s| hex(&s))}))
 }
 
-/// At the start of version `running`, before the window: what came of the last update, and a
+/// At the start of version `running`, before the window and once it is known that there will be one
+/// (not for a start that hands over to a window already open): what came of the last update, and a
 /// start of a newly installed version counted until it has run a minute ([`settle`]).
 pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
     let mut out = UpdateStart::default();

@@ -49,6 +49,9 @@ fn gl_when_dx12_has_no_usable_gpu() {
     // A GPU that can't create eframe's device: GL alone, so it isn't picked over the GL one.
     let weak_gpu = [adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::Cpu, true)];
     assert_eq!(choose_backends(None, &weak_gpu), Backends::GL);
+    // Unless it is AMD's, whose OpenGL driver is never loaded.
+    let weak_amd = Dx12Adapter { amd: true, ..adapter(DeviceType::IntegratedGpu, false) };
+    assert_eq!(choose_backends(None, &[weak_amd, adapter(DeviceType::Cpu, true)]), Backends::DX12);
     // Any usable GPU keeps DirectX 12 only, next to WARP or a weaker GPU.
     let mixed = [adapter(DeviceType::Cpu, true), adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::DiscreteGpu, true)];
     assert_eq!(choose_backends(None, &mixed), Backends::DX12);
