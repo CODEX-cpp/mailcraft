@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{FlagStatus, Id, Importance};
 
-use super::{GROUP_H, GROUP_TEXT, LIST_TEXT, PREVIEW_TOP, ROW_INSET, SENDER_TEXT, SENDER_Y, SUBJECT_Y, TEXT_LEFT, TEXT_RIGHT, TIME_RIGHT};
+use super::{GROUP_H, GROUP_TEXT, LIST_TEXT, PREVIEW_TOP, ROW_INSET, SENDER_TEXT, SENDER_Y, SUBJECT_Y, TEXT_LEFT, TEXT_RIGHT};
 use crate::server_search::Link;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons};
@@ -204,11 +204,14 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         let (line1, line2) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
         // The marks at the right of the sender's line: the flag in its column, the rest before it.
         let mut x = time_end;
-        let flag = Rect::from_center_size(pos2(rect.max.x - super::flag_inset(app) - TIME_RIGHT / 2.0, line1), vec2(12.0, 12.0));
+        let flag = Rect::from_center_size(pos2(super::flag_column_centre(app, rect, t.row_bar), line1), vec2(12.0, 12.0));
         match m.flag {
             FlagStatus::Flagged => icons::paint(p, flag, "flag", t.icon, t.accent),
             FlagStatus::Complete => icons::paint(p, flag, "complete", t.icon, t.accent),
             FlagStatus::None => {}
+        }
+        if m.flag != FlagStatus::None {
+            app.hit.add("serverResultFlag", index as u64, flag);
         }
         let mut marker = |icon: &str, color| {
             icons::paint(p, Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0)), icon, color, t.accent);

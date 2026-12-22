@@ -93,3 +93,21 @@ fn in_a_single_line_delete_stays_beside_the_flag() {
     assert_eq!(delete.center().y, flag.center().y);
     assert!(delete.max.x <= flag.min.x, "{delete:?} {flag:?}");
 }
+
+/// In the shortest row of two lines (Classic Light, tighter spacing, nothing previewed) Delete
+/// still takes its clicks inside its row, under the flag and sharing its edge.
+#[test]
+fn delete_stays_inside_the_shortest_row() {
+    let (mut w, id) = window(false);
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.state_mut().execute("view.density", json!({"value": true})).unwrap();
+    w.state_mut().execute("view.previewLines", json!({"value": 0})).unwrap();
+    w.run_steps(3);
+    let row = hit(&w, "message", id).unwrap();
+    hover(&mut w, row.center());
+    let row = hit(&w, "message", id).unwrap();
+    let flag = hit(&w, "messageFlag", id).unwrap();
+    let delete = hit(&w, "messageDelete", id).unwrap();
+    assert!(delete.max.y <= row.max.y, "inside its row: {delete:?} {row:?}");
+    assert_eq!(delete.min.y, flag.max.y, "{delete:?} {flag:?}");
+}

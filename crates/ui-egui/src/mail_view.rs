@@ -1245,14 +1245,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
-    // In from a floating scroll bar's thumb, and inside a selected row's outlined card so that a
-    // hovered action's shade never crosses the card's edge (the card is drawn in from the list's
-    // edge; a selection drawn as a bar runs to the edge and needs no room).
-    let card_room = if t.row_bar { 0.0 } else { ROW_CARD_INSET + QUICK_CARD_GAP };
-    let quick_inset = flag_inset(app).max(card_room);
-    let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
+    let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset(app, t.row_bar) - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
     let time_end = time_end(app, rect);
-    let (flag_target, delete_rect) = quick_targets(flag_target, one, line1, line2, time_end);
+    let (flag_target, delete_rect) = quick_targets(flag_target, one, line1, line2, time_end, rect.max.y);
     let flagged = m.flag == FlagStatus::Flagged;
     // A completed message keeps its check mark under the pointer, and a click clears it rather
     // than flagging it again (#2001).
@@ -1446,6 +1441,22 @@ fn flag_inset(app: &MailApp) -> f32 {
     if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 }
 }
 
+/// How far in from a row's right end the quick actions (and the flag's column) end: in from a
+/// floating scroll bar's thumb, and inside a selected row's outlined card so that a hovered
+/// action's shade never crosses the card's edge (the card is drawn in from the list's edge; a
+/// selection drawn as a bar, `row_bar`, runs to the edge and needs no room).
+fn quick_inset(app: &MailApp, row_bar: bool) -> f32 {
+    let card_room = if row_bar { 0.0 } else { ROW_CARD_INSET + QUICK_CARD_GAP };
+    flag_inset(app).max(card_room)
+}
+
+/// Where a flag is in a row of two lines: in the middle of the flag's column, between where the
+/// time ends and where the quick actions do. The list's rows (through [`quick_targets`]) and the
+/// server's results alike, so that their flags line up.
+fn flag_column_centre(app: &MailApp, rect: Rect, row_bar: bool) -> f32 {
+    (time_end(app, rect) + rect.max.x - quick_inset(app, row_bar)) / 2.0
+}
+
 /// Where the time of a row ends, before the flag's column: the list's rows and the server's
 /// results alike, so that their times line up.
 fn time_end(app: &MailApp, rect: Rect) -> f32 {
@@ -1456,14 +1467,15 @@ fn time_end(app: &MailApp, rect: Rect) -> f32 {
 /// where the time ends. In two lines both are in the flag's column right of the time, the flag
 /// on the sender's line and Delete under it on the time's, meeting half way between the lines
 /// so that neither covers the other; in a single line (and in columns), where they take the
-/// time's place, Delete is before the flag.
-fn quick_targets(flag: Rect, one: bool, line1: f32, line2: f32, time_end: f32) -> (Rect, Rect) {
+/// time's place, Delete is before the flag. Delete ends no lower than the row's `bottom`, where
+/// the pointer leaves the row, in the shortest rows too.
+fn quick_targets(flag: Rect, one: bool, line1: f32, line2: f32, time_end: f32, bottom: f32) -> (Rect, Rect) {
     if one {
         return (flag, flag.translate(vec2(-(QUICK_TARGET.x + QUICK_GAP), 0.0)));
     }
     let middle = (line1 + line2) / 2.0;
     let left = time_end.min(flag.max.x);
-    let delete = Rect::from_min_max(pos2(left, middle), pos2(flag.max.x, line2 + QUICK_TARGET.y / 2.0));
+    let delete = Rect::from_min_max(pos2(left, middle), pos2(flag.max.x, (line2 + QUICK_TARGET.y / 2.0).min(bottom)));
     (Rect::from_min_max(pos2(left, flag.min.y), pos2(flag.max.x, middle)), delete)
 }
 
