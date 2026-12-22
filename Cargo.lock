@@ -3960,6 +3960,7 @@ dependencies = [
  "aes-kw",
  "ed25519-dalek",
  "hkdf 0.12.4",
+ "mailcraft-charset",
  "mailcraft-names",
  "pgp",
  "proptest",

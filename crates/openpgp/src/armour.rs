@@ -5,6 +5,8 @@
 //! its base64 is decoded up to a limit, and a cleartext-signed text is given back as the bytes
 //! that were signed. Linear in the input; nothing here fails on any bytes.
 
+use mailcraft_charset::base64::STANDARD;
+
 use crate::mime;
 
 /// The kinds of armour block this crate reads.
@@ -113,15 +115,36 @@ struct Body {
     /// else in the block would be shown and are nobody's.
     clean: bool,
     headers: Headers,
+    /// How long the first line of the base64 is, and how long the last one so far.
+    width: usize,
+    last: usize,
+    /// The base64 is in lines as programs write them: no blank one, and each as long as the first
+    /// but the last, which may be shorter.
+    even: bool,
+    /// The checksum line, without its `=`.
+    checksum: Option<Vec<u8>>,
 }
 
 impl Body {
     fn new(limit: usize) -> Body {
-        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false, clean: true, headers: Headers::default() }
+        Body {
+            in_headers: true,
+            data: Vec::new(),
+            limit,
+            too_large: false,
+            done: false,
+            clean: true,
+            headers: Headers::default(),
+            width: 0,
+            last: 0,
+            even: true,
+            checksum: None,
+        }
     }
 
     fn line(&mut self, line: &[u8]) {
         self.clean &= self.is_armour(line);
+        self.even &= self.in_headers || !line.is_empty();
         if self.done || self.too_large {
             return;
         }
@@ -137,8 +160,9 @@ impl Body {
             }
             self.in_headers = false;
         }
-        if line.first() == Some(&b'=') {
+        if let Some(checksum) = line.strip_prefix(b"=") {
             self.done = true;
+            self.checksum = Some(checksum.to_vec());
             return;
         }
         // Four characters of base64 are three bytes: stop collecting well before the limit.
@@ -147,6 +171,24 @@ impl Body {
             return;
         }
         self.data.extend_from_slice(line);
+        self.even &= self.last == self.width;
+        if self.width == 0 {
+            self.width = line.len();
+        }
+        self.even &= line.len() <= self.width;
+        self.last = line.len();
+    }
+
+    /// Whether the block shows `bytes`, which it was decoded to, as a program writes them and in no
+    /// other way: the one base64 they have, in even lines of a usual length, and their own checksum
+    /// if there is one. Line breaks, spaces, stray bits or a checksum of a sender's choosing could
+    /// spell words, and nobody signed them (GHSA-fq73-px8r-vrp4).
+    fn as_written(&self, bytes: &[u8]) -> bool {
+        let one_line = self.data.len() == self.width;
+        self.even
+            && (one_line && self.width <= *LINE_LENGTHS.end() || LINE_LENGTHS.contains(&self.width))
+            && self.data == STANDARD.encode(bytes).as_bytes()
+            && self.checksum.as_ref().is_none_or(|sum| *sum == STANDARD.encode(crc24(bytes)).as_bytes())
     }
 
     /// Whether `line`, which comes next, is one that belongs in armour (RFC 9580 §6.2).
@@ -180,6 +222,18 @@ impl Body {
         let bytes = mime::base64(&self.data);
         (!bytes.is_empty() && bytes.len() <= self.limit).then_some(bytes)
     }
+}
+
+/// How long the lines of base64 are that programs write (GnuPG's are 64; RFC 9580 §6.2 allows 76).
+const LINE_LENGTHS: std::ops::RangeInclusive<usize> = 60..=76;
+
+/// The checksum of an armour block (RFC 9580 §6.1.1).
+fn crc24(bytes: &[u8]) -> [u8; 3] {
+    let crc = bytes.iter().fold(0x00B7_04CE_u32, |crc, byte| {
+        (0..8).fold(crc ^ (u32::from(*byte) << 16), |crc, _| if crc & 0x0080_0000 == 0 { crc << 1 } else { (crc << 1) ^ 0x0186_4CFB } & 0x00FF_FFFF)
+    });
+    let [_, a, b, c] = crc.to_be_bytes();
+    [a, b, c]
 }
 
 /// The hash names a `Hash:` armour header may give (RFC 9580 §7.1, the names of §9.5).
@@ -268,9 +322,11 @@ pub(crate) struct Cleartext {
     /// and its signature block holds nothing but armour. One that isn't would show words that
     /// aren't signed, so it can't be checked.
     pub(crate) well_formed: bool,
-    /// An armour header of either block could be a sender's words ([`Headers`]): they are shown
-    /// and not signed, so the signature is of only part of the text.
-    pub(crate) header_words: bool,
+    /// Something else shown in the block could be a sender's words, and isn't signed, so that the
+    /// signature is of only part of the text: an armour header of either block ([`Headers`]), a
+    /// signature block spelled otherwise than a program writes it ([`Body::as_written`]), or a
+    /// `- ` before a line that needed none.
+    pub(crate) unsigned: bool,
 }
 
 /// The first cleartext-signed text in `text`, if there is a whole one: `-----BEGIN PGP SIGNED
@@ -292,7 +348,7 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
     let mut first_line = true;
     let mut body = Body::new(limit);
     let mut headers = Headers::default();
-    let (mut start, mut alone, mut well_formed) = (0usize, true, true);
+    let (mut start, mut alone, mut well_formed, mut dashed) = (0usize, true, true, false);
     for line in lines(text) {
         let line_text = line.text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line.text);
         match at {
@@ -321,14 +377,18 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
                 if raw.starts_with(b"-") && !raw.starts_with(b"- ") {
                     well_formed = false;
                 }
-                signed.extend_from_slice(trim_end(raw.strip_prefix(b"- ").unwrap_or(raw)));
+                let text = raw.strip_prefix(b"- ").unwrap_or(raw);
+                // Only a line that starts with a dash has to be escaped, and one that starts with
+                // `From ` often is (§7.1). Any other may be, and then shows a dash nobody signed.
+                dashed |= text.len() < raw.len() && !text.starts_with(b"-") && !text.starts_with(b"From ");
+                signed.extend_from_slice(trim_end(text));
             }
             At::Signature if line_text == sig_end.as_slice() => {
                 let signature = body.finish()?;
                 well_formed &= body.clean;
                 alone &= text.get(line.next..).unwrap_or_default().iter().all(u8::is_ascii_whitespace);
-                let header_words = headers.words || body.headers.words;
-                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, header_words });
+                let unsigned = dashed || headers.words || body.headers.words || !body.as_written(&signature);
+                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, unsigned });
             }
             At::Signature => body.line(line_text),
         }

@@ -50,7 +50,7 @@ fn an_armour_header_that_could_hold_words_is_told() {
         );
         let clear = cleartext(text.as_bytes(), 100).unwrap();
         assert_eq!(clear.signature, b"Hello", "{top}{bottom}");
-        clear.header_words
+        clear.unsigned
     };
     for bottom in [
         "",

@@ -636,7 +636,7 @@ impl Session {
     /// message opened to ([`Session::finish_decrypt`]), whose signature rests on the same keys.
     pub(crate) fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8]) -> Found {
         match mailcraft_mime::signed_parts(bytes) {
-            Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts),
+            Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts, Pane::Stored),
             parts => self.check_openpgp(m, bytes, &one_from_field(bytes), parts.as_ref(), Pane::Stored),
         }
     }
@@ -648,7 +648,7 @@ impl Session {
         match mailcraft_mime::signed_parts(entity) {
             Some(mut parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => {
                 parts.one_from = !from.is_empty();
-                self.check_smime(m, parts)
+                self.check_smime(m, parts, Pane::Opened(&mailcraft_mime_model::parse(entity)))
             }
             parts => self.check_openpgp(m, entity, from, parts.as_ref(), Pane::Opened(&mailcraft_mime_model::parse(entity))),
         }
@@ -708,7 +708,7 @@ impl Session {
                     || gnupg.contains(&(fp.to_hex(), at.to_string()))
             };
             match (pane, parts, &text) {
-                (Pane::Inside { data, signatures, whole }, _, _) => Some(pgp::verify_inside(signatures, data, from, &ring, now, whole, verified)),
+                (Pane::Inside { data, signatures, whole, .. }, _, _) => Some(pgp::verify_inside(signatures, data, from, &ring, now, whole, verified)),
                 (_, Some(p), _) => Some(pgp::verify_detached(&p.content, &p.signature, from, &ring, now, p.whole, verified)),
                 (_, None, Some(t)) => pgp::verify_cleartext(&t.text, from, &ring, now, t.whole, verified),
                 (_, None, None) => None,
@@ -759,8 +759,8 @@ impl Session {
         self.loaded_message_where(m.id, |_| false).is_ok_and(|loaded| shows(&loaded))
     }
 
-    /// What `pane` shows of the message `bytes` beside what is signed with OpenPGP in it (`parts`,
-    /// or a text signed inline).
+    /// What `pane` shows of `m` beside what is signed with OpenPGP in it (`parts`, or a text signed
+    /// inline).
     fn pane_shows(
         &self,
         m: &Message,
@@ -768,13 +768,39 @@ impl Session {
         text: Option<&mailcraft_mime::SignedText>,
         pane: Pane<'_>,
     ) -> Shows {
+        if let Pane::Inside { data, inline, .. } = pane {
+            // (All of it was signed; what is beside it in the clear, the caller looks at. But the
+            // character set an inline text is read in is named outside the encryption, by whoever
+            // sent it: read as `signed_text` reads one in the clear.)
+            return match inline {
+                None => Shows::OnlySigned,
+                Some((read, _)) if shows_utf8(read, data) => Shows::OnlySigned,
+                Some((_, charset)) if mailcraft_charset::keeps_ascii(charset) => Shows::More,
+                Some(_) => Shows::Other,
+            };
+        }
+        match (parts, text) {
+            (Some(parts), _) => self.shows(m, pane, &mailcraft_mime_model::parse(&parts.content), Some(&parts.signature)),
+            (None, Some(text)) => {
+                let signed = mailcraft_mime_model::parse(&text.part);
+                match self.shows(m, pane, &signed, None) {
+                    // (The bytes were signed, not the character set the part says they are in.)
+                    Shows::OnlySigned if !shows_utf8(&signed, &text.text) => Shows::More,
+                    shows => shows,
+                }
+            }
+            (None, None) => Shows::Other,
+        }
+    }
+
+    /// What `pane` shows of `m` beside `signed`, what was signed read on its own; `signature` the
+    /// bytes of the signature's own part, which is no file beside it.
+    fn shows(&self, m: &Message, pane: Pane<'_>, signed: &Message, signature: Option<&[u8]>) -> Shows {
         let loaded;
         let shown = match pane {
-            // (All of it was signed; what is beside it in the clear, the caller looks at.)
-            Pane::Inside { .. } => return Shows::OnlySigned,
             Pane::Opened(read) => read,
             Pane::Stored if !m.body_is_kept() => m,
-            Pane::Stored => match self.loaded_message_where(m.id, |_| false) {
+            _ => match self.loaded_message_where(m.id, |_| false) {
                 Ok(message) => {
                     loaded = message;
                     &loaded
@@ -782,16 +808,25 @@ impl Session {
                 Err(_) => return Shows::Other,
             },
         };
-        match parts {
-            Some(parts) => {
-                let signed = mailcraft_mime_model::parse(&parts.content);
-                let files = signed.attachments.iter().map(mailcraft_model::Attachment::size);
-                shows(shown, &signed.shown_text(), files.collect(), Some(parts.signature.len()))
-            }
-            None => match text {
-                Some(text) => shows(shown, &mailcraft_mime_model::parse(&text.part).shown_text(), Vec::new(), None),
-                None => Shows::Other,
-            },
+        // (A file whose bytes can't be had, not fetched or lost, isn't known to be the signed one.)
+        let bytes = |i: usize, a: &mailcraft_model::Attachment| match pane {
+            Pane::Stored if !a.is_loaded() => self.content(m.id, Part::Attachment(i)).ok(),
+            _ => Some(a.data.clone()),
+        };
+        // (One an older build read as its file alone shows nothing else, until it is read again.)
+        if read_bare(shown) && only_signed_files(&shown.attachments, bytes, &[], signature) {
+            return Shows::OnlySigned;
+        }
+        let words = shown.shown_text();
+        let text = signed.shown_text();
+        let same = words.split_whitespace().eq(text.split_whitespace());
+        if !same && (text.trim().is_empty() || !has_whole(&words, text.trim())) {
+            return Shows::Other;
+        }
+        if same && same_body(shown, signed) && only_signed_files(&shown.attachments, bytes, &signed.attachments, signature) {
+            Shows::OnlySigned
+        } else {
+            Shows::More
         }
     }
 
@@ -847,8 +882,8 @@ impl Session {
         }
     }
 
-    /// The S/MIME Digital signature of `m`, of the halves `parts`.
-    fn check_smime(&mut self, m: &Message, parts: mailcraft_mime::SignedParts) -> Found {
+    /// The S/MIME Digital signature of `m`, of the halves `parts`, whose message `pane` shows.
+    fn check_smime(&mut self, m: &Message, parts: mailcraft_mime::SignedParts, pane: Pane<'_>) -> Found {
         let signed = match parts.kind {
             mailcraft_mime::SignedKind::SmimeDetached => mailcraft_smime::Signed::Detached { content: &parts.content, signature: &parts.signature },
             mailcraft_mime::SignedKind::SmimeOpaque => mailcraft_smime::Signed::Opaque(&parts.signature),
@@ -866,17 +901,20 @@ impl Session {
         // A signed part beside others counts only when the reading pane shows what was signed,
         // as for OpenPGP (GHSA-xh67-66vf-wmp6): beside HTML the pane shows instead, it is no
         // signature of what the owner reads. (Every kind is named, so a new one is decided here.)
-        if !parts.whole {
-            let signed = match parts.kind {
-                mailcraft_mime::SignedKind::SmimeDetached => Some(std::borrow::Cow::Borrowed(parts.content.as_slice())),
-                mailcraft_mime::SignedKind::SmimeOpaque => mailcraft_ber::signed_content(&parts.signature).map(std::borrow::Cow::Owned),
-                mailcraft_mime::SignedKind::PgpDetached => None,
-            };
-            if !signed.is_some_and(|signed| self.signed_part_shown(m, &signed)) {
-                return Found::default();
-            }
+        let content = match parts.kind {
+            mailcraft_mime::SignedKind::SmimeDetached => Some(std::borrow::Cow::Borrowed(parts.content.as_slice())),
+            mailcraft_mime::SignedKind::SmimeOpaque => mailcraft_ber::signed_content(&parts.signature).map(std::borrow::Cow::Owned),
+            mailcraft_mime::SignedKind::PgpDetached => None,
+        };
+        if !parts.whole && !content.as_ref().is_some_and(|content| self.signed_part_shown(m, content)) {
+            return Found::default();
         }
-        let coverage = if parts.whole { Coverage::Whole } else { Coverage::Part };
+        // And it is one of the whole message only when the pane shows nothing else, as for OpenPGP
+        // (GHSA-fq73-px8r-vrp4): a server may have put other words or files in their place.
+        let whole = parts.whole
+            && content
+                .is_some_and(|content| self.shows(m, pane, &mailcraft_mime_model::parse(&content), Some(&parts.signature)) == Shows::OnlySigned);
+        let coverage = if whole { Coverage::Whole } else { Coverage::Part };
         let context = mailcraft_smime::Context { anchors: &self.signatures.anchors, from, now, known: &known, coverage };
         let Some(mut checked) = mailcraft_smime::check(signed, &context) else { return Found::default() };
         // No authority to trust here at all: said as that (none could be read, or they haven't
@@ -1025,7 +1063,8 @@ pub(crate) enum Pane<'a> {
     Opened(&'a Message),
     /// What an Encrypted message opened to, `data`, is what the packets `signatures` that came
     /// inside its encryption are over; `whole` when nothing was beside it in the clear.
-    Inside { data: &'a [u8], signatures: &'a [u8], whole: bool },
+    /// `inline`: it is a text and no MIME, read as the message in the character set named.
+    Inside { data: &'a [u8], signatures: &'a [u8], whole: bool, inline: Option<(&'a Message, &'a str)> },
 }
 
 /// What the reading pane shows of a message, next to what was signed in it.
@@ -1039,9 +1078,9 @@ enum Shows {
     Other,
 }
 
-/// The names mail programs give the file of an OpenPGP signature. The name isn't signed and is
+/// The names mail programs give the file of a Digital signature. The name isn't signed and is
 /// shown (in Details), so any other could be a sender's words (GHSA-fq73-px8r-vrp4).
-const SIGNATURE_FILES: [&str; 9] = [
+const SIGNATURE_FILES: [&str; 12] = [
     "signature.asc",
     "signature.sig",
     "signature.pgp",
@@ -1050,34 +1089,67 @@ const SIGNATURE_FILES: [&str; 9] = [
     "openpgp-digital-signature.asc",
     "pgp.sig",
     "attachment.sig",
+    "smime.p7s",
+    "smime.p7m",
     // (One with no name, as `mailcraft-mime` calls it.)
     "attachment.asc",
+    "attachment.p7s",
 ];
 
-/// What `shown` shows next to the words `text` and the files of the sizes `files` that were
-/// signed. The signature's own part, of `signature` bytes, is no file beside them, once, when it has
-/// a name of [`SIGNATURE_FILES`].
-fn shows(shown: &Message, text: &str, mut files: Vec<usize>, signature: Option<usize>) -> Shows {
-    let words = shown.shown_text();
-    let same = words.split_whitespace().eq(text.split_whitespace());
-    let text = text.trim();
-    if !same && (text.is_empty() || !has_whole(&words, text)) {
-        return Shows::Other;
-    }
-    let mut signature = signature;
-    // (A file of what was signed that isn't there any more, taken out of the message here, is
-    // nothing shown beside it. Every file is looked for, by its size alone: a count of files that
-    // is more than was signed is what matters, and names were read otherwise by older builds.)
-    files.sort_unstable();
-    let only = shown.attachments.iter().all(|a| {
-        let usual = SIGNATURE_FILES.iter().any(|name| a.name.eq_ignore_ascii_case(name));
-        if usual && signature == Some(a.size()) && a.mime.to_ascii_lowercase().contains("pgp-signature") {
+/// Whether the body of `shown` is that of `signed`: the same HTML, and the same lines of text, or a
+/// text part no pane shows since the HTML has words of its own in every look (one made from the HTML,
+/// say, by an older build).
+fn same_body(shown: &Message, signed: &Message) -> bool {
+    let html = |m: &Message| m.body.html.as_deref().map(|html| html.trim_end().to_string());
+    html(shown) == html(signed)
+        && (same_lines(&shown.body.text, &signed.body.text)
+            || shown.body.html.as_deref().is_some_and(|html| !mailcraft_html::shown_text(Some(html), "", false, |_| None).trim().is_empty()))
+}
+
+/// Whether two texts are the same lines, the white space each ends in and around them all aside.
+fn same_lines(a: &str, b: &str) -> bool {
+    let lines = |t: &str| t.trim().split('\n').map(|line| line.trim_end().to_string()).collect::<Vec<_>>();
+    lines(a) == lines(b)
+}
+
+/// Whether the text of `read` is the one `bytes` are in UTF-8.
+fn shows_utf8(read: &Message, bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    same_lines(&read.body.text, &text)
+}
+
+/// Whether every file of `shown`, whose bytes `bytes` gives, is one of the files `signed`, in their
+/// order: the same name, type, `Content-ID` (by which the HTML shows it) and bytes. The part of the
+/// signature itself, `signature`, is none of them, once, when it has a name of [`SIGNATURE_FILES`].
+/// A file that was signed and isn't there any more is nothing shown.
+fn only_signed_files(
+    shown: &[mailcraft_model::Attachment],
+    bytes: impl Fn(usize, &mailcraft_model::Attachment) -> Option<Arc<Vec<u8>>>,
+    signed: &[mailcraft_model::Attachment],
+    mut signature: Option<&[u8]>,
+) -> bool {
+    let mut signed = signed.iter();
+    shown.iter().enumerate().all(|(i, a)| {
+        let kind = a.mime.to_ascii_lowercase();
+        if let Some(own) = signature
+            && a.size() == own.len()
+            && (kind.contains("pgp-signature") || kind.contains("pkcs7"))
+            && SIGNATURE_FILES.iter().any(|name| a.name.eq_ignore_ascii_case(name))
+            && bytes(i, a).is_some_and(|b| b.as_slice() == own)
+        {
             signature = None;
             return true;
         }
-        files.binary_search(&a.size()).map(|at| files.remove(at)).is_ok()
-    });
-    if same && only { Shows::OnlySigned } else { Shows::More }
+        signed.any(|f| {
+            a.name == f.name
+                && a.content_id == f.content_id
+                // (A picture the HTML shows is kept with the type its bytes are.)
+                && (a.mime == f.mime || mailcraft_model::shown::picture_kind(&f.data) == Some(a.mime.as_str()))
+                && a.size() == f.data.len()
+                && bytes(i, a).is_some_and(|b| b == f.data)
+        })
+    })
 }
 
 /// Whether `hay` has `needle` in it with no letter or digit run on at either end ("OK" is not in
