@@ -5249,21 +5249,17 @@ impl Session {
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
-        // Undone, the step is to be done again from here: what that does is the way back (with
-        // the events it told their servers of again), but for the subscribed calendars' events,
-        // put back as now has them (#1709).
-        let touched = crate::undo::touched(&now, &self.mailbox).without_subscribed(&now);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
         self.ews_run_read.clear();
         self.run_had.clear();
         let mail = u.mail;
-        let cur = Undo {
+        let mut cur = Undo {
             token: u.token,
             label: u.label,
             mailbox: now,
-            touched,
+            touched: Default::default(),
             sel: std::mem::replace(&mut self.sel, u.sel),
             folder: self.view.folder,
             mail,
@@ -5303,6 +5299,11 @@ impl Session {
                 }
             }
         }
+        // Undone, the step is to be done again from here: what that does is the way back (with
+        // the events it told their servers of again), but for the subscribed calendars' events,
+        // put back as now has them (#1709). Told apart once both are by one clock: by two, every
+        // event at a time would count as the step's (#3086).
+        cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
         self.normalize();
         // Undo and Redo put a selection back and open nothing. A message waiting for File ›
         // Options' seconds (#1757) waits no more once the selection is another: the window would
