@@ -1,17 +1,16 @@
 # Starts the built Windows program on the sample mailbox and says how its start ended, on a computer
 # that may have only Windows' software graphics (a CI runner):
 #
-#   packaging/ci/window-start.ps1 -Exe target/i686-pc-windows-msvc/release/mailcraft.exe -Expect either
+#   packaging/ci/window-start.ps1 -Exe target/i686-pc-windows-msvc/release/mailcraft.exe -Expect window
 #
 #   window   the window opens, draws (it answers `ui.screenshot`) and stays open
 #   refused  no graphics system works: MailCraft says so in a message, and exits with code 1 once
 #            that is closed
-#   either   one of the two
 #
 # A panic, or any other end, fails. For a throwaway computer: it opens windows and presses Enter.
 param(
   [Parameter(Mandatory)] [string] $Exe,
-  [ValidateSet('window', 'refused', 'either')] [string] $Expect = 'window',
+  [ValidateSet('window', 'refused')] [string] $Expect = 'window',
   [int] $Port = 7993
 )
 $ErrorActionPreference = 'Stop'
@@ -80,9 +79,8 @@ if (-not $p.HasExited) {
 $lines = Get-Said
 $lines | Where-Object { $_ -match 'graphics|ERROR|WARN|panic' } | Select-Object -First 30 | ForEach-Object { Write-Host "  it said: $_" }
 if ($lines -match 'panic at|panicked at') { $ended = "a panic ($ended)" }
-$wanted = if ($Expect -eq 'either') { 'window', 'refused' } else { @($Expect) }
-if ($ended -notin $wanted) {
-  Write-Output "::error::the start ended with: $ended (wanted: $($wanted -join ' or '))"
+if ($ended -ne $Expect) {
+  Write-Output "::error::the start ended with: $ended (wanted: $Expect)"
   exit 1
 }
 Write-Output "ok $ended"

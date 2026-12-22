@@ -3,8 +3,8 @@
 # that it can't; it never ends with a panic. When what draws the window changes, and weekly on main
 # (a new runner image brings other graphics libraries).
 #
-# The 32-bit program may refuse: wgpu's DirectX 12 can't make a pipeline in one
-# (apps/mailcraft/src/graphics_start.rs), and the runner has no OpenGL to fall back on.
+# The 32-bit program opens only with our fork of wgpu (Cargo.toml): without its line Windows
+# refuses every DirectX 12 pipeline, and the runner has no OpenGL to fall back on.
 name: Windows start
 
 on:
@@ -37,8 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, target: x86_64-pc-windows-msvc, expect: window }
-          - { arch: x86, target: i686-pc-windows-msvc, expect: either }
+          - { arch: x64, target: x86_64-pc-windows-msvc }
+          - { arch: x86, target: i686-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +57,7 @@ jobs:
         run: cargo build --release --locked -p mailcraft --target ${{ matrix.target }}
       - name: Start it
         shell: pwsh
-        run: ./packaging/ci/window-start.ps1 -Exe target/${{ matrix.target }}/release/mailcraft.exe -Expect ${{ matrix.expect }}
+        run: ./packaging/ci/window-start.ps1 -Exe target/${{ matrix.target }}/release/mailcraft.exe -Expect window
       # OpenGL alone, which the runner doesn't have: no graphics system works.
       - name: Start it where nothing can draw
         if: always()

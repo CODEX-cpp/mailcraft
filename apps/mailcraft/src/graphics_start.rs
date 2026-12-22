@@ -9,10 +9,11 @@
 //! creates the device and its first pipelines in one step, with no place between the two to put a
 //! handler. So the device is created here ([`open_device`]) and given to eframe with its handler.
 //!
-//! What this is for: a 32-bit MailCraft can't draw with DirectX 12 at all. wgpu-hal (30 and 31)
-//! lays out the description of a pipeline (`D3D12_PIPELINE_STATE_STREAM_DESC`) with every part at
-//! a multiple of 8 bytes, where Windows looks for it at a multiple of a pointer's size, 4 in a
-//! 32-bit program: Windows answers "The parameter is incorrect" to every pipeline.
+//! Where this came from: 32-bit MailCraft ended at every start, as wgpu-hal lays out the
+//! description of a pipeline (`D3D12_PIPELINE_STATE_STREAM_DESC`) with every part at a multiple of
+//! 8 bytes, where Windows looks for it at a multiple of a pointer's size, 4 in a 32-bit program:
+//! Windows answers "The parameter is incorrect" to every pipeline. Our fork of wgpu (`Cargo.toml`)
+//! has that put right; a driver that refuses something else still ends here, not in a panic.
 //!
 //! OpenGL and DirectX 12 only: wgpu's Vulkan backend is not tried (a debug build of a 32-bit
 //! program was seen to abort in it).
