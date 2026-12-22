@@ -85,10 +85,11 @@ fn no_random<E>(_: E) -> std::io::Error {
 }
 
 /// `N` random bytes from the system.
-pub(super) fn random<const N: usize>() -> std::io::Result<[u8; N]> {
-    let mut out = [0u8; N];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut out).map_err(no_random)?;
-    Ok(out)
+pub(super) fn random<const N: usize>() -> std::io::Result<[u8; N]>
+where
+    [u8; N]: ring::rand::RandomlyConstructable,
+{
+    ring::rand::generate(&ring::rand::SystemRandom::new()).map(ring::rand::Random::expose).map_err(no_random)
 }
 
 // ---- the key ----
