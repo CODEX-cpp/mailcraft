@@ -18,6 +18,9 @@
 //!   made and already in the system's credential store; one group of it typed back. Only then is
 //!   the mailbox converted ([`mailcraft_host::mailbox_keys`]), on the host's thread, with the window
 //!   showing how far it is and taking nothing else meanwhile.
+//! - **Only the mailbox it was asked for.** Another can take its place while a page is up (one that
+//!   was still being read, a file the system hands over): the question is then called off
+//!   ([`call_off_if_moved`]), and nothing is converted.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -95,6 +98,9 @@ enum Step {
 #[derive(Default)]
 pub(crate) struct State {
     step: Option<Step>,
+    /// The mailbox the owner was asked about, and which opening of it: what is converted is this
+    /// one or none. (`None` for one to be unlocked: that page has its own.)
+    of: Option<(PathBuf, u64)>,
     waiting: Option<Receiver<Result<Answer, String>>>,
     /// The mailbox to be opened once it is unlocked.
     opening: Option<PathBuf>,
@@ -158,6 +164,7 @@ pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
         return Err(tl!("Wait for the import to finish first").to_string());
     }
     let Some(path) = app.session.path.clone() else { return Err(String::new()) };
+    app.mailbox_encryption.of = Some((path.clone(), app.session.openings()));
     match id {
         "ui.encryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOn),
         "ui.decryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOff),
@@ -172,6 +179,7 @@ pub(crate) fn offer_unlock(app: &mut MailApp, path: &std::path::Path) -> bool {
     if app.services.mailbox_keys.is_none() || app.mailbox_encryption.step.is_some() || !mailcraft_engine::store::is_locked(path) {
         return false;
     }
+    app.mailbox_encryption.of = None;
     app.mailbox_encryption.step =
         Some(Step::Unlock { path: path.to_path_buf(), typed: Zeroizing::new(String::new()), shown: false, why: String::new() });
     true
@@ -270,8 +278,26 @@ enum Pressed {
     Copy,
 }
 
+/// Another mailbox is open than the one the question is about: it is called off, the key made for it
+/// let go of, and the owner told. (Not while the host is asked something: once it has answered.)
+fn call_off_if_moved(app: &mut MailApp) {
+    let asks = matches!(app.mailbox_encryption.step, Some(Step::TurnOn | Step::Show(_) | Step::TypeBack { .. } | Step::TurnOff | Step::ShowAgain(_)));
+    let same = app
+        .mailbox_encryption
+        .of
+        .as_ref()
+        .is_some_and(|(path, opening)| *opening == app.session.openings() && app.session.path.as_deref() == Some(path.as_path()));
+    if asks && !same {
+        close(app);
+        app.mailbox_encryption.step = Some(Step::Said(vec![
+            tl!("Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want.").to_string(),
+        ]));
+    }
+}
+
 /// The question, over everything while the mailbox is being converted.
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
+    call_off_if_moved(app);
     let Some(mut step) = app.mailbox_encryption.step.take() else { return };
     let t = Tokens::get(ctx);
     let watch = app.secret_watch();
@@ -323,7 +349,8 @@ fn close(app: &mut MailApp) {
 }
 
 fn next(app: &mut MailApp) {
-    let path = app.session.path.clone();
+    // (The mailbox asked about, which is the one open: `call_off_if_moved` came first.)
+    let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path.clone());
     match (app.mailbox_encryption.step.take(), path) {
         (Some(Step::TurnOn), Some(path)) => ask(app, Job::Prepare { path }, Step::Asking),
         (Some(Step::Show(prepared)), _) => app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed: String::new(), wrong: false }),

@@ -148,6 +148,73 @@ fn a_key_that_isnt_ours_is_not_written_over() {
     assert_eq!(store.get(STORE_KEY).as_deref(), Some("something else"));
 }
 
+/// The settings file as the next run has it.
+fn reopened(store: &Store, text: &str) -> MailApp {
+    let mut a = window(Some(store));
+    a.apply_prefs(serde_json::from_str(text).unwrap());
+    settle(&mut a);
+    a
+}
+
+/// What the status bar says.
+fn said(a: &MailApp) -> String {
+    a.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default()
+}
+
+fn written(a: &MailApp) -> String {
+    serde_json::to_string(&a.prefs_to_keep()).unwrap()
+}
+
+#[test]
+fn a_store_without_the_key_costs_nothing_and_the_two_are_joined_where_the_key_is() {
+    // Two desktops with a credential store each, and one home folder.
+    let (gnome, kde) = (Store::default(), Store::default());
+    let first = file(&gnome);
+    let mut b = reopened(&kde, &first);
+    assert!(b.settings_sealed() && b.ui.picture_senders.is_empty());
+    assert_eq!(b.ui.sealed_aside.len(), 1);
+    assert!(said(&b).contains("can't be read"), "the owner is told: {}", said(&b));
+    b.ui.picture_senders.push("kit@example.net".into());
+    let second = written(&b);
+    assert!(!second.contains("kit@example.net"));
+    // There again: nothing new to tell, and still kept.
+    let again = reopened(&kde, &second);
+    assert_eq!((again.ui.picture_senders.len(), again.ui.sealed_aside.len()), (1, 1));
+    assert!(!said(&again).contains("can't be read"));
+
+    let c = reopened(&gnome, &written(&again));
+    assert_eq!(c.ui.picture_senders, ["news@shop.example"]);
+    assert_eq!(c.ui.remembered_keys, ["password:ada@example.org"]);
+    assert_eq!(c.ui.sealed_aside.len(), 1, "the other desktop's");
+    let d = reopened(&kde, &written(&c));
+    assert_eq!(d.ui.picture_senders, ["kit@example.net"]);
+}
+
+#[test]
+fn only_so_many_parts_without_a_key_are_kept() {
+    let mut text = file(&Store::default());
+    for _ in 0..MAX_ASIDE + 3 {
+        let mut a = reopened(&Store::default(), &text);
+        a.ui.picture_senders.push("kit@example.net".into());
+        text = written(&a);
+    }
+    assert_eq!(reopened(&Store::default(), &text).ui.sealed_aside.len(), MAX_ASIDE);
+}
+
+#[test]
+fn remembering_turned_off_before_the_names_are_read_forgets_them_once_they_are() {
+    let store = Store::default();
+    let text = file(&store);
+    store.set("password:ada@example.org", "pw").unwrap();
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    b.execute("ui.rememberSignIn", serde_json::json!({"value": false})).unwrap();
+    settle(&mut b);
+    assert_eq!(store.get("password:ada@example.org"), None);
+    assert!(b.ui.remembered_keys.is_empty());
+    assert!(store.get(STORE_KEY).is_some(), "the settings' key is no sign-in");
+}
+
 #[test]
 fn a_changed_or_foreign_seal_is_not_read() {
     let key = cipher::random_key().unwrap();
@@ -170,6 +237,7 @@ fn a_damaged_field_is_left_out_and_the_window_goes_on() {
     b.ui.sealed = "é00zz".into();
     settle(&mut b);
     assert!(b.settings_sealed() && b.ui.picture_senders.is_empty());
+    assert_eq!(b.ui.sealed_aside, ["é00zz"], "kept: it may be another key's");
 }
 
 #[test]

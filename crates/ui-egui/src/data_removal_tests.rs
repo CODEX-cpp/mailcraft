@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use mailcraft_engine::Session;
 
 use super::*;
-use crate::{SecretStore, Services};
+use crate::{SecretStore, Services, UiState};
 
 const NOW: i64 = 1_791_993_600;
 
@@ -672,5 +672,51 @@ fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
         }
         assert_eq!(store.get(&entry).is_none(), removes, "{removes} {by_hand}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Settings whose names are still sealed when the data is removed: `None`, the key is there; else
+/// what became of it.
+fn sealed_names(store: &Store) -> UiState {
+    let mut a = app(&Host::default(), store);
+    a.seal_settings = true;
+    a.ui.remembered_keys = vec!["password:kit@elsewhere.example".into()];
+    a.ui.imported_keys =
+        vec![crate::own_keys::ImportedKey { store_key: IMPORTED.into(), ..serde_json::from_value(json!({"format": "openPgp"})).unwrap() }];
+    let waited = std::time::Instant::now();
+    while !a.settings_sealed() {
+        assert!(waited.elapsed() < std::time::Duration::from_secs(10), "the store never answered");
+        a.private_settings_tick();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    a.prefs_to_keep()
+}
+
+const IMPORTED: &str = "key:openpgp:0123456789abcdef0123456789abcdef01234567";
+
+#[test]
+fn entries_only_sealed_settings_name_go_too_or_the_owner_is_told() {
+    assert!(crate::own_keys::is_store_name(IMPORTED));
+    for (by_hand, key_there) in [(true, true), (false, true), (true, false), (false, false)] {
+        let store = Store::default();
+        let kept = sealed_names(&store);
+        assert!(kept.remembered_keys.is_empty() && kept.imported_keys.is_empty() && !kept.sealed.is_empty());
+        store.set("password:kit@elsewhere.example", "pw").unwrap();
+        store.set(IMPORTED, "private").unwrap();
+        if !key_there {
+            store.delete(crate::private_settings::STORE_KEY);
+        }
+        let mut a = app(&Host::default(), &store);
+        // (Not opened in this run: the store was locked when it was asked.)
+        a.apply_prefs(kept);
+        if by_hand {
+            a.start_data_removal().unwrap();
+            finish(&mut a);
+        } else {
+            a.execute("ui.removeAllData", json!({})).unwrap();
+        }
+        let left = store.0.lock().unwrap().len();
+        let told = matches!(&a.dialog, Some(Dialog::Report { lines, .. }) if lines.iter().any(|l| l.contains("look for entries named MailCraft")));
+        assert_eq!((left, told), if key_there { (0, false) } else { (2, true) }, "{by_hand} {key_there}");
     }
 }

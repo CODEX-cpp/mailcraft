@@ -129,6 +129,46 @@ fn the_owner_turns_it_on_with_the_recovery_key_in_hand_and_off_again() {
     assert_eq!(store::open(&file).unwrap().mailbox.messages.len(), 1);
 }
 
+/// A mailbox that takes the open one's place while a page is up (one still being read in the
+/// background, a file the system hands over) is not the one the owner was asked about.
+#[test]
+fn another_mailbox_opened_meanwhile_is_neither_converted_nor_loses_its_copies() {
+    for pages in [&[][..], &["Continue"], &["Continue", "I have kept it"]] {
+        let (t, file, keys, mut w) = window(&format!("moved-{}", pages.len()));
+        let other = t.0.join("other.mailcraft");
+        store::save(&other, &mailbox("Another")).unwrap();
+        let copy = t.0.join("other.mailcraft.format1");
+        std::fs::copy(&other, &copy).unwrap();
+        press(&mut w, "Encrypt This Mailbox…");
+        for page in pages {
+            press(&mut w, page);
+        }
+        w.state_mut().run("file.open", json!({"path": other.to_string_lossy()})).unwrap();
+        w.run_steps(4);
+        assert_eq!(w.state().session.path.as_deref(), Some(other.as_path()));
+        assert_eq!(step(&w), "said", "{pages:?}");
+        assert!(keys.0.lock().unwrap().is_empty(), "the key made for it goes");
+        press(&mut w, "Close");
+        assert_eq!((store::sealed_id(&file).unwrap(), store::sealed_id(&other).unwrap()), (None, None));
+        assert!(copy.exists());
+    }
+}
+
+#[test]
+fn turning_it_off_is_called_off_too_when_another_mailbox_is_opened() {
+    let (t, _file, _keys, mut w) = window("moved-off");
+    let other = t.0.join("other.mailcraft");
+    let recovery = encrypted(&other);
+    mailbox_keys::unlock(&other, &recovery, None).unwrap();
+    w.state_mut().mailbox_encryption.of = Some((t.0.join("mailbox.mailcraft"), w.state().session.openings()));
+    w.state_mut().mailbox_encryption.step = Some(Step::TurnOff);
+    w.state_mut().run("file.open", json!({"path": other.to_string_lossy()})).unwrap();
+    w.run_steps(4);
+    assert_eq!(w.state().session.path.as_deref(), Some(other.as_path()));
+    assert_eq!(step(&w), "said");
+    assert!(store::sealed_id(&other).unwrap().is_some());
+}
+
 #[test]
 fn calling_it_off_lets_go_of_the_key_and_changes_nothing() {
     let (_t, file, keys, mut w) = window("cancel");
@@ -162,6 +202,7 @@ fn nobody_but_the_owner_turns_it_on_or_off_or_sees_the_key() {
     // Buttons pressed by input the control channel injected go nowhere.
     let answer = w.state_mut().services.mailbox_keys.as_ref().map(|host| host(Job::Prepare { path: file.clone() })).unwrap().recv().unwrap();
     let Ok(Answer::Prepared(prepared)) = answer else { panic!("no key") };
+    w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
     w.state_mut().mailbox_encryption.step = Some(Step::Show(prepared));
     w.run_steps(2);
     for label in ["I have kept it", "Copy", "Cancel"] {

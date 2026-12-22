@@ -2154,6 +2154,11 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Outra guia do MailCraft mantém a caixa salva neste navegador, ou isso ainda não se sabe: a outra caixa não é salva aqui. Quando esta guia puder, só Substituir a Caixa Salva a grava sobre a salva, em definitivo."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Another mailbox was opened: the import stopped."
@@ -19670,6 +19675,11 @@ msgid "Some of this message's pictures couldn't be downloaded over an encrypted 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/private_settings.rs
+msgid "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -30003,6 +30013,11 @@ msgstr "as mensagens a encaminhar juntas passam de {mb} MB"
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "o nome não pôde ser consultado"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

@@ -1354,6 +1354,10 @@ pub struct UiState {
     /// ([`private_settings`]): empty while the window has opened it, and where there is no key for it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sealed: String,
+    /// Sealed parts of before whose key this computer's credential store hasn't got, kept as they
+    /// are for when it has it again ([`private_settings`]); the latest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sealed_aside: Vec<String>,
     /// Domains whose senders' pictures are downloaded without asking (`shop.example`: what
     /// follows the `@` of an address, in lower case, and that domain only).
     pub picture_domains: Vec<String>,
@@ -1476,6 +1480,7 @@ impl Default for UiState {
             download_pictures: false,
             download_pictures_from_contacts: false,
             sealed: String::new(),
+            sealed_aside: Vec::new(),
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
@@ -4113,15 +4118,9 @@ impl MailApp {
                 let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
                 self.ui.remember_sign_in = on;
                 if !on {
-                    // Switched off: what was kept goes too.
-                    let left = self.forget_every_secret();
-                    if !left.is_empty() {
-                        self.status(tln!(
-                            left.len(),
-                            "{n} remembered sign-in could not be removed from the credential store",
-                            "{n} remembered sign-ins could not be removed from the credential store"
-                        ));
-                    }
+                    // Switched off: what was kept goes too. (Names still sealed: once they are
+                    // read, [`private_settings`].)
+                    self.stop_remembering();
                 }
                 Ok(json!({"value": on}))
             }
@@ -4642,6 +4641,18 @@ impl MailApp {
         let left = delete_and_check(store.as_ref(), keys);
         self.secrets_forgotten(left.clone());
         left
+    }
+
+    /// Remembering is off: every entry goes, and the status bar says when some couldn't.
+    pub(crate) fn stop_remembering(&mut self) {
+        let left = self.forget_every_secret();
+        if !left.is_empty() {
+            self.status(tln!(
+                left.len(),
+                "{n} remembered sign-in could not be removed from the credential store",
+                "{n} remembered sign-ins could not be removed from the credential store"
+            ));
+        }
     }
 
     /// The names [`Self::forget_every_secret`] deletes, with what the window keeps about them

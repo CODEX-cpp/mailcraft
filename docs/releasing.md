@@ -416,6 +416,13 @@ Until there is a key it says so and the release goes on without.
 
 - **Making the key (once, by the owner, offline):** an ed25519 signing key of the project's own, with
   no passphrase and an expiry date: `gpg --quick-generate-key "MailCraft releases" ed25519 sign 2y`.
+- **Why ed25519, which a quantum computer would break:** what checks these signatures can check nothing
+  stronger yet. RFC 9980 gives OpenPGP post-quantum signatures (ML-DSA, SLH-DSA), but GnuPG, up to
+  2.5.25 (December 2026), neither makes nor checks them, and `gpg` is what people check
+  `SHA256SUMS.txt.asc` with and what `debsig-verify` runs by default. A signature is of no use to
+  somebody who records it today: the risk is a forged one later, which the key's two years bound.
+  Look again each time the key is renewed, and when a stable GnuPG checks RFC 9980 signatures: then
+  the new key is one of those (ML-DSA-87 with Ed448, or SLH-DSA-SHAKE-256s, as mailbox keys have).
 - **The public key** goes into the repository as `packaging/release-gpg.asc`
   (`gpg --armor --export <fingerprint>`), and its fingerprint on the website.
 - **The secret** goes into the `release` environment as `MAILCRAFT_GPG_KEY`

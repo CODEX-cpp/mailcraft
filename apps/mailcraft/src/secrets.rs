@@ -214,6 +214,15 @@ mod os {
             Some(secret)
         }
 
+        /// (An entry that is there and can't be read, such as one found twice that doesn't agree, is
+        /// no "nothing there": whoever would then make a new one must not take its place.)
+        fn read(&self, key: &str) -> Result<Option<String>, SecretError> {
+            match self.get(key) {
+                None if self.present(key, "n") || self.present(key, "0") => Err(SecretError::Refused),
+                got => Ok(got),
+            }
+        }
+
         fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
             // Platform errors may echo the attempted secret, so never return their words.
             let refused = |e: Error| {

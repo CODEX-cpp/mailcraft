@@ -431,17 +431,6 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     Ok(json!({"removed": key.fingerprint}))
 }
 
-/// Take every imported key out of the credential store (Remove MailCraft's data from this
-/// computer): the names of those still there afterwards.
-pub(crate) fn forget_imported(app: &mut MailApp) -> Vec<String> {
-    let keys = take_imported(app);
-    let Some(store) = &app.services.secrets else { return Vec::new() };
-    let left = forget_imported_keys(store.as_ref(), keys);
-    let names = left.iter().map(|k| k.store_key.clone()).collect();
-    app.ui.imported_keys = left;
-    names
-}
-
 /// The imported keys with an entry in the store, taken from the settings.
 pub(crate) fn take_imported(app: &mut MailApp) -> Vec<crate::own_keys::ImportedKey> {
     std::mem::take(&mut app.ui.imported_keys).into_iter().filter(|k| crate::own_keys::is_store_name(&k.store_key)).collect()

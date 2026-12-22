@@ -32,12 +32,14 @@ send ([Problem reports](#problem-reports)).
   stays locked, nothing is remembered: you sign in each time the program starts, and the program
   says why. MailCraft notes the names (never the contents) of the entries it puts there in its
   settings, so that Remove MailCraft's data, and turning remembering off, can remove every one,
-  also those of mailboxes you opened earlier, and list any that could not be removed.
+  also those of mailboxes you opened earlier, and list any that could not be removed. When the
+  names themselves can't be read (their key is gone), removing the data says so.
 - **What your settings say about people**: the senders whose pictures you always download, the
   mailbox files you opened lately, your recent searches, the words you added to the dictionary,
   the names of the entries above. In the desktop app this part of the settings file is encrypted,
-  with a key kept in the credential store. Without a credential store it is kept as plain text, in
-  a file only you can read.
+  with a key kept in the credential store. If the store hasn't got that key any more, the encrypted
+  part is kept for when it has, and MailCraft tells you. Without a credential store it is kept as
+  plain text, in a file only you can read.
 - **Removing a Microsoft account**: your sign-in is deleted from this computer, but Microsoft has no
   way for a program to take back its own token there. MailCraft offers Microsoft's page for removing
   its access, and for a work or school account Sign out everywhere…, which asks Microsoft to end

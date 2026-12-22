@@ -14,6 +14,10 @@
 //!   it: nothing is lost, and the next answer brings the two together.
 //! - **No store, or one that fails**: the settings are kept as they always were, in plain text. The
 //!   owner's settings aren't dropped for the want of a store.
+//! - **A store that hasn't got the key of what is sealed** (another desktop's keyring with the same
+//!   home folder, settings brought back before the keychain was): a new key is made, and what the
+//!   old one sealed is kept as it is beside the new ([`crate::UiState::sealed_aside`]), tried again
+//!   at each start and joined once its key is there. The owner is told when it is set aside.
 //! - The key is no sign-in: it is made whether or not sign-ins are remembered, and goes with
 //!   MailCraft's data (File › Info).
 
@@ -31,6 +35,10 @@ pub(crate) const STORE_KEY: &str = "settings-key";
 
 /// What a sealed field may hold at most, in bytes of the file.
 const MAX_SEALED: usize = 32 << 20;
+
+/// How many sealed parts whose key isn't here are kept: one for each credential store the settings
+/// were used with. Beyond that the oldest goes.
+const MAX_ASIDE: usize = 8;
 
 const KEY: usize = 32;
 type Key = Zeroizing<[u8; KEY]>;
@@ -139,14 +147,17 @@ pub(crate) enum Seal {
     Without,
 }
 
+/// The key `text` says, when it is one of ours.
+fn key_of(text: String) -> Option<Key> {
+    let text = Zeroizing::new(text);
+    from_hex(text.trim()).and_then(|bytes| <[u8; KEY]>::try_from(bytes.as_slice()).ok()).map(Zeroizing::new)
+}
+
 /// The key in `store`, made when there is none; nothing when the store is of no use.
 fn key_from(store: &dyn SecretStore) -> Option<Key> {
     match store.read(STORE_KEY) {
-        Ok(Some(text)) => {
-            let text = Zeroizing::new(text);
-            // One that isn't ours is not written over: what it sealed may still be wanted.
-            return from_hex(text.trim()).and_then(|bytes| <[u8; KEY]>::try_from(bytes.as_slice()).ok()).map(Zeroizing::new);
-        }
+        // One that isn't ours is not written over: what it sealed may still be wanted.
+        Ok(Some(text)) => return key_of(text),
         Ok(None) => {}
         Err(_) => return None,
     }
@@ -189,6 +200,35 @@ fn seal(key: &Key, private: &Private) -> Option<String> {
 fn open(key: &Key, sealed: &str) -> Option<Private> {
     let text = cipher::open(key, &from_hex(sealed)?)?;
     serde_json::from_slice(&text).ok()
+}
+
+/// The entries of the credential store that sealed parts name.
+#[derive(Default)]
+pub(crate) struct Named {
+    pub(crate) imported: Vec<own_keys::ImportedKey>,
+    pub(crate) keys: Vec<String>,
+    /// A part couldn't be opened: what it names isn't known.
+    pub(crate) unread: bool,
+}
+
+/// What `sealed` names in `store`, for the removal of the data: by the key that is there, and none
+/// is made. (It may wait for the owner to unlock the store.)
+pub(crate) fn named_in(store: Option<&dyn SecretStore>, sealed: &[String]) -> Named {
+    let mut named = Named::default();
+    if sealed.is_empty() {
+        return named;
+    }
+    let key = store.and_then(|store| store.read(STORE_KEY).ok().flatten()).and_then(key_of);
+    for text in sealed {
+        match key.as_ref().and_then(|key| open(key, text)) {
+            Some(private) => {
+                named.imported.extend(private.imported_keys.into_iter().filter(|k| own_keys::is_store_name(&k.store_key)));
+                named.keys.extend(private.remembered_keys);
+            }
+            None => named.unread = true,
+        }
+    }
+    named
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -256,6 +296,10 @@ impl MailApp {
     /// Once a frame: ask for the key when there is something to seal or to open, and take in the
     /// answer.
     pub(crate) fn private_settings_tick(&mut self) {
+        // (A removal under way reads what is sealed by the key itself, and then takes the key out.)
+        if self.data_removal.is_some() {
+            return;
+        }
         if let Seal::Asked(answer) = &self.settings_seal {
             let key = match answer.try_recv() {
                 Ok(key) => key,
@@ -263,8 +307,8 @@ impl MailApp {
                 Err(mpsc::TryRecvError::Disconnected) => None,
             };
             self.settings_seal = Seal::Without;
-            if self.data_removed || self.data_removal.is_some() {
-                // The settings are gone or going, and a key made meanwhile goes too.
+            if self.data_removed {
+                // The settings are gone, and a key made meanwhile goes too.
                 if let (Some(_), Some(store)) = (key, &self.services.secrets) {
                     store.delete(STORE_KEY);
                 }
@@ -275,15 +319,10 @@ impl MailApp {
             }
             return;
         }
-        if !self.seal_settings
-            || !matches!(self.settings_seal, Seal::Unasked)
-            || self.data_removed
-            || self.data_removal.is_some()
-            || self.is_opening()
-        {
+        if !self.seal_settings || !matches!(self.settings_seal, Seal::Unasked) || self.data_removed || self.is_opening() {
             return;
         }
-        if self.ui.sealed.is_empty() && Private::take(&mut self.prefs()).is_empty() {
+        if self.ui.sealed.is_empty() && self.ui.sealed_aside.is_empty() && Private::take(&mut self.prefs()).is_empty() {
             return;
         }
         let Some(store) = self.services.secrets.clone() else {
@@ -304,19 +343,44 @@ impl MailApp {
     /// The key is here: what was sealed goes back among the settings, and from now on they are
     /// written sealed.
     fn settings_opened(&mut self, key: Key) {
-        let sealed = std::mem::take(&mut self.ui.sealed);
-        if !sealed.is_empty() {
+        let newly = !self.ui.sealed.is_empty();
+        let mut aside = Vec::new();
+        for (n, sealed) in self.take_sealed().into_iter().enumerate() {
             match open(&key, &sealed) {
                 Some(private) => {
                     self.ui.options = self.session.prefs.clone();
                     private.give(&mut self.ui);
                     self.private_settings_back();
                 }
-                // Sealed with a key that is no more, or damaged: nobody can read it again.
-                None => log::warn!("a part of the settings couldn't be decrypted and is left out"),
+                // Another key's, or damaged, which can't be told apart: kept, not thrown away.
+                None => {
+                    if newly && n == 0 {
+                        log::warn!("a part of the settings couldn't be decrypted with the key in the credential store: it is kept aside");
+                        self.status(tl!(
+                            "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
+                        ));
+                    }
+                    aside.push(sealed);
+                }
             }
         }
+        if aside.len() > MAX_ASIDE {
+            log::warn!("more parts of the settings than are kept couldn't be decrypted: the oldest go");
+            aside.truncate(MAX_ASIDE);
+        }
+        self.ui.sealed_aside = aside;
         self.settings_seal = Seal::Open(key);
+        // Remembering was turned off while the names of what is remembered couldn't be read.
+        if !self.ui.remember_sign_in && !self.ui.remembered_keys.is_empty() {
+            self.stop_remembering();
+        }
+    }
+
+    /// Every sealed part that isn't open, the latest first, taken out of the settings.
+    pub(crate) fn take_sealed(&mut self) -> Vec<String> {
+        let latest = std::mem::take(&mut self.ui.sealed);
+        let aside = std::mem::take(&mut self.ui.sealed_aside);
+        std::iter::once(latest).chain(aside).filter(|sealed| !sealed.is_empty()).collect()
     }
 
     /// The preferences as the settings file has them: [`MailApp::prefs`], with what names people and
@@ -347,7 +411,7 @@ impl MailApp {
     /// The name of the settings' key in the credential store, when this window has used it: for
     /// the removal of the data.
     pub(crate) fn settings_key_to_forget(&self) -> Option<String> {
-        (self.settings_sealed() || !self.ui.sealed.is_empty()).then(|| STORE_KEY.to_string())
+        (self.settings_sealed() || !self.ui.sealed.is_empty() || !self.ui.sealed_aside.is_empty()).then(|| STORE_KEY.to_string())
     }
 }
 
