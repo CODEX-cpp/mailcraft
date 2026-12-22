@@ -139,3 +139,88 @@ xRH6csCpRgD+MJo19m0R6Xf20XXnX0YGr1Xh4n8xs3jN4LTdDkHPxAI=
 
 --=-s--
 "#;
+
+/// Lena's Ed25519 key, made and thrown away as the others were, and the certificate of an authority
+/// made with OpenSSL 4.1 for one of hers (P-256): what she signs has a file of each transfer encoding.
+pub(crate) const LENA_ASC: &str = r#"-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEaub/kBYJKwYBBAHaRw8BAQdAVoeCgWV43ZArEig6m29sP1TQ554ZusHqOsVY
+MCf5k8K0F0xlbmEgPGxlbmFAZXhhbXBsZS5vcmc+iJAEExYKADgWIQR2px9ebuEK
+fjPV6xIfRDfn1QEuFAUCaub/kAIbAwULCQgHAgYVCgkICwIEFgIDAQIeAQIXgAAK
+CRAfRDfn1QEuFEVzAP9Nt7Gss4cJZXKIJEL93zD6+pplAvxM0rkBvnkvBQdsHgEA
+6QOs2NRi5hL5Ijc8QQuoKk69o2WiE0A10TmlziDJcAM=
+=7U2N
+-----END PGP PUBLIC KEY BLOCK-----
+"#;
+pub(crate) const LENA_FPR: &str = "76A71F5E6EE10A7E33D5EB121F4437E7D5012E14";
+pub(crate) const LENA_CA: &str = "MIIBiTCCATCgAwIBAgIUSAfLoM45WdjYOkDycEAt60+gdLMwCgYIKoZIzj0EAwIwIzEhMB8GA1UEAwwYTWFpbENyYWZ0IHRlc3QgYXV0aG9yaXR5MB4XDTI2MTAwMTAwMDAwMFoXDTQ2MTAwMTAwMDAwMFowIzEhMB8GA1UEAwwYTWFpbENyYWZ0IHRlc3QgYXV0aG9yaXR5MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1YR5atiPsZZ139H9UF7S74Fzmh5B5+nTXbqwbJ4JT3KGiM6D1j2w7BPCUppnuL+a3PnWTIQTfznBmD9abJMakKNCMEAwHQYDVR0OBBYEFPrixYYKv1m8K0dHDYdBUT7hNtDtMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgIEMAoGCCqGSM49BAMCA0cAMEQCIHwEbwYSRsgLy6ykZvcYEp0Xa/IOoaeavEE9bHXEfoHHAiA+PyPk7Ziox+MCqnPUrxHv1o8ZMe7o3Gpw8ICADUBF6g==";
+/// The body Lena signed: a calendar and a message as they are, a table in quoted-printable, and a
+/// text of CRLF lines in base64.
+pub(crate) const VISIT: &str = r#"Content-Type: multipart/mixed; boundary="=-m"
+
+--=-m
+Content-Type: text/plain; charset=utf-8
+
+The café is booked.
+
+See the files.
+--=-m
+Content-Type: text/calendar; charset=utf-8; name="visit.ics"
+Content-Disposition: attachment; filename="visit.ics"
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//EN
+BEGIN:VEVENT
+UID:visit@example.org
+DTSTAMP:20261101T090000Z
+DTSTART:20261120T090000Z
+SUMMARY:Visit
+END:VEVENT
+END:VCALENDAR
+--=-m
+Content-Type: message/rfc822; name="note.eml"
+Content-Disposition: attachment; filename="note.eml"
+
+From: Omar <omar@example.org>
+Subject: Note
+Content-Type: text/plain
+
+The door code is on the desk.
+--=-m
+Content-Type: text/csv; name="costs.csv"
+Content-Transfer-Encoding: quoted-printable
+Content-Disposition: attachment; filename="costs.csv"
+
+caf=C3=A9,10
+bread,=
+4
+--=-m
+Content-Type: text/x-log; name="lines.log"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="lines.log"
+
+b25lDQp0d28NCg==
+--=-m--
+"#;
+/// Her signatures of it in CRLF lines: GnuPG's, and OpenSSL's in base64.
+pub(crate) const VISIT_PGP: &str = r#"-----BEGIN PGP SIGNATURE-----
+
+iHUEABYKAB0WIQR2px9ebuEKfjPV6xIfRDfn1QEuFAUCaucNoAAKCRAfRDfn1QEu
+FIlLAP9tRRmEar5GJmqRbXlWKGR5+UVIbennT7S8mS0RIv2S0wEAp5cbigltND+f
+MKh5VGr5cIEFok/42VPPXa5zgLptCAQ=
+=mcD4
+-----END PGP SIGNATURE-----
+"#;
+pub(crate) const VISIT_SMIME: &str = "MIICZwYJKoZIhvcNAQcCoIICWDCCAlQCAQExDTALBglghkgBZQMEAgEwCwYJKoZI\nhvcNAQcBoIIBiTCCAYUwggEsoAMCAQICFBzDecE6askwjtUpMzE9YZO5++FgMAoG\nCCqGSM49BAMCMCMxITAfBgNVBAMMGE1haWxDcmFmdCB0ZXN0IGF1dGhvcml0eTAe\nFw0yNjEwMDEwMDAwMDBaFw00NjEwMDEwMDAwMDBaMA8xDTALBgNVBAMMBExlbmEw\nWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQuewGin0dqfld7kfjWhdibs90ppstB\n50wd144Bw6Ri5NyvLJoKba+2dyEZS80D2+qrNtVeOa409u9LxujGqxOlo1IwUDAM\nBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcD\nBDAbBgNVHREEFDASgRBsZW5hQGV4YW1wbGUub3JnMAoGCCqGSM49BAMCA0cAMEQC\nIFf7CoBvvqydgAb4dyY0PdtJSOYQWT+f4PmR8txNqZQQAiBZ2N5i3GD79JJ2XA2F\ncINQF85TYOWmf25WzcoBkt9jXDGBpTCBogIBATA7MCMxITAfBgNVBAMMGE1haWxD\ncmFmdCB0ZXN0IGF1dGhvcml0eQIUHMN5wTpqyTCO1SkzMT1hk7n74WAwCwYJYIZI\nAWUDBAIBMAoGCCqGSM49BAMCBEcwRQIhAOYw5nFvyXotpmyyGkeF0JjgfbebBXSF\nY7nPvj7H8iVaAiA2HtNQnh8rJM+EgH5rcfbrxzIJk0WsmRydaA6swB3rPg==";
+/// GnuPG's of a text of hers alone, and a CMS that holds the same text.
+pub(crate) const BOOKED: &str = "Content-Type: text/plain; charset=utf-8\n\nThe café is booked.\n";
+pub(crate) const BOOKED_PGP: &str = r#"-----BEGIN PGP SIGNATURE-----
+
+iHUEABYKAB0WIQR2px9ebuEKfjPV6xIfRDfn1QEuFAUCaucNoAAKCRAfRDfn1QEu
+FOOzAP9j6AmFFLUWi9OVP9LiHk//T2L/yoP7dpsupQRUhfI7LgEAzzIzRw60R4y1
+lHdGV1IRNE9OCfWeyRFuv9OTKKthlw0=
+=1ywk
+-----END PGP SIGNATURE-----
+"#;
+pub(crate) const BOOKED_CMS: &str = "MIICrQYJKoZIhvcNAQcCoIICnjCCApoCAQExDTALBglghkgBZQMEAgEwUAYJKoZI\nhvcNAQcBoEMEQUNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD11dGYt\nOA0KDQpUaGUgY2Fmw6kgaXMgYm9va2VkLg0KoIIBiTCCAYUwggEsoAMCAQICFBzD\necE6askwjtUpMzE9YZO5++FgMAoGCCqGSM49BAMCMCMxITAfBgNVBAMMGE1haWxD\ncmFmdCB0ZXN0IGF1dGhvcml0eTAeFw0yNjEwMDEwMDAwMDBaFw00NjEwMDEwMDAw\nMDBaMA8xDTALBgNVBAMMBExlbmEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQu\newGin0dqfld7kfjWhdibs90ppstB50wd144Bw6Ri5NyvLJoKba+2dyEZS80D2+qr\nNtVeOa409u9LxujGqxOlo1IwUDAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIH\ngDATBgNVHSUEDDAKBggrBgEFBQcDBDAbBgNVHREEFDASgRBsZW5hQGV4YW1wbGUu\nb3JnMAoGCCqGSM49BAMCA0cAMEQCIFf7CoBvvqydgAb4dyY0PdtJSOYQWT+f4PmR\n8txNqZQQAiBZ2N5i3GD79JJ2XA2FcINQF85TYOWmf25WzcoBkt9jXDGBpjCBowIB\nATA7MCMxITAfBgNVBAMMGE1haWxDcmFmdCB0ZXN0IGF1dGhvcml0eQIUHMN5wTpq\nyTCO1SkzMT1hk7n74WAwCwYJYIZIAWUDBAIBMAoGCCqGSM49BAMCBEgwRgIhAISz\nkE7AtXzcwnAoySyeCal+cGRD8puI+stB8jYsS+4YAiEAvOXaYJ5/efBCAoK3GimP\ncEoQrCBelfUhzcllU2onOvU=";

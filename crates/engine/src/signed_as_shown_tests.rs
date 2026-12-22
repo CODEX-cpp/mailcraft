@@ -410,6 +410,7 @@ proptest! {
     fn what_is_said_to_be_signed_whole_is_all_the_pane_shows(
         inline in any::<bool>(),
         at_lines in any::<bool>(),
+        lf in any::<bool>(),
         puts in prop::collection::vec((any::<prop::sample::Index>(), piece()), 1..5),
     ) {
         let mut message = crlf(if inline { INLINE } else { WITH_KEY });
@@ -417,6 +418,10 @@ proptest! {
             let mut places: Vec<usize> = message.match_indices("\r\n").map(|(i, _)| if at_lines { i + 2 } else { i }).collect();
             places.push(0);
             message.insert_str(*at.get(&places), piece);
+        }
+        // (As a file of LF lines has it.)
+        if lf {
+            message = message.replace("\r\n", "\n");
         }
         never_verified(&message, &in_the_clear(&message));
         never_verified(&message, &encrypted(&message, "alice@example.org"));

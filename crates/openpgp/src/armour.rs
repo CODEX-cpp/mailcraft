@@ -316,7 +316,8 @@ pub(crate) struct Cleartext {
     pub(crate) signature: Vec<u8>,
     /// Where the block is in the text: from its first line to the end of its last.
     pub(crate) span: (usize, usize),
-    /// Nothing but white space around the block, and so no other block: the block is the text.
+    /// Nothing but a little white space ([`MAX_BLANK`]) around the block, and so no other block: the
+    /// block is the text.
     pub(crate) alone: bool,
     /// Its armour headers are `Hash:` lines only, no line of the signed text is unescaped armour,
     /// and its signature block holds nothing but armour. One that isn't would show words that
@@ -324,9 +325,24 @@ pub(crate) struct Cleartext {
     pub(crate) well_formed: bool,
     /// Something else shown in the block could be a sender's words, and isn't signed, so that the
     /// signature is of only part of the text: an armour header of either block ([`Headers`]), a
-    /// signature block spelled otherwise than a program writes it ([`Body::as_written`]), or a
-    /// `- ` before a line that needed none.
+    /// signature block spelled otherwise than a program writes it ([`Body::as_written`]), a `- `
+    /// before a line that needed none, or more white space at a line's end than programs leave
+    /// ([`padded`]).
     pub(crate) unsigned: bool,
+}
+
+/// How many bytes of white space there may be before a block, and after it: a few line ends. Nobody
+/// signed them, and enough of them would put the signed words out of sight (GHSA-fq73-px8r-vrp4).
+const MAX_BLANK: usize = 16;
+
+/// How many spaces and tabs a line may end in, which aren't signed either (§7.2).
+const MAX_TRAILING: usize = 80;
+
+/// Whether the white space `line` ends in, which nobody signed, is more than a program leaves: a CR
+/// beside the one of its line end is shown as a line of its own.
+fn padded(line: &Line<'_>) -> bool {
+    let space = line.raw.get(line.text.len()..).unwrap_or_default();
+    space.len() > MAX_TRAILING || space.contains(&b'\r')
 }
 
 /// The first cleartext-signed text in `text`, if there is a whole one: `-----BEGIN PGP SIGNED
@@ -348,13 +364,15 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
     let mut first_line = true;
     let mut body = Body::new(limit);
     let mut headers = Headers::default();
-    let (mut start, mut alone, mut well_formed, mut dashed) = (0usize, true, true, false);
+    let (mut start, mut alone, mut well_formed, mut unsigned) = (0usize, true, true, false);
     for line in lines(text) {
         let line_text = line.text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line.text);
+        unsigned |= padded(&line);
         match at {
             At::Before if line_text == begin.as_slice() => {
                 at = At::Headers;
                 start = line.start;
+                alone &= start <= MAX_BLANK;
             }
             At::Before => alone &= line_text.iter().all(u8::is_ascii_whitespace),
             // RFC 9580 §7.1: `Hash:` lines (or none, in newer writers), then an empty line.
@@ -380,14 +398,15 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
                 let text = raw.strip_prefix(b"- ").unwrap_or(raw);
                 // Only a line that starts with a dash has to be escaped, and one that starts with
                 // `From ` often is (§7.1). Any other may be, and then shows a dash nobody signed.
-                dashed |= text.len() < raw.len() && !text.starts_with(b"-") && !text.starts_with(b"From ");
+                unsigned |= text.len() < raw.len() && !text.starts_with(b"-") && !text.starts_with(b"From ");
                 signed.extend_from_slice(trim_end(text));
             }
             At::Signature if line_text == sig_end.as_slice() => {
                 let signature = body.finish()?;
                 well_formed &= body.clean;
-                alone &= text.get(line.next..).unwrap_or_default().iter().all(u8::is_ascii_whitespace);
-                let unsigned = dashed || headers.words || body.headers.words || !body.as_written(&signature);
+                let after = text.get(line.next..).unwrap_or_default();
+                alone &= after.len() <= MAX_BLANK && after.iter().all(u8::is_ascii_whitespace);
+                unsigned |= headers.words || body.headers.words || !body.as_written(&signature);
                 return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, unsigned });
             }
             At::Signature => body.line(line_text),

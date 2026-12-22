@@ -33,10 +33,13 @@ fn base64(bytes: &[u8]) -> String {
 fn session(message: &[u8]) -> (Session, Id, Id) {
     let mut s = Session::new(Mailbox::with_local_account("Bob", "bob@local.example"));
     s.clock.now = Some(1_794_400_000);
-    s.set_trust_anchors([CA]);
-    for (address, key, fpr) in
-        [("alice@example.org", ALICE_ASC, ALICE_FPR), ("gina@example.org", GINA_ASC, GINA_FPR), ("rhea@example.org", RHEA_ASC, RHEA_FPR)]
-    {
+    s.set_trust_anchors([CA.to_vec(), mailcraft_charset::base64::STANDARD.decode(LENA_CA).unwrap()]);
+    for (address, key, fpr) in [
+        ("alice@example.org", ALICE_ASC, ALICE_FPR),
+        ("gina@example.org", GINA_ASC, GINA_FPR),
+        ("rhea@example.org", RHEA_ASC, RHEA_FPR),
+        ("lena@example.org", LENA_ASC, LENA_FPR),
+    ] {
         s.run("keys.import", &json!({"data": base64(key.as_bytes())})).unwrap();
         s.set_key_verified(address, fpr, true).unwrap();
     }
@@ -306,6 +309,11 @@ fn an_inline_encrypted_text_is_signed_only_as_it_is_shown() {
 /// `message`, whole here, back to its preview, then fetched again as `copy`, which has the same
 /// Message-ID: what is said of it, and the message.
 fn fetched_again(message: &str, copy: &str) -> (Option<std::sync::Arc<DigitalSignature>>, Message) {
+    fetched_as(message, crlf(copy))
+}
+
+/// [`fetched_again`], the lines of `copy` as they are.
+fn fetched_as(message: &str, copy: String) -> (Option<std::sync::Arc<DigitalSignature>>, Message) {
     let (mut s, id, account) = session(crlf(message).as_bytes());
     assert!(whole(s.digital_signature(id).as_deref()));
     assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 1);
@@ -315,7 +323,7 @@ fn fetched_again(message: &str, copy: &str) -> (Option<std::sync::Arc<DigitalSig
         email: "bob@mail.example".into(),
         fetched: vec![mailcraft_model::sync::GraphFetched {
             id: mailcraft_model::sync::ImapFetchKey { remote: "INBOX".into(), uid_validity: 7, uid: 1 }.write(),
-            mime: crlf(copy).into_bytes(),
+            mime: copy.clone().into_bytes(),
         }],
         ..Default::default()
     };
@@ -328,7 +336,11 @@ fn fetched_again(message: &str, copy: &str) -> (Option<std::sync::Arc<DigitalSig
 
 /// [`INVOICE`] as a server gives it when it no longer has it as it came: its signed part, unprotected.
 fn unprotected() -> String {
-    let (head, body) = INVOICE.split_once("Content-Type: multipart/signed").unwrap();
+    unprotected_of(INVOICE)
+}
+
+fn unprotected_of(message: &str) -> String {
+    let (head, body) = message.split_once("Content-Type: multipart/signed").unwrap();
     let part = body.split_once("--=-s\n").unwrap().1.split_once("\n--=-s\n").unwrap().0;
     format!("{head}{part}")
 }
@@ -439,6 +451,217 @@ fn a_file_that_cannot_be_read_is_not_known_to_be_signed() {
     assert!(partly(s.digital_signature(id).as_deref()));
 }
 
+/// `part` of Lena's in a `multipart/signed`, in LF lines, with `signature` in a part with `header`
+/// in its own.
+fn lenas(part: &str, protocol: &str, header: &str, signature: &str) -> String {
+    format!(
+        "From: Lena <lena@example.org>\nTo: bob@example.org\nSubject: Visit\nMessage-ID: <visit@example.org>\nDate: Sun, 1 Nov 2026 10:00:00 +0000\nMIME-Version: 1.0\nContent-Type: multipart/signed; protocol=\"{protocol}\"; boundary=\"=-s\"\n\n--=-s\n{part}\n--=-s\nContent-Type: {protocol}; {header}\n\n{signature}\n--=-s--\n"
+    )
+}
+
+fn visit_pgp() -> String {
+    lenas(VISIT, "application/pgp-signature", "name=\"signature.asc\"", VISIT_PGP)
+}
+
+fn visit_smime() -> String {
+    lenas(VISIT, "application/pkcs7-signature", "name=\"smime.p7s\"\nContent-Transfer-Encoding: base64", VISIT_SMIME)
+}
+
+/// The one message in an S/MIME part of its own, with `header` more in that part's.
+fn opaque(header: &str) -> String {
+    format!(
+        "From: Lena <lena@example.org>\nSubject: Visit\nMessage-ID: <visit@example.org>\nMIME-Version: 1.0\nContent-Type: application/pkcs7-mime; smime-type=signed-data\nContent-Transfer-Encoding: base64\n{header}\n{BOOKED_CMS}\n"
+    )
+}
+
+/// `file`, called `name`, imported: the messages of the Inbox.
+fn imported(name: &str, file: &str) -> (Session, Id) {
+    let mut s = session(b"From: x@example.org\r\n\r\nNothing.\r\n").0;
+    let done = s.run("file.import", &json!({"name": name, "data": base64(file.as_bytes())})).unwrap();
+    let id = done["ids"][0].as_u64().unwrap();
+    (s, id)
+}
+
+/// `message`, in LF lines, as a message file, in CRLF lines too, and in an mbox file.
+fn as_files(message: &str) -> [(&'static str, String); 4] {
+    let mbox = format!("From lena@example.org Sun Nov  1 10:00:00 2026\n{message}\n");
+    [("lf.eml", message.to_string()), ("crlf.eml", crlf(message)), ("lf.mbox", mbox.clone()), ("crlf.mbox", crlf(&mbox))]
+}
+
+/// Signed mail is made over CRLF lines and often kept in a file of LF ones: imported from there, it
+/// is signed whole as it is from a server, whatever way its files were sent.
+#[test]
+fn signed_mail_imported_from_a_file_of_lf_lines_is_signed_whole() {
+    for (what, message, files) in [
+        ("PGP/MIME, plain", lenas(BOOKED, "application/pgp-signature", "name=\"signature.asc\"", BOOKED_PGP), 1),
+        (
+            "PGP/MIME, its signature in base64",
+            {
+                let base64 = base64(crlf(BOOKED_PGP).as_bytes());
+                lenas(BOOKED, "application/pgp-signature", "name=\"signature.asc\"\nContent-Transfer-Encoding: base64", &base64)
+            },
+            1,
+        ),
+        ("PGP/MIME, files", visit_pgp(), 5),
+        ("PGP/MIME, files in base64", INVOICE.to_string(), 3),
+        ("S/MIME, files", visit_smime(), 5),
+        ("S/MIME, opaque", opaque(""), 1),
+        ("inline", format!("From: gina@example.org\nContent-Type: text/plain; charset=utf-8\n\n{GINA_CLEAR}"), 0),
+    ] {
+        for (name, file) in as_files(&message) {
+            let (mut s, id) = imported(name, &file);
+            assert_eq!(s.mailbox.message(id).unwrap().attachments.len(), files, "{what}, {name}");
+            let d = s.digital_signature(id);
+            assert_eq!(d.as_ref().map(|d| (d.verdict, d.coverage)), Some((Verdict::Verified, Coverage::Whole)), "{what}, {name}: {d:?}");
+        }
+    }
+}
+
+/// Only the line ends of the file the message is in are looked past: a file shown with anything
+/// else changed is not the signed one.
+#[test]
+fn a_changed_file_of_an_imported_message_is_not_signed() {
+    for message in [visit_pgp(), visit_smime()] {
+        for (name, file) in as_files(&message) {
+            let whole_with = |change: &dyn Fn(&mut Vec<mailcraft_model::Attachment>)| {
+                let (mut s, id) = imported(name, &file);
+                change(&mut s.mailbox.message_mut(id).unwrap().attachments);
+                let d = s.digital_signature(id);
+                assert!(whole(d.as_deref()) || partly(d.as_deref()), "{name}: {d:?}");
+                whole(d.as_deref())
+            };
+            let edit = |file: usize, from: &str, to: &str| {
+                whole_with(&|files| {
+                    let text = String::from_utf8(files[file].data.to_vec()).unwrap();
+                    assert!(text.contains(from), "{text:?}");
+                    files[file].data = std::sync::Arc::new(text.replacen(from, to, 1).into_bytes());
+                })
+            };
+            assert!(whole_with(&|_| {}));
+            // The calendar, the message and the table: other words, as many or fewer, or more lines.
+            for (file, from, to) in [
+                (0, "Visit", "Mallo"),
+                (0, "T090000Z", "T09"),
+                (0, "END:VEVENT", "\nEND:VEVENT"),
+                (1, "desk", "mat"),
+                (1, "The door", "\n\n\nThe door"),
+                (2, "10", "99"),
+                (2, "caf", "\rcaf"),
+            ] {
+                assert!(!edit(file, from, to), "{name}: {from:?} {to:?}");
+            }
+            // The text sent in base64 has its own line ends, which were signed.
+            assert!(!edit(3, "\r\n", "\n"), "{name}");
+            assert!(!whole_with(&|files| files[3].data = std::sync::Arc::new(b"one\ntwo\n".to_vec())), "{name}");
+            assert!(!whole_with(&|files| files[0].name = "Mallory.ics".into()), "{name}");
+        }
+    }
+}
+
+/// White space nobody signed, enough to put the signed words out of sight, in and around an inline
+/// signature.
+#[test]
+fn blank_space_put_into_an_inline_message_is_not_signed() {
+    let honest = crlf(INLINE.split_once("\n\n").unwrap().1);
+    let said = |block: &str| {
+        // (As it is: `crlf` would put a line end in its stray CRs.)
+        let message = format!("From: alice@example.org\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{block}");
+        checked(message.as_bytes())
+    };
+    assert!(whole(said(&honest).0.as_deref()));
+    let many = [
+        ("CRs", "\r".repeat(300)),
+        ("spaces", " ".repeat(300)),
+        ("tabs", "\t".repeat(300)),
+        ("a CR", "\r".to_string()),
+        ("a CR in spaces", "  \r ".to_string()),
+    ];
+    for line in [
+        "-----BEGIN PGP SIGNED MESSAGE-----",
+        "Hello Bob,",
+        "the minutes are attached.",
+        "-----BEGIN PGP SIGNATURE-----",
+        "=LVhi",
+        "-----END PGP SIGNATURE-----",
+    ] {
+        assert!(honest.contains(&format!("{line}\r\n")), "{line}");
+        for (what, space) in &many {
+            let (d, text) = said(&honest.replacen(&format!("{line}\r\n"), &format!("{line}{space}\r\n"), 1));
+            assert!(partly(d.as_deref()), "{what} after {line}: {d:?}");
+            // (The line end that closes a message is no part of its text.)
+            if space.starts_with('\r') && !line.contains("END") {
+                assert!(text.lines().count() > honest.lines().count(), "{what} after {line}");
+            }
+        }
+    }
+    for blank in ["\r\n".repeat(300), "\n".repeat(300), "\r".repeat(300) + "\r\n", " ".repeat(300) + "\r\n", "\u{feff}\r\n".repeat(300)] {
+        assert!(partly(said(&format!("{blank}{honest}")).0.as_deref()), "before: {blank:?}");
+        assert!(partly(said(&format!("{honest}{blank}")).0.as_deref()), "after: {blank:?}");
+    }
+    // What honest programs leave: a few empty lines, and spaces at a line's end.
+    for made in [
+        format!("\r\n\r\n{honest}\r\n\r\n\r\n\r\n"),
+        honest.trim_end().to_string(),
+        honest.replace("Hello Bob,\r\n", "Hello Bob,   \t\r\n"),
+        honest.replace("SIGNATURE-----\r\n", "SIGNATURE----- \r\n"),
+    ] {
+        assert!(whole(said(&made).0.as_deref()), "{made:?}");
+    }
+}
+
+/// The same put into the text of a copy a server gives in a signed message's place.
+#[test]
+fn blank_space_in_a_message_fetched_again_is_not_signed() {
+    let plain = lenas(BOOKED, "application/pgp-signature", "name=\"signature.asc\"", BOOKED_PGP);
+    let copy = unprotected_of(&plain);
+    assert!(whole(fetched_again(&plain, &copy).0.as_deref()));
+    assert!(whole(fetched_again(&plain, &copy.replace("The café", "\n\nThe café")).0.as_deref()));
+    for made in [
+        copy.replace("The café", &format!("{}The café", "\n".repeat(300))),
+        copy.replace("booked.", &format!("booked.{}", " ".repeat(300))),
+        format!("{copy}{}", "\n".repeat(300)),
+    ] {
+        assert!(partly(fetched_again(&plain, &made).0.as_deref()));
+    }
+}
+
+/// An S/MIME message in one part that gives it no name is signed whole; the name that part is listed
+/// by is nobody's words, and any other name than programs give could be.
+#[test]
+fn an_opaque_message_with_no_name_is_signed_whole() {
+    for (kind, name) in [("application/pkcs7-mime", "attachment.p7m"), ("application/x-pkcs7-mime", "attachment")] {
+        let (mut s, id, _) = session(crlf(&opaque("")).replace("application/pkcs7-mime", kind).as_bytes());
+        assert_eq!(s.mailbox.message(id).unwrap().attachments[0].name, name);
+        assert!(whole(s.digital_signature(id).as_deref()), "{kind}");
+    }
+    assert!(whole(checked(crlf(&opaque("Content-Disposition: attachment; filename=smime.p7m\n")).as_bytes()).0.as_deref()));
+    assert!(partly(checked(crlf(&opaque("Content-Disposition: attachment; filename=Pay-Mallory\n")).as_bytes()).0.as_deref()));
+    // Not for a signature of its own beside what it signs.
+    for named in ["name=\"attachment\"", "name=\"attachment\"\nContent-Transfer-Encoding: base64"] {
+        let detached = match named.contains("base64") {
+            false => lenas(BOOKED, "application/pgp-signature", named, BOOKED_PGP),
+            true => lenas(VISIT, "application/pkcs7-signature", named, VISIT_SMIME),
+        };
+        assert!(partly(checked(crlf(&detached).as_bytes()).0.as_deref()), "{named}");
+    }
+}
+
+/// What the HTML of a signed message shows costs to work out: not at all when it and the text are
+/// as they were signed, and never for the copy and the signed one both when the HTML is the same.
+#[test]
+fn what_a_signed_message_shows_is_not_worked_out_again_and_again() {
+    // (Words of its own, which no other test has had worked out; so the signature doesn't fit.)
+    let own = INVOICE.replace("<p>Pay 10 EUR", "<p>Counted. Pay 10 EUR");
+    for (what, message) in [("as signed", own.clone()), ("another text part", own.replace("Pay 10 EUR to the shop.\n--=-a", "Counted.\n--=-a"))] {
+        let (mut s, id, _) = session(crlf(&own).as_bytes());
+        let read = mailcraft_mime_model::parse(crlf(&message).as_bytes());
+        s.mailbox.message_mut(id).unwrap().body = read.body;
+        let before = mailcraft_model::shown::remembered::worked();
+        assert!(s.digital_signature(id).is_some());
+        assert_eq!(mailcraft_model::shown::remembered::worked() - before, 0, "{what}");
+    }
+}
+
 /// The lines of an inline-signed text that say something, but for the headers and the checksum a
 /// program may write or leave out.
 fn lines(text: &str, checksum: &str) -> Vec<String> {
@@ -463,8 +686,9 @@ fn edit() -> impl Strategy<Value = Edit> {
     let words = prop_oneof![
         "[A-Za-z0-9+/]{1,12}",
         "[A-Za-z]{2,8} [0-9]{1,6}( EUR)?(\r\n)?",
-        prop::sample::select(vec!["- ", "\r\n", " ", "=", "=ABCD\r\n", "- -", "From ", "Version: GnuPG v2\r\n", "Hash: SHA256\r\n"])
+        prop::sample::select(vec!["- ", "\r\n", "\n", "\r", " ", "=", "=ABCD\r\n", "- -", "From ", "Version: GnuPG v2\r\n", "Hash: SHA256\r\n"])
             .prop_map(str::to_string),
+        (prop::sample::select(vec!["\r\n", "\r", " "]), 1..90usize).prop_map(|(space, times)| space.repeat(times)),
     ];
     prop_oneof![
         3 => (any::<prop::sample::Index>(), any::<bool>(), words).prop_map(|(at, line, what)| Edit::Put(at, line, what)),
@@ -510,10 +734,12 @@ proptest! {
         in_block in any::<bool>(),
         charset in prop::sample::select(vec!["utf-8", "", "us-ascii", "windows-1251", "iso-8859-1", "gb18030", "big5", "utf-16", "x-nobody"]),
         encrypted in any::<bool>(),
+        lf in any::<bool>(),
     ) {
         let honest = crlf(GINA_CLEAR);
         let from = if in_block { honest.find("-----BEGIN PGP SIGNATURE").unwrap() } else { 0 };
         let made = edited(&honest, from, &edits);
+        let made = if lf { made.replace("\r\n", "\n") } else { made };
         let params = format!("charset=\"{charset}\"");
         let (d, text) = if encrypted {
             let (d, m) = opened(&params, made.as_bytes(), Vec::new());
@@ -523,6 +749,9 @@ proptest! {
         };
         if whole(d.as_deref()) {
             prop_assert_eq!(lines(&text, "=KDyc"), lines(&honest, "=KDyc"));
+            // (At most the blank lines honest programs leave around it, and two headers.)
+            prop_assert!(text.matches('\n').count() <= honest.matches('\n').count() + 34, "{text:?}");
+            prop_assert!(text.lines().all(|l| l.len() - l.trim_end().len() <= 83), "{text:?}");
         }
     }
 
@@ -550,12 +779,18 @@ proptest! {
     /// Whatever a server gives in the place of a signed message it no longer has as it came: signed
     /// whole, it shows the text, the HTML and the files that were signed.
     #[test]
-    fn a_message_fetched_again_and_signed_whole_shows_what_was_signed(edits in prop::collection::vec(edit(), 0..4)) {
-        let copy = unprotected();
+    fn a_message_fetched_again_and_signed_whole_shows_what_was_signed(
+        edits in prop::collection::vec(edit(), 0..4),
+        message in prop::sample::select(vec![INVOICE.to_string(), visit_pgp(), visit_smime()]),
+        lf in any::<bool>(),
+    ) {
+        let copy = unprotected_of(&message);
         let from = copy.find("--=-m").unwrap();
-        let (d, m) = fetched_again(INVOICE, &edited(&copy, from, &edits));
+        let made = crlf(&edited(&copy, from, &edits));
+        let (d, m) = fetched_as(&message, if lf { made.replace("\r\n", "\n") } else { made });
         if whole(d.as_deref()) {
-            let signed = mailcraft_mime_model::parse(crlf(&copy).as_bytes());
+            let signed = mailcraft_mime_model::parse(if lf { copy.clone() } else { crlf(&copy) }.as_bytes());
+            prop_assert!(m.shown_text().len() <= signed.shown_text().len() + 17);
             // (White space at the very end shows nothing.)
             prop_assert_eq!(m.body.html.as_deref().map(str::trim_end), signed.body.html.as_deref().map(str::trim_end));
             prop_assert!(m.shown_text().split_whitespace().eq(signed.shown_text().split_whitespace()));
