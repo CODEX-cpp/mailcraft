@@ -36,6 +36,11 @@ fn undo_after_a_sweep_brings_back_the_files_of_a_message_read_before_it_was_dele
     assert!(!s.mailbox.message(victim).unwrap().attachments[i].is_loaded());
     // Shift+Delete, the autosave, the first sweep, then Ctrl+Z.
     s.run("mail.deletePermanently", &json!({"ids": [victim]})).unwrap();
+    // The message Shift+Delete went to is read in the reading pane (#2004), which Undo leaves.
+    let mut after = mb.clone();
+    if let Some(next) = s.sel.focus() {
+        after.message_mut(next).unwrap().read = true;
+    }
     save(&path, &s.mailbox).unwrap();
     sweep(&path, Duration::ZERO).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
@@ -43,7 +48,7 @@ fn undo_after_a_sweep_brings_back_the_files_of_a_message_read_before_it_was_dele
     let was = mb.message(victim).unwrap();
     assert_eq!(s.content(victim, crate::Part::Attachment(i)).unwrap().as_slice(), was.attachments[i].data.as_slice());
     save(&path, &s.mailbox).unwrap();
-    assert!(whole(&path) == mb);
+    assert!(whole(&path) == after);
 }
 
 #[test]
@@ -1236,10 +1241,7 @@ fn arranged_by_attachments_a_picture_found_drawn_is_built_again() {
     let id = ids[3];
     let m = mb.message_mut(id).unwrap();
     m.body.html = Some("<p>Hi <img src=\"cid:p@x.example\"></p>".into());
-    m.attachments.push(Attachment {
-        content_id: "p@x.example".into(),
-        ..Attachment::new("p.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec())
-    });
+    m.attachments.push(Attachment { content_id: "p@x.example".into(), ..Attachment::new("p.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) });
     let mut s = Session::new(mb);
     s.run("view.sort", &json!({"by": "attachments"})).unwrap();
     let _ = s.rows();

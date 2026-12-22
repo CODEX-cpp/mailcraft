@@ -122,7 +122,10 @@ fn a_refused_key_leaves_the_arrangement_and_a_plain_sort_is_one_key() {
     let cats = |id| s.mailbox.message(id).map(|m| m.categories.clone());
     let subjects = |id| s.mailbox.message(id).map(|m| m.subject.clone());
     for w in rows.windows(2) {
-        if cats(w[0].id) == cats(w[1].id) && s.mailbox.message(w[0].id).is_some_and(|m| !m.pinned) && s.mailbox.message(w[1].id).is_some_and(|m| !m.pinned) {
+        if cats(w[0].id) == cats(w[1].id)
+            && s.mailbox.message(w[0].id).is_some_and(|m| !m.pinned)
+            && s.mailbox.message(w[1].id).is_some_and(|m| !m.pinned)
+        {
             assert!(subjects(w[0].id) <= subjects(w[1].id), "inside one category the subjects ascend");
         }
     }
