@@ -6804,6 +6804,11 @@ msgstr ""
 msgid "Go Back to the Previous Version"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Go On Without Them"
+msgstr ""
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Go To"
@@ -7340,6 +7345,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "If they may still come back (from a backup, a cloud drive or another disk), cancel, bring them back and try again. If you go on, everything else is converted, and what is damaged stays where it is."
 msgstr ""
 
 #. interface
@@ -9845,7 +9855,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
-msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
+msgid "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
 msgstr ""
 
 #. interface
@@ -19397,6 +19407,16 @@ msgid "These are meetings somebody else organizes; you are invited to them. Dele
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 msgid "These are the answers this computer has been told of."
 msgstr ""
@@ -19412,18 +19432,13 @@ msgid "These contacts can't be merged here: fewer than two of them can be change
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "These could not be removed. Remove them yourself:"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed and may hold mail that isn't encrypted. Remove them yourself:"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed. Remove them yourself:"
 msgstr ""
 
 #. interface
@@ -19886,6 +19901,13 @@ msgid "This event is kept by the server of {who}. It can be moved to another cal
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "This file (an older copy of the mailbox, or the report of an import) isn't encrypted, and is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These files (older copies of the mailbox and reports of imports) aren't encrypted, and are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 msgid "This file can't be imported: {why}"
 msgstr ""
@@ -20303,13 +20325,6 @@ msgstr[1] ""
 #: crates/ui-egui/src/dialogs.rs
 msgid "This moves {n} appointment, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
-msgstr[0] ""
-msgstr[1] ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "This older copy of the mailbox, which isn't encrypted, is deleted too. Move it elsewhere first to keep it:"
-msgid_plural "These older copies of the mailbox, which aren't encrypted, are deleted too. Move them elsewhere first to keep them:"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -23971,6 +23986,11 @@ msgstr ""
 msgid "owner"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+msgstr ""
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "past"
@@ -26955,8 +26975,15 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "{n} body or attachment was missing or damaged already, and still is."
-msgid_plural "{n} bodies or attachments were missing or damaged already, and still are."
+msgid "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet."
+msgid_plural "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "{n} body, attachment or header was missing or damaged already, and still is."
+msgid_plural "{n} bodies, attachments or headers were missing or damaged already, and still are."
 msgstr[0] ""
 msgstr[1] ""
 

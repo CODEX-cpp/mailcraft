@@ -223,7 +223,9 @@ pub(crate) fn question(app: &MailApp) -> Option<crate::dialogs::Question> {
             ),
             &[("address", &address)],
         ),
-        tl!("Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."),
+        tl!(
+            "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
+        ),
     );
     Some(crate::dialogs::Question::new(tl!("Sign Out Everywhere"), text, tl!("Sign out everywhere"), Value::Null))
 }

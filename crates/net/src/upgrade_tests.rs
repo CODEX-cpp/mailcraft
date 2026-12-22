@@ -56,6 +56,25 @@ fn an_http_address_is_asked_for_with_a_handshake_and_nothing_readable() {
     assert!(sent.recv_timeout(Duration::from_secs(5)).unwrap().starts_with(b"GET /who"));
 }
 
+/// A server that takes connections and never says a word.
+#[test]
+fn a_server_that_is_silent_on_https_has_none() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    let limits = Limits { patience: Duration::from_millis(400), ..quick(Limits::encrypted()) };
+    assert_eq!(fetch_with(&format!("http://{at}/a.gif"), &reach, &limits), Err(PictureError::NoHttps));
+    assert_eq!(fetch_with(&format!("https://{at}/a.gif"), &reach, &limits), Err(PictureError::TimedOut));
+}
+
+/// A name that isn't known has no server at all: that says nothing of its `https`.
+#[test]
+fn a_name_that_is_not_known_is_not_a_server_without_https() {
+    let reach = Reach { lookup: &names, stand_ins: &[], dial: None };
+    let result = fetch_with("http://pictures.example/a.gif", &reach, &quick(Limits::encrypted()));
+    assert!(matches!(result, Err(PictureError::Net(_))), "{result:?}");
+}
+
 #[test]
 fn an_https_address_that_fails_says_what_failed() {
     let (at, _sent) = listening();

@@ -1598,6 +1598,28 @@ fn write_report(s: &Session, report: &Report) -> Option<String> {
     None
 }
 
+/// The reports [`write_report`] left beside the mailbox file `file`: called as it calls them, and
+/// beginning as it begins them.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn reports_beside(file: &std::path::Path) -> Vec<std::path::PathBuf> {
+    use std::io::Read as _;
+    let parent = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let begins = |path: &std::path::Path| {
+        let mut head = [0u8; report::BEGINS.len()];
+        crate::io::regular_file(path).is_ok_and(|mut f| f.read_exact(&mut head).is_ok()) && head == *report::BEGINS.as_bytes()
+    };
+    let named = |name: &str| name.contains(" import report ") && name.ends_with(".txt");
+    std::fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(100_000)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && e.file_name().to_str().is_some_and(named))
+        .map(|e| e.path())
+        .filter(|path| begins(path))
+        .collect()
+}
+
 /// Most characters of the file's name in its report's name, so that "import report" and the
 /// time always fit.
 #[cfg(not(target_arch = "wasm32"))]

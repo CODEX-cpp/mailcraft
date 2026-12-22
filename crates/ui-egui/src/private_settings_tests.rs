@@ -80,8 +80,12 @@ fn file(store: &Store) -> String {
 fn the_file_names_nobody_and_the_next_run_has_everything() {
     let store = Store::default();
     let text = file(&store);
+    // (Without the sealed part, which is random hexadecimal: it spells "ada" now and then.)
+    let sealed = text.split("\"sealed\":\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap();
+    assert!(sealed.len() > 100 && sealed.bytes().all(|b| b.is_ascii_hexdigit()));
+    let clear = text.replace(sealed, "");
     for said in ["shop.example", "ada", "Lovelace", "babbage", "old.mailcraft"] {
-        assert!(!text.contains(said), "{said}: {text}");
+        assert!(!clear.contains(said), "{said}: {clear}");
     }
     assert!(!text.contains(store.kept.lock().unwrap()[STORE_KEY].as_str()), "the key is beside what it seals");
 

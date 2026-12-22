@@ -165,7 +165,7 @@ pub struct Progress {
     /// Asked for or about to be.
     pub waiting: usize,
     pub failed: usize,
-    /// Those of `failed` whose address is an `http://` one: `https` didn't bring them.
+    /// Those of `failed` whose address is an `http://` one and whose server has no `https`.
     pub failed_plain: usize,
     /// Not asked for: the message has more pictures, or heavier ones, than are downloaded for one.
     pub left_out: usize,
@@ -199,6 +199,10 @@ pub struct RemotePictures {
     /// then those pictures, until they are asked for.
     retry_plain: Vec<Id>,
     plain: HashSet<(Id, Arc<str>)>,
+    /// The `http://` addresses whose server the host found to have no `https` ([`NO_HTTPS`]): only
+    /// these may be had by plain `http`. A picture that isn't there, or is too large, is no more to
+    /// be had that way.
+    no_https: HashSet<Arc<str>>,
     /// The owner cleared what is kept of pictures: what is in memory goes at the next frame.
     forget_all: bool,
     /// The addresses of the contacts that the switch for the contacts' mail trusts, as of the
@@ -479,6 +483,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         state.leave_flying();
         state.waiting.clear();
         state.plain.clear();
+        state.no_https.clear();
         state.spent.clear();
         Pictures::of(ctx).lock().unwrap_or_else(|e| e.into_inner()).forget_remote();
         ctx.request_repaint();
@@ -491,6 +496,12 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             Ok(Ok(bytes)) => Ok(bytes),
             Ok(Err(why)) => {
                 let said = why.clone().words();
+                if said == NO_HTTPS && matches!(flight.answer, Answer::Direct(_)) && is_plain(&flight.url) {
+                    if state.no_https.len() >= MAX_NO_HTTPS {
+                        state.no_https.clear();
+                    }
+                    state.no_https.insert(flight.url.clone());
+                }
                 // (Why may name the server: not for what an Encrypted message opened to.)
                 if flight.keep {
                     log::debug!("a picture was not downloaded: {}", said.chars().take(200).collect::<String>());
@@ -584,6 +595,13 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
+/// What the host says of a picture whose address is an `http://` one and whose server has no `https`
+/// (the desktop's `mailcraft_net::pictures::PictureError::NoHttps`, in these words: a test there
+/// holds the two together).
+pub const NO_HTTPS: &str = "its server couldn't be reached over an encrypted connection";
+/// Most addresses remembered as such: past it they are asked for anew.
+const MAX_NO_HTTPS: usize = 4_096;
+
 /// Whether the message gave this address as an `http://` one.
 fn is_plain(url: &str) -> bool {
     url.trim_start().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://"))
@@ -619,9 +637,13 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             app.remote_pictures.retry_plain.swap_remove(at);
         }
         let mut again = 0;
-        for url in doc.remote.iter().filter(|url| plain.is_none() || is_plain(url)) {
+        for url in &doc.remote {
+            if plain.is_some() && !app.remote_pictures.no_https.contains(url) {
+                continue;
+            }
             if pictures.forget_failure(url) {
                 again += 1;
+                app.remote_pictures.no_https.remove(url);
                 if plain.is_some() {
                     app.remote_pictures.plain.insert((m.id, url.clone()));
                 }
@@ -640,7 +662,7 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             Some(Remote::Ready(_)) => progress.ready += 1,
             Some(Remote::Failed(_)) => {
                 progress.failed += 1;
-                progress.failed_plain += usize::from(is_plain(url));
+                progress.failed_plain += usize::from(state.no_https.contains(url));
             }
             None if state.flying.iter().any(|flight| flight.url == *url) => progress.waiting += 1,
             None if out => progress.left_out += 1,

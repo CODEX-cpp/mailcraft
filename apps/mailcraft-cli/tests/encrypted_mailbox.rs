@@ -33,7 +33,7 @@ fn an_encrypted_mailbox_opens_with_its_recovery_key_and_not_without() {
     mb.add_message(mailcraft_model::Message { folder, subject: "Harbour plans".into(), ..Default::default() }).unwrap();
     mailcraft_engine::store::save(&file, &mb).unwrap();
     let key = MailboxKey::random().unwrap();
-    encrypt(&file, MailboxId::random().unwrap(), &key, &ConvertProgress::default()).unwrap();
+    encrypt(&file, MailboxId::random().unwrap(), &key, 0, &ConvertProgress::default()).unwrap();
     let before = std::fs::read(&file).unwrap();
     let path = file.to_str().unwrap();
     let recovery = key.recovery();

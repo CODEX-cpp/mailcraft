@@ -122,7 +122,7 @@ pub(crate) fn fetch_with(address: &str, etag: &str, last_modified: &str, reach: 
         // The marks are the first host's (and are only ever kept from it, above): nobody else is
         // told what it said about its file.
         let asking_back = !marks.is_empty() && at.host.eq_ignore_ascii_case(&first.host) && at.port == first.port;
-        let sent = Sent { accept: ACCEPT, extra: if asking_back { &marks } else { "" } };
+        let sent = Sent { accept: ACCEPT, extra: if asking_back { &marks } else { "" }, upgraded: false };
         let answer = pictures::ask_with(&at, reach, limits, left, deadline, None, &sent, &pictures::Cancel::new()).map_err(failure)?;
         match answer.status {
             200 => {

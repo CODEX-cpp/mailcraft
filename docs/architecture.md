@@ -205,7 +205,13 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     form beside itself, flushed, read back and compared, and then one rename; `<file>.converting`
     says that a conversion began, and lets the next opening take away what is left of the form the
     mailbox doesn't have. Turning it on also removes the older plain copies MailCraft kept beside it
-    (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`), which its owner is shown first.
+    (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
+    is shown first. **Mail is never lost to it**: it doesn't begin while content is away (a cloud
+    drive's stand-in, a folder or pack that isn't there); parts that are missing or damaged are
+    counted, and it goes on without them only on the owner's say-so; and what wasn't copied, a
+    stand-in, and what isn't MailCraft's stay where they are when the old form is removed. So do
+    the encrypted `.damaged-*` and `.changed-*` files when it is turned off, with the content they
+    name.
 - **A Send/Receive arrives in pieces.** `mailcraft_net::sync_with` emits what was sent, what the
   server was told, then mail folder by folder (the Inbox first, newest first, fifty at a time),
   each piece safe to apply by itself (`apply_sync_part`), so mail shows while the rest is on its

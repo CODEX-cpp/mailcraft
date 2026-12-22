@@ -252,7 +252,7 @@ fn encrypted(path: &Path) -> Zeroizing<String> {
     use store::seal::{MailboxId, MailboxKey};
     store::save(path, &mailbox("Another")).unwrap();
     let key = MailboxKey::random().unwrap();
-    store::convert::encrypt(path, MailboxId::random().unwrap(), &key, &Default::default()).unwrap();
+    store::convert::encrypt(path, MailboxId::random().unwrap(), &key, 0, &Default::default()).unwrap();
     store::lock_again(path).unwrap();
     key.recovery()
 }
@@ -294,7 +294,8 @@ fn opening_another_encrypted_mailbox_asks_for_its_recovery_key() {
 fn what_the_engine_and_the_host_say_is_what_is_translated() {
     use store::seal;
     let said =
-        [seal::LOCKED, seal::WRONG_KEY, &seal::BadRecovery::Check.to_string(), mailbox_keys::NO_STORE, mailbox_keys::NOT_KEPT].map(str::to_string);
+        [seal::LOCKED, seal::WRONG_KEY, &seal::BadRecovery::Check.to_string(), mailbox_keys::NO_STORE, mailbox_keys::NOT_KEPT, store::convert::AWAY]
+            .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
 }
 
@@ -353,4 +354,100 @@ fn the_pages_fit_in_both_looks() {
         w.run_steps(4);
         look(&mut w, "Open");
     }
+}
+
+/// Turn encryption on as far as the last button.
+fn up_to_the_last_step(w: &mut Window) {
+    press(w, "Encrypt This Mailbox…");
+    press(w, "Continue");
+    press(w, "I have kept it");
+    if let Some(Step::TypeBack { prepared, typed, .. }) = &mut w.state_mut().mailbox_encryption.step {
+        *typed = prepared.recovery().split('-').nth(prepared.asked_group() - 1).unwrap().to_string();
+    }
+    w.run_steps(2);
+}
+
+#[test]
+fn missing_mail_is_asked_about_and_nothing_is_changed_until_the_owner_goes_on() {
+    let (t, file, keys, mut w) = window("missing");
+    // Every content file but one, damaged.
+    let mut mb = mailbox("Hello");
+    let folder = mb.inbox().unwrap();
+    for n in 0..3 {
+        let html = Some(format!("<p>{n}</p>").repeat(400));
+        mb.add_message(Message { folder, body: mailcraft_model::Body { html, ..Default::default() }, ..Default::default() }).unwrap();
+    }
+    store::save(&file, &mb).unwrap();
+    let content = t.0.join("mailbox.mailcraft.blobs");
+    let all: Vec<PathBuf> = std::fs::read_dir(&content)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .flat_map(|sub| std::fs::read_dir(sub.path()).unwrap().flatten().map(|e| e.path()))
+        .collect();
+    assert_eq!(all.len(), 3);
+    for file in &all[1..] {
+        std::fs::write(file, b"short").unwrap();
+    }
+    up_to_the_last_step(&mut w);
+    press(&mut w, "Encrypt");
+    assert_eq!(step(&w), "missing");
+    assert!(said(&w).contains("2 bodies, attachments or headers"));
+    press(&mut w, "Cancel");
+    assert_eq!((step(&w), store::sealed_id(&file).unwrap()), (Value::Null, None));
+    assert!(keys.0.lock().unwrap().is_empty(), "the key goes with the question");
+    up_to_the_last_step(&mut w);
+    press(&mut w, "Encrypt");
+    press(&mut w, "Go On Without Them");
+    assert_eq!(step(&w), "said");
+    assert!(store::sealed_id(&file).unwrap().is_some());
+    assert_eq!(all.iter().filter(|f| f.exists()).count(), 2, "the damaged ones are the only ones there are");
+}
+
+/// A saver that is busy for as long as it is told to be, and that nobody may wait for.
+struct Busy(Arc<std::sync::atomic::AtomicBool>);
+
+impl mailcraft_engine::io::BackgroundSave for Busy {
+    fn follow(&self, _: &Path) {}
+    fn submit(&self, _: &Path, _: &Mailbox, _: u64) {}
+    fn reports(&self) -> Vec<mailcraft_engine::io::SaveReport> {
+        Vec::new()
+    }
+    fn progress(&self) -> Option<mailcraft_engine::io::SaveProgress> {
+        self.0.load(std::sync::atomic::Ordering::Relaxed).then(Default::default)
+    }
+    fn flush(&self) {
+        panic!("the window waited for a save");
+    }
+}
+
+#[test]
+fn a_save_under_way_goes_first_and_the_window_does_not_wait_for_it() {
+    let (_t, file, _keys, mut w) = window("busy");
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    w.state_mut().services.saver = Some(Box::new(Busy(busy.clone())));
+    up_to_the_last_step(&mut w);
+    press(&mut w, "Encrypt");
+    w.run_steps(6);
+    assert_eq!((step(&w), store::sealed_id(&file).unwrap()), (json!("converting"), None));
+    busy.store(false, std::sync::atomic::Ordering::Relaxed);
+    w.run_steps(6);
+    assert_eq!(step(&w), Value::Null);
+    assert!(store::sealed_id(&file).unwrap().is_some());
+}
+
+#[test]
+fn every_button_can_be_reached_in_a_small_window() {
+    let (_t, _file, _keys, mut w) = window("small");
+    w.set_size(egui::vec2(520.0, 260.0));
+    w.run_steps(4);
+    let _ = asked(w.state_mut(), "ui.encryptMailbox");
+    w.run_steps(4);
+    let bottom = |w: &Window| w.get_by_label("Continue").rect().max.y;
+    assert!(bottom(&w) > 260.0, "it doesn't fit: {}", bottom(&w));
+    w.get_by_label("Continue").scroll_to_me();
+    w.run_steps(20);
+    assert!(bottom(&w) <= 260.0, "{}", bottom(&w));
+    press(&mut w, "Continue");
+    assert_eq!(step(&w), "recoveryKey");
 }

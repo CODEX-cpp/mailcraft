@@ -1696,8 +1696,9 @@ msgstr "დაეთანხმეთ თქვენი იდენტობ�
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr ""
+msgstr "შეტყობინებები მხოლოდ იმას ამბობს, რომ ფოსტა მოვიდა ან შეხსენების დრო დადგა. საზიარო ეკრანისთვის ან იმ შეტყობინებებისთვის, რომლებიც ჩაკეტილ კომპიუტერზე ჩანს."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2155,8 +2156,9 @@ msgstr "ამ ბრაუზერში შენახულ საფოს
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
-msgstr ""
+msgstr "ამასობაში სხვა საფოსტო ყუთი გაიხსნა, ამიტომ არაფერი შეცვლილა. თავიდან დაიწყეთ იმ საფოსტო ყუთისთვის, რომელიც გსურთ."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -2614,8 +2616,9 @@ msgstr "სურათების, რომლებიც ვერ ჩა�
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Ask the Credential Store Again"
-msgstr ""
+msgstr "ავტორიზაციის მონაცემების საცავისთვის ხელახლა მიმართვა"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -2685,8 +2688,9 @@ msgstr "სერვერის გამოკითხვა…"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Asking the system's credential store…"
-msgstr ""
+msgstr "მიმდინარეობს სისტემის ავტორიზაციის მონაცემების საცავისთვის მიმართვა…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -4739,8 +4743,9 @@ msgstr "გაგრძელება"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Continue Without It"
-msgstr ""
+msgstr "გასაღების გარეშე გაგრძელება"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -5348,8 +5353,9 @@ msgstr "„მონაცემების დაზოგვა“ ჩარ�
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Data in this browser"
-msgstr ""
+msgstr "მონაცემები ამ ბრაუზერში"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -6095,8 +6101,9 @@ msgstr "სურათების ჩამოტვირთვა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Download Pictures Without Encryption"
-msgstr ""
+msgstr "სურათების ჩამოტვირთვა დაშიფვრის გარეშე"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -6124,8 +6131,9 @@ msgstr "კონტაქტებისგან მიღებულ წე�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Download Without Encryption"
-msgstr ""
+msgstr "ჩამოტვირთვა დაშიფვრის გარეშე"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6213,13 +6221,15 @@ msgstr "ამ წერილის თავდაპირველი ბა
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Download without encryption"
-msgstr ""
+msgstr "ჩამოტვირთვა დაშიფვრის გარეშე"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "Download without encryption…"
-msgstr ""
+msgstr "ჩამოტვირთვა დაშიფვრის გარეშე…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6667,13 +6677,15 @@ msgstr "დაშიფვრა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Encrypt This Mailbox"
-msgstr ""
+msgstr "ამ საფოსტო ყუთის დაშიფვრა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypt This Mailbox…"
-msgstr ""
+msgstr "ამ საფოსტო ყუთის დაშიფვრა…"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -6703,8 +6715,9 @@ msgstr[1] "გაგზავნისას დაშიფრულია {n} 
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
-msgstr ""
+msgstr "საფოსტო ყუთი იშიფრება…"
 
 #. command label, interface
 #: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
@@ -6938,8 +6951,9 @@ msgstr "ყველაფერი დანარჩენი წაიშა�
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Everything else is gone. MailCraft starts again when you close this."
-msgstr ""
+msgstr "დანარჩენი ყველაფერი წაიშალა. როცა ამას დახურავთ, MailCraft ხელახლა გაეშვება."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6955,8 +6969,9 @@ msgstr "საქაღალდეში „{folder}“ ყველაფე�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole."
-msgstr ""
+msgstr "ყველაფერი თავიდან იწერება და შესამოწმებლად უკან იკითხება, სანამ საფოსტო ყუთი ახალზე გადაერთვება. თუ ამასობაში კომპიუტერი გაჩერდება, საფოსტო ყუთი მთლიანი დარჩება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -7202,8 +7217,9 @@ msgstr "ფაილი:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr ""
+msgstr "საფოსტო ყუთის დაშიფვრის შეცვლამდე არსებული ფაილები ჯერ კიდევ მის გვერდითაა. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -8183,6 +8199,12 @@ msgstr "გადასვლა"
 msgid "Go Back to the Previous Version"
 msgstr "წინა ვერსიაზე დაბრუნება"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Go On Without Them"
+msgstr "მათ გარეშე გაგრძელება"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8407,8 +8429,9 @@ msgstr "ჯგუფი"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Group of the recovery key"
-msgstr ""
+msgstr "აღდგენის გასაღების ჯგუფი"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -8568,8 +8591,9 @@ msgstr "MailCraft-ის დამალვა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Hide Names and Subjects in Titles and Alerts"
-msgstr ""
+msgstr "სახელებისა და თემების დამალვა სათაურებსა და შეტყობინებებში"
 
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
@@ -8591,8 +8615,9 @@ msgstr "დეტალების დამალვა"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
-msgstr ""
+msgstr "სახელებისა და თემების დამალვა სამუშაო მაგიდის შეტყობინებებსა და ფანჯრების სათაურებში"
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -8752,8 +8777,9 @@ msgstr "ასლი მაქვს: ჩანაცვლება"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "I have kept it"
-msgstr ""
+msgstr "გასაღები შევინახე"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -8838,6 +8864,12 @@ msgstr "თუ იმ გვერდზე წერია, რომ ადმ
 #, fuzzy
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
 msgstr "თუ ეს ვარიანტი არ არის, {service} ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If they may still come back (from a backup, a cloud drive or another disk), cancel, bring them back and try again. If you go on, everything else is converted, and what is damaged stays where it is."
+msgstr "თუ მათი დაბრუნება ჯერ კიდევ შესაძლებელია (სარეზერვო ასლიდან, ღრუბლოვანი დისკიდან ან სხვა დისკიდან), გააუქმეთ, დააბრუნეთ ისინი და კიდევ სცადეთ. თუ გააგრძელებთ, დანარჩენი ყველაფერი გარდაიქმნება, დაზიანებული კი თავის ადგილას დარჩება."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -9508,8 +9540,9 @@ msgstr "ვერ გაიხსნა: გასაღები მას ვ�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start."
-msgstr ""
+msgstr "ის საფოსტო ყუთს არ იცავს, სანამ ამ კომპიუტერში შესული ხართ. თქვენ მიერ ექსპორტირებული ან შენახული წერილები, გახსნილი დანართები და MailCraft-ის პარამეტრები არ იშიფრება. MailCraft-ის უფრო ძველი ვერსია საფოსტო ყუთს ვერ გახსნის. ძიება თავის ინდექსს ყოველ გაშვებაზე თავიდან აგებს."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -11185,8 +11218,9 @@ msgstr "საფოსტო ყუთი"
 
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Mailbox Encryption"
-msgstr ""
+msgstr "საფოსტო ყუთის დაშიფვრა"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -11682,13 +11716,15 @@ msgstr "Microsoft-ს ამ მისამართზე საფოსტ�
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Microsoft is being asked already: finish on its page in the browser"
-msgstr ""
+msgstr "Microsoft-ს მოთხოვნა უკვე გაეგზავნა: დაასრულეთ მის გვერდზე ბრაუზერში"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
-msgstr ""
+msgstr "Microsoft-ს ყველგან გამოჰყავს {address} ანგარიშიდან. ამას შეიძლება რამდენიმე წუთი დასჭირდეს."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
@@ -11842,8 +11878,9 @@ msgstr "თქვენი ნებართვის მოსათხოვ�
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
-msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
-msgstr ""
+#, fuzzy
+msgid "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
+msgstr "ამ ნებართვის მოსათხოვნად Microsoft-ის გვერდი იხსნება. Microsoft ამის დაშვების უფლებას მხოლოდ თქვენი ორგანიზაციის ადმინისტრატორს აძლევს, ერთხელ, ორგანიზაციის ყველა წევრისთვის."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -14351,8 +14388,9 @@ msgstr "შეხვედრის დროის შეცვლა მხო
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Only the owner can sign out of Microsoft everywhere, in the window"
-msgstr ""
+msgstr "Microsoft-იდან ყველგან გასვლა მხოლოდ მფლობელს შეუძლია, ფანჯარაში"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -14410,8 +14448,9 @@ msgstr "მხოლოდ მაშინ, როცა MailCraft წინა 
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
-msgstr ""
+msgstr "ამის გაკეთება მხოლოდ თქვენ შეგიძლიათ, დაწკაპუნებით აქ: ფაილი › ინფორმაცია. სკრიპტისთვის ან აგენტისთვის ეს არასოდეს სრულდება"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -14557,8 +14596,9 @@ msgstr "გაგზავნილი წერილის ახალი წ
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Open an Encrypted Mailbox"
-msgstr ""
+msgstr "დაშიფრული საფოსტო ყუთის გახსნა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -14700,8 +14740,9 @@ msgstr "ამ წერილის გახსნა თქვენი გ�
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Open with the Recovery Key"
-msgstr ""
+msgstr "აღდგენის გასაღებით გახსნა"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -16091,13 +16132,15 @@ msgstr "Google-თან ხელახლა დაკავშირება
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Recovery Key"
-msgstr ""
+msgstr "აღდგენის გასაღები"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Recovery key"
-msgstr ""
+msgstr "აღდგენის გასაღები"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16311,8 +16354,9 @@ msgstr "MailCraft-ის მონაცემების წაშლა ა�
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Remove MailCraft's data from this browser…"
-msgstr ""
+msgstr "MailCraft-ის მონაცემების წაშლა ამ ბრაუზერიდან…"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18777,13 +18821,15 @@ msgstr "პროგრესის ჩვენება"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Show Recovery Key"
-msgstr ""
+msgstr "აღდგენის გასაღების ჩვენება"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Show Recovery Key…"
-msgstr ""
+msgstr "აღდგენის გასაღების ჩვენება…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -19143,13 +19189,15 @@ msgstr "ხელახლა შესვლა ავტომატური 
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign Out Everywhere"
-msgstr ""
+msgstr "ყველგან გასვლა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Sign Out of Microsoft Everywhere"
-msgstr ""
+msgstr "Microsoft-იდან ყველგან გასვლა"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
@@ -19201,8 +19249,9 @@ msgstr "ხელახლა შედით: Microsoft-ის გვერდ�
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
-msgstr ""
+msgstr "ყველგან გასასვლელად შედით Microsoft-ის გვერდზე ბრაუზერში"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19308,13 +19357,15 @@ msgstr "სანაცვლოდ შესვლა თქვენი იდ
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign out everywhere"
-msgstr ""
+msgstr "ყველგან გასვლა"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign out everywhere…"
-msgstr ""
+msgstr "ყველგან გასვლა…"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19642,8 +19693,9 @@ msgstr "ნაწილი ჯერ კიდევ იქ არის, რო
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
-msgstr ""
+msgstr "ნაწილი ჯერ კიდევ დარჩა, როგორც ზემოთაა ჩამოთვლილი. როცა ამას დახურავთ, MailCraft ხელახლა გაეშვება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -19671,13 +19723,15 @@ msgstr "ზოგი მათგანი მონაწილეებს ა
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
-msgstr ""
+msgstr "ამ წერილის ზოგიერთი სურათი დაშიფრული კავშირით ვერ ჩამოიტვირთა. ასეთი კავშირის გარეშე თქვენსა და გამგზავნის სერვერს შორის ქსელში მყოფ ნებისმიერს შეუძლია დაინახოს, რომელ სურათებს ჩამოტვირთავთ, და შეცვალოს ისინი."
 
 #. interface
 #: crates/ui-egui/src/private_settings.rs
+#, fuzzy
 msgid "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
-msgstr ""
+msgstr "თქვენი ზოგიერთი პარამეტრის (მაგალითად, დამახსოვრებული გამგზავნებისა და ბოლო ფაილების) წაკითხვა შეუძლებელია: მათი გასაღები ამ კომპიუტერის ავტორიზაციის მონაცემების საცავში არ არის. MailCraft მათ ინახავს და გასაღების დაბრუნებისას ისინიც დაბრუნდება."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -19903,18 +19957,21 @@ msgstr "შეჩერება"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Stop Encrypting"
-msgstr ""
+msgstr "დაშიფვრის შეწყვეტა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Stop Encrypting This Mailbox"
-msgstr ""
+msgstr "ამ საფოსტო ყუთის დაშიფვრის შეწყვეტა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Stop Encrypting This Mailbox…"
-msgstr ""
+msgstr "ამ საფოსტო ყუთის დაშიფვრის შეწყვეტა…"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -20278,8 +20335,9 @@ msgstr "დადასტურების უკან წაღება"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
-msgstr ""
+msgstr "როცა საზიარო კომპიუტერთან მუშაობას დაასრულებთ, წაშალეთ ყველაფერი, რასაც MailCraft აქ ინახავს, და კვალი ნუ დატოვებთ."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -20655,8 +20713,9 @@ msgstr "ეს GitHub-ის მომხმარებლის სახე�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "That isn't it. Look at the key you kept; Cancel starts over with another key."
-msgstr ""
+msgstr "ეს არ არის სწორი. ნახეთ თქვენ მიერ შენახული გასაღები; „გაუქმება“ თავიდან იწყებს სხვა გასაღებით."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -20936,8 +20995,9 @@ msgstr "ბრაუზერს ფაილების მისამარ�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption_none.rs
+#, fuzzy
 msgid "The browser keeps no mailbox file to encrypt"
-msgstr ""
+msgstr "ბრაუზერი არ ინახავს საფოსტო ყუთის ფაილს, რომლის დაშიფვრაც შეიძლებოდა"
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -21563,8 +21623,9 @@ msgstr "ფაილის საიდუმლო ფრაზა:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them."
-msgstr ""
+msgstr "დაუშიფრავი ფაილები ამის შემდეგ წაიშლება. SSD დისკზე, სისტემის მყისიერ ასლში ან სარეზერვო ასლში მათი შიგთავსი შეიძლება მაინც დარჩეს."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21660,8 +21721,9 @@ msgstr "დატოვებული კონტაქტი ყოველ�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."
-msgstr ""
+msgstr "გასაღების შენახვა სისტემის ავტორიზაციის მონაცემების საცავში ვერ მოხერხდა: შემდეგ ჯერზე აღდგენის გასაღები კვლავ მოგეთხოვებათ."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21683,8 +21745,9 @@ msgstr "გასაღები დადასტურებულად ა�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
-msgstr ""
+msgstr "გასაღები სისტემის ავტორიზაციის მონაცემების საცავში არ არის. თქვენ მიერ ჩაწერილი აღდგენის გასაღები ერთადერთი ასლია."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21700,8 +21763,9 @@ msgstr "გასაღები ამ კომპიუტერიდან 
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
-msgstr ""
+msgstr "სტატუსის ზოლის ზემოთ გამოჩენილი სტრიქონი Microsoft-ის სამსახურის ან სასწავლებლის ანგარიშის წაშლის შემდეგ"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21777,8 +21841,9 @@ msgstr "ამ ანგარიშის ფოსტა შემდეგ Mi
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
-msgstr ""
+msgstr "ფოსტა, დანართები, კალენდრები და კონტაქტები, რომლებსაც MailCraft ამ კომპიუტერზე ინახავს, იშიფრება გასაღებით, რომელიც სისტემის ავტორიზაციის მონაცემების საცავში ინახება. ვინც დისკს ან ფაილების ასლს ჩაიგდებს ხელში, ამ გასაღების გარეშე მათ ვერ წაიკითხავს."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -21812,28 +21877,33 @@ msgstr "საფოსტო ყუთი ამ სერვერიდან
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is encrypted on this computer now."
-msgstr ""
+msgstr "საფოსტო ყუთი ამ კომპიუტერზე ახლა დაშიფრულია."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is encrypted on this computer. Its key is in the system's credential store."
-msgstr ""
+msgstr "საფოსტო ყუთი ამ კომპიუტერზე დაშიფრულია. მისი გასაღები სისტემის ავტორიზაციის მონაცემების საცავშია."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is no longer encrypted on this computer."
-msgstr ""
+msgstr "საფოსტო ყუთი ამ კომპიუტერზე აღარ არის დაშიფრული."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
-msgstr ""
+msgstr "საფოსტო ყუთი ამ კომპიუტერის დისკზე კვლავ დაუშიფრავად ჩაიწერება: ვინც დისკს ან ფაილების ასლს ჩაიგდებს ხელში, მის წაკითხვას შეძლებს."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox isn't encrypted on this computer: whoever can read its files can read your mail."
-msgstr ""
+msgstr "საფოსტო ყუთი ამ კომპიუტერზე დაშიფრული არ არის: ვისაც მისი ფაილების წაკითხვა შეუძლია, თქვენი ფოსტის წაკითხვაც შეუძლია."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21867,18 +21937,21 @@ msgstr "ამ ბრაუზერში შენახული საფო
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox's encryption can't be changed here: it isn't kept in a file of this computer"
-msgstr ""
+msgstr "საფოსტო ყუთის დაშიფვრის შეცვლა აქ შეუძლებელია: ის ამ კომპიუტერის ფაილში არ ინახება"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The mailbox's encryption is being changed"
-msgstr ""
+msgstr "საფოსტო ყუთის დაშიფვრა იცვლება"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox's encryption wasn't changed."
-msgstr ""
+msgstr "საფოსტო ყუთის დაშიფვრა არ შეცვლილა."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -22266,13 +22339,15 @@ msgstr "მიმღებები შეიცვალა, სანამ �
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The recovery key is on the clipboard: paste it into your password manager, then copy something else."
-msgstr ""
+msgstr "აღდგენის გასაღები გაცვლის ბუფერშია: ჩასვით ის პაროლების მენეჯერში, შემდეგ კი სხვა რამე დააკოპირეთ."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The recovery key is shown here. Copy puts it on the clipboard."
-msgstr ""
+msgstr "აღდგენის გასაღები აქ ჩანს. „კოპირება“ მას გაცვლის ბუფერში ათავსებს."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22487,8 +22562,9 @@ msgstr "გამგზავნის სახელად ჩანს {shown
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
-msgstr ""
+msgstr "როგორც ჩანს, გამგზავნის სერვერი ამ სურათებს დაშიფრული კავშირით არ გვთავაზობს. ჯერ დაგეკითხებათ."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23086,8 +23162,9 @@ msgstr "სისტემის ავტორიზაციის მონ�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
-msgstr ""
+msgstr "სისტემის ავტორიზაციის მონაცემების საცავმა გასაღების შენახვა და უკან დაბრუნება ვერ შეძლო, ამიტომ საფოსტო ყუთი არ დაიშიფრა: გასაღების გარეშე MailCraft შემდეგ გაშვებაზე საფოსტო ყუთს ვერ გახსნიდა."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -23241,8 +23318,9 @@ msgstr "გაცვლის ბუფერში სურათი არ �
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "There is no removed Microsoft account to sign out"
-msgstr ""
+msgstr "არ არის Microsoft-ის წაშლილი ანგარიში, საიდანაც გასვლა იქნებოდა საჭირო"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23319,6 +23397,18 @@ msgid "These are meetings somebody else organizes; you are invited to them. Dele
 msgstr "ეს შეხვედრებია, რომლებსაც სხვა აწყობს; თქვენ მოწვეული ხართ. მათი წაშლა მხოლოდ თქვენი კალენდრიდან შლის მათ და ორგანიზატორი ვერ გაიგებს, რომ არ მოხვალთ. მათი უარყოფა ორგანიზატორს ატყობინებს, თუ ამას აირჩევთ."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
+msgstr "ესენი ჯერ კიდევ დარჩა, რადგან მათი წაშლა ვერ მოხერხდა ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა ან რაც MailCraft-ისა არ არის. წაშალეთ ისინი თავად, როცა აღარ დაგჭირდებათ:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "ესენი ჯერ კიდევ დარჩა, რადგან მათი წაშლა ვერ მოხერხდა ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა ან რაც MailCraft-ისა არ არის. მათში შეიძლება დაუშიფრავი ფოსტა იყოს. წაშალეთ ისინი თავად, როცა აღარ დაგჭირდებათ:"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "These are the answers this computer has been told of."
@@ -23337,20 +23427,16 @@ msgid "These contacts can't be merged here: fewer than two of them can be change
 msgstr "ამ კონტაქტების აქ გაერთიანება შეუძლებელია: მათგან ორზე ნაკლების შეცვლაა შესაძლებელი."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:"
+msgstr "ეს ასლები, რომლებიც საფოსტო ყუთის ფაილის დაზიანების ან შეცვლისას შეინახა, დაშიფრული რჩება, ისევე როგორც საქაღალდე მათი შიგთავსით. შეინახეთ აღდგენის გასაღები მანამ, სანამ ამ ასლებს ინახავთ:"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "These could not be removed. Remove them yourself:"
 msgstr "ესენი ვერ წაიშალა. წაშალეთ ისინი თავად:"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed and may hold mail that isn't encrypted. Remove them yourself:"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed. Remove them yourself:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -23901,6 +23987,14 @@ msgid "This event is kept by the server of {who}. It can be moved to another cal
 msgstr "ამ ღონისძიებას ანგარიშის {who} სერვერი ინახავს. მისი გადატანა შეიძლება ამ ანგარიშის სხვა კალენდარში, მაგრამ არა მის გარეთ: გარეთ გატანა იქ მას წაშლიდა."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This file (an older copy of the mailbox, or the report of an import) isn't encrypted, and is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These files (older copies of the mailbox and reports of imports) aren't encrypted, and are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] "ეს ფაილი (საფოსტო ყუთის უფრო ძველი ასლი ან იმპორტის ანგარიში) დაშიფრული არ არის და ისიც წაიშლება. შესანარჩუნებლად ჯერ სხვაგან გადაიტანეთ:"
+msgstr[1] "ეს ფაილები (საფოსტო ყუთის უფრო ძველი ასლები და იმპორტის ანგარიშები) დაშიფრული არ არის და ისინიც წაიშლება. შესანარჩუნებლად ჯერ სხვაგან გადაიტანეთ:"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "This file can't be imported: {why}"
@@ -24064,8 +24158,9 @@ msgstr "ამ გასაღებს საიდუმლო ფრაზა
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."
-msgstr ""
+msgstr "ეს გასაღები საფოსტო ყუთს ხსნის, როცა სისტემის ავტორიზაციის მონაცემების საცავი ვერ ხსნის. შეინახეთ ის სხვაგან და არა ამ კომპიუტერზე."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -24383,8 +24478,9 @@ msgstr "ამ წერილის ციფრული ხელმოწე
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "This message's pictures are downloaded over an encrypted connection only"
-msgstr ""
+msgstr "ამ წერილის სურათები მხოლოდ დაშიფრული კავშირით ჩამოიტვირთება"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24401,13 +24497,6 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "ეს ჩანაწერებს ({n}) გადაიტანს, ყველაზე ადრეულს დროით: {when}, დანარჩენებს იმდენივეთი, {to}."
 msgstr[1] "ეს ჩანაწერებს ({n}) გადაიტანს, ყველაზე ადრეულს დროით: {when}, დანარჩენებს იმდენივეთი, {to}."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "This older copy of the mailbox, which isn't encrypted, is deleted too. Move it elsewhere first to keep it:"
-msgid_plural "These older copies of the mailbox, which aren't encrypted, are deleted too. Move them elsewhere first to keep them:"
-msgstr[0] ""
-msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -24471,8 +24560,9 @@ msgstr "ეს სურათი ჩამოიტვირთა, მაგ�
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
-msgstr ""
+msgstr "ეს წაშლის ყველაფერს, რასაც MailCraft ამ ბრაუზერში ინახავს: საფოსტო ყუთს თავისი ფოსტით, კონტაქტებით, კალენდრითა და დავალებებით, და პარამეტრებს. შეუნახავი ცვლილებები დაიკარგება და MailCraft ცარიელი გაეშვება ხელახლა."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -24524,8 +24614,9 @@ msgstr "ამ ხელმოწერას სურათი ან სა�
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
-msgstr ""
+msgstr "ეს {address} ანგარიშიდან Microsoft-ში ყველგან გამოგიყვანთ: ყველა პროგრამაში, ტელეფონსა და ბრაუზერში, რომელიც ამ ანგარიშს იყენებს, და არა მხოლოდ MailCraft-ში, ხელახლა შესვლა იქნება საჭირო. Microsoft-ს მხოლოდ MailCraft-ის შესვლის დასრულების საშუალება არ აქვს."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -25065,8 +25156,9 @@ msgstr "ორგანიზაციის მისამართები�
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
-msgstr ""
+msgstr "აკრიფეთ აღდგენის გასაღების ჯგუფი {n} იქიდან, სადაც ის შეინახეთ, რათა აჩვენოთ, რომ გასაღები გაქვთ."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -25636,8 +25728,9 @@ msgstr "გაგზავნამდე მოცდა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Wait for the import to finish first"
-msgstr ""
+msgstr "ჯერ დაელოდეთ იმპორტის დასრულებას"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -26059,8 +26152,9 @@ msgstr "გამორთვისას ვებიდან მიღებ�
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
-msgstr ""
+msgstr "გასაღების გარეშე MailCraft ცარიელი საფოსტო ყუთით ეშვება, რომელიც არსად ინახება, დაშიფრულს კი ისე ტოვებს, როგორიც არის."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -26220,8 +26314,9 @@ msgstr "წერა ღია ფონზე"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."
-msgstr ""
+msgstr "ჩაიწერეთ ეს გასაღები ან შეინახეთ პაროლების მენეჯერში, სხვაგან და არა ამ კომპიუტერზე. ის საფოსტო ყუთს ხსნის, როცა სისტემის ავტორიზაციის მონაცემების საცავი ვერ ხსნის."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -26249,8 +26344,9 @@ msgstr "დაწერეთ ხელმოწერა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Writing the mailbox in the clear…"
-msgstr ""
+msgstr "საფოსტო ყუთი დაუშიფრავად იწერება…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26380,8 +26476,9 @@ msgstr "თქვენ ეს წერილი გადააგზავნ
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
-msgstr ""
+msgstr "მიიღებთ აღდგენის გასაღებს, რომელიც უნდა ჩაიწეროთ. თუ ავტორიზაციის მონაცემების საცავი გასაღებს დაკარგავს და აღდგენის გასაღები არ გაქვთ, საფოსტო ყუთს ვეღარავინ გახსნის: დაბრუნდება მხოლოდ ის ფოსტა, რომელიც ჯერ კიდევ სერვერზეა."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -26583,8 +26680,9 @@ msgstr "თქვენს საფოსტო ყუთში არის: {
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Your mailbox is encrypted"
-msgstr ""
+msgstr "თქვენი საფოსტო ყუთი დაშიფრულია"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28057,13 +28155,15 @@ msgstr "ერთზე მეტ პრიორიტეტს აყენე
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "it stopped before it was done"
-msgstr ""
+msgstr "პროცესი დასრულებამდე შეწყდა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
-msgstr ""
+msgstr "პროცესი დასრულებამდე შეწყდა; საფოსტო ყუთი მთლიანია, ისეთი, როგორიც იყო, ან ისეთი, როგორიც უნდა გამხდარიყო"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
@@ -28809,6 +28909,12 @@ msgstr "ვადაგადაცილებული"
 msgid "owner"
 msgstr "მფლობელი"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+msgstr "საფოსტო ყუთის შიგთავსის ნაწილი ამჟამად ამ კომპიუტერზე არ არის (ღრუბლოვანმა დისკმა გაიტანა, დისკი ან საზიარო საქაღალდე დაკავშირებული არ არის, ან მისი საქაღალდე ჯერ კიდევ კოპირდება); არაფერი შეცვლილა: დააბრუნეთ ის და კიდევ სცადეთ"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -29169,8 +29275,9 @@ msgstr "ეს ზედმეტად მალეა: აირჩიეთ �
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"
-msgstr ""
+msgstr "ეს არ არის აღდგენის გასაღები იმ სახით, როგორითაც მას MailCraft წერს: მოძებნეთ არასწორად აკრეფილი ასო ან ციფრი"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -29186,8 +29293,9 @@ msgstr "ეს სიაში არ არის"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "that isn't the key of this mailbox (or the beginning of its file is damaged)"
-msgstr ""
+msgstr "ეს არ არის ამ საფოსტო ყუთის გასაღები (ან მისი ფაილის დასაწყისი დაზიანებულია)"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -30019,8 +30127,9 @@ msgstr "სახელის მოძიება ვერ მოხერხ
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr ""
+msgstr "იქ შენახული ზოგიერთი შესვლის მონაცემისა და პირადი გასაღების სახელის წაკითხვა ვერ მოხერხდა, ამიტომ ისინი შეიძლება ჯერ კიდევ იქ იყოს: მოძებნეთ ჩანაწერები სახელით MailCraft"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -31068,8 +31177,9 @@ msgstr "ამ საფოსტო ყუთში აღარ არის �
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"
-msgstr ""
+msgstr "ეს საფოსტო ყუთი დაშიფრულია და მისი გასაღები მიუწვდომელია; გასახსნელად შეიყვანეთ მისი აღდგენის გასაღები"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -31617,8 +31727,9 @@ msgstr "{address} ჰგავს მისამართს {like}, რომ�
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "{address} wasn't signed out everywhere"
-msgstr ""
+msgstr "{address}: ყველგან გასვლა არ შესრულდა"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32050,8 +32161,9 @@ msgstr "ანგარიშის {name} გაგზავნა/მიღე
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."
-msgstr ""
+msgstr "{name} დაშიფრულია და ამ კომპიუტერის ავტორიზაციის მონაცემების საცავში მისი გასაღები არ არის. გასახსნელად აკრიფეთ მისი აღდგენის გასაღები."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -32375,10 +32487,19 @@ msgstr[1] "საფოსტო ყუთის შიგთავსის ს
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "{n} body or attachment was missing or damaged already, and still is."
-msgid_plural "{n} bodies or attachments were missing or damaged already, and still are."
-msgstr[0] ""
-msgstr[1] ""
+#, fuzzy
+msgid "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet."
+msgid_plural "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
+msgstr[0] "თქვენი ფოსტის {n} ტექსტი, დანართი ან სათაური ამ კომპიუტერზე აკლია ან დაზიანებულია. ჯერ არაფერი შეცვლილა."
+msgstr[1] "თქვენი ფოსტის {n} ტექსტი, დანართი ან სათაური ამ კომპიუტერზე აკლია ან დაზიანებულია. ჯერ არაფერი შეცვლილა."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header was missing or damaged already, and still is."
+msgid_plural "{n} bodies, attachments or headers were missing or damaged already, and still are."
+msgstr[0] "{n} ტექსტი, დანართი ან სათაური უკვე აკლდა ან დაზიანებული იყო და ახლაც ასეა."
+msgstr[1] "{n} ტექსტი, დანართი ან სათაური უკვე აკლდა ან დაზიანებული იყო და ახლაც ასეა."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

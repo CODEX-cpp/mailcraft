@@ -765,9 +765,10 @@ fn replay_records(
 }
 
 /// Give `each` the payload of every record of an encrypted mailbox's file kept aside, in the clear
-/// (`r` stands after its header), whether a commit closes it or not. Whether all of it was read: a
-/// record cut short at the end is one no save finished, but one that is there and doesn't decrypt
-/// says that something of the file isn't known.
+/// (`r` stands after its header), whether a commit closes it or not. Whether all of it was read:
+/// one that doesn't decrypt says that something of the file isn't known, and so does one that goes
+/// past the end of the file. That may be a save that was cut short, or damage to the length of a
+/// record with others after it: the two look the same, and the second may name anything.
 pub fn each_payload(mut r: impl Read, file_len: u64, vault: &Arc<Vault>, head: &seal::Header, mut each: impl FnMut(&[u8])) -> std::io::Result<bool> {
     let (segment, chain) = vault.first_segment(head).map_err(std::io::Error::other)?;
     let mut opening = Opening { sealed: Some((vault, segment, chain)), closed: false };
@@ -786,7 +787,7 @@ pub fn each_payload(mut r: impl Read, file_len: u64, vault: &Arc<Vault>, head: &
                     Rec::Op(Op::Delete(_)) | Rec::Commit(_) | Rec::Segment => {}
                 }
             }
-            Err(Stop::Short) => return Ok(true),
+            Err(Stop::Short) => return Ok(false),
             Err(Stop::Bad { zero, framed: None, .. }) => return Ok(zero && zeros(&mut r)?),
             Err(Stop::Bad { .. }) => return Ok(false),
         }

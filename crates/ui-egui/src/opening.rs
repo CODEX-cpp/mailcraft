@@ -430,7 +430,12 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
                 if let Some(Trouble::Locked(why)) = o.held.as_ref().and_then(|a| a.trouble.clone())
                     && o.unlock.is_some()
                 {
-                    match locked(ui, &t, &why, &mut o.typed, watch) {
+                    // (All of it can be reached in a window that is small, or zoomed.)
+                    let chosen = egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| ui.vertical_centered(|ui| locked(ui, &t, &why, &mut o.typed, watch)).inner)
+                        .inner;
+                    match chosen {
                         Some(Locked::GoOn) => pressed = Some(None),
                         // (Read again on the host's thread, from the start.)
                         Some(with) => {

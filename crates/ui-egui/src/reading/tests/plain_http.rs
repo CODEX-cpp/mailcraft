@@ -70,6 +70,29 @@ fn plain_http_is_offered_after_https_failed_and_goes_only_on_a_yes() {
     assert!(harness.state().hit.rect("downloadPicturesUnencrypted", id).is_none());
 }
 
+/// A picture its server doesn't have, or that is too large, came over `https` to that answer: it isn't
+/// offered without, and a yes for the ones that are doesn't take it along.
+#[test]
+fn it_is_offered_only_for_those_whose_server_has_no_https() {
+    let (mut app, ids) = app_with(vec![web_message(0, "news@shop.example", "Old server", &pictures())]);
+    let id = ids[0];
+    let _host = Host::answering(&mut app, |url| {
+        Err(if url == PLAIN[0] { crate::reading::remote::NO_HTTPS.into() } else { "it is no longer there (404)".into() })
+    });
+    let plain = unencrypted(&mut app);
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, id);
+    harness.state_mut().execute("ui.downloadPictures", json!({"message": id})).unwrap();
+    harness.run_steps(12);
+    assert!(harness.state().hit.rect("downloadPicturesUnencrypted", id).is_some());
+    harness.state_mut().execute("ui.downloadPicturesUnencrypted", json!({"message": id})).unwrap();
+    harness.run_steps(12);
+    assert_eq!(*plain.lock().unwrap(), [PLAIN[0]]);
+    assert_eq!(shown(&harness, id), (1, 2, 2));
+    assert!(says(&harness, "Try again"));
+    assert!(harness.state().hit.rect("downloadPicturesUnencrypted", id).is_none(), "the others' servers have https");
+}
+
 #[test]
 fn it_is_not_offered_where_only_https_ones_failed() {
     let (mut app, ids) = app_with(vec![web_message(0, "news@shop.example", "New server", &[SECURE.to_string()])]);

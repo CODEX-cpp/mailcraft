@@ -115,7 +115,9 @@ pub enum PictureError {
     /// It came packed in a way that isn't unpacked here, or what was packed is damaged.
     #[error("the server sent it packed in a way that can't be read")]
     Packed,
-    /// Its address is an `http://` one and asking over `https` instead came to nothing.
+    /// Its address is an `http://` one and its server has no `https`: no encrypted connection to it
+    /// was made (refused, silent, or a certificate that is no good). Not one that has it and then
+    /// didn't give the picture.
     #[error("its server couldn't be reached over an encrypted connection")]
     NoHttps,
     #[error(transparent)]
@@ -897,9 +899,11 @@ pub(crate) struct Sent<'a> {
     pub(crate) accept: &'a str,
     /// More header lines, each ending in CRLF: made by the caller from values it has checked.
     pub(crate) extra: &'a str,
+    /// The address was an `http://` one, asked for over `https` instead ([`over_https`]).
+    pub(crate) upgraded: bool,
 }
 
-const PICTURE: Sent<'static> = Sent { accept: ACCEPT, extra: "" };
+const PICTURE: Sent<'static> = Sent { accept: ACCEPT, extra: "", upgraded: false };
 
 /// One GET, on a connection of its own, to an address that was checked first; a POST of `form`
 /// (`application/x-www-form-urlencoded`) instead when there is one.
@@ -936,12 +940,16 @@ pub(crate) fn ask_with(
         (port, _) => port,
     };
     let addresses = addresses(&url.host, port, reach, deadline, cancel)?;
-    let tcp = connect(&addresses, &url.host, reach, limits, deadline, cancel)?;
+    let unencrypted = |e: PictureError| match e {
+        PictureError::Net(_) | PictureError::TimedOut if sent.upgraded => PictureError::NoHttps,
+        e => e,
+    };
+    let tcp = connect(&addresses, &url.host, reach, limits, deadline, cancel).map_err(unencrypted)?;
     if cancel.is_cancelled() {
         return Err(PictureError::Cancelled);
     }
     let line = Timed { tcp, deadline, cancel: cancel.clone() };
-    let mut line = if url.secure { secure(line, &url.host)? } else { Line::Plain(line) };
+    let mut line = if url.secure { secure(line, &url.host).map_err(unencrypted)? } else { Line::Plain(line) };
     // The address was checked when it was read: nothing in it can end a line early. And this is
     // all that is ever said: what to send, to whom, how, and that nothing more will be asked.
     let request = match form {
@@ -993,10 +1001,7 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
     // The address itself, then as many redirects as are followed, and one asking again: every
     // turn but the last of these is one or the other, so the turns are counted.
     loop {
-        let answer = ask(&at, reach, limits, left, deadline, None, cancel).map_err(|e| match e {
-            PictureError::Net(_) if upgraded => PictureError::NoHttps,
-            e => e,
-        })?;
+        let answer = ask_with(&at, reach, limits, left, deadline, None, &Sent { upgraded, ..PICTURE }, cancel)?;
         match answer.status {
             // What came packed (nobody asked for that) is unpacked, to no more than may be taken.
             200 => {

@@ -257,6 +257,10 @@ jobs:
           fi
           echo "OpenSSL and xtask make the same signature"
           rm -rf "$keys" "$scratch"
+      # The GPG signing of a release run (the .deb files and the checksums), with a throwaway key on
+      # copies of this run's files.
+      - name: The GPG signing works, with a throwaway key
+        run: packaging/ci/rehearse-gpg.sh artifacts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dry-run-sums

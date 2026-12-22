@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.new", "New Mailbox", "File", new).pure().params(r#"{"sample"?: bool (start with the sample mailbox)}"#),
         CommandSpec::new("file.open", "Open Mailbox", "File › Open & Export", open).pure().key("Mod+O").params(r#"{"path": string} | {"name": string, "data": base64}"#),
         CommandSpec::new("file.save", "Save Mailbox", "File", save).pure().key("Mod+Shift+S").params(
-            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is; without a path or an open file, answers one self-contained file's bytes as base64 `data`"#,
+            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is (an encrypted mailbox isn't saved over another file that isn't encrypted); without a path or an open file, answers one self-contained file's bytes as base64 `data`"#,
         ),
         CommandSpec::new("file.saveAs", "Save Mailbox As", "File › Open & Export", save_as)
             .pure()
@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.encryption", "Mailbox Encryption", "File › Info", encryption).pure().params(
-            r#"{} — whether the mailbox file is encrypted (`encrypted`), how many older copies of it in the clear MailCraft kept beside it (`plainCopies`), and whether something of before its encryption changed is still there (`unfinished`). Turning it on or off, and seeing the recovery key, are the owner's own clicks in the window (File › Info)"#,
+            r#"{} — whether the mailbox file is encrypted (`encrypted`), how many files in the clear MailCraft kept beside it, older copies of it and reports of imports (`plainCopies`), and whether something of before its encryption changed is still there (`unfinished`). Turning it on or off, and seeing the recovery key, are the owner's own clicks in the window (File › Info)"#,
         ),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
             r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
@@ -206,6 +206,11 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let path: Option<std::path::PathBuf> = if v.get("data").is_some() { None } else { p::str(v, "path").map(Into::into) };
     s.replace_mailbox(mailbox, path.clone());
     s.path = path;
+    // (What a change of its encryption, cut short, left beside it goes now that it is open.)
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(path) = &s.path {
+        crate::store::convert::clean_up_later(path);
+    }
     let after = after_opening(s);
     let (favorites_now_graph, fetched_again) = (after.favorites_now_graph, after.fetched_again());
     Ok(json!({

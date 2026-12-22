@@ -398,8 +398,8 @@ builds everything on `main`, unsigned, and keeps the files as workflow artifacts
 (FreeBSD only when asked for, `-f freebsd=true`: it is slow), and their `SHA256SUMS.txt` as
 `dry-run-sums` (the signing step says "unsigned"). Any maintainer may start one. It goes through
 the same jobs as a release run (build, then package, then check), checks every file against the
-digest of the job that made it, and checks that OpenSSL and xtask sign alike with a throwaway
-key. A test build names no environment, is given no secrets and publishes nothing; the Android
+digest of the job that made it, checks that OpenSSL and xtask sign alike with a throwaway key, and
+rehearses the GPG signing with another (`packaging/ci/rehearse-gpg.sh`). A test build names no environment, is given no secrets and publishes nothing; the Android
 emulator run happens on test builds, not on release runs.
 
 
@@ -412,7 +412,9 @@ online).
 Linux package managers check GPG signatures, not the ed25519 one above. `packaging/sign-gpg.sh`
 signs each .deb inside itself (`_gpgorigin`, as `debsigs` does) and `SHA256SUMS.txt` beside itself
 (`SHA256SUMS.txt.asc`), and checks every signature with the public key alone before it is published.
-Until there is a key it says so and the release goes on without.
+Until there is a key it says so and the release goes on without. The dry run rehearses it on copies of
+its own files with a throwaway key (`packaging/ci/rehearse-gpg.sh <folder>`, which runs on any computer
+with `gpg` and `ar`): each signature must verify, and one by another key must not.
 
 - **Making the key (once, by the owner, offline):** an ed25519 signing key of the project's own, with
   no passphrase and an expiry date: `gpg --quick-generate-key "MailCraft releases" ed25519 sign 2y`.

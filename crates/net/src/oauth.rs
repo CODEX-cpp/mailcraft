@@ -649,8 +649,9 @@ pub enum FavoritesRefusal {
 /// Microsoft Graph's sending, calendar, contacts, mailbox settings and, for an account kept in step
 /// through Graph, its mail; keeping the to-dos, the rules, the automatic replies and the
 /// categories in step; reading and sending from shared mailboxes and reading the calendars shared
-/// with the owner), and what reading the Favorites of Outlook through Graph takes, which is the
-/// one thing still asked for by itself. Exactly that, and nothing more.
+/// with the owner), and what reading the Favorites of Outlook through Graph takes and what
+/// ending every sign-in does, which are the two things still asked for by themselves. Exactly that,
+/// and nothing more.
 ///
 /// A sign-in asks for no more than is here: a page that asked for one permission an
 /// administrator had not approved would send the owner to find one again.
@@ -670,6 +671,8 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
         MICROSOFT_GRAPH_GROUPS,
+        // (Microsoft lets nobody but an administrator allow it, for any work account.)
+        MICROSOFT_GRAPH_END_SESSIONS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")

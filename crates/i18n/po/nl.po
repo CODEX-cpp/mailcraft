@@ -1665,8 +1665,9 @@ msgstr "Ga akkoord met de adressen buiten het domein van uw identiteitsprovider,
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr ""
+msgstr "Meldingen zeggen alleen dat er e-mail is binnengekomen of dat het tijd is voor een herinnering. Voor een gedeeld scherm, of voor meldingen die worden getoond terwijl de computer is vergrendeld."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2113,8 +2114,9 @@ msgstr "Een ander MailCraft-tabblad beheert het postvak dat in deze browser is b
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
-msgstr ""
+msgstr "Er is intussen een ander postvak geopend, dus er is niets gewijzigd. Begin opnieuw voor het gewenste postvak."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -2543,8 +2545,9 @@ msgstr "Vraag nogmaals om de afbeeldingen die niet konden worden gedownload."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Ask the Credential Store Again"
-msgstr ""
+msgstr "Referentieopslag opnieuw vragen"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -2613,8 +2616,9 @@ msgstr "Bezig de server te vragen…"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Asking the system's credential store…"
-msgstr ""
+msgstr "De referentieopslag van het systeem wordt gevraagd…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -4604,8 +4608,9 @@ msgstr "Doorgaan"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Continue Without It"
-msgstr ""
+msgstr "Doorgaan zonder sleutel"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -5197,8 +5202,9 @@ msgstr "Databesparing staat aan, dus de afbeeldingen wachten tot u erom vraagt."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Data in this browser"
-msgstr ""
+msgstr "Gegevens in deze browser"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -5915,8 +5921,9 @@ msgstr "Afbeeldingen downloaden"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Download Pictures Without Encryption"
-msgstr ""
+msgstr "Afbeeldingen zonder versleuteling downloaden"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5943,8 +5950,9 @@ msgstr "Afbeeldingen in e-mail van contactpersonen downloaden"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Download Without Encryption"
-msgstr ""
+msgstr "Zonder versleuteling downloaden"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6032,13 +6040,15 @@ msgstr "Download de bytes zoals dit bericht binnenkwam opnieuw, om de digitale o
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Download without encryption"
-msgstr ""
+msgstr "Zonder versleuteling downloaden"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "Download without encryption…"
-msgstr ""
+msgstr "Zonder versleuteling downloaden…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6463,13 +6473,15 @@ msgstr "Versleutelen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Encrypt This Mailbox"
-msgstr ""
+msgstr "Dit postvak versleutelen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypt This Mailbox…"
-msgstr ""
+msgstr "Dit postvak versleutelen…"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -6499,8 +6511,9 @@ msgstr[1] "Bij Verzenden versleuteld voor {n} ontvangers en u"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
-msgstr ""
+msgstr "Het postvak wordt versleuteld…"
 
 #. command label, interface
 #: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
@@ -6733,8 +6746,9 @@ msgstr "Al het overige is weg. MailCraft wordt afgesloten wanneer u dit sluit."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Everything else is gone. MailCraft starts again when you close this."
-msgstr ""
+msgstr "Al het andere is weg. MailCraft begint opnieuw wanneer u dit sluit."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6750,8 +6764,9 @@ msgstr "Alles in „{folder}” wordt definitief verwijderd."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole."
-msgstr ""
+msgstr "Alles wordt opnieuw geschreven en ter controle teruggelezen voordat het postvak erop overgaat. Als de computer intussen uitvalt, blijft het postvak heel."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -6984,8 +6999,9 @@ msgstr "Bestand:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr ""
+msgstr "Er staan nog bestanden van vóór de wijziging van de versleuteling naast het postvak. MailCraft probeert ze opnieuw te verwijderen wanneer het postvak de volgende keer wordt geopend."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7917,6 +7933,12 @@ msgstr "Starten"
 msgid "Go Back to the Previous Version"
 msgstr "Teruggaan naar de vorige versie"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Go On Without Them"
+msgstr "Doorgaan zonder deze onderdelen"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Go To"
@@ -8134,8 +8156,9 @@ msgstr "Groep"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Group of the recovery key"
-msgstr ""
+msgstr "Groep van de herstelsleutel"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -8290,8 +8313,9 @@ msgstr "Verberg MailCraft"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Hide Names and Subjects in Titles and Alerts"
-msgstr ""
+msgstr "Namen en onderwerpen verbergen in titels en meldingen"
 
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
@@ -8313,8 +8337,9 @@ msgstr "Details verbergen"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
+#, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
-msgstr ""
+msgstr "Namen en onderwerpen verbergen in bureaubladmeldingen en venstertitels"
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -8469,8 +8494,9 @@ msgstr "Ik heb de kopie: vervangen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "I have kept it"
-msgstr ""
+msgstr "Ik heb hem bewaard"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -8553,6 +8579,12 @@ msgstr "Als die pagina zegt dat u goedkeuring van een beheerder nodig hebt"
 #, fuzzy
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
 msgstr "Als de optie er niet is, biedt {service} geen app-wachtwoorden voor dat account."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If they may still come back (from a backup, a cloud drive or another disk), cancel, bring them back and try again. If you go on, everything else is converted, and what is damaged stays where it is."
+msgstr "Als ze nog terug kunnen komen (uit een back-up, van een cloudstation of van een andere schijf), annuleer dan, zet ze terug en probeer het opnieuw. Als u doorgaat, wordt al het andere omgezet en blijft wat beschadigd is staan waar het staat."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -9207,8 +9239,9 @@ msgstr "Het kon niet worden geopend: de sleutel opent het niet, of het was besch
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start."
-msgstr ""
+msgstr "Het beschermt het postvak niet terwijl u bij deze computer bent aangemeld. Berichten die u exporteert of opslaat, bijlagen die u opent en de instellingen van MailCraft worden niet versleuteld. Een oudere MailCraft kan het postvak niet openen. Zoeken bouwt de index bij elke start opnieuw op."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -10854,8 +10887,9 @@ msgstr "Postvak"
 
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Mailbox Encryption"
-msgstr ""
+msgstr "Postvakversleuteling"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -11330,13 +11364,15 @@ msgstr "Microsoft heeft geen postvak op dit adres"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Microsoft is being asked already: finish on its page in the browser"
-msgstr ""
+msgstr "Het wordt al aan Microsoft gevraagd: rond het af op de pagina van Microsoft in de browser"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
-msgstr ""
+msgstr "Microsoft meldt {address} overal af. Dit kan enkele minuten duren."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
@@ -11490,8 +11526,9 @@ msgstr "De pagina van Microsoft wordt in uw browser geopend om eenmalig om uw to
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
-msgid "Microsoft's page opens to ask for that permission. Your organisation may keep it to its administrators."
-msgstr ""
+#, fuzzy
+msgid "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
+msgstr "De pagina van Microsoft wordt geopend om die toestemming te vragen. Microsoft laat alleen een beheerder van uw organisatie die geven, één keer voor iedereen in de organisatie."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -13947,8 +13984,9 @@ msgstr "Alleen de organisator van de vergadering kan de tijd wijzigen."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Only the owner can sign out of Microsoft everywhere, in the window"
-msgstr ""
+msgstr "Alleen de eigenaar kan overal afmelden bij Microsoft, in het venster"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -14006,8 +14044,9 @@ msgstr "Alleen wanneer MailCraft niet het voorste venster is, en alleen voor de 
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
-msgstr ""
+msgstr "Alleen u kunt dit doen, met een klik in Bestand › Info: het wordt nooit voor een script of een agent gedaan"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -14141,8 +14180,9 @@ msgstr "Een bericht dat u hebt verzonden, openen als een nieuw bericht"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Open an Encrypted Mailbox"
-msgstr ""
+msgstr "Een versleuteld postvak openen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -14283,8 +14323,9 @@ msgstr "Dit bericht openen met uw sleutels"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Open with the Recovery Key"
-msgstr ""
+msgstr "Openen met de herstelsleutel"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -15642,13 +15683,15 @@ msgstr "Verbind opnieuw met Google als uw aanmelding is verlopen of ingetrokken.
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Recovery Key"
-msgstr ""
+msgstr "Herstelsleutel"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Recovery key"
-msgstr ""
+msgstr "Herstelsleutel"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15849,8 +15892,9 @@ msgstr "Gegevens van MailCraft van deze computer verwijderen"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Remove MailCraft's data from this browser…"
-msgstr ""
+msgstr "Gegevens van MailCraft uit deze browser verwijderen…"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18225,13 +18269,15 @@ msgstr "Voortgang weergeven"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Show Recovery Key"
-msgstr ""
+msgstr "Herstelsleutel tonen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Show Recovery Key…"
-msgstr ""
+msgstr "Herstelsleutel tonen…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -18579,13 +18625,15 @@ msgstr "Opnieuw aanmelden voor automatische antwoorden"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign Out Everywhere"
-msgstr ""
+msgstr "Overal afmelden"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Sign Out of Microsoft Everywhere"
-msgstr ""
+msgstr "Overal afmelden bij Microsoft"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
@@ -18637,8 +18685,9 @@ msgstr "Opnieuw aanmelden: de pagina van Microsoft opent in uw browser. E-mail e
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
-msgstr ""
+msgstr "Meld u aan op de pagina van Microsoft in de browser om overal af te melden"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18744,13 +18793,15 @@ msgstr "In plaats daarvan aanmelden met uw identiteitsprovider (OAuth 2.0)"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign out everywhere"
-msgstr ""
+msgstr "Overal afmelden"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "Sign out everywhere…"
-msgstr ""
+msgstr "Overal afmelden…"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19072,8 +19123,9 @@ msgstr "Een deel ervan staat er nog, zoals hierboven vermeld. MailCraft wordt af
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
-msgstr ""
+msgstr "Een deel ervan is er nog, zoals hierboven vermeld. MailCraft begint opnieuw wanneer u dit sluit."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -19101,13 +19153,15 @@ msgstr "Sommige nodigen de mensen uit voor een nieuwe vergadering en andere meld
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
-msgstr ""
+msgstr "Sommige afbeeldingen van dit bericht konden niet via een versleutelde verbinding worden gedownload. Zonder zo'n verbinding kan iedereen op het netwerk tussen u en de server van de afzender zien welke afbeeldingen u downloadt, en ze wijzigen."
 
 #. interface
 #: crates/ui-egui/src/private_settings.rs
+#, fuzzy
 msgid "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
-msgstr ""
+msgstr "Sommige van uw instellingen (zoals onthouden afzenders en recente bestanden) kunnen niet worden gelezen: hun sleutel staat niet in de referentieopslag van deze computer. MailCraft bewaart ze, en ze komen terug zodra de sleutel terug is."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -19329,18 +19383,21 @@ msgstr "Stoppen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Stop Encrypting"
-msgstr ""
+msgstr "Versleuteling stoppen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Stop Encrypting This Mailbox"
-msgstr ""
+msgstr "Versleuteling van dit postvak stoppen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Stop Encrypting This Mailbox…"
-msgstr ""
+msgstr "Versleuteling van dit postvak stoppen…"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -19694,8 +19751,9 @@ msgstr "Intrekken dat u het hebt geverifieerd"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
-msgstr ""
+msgstr "Verwijder alles wat MailCraft hier bewaart als u klaar bent op een gedeelde computer."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -20063,8 +20121,9 @@ msgstr "Dat is geen GitHub-gebruikersnaam: letters, cijfers en enkele koppelteke
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "That isn't it. Look at the key you kept; Cancel starts over with another key."
-msgstr ""
+msgstr "Dat is hem niet. Kijk op de sleutel die u hebt bewaard; Annuleren begint opnieuw met een andere sleutel."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -20344,8 +20403,9 @@ msgstr "De browser kan geen bestanden lezen via een pad"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption_none.rs
+#, fuzzy
 msgid "The browser keeps no mailbox file to encrypt"
-msgstr ""
+msgstr "De browser bewaart geen postvakbestand om te versleutelen"
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -20969,8 +21029,9 @@ msgstr "Wachtwoordzin van het bestand:"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them."
-msgstr ""
+msgstr "De onversleutelde bestanden worden daarna verwijderd. Een SSD, een momentopname of een back-up kan de inhoud ervan nog bevatten."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21066,8 +21127,9 @@ msgstr "De behouden contactpersoon wordt altijd samengevoegd"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."
-msgstr ""
+msgstr "De sleutel kon niet in de referentieopslag van het systeem worden bewaard: de volgende keer wordt opnieuw om de herstelsleutel gevraagd."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -21089,8 +21151,9 @@ msgstr "De sleutel is niet als geverifieerd gemarkeerd."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
-msgstr ""
+msgstr "De sleutel staat niet in de referentieopslag van het systeem. De herstelsleutel die u hebt opgeschreven, is het enige exemplaar."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21106,8 +21169,9 @@ msgstr "De sleutel is van deze computer verwijderd."
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The line above the status bar after a Microsoft work or school account is removed"
-msgstr ""
+msgstr "De regel boven de statusbalk nadat een werk- of schoolaccount van Microsoft is verwijderd"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21183,8 +21247,9 @@ msgstr "De e-mail van dit account wordt dan opnieuw van Microsoft gedownload. De
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
-msgstr ""
+msgstr "De e-mail, bijlagen, agenda's en contactpersonen die MailCraft op deze computer bewaart, worden versleuteld, met een sleutel in de referentieopslag van het systeem. Wie bij de schijf of een kopie van de bestanden komt, kan ze zonder die sleutel niet lezen."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -21218,28 +21283,33 @@ msgstr "De mailbox bewaart zoveel van deze server als is toegestaan."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is encrypted on this computer now."
-msgstr ""
+msgstr "Het postvak is nu versleuteld op deze computer."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is encrypted on this computer. Its key is in the system's credential store."
-msgstr ""
+msgstr "Het postvak is versleuteld op deze computer. De sleutel staat in de referentieopslag van het systeem."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is no longer encrypted on this computer."
-msgstr ""
+msgstr "Het postvak is niet langer versleuteld op deze computer."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
-msgstr ""
+msgstr "Het postvak wordt weer onversleuteld naar de schijf van deze computer geschreven: wie bij de schijf of een kopie van de bestanden komt, kan het lezen."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox isn't encrypted on this computer: whoever can read its files can read your mail."
-msgstr ""
+msgstr "Het postvak is niet versleuteld op deze computer: wie de bestanden ervan kan lezen, kan uw e-mail lezen."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21273,18 +21343,21 @@ msgstr "Het postvak dat in deze browser wordt bewaard, wordt definitief vervange
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox's encryption can't be changed here: it isn't kept in a file of this computer"
-msgstr ""
+msgstr "De versleuteling van het postvak kan hier niet worden gewijzigd: het wordt niet in een bestand op deze computer bewaard"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The mailbox's encryption is being changed"
-msgstr ""
+msgstr "De versleuteling van het postvak wordt gewijzigd"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The mailbox's encryption wasn't changed."
-msgstr ""
+msgstr "De versleuteling van het postvak is niet gewijzigd."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -21672,13 +21745,15 @@ msgstr "De ontvangers zijn gewijzigd terwijl u werd gevraagd: het bericht is nie
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The recovery key is on the clipboard: paste it into your password manager, then copy something else."
-msgstr ""
+msgstr "De herstelsleutel staat op het klembord: plak hem in uw wachtwoordbeheerder en kopieer daarna iets anders."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The recovery key is shown here. Copy puts it on the clipboard."
-msgstr ""
+msgstr "De herstelsleutel wordt hier getoond. Kopiëren zet hem op het klembord."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -21894,8 +21969,9 @@ msgstr "De naam van de afzender toont {shown}, maar het bericht kwam van {real}.
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
-msgstr ""
+msgstr "De server van de afzender lijkt deze afbeeldingen niet via een versleutelde verbinding aan te bieden. Er wordt u eerst om bevestiging gevraagd."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22491,8 +22567,9 @@ msgstr "De referentieopslag van het systeem"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
-msgstr ""
+msgstr "De referentieopslag van het systeem kon de sleutel niet bewaren en teruggeven, dus het postvak is niet versleuteld: zonder die sleutel zou MailCraft het postvak bij de volgende start niet kunnen openen."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22645,8 +22722,9 @@ msgstr "Er staat geen afbeelding op het klembord."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "There is no removed Microsoft account to sign out"
-msgstr ""
+msgstr "Er is geen verwijderd Microsoft-account om af te melden"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -22722,6 +22800,18 @@ msgid "These are meetings somebody else organizes; you are invited to them. Dele
 msgstr "Dit zijn vergaderingen die iemand anders organiseert; u bent ervoor uitgenodigd. Ze verwijderen haalt ze alleen uit uw agenda, en de organisator hoort niet dat u niet komt. Ze afwijzen licht de organisator in, als u dat kiest."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
+msgstr "Deze zijn er nog, omdat ze niet konden worden verwijderd of iets bevatten dat niet kon worden gelezen of niet van MailCraft is. Verwijder ze zelf zodra u ze niet meer nodig hebt:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "Deze zijn er nog, omdat ze niet konden worden verwijderd of iets bevatten dat niet kon worden gelezen of niet van MailCraft is. Ze kunnen e-mail bevatten die niet is versleuteld. Verwijder ze zelf zodra u ze niet meer nodig hebt:"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "These are the answers this computer has been told of."
@@ -22740,20 +22830,16 @@ msgid "These contacts can't be merged here: fewer than two of them can be change
 msgstr "Deze contactpersonen kunnen hier niet worden samengevoegd: minder dan twee ervan kunnen worden gewijzigd."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:"
+msgstr "Deze kopieën, bewaard toen het postvakbestand beschadigd was of werd gewijzigd, blijven versleuteld, net als de map met hun inhoud. Bewaar de herstelsleutel zolang u ze bewaart:"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "These could not be removed. Remove them yourself:"
 msgstr "Deze konden niet worden verwijderd. Verwijder ze zelf:"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed and may hold mail that isn't encrypted. Remove them yourself:"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "These couldn't be removed. Remove them yourself:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -23301,6 +23387,14 @@ msgid "This event is kept by the server of {who}. It can be moved to another cal
 msgstr "Deze gebeurtenis wordt bewaard door de server van {who}. Deze kan worden verplaatst naar een andere agenda van dat account, niet erbuiten: als u deze eruit haalt, wordt deze daar verwijderd."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This file (an older copy of the mailbox, or the report of an import) isn't encrypted, and is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These files (older copies of the mailbox and reports of imports) aren't encrypted, and are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] "Dit bestand (een oudere kopie van het postvak of het verslag van een import) is niet versleuteld en wordt ook verwijderd. Verplaats het eerst naar een andere plek als u het wilt houden:"
+msgstr[1] "Deze bestanden (oudere kopieën van het postvak en verslagen van imports) zijn niet versleuteld en worden ook verwijderd. Verplaats ze eerst naar een andere plek als u ze wilt houden:"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "This file can't be imported: {why}"
@@ -23464,8 +23558,9 @@ msgstr "Deze sleutel heeft geen wachtwoordzin, dus MailCraft bewaart hem niet. V
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."
-msgstr ""
+msgstr "Deze sleutel opent het postvak wanneer de referentieopslag van het systeem dat niet kan. Bewaar hem ergens anders dan op deze computer."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -23783,8 +23878,9 @@ msgstr "De digitale ondertekening van dit bericht kan niet worden gecontroleerd.
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
 msgid "This message's pictures are downloaded over an encrypted connection only"
-msgstr ""
+msgstr "De afbeeldingen van dit bericht worden alleen via een versleutelde verbinding gedownload"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23801,13 +23897,6 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Hiermee wordt {n} afspraak verplaatst, de vroegste met een tijdstip naar {when} en de andere evenveel, in {to}."
 msgstr[1] "Hiermee worden {n} afspraken verplaatst, de vroegste met een tijdstip naar {when} en de andere evenveel, in {to}."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "This older copy of the mailbox, which isn't encrypted, is deleted too. Move it elsewhere first to keep it:"
-msgid_plural "These older copies of the mailbox, which aren't encrypted, are deleted too. Move them elsewhere first to keep them:"
-msgstr[0] ""
-msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -23871,8 +23960,9 @@ msgstr "Deze afbeelding is gedownload, maar kan niet worden weergegeven."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
-msgstr ""
+msgstr "Dit verwijdert alles wat MailCraft in deze browser bewaart: het postvak met de e-mail, contactpersonen, agenda en taken, en de instellingen. Wijzigingen die niet zijn opgeslagen, gaan verloren, en MailCraft begint opnieuw met niets."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -23924,8 +24014,9 @@ msgstr "Deze handtekening bevat een afbeelding of een eigen opmaak. Wijzig hem o
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
-msgstr ""
+msgstr "Dit meldt {address} overal af bij Microsoft: elk programma, elke telefoon en elke browser die dit account gebruikt, niet alleen MailCraft, moet zich opnieuw aanmelden. Microsoft biedt geen manier om alleen de aanmelding van MailCraft te beëindigen."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -24448,8 +24539,9 @@ msgstr "Typ een naam in het zoekvak om de adreslijst van de organisatie te doorz
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
-msgstr ""
+msgstr "Typ groep {n} van de herstelsleutel over van de plek waar u hem hebt bewaard, om te laten zien dat u hem hebt."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -25010,8 +25102,9 @@ msgstr "Wachten voor verzenden"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Wait for the import to finish first"
-msgstr ""
+msgstr "Wacht eerst tot het importeren klaar is"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -25425,8 +25518,9 @@ msgstr "Als dit uit staat, wordt niets van afbeeldingen van het web naar de schi
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
-msgstr ""
+msgstr "Zonder de sleutel start MailCraft met een leeg postvak dat nergens wordt bewaard, en blijft het versleutelde postvak zoals het is."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -25576,8 +25670,9 @@ msgstr "Schrijven op een lichte achtergrond"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."
-msgstr ""
+msgstr "Schrijf deze sleutel op of bewaar hem in een wachtwoordbeheerder, ergens anders dan op deze computer. Hij opent het postvak wanneer de referentieopslag van het systeem dat niet kan."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -25604,8 +25699,9 @@ msgstr "Schrijf uw handtekening"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Writing the mailbox in the clear…"
-msgstr ""
+msgstr "Het postvak wordt onversleuteld geschreven…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25735,8 +25831,9 @@ msgstr "U hebt dit bericht doorgestuurd."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
-msgstr ""
+msgstr "U krijgt een herstelsleutel om op te schrijven. Als de referentieopslag de sleutel kwijtraakt en u geen herstelsleutel hebt, kan niemand het postvak ooit nog openen: alleen e-mail die nog op een server staat, komt terug."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -25935,8 +26032,9 @@ msgstr "Uw postvak heeft: {days} · {from} – {to}"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
+#, fuzzy
 msgid "Your mailbox is encrypted"
-msgstr ""
+msgstr "Uw postvak is versleuteld"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -27403,13 +27501,15 @@ msgstr "hij stelt meer dan één prioriteit in"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "it stopped before it was done"
-msgstr ""
+msgstr "het is gestopt voordat het klaar was"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
-msgstr ""
+msgstr "het is gestopt voordat het klaar was; het postvak is heel, zoals het was of zoals het moest worden"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
@@ -28155,6 +28255,12 @@ msgstr "te laat"
 msgid "owner"
 msgstr "eigenaar"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+msgstr "een deel van de inhoud van het postvak staat op dit moment niet op deze computer (een cloudstation heeft het weggezet, een schijf of share is niet verbonden, of de map wordt nog gekopieerd); er is niets gewijzigd: zet het terug en probeer het opnieuw"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -28514,8 +28620,9 @@ msgstr "dat is te vroeg: kies een tijd minstens een minuut vanaf nu (of verstuur
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"
-msgstr ""
+msgstr "dat is geen herstelsleutel zoals MailCraft die schrijft: kijk of er een letter of cijfer verkeerd is getypt"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28531,8 +28638,9 @@ msgstr "dat staat niet op de lijst"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "that isn't the key of this mailbox (or the beginning of its file is damaged)"
-msgstr ""
+msgstr "dat is niet de sleutel van dit postvak (of het begin van het bestand is beschadigd)"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -29361,8 +29469,9 @@ msgstr "de naam kon niet worden opgezocht"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr ""
+msgstr "de namen van sommige aanmeldingen en privésleutels die daar worden bewaard, konden niet worden gelezen, dus ze kunnen er nog staan: zoek naar vermeldingen met de naam MailCraft"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30406,8 +30515,9 @@ msgstr "dit postvak heeft geen ruimte meer voor nog een versleuteld bericht"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"
-msgstr ""
+msgstr "dit postvak is versleuteld en de sleutel is niet beschikbaar; voer de herstelsleutel in om het te openen"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -30955,8 +31065,9 @@ msgstr "{address} lijkt op {like}, waar u naar schrijft, maar is niet hetzelfde 
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
 msgid "{address} wasn't signed out everywhere"
-msgstr ""
+msgstr "{address} is niet overal afgemeld"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -31385,8 +31496,9 @@ msgstr "{name} wordt nu verzonden en ontvangen. Gebruik Stoppen."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."
-msgstr ""
+msgstr "{name} is versleuteld en de referentieopslag van deze computer heeft de sleutel niet. Typ de herstelsleutel om het te openen."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -31710,10 +31822,19 @@ msgstr[1] "{n} berichtteksten of bijlagen ontbreken in de inhoudsmap van het pos
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "{n} body or attachment was missing or damaged already, and still is."
-msgid_plural "{n} bodies or attachments were missing or damaged already, and still are."
-msgstr[0] ""
-msgstr[1] ""
+#, fuzzy
+msgid "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet."
+msgid_plural "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
+msgstr[0] "{n} berichttekst, bijlage of koptekst van uw e-mail ontbreekt op deze computer of is beschadigd. Er is nog niets gewijzigd."
+msgstr[1] "{n} berichtteksten, bijlagen of kopteksten van uw e-mail ontbreken op deze computer of zijn beschadigd. Er is nog niets gewijzigd."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header was missing or damaged already, and still is."
+msgid_plural "{n} bodies, attachments or headers were missing or damaged already, and still are."
+msgstr[0] "{n} berichttekst, bijlage of koptekst ontbrak al of was al beschadigd, en dat is nog steeds zo."
+msgstr[1] "{n} berichtteksten, bijlagen of kopteksten ontbraken al of waren al beschadigd, en dat is nog steeds zo."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

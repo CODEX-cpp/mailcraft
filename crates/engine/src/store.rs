@@ -312,15 +312,24 @@ pub fn lock_again(path: &Path) -> Result<(), String> {
 }
 
 /// Have the mailbox first saved at `to` encrypted as the one at `from` is, when it is, with the same
-/// key: a mailbox kept somewhere else from now on is what it was. Nothing is there yet.
+/// key: a mailbox kept somewhere else from now on is what it was. An error, and nothing changed, when
+/// a file that isn't encrypted is at `to` already: saved over it, the mailbox would be in the clear.
 pub fn keep_sealed(from: &Path, to: &Path) -> Result<(), String> {
     let vault = vault_of(&resolve(from))?;
     let to = resolve(to);
-    if vault.is_some() && header_of(&to)?.is_none() {
-        seal::set_file(&to, vault);
+    if vault.is_some() {
+        match header_of(&to)? {
+            None => seal::set_file(&to, vault),
+            Some(None) => return Err(PLAIN_THERE.into()),
+            Some(Some(_)) => {}
+        }
     }
     Ok(())
 }
+
+/// Why an encrypted mailbox isn't saved over a file that isn't.
+const PLAIN_THERE: &str =
+    "this mailbox is encrypted, and the file there isn't; nothing was written: save it under another name, or remove that file first";
 
 /// Where whatever MailCraft keeps beside the mailbox file `path` is, in either form, there or not:
 /// its content, its documents, its word index.
