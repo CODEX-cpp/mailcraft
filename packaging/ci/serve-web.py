@@ -31,10 +31,8 @@ def rules(text):
     return found
 
 
-def tls():
-    """A server's TLS settings with a new self-signed certificate for 127.0.0.1."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
+def certify(context):
+    """Give a server's TLS settings a new self-signed certificate for 127.0.0.1."""
     with tempfile.TemporaryDirectory() as folder:
         cert, key = f"{folder}/cert.pem", f"{folder}/key.pem"
         subprocess.run(
@@ -43,7 +41,6 @@ def tls():
              "-keyout", key, "-out", cert],
             check=True, capture_output=True)
         context.load_cert_chain(cert, key)
-    return context
 
 
 def main():
@@ -72,9 +69,12 @@ def main():
                     self.send_header(name, value)
             super().end_headers()
 
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    certify(context)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     # The handshake is each connection's own thread's: one that never speaks holds up no other.
-    server.socket = tls().wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     server.serve_forever()
 
 
