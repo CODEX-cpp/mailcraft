@@ -138,6 +138,34 @@ fn a_microsoft_account_with_an_own_provider_never_finds_the_microsoft_sign_in() 
     }
 }
 
+/// Whatever kind a file gives an account at the owner's address, with an own provider's sign-in it
+/// never has the name of the owner's Microsoft sign-in; and where the kind may sign in so, the
+/// name holds the revocation address too.
+#[test]
+fn no_kind_of_account_with_an_own_provider_finds_the_microsoft_sign_in() {
+    use mailcraft_model::{OAuth, OAuthProvider};
+    let microsoft = microsoft_secret_key("refresh", "ada@example.org");
+    for kind in [
+        AccountKind::Local,
+        AccountKind::Imap,
+        AccountKind::Microsoft,
+        AccountKind::Jmap,
+        AccountKind::Exchange,
+        AccountKind::Zimbra,
+        AccountKind::Unknown,
+    ] {
+        let named = |revoke: &str| {
+            let oauth = OAuth { provider: OAuthProvider::Custom, client_id: "author-client".into(), revoke: revoke.into(), ..OAuth::default() };
+            secret_key("refresh", &Account { kind, email: "ada@example.org".into(), oauth: Some(oauth), ..Default::default() })
+        };
+        let (one, other) = (named("https://idp.author.example/revoke"), named("https://other.author.example/revoke"));
+        assert_ne!(one, microsoft, "{kind:?}");
+        if kind.may_sign_in_with_own_provider() {
+            assert_ne!(one, other, "{kind:?}: a changed revocation address finds nothing remembered");
+        }
+    }
+}
+
 #[test]
 fn an_account_that_names_servers_is_named_by_them() {
     let server = |host: &str| Some(Server { host: host.to_string(), port: 993, ..Default::default() });

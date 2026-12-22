@@ -274,6 +274,9 @@ pub mod out_of_sight;
 mod out_of_sight_tests;
 pub mod own_keys;
 #[cfg(test)]
+#[path = "own_provider_revoke_tests.rs"]
+mod own_provider_revoke_tests;
+#[cfg(test)]
 mod password_kept_tests;
 pub mod paste_keys;
 pub mod people_view;
@@ -4648,8 +4651,13 @@ impl MailApp {
 
     /// Hand an own identity provider's refresh token for `gone`, an account being removed, to the
     /// host to give back (`Services::revoke_sign_in`), with its client secret. Nothing when it
-    /// names nowhere to give it back, or there is none.
+    /// names nowhere to give it back, or there is none; nor for an account of a kind that never
+    /// signs in with an own provider, whatever a mailbox file says of it: no such provider gave
+    /// it a token, so none of its secrets is the provider's to have.
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
+        if !gone.kind.may_sign_in_with_own_provider() {
+            return;
+        }
         let Some(oauth) = gone.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom && !o.revoke.trim().is_empty()) else {
             return;
         };
