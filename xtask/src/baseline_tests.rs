@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use super::*;
 
+/// (Windows checks the document out with its own line endings, and the tests look for several lines.)
 fn real() -> String {
-    std::fs::read_to_string(crate::root().join(DOC)).unwrap()
+    std::fs::read_to_string(crate::root().join(DOC)).unwrap().replace("\r\n", "\n")
 }
 
 /// The document with the row of `id` put through `change`.
