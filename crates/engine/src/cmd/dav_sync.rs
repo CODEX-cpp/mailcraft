@@ -834,7 +834,9 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
-        let Some(event) = mb.event(change.event).filter(|e| e.origin.id.is_empty()) else { continue };
+        // (Nobody is invited by it, whatever the mailbox file says: as when it was made.)
+        let fits = |e: &&Event| e.origin.id.is_empty() && super::remote::dav_new_fits(e).is_ok();
+        let Some(event) = mb.event(change.event).filter(fits) else { continue };
         let Some(calendar) = mb.calendar(event.calendar) else { continue };
         if !collections.iter().any(|c| c.href == calendar.origin.id) || !super::remote::dav_addable(mb, calendar.id) {
             continue;
@@ -1670,6 +1672,14 @@ fn take_listing(
                 c.origin = Origin::default();
                 c.rights = Rights::default();
             }
+            // (What was made here and never sent is the mailbox's own with it.)
+            let unsent = |e: &&std::sync::Arc<Event>| in_use.contains(&e.calendar) && e.origin.account == account && e.origin.id.is_empty();
+            let unsent: Vec<Id> = s.mailbox.events.values().filter(unsent).map(|e| e.id).collect();
+            for id in unsent {
+                if let Ok(e) = s.mailbox.event_mut(id) {
+                    e.origin = Origin::default();
+                }
+            }
             s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
@@ -2112,6 +2122,27 @@ fn tidy(event: &mut Event) {
         online.join_url = plain(&online.join_url, MAX_KEY);
     }
     event.exceptions.truncate(MAX_EXCEPTIONS);
+}
+
+/// Whether `event`'s categories may be only the first of those its server has ([`tidy`]).
+pub(crate) fn categories_cut(event: &Event) -> bool {
+    event.categories.len() >= MAX_CATEGORIES || event.categories.iter().any(|c| line_cut(c))
+}
+
+/// Whether a change from `before` to `after` writes a text over one that [`tidy`] may have cut on
+/// the way in: the rest of it would be lost on the server. (One exactly as long as what is kept
+/// counts too: nothing here tells the two apart.)
+pub(crate) fn writes_over_cut(before: &Event, after: &Event) -> bool {
+    (before.title != after.title && line_cut(&before.title))
+        || (before.location != after.location && line_cut(&before.location))
+        || (before.description != after.description && before.description.chars().count() >= MAX_NOTE)
+        || (before.categories != after.categories && categories_cut(before))
+}
+
+/// Whether [`mailcraft_names::incoming`] may have cut `text` to [`MAX_LINE`]: it stops up to two
+/// characters short, rather than end with a space or a joiner.
+fn line_cut(text: &str) -> bool {
+    text.chars().count() >= MAX_LINE.saturating_sub(2)
 }
 
 /// `event` as it comes back from the server ([`tidy`]): what was made here may hold what is cut

@@ -986,6 +986,11 @@ pub(crate) fn dav_changeable(before: &Event, after: &Event) -> Result<(), CmdErr
             "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server.",
         ));
     }
+    if super::dav_sync::writes_over_cut(before, after) {
+        return Err(fail(
+            "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server.",
+        ));
+    }
     Ok(())
 }
 
@@ -1122,9 +1127,10 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         let original = original.map(|change| (change.replaces.clone(), change.base.clone()));
         // A new appointment for a calendar server may be there already, the answer to its put lost
         // (#209 D6): what it would be called there is to be deleted once a read shows it as it went,
-        // and its calendar is read whole next, which settles that when it never got there.
+        // and its calendar is read whole next, which settles that when it never got there. (One that
+        // never went, [`EventChange::unsettled`], leaves nothing to delete.)
         let sent_to =
-            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && !change.token.is_empty()).and_then(|change| {
+            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && change.unsettled()).and_then(|change| {
                 let calendar = mailbox.calendar(before.calendar).filter(|c| dav_addable(mailbox, c.id))?;
                 Some((super::dav_sync::resource_at(&calendar.origin.id, &change.token), calendar.origin.id.clone(), change.tried.clone()))
             });
