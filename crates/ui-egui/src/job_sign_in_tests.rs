@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A job's renewed tokens are kept only for the sign-in it was started with (GHSA-m8gv-9w82-whgj).
 //!
-//! One row for every kind of job that brings tokens back: it starts for a Microsoft account (a
-//! shared mailbox's job, with its owner's sign-in), the owner changes the account to sign in with
-//! an own identity provider while it runs, and its answer comes with a renewed refresh token.
-//! Nothing of it is remembered or kept in memory, and the next sign-in hands it to nobody. The same
-//! row with the account left as it was keeps the renewed token, as always. Hosts are fakes that
-//! keep every job for the test to answer; every address is invented.
+//! Every [`JobKind`] says whether its answer brings tokens back ([`brings`], exhaustive: a new kind
+//! doesn't compile until it says so), and each that does has a row: it starts for a Microsoft
+//! account (a shared mailbox's job, with its owner's sign-in), the owner changes how the account
+//! signs in while it runs ([`Change`]), and its answer comes with a renewed refresh token. Nothing
+//! of it is remembered or kept in memory. The same row with the account left as it was keeps the
+//! renewed token, as always. And every place in the source that keeps a token is listed with what
+//! guards it ([`KEEPERS`]): one that isn't fails. Hosts are fakes that keep every job for the test
+//! to answer; every address is invented.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
@@ -32,7 +34,6 @@ const OWNER: &str = "noor@example.org";
 /// The refresh token the job renewed: the Microsoft sign-in's.
 const RENEWED: &str = "renewed-microsoft-refresh";
 const RENEWED_ACCESS: &str = "renewed-microsoft-access";
-const PROVIDER_TOKEN_URL: &str = "https://idp.provider.example/token";
 
 type Kept<R, A> = Arc<Mutex<Vec<(R, mpsc::Sender<A>)>>>;
 
@@ -132,35 +133,77 @@ fn seed_inbox(app: &mut MailApp, account: Id, email: &str) {
     mailcraft_engine::cmd::graph_mail::apply_graph_mail(&mut app.session, seed).unwrap();
 }
 
-/// The owner has `owner` sign in with an own identity provider instead of Microsoft.
-fn to_own_provider(app: &mut MailApp, owner: Id) {
-    let edit = app.execute(
-        "account.edit",
-        json!({
-            "id": owner, "kind": "imap",
-            "incoming": {"host": "imap.provider.example", "port": 993}, "outgoing": {"host": "smtp.provider.example", "port": 465},
-            "auth": "oauth2", "provider": "custom", "clientId": "provider-client",
-            "issuer": "https://idp.provider.example", "authorizeUrl": "https://idp.provider.example/authorize",
-            "tokenUrl": PROVIDER_TOKEN_URL
-        }),
-    );
-    assert!(edit.is_ok(), "{edit:?}");
-    assert!(!app.tokens.contains_key(&owner) && !app.graph_tokens.contains_key(&owner), "the edit forgets the old sign-in");
+/// What the owner changes of the account's sign-in while a job runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Change {
+    /// Nothing: the account signs in as it did.
+    Nothing,
+    /// An own identity provider instead of Microsoft.
+    OwnProvider,
+    /// Another application registered with Microsoft: the account stays a Microsoft account, and
+    /// its refresh token's name in the credential store stays the same, so nothing but the
+    /// comparison of the sign-ins tells the answer is an older one's.
+    Client,
+    /// Another Microsoft directory: likewise.
+    Tenant,
 }
 
-/// The kinds of job whose answer brings tokens back.
-const KINDS: &[JobKind] = &[
-    JobKind::Graph,
-    JobKind::Inbox,
-    JobKind::Shared,
-    JobKind::Calendar,
-    JobKind::CalendarCheck,
-    JobKind::FreeBusy,
-    JobKind::Tasks,
-    JobKind::Rules,
-    JobKind::Categories,
-    JobKind::AutoReplies,
-];
+impl Change {
+    const EVERY: [Change; 3] = [Change::OwnProvider, Change::Client, Change::Tenant];
+
+    fn make(self, app: &mut MailApp, owner: Id) {
+        let edit = match self {
+            Change::Nothing => return,
+            Change::OwnProvider => json!({
+                "id": owner, "kind": "imap",
+                "incoming": {"host": "imap.provider.example", "port": 993}, "outgoing": {"host": "smtp.provider.example", "port": 465},
+                "auth": "oauth2", "provider": "custom", "clientId": "provider-client",
+                "issuer": "https://idp.provider.example", "authorizeUrl": "https://idp.provider.example/authorize",
+                "tokenUrl": "https://idp.provider.example/token"
+            }),
+            Change::Client => json!({"id": owner, "clientId": "another-client"}),
+            Change::Tenant => json!({"id": owner, "tenant": "another-tenant"}),
+        };
+        let kind = app.session.mailbox.account(owner).unwrap().kind;
+        app.execute("account.edit", edit).unwrap();
+        let now = app.session.mailbox.account(owner).unwrap().kind;
+        assert_eq!(now == kind, self != Change::OwnProvider, "{self:?}: whether it is still a Microsoft account");
+        assert!(!app.tokens.contains_key(&owner) && !app.graph_tokens.contains_key(&owner), "{self:?}: the edit forgets the old sign-in");
+    }
+}
+
+/// Whether a kind of job's answer brings tokens back.
+enum Brings {
+    Tokens,
+    /// It doesn't, or they are judged elsewhere: why.
+    Nothing(#[allow(dead_code)] &'static str),
+}
+
+/// (No wildcard here: a new kind of job is to be thought about.)
+fn brings(kind: JobKind) -> Brings {
+    match kind {
+        JobKind::Graph
+        | JobKind::Inbox
+        | JobKind::Shared
+        | JobKind::Calendar
+        | JobKind::CalendarCheck
+        | JobKind::FreeBusy
+        | JobKind::Tasks
+        | JobKind::Rules
+        | JobKind::Categories
+        | JobKind::AutoReplies => Brings::Tokens,
+        JobKind::Imap => Brings::Nothing("its token is renewed before it, by a sign-in (`poll_sign_in`)"),
+        JobKind::Ews => Brings::Nothing("it goes with a password"),
+        JobKind::Jmap => Brings::Nothing("it goes with a password or a fixed bearer token"),
+        JobKind::SignIn => Brings::Nothing("it holds the account as it was, and `poll_sign_in` compares"),
+        JobKind::AccountSetup => Brings::Nothing("its account is only being made: there is no older sign-in"),
+        JobKind::AdminConsent => Brings::Nothing("it answers yes or no; a sign-in of its own follows"),
+    }
+}
+
+fn token_kinds() -> impl Iterator<Item = JobKind> {
+    JobKind::ALL.iter().copied().filter(|kind| matches!(brings(*kind), Brings::Tokens))
+}
 
 /// A calendar of `account`'s server, for asking about other people's time.
 fn free_busy_calendar(app: &mut MailApp, account: Id) -> Id {
@@ -182,9 +225,9 @@ fn free_busy_calendar(app: &mut MailApp, account: Id) -> Id {
     id
 }
 
-/// Start a job of `kind`, change the owner's sign-in when `edit`, then let its answer in (with the
-/// renewed tokens). What the window kept of them: in the credential store, in memory.
-fn row(kind: JobKind, edit: bool) -> (bool, bool, MailApp, Id) {
+/// Start a job of `kind`, make the owner's `change`, then let its answer in (with the renewed
+/// tokens). Whether the window kept them: in the credential store, in memory.
+fn row(kind: JobKind, change: Change) -> (bool, bool) {
     let (mut app, owner, shared, hosts, store) = window();
     let calendar = if kind == JobKind::FreeBusy { free_busy_calendar(&mut app, owner) } else { 0 };
     if kind == JobKind::Categories {
@@ -209,12 +252,12 @@ fn row(kind: JobKind, edit: bool) -> (bool, bool, MailApp, Id) {
         JobKind::Rules => assert!(app.rules_tick_at(0.0)),
         JobKind::Categories => assert!(app.categories_tick_at(0.0)),
         JobKind::AutoReplies => assert!(app.auto_replies_tick_at(0.0)),
-        other => panic!("{other:?} has no row"),
+        JobKind::Imap | JobKind::Ews | JobKind::Jmap | JobKind::SignIn | JobKind::AccountSetup | JobKind::AdminConsent => {
+            panic!("{kind:?} brings no tokens: it has no row")
+        }
     }
     assert!(app.job_running(kind), "{kind:?}: the job is under way");
-    if edit {
-        to_own_provider(&mut app, owner);
-    }
+    change.make(&mut app, owner);
     let renewed = Some(tokens(RENEWED_ACCESS, RENEWED));
     match kind {
         JobKind::Graph | JobKind::Inbox | JobKind::Shared => {
@@ -264,30 +307,34 @@ fn row(kind: JobKind, edit: bool) -> (bool, bool, MailApp, Id) {
             tx.send(AutoRepliesResult { account: job.account.id, tokens: renewed, ..Default::default() }).unwrap();
             app.poll_auto_replies();
         }
-        _ => {}
+        // (Refused above.)
+        JobKind::Imap | JobKind::Ews | JobKind::Jmap | JobKind::SignIn | JobKind::AccountSetup | JobKind::AdminConsent => {}
     }
+    assert!(!app.job_running(kind), "{kind:?}: the answer was let in");
     let remembered = store.holds(RENEWED);
-    let in_memory = app.tokens.values().chain(app.graph_tokens.values()).chain(app.shared_calendar_tokens.values()).any(|t| t.refresh == RENEWED);
-    (remembered, in_memory, app, owner)
+    let kept = |t: &Tokens| t.refresh == RENEWED || t.access == RENEWED_ACCESS;
+    let in_memory = app.tokens.values().chain(app.graph_tokens.values()).chain(app.shared_calendar_tokens.values()).any(kept);
+    (remembered, in_memory)
 }
 
 #[test]
 fn a_jobs_renewed_token_is_not_kept_after_the_sign_in_changed() {
-    for kind in KINDS {
-        let (remembered, in_memory, app, owner) = row(*kind, true);
-        assert!(!remembered, "{kind:?}: Microsoft's renewed refresh token is not remembered under the own provider's name");
-        assert!(!in_memory, "{kind:?}: nor kept in memory for the account");
-        // The next Send/Receive asks the own provider's page, with nothing of Microsoft's.
-        assert!(app.remembered("refresh", owner).is_none(), "{kind:?}: nothing remembered for the new sign-in");
+    let mut leaks = Vec::new();
+    for kind in token_kinds() {
+        for change in Change::EVERY {
+            let (remembered, in_memory) = row(kind, change);
+            if remembered || in_memory {
+                leaks.push(format!("{kind:?} after {change:?} (remembered: {remembered}, in memory: {in_memory})"));
+            }
+        }
     }
+    assert!(leaks.is_empty(), "the old sign-in's renewed token was kept: {leaks:#?}");
 }
 
 #[test]
 fn a_jobs_renewed_token_is_kept_when_the_sign_in_is_the_same() {
-    for kind in KINDS {
-        let (remembered, in_memory, ..) = row(*kind, false);
-        assert!(remembered, "{kind:?}: the renewed refresh token is remembered, as always");
-        assert!(in_memory, "{kind:?}: and kept for the session");
+    for kind in token_kinds() {
+        assert_eq!(row(kind, Change::Nothing), (true, true), "{kind:?}: the renewed token is remembered and kept for the session, as always");
     }
 }
 
@@ -295,21 +342,65 @@ fn a_jobs_renewed_token_is_kept_when_the_sign_in_is_the_same() {
 /// one it was started with.
 #[test]
 fn a_check_that_gave_way_keeps_its_token_only_for_its_own_sign_in() {
-    for edit in [false, true] {
+    for change in [Change::Nothing, Change::OwnProvider, Change::Client, Change::Tenant] {
         let (mut app, owner, _, hosts, store) = window();
         assert!(app.start_inbox_pass(owner, true, true).is_some());
         app.give_up_inbox_check();
         assert!(app.job_running(JobKind::Inbox), "the check that gave way waits for its answer");
-        if edit {
-            to_own_provider(&mut app, owner);
-        }
+        change.make(&mut app, owner);
         let (mut request, tx) = first(&hosts.graph);
         drop(request.mail_pieces.take());
         tx.send(GraphResult { account: owner, tokens: Some(tokens(RENEWED_ACCESS, RENEWED)), ..Default::default() }).unwrap();
         app.inbox_check_tick();
-        assert_eq!(store.holds(RENEWED), !edit, "edited: {edit}");
-        assert_eq!(app.graph_tokens.get(&owner).is_some_and(|t| t.refresh == RENEWED), !edit, "edited: {edit}");
+        let same = change == Change::Nothing;
+        assert_eq!(store.holds(RENEWED), same, "{change:?}");
+        assert_eq!(app.graph_tokens.get(&owner).is_some_and(|t| t.refresh == RENEWED), same, "{change:?}");
     }
+}
+
+/// An answer whose token isn't kept is no renewal: a sign-in refused with it is the old one's,
+/// waited out by the token it was given, not tried again as if a newer token were at hand. The
+/// account's next sign-in, whose token is another, is not held up by it.
+#[test]
+fn a_token_that_is_let_go_of_counts_as_no_renewal() {
+    use mailcraft_engine::sync_driver::{Permission, RepliesTrouble, fingerprint};
+    let old = fingerprint("ref-1");
+    for (change, over) in [(Change::Nothing, false), (Change::Client, true)] {
+        let (mut app, owner, _, hosts, _) = window();
+        assert!(app.rules_tick_at(0.0));
+        change.make(&mut app, owner);
+        let (_, tx) = first(&hosts.rules);
+        let renewed = Some(tokens(RENEWED_ACCESS, RENEWED));
+        tx.send(RulesResult { account: owner, tokens: renewed.clone(), sign_in_refused: true, ..Default::default() }).unwrap();
+        app.poll_rules();
+        let waits = matches!(app.session.driver.rules.perm.get(&owner), Some(Permission::SignInOver(given)) if *given == old);
+        assert_eq!(waits, over, "rules, {change:?}");
+
+        let (mut app, owner, _, hosts, _) = window();
+        assert!(app.auto_replies_tick_at(0.0));
+        change.make(&mut app, owner);
+        let (_, tx) = first(&hosts.replies);
+        tx.send(AutoRepliesResult { account: owner, tokens: renewed, sign_in_refused: true, ..Default::default() }).unwrap();
+        app.poll_auto_replies();
+        let waits = matches!(app.session.driver.auto_replies.trouble.get(&owner), Some(RepliesTrouble::SignInOver(given)) if *given == old);
+        assert_eq!(waits, over, "automatic replies, {change:?}");
+    }
+}
+
+/// A token refused to the old sign-in says nothing of the one the account has now.
+#[test]
+fn a_refusal_of_the_old_sign_in_leaves_the_new_ones_token() {
+    let (mut app, owner, _, hosts, _) = window();
+    assert_eq!(app.run("ui.sync", json!({"account": owner})).unwrap()["started"], true);
+    Change::Client.make(&mut app, owner);
+    app.graph_tokens.insert(owner, tokens("new-access", "new-refresh"));
+    let (mut request, tx) = first(&hosts.graph);
+    drop(request.mail_pieces.take());
+    tx.send(GraphResult { account: owner, token_refused: true, ..Default::default() }).unwrap();
+    for _ in 0..4 {
+        app.poll_graph();
+    }
+    assert_eq!(app.graph_tokens.get(&owner).map(|t| t.access.as_str()), Some("new-access"));
 }
 
 /// A job whose start noted nothing (none does that) keeps nothing.
@@ -320,4 +411,86 @@ fn an_answer_without_a_note_keeps_nothing() {
     app.note_job_sign_in(JobKind::Rules, owner);
     assert!(app.job_sign_in_held(JobKind::Rules, owner));
     assert!(!app.job_sign_in_held(JobKind::Rules, owner), "a note is good for one answer");
+}
+
+/// What keeps a token, in the credential store or for the session.
+const KEEPS: &[&str] = &["remember(\"refresh\"", "graph_tokens.insert(", "shared_calendar_tokens.insert(", "self.tokens.insert(", ".tokens.entry("];
+
+/// Every function that keeps a token, with what makes sure it is the sign-in's the account has now.
+/// A new one is added here once it has such a check, and a row above when a job's answer reaches it.
+const KEEPERS: &[(&str, &str, &str)] = &[
+    ("auto_replies.rs", "poll_auto_replies", "job_sign_in_held"),
+    ("calendar_sync.rs", "keep_graph_tokens", "its callers: poll_calendar and poll_calendar_check (#2328), finish_search_renewal (search_identity)"),
+    ("calendar_sync.rs", "seed_graph_token", "tests alone call it"),
+    ("category_sync.rs", "poll_categories", "job_sign_in_held"),
+    ("inbox_pass.rs", "keep_inbox_tokens", "its callers: poll_graph (job_sign_in_held), take_in_given_way (sign_in_still)"),
+    ("lib.rs", "adopt_tokens", "the account was made with this sign-in just now"),
+    ("lib.rs", "poll_graph", "job_sign_in_held"),
+    ("lib.rs", "poll_sign_in", "its own snapshot, same_sign_in_identity"),
+    ("lib.rs", "remember", "its callers, all listed here: it keeps in memory what the store wouldn't take"),
+    ("rule_sync.rs", "poll_rules", "job_sign_in_held"),
+    ("scheduling.rs", "poll_free_busy", "job_sign_in_held"),
+    ("server_search.rs", "finish_search_renewal", "search_identity"),
+    ("server_sync.rs", "sync_signed_in", "its caller: poll_sign_in"),
+    ("shared_calendars.rs", "keep_shared_calendar_tokens", "its caller: poll_calendar (#2328)"),
+    ("shared_calendars.rs", "seed_shared_calendar_token", "tests alone call it"),
+    ("shared_mailboxes.rs", "finish_shared_mail", "its caller: poll_graph (job_sign_in_held)"),
+    ("task_sync.rs", "poll_tasks", "the host's TasksJobs::poll (#2525)"),
+];
+
+/// The source files under `dir`, by path from `src`, tests left out.
+fn sources(dir: &std::path::Path, from: &str, found: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if name != "tests" {
+                sources(&path, &format!("{from}{name}/"), found);
+            }
+        } else if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("_tests.rs") {
+            found.push((format!("{from}{name}"), std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+}
+
+/// The functions of `text` that keep a token, up to its inline test modules.
+fn keepers(text: &str) -> std::collections::BTreeSet<String> {
+    let mut within = String::new();
+    let mut found = std::collections::BTreeSet::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line == "#[cfg(test)]" && lines.peek().is_some_and(|next| next.contains("mod ") && next.ends_with('{')) {
+            break;
+        }
+        let code = line.trim_start();
+        if code.starts_with("//") {
+            continue;
+        }
+        if let Some((before, after)) = code.split_once("fn ")
+            && before.split_whitespace().all(|word| word.starts_with("pub") || ["async", "const", "crate)", "super)"].contains(&word))
+        {
+            within = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        }
+        if KEEPS.iter().any(|keeps| code.contains(keeps)) {
+            found.insert(within.clone());
+        }
+    }
+    found
+}
+
+#[test]
+fn every_place_that_keeps_a_token_is_known() {
+    let mut files = Vec::new();
+    sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "", &mut files);
+    let mut found: Vec<(String, String)> =
+        files.iter().flat_map(|(file, text)| keepers(text).into_iter().map(|function| (file.clone(), function))).collect();
+    found.sort();
+    let known: Vec<(String, String)> = KEEPERS.iter().map(|(file, function, _)| (file.to_string(), function.to_string())).collect();
+    assert_eq!(found, known, "a place that keeps a token has to check whose sign-in it is, and be listed in KEEPERS");
+    // Those said to check it themselves do.
+    for (file, function, _) in KEEPERS.iter().filter(|(.., guard)| *guard == "job_sign_in_held") {
+        let text = &files.iter().find(|(name, _)| name == file).unwrap().1;
+        let body = text.split_once(&format!("fn {function}(")).unwrap().1.split("\n    }\n").next().unwrap();
+        assert!(body.contains("job_sign_in_held("), "{file}: {function} checks the sign-in");
+    }
 }

@@ -94,11 +94,7 @@ impl MailApp {
         let graph = self.services.graph_tasks.as_ref().filter(|_| !offline);
         // What the job is handed, the delete marked as gone and the engine told are the host's.
         let oauth = |oauth| mailcraft_engine::sync_driver::effective_oauth(oauth, &ids);
-        let started = self.tasks.jobs.start(&mut self.session, account, |_| refresh, oauth, now, |job| graph.map(|graph| graph(job)));
-        if started {
-            self.note_job_sign_in(crate::jobs::JobKind::Tasks, account);
-        }
-        started
+        self.tasks.jobs.start(&mut self.session, account, |_| refresh, oauth, now, |job| graph.map(|graph| graph(job)))
     }
 
     /// The job answered: keep the refresh token, take in what the server made of the changes, and
@@ -129,9 +125,7 @@ impl MailApp {
         if let Some(foreign) = &answer.foreign {
             errors.push(self.say_signed_in_as_other(account, &foreign.signed_in_as));
         }
-        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
-        let held = self.job_sign_in_held(crate::jobs::JobKind::Tasks, account);
-        if let Some(tokens) = answer.tokens.as_ref().filter(|_| held)
+        if let Some(tokens) = &answer.tokens
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {

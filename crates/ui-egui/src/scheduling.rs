@@ -134,7 +134,7 @@ impl MailApp {
             self.free_busy.forget();
             return;
         }
-        let result = match rx.try_recv() {
+        let mut result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => FreeBusyResult {
@@ -146,12 +146,16 @@ impl MailApp {
         let key = key.clone();
         self.free_busy.rx = None;
         let account = key.account;
+        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): what it renewed isn't
+        // kept, and a token refused was the old sign-in's, not one the account has now.
+        if !self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account) {
+            result.tokens = None;
+            result.token_refused = false;
+        }
         if result.token_refused {
             self.graph_tokens.remove(&account);
         }
-        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
-        let held = self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account);
-        if let Some(tokens) = result.tokens.filter(|_| held)
+        if let Some(tokens) = result.tokens
             && !self.signed_in_as_other(account, &tokens)
         {
             // The newest refresh token is the account's, for mail and the calendar alike.

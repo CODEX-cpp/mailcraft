@@ -10,9 +10,13 @@
 //! notes the account as it was when it starts ([`MailApp::note_job_sign_in`]); its answer's tokens
 //! are kept only when [`MailApp::job_sign_in_held`] finds the account's sign-in still the same, by
 //! the check a sign-in page's answer has ([`MailApp::same_sign_in_identity`]). An answer with no
-//! note is not kept either: every start notes one. The sign-in page's answer, a server search's
-//! renewal, and the calendar's job and its check (`CalendarSync::job_signer` and `check_signer`,
-//! #2328) hold an account of their own and are checked there, by the same rule.
+//! note is not kept either: every start notes one. The others hold an account of their own and are
+//! checked where they are, by the same rule: the sign-in page's answer, a server search's renewal,
+//! the calendar's job and its check (`CalendarSync::job_signer` and `check_signer`, #2328), and the
+//! to-dos' job, by the host ([`mailcraft_host::tasks_job::TasksJobs::poll`], #2525).
+//!
+//! Where a token may be kept is listed in `job_sign_in_tests.rs`, which fails for a place it doesn't
+//! know and for a kind of job it has no answer for.
 
 use std::collections::HashMap;
 

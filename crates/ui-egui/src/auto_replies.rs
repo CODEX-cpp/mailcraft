@@ -359,7 +359,7 @@ impl MailApp {
         self.auto_replies_forget_if_replaced();
         let Some((account, change, given, rx)) = &self.auto_replies.rx else { return };
         let (account, given) = (*account, *given);
-        let result = match rx.try_recv() {
+        let mut result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -378,9 +378,12 @@ impl MailApp {
         if change.is_some() {
             self.session.sync_status.clear();
         }
-        // (Only for the sign-in the job was started with, GHSA-m8gv-9w82-whgj.)
-        let held = self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account);
-        if let Some(tokens) = result.tokens.as_ref().filter(|_| held)
+        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the tokens go
+        // before anything looks at them, so that no renewal is counted that wasn't kept.
+        if !self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account) {
+            result.tokens = None;
+        }
+        if let Some(tokens) = &result.tokens
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {

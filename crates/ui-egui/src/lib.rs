@@ -240,6 +240,8 @@ pub mod jmap_mail;
 mod job_replacement_tests;
 mod job_sign_in;
 #[cfg(test)]
+mod job_sign_in_store_tests;
+#[cfg(test)]
 mod job_sign_in_tests;
 mod jobs;
 mod keep_offline;
@@ -5723,9 +5725,11 @@ impl MailApp {
         // The owner changed how the account signs in while the job ran (another identity
         // provider, say): what it renewed is the old sign-in's, never kept under the new one,
         // whose provider it would be handed to (GHSA-m8gv-9w82-whgj). (Before the Inbox pass and
-        // the shared mailbox take theirs.)
+        // the shared mailbox take theirs.) A token refused was the old sign-in's too. The rest of
+        // the answer is taken in: it says what was sent, which can't be let go of.
         if !self.job_sign_in_held(crate::jobs::JobKind::Graph, account) {
             result.tokens = None;
+            result.token_refused = false;
         }
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {

@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 use mailcraft_engine::Session;
 use mailcraft_model::Mailbox;
 use mailcraft_model::sync::Tokens;
-use mailcraft_ui_egui::{GraphRequest, GraphResult, MailApp, SecretError, SecretStore, Services, SignInRequest};
 use serde_json::json;
+
+use crate::{GraphRequest, GraphResult, MailApp, SecretStore, Services, SignInRequest};
 
 const NOW: i64 = 1_791_993_600;
 const REMEMBERED: &str = "microsoft-refresh-remembered";
@@ -29,7 +30,7 @@ impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
         self.0.lock().unwrap().get(key).cloned()
     }
-    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
         self.0.lock().unwrap().insert(key.to_string(), secret.to_string());
         Ok(())
     }
@@ -78,12 +79,13 @@ fn scenario(order: Order) -> (Option<String>, Option<String>, Vec<(String, Strin
         mpsc::channel().1
     }));
     app.services.sync = Some(Box::new(|_| mpsc::channel().1));
-    // The background read of the credential store.
+    // The background read of the credential store: waited for until it is in, half a minute at most.
     let ctx = egui::Context::default();
     let t = Instant::now();
-    while t.elapsed() < Duration::from_millis(800) {
+    while app.remembered("refresh", id).is_none() {
+        assert!(t.elapsed() < Duration::from_secs(30), "the credential store was read");
         app.logic(&ctx);
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(5));
     }
     let started = app.execute("ui.sync", json!({"account": id}));
     assert!(started.is_ok(), "{started:?}");

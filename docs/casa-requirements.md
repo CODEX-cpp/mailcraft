@@ -276,7 +276,7 @@ gap is listed under [Gaps against CASA](#gaps-against-casa).
 
 | CASA | ASVS | Requirement (our words) | How MailCraft meets it | Status |
 |---|---|---|---|---|
-| 6.7.1 | 6.4.1 | Tokens, keys and secrets are stored securely | Refresh tokens and passwords only in the operating system's credential store; access tokens never stored (`apps/mailcraft/src/secrets.rs`). A secret is kept under a name bound to the sign-in it is for, and a token a background job renewed is kept only while the account's sign-in is still the one the job started with (`crates/ui-egui/src/job_sign_in.rs`). Imported private keys stay protected by their passphrase in the same store. Release secrets (signing, the Google desktop client's value, which Google doesn't treat as confidential) are GitHub Actions secrets, never in the repository | Met |
+| 6.7.1 | 6.4.1 | Tokens, keys and secrets are stored securely | Refresh tokens and passwords only in the operating system's credential store; access tokens never stored (`apps/mailcraft/src/secrets.rs`). A secret is kept under a name bound to the sign-in it is for, and a token a background job renewed is kept only while the account's sign-in is still the one the job started with (`crates/ui-egui/src/job_sign_in.rs`; the calendar's in `crates/ui-egui/src/calendar_sync.rs`, the to-dos' in `crates/host/src/tasks_job.rs`; every place in the window that keeps one is listed in `crates/ui-egui/src/job_sign_in_tests.rs`). Imported private keys stay protected by their passphrase in the same store. Release secrets (signing, the Google desktop client's value, which Google doesn't treat as confidential) are GitHub Actions secrets, never in the repository | Met |
 
 ## Gaps against CASA
 
