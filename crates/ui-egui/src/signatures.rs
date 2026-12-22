@@ -130,12 +130,11 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
     limits.max_image_width = Some(16_384);
     limits.max_image_height = Some(16_384);
     limits.max_alloc = Some(MAX_ALLOC);
+    // The decoded picture is taken from the budget first, as `ImageReader::decode` does, so a
+    // decoder's own buffers (a GIF frame drawn onto its screen) get only what is left: the limits
+    // alone check each side, and a GIF's few bytes can declare a vast screen.
+    limits.reserve(decoder.total_bytes()).ok()?;
     decoder.set_limits(limits).ok()?;
-    // The limits refuse a side over the cap but not a picture whose pixels together are: a GIF's
-    // frame is drawn on a canvas the size of its screen, which its few bytes can declare vast.
-    if decoder.total_bytes() > MAX_ALLOC {
-        return None;
-    }
     let img = image::DynamicImage::from_decoder(decoder).ok()?;
     let opaque = !img.color().has_alpha();
     let mut width = img.width().min(u32::from(MAX_WIDTH));
@@ -144,7 +143,8 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
             return None;
         }
         let height = u32::try_from(u64::from(img.height()) * u64::from(width) / u64::from(img.width().max(1))).ok()?.max(1);
-        let small = img.resize_exact(width, height, image::imageops::FilterType::Triangle);
+        // `thumbnail_exact` allocates only what it makes; `resize_exact` takes a float copy.
+        let small = img.thumbnail_exact(width, height);
         let mut png = Vec::new();
         let rgba = small.to_rgba8();
         image::codecs::png::PngEncoder::new(&mut png).write_image(rgba.as_raw(), width, height, image::ExtendedColorType::Rgba8).ok()?;

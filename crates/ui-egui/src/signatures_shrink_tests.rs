@@ -35,3 +35,16 @@ fn a_large_picture_is_still_made_smaller() {
     let (_, width, _) = shrink(&png).unwrap();
     assert_eq!(width, u32::from(MAX_WIDTH));
 }
+
+#[test]
+fn a_frame_beside_its_screen_gets_only_what_is_left_of_the_budget() {
+    // An 8192 × 8192 screen takes all of it; the 8191 × 8191 frame one pixel in would take a
+    // second 256 MiB buffer of its own.
+    let mut gif = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut gif, 8192, 8192, &[0, 0, 0, 255, 255, 255]).unwrap();
+        let frame = gif::Frame { left: 1, width: 8191, height: 8191, buffer: vec![0u8; 8191 * 8191].into(), ..gif::Frame::default() };
+        enc.write_frame(&frame).unwrap();
+    }
+    assert!(shrink(&gif).is_none());
+}

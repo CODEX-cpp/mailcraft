@@ -28876,7 +28876,7 @@ msgid "the picture could not be read"
 msgstr "l'image n'a pas pu être lue"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "the picture is too large"
 msgstr "l'image est trop volumineuse"

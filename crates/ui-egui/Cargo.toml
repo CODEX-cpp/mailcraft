@@ -56,6 +56,8 @@ serde_json = { workspace = true }
 toml = "1"
 
 [dev-dependencies]
+# GIFs with a frame beside their screen, for the picture budget tests; already under `image`.
+gif = { workspace = true }
 tempfile = { workspace = true }
 toml = "1"
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }

@@ -531,7 +531,8 @@ fn picture(png: &[u8]) -> Option<Event> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(side);
     limits.max_image_height = Some(side);
-    // A side's worth of pixels each way, at 16-bit RGBA: the most a picture this size decodes to.
+    // Belt and braces: the side limits already bound it. A side's worth of pixels each way, at
+    // 16-bit RGBA, the most a picture this size decodes to.
     limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8);
     reader.limits(limits);
     // `decode` refuses before decoding when the sides or the whole decoded picture are over these.

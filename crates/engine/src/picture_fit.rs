@@ -7,7 +7,7 @@
 //! A picture that moves (an animated GIF or WebP) is never flattened: it is kept as it is, and
 //! the caps refuse it when it is over them. A picture that is no PNG, JPEG, GIF or WebP by its
 //! bytes, or that the decoder won't read within its limits, is returned as it is, for the caps
-//! to refuse in words.
+//! to refuse in words; one over the cap that is too large to decode within them is refused as that.
 
 use std::io::Cursor;
 
@@ -23,42 +23,54 @@ const MAX_ALLOC: u64 = 256 * 1024 * 1024;
 const TRIES: usize = 8;
 
 /// `bytes` as they go in the message, and the extension that names them (`None`: unchanged).
-pub fn fit(bytes: Vec<u8>) -> (Vec<u8>, Option<&'static str>) {
+/// `None` when the picture is over the cap and too large to decode within [`MAX_ALLOC`] to be made
+/// smaller.
+pub fn fit(bytes: Vec<u8>) -> Option<(Vec<u8>, Option<&'static str>)> {
     match shrink(&bytes) {
-        Some(done) => (done.0, Some(done.1)),
-        None => (bytes, None),
+        Ok(Some(done)) => Some((done.0, Some(done.1))),
+        Ok(None) => Some((bytes, None)),
+        Err(TooLarge) => None,
     }
 }
 
+/// A picture over the cap that is too large to be decoded and made smaller.
+struct TooLarge;
+
 /// The smaller picture, when it needed to be and could be.
-fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+fn shrink(bytes: &[u8]) -> Result<Option<(Vec<u8>, &'static str)>, TooLarge> {
     if bytes.len() > MAX_SOURCE_BYTES {
-        return None;
+        return Ok(None);
     }
-    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-    let format = reader.format()?;
+    let Some(reader) = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok() else { return Ok(None) };
+    let Some(format) = reader.format() else { return Ok(None) };
     if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP) {
-        return None;
+        return Ok(None);
     }
-    let mut decoder = reader.into_decoder().ok()?;
+    let Some(mut decoder) = reader.into_decoder().ok() else { return Ok(None) };
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_ALLOC);
-    decoder.set_limits(limits).ok()?;
-    let (w, h) = decoder.dimensions();
-    // The limits refuse a side over the cap but not a picture whose pixels together are: a GIF's
-    // frame is drawn on a canvas the size of its screen, which its few bytes can declare vast.
-    if decoder.total_bytes() > MAX_ALLOC {
-        return None;
+    // The decoded picture is taken from the budget first, as `ImageReader::decode` does, so a
+    // decoder's own buffers (a GIF frame drawn onto its screen) get only what is left: the limits
+    // alone check each side, and a GIF's few bytes can declare a vast screen.
+    if limits.reserve(decoder.total_bytes()).is_err() || decoder.set_limits(limits).is_err() {
+        return if bytes.len() > MAX_PICTURE_BYTES { Err(TooLarge) } else { Ok(None) };
     }
+    let (w, _) = decoder.dimensions();
     if bytes.len() <= MAX_PICTURE_BYTES && w <= u32::from(MAX_SHOWN_WIDTH) {
-        return None;
+        return Ok(None);
     }
     if moves(bytes, format) {
-        return None;
+        return Ok(None);
     }
-    let img = image::DynamicImage::from_decoder(decoder).ok()?;
+    let Some(img) = image::DynamicImage::from_decoder(decoder).ok() else { return Ok(None) };
+    Ok(smaller(&img))
+}
+
+/// `img` within [`MAX_SHOWN_WIDTH`] and [`MAX_PICTURE_BYTES`], when a few tries get it there.
+fn smaller(img: &image::DynamicImage) -> Option<(Vec<u8>, &'static str)> {
+    let (w, h) = (img.width(), img.height());
     let opaque = !img.color().has_alpha();
     let mut width = w.min(u32::from(MAX_SHOWN_WIDTH));
     for _ in 0..TRIES {
@@ -66,22 +78,20 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
             return None;
         }
         let height = u32::try_from(u64::from(h) * u64::from(width) / u64::from(w.max(1))).ok()?.max(1);
-        let small = if width == w { img.clone() } else { img.resize_exact(width, height, image::imageops::FilterType::Triangle) };
+        // `thumbnail_exact` allocates only what it makes (`resize_exact` takes a float copy, 16
+        // bytes a pixel), and the picture as it is is not copied when its width stays.
+        let resized = (width != w).then(|| img.thumbnail_exact(width, height));
+        let small = resized.as_ref().unwrap_or(img);
+        let pixels = samples(small, opaque);
+        let kind = if opaque { image::ExtendedColorType::Rgb8 } else { image::ExtendedColorType::Rgba8 };
         let mut png = Vec::new();
-        let encoder = image::codecs::png::PngEncoder::new(&mut png);
-        if opaque {
-            encoder.write_image(small.to_rgb8().as_raw(), width, height, image::ExtendedColorType::Rgb8).ok()?;
-        } else {
-            encoder.write_image(small.to_rgba8().as_raw(), width, height, image::ExtendedColorType::Rgba8).ok()?;
-        }
+        image::codecs::png::PngEncoder::new(&mut png).write_image(&pixels, width, height, kind).ok()?;
         if png.len() <= MAX_PICTURE_BYTES {
             return Some((png, "png"));
         }
         if opaque {
             let mut jpeg = Vec::new();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
-                .write_image(small.to_rgb8().as_raw(), width, height, image::ExtendedColorType::Rgb8)
-                .ok()?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85).write_image(&pixels, width, height, kind).ok()?;
             if jpeg.len() <= MAX_PICTURE_BYTES {
                 return Some((jpeg, "jpg"));
             }
@@ -89,6 +99,16 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
         width = width * 2 / 3;
     }
     None
+}
+
+/// `img`'s 8-bit RGB (or RGBA) samples, borrowed when that is what it already holds.
+fn samples(img: &image::DynamicImage, opaque: bool) -> std::borrow::Cow<'_, [u8]> {
+    match (img, opaque) {
+        (image::DynamicImage::ImageRgb8(b), true) => std::borrow::Cow::Borrowed(b.as_raw()),
+        (image::DynamicImage::ImageRgba8(b), false) => std::borrow::Cow::Borrowed(b.as_raw()),
+        (_, true) => std::borrow::Cow::Owned(img.to_rgb8().into_raw()),
+        (_, false) => std::borrow::Cow::Owned(img.to_rgba8().into_raw()),
+    }
 }
 
 /// Whether the picture has more than one frame. A GIF's frames are counted by their headers

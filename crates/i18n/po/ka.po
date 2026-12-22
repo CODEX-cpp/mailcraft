@@ -29546,7 +29546,7 @@ msgid "the picture could not be read"
 msgstr "სურათის წაკითხვა ვერ მოხერხდა"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "the picture is too large"
 msgstr "სურათი ზედმეტად დიდია"

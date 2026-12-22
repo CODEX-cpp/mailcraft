@@ -111,7 +111,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     let file = p::str(v, "file").or_else(|| (!path.is_empty()).then_some(path)).unwrap_or("picture");
     // Made smaller when it needs to be (and can be); what it is called then has the extension of
     // what it is now.
-    let (bytes, ext) = crate::picture_fit::fit(bytes);
+    let Some((bytes, ext)) = crate::picture_fit::fit(bytes) else { return Err(failed!("the picture is too large")) };
     let renamed = ext.map(|ext| {
         let name = model::clean_name(file);
         format!("{}.{ext}", name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem))

@@ -4071,6 +4071,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "epaint",
+ "gif",
  "image",
  "js-sys",
  "log",
