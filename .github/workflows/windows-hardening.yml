@@ -44,10 +44,20 @@ jobs:
       - name: Build as a release does
         shell: pwsh
         run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }} -BuildOnly
+      # (The last release's program, to tell what this build broke from what the runner can't do.)
       - name: Try planted libraries
         shell: pwsh
-        run: ./packaging/ci/planted-dll.ps1 -Bin target/${{ matrix.target }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $released = Join-Path $env:RUNNER_TEMP 'released'
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*-windows-${{ matrix.arch }}-portable.zip' --dir $released
+          if ($LASTEXITCODE) { throw 'the last release could not be downloaded' }
+          Expand-Archive "$released/*.zip" "$released/files"
+          $program = Get-ChildItem "$released/files" -Recurse -Filter mailcraft.exe | Select-Object -First 1
+          ./packaging/ci/planted-dll.ps1 -Bin target/${{ matrix.target }}/release -Released $program.DirectoryName
       - name: Control Flow Guard and the import flag
+        if: always()
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath

@@ -132,6 +132,8 @@ const SAFE: &[&str] = &[
     "file.print",
     "file.saveAsPdf",
     "file.info",
+    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
+    "file.encryption",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
     "edit.undo",
@@ -719,6 +721,10 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
+    "ui.encryptMailbox",
+    "ui.decryptMailbox",
+    "ui.showRecoveryKey",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",

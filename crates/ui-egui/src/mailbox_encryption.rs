@@ -1,0 +1,554 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! File › Info › Encryption: the mailbox kept encrypted on this computer's disk, or in the clear
+//! again, and its recovery key shown once more; and the question put for the recovery key of an
+//! encrypted mailbox opened later (File › Open) whose key this computer hasn't got. (At launch the
+//! opening screen asks it: [`crate::opening`].)
+//!
+//! - **The owner's own clicks alone.** `ui.encryptMailbox`, `ui.decryptMailbox` and
+//!   `ui.showRecoveryKey` only open the question, and only for the owner: the control channel, a
+//!   script and an agent are refused ([`refuse`]), an agent may never run them (`NEVER` in the
+//!   engine's `agent.rs`), and every button here does nothing for input the control channel
+//!   injected ([`by_owner`]).
+//! - **The recovery key is only drawn.** It is painted on the window, never a label: what
+//!   `ui.inspect` and screen readers are given says that it is there, and that Copy puts it on the
+//!   clipboard; while the window is being captured (`ui.screenshot`) dots are drawn in its place.
+//!   It is dropped with the page that shows it.
+//! - **On, in three steps:** what it means and which plain copies go with it; the recovery key,
+//!   made and already in the system's credential store; one group of it typed back. Only then is
+//!   the mailbox converted ([`mailcraft_host::mailbox_keys`]), on the host's thread, with the window
+//!   showing how far it is and taking nothing else meanwhile.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
+
+use egui::{Margin, TextEdit, Ui};
+use mailcraft_engine::store::convert::{ConvertProgress, Converted};
+use mailcraft_host::mailbox_keys::{Answer, Job, Prepared};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use crate::MailApp;
+use crate::dialogs::button_row;
+use crate::i18n::fmt;
+use crate::theme::{Tokens, semibold};
+use crate::widgets::{plain_button, primary_button};
+
+/// How the host does a [`Job`]: on a thread of its own, waking the window when it is done.
+pub type Host = Box<dyn Fn(Job) -> Receiver<Result<Answer, String>>>;
+
+/// How wide the question is.
+const WIDTH: f32 = 480.0;
+/// How many files a page names.
+const MAX_NAMED: usize = 8;
+/// The longest recovery key typed: spaces and hyphens may be anywhere in it.
+pub(crate) const MAX_TYPED: usize = 200;
+
+/// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
+/// shown through `tl!`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const SAID_ELSEWHERE: [&str; 5] = [
+    tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
+    tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
+    tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
+    tl_later!(
+        "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
+    ),
+    tl_later!("The key isn't in the system's credential store. The recovery key you wrote down is the only copy."),
+];
+
+/// Where the question stands.
+enum Step {
+    /// The host is asked something short (the credential store may be asking the owner).
+    Asking,
+    /// Turning it on: what it means, before a key is made.
+    TurnOn,
+    /// The recovery key, to be written down.
+    Show(Box<Prepared>),
+    /// One group of it typed back.
+    TypeBack {
+        prepared: Box<Prepared>,
+        typed: String,
+        wrong: bool,
+    },
+    TurnOff,
+    /// Under way: to the encrypted form, or back.
+    Converting {
+        progress: Arc<ConvertProgress>,
+        on: bool,
+    },
+    /// The recovery key of an encrypted mailbox, shown again.
+    ShowAgain(Zeroizing<String>),
+    /// An encrypted mailbox to be opened, whose key isn't here.
+    Unlock {
+        path: PathBuf,
+        typed: Zeroizing<String>,
+        shown: bool,
+        why: String,
+    },
+    /// What is to be said at the end: it wasn't done, or something is left.
+    Said(Vec<String>),
+}
+
+/// The question under way, if any, and what File › Info says.
+#[derive(Default)]
+pub(crate) struct State {
+    step: Option<Step>,
+    waiting: Option<Receiver<Result<Answer, String>>>,
+    /// The mailbox to be opened once it is unlocked.
+    opening: Option<PathBuf>,
+    /// What `file.encryption` said, of which mailbox and opening.
+    known: Option<(PathBuf, u64, Known)>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Known {
+    encrypted: bool,
+    unfinished: bool,
+}
+
+impl State {
+    /// The mailbox is being written in its other form: the window takes nothing else.
+    pub(crate) fn converting(&self) -> bool {
+        matches!(self.step, Some(Step::Converting { .. }))
+    }
+
+    /// What `ui.inspect` says of it: the page, never what is on it.
+    pub(crate) fn inspect(&self) -> Value {
+        match &self.step {
+            None => Value::Null,
+            Some(Step::Asking) => json!("asking"),
+            Some(Step::TurnOn) => json!("turnOn"),
+            Some(Step::Show(_)) => json!("recoveryKey"),
+            Some(Step::TypeBack { .. }) => json!("typeBack"),
+            Some(Step::TurnOff) => json!("turnOff"),
+            Some(Step::Converting { .. }) => json!("converting"),
+            Some(Step::ShowAgain(_)) => json!("recoveryKeyAgain"),
+            Some(Step::Unlock { .. }) => json!("unlock"),
+            Some(Step::Said(_)) => json!("said"),
+        }
+    }
+}
+
+/// Whether this frame's input is the owner's own.
+fn by_owner(app: &MailApp) -> bool {
+    !app.driven && !app.control_recent()
+}
+
+/// `ui.encryptMailbox` and its like for whoever isn't the owner at the window.
+pub(crate) fn refuse() -> Result<Value, String> {
+    Err(tl!("Only you can do this, with a click in File › Info: it is never done for a script or an agent").to_string())
+}
+
+/// Whether `id` can be done now, for the window to grey it.
+pub(crate) fn enabled(app: &MailApp) -> bool {
+    app.services.mailbox_keys.is_some() && app.session.path.is_some() && app.autosave && !app.data_removed && app.mailbox_encryption.step.is_none()
+}
+
+/// The owner asked for `id` (`ui.encryptMailbox`, `ui.decryptMailbox`, `ui.showRecoveryKey`).
+pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
+    if !by_owner(app) {
+        return refuse();
+    }
+    if !enabled(app) {
+        return Err(tl!("The mailbox's encryption can't be changed here: it isn't kept in a file of this computer").to_string());
+    }
+    if app.session.importing_pst() {
+        return Err(tl!("Wait for the import to finish first").to_string());
+    }
+    let Some(path) = app.session.path.clone() else { return Err(String::new()) };
+    match id {
+        "ui.encryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOn),
+        "ui.decryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOff),
+        _ => ask(app, Job::Recovery { path }, Step::Asking),
+    }
+    Ok(json!({"pending": "encryption"}))
+}
+
+/// An encrypted mailbox the owner is opening has no key here: its recovery key is asked for.
+/// `false`: it isn't one, or it wasn't the owner who asked.
+pub(crate) fn offer_unlock(app: &mut MailApp, path: &std::path::Path) -> bool {
+    if app.services.mailbox_keys.is_none() || app.mailbox_encryption.step.is_some() || !mailcraft_engine::store::is_locked(path) {
+        return false;
+    }
+    app.mailbox_encryption.step =
+        Some(Step::Unlock { path: path.to_path_buf(), typed: Zeroizing::new(String::new()), shown: false, why: String::new() });
+    true
+}
+
+/// Have the host do `job`, showing `step` until it answers.
+fn ask(app: &mut MailApp, job: Job, step: Step) {
+    let Some(host) = &app.services.mailbox_keys else { return };
+    app.mailbox_encryption.waiting = Some(host(job));
+    app.mailbox_encryption.step = Some(step);
+}
+
+/// Convert the mailbox: what is unsaved is on its way to the disk first, as far as that can be had.
+fn convert(app: &mut MailApp, job: Job, progress: Arc<ConvertProgress>, on: bool) {
+    if let Some(saver) = &app.services.saver {
+        saver.flush();
+    }
+    ask(app, job, Step::Converting { progress, on });
+}
+
+/// Once a frame: what the host answered.
+pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
+    let Some(rx) = &app.mailbox_encryption.waiting else { return };
+    let answer = match rx.try_recv() {
+        Ok(answer) => answer,
+        Err(TryRecvError::Empty) => {
+            crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
+            return;
+        }
+        // The thread ended without a word. (Whatever it was at, one whole mailbox is there.)
+        Err(TryRecvError::Disconnected) => Err(tl!("it stopped before it was done; the mailbox is whole, as it was or as it was to be").to_string()),
+    };
+    let state = &mut app.mailbox_encryption;
+    state.waiting = None;
+    state.known = None;
+    let was = state.step.take();
+    match answer {
+        Ok(Answer::Prepared(prepared)) => state.step = Some(Step::Show(prepared)),
+        Ok(Answer::Recovery(text)) => state.step = Some(Step::ShowAgain(text)),
+        Ok(Answer::Forgotten) => {}
+        Ok(Answer::Converted(done)) => converted(app, &done, matches!(was, Some(Step::Converting { on: true, .. }))),
+        Ok(Answer::Unlocked { kept }) => {
+            if !kept {
+                app.status(tl!("The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."));
+            }
+            if let Some(path) = app.mailbox_encryption.opening.take() {
+                let _ = app.run("file.open", json!({"path": path.to_string_lossy()}));
+            }
+        }
+        Err(why) => match app.mailbox_encryption.opening.take() {
+            Some(path) => {
+                app.mailbox_encryption.step =
+                    Some(Step::Unlock { path, typed: Zeroizing::new(String::new()), shown: false, why: tl!(&why).to_string() })
+            }
+            None => {
+                let mut lines = vec![tl!(&why).to_string()];
+                if let Some(Step::Converting { .. }) = was {
+                    lines.insert(0, tl!("The mailbox's encryption wasn't changed.").to_string());
+                }
+                app.mailbox_encryption.step = Some(Step::Said(lines));
+            }
+        },
+    }
+}
+
+fn converted(app: &mut MailApp, done: &Converted, on: bool) {
+    let said = if on { tl!("The mailbox is encrypted on this computer now.") } else { tl!("The mailbox is no longer encrypted on this computer.") };
+    let mut lines = vec![said.to_string()];
+    if done.missing > 0 {
+        lines.push(tln!(
+            done.missing,
+            "{n} body or attachment was missing or damaged already, and still is.",
+            "{n} bodies or attachments were missing or damaged already, and still are."
+        ));
+    }
+    if done.left.is_empty() {
+        if done.missing == 0 {
+            app.status(said);
+            return;
+        }
+    } else {
+        lines.push(if on {
+            tl!("These couldn't be removed and may hold mail that isn't encrypted. Remove them yourself:").to_string()
+        } else {
+            tl!("These couldn't be removed. Remove them yourself:").to_string()
+        });
+        lines.extend(done.left.iter().map(|p| p.display().to_string()));
+    }
+    app.mailbox_encryption.step = Some(Step::Said(lines));
+}
+
+/// What a page's buttons asked for.
+enum Pressed {
+    Close,
+    Next,
+    Copy,
+}
+
+/// The question, over everything while the mailbox is being converted.
+pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
+    let Some(mut step) = app.mailbox_encryption.step.take() else { return };
+    let t = Tokens::get(ctx);
+    let watch = app.secret_watch();
+    let id = egui::Id::unique("mailbox_encryption");
+    crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("mailbox_encryption_scrim")));
+    let title = match &step {
+        Step::Unlock { .. } => tl!("Open an Encrypted Mailbox"),
+        Step::Show(_) | Step::TypeBack { .. } | Step::ShowAgain(_) => tl!("Recovery Key"),
+        _ => tl!("Mailbox Encryption"),
+    };
+    let mut pressed = None;
+    crate::dialogs::window_in(ctx, id, false, title, WIDTH, |ui| pressed = page(ui, &t, &mut step, watch, app));
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    ctx.memory_mut(|m| m.set_modal_layer(layer));
+    ctx.move_to_top(layer);
+    if pressed.is_none() && !matches!(step, Step::Asking | Step::Converting { .. }) && crate::keys::escape(ctx, layer) {
+        pressed = Some(Pressed::Close);
+    }
+    // The owner's press only: nothing the control channel injected goes on, or closes, any of this.
+    let pressed = pressed.filter(|_| by_owner(app));
+    app.mailbox_encryption.step = Some(step);
+    match pressed {
+        Some(Pressed::Close) => close(app),
+        Some(Pressed::Next) => next(app),
+        Some(Pressed::Copy) => {
+            let text = match &app.mailbox_encryption.step {
+                Some(Step::Show(prepared)) => prepared.recovery(),
+                Some(Step::ShowAgain(text)) => text.clone(),
+                _ => return,
+            };
+            ctx.copy_text(text.to_string());
+            app.status(tl!("The recovery key is on the clipboard: paste it into your password manager, then copy something else."));
+        }
+        None => {}
+    }
+}
+
+fn close(app: &mut MailApp) {
+    match app.mailbox_encryption.step.take() {
+        // The key was made for nothing: the store lets go of it.
+        Some(Step::Show(prepared) | Step::TypeBack { prepared, .. }) => {
+            if let Some(host) = &app.services.mailbox_keys {
+                drop(host(Job::Forget { prepared }));
+            }
+        }
+        step @ Some(Step::Asking | Step::Converting { .. }) => app.mailbox_encryption.step = step,
+        _ => {}
+    }
+}
+
+fn next(app: &mut MailApp) {
+    let path = app.session.path.clone();
+    match (app.mailbox_encryption.step.take(), path) {
+        (Some(Step::TurnOn), Some(path)) => ask(app, Job::Prepare { path }, Step::Asking),
+        (Some(Step::Show(prepared)), _) => app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed: String::new(), wrong: false }),
+        (Some(Step::TypeBack { prepared, typed, .. }), Some(path)) => {
+            if prepared.has_group(prepared.asked_group(), &typed) {
+                let progress = Arc::new(ConvertProgress::default());
+                convert(app, Job::TurnOn { path, prepared, progress: progress.clone() }, progress, true);
+            } else {
+                app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed, wrong: true });
+            }
+        }
+        (Some(Step::TurnOff), Some(path)) => {
+            let progress = Arc::new(ConvertProgress::default());
+            convert(app, Job::TurnOff { path, progress: progress.clone() }, progress, false);
+        }
+        (Some(Step::Unlock { path, typed, .. }), _) => {
+            app.mailbox_encryption.opening = Some(path.clone());
+            ask(app, Job::Unlock { path, typed }, Step::Asking);
+        }
+        (step, _) => app.mailbox_encryption.step = step,
+    }
+}
+
+fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Watch, app: &MailApp) -> Option<Pressed> {
+    let mut pressed = None;
+    let dim = |ui: &mut Ui, text: String| {
+        ui.label(egui::RichText::new(text).color(t.text_dim));
+    };
+    match step {
+        Step::Asking => {
+            ui.horizontal(|ui| {
+                crate::software::spinner(ui, ui.spacing().interact_size.y, None);
+                ui.label(tl!("Asking the system's credential store…"));
+            });
+        }
+        Step::TurnOn => {
+            ui.label(tl!(
+                "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
+            ));
+            ui.label(tl!(
+                "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
+            ));
+            dim(ui, tl!("It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start.").to_string());
+            dim(
+                ui,
+                tl!("The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them.")
+                    .to_string(),
+            );
+            let copies = app.session.path.as_deref().map(mailcraft_engine::store::convert::plain_copies).unwrap_or_default();
+            if !copies.is_empty() {
+                ui.label(
+                    egui::RichText::new(tln!(
+                        copies.len(),
+                        "This older copy of the mailbox, which isn't encrypted, is deleted too. Move it elsewhere first to keep it:",
+                        "These older copies of the mailbox, which aren't encrypted, are deleted too. Move them elsewhere first to keep them:"
+                    ))
+                    .color(t.red),
+                );
+                named(ui, &copies);
+            }
+            pressed = buttons(ui, tl!("Continue"), true, true);
+        }
+        Step::Show(prepared) => {
+            ui.label(tl!("Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."));
+            pressed = key_shown(ui, t, &prepared.recovery(), watch).then_some(Pressed::Copy);
+            pressed = buttons(ui, tl!("I have kept it"), true, true).or(pressed);
+        }
+        Step::TypeBack { prepared, typed, wrong } => {
+            ui.label(fmt(
+                tl!("Type group {n} of the recovery key, from where you kept it, to show that you have it."),
+                &[("n", &prepared.asked_group().to_string())],
+            ));
+            let field = ui
+                .horizontal(|ui| {
+                    let label = ui.label(tl!("Group of the recovery key"));
+                    ui.add(TextEdit::singleline(typed).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace)).labelled_by(label.id)
+                })
+                .inner;
+            if *wrong {
+                ui.label(egui::RichText::new(tl!("That isn't it. Look at the key you kept; Cancel starts over with another key.")).color(t.red));
+            }
+            let enter = field.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
+            pressed = buttons(ui, tl!("Encrypt"), !typed.trim().is_empty(), true).or(enter.then_some(Pressed::Next));
+        }
+        Step::TurnOff => {
+            ui.label(tl!(
+                "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
+            ));
+            pressed = buttons(ui, tl!("Stop Encrypting"), true, true);
+        }
+        Step::Converting { progress, on } => {
+            crate::software::repaint_after(ui.ctx(), std::time::Duration::from_millis(100));
+            ui.label(if *on { tl!("Encrypting the mailbox…") } else { tl!("Writing the mailbox in the clear…") });
+            let (done, total) = progress.get();
+            let share = if total == 0 { 0.0 } else { (done as f64 / total as f64) as f32 };
+            ui.add(egui::ProgressBar::new(share).desired_height(6.0));
+            dim(ui, tl!("Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole.").to_string());
+        }
+        Step::ShowAgain(text) => {
+            ui.label(tl!("This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."));
+            pressed = key_shown(ui, t, text, watch).then_some(Pressed::Copy);
+            pressed = buttons(ui, tl!("Close"), true, false).map(|_| Pressed::Close).or(pressed);
+        }
+        Step::Unlock { path, typed, shown, why } => {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            ui.label(fmt(
+                tl!("{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."),
+                &[("name", &name)],
+            ));
+            let field = typed_key(ui, typed, shown, watch);
+            if !why.is_empty() {
+                ui.label(egui::RichText::new(why.as_str()).color(t.red));
+            }
+            let enter = field.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
+            pressed = buttons(ui, tl!("Open"), !typed.trim().is_empty(), true).or(enter.then_some(Pressed::Next));
+        }
+        Step::Said(lines) => {
+            for line in lines.iter().take(100) {
+                ui.label(line);
+            }
+            pressed = buttons(ui, tl!("Close"), true, false).map(|_| Pressed::Close);
+        }
+    }
+    pressed
+}
+
+/// A recovery key's field: a password's, with the eye.
+pub(crate) fn typed_key(ui: &mut Ui, typed: &mut Zeroizing<String>, shown: &mut bool, watch: crate::secret_field::Watch) -> egui::Response {
+    let label = ui.label(tl!("Recovery key"));
+    let field = crate::secret_field::field(ui, typed, shown, watch, Margin::symmetric(6, 4), |e| {
+        e.char_limit(MAX_TYPED).id(egui::Id::unique("recovery_key"))
+    });
+    field.labelled_by(label.id)
+}
+
+fn named(ui: &mut Ui, files: &[PathBuf]) {
+    for file in files.iter().take(MAX_NAMED) {
+        ui.label(file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    }
+    let more = files.len().saturating_sub(MAX_NAMED);
+    if more > 0 {
+        ui.label(tln!(more, "and {n} more", "and {n} more"));
+    }
+}
+
+fn buttons(ui: &mut Ui, next: &str, can: bool, cancel: bool) -> Option<Pressed> {
+    let mut pressed = None;
+    ui.add_space(6.0);
+    button_row(ui, |ui| {
+        if primary_button(ui, next, can).clicked() {
+            pressed = Some(Pressed::Next);
+        }
+        if cancel && plain_button(ui, tl!("Cancel")).clicked() {
+            pressed = Some(Pressed::Close);
+        }
+    });
+    pressed
+}
+
+/// The recovery key drawn, four groups a line, each with its number; whether Copy was pressed.
+fn key_shown(ui: &mut Ui, t: &Tokens, key: &str, watch: crate::secret_field::Watch) -> bool {
+    const A_LINE: usize = 4;
+    const LINE: f32 = 26.0;
+    let groups: Vec<&str> = key.split('-').collect();
+    let lines = groups.len().div_ceil(A_LINE);
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), lines as f32 * LINE + 16.0), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tl!("The recovery key is shown here. Copy puts it on the clipboard.")));
+    ui.painter().rect_filled(r, 4.0, t.canvas);
+    let wide = r.width() / A_LINE as f32;
+    for (n, group) in groups.iter().enumerate() {
+        let (column, line) = (n % A_LINE, n / A_LINE);
+        let at = egui::pos2(r.min.x + column as f32 * wide + 10.0, r.min.y + 8.0 + (line as f32 + 0.5) * LINE);
+        let number = egui::FontId::proportional(10.5);
+        ui.painter().text(at, egui::Align2::LEFT_CENTER, format!("{}", n + 1), number, t.text_dim);
+        let shown = if watch.captured { "••••" } else { group };
+        ui.painter().text(at + egui::vec2(20.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::monospace(16.0), t.text);
+    }
+    plain_button(ui, tl!("Copy")).clicked()
+}
+
+/// File › Info: whether the mailbox is encrypted, and what may be done about it.
+pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let Some(path) = app.session.path.clone().filter(|_| app.services.mailbox_keys.is_some() && app.autosave) else { return };
+    let opening = app.session.openings();
+    // (Asked once a mailbox, not each frame: the file may be on a slow disk.)
+    let known = match &app.mailbox_encryption.known {
+        Some((of, when, known)) if *of == path && *when == opening => *known,
+        _ => {
+            let said = app.session.run("file.encryption", &json!({})).unwrap_or_default();
+            let is = |k: &str| said.get(k).and_then(Value::as_bool) == Some(true);
+            let known = Known { encrypted: is("encrypted"), unfinished: is("unfinished") };
+            app.mailbox_encryption.known = Some((path, opening, known));
+            known
+        }
+    };
+    ui.add_space(10.0);
+    ui.label(egui::RichText::new(tl!("Encryption")).font(semibold(14.0)).color(t.accent_text));
+    let said = if known.encrypted {
+        tl!("The mailbox is encrypted on this computer. Its key is in the system's credential store.")
+    } else {
+        tl!("The mailbox isn't encrypted on this computer: whoever can read its files can read your mail.")
+    };
+    ui.label(egui::RichText::new(said).color(t.text_dim));
+    if known.unfinished {
+        ui.label(
+            egui::RichText::new(tl!(
+                "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+            ))
+            .color(t.red),
+        );
+    }
+    ui.horizontal_wrapped(|ui| {
+        if known.encrypted {
+            if ui.button(tl!("Show Recovery Key…")).clicked() {
+                let _ = app.run("ui.showRecoveryKey", json!({}));
+            }
+            if ui.button(tl!("Stop Encrypting This Mailbox…")).clicked() {
+                let _ = app.run("ui.decryptMailbox", json!({}));
+            }
+        } else if ui.button(tl!("Encrypt This Mailbox…")).clicked() {
+            let _ = app.run("ui.encryptMailbox", json!({}));
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "mailbox_encryption_tests.rs"]
+mod tests;

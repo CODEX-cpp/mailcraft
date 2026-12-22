@@ -20,6 +20,8 @@ mailcraft-engine = { workspace = true }
 mailcraft-mcp = { workspace = true }
 mailcraft-net = { workspace = true }
 serde_json = { workspace = true }
+# A mailbox's recovery key as it is read, overwritten when it is let go of; already in the tree.
+zeroize = "1"
 
 [build-dependencies]
 # The manifest of mailcraft-cli.exe, as in apps/mailcraft; build.rs only uses it when the target is Windows.

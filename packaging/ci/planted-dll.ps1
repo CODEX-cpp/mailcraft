@@ -7,7 +7,10 @@
 #
 # For a throwaway computer (a CI runner): needs Visual Studio's C compiler, and opens a window on
 # the sample mailbox. The programs run as they are; only the planted libraries are made here.
-param([Parameter(Mandatory)] [string] $Bin)
+#
+# With -Released <folder>, the program of an earlier release there is started when this one's window
+# doesn't stay open, to tell what this build broke from what this computer can't do.
+param([Parameter(Mandatory)] [string] $Bin, [string] $Released)
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -48,21 +51,47 @@ Pop-Location
 
 function Get-Loaded { if (Test-Path $env:PLANTED_LOG) { @(Get-Content $env:PLANTED_LOG | Sort-Object -Unique) } else { @() } }
 
-# Starts <folder>\mailcraft.exe on the sample, gives it time to draw, and returns its libraries.
+# Starts <folder>\mailcraft.exe on the sample and gives it time to draw: whether the window stays
+# open, and every library seen in it. A runner has no graphics card, and its software one doesn't
+# always do what the window asks, which ends the program: so up to three starts.
 function Start-Window([string] $dir) {
   $said = Join-Path $work "$(Split-Path -Leaf $dir).txt"
-  $p = Start-Process (Join-Path $dir 'mailcraft.exe') -ArgumentList '--sample' -WorkingDirectory $work -PassThru -RedirectStandardError $said
-  Start-Sleep -Seconds 25
-  $p.Refresh()
-  if ($p.HasExited) {
+  $modules = @{}
+  foreach ($try in 1..3) {
+    $p = Start-Process (Join-Path $dir 'mailcraft.exe') -ArgumentList '--sample' -WorkingDirectory $work -PassThru -RedirectStandardError $said
+    [void]$p.Handle # (Kept, or its exit code can't be read.)
+    $until = (Get-Date).AddSeconds(25)
+    while (-not $p.WaitForExit(200) -and (Get-Date) -lt $until) {
+      # (It may be starting, or ending, just now.)
+      try { $p.Refresh(); $p.Modules | ForEach-Object { $modules[$_.FileName] = 1 } } catch { }
+    }
+    if (-not $p.HasExited) {
+      Stop-Process -Id $p.Id -Force
+      $p.WaitForExit()
+      return @{ Open = $true; Modules = @($modules.Keys) }
+    }
     # (On the sample mailbox, so nothing it says is anybody's.)
-    Get-Content $said -Tail 20 | ForEach-Object { Write-Host "  it said: $_" }
-    throw "the window closed by itself ($($p.ExitCode)); planted libraries loaded: $((Get-Loaded) -join ', ')"
+    Write-Host "start $try from '$(Split-Path -Leaf $dir)': it closed by itself ($($p.ExitCode))"
+    Get-Content $said | Where-Object { $_ -match 'ERROR|panic|error' } | Select-Object -Last 6 | ForEach-Object { Write-Host "  it said: $_" }
   }
-  $modules = @($p.Modules | ForEach-Object { $_.FileName })
-  Stop-Process -Id $p.Id -Force
-  $p.WaitForExit()
-  return $modules
+  return @{ Open = $false; Modules = @($modules.Keys) }
+}
+
+# Of the planted names, one that by itself keeps the window from staying open, though it isn't seen
+# to be loaded (it may be read, or be found and refused).
+function Find-Culprit([string[]] $names) {
+  $n = 0
+  while ($names.Count -gt 1) {
+    $half = [int][Math]::Floor($names.Count / 2)
+    $closes = $null
+    foreach ($part in @(, $names[0..($half - 1)]) + @(, $names[$half..($names.Count - 1)])) {
+      $n++
+      if (-not (Start-Window (New-Copy "part$n" $part)).Open) { $closes = $part; break }
+    }
+    if (-not $closes) { return "none by itself, but these together: $($names -join ' ')" }
+    $names = @($closes)
+  }
+  return $names[0]
 }
 
 function New-Copy([string] $name, [string[]] $plant) {
@@ -82,17 +111,15 @@ Write-Output 'ok a program without the protection loads the planted library'
 
 # What the window loads when nothing is planted.
 $clean = New-Copy 'clean' @()
-try { $modules = Start-Window $clean } catch {
-  $why = "$_"
-  # Is it the list of libraries, or this computer? The same program with a manifest that has none.
-  $bare = New-Copy 'bare' @()
-  $xml = [xml](Get-Content -Raw (Join-Path $root 'packaging\windows\mailcraft.manifest'))
-  @($xml.assembly.file) | ForEach-Object { [void]$xml.DocumentElement.RemoveChild($_) }
-  $xml.Save((Join-Path $work 'bare.manifest'))
-  cmd /c "`"$setup`" $arch >nul && mt -nologo -manifest `"$work\bare.manifest`" `"-outputresource:$bare\mailcraft.exe;#1`""
-  if ($LASTEXITCODE) { throw "$why (and the manifest without the list could not be put in)" }
-  try { [void](Start-Window $bare) } catch { throw "$why; without the manifest's list too, so this computer can't show the window" }
-  throw "$why; without the manifest's list it stays open: the list breaks it"
+$plain = Start-Window $clean
+$modules = $plain.Modules
+if (-not $plain.Open) {
+  if (-not $Released) { throw 'the window does not stay open with nothing planted' }
+  $earlier = Join-Path $work 'released'
+  New-Item -ItemType Directory $earlier | Out-Null
+  Copy-Item $Released\* $earlier -Recurse
+  if ((Start-Window $earlier).Open) { throw 'the window does not stay open with nothing planted, and the last release''s does: this build broke it' }
+  Write-Output '::warning::the window does not stay open on this computer, nor does the last release''s: tried as far as it gets'
 }
 $graphics = @($modules | Where-Object { $_ -match '\\(d3d12|dxgi|opengl32|vulkan-1)\.dll$' })
 if (-not $graphics) { throw 'the window loaded no graphics library: it did not get far enough to try' }
@@ -108,11 +135,16 @@ $trap = New-Copy 'trap' $names
 $loaded = @()
 & (Join-Path $trap 'mailcraft-cli.exe') --version
 if ($LASTEXITCODE) { $loaded += "mailcraft-cli.exe did not start ($LASTEXITCODE)" }
-try { $after = Start-Window $trap } catch { $after = @(); $loaded += "$_" }
+$tried = Start-Window $trap
+if ($plain.Open -and -not $tried.Open) {
+  $loaded += 'the window closes by itself'
+  if (-not (Get-Loaded)) { $loaded += "nothing was loaded, but the window closes with this beside it: $(Find-Culprit $names)" }
+}
+if (-not @($tried.Modules | Where-Object { $_ -match '\\(d3d12|dxgi|opengl32|vulkan-1)\.dll$' })) { $loaded += 'no graphics library was seen, so it did not get far enough to try' }
 $loaded += Get-Loaded
-$loaded += @($after | Where-Object { $_ -like "$trap\*" -and $_ -notlike '*\mailcraft.exe' })
+$loaded += @($tried.Modules | Where-Object { $_ -like "$trap\*" -and $_ -notlike '*\mailcraft.exe' })
 if ($loaded) {
-  $loaded | Sort-Object -Unique | ForEach-Object { Write-Output "::error::loaded from the program's folder: $_" }
+  $loaded | Sort-Object -Unique | ForEach-Object { Write-Output "::error::with planted libraries beside the program: $_" }
   exit 1
 }
 Write-Output "ok $($names.Count) planted libraries, none loaded ($arch)"

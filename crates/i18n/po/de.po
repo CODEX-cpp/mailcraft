@@ -2504,6 +2504,11 @@ msgid "Ask once more for the pictures that couldn't be downloaded."
 msgstr "Nicht heruntergeladene Bilder noch einmal anfordern."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Ask the Credential Store Again"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -2567,6 +2572,11 @@ msgstr "Server wird gefragt, wann alle Zeit haben…"
 #, fuzzy
 msgid "Asking the server…"
 msgstr "Server wird gefragt…"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Asking the system's credential store…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -3386,7 +3396,7 @@ msgid "Can't sign"
 msgstr "Kann nicht signieren"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -4206,7 +4216,7 @@ msgid "Clock"
 msgstr "Uhr"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Schließen"
@@ -4514,9 +4524,14 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "Kontakte, die bleiben, wo sie waren, weil sie noch nicht auf den Server verschoben wurden: {n}."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 msgid "Continue"
 msgstr "Weiter"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Continue Without It"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -4567,7 +4582,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr "Kopiert eine kurze Nachricht mit der Adresse der Microsoft-Seite, auf der ein Administrator Ihrer Organisation MailCraft einmal für alle genehmigt. Es wird nichts gesendet: Fügen Sie sie selbst in eine E-Mail oder einen Chat ein."
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Copy"
 msgstr "Kopieren"
@@ -6340,10 +6355,20 @@ msgid "Enable Rule"
 msgstr "Regel aktivieren"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Encrypt"
 msgstr "Verschlüsseln"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Encrypt This Mailbox"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Encrypt This Mailbox…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -6371,8 +6396,13 @@ msgid_plural "Encrypted at Send to {n} recipients and you"
 msgstr[0] "Beim Senden an {n} Empfänger und Sie verschlüsselt"
 msgstr[1] "Beim Senden an {n} Empfänger und Sie verschlüsselt"
 
-#. command label
-#: crates/engine/src/cmd/encrypting.rs
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Encrypting the mailbox…"
+msgstr ""
+
+#. command label, interface
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Verschlüsselung"
@@ -6601,6 +6631,11 @@ msgstr "Alles hier in einer .mailcraft-Datei"
 msgid "Everything in \"{folder}\" will be permanently deleted."
 msgstr "Alles in „{folder}“ wird endgültig gelöscht."
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -6826,6 +6861,11 @@ msgstr "Dateisignatur"
 #: crates/ui-egui/src/security.rs
 msgid "File:"
 msgstr "Datei:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7951,6 +7991,11 @@ msgid "Group"
 msgstr "Gruppe"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Group of the recovery key"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 msgid "Group {n} of {total}"
 msgstr "Gruppe {n} von {total}"
@@ -8273,6 +8318,11 @@ msgstr "Ich habe die Kopie: Öffnen"
 #, fuzzy
 msgid "I Have the Copy: Replace It"
 msgstr "Ich habe die Kopie: Ersetzen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "I have kept it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -8957,6 +9007,11 @@ msgstr "Sie konnte nicht verschlüsselt werden: {why}. Sie wurde nicht gesendet;
 #, fuzzy
 msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
 msgstr "Sie konnte nicht geöffnet werden: Der Schlüssel öffnet sie nicht, oder sie war beschädigt."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -10547,6 +10602,11 @@ msgstr "Die Suche von MailCraft nach Ihren Schlüsseln wurde ohne Ergebnis abgeb
 #, fuzzy
 msgid "Mailbox"
 msgstr "Postfach"
+
+#. command label, interface
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/mailbox_encryption.rs
+msgid "Mailbox Encryption"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -13620,13 +13680,18 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Nur, wenn MailCraft nicht das vordere Fenster ist, und nur für die Posteingänge Ihrer eigenen Konten."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"
 msgstr "Nur Sie legen im Fenster fest, wie dieses Konto signiert"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Open"
 msgstr "Öffnen"
 
@@ -13749,6 +13814,11 @@ msgstr "Ein Postfach Ihrer Organisation, auf das Sie Vollzugriff haben, etwa das
 #: crates/ui-egui/src/ribbon.rs
 msgid "Open a message you sent as a new one"
 msgstr "Eine gesendete Nachricht als neue Nachricht öffnen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Open an Encrypted Mailbox"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -13881,6 +13951,11 @@ msgstr "Diesen Kalender öffnen"
 #, fuzzy
 msgid "Open this message with your keys"
 msgstr "Diese Nachricht mit Ihren Schlüsseln öffnen"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Open with the Recovery Key"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -15175,6 +15250,16 @@ msgstr "Erneut mit Google verbinden"
 #, fuzzy
 msgid "Reconnect with Google if your sign-in expired or was revoked. Your downloaded mail and account settings stay in place."
 msgstr "Verbinden Sie sich erneut mit Google, wenn Ihre Anmeldung abgelaufen oder widerrufen wurde. Heruntergeladene Nachrichten und Kontoeinstellungen bleiben erhalten."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Recovery Key"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Recovery key"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -17750,6 +17835,16 @@ msgstr "Status anzeigen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Show Recovery Key"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Show Recovery Key…"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Ribbon Tab"
 msgstr "Menüband-Registerkarte anzeigen"
@@ -18821,6 +18916,21 @@ msgstr "Indizierung läuft noch: Manche älteren E-Mails werden langsamer durchs
 msgid "Stop"
 msgstr "Anhalten"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Stop Encrypting"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Stop Encrypting This Mailbox"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Stop Encrypting This Mailbox…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -19508,6 +19618,11 @@ msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at m
 msgstr "Das ist kein gültiger GitHub-Benutzername: Buchstaben, Ziffern und einzelne Bindestriche, höchstens 39 Zeichen. Lassen Sie das Feld leer, wenn Sie keinen haben."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "That isn't it. Look at the key you kept; Cancel starts over with another key."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 msgid "That isn't the password of this file."
 msgstr "Das ist nicht das Passwort für diese Datei."
@@ -19766,6 +19881,11 @@ msgstr "Die Anlagenvorschau hat das Zeitlimit überschritten."
 #: crates/ui-egui/src/files.rs
 msgid "The browser can't read files by path"
 msgstr "Der Browser kann keine Dateien anhand ihres Pfads lesen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption_none.rs
+msgid "The browser keeps no mailbox file to encrypt"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -20357,6 +20477,11 @@ msgid "The file's passphrase:"
 msgstr "Passphrase der Datei:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -20441,6 +20566,11 @@ msgid "The kept contact is always merged"
 msgstr "Der beibehaltene Kontakt wird immer zusammengeführt"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "The key couldn't be removed from the system's credential store."
 msgstr "Der Schlüssel konnte nicht aus dem Anmeldeinformationsspeicher des Systems entfernt werden."
@@ -20454,6 +20584,11 @@ msgstr "Der Schlüssel ist als verifiziert gekennzeichnet."
 #: crates/ui-egui/src/security.rs
 msgid "The key is not marked as verified."
 msgstr "Der Schlüssel ist nicht als verifiziert gekennzeichnet."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -20542,6 +20677,11 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "Die E-Mails dieses Kontos werden dann erneut von Microsoft heruntergeladen. Die neuesten Nachrichten erscheinen innerhalb von Minuten; der Rest folgt im Hintergrund."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this computer"
 msgstr "E-Mails, Kontakte, Kalender, Aufgaben und Notizen aus einer .pst-Datei auf diesen Computer"
@@ -20568,6 +20708,31 @@ msgstr "Das Postfach konnte nicht gelesen werden."
 #, fuzzy
 msgid "The mailbox holds as much from this server as it may."
 msgstr "Das Postfach enthält so viel von diesem Server, wie es darf."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox is encrypted on this computer now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox is encrypted on this computer. Its key is in the system's credential store."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox is no longer encrypted on this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox isn't encrypted on this computer: whoever can read its files can read your mail."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -20598,6 +20763,21 @@ msgstr "Das in diesem Browser gespeicherte Postfach wird endgültig durch das in
 #, fuzzy
 msgid "The mailbox kept in this browser is replaced by the other one as soon as it is saved, for good."
 msgstr "Das in diesem Browser gespeicherte Postfach wird endgültig durch das andere ersetzt, sobald dieses gespeichert wird."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox's encryption can't be changed here: it isn't kept in a file of this computer"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "The mailbox's encryption is being changed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox's encryption wasn't changed."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -20975,6 +21155,16 @@ msgstr "Der Bereich braucht ein Startdatum"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Die Empfänger haben sich geändert, während Sie gefragt wurden: Die Nachricht wurde nicht gesendet. Klicken Sie erneut auf Senden."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The recovery key is on the clipboard: paste it into your password manager, then copy something else."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The recovery key is shown here. Copy puts it on the clipboard."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -21735,6 +21925,11 @@ msgid "The system's credential store"
 msgstr "Der Anmeldeinformationsspeicher des Systems"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
@@ -21973,6 +22168,16 @@ msgstr "Diese Kontakte können hier nicht zusammengeführt werden: Weniger als z
 #: crates/ui-egui/src/data_removal.rs
 msgid "These could not be removed. Remove them yourself:"
 msgstr "Folgende Elemente konnten nicht entfernt werden. Entfernen Sie diese selbst:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These couldn't be removed and may hold mail that isn't encrypted. Remove them yourself:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These couldn't be removed. Remove them yourself:"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -22654,6 +22859,11 @@ msgstr "Dieser Schlüssel kann keine digitalen Signaturen erstellen: Keiner sein
 msgid "This key has no passphrase, so MailCraft doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
 msgstr "Dieser Schlüssel hat keine Passphrase und wird daher von MailCraft nicht gespeichert. Fügen Sie in GnuPG eine hinzu (gpg --edit-key <key>, dann passwd) und importieren Sie ihn erneut."
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/private_keys.rs
 msgid "This key signs with an algorithm MailCraft doesn't use: only Ed25519 and ECDSA keys are imported here."
@@ -22978,6 +23188,13 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Damit wird {n} Termin verschoben, der früheste mit Uhrzeit auf {when} und die anderen um ebenso viel, in {to}."
 msgstr[1] "Damit werden {n} Termine verschoben, der früheste mit Uhrzeit auf {when} und die anderen um ebenso viel, in {to}."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "This older copy of the mailbox, which isn't encrypted, is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These older copies of the mailbox, which aren't encrypted, are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -23603,6 +23820,11 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Geben Sie einen Namen in das Suchfeld ein, um die Adressliste der Organisation zu durchsuchen"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Type the account's password with Send/Receive first, then change your automatic replies."
@@ -24148,6 +24370,11 @@ msgid "Wait before sending"
 msgstr "Vor dem Senden warten"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Wait for the import to finish first"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "Wait for the other attachment preview to finish."
 msgstr "Warten Sie, bis die Vorschau der anderen Anlage abgeschlossen ist."
@@ -24548,6 +24775,11 @@ msgid "With this off, nothing about pictures from the web is written to this com
 msgstr "Ist dies aus, wird nichts von Bildern aus dem Web auf die Festplatte dieses Computers geschrieben. Sie werden nur im Arbeitsspeicher gehalten, solange MailCraft läuft, und verworfen, wenn das Fenster ausgeblendet wird oder Sie Bilder löschen. Ein Bild wird dann bei nächstem Bedarf erneut heruntergeladen, sodass sein Server mehr Öffnungen sehen kann. Bereits gespeicherte Bilder bleiben, bis Sie sie löschen."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -24695,6 +24927,11 @@ msgstr "Neue Nachrichten von diesem Konto schreiben, wenn kein anderes Konto ang
 msgid "Write on a Light Background"
 msgstr "Auf hellem Hintergrund schreiben"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Write to the organizer without answering"
@@ -24717,6 +24954,11 @@ msgstr "Schreiben Sie Ihre Nachricht"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Schreiben Sie Ihre Signatur"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "Writing the mailbox in the clear…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24840,6 +25082,11 @@ msgstr "Sie haben die Signatur von Hand bearbeitet, daher ändern die Angaben si
 #, fuzzy
 msgid "You forwarded this message."
 msgstr "Sie haben diese Nachricht weitergeleitet."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -25024,6 +25271,11 @@ msgstr "Ihr Postfach konnte nicht geöffnet werden"
 #, fuzzy
 msgid "Your mailbox has: {days} · {from} – {to}"
 msgstr "Ihr Postfach hat: {days} · {from} – {to}"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "Your mailbox is encrypted"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -25799,7 +26051,7 @@ msgid "and"
 msgstr "und"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
 msgid "and {n} more"
 msgid_plural "and {n} more"
 msgstr[0] "und {n} weitere"
@@ -26432,6 +26684,11 @@ msgstr "sie setzt mehr als eine Wichtigkeit"
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
 msgid "it stopped before it was done"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr ""
 
 #. interface
@@ -27497,6 +27754,11 @@ msgstr "das ist zu viel zum Einfügen in eine Nachricht"
 msgid "that is too soon: pick a time at least a minute from now (or send it now)"
 msgstr "das ist zu früh: wählen Sie eine Zeit mindestens eine Minute von jetzt (oder senden Sie sofort)"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"
+msgstr ""
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -27507,6 +27769,11 @@ msgstr "das ist keine E-Mail-Adresse"
 #: crates/engine/src/cmd/junk.rs
 msgid "that isn't on the list"
 msgstr "das steht nicht auf der Liste"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "that isn't the key of this mailbox (or the beginning of its file is damaged)"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -29317,6 +29584,11 @@ msgstr "dieses Postfach ist über Microsoft Graph nicht erreichbar (MailboxNotEn
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "in diesem Postfach ist kein Platz mehr für eine weitere verschlüsselte Nachricht"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/file.rs
 msgid "this mailbox is too large ({mb} MB) to save as one self-contained file: save it to another folder instead, which keeps its content in a folder beside the file"
@@ -30248,6 +30520,11 @@ msgstr "{name} wurde angehängt: Es kann nicht in den Text eingefügt werden ({w
 msgid "{name} is being sent and received now. Use Stop."
 msgstr "{name} wird gerade gesendet und empfangen. Verwenden Sie „Anhalten“."
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -30553,6 +30830,13 @@ msgid "{n} body or attachment is missing from the mailbox's content folder, or d
 msgid_plural "{n} bodies or attachments are missing from the mailbox's content folder, or damaged."
 msgstr[0] "{n} Nachrichtentext oder Anlage fehlt im Inhaltsordner des Postfachs oder ist beschädigt."
 msgstr[1] "{n} Nachrichtentexte oder Anlagen fehlen im Inhaltsordner des Postfachs oder sind beschädigt."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "{n} body or attachment was missing or damaged already, and still is."
+msgid_plural "{n} bodies or attachments were missing or damaged already, and still are."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs

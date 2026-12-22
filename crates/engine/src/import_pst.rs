@@ -1573,6 +1573,10 @@ pub fn end_staged(s: &mut Session) {
 #[cfg(not(target_arch = "wasm32"))]
 fn write_report(s: &Session, report: &Report) -> Option<String> {
     use std::io::Write;
+    // (Not beside an encrypted mailbox, whose folders' and messages' names it would tell.)
+    if !matches!(crate::store::sealed_id(s.path.as_ref()?), Ok(None)) {
+        return None;
+    }
     let dir = s.path.as_ref()?.parent()?.to_path_buf();
     let when = mailcraft_time::format_iso_utc(s.now());
     let stem: String = folder_name(&report.file).chars().take(REPORT_NAME_CHARS).collect();

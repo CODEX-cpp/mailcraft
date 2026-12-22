@@ -636,3 +636,41 @@ fn in_a_browser_it_says_so() {
     assert!(super::lines(&report, true).last().unwrap().contains("starts again"));
     assert!(super::lines(&report, false).last().unwrap().contains("quits"));
 }
+
+#[test]
+fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
+    use mailcraft_engine::store::{self, convert, seal};
+    /// Removes the mailbox file, or leaves it (one the owner keeps elsewhere).
+    struct Removes(bool);
+    impl DataWipe for Removes {
+        fn erase(&self, mailbox: Option<&Path>) -> WipeReport {
+            if self.0 {
+                std::fs::remove_file(mailbox.unwrap()).unwrap();
+            }
+            WipeReport::default()
+        }
+    }
+    for (removes, by_hand) in [(true, true), (true, false), (false, true), (false, false)] {
+        let dir = std::env::temp_dir().join(format!("mailcraft-ui-removal-key-{}-{removes}-{by_hand}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mailbox.mailcraft");
+        store::save(&file, &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
+        let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
+        convert::encrypt(&file, id, &key, &Default::default()).unwrap();
+        let entry = mailcraft_host::mailbox_keys::entry(&id);
+        let store = Store::default();
+        store.set(&entry, &key.recovery()).unwrap();
+        let mut a = app(&Host::default(), &store);
+        a.services.data_wipe = Some(Box::new(Removes(removes)));
+        a.session.path = Some(file);
+        if by_hand {
+            a.start_data_removal().unwrap();
+            finish(&mut a);
+        } else {
+            a.execute("ui.removeAllData", json!({})).unwrap();
+        }
+        assert_eq!(store.get(&entry).is_none(), removes, "{removes} {by_hand}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

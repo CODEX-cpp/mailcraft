@@ -276,6 +276,26 @@ fn forget_in_store(
     (imported_left, keys_left, store.take_trouble())
 }
 
+/// What the key of the mailbox about to be removed is kept under, when it is encrypted.
+fn sealed_key(mailbox: Option<&std::path::Path>) -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        mailcraft_engine::store::sealed_id(mailbox?).ok().flatten().map(|id| mailcraft_host::mailbox_keys::entry(&id))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = mailbox;
+        None
+    }
+}
+
+/// The key of an encrypted mailbox goes with it, and only with it: one that was left (the owner
+/// keeps it elsewhere, or it couldn't be removed) couldn't be opened without. What is still there.
+fn forget_sealed_key(store: Option<&dyn crate::SecretStore>, mailbox: Option<&std::path::Path>, key: Option<String>) -> Vec<String> {
+    let (Some(store), Some(mailbox), Some(key)) = (store, mailbox, key) else { return Vec::new() };
+    if matches!(mailbox.try_exists(), Ok(false)) { crate::delete_and_check(store, vec![key]) } else { Vec::new() }
+}
+
 /// What a removal whose thread died says.
 fn died() -> WipeReport {
     WipeReport {
@@ -341,6 +361,7 @@ impl MailApp {
     pub(crate) fn remove_all_data(&mut self) -> Result<Value, String> {
         let mailbox = self.stop_writing()?;
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
+        let sealed = sealed_key(mailbox.as_deref());
         let report = host.erase(mailbox.as_deref());
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
@@ -350,6 +371,7 @@ impl MailApp {
             left.extend(crate::delete_and_check(store.as_ref(), vec![key]));
         }
         left.extend(self.forget_every_secret());
+        left.extend(forget_sealed_key(self.services.secrets.as_deref(), mailbox.as_deref(), sealed));
         let trouble = self.services.secrets.as_ref().and_then(|store| store.take_trouble());
         Ok(self.report_removal(report, left, trouble, false))
     }
@@ -374,9 +396,12 @@ impl MailApp {
         let shared = progress.clone();
         let (kept_imported, kept_keys) = (imported.clone(), keys.clone());
         let done = parked.start(move || {
+            let sealed = sealed_key(mailbox.as_deref());
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
-            let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
+            let sealed_left = forget_sealed_key(store.as_deref(), mailbox.as_deref(), sealed);
+            let (imported_left, mut keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
+            keys_left.extend(sealed_left);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
             if let Some(ctx) = &ctx {

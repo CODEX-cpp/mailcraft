@@ -132,7 +132,8 @@ fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
         return Ok(path.to_string_lossy().into_owned());
     }
     let (target, copy) = prepare_backup(s, account)?;
-    crate::store::save_single(&target, &copy).map_err(|e| fail(copy_failed(&e)))?;
+    let from = s.path.clone().unwrap_or_default();
+    crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
     Ok(target.to_string_lossy().into_owned())
 }
 
@@ -172,8 +173,31 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
         .map(|name| dir.join(name))
         .find(|p| {
             // (Its content folder too: a copy that is one file must not be read with another's.)
-            !p.exists() && !crate::store::blob_dir(p).exists()
+            !p.exists() && !crate::store::has_folder_beside(p)
         })
+}
+
+/// The copies [`backup_path`] named beside the mailbox file at `path`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
+    let listed = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+    let start = format!("{stem} (backup ");
+    let end = format!(").{}", path.extension().and_then(|e| e.to_str()).unwrap_or(crate::io::MAILBOX_EXT));
+    // `2026-10-16`, or `2026-10-16, 2`.
+    let dated = |middle: &str| {
+        let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
+        date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+    };
+    let ours = |name: &str| name.strip_prefix(&start).and_then(|rest| rest.strip_suffix(&end)).is_some_and(dated);
+    std::fs::read_dir(listed)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(100_000)
+        .filter(|e| e.file_name().to_str().is_some_and(ours))
+        .map(|e| dir.join(e.file_name()))
+        .collect()
 }
 
 /// What a switch did.

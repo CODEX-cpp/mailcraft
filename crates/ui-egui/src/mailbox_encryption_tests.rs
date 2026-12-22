@@ -1,0 +1,315 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Turning encryption on, off and showing the recovery key are the owner's clicks and nobody
+//! else's; the key is written on nothing an agent reads; a mailbox whose key isn't here is asked
+//! about and left as it is.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Mutex;
+
+use egui_kittest::kittest::Queryable as _;
+use mailcraft_engine::store;
+use mailcraft_host::{SecretError, SecretStore, mailbox_keys};
+use mailcraft_model::{Mailbox, Message};
+
+use super::*;
+use crate::people_view::testing::{self, Window};
+
+#[derive(Default)]
+struct Store(Mutex<HashMap<String, String>>);
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.0.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+}
+
+struct Temp(PathBuf);
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn mailbox(subject: &str) -> Mailbox {
+    let mut mb = Mailbox::with_local_account("Avery Quinn", "avery@example.org");
+    let folder = mb.inbox().unwrap();
+    mb.add_message(Message { folder, subject: subject.into(), ..Default::default() }).unwrap();
+    mb
+}
+
+/// The window on a mailbox kept in a file of its own, File › Info in front, with a host that
+/// works at once.
+fn window(name: &str) -> (Temp, PathBuf, Arc<Store>, Window) {
+    let dir = std::env::temp_dir().join(format!("mailcraft-ui-encryption-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("mailbox.mailcraft");
+    store::save(&file, &mailbox("Hello")).unwrap();
+    let keys = Arc::new(Store::default());
+    let mut w = testing::window_on(store::open(&file).unwrap().mailbox, "view.mail");
+    let app = w.state_mut();
+    app.session.path = Some(file.clone());
+    app.autosave = true;
+    let kept = keys.clone();
+    app.services.mailbox_keys = Some(Box::new(move |job| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(mailbox_keys::run(job, Some(kept.clone()))).unwrap();
+        rx
+    }));
+    app.run("ui.backstage", json!({"page": "info"})).unwrap();
+    w.run_steps(4);
+    (Temp(dir), file, keys, w)
+}
+
+fn press(w: &mut Window, label: &str) {
+    w.get_by_label(label).click();
+    w.run_steps(4);
+}
+
+fn step(w: &Window) -> Value {
+    w.state().mailbox_encryption.inspect()
+}
+
+/// Everything the window says to a screen reader, and so to `ui.inspect`.
+fn said(w: &Window) -> String {
+    format!("{:?}", w.root())
+}
+
+#[test]
+fn the_owner_turns_it_on_with_the_recovery_key_in_hand_and_off_again() {
+    let (_t, file, keys, mut w) = window("on-off");
+    press(&mut w, "Encrypt This Mailbox…");
+    assert_eq!(step(&w), "turnOn");
+    assert!(keys.0.lock().unwrap().is_empty(), "no key before the owner goes on");
+    press(&mut w, "Continue");
+    assert_eq!(step(&w), "recoveryKey");
+    let kept = keys.0.lock().unwrap().values().next().cloned().unwrap();
+    assert!(!said(&w).contains(&kept[..4]), "the key is only drawn");
+    assert_eq!(store::sealed_id(&file).unwrap(), None);
+    press(&mut w, "I have kept it");
+    assert_eq!(step(&w), "typeBack");
+    // Not without the group asked for.
+    let n = match &w.state().mailbox_encryption.step {
+        Some(Step::TypeBack { prepared, .. }) => prepared.asked_group(),
+        _ => panic!("another page"),
+    };
+    let type_in = |w: &mut Window, text: &str| {
+        w.get_by_label("Group of the recovery key").focus();
+        w.run_steps(2);
+        testing::text(w, text);
+    };
+    type_in(&mut w, "UUUU");
+    press(&mut w, "Encrypt");
+    assert_eq!((step(&w), store::sealed_id(&file).unwrap()), (json!("typeBack"), None));
+    if let Some(Step::TypeBack { typed, .. }) = &mut w.state_mut().mailbox_encryption.step {
+        typed.clear();
+    }
+    type_in(&mut w, kept.split('-').nth(n - 1).unwrap());
+    press(&mut w, "Encrypt");
+    assert_eq!(step(&w), Value::Null);
+    assert!(store::sealed_id(&file).unwrap().is_some());
+    // Shown again, for the owner; and the mailbox in the clear again.
+    press(&mut w, "Show Recovery Key…");
+    assert_eq!(step(&w), "recoveryKeyAgain");
+    assert!(!said(&w).contains(&kept[..4]));
+    press(&mut w, "Close");
+    press(&mut w, "Stop Encrypting This Mailbox…");
+    press(&mut w, "Stop Encrypting");
+    assert_eq!((step(&w), store::sealed_id(&file).unwrap()), (Value::Null, None));
+    assert_eq!(store::open(&file).unwrap().mailbox.messages.len(), 1);
+}
+
+#[test]
+fn calling_it_off_lets_go_of_the_key_and_changes_nothing() {
+    let (_t, file, keys, mut w) = window("cancel");
+    let before = std::fs::read(&file).unwrap();
+    for pages in 0..3 {
+        press(&mut w, "Encrypt This Mailbox…");
+        for page in ["Continue", "I have kept it"].iter().take(pages) {
+            press(&mut w, page);
+        }
+        press(&mut w, "Cancel");
+        assert_eq!(step(&w), Value::Null);
+        assert!(keys.0.lock().unwrap().is_empty());
+    }
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+#[test]
+fn nobody_but_the_owner_turns_it_on_or_off_or_sees_the_key() {
+    let (_t, file, keys, mut w) = window("agent");
+    for id in ["ui.encryptMailbox", "ui.decryptMailbox", "ui.showRecoveryKey"] {
+        assert!(w.state_mut().execute(id, json!({})).is_err(), "{id}");
+        w.state_mut().driven = true;
+        assert!(w.state_mut().run(id, json!({})).is_err(), "{id}");
+        w.state_mut().driven = false;
+        w.state_mut().touch_control();
+        assert!(w.state_mut().run(id, json!({})).is_err(), "{id}");
+        w.state_mut().control_epoch = None;
+        assert_eq!(mailcraft_engine::agent::access(id), Some(mailcraft_engine::agent::Access::Never), "{id}");
+        assert_eq!(step(&w), Value::Null);
+    }
+    // Buttons pressed by input the control channel injected go nowhere.
+    let answer = w.state_mut().services.mailbox_keys.as_ref().map(|host| host(Job::Prepare { path: file.clone() })).unwrap().recv().unwrap();
+    let Ok(Answer::Prepared(prepared)) = answer else { panic!("no key") };
+    w.state_mut().mailbox_encryption.step = Some(Step::Show(prepared));
+    w.run_steps(2);
+    for label in ["I have kept it", "Copy", "Cancel"] {
+        w.get_by_label(label).click();
+        for _ in 0..4 {
+            w.state_mut().touch_control();
+            w.step();
+            let commands = &w.output().platform_output.commands;
+            assert!(!commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_))), "{label}");
+        }
+        assert_eq!(step(&w), "recoveryKey", "{label}");
+    }
+    assert_eq!(keys.0.lock().unwrap().len(), 1);
+    assert_eq!(store::sealed_id(&file).unwrap(), None);
+}
+
+/// The text drawn in the last frame.
+fn drawn(w: &Window) -> String {
+    fn of(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push_str(t.galley.text());
+                out.push('\n');
+            }
+            egui::Shape::Vec(all) => all.iter().for_each(|s| of(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    w.output().shapes.iter().for_each(|s| of(&s.shape, &mut out));
+    out
+}
+
+#[test]
+fn a_captured_window_shows_dots_for_the_key() {
+    let (_t, _file, keys, mut w) = window("captured");
+    press(&mut w, "Encrypt This Mailbox…");
+    press(&mut w, "Continue");
+    let kept = keys.0.lock().unwrap().values().next().cloned().unwrap();
+    assert!(kept.split('-').all(|group| drawn(&w).contains(group)));
+    w.state_mut().headless_shots = true;
+    w.run_steps(2);
+    assert!(!kept.split('-').any(|group| drawn(&w).contains(group)));
+}
+
+fn encrypted(path: &Path) -> Zeroizing<String> {
+    use store::seal::{MailboxId, MailboxKey};
+    store::save(path, &mailbox("Another")).unwrap();
+    let key = MailboxKey::random().unwrap();
+    store::convert::encrypt(path, MailboxId::random().unwrap(), &key, &Default::default()).unwrap();
+    store::lock_again(path).unwrap();
+    key.recovery()
+}
+
+#[test]
+fn opening_another_encrypted_mailbox_asks_for_its_recovery_key() {
+    let (t, file, keys, mut w) = window("open");
+    let other = t.0.join("other.mailcraft");
+    let recovery = encrypted(&other);
+    let before = std::fs::read(&other).unwrap();
+    w.state_mut().services.read_ahead = Some(Box::new(|path, progress| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(store::open_ahead(&path, &progress)).unwrap();
+        rx
+    }));
+    let open = json!({"path": other.to_string_lossy()});
+    w.state_mut().run("file.open", open.clone()).unwrap();
+    w.run_steps(4);
+    assert_eq!(step(&w), "unlock");
+    let typed = |w: &mut Window, text: &str| {
+        if let Some(Step::Unlock { typed, .. }) = &mut w.state_mut().mailbox_encryption.step {
+            *typed = Zeroizing::new(text.to_string());
+        }
+        w.run_steps(2);
+        press(w, "Open");
+        w.run_steps(6);
+    };
+    typed(&mut w, "not a key");
+    assert_eq!(step(&w), "unlock", "asked again");
+    assert_eq!(w.state().session.path.as_deref(), Some(file.as_path()), "the one open stays");
+    assert_eq!(std::fs::read(&other).unwrap(), before);
+    typed(&mut w, &recovery);
+    assert_eq!(step(&w), Value::Null);
+    assert_eq!(w.state().session.path.as_deref(), Some(other.as_path()));
+    assert_eq!(keys.0.lock().unwrap().values().next(), Some(&*recovery), "and kept for the next time");
+}
+
+#[test]
+fn what_the_engine_and_the_host_say_is_what_is_translated() {
+    use store::seal;
+    let said =
+        [seal::LOCKED, seal::WRONG_KEY, &seal::BadRecovery::Check.to_string(), mailbox_keys::NO_STORE, mailbox_keys::NOT_KEPT].map(str::to_string);
+    assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
+}
+
+#[test]
+fn enter_goes_on_and_escape_calls_it_off() {
+    let (_t, file, keys, mut w) = window("keys");
+    press(&mut w, "Encrypt This Mailbox…");
+    press(&mut w, "Continue");
+    press(&mut w, "I have kept it");
+    w.key_press(egui::Key::Escape);
+    w.run_steps(4);
+    // (The first may only take the keyboard out of the field.)
+    if step(&w) != Value::Null {
+        w.key_press(egui::Key::Escape);
+        w.run_steps(4);
+    }
+    assert_eq!(step(&w), Value::Null);
+    assert!(keys.0.lock().unwrap().is_empty());
+    let recovery = encrypted(&file);
+    w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
+    w.run_steps(4);
+    w.get_by_label("Recovery key").focus();
+    w.run_steps(2);
+    testing::text(&mut w, &recovery);
+    w.key_press(egui::Key::Enter);
+    w.run_steps(6);
+    assert_eq!(keys.0.lock().unwrap().values().next(), Some(&*recovery), "Enter opened it");
+}
+
+/// Each page fits the window, in both looks (written as pictures with `MAILCRAFT_SHOTS_DIR`).
+#[test]
+fn the_pages_fit_in_both_looks() {
+    for theme in ["light", "dark"] {
+        let (_t, file, _keys, mut w) = window(&format!("looks-{theme}"));
+        w.state_mut().headless_shots = true;
+        w.state_mut().run("ui.theme", json!({"value": theme})).unwrap();
+        w.run_steps(4);
+        let mut page = 0;
+        let mut look = |w: &mut Window, button: &str| {
+            let (screen, at) = (w.ctx.content_rect(), w.get_by_label(button).rect());
+            assert!(screen.contains_rect(at), "{theme} {button}: {at:?}");
+            if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+                w.render().unwrap().save(Path::new(&dir).join(format!("encryption-{theme}-{page}.png"))).unwrap();
+            }
+            page += 1;
+        };
+        look(&mut w, "Encrypt This Mailbox…");
+        press(&mut w, "Encrypt This Mailbox…");
+        look(&mut w, "Continue");
+        press(&mut w, "Continue");
+        look(&mut w, "I have kept it");
+        press(&mut w, "I have kept it");
+        look(&mut w, "Encrypt");
+        press(&mut w, "Cancel");
+        w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
+        w.run_steps(4);
+        look(&mut w, "Open");
+    }
+}

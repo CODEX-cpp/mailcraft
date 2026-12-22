@@ -609,6 +609,11 @@ fn try_save_prefs_at(app: &MailApp, path: &std::path::Path) -> std::io::Result<(
     write_prefs(path, &app.prefs_to_keep())
 }
 
+/// The keys of encrypted mailboxes, in this computer's credential store.
+fn mailbox_keys() -> Option<mailcraft_host::mailbox_keys::Keys> {
+    secrets::store().map(mailcraft_host::mailbox_keys::Keys)
+}
+
 /// Run `work` on a background thread of its own; the answer comes back through the channel and
 /// wakes the window. A dropped sender (the thread couldn't start) reads as "stopped unexpectedly".
 fn background<T: Send + 'static>(ctx: &egui::Context, name: &str, work: impl FnOnce() -> T + Send + 'static) -> std::sync::mpsc::Receiver<T> {
@@ -1316,6 +1321,7 @@ fn services(
     let download_ctx = ctx.clone();
     let report_ctx = ctx.clone();
     let copy_ctx = ctx.clone();
+    let encryption_ctx = ctx.clone();
     let tree_ctx = ctx.clone();
     let pst_ctx = ctx.clone();
     let alert_ctx = ctx.clone();
@@ -1558,8 +1564,8 @@ fn services(
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).
-        write_copy: Some(Box::new(move |path, mailbox| {
-            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_single(&path, &mailbox).map(|_| ()))
+        write_copy: Some(Box::new(move |from, to, mailbox| {
+            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_copy(&from, &to, &mailbox).map(|_| ()))
         })),
         // A folder of mbox files, walked, read and parsed off the window's thread (#420); the
         // window shows its progress and cancels it.
@@ -1590,8 +1596,14 @@ fn services(
         // panic on the way is a file that couldn't be read.
         read_ahead: Some(Box::new(move |path: PathBuf, progress: std::sync::Arc<mailcraft_engine::io::OpenProgress>| {
             background(&ahead_ctx, "opening a mailbox", move || {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| mailcraft_engine::store::open_ahead(&path, &progress)))
-                    .unwrap_or_else(|_| Err("MailCraft stopped reading it before it was done.".to_string()))
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    // (An encrypted one is unlocked with its key from the credential store.)
+                    if let Some(keys) = mailbox_keys() {
+                        mailcraft_engine::store::unlock_with(&path, &keys)?;
+                    }
+                    mailcraft_engine::store::open_ahead(&path, &progress)
+                }))
+                .unwrap_or_else(|_| Err("MailCraft stopped reading it before it was done.".to_string()))
             })
         })),
         // A picture a message keeps on the web, once the owner asked for that message's pictures.
@@ -1671,6 +1683,12 @@ fn services(
         // File › Print (#32): the system's printers, and a PDF sent to one.
         print: opened_files().and_then(printers::host),
         secrets: secrets::store(),
+        // File › Info › Encryption: the key of an encrypted mailbox, and the mailbox written in its
+        // other form. Not for a run that keeps nothing.
+        mailbox_keys: prefs_enabled().then(|| {
+            Box::new(move |job| background(&encryption_ctx, "mailbox encryption", move || mailcraft_host::mailbox_keys::run(job, secrets::store())))
+                as mailcraft_ui_egui::mailbox_encryption::Host
+        }),
         // File › Options › Security (#30 R13): the owner's own certificates and keys listed,
         // GnuPG's valid keys read, and a key file imported, each on a thread of its own.
         own_keys: Some(Box::new(move |job| {
@@ -2046,7 +2064,20 @@ fn main() -> eframe::Result {
             // signatures (#30): read from the system's store while the mailbox is read.
             let anchors = trust_anchors();
             let wake = cc.egui_ctx.clone();
-            let arriving = launch::start(move || launch::first_mailbox(sample, mailbox_path, &reading), move || wake.request_repaint());
+            let (chosen, again, unlock_ctx) = (mailbox_path.clone(), progress.clone(), wake.clone());
+            let arriving = launch::start(
+                move || launch::first_mailbox(sample, mailbox_path, &reading, secrets::store().as_ref(), None),
+                move || wake.request_repaint(),
+            );
+            // An encrypted mailbox whose key isn't in the credential store: read again once its
+            // owner typed the recovery key (or unlocked the store).
+            let unlock: mailcraft_ui_egui::opening::Unlock = Box::new(move |typed| {
+                let (chosen, reading, wake) = (chosen.clone(), again.clone(), unlock_ctx.clone());
+                launch::start(
+                    move || launch::first_mailbox(sample, chosen, &reading, secrets::store().as_ref(), typed),
+                    move || wake.request_repaint(),
+                )
+            });
             let (file_dialog, dialogs) = file_dialogs::hook(&cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -2062,6 +2093,8 @@ fn main() -> eframe::Result {
                 // Search answers from a word index kept beside the mailbox file, built in the
                 // background (R6.2).
                 session.index_words = true;
+                // An encrypted mailbox opened by a script finds its key where the window does.
+                session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
@@ -2140,8 +2173,11 @@ fn main() -> eframe::Result {
                 }
                 app
             });
-            let mut app =
-                MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
+            let mut app = MailApp::opening(
+                mailcraft_ui_egui::opening::Opening::new(arriving, progress, build).with_unlock(unlock),
+                first_prefs,
+                system_locale::system_locale(),
+            );
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
             if let Some(port) = control_port

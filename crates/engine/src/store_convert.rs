@@ -1,0 +1,703 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Turning a mailbox's encryption on and off: the whole of it written in the other form beside
+//! itself, read back, and only then put in its place.
+//!
+//! In this order, each step on the disk before the next:
+//!
+//! 1. `<file>.converting`, which says that a conversion began and to which form.
+//! 2. Every body, attachment and header block, read from the folder of the form there is, checked,
+//!    and written into the folder of the other ([`super::seal`]): what the mailbox file names, and
+//!    whatever else is there (an Undo step may still want it).
+//! 3. The mailbox file in the other form, under a temporary name; read back whole and compared
+//!    record by record, and every piece it names read back from the new folder.
+//! 4. While nothing else may write beside the mailbox ([`super::form_gate`]): content that came
+//!    meanwhile and the calendars' documents, and the new file renamed over the old. This rename is
+//!    the switch.
+//! 5. The old form's folder, documents and word index go; when encryption was turned on, so do the
+//!    plain copies MailCraft kept beside the mailbox ([`plain_copies`]). Then `<file>.converting`.
+//!
+//! **Stopped at any point, one form is complete, and it is the one the mailbox file has.** The next
+//! opening for a window reads that, and then takes away what is left of the other ([`clean_up`]),
+//! which only `<file>.converting` allows: a folder MailCraft didn't leave there itself is never
+//! touched for its name alone. Before step 4 the old form is as it was, to the byte; after it the
+//! new one has been read back already.
+//!
+//! What was in the clear on the disk is removed as any file is. A drive that writes elsewhere what
+//! it writes anew (every SSD), a snapshot or a backup may keep it.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use mailcraft_model::load_limit;
+
+use super::index::{self, Coll, Fp, Key, Tail};
+use super::seal::{self, MailboxId, MailboxKey, Role, Vault};
+use super::*;
+
+/// How far a conversion has got, for a window to show: pieces of content done, of how many (each
+/// counts twice, written and read back).
+#[derive(Debug, Default)]
+pub struct ConvertProgress {
+    done: AtomicU64,
+    total: AtomicU64,
+}
+
+impl ConvertProgress {
+    /// Done and total; the total is 0 until the content is counted.
+    pub fn get(&self) -> (u64, u64) {
+        let total = self.total.load(Ordering::Relaxed);
+        (self.done.load(Ordering::Relaxed).min(total), total)
+    }
+
+    fn step(&self) {
+        self.done.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// What a conversion did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Converted {
+    /// Content files and header blocks in the new form.
+    pub pieces: usize,
+    /// Content the mailbox names that was missing or damaged already, and is so still.
+    pub missing: usize,
+    /// What of the old form, or of the copies to be removed, the computer refused to remove: for
+    /// the owner to. After encryption was turned on these may hold mail in the clear.
+    pub left: Vec<PathBuf>,
+}
+
+/// The end of the name of the file that says a conversion began.
+pub(super) const CONVERTING: &str = ".converting";
+
+/// Encrypt the mailbox at `path` under `key`, which the host has already stored, and read back, by
+/// `id`; the copies [`plain_copies`] lists go too. An error leaves the mailbox as it was.
+pub fn encrypt(path: &Path, id: MailboxId, key: &MailboxKey, progress: &ConvertProgress) -> Result<Converted, String> {
+    let vault = Arc::new(Vault::new(id, key).map_err(|e| e.to_string())?);
+    convert(path, Some(vault), progress)
+}
+
+/// Write the encrypted mailbox at `path`, whose key is here, in the clear again.
+pub fn decrypt(path: &Path, progress: &ConvertProgress) -> Result<Converted, String> {
+    convert(path, None, progress)
+}
+
+/// The plain copies of the mailbox at `path` that MailCraft kept beside it (before its format
+/// changed, after damage or another program's changes, before a Microsoft account was switched),
+/// each of which holds mail in the clear: turning encryption on removes them, once its owner was
+/// shown them.
+pub fn plain_copies(path: &Path) -> Vec<PathBuf> {
+    let file = resolve(path);
+    let families = [DAMAGED, CHANGED, FORMAT, crate::store_before::BEFORE, crate::store_before::AFTER];
+    let mut out = kept_aside(&file, &families);
+    out.extend(crate::cmd::graph_switch::backups_of(&file));
+    out.retain(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()) && !matches!(header_of(p), Ok(Some(Some(_)))));
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A folder of content and one of documents, in one of the two forms.
+struct Form {
+    vault: Option<Arc<Vault>>,
+    content: PathBuf,
+    documents: PathBuf,
+}
+
+impl Form {
+    fn of(file: &Path, vault: Option<Arc<Vault>>) -> Form {
+        let sealed = vault.is_some();
+        Form {
+            vault,
+            content: beside(file, if sealed { seal::FOLDER } else { PLAIN }),
+            documents: beside(file, if sealed { SEALED_DAV } else { PLAIN_DAV }),
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: the step at which the program "stops" (0: none), leaving everything as it is.
+    pub(super) static STOP_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: the mailbox file can't be read once it was renamed (1), and the renaming says that
+    /// it failed as well, though it didn't (2).
+    pub(super) static UNREADABLE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// [`header_of`] the mailbox file from the renaming on.
+fn header_now(file: &Path) -> Result<Option<Option<seal::Header>>, String> {
+    #[cfg(test)]
+    if UNREADABLE.get() > 0 {
+        return Err("the file is in use".into());
+    }
+    header_of(file)
+}
+
+/// Why a test's conversion stopped.
+#[cfg(test)]
+pub(super) const STOPPED: &str = "stopped by the test";
+
+/// A step of the conversion is done: a test may stop here, as the power going would.
+fn passed(_step: u32) -> Result<(), String> {
+    #[cfg(test)]
+    if STOP_AT.get() == _step {
+        return Err(STOPPED.into());
+    }
+    Ok(())
+}
+
+fn stopped(_why: &str) -> bool {
+    #[cfg(test)]
+    return _why == STOPPED;
+    #[cfg(not(test))]
+    false
+}
+
+fn convert(path: &Path, to: Option<Arc<Vault>>, progress: &ConvertProgress) -> Result<Converted, String> {
+    let file = resolve(path);
+    let shared = shared(path);
+    // Every save, sweep and opening of the file waits for this from here to the end.
+    let mut st = lock(&shared.state);
+    let from = vault_of(&file)?;
+    if from.is_some() == to.is_some() {
+        return Err(if to.is_some() { "this mailbox is encrypted already" } else { "this mailbox isn't encrypted" }.into());
+    }
+    if header_of(&file)?.is_none() {
+        return Err("save the mailbox to a file first".into());
+    }
+    // What an earlier one that was cut short left goes first: the two must never mix.
+    clean_up_now(&file);
+    if fs::symlink_metadata(beside(&file, CONVERTING)).is_ok() {
+        return Err("what an earlier change of the mailbox's encryption left beside it couldn't be removed; restart MailCraft and try again".into());
+    }
+    if !is_index(&file)? || crate::store_before::format_on_disk(&file) != Some(INDEX_VERSION) {
+        return Err("the mailbox file is in an older form: save the mailbox, and try again".into());
+    }
+    if let Some(stamp) = &mut st.stamp
+        && !stamp.ours(&file)
+    {
+        return Err("another program changed the mailbox file: open the mailbox again first".into());
+    }
+    let (from, to) = (Form::of(&file, from), Form::of(&file, to));
+    for dir in [&from.content, &from.documents, &to.content, &to.documents] {
+        if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(format!("{} is a link: the mailbox's content must be in a folder of its own", dir.display()));
+        }
+    }
+    // With no conversion begun, nothing of the other form is ours to write into or remove.
+    for dir in [&to.content, &to.documents] {
+        if fs::symlink_metadata(dir).is_ok() {
+            return Err(format!("{} is in the way: move it somewhere else, and try again", dir.display()));
+        }
+    }
+    let held = lock(&shared.held).kept_blocks();
+    let held = pinned_blocks(&mut st, &held);
+    if let Some(vault) = &to.vault {
+        seal::set_folder(&file, Some(vault.clone()));
+    }
+    let made = write_other(&file, &from, &to, &held, progress);
+    let (done, new_len, new_sum) = match made {
+        Ok(made) => made,
+        Err(why) => {
+            // As it was: the mailbox file is the old one still. (Where that can't be seen, both
+            // forms stay, for the next opening to tell which is the mailbox's: `clean_up`.)
+            if !stopped(&why) && header_now(&file).is_ok_and(|head| head.is_some_and(|head| head.is_some()) == from.vault.is_some()) {
+                remove_form(&to);
+                let _ = fs::remove_file(beside(&file, CONVERTING));
+                pack::forget(&to.content);
+            }
+            seal::set_folder(&file, None);
+            return Err(why);
+        }
+    };
+    seal::set_folder(&file, None);
+    // What is known here is of the old file and folder. The next save writes the file whole, from
+    // the same items; what they keep on disk is named as before, and found in the new folder.
+    let State { live, named_before, .. } = &mut *st;
+    named_before.extend(live.drain().map(|(hash, _)| hash));
+    st.ahead = None;
+    st.disk = None;
+    st.legacy = None;
+    st.kept_as = Some(to.vault.as_ref().map(|v| v.id()));
+    st.stamp = Stamp::of(&file, new_len, Some(new_sum));
+    if let Some((dir, ..)) = &mut st.unchecked {
+        *dir = to.content.clone();
+    }
+    let mut done = done;
+    passed(7)?;
+    done.left = finish(&file, &from, to.vault.is_some())?;
+    Ok(done)
+}
+
+/// Steps 1 to 4: the mailbox in the form `to`, in the place of the one it has. With the length and
+/// the sum of the new file.
+fn write_other(
+    file: &Path,
+    from: &Form,
+    to: &Form,
+    held: &[Ref],
+    progress: &ConvertProgress,
+) -> Result<(Converted, u64, ring::digest::Context), String> {
+    let len = fs::metadata(file).map_err(io_error)?.len();
+    if len > MAX_INDEX || len > max_json_bytes() {
+        return Err(load_limit::TOO_MUCH.into());
+    }
+    let there = Stamp::of(file, len, None).ok_or("the mailbox file changed; try again")?;
+    let budget = open_budget();
+    let read = fs::File::open(file).map_err(io_error)?;
+    let old = index::replay_within(std::io::BufReader::with_capacity(1 << 20, read), len, index::MAX_RECORDS, Some(&budget), &opener(from))?;
+    if old.tail != Tail::Clean || old.lost_saves > 0 || old.lost_records > 0 {
+        return Err("part of the mailbox file couldn't be read: save the mailbox, and try again".into());
+    }
+    let (rest, _) = old.rest.ok_or("this mailbox file is damaged (it has no mailbox record)")?;
+    let mut items: Vec<(Key, index::Item)> = old.items.into_iter().collect();
+    items.sort_unstable_by_key(|(key, _)| *key);
+
+    // Room for all of it once more, each file taking whole pieces of the disk.
+    let files = content_files(&from.content).map_err(|e| format!("{}: {e}", from.content.display()))?;
+    let packs: u64 = pack::on_disk(&from.content).iter().map(|(n, _)| pack::len(&from.content, *n)).sum();
+    let content = files.iter().fold(0u64, |sum, (_, len)| sum.saturating_add(len.div_ceil(4096).saturating_add(1).saturating_mul(4096)));
+    let needed = content.saturating_add(packs.saturating_mul(2)).saturating_add(len.saturating_mul(2)).saturating_add(SPARE);
+    if let Some(free) = free_space(file)
+        && free < needed
+    {
+        return Err(format!(
+            "there isn't room beside the mailbox to write it again: {} MB is needed and {} MB is free; nothing was changed",
+            needed.div_ceil(1 << 20),
+            free >> 20
+        ));
+    }
+    progress.total.store((files.len() as u64).saturating_mul(2), Ordering::Relaxed);
+
+    // 1. From here on what is found of the other form is this conversion's.
+    let marker = beside(file, CONVERTING);
+    let mut out = create_private(&marker).map_err(|e| format!("{}: {e}", marker.display()))?;
+    out.write_all(if to.vault.is_some() { b"sealed\n" } else { b"plain\n" }).and_then(|()| out.sync_all()).map_err(io_error)?;
+    drop(out);
+    sync_dir_of(&marker);
+    passed(1)?;
+
+    // 2. The content.
+    make_dir(&to.content).map_err(|e| format!("{}: {e}", to.content.display()))?;
+    sync_dir_of(&to.content);
+    let half = files.len() / 2;
+    let mut copied: HashSet<Digest> = HashSet::new();
+    copied.extend(copy_files(from, to, files.get(..half).unwrap_or(&[]), progress)?.into_keys());
+    passed(2)?;
+    copied.extend(copy_files(from, to, files.get(half..).unwrap_or(&[]), progress)?.into_keys());
+
+    // The names each message has its content by, and its header block at its new place.
+    let mut packed = pack::Writer::stashing(&to.content);
+    let mut done = Converted::default();
+    let mut named: Vec<Ref> = Vec::new();
+    let mut blocks: Vec<Ref> = Vec::new();
+    let mut refs: BTreeMap<Id, Vec<u8>> = BTreeMap::new();
+    let folders = Folders::new();
+    let block_failed = |e: std::io::Error| format!("a message's header lines couldn't be moved ({e})");
+    for (key, item) in items.iter().filter(|(key, item)| key.0 == Coll::Message && !item.refs().is_empty()) {
+        let wire: WireParts = load_limit::read_json(item.refs(), &budget).map_err(|e| format!("this mailbox file is damaged ({e})"))?;
+        let mut parts = wire.parts();
+        // (Counted below, once for each message that names it.)
+        named.extend(parts.all_with_kind().filter(|(headers, _)| !headers).map(|(_, p)| p.r));
+        if let Some(block) = parts.headers {
+            let bytes = match parts.headers_at {
+                Some(loc) => pack::read_at_or_why(&from.content, loc, &block.r).map_err(block_failed)?,
+                None => None,
+            };
+            let bytes = bytes.or_else(|| get(&from.content, &block.r, &folders));
+            // (One that is missing or damaged stays named, and unavailable, as it was.)
+            parts.headers_at = match &bytes {
+                Some(bytes) => packed.place(&block.r, Some(bytes)).map_err(block_failed)?,
+                None => None,
+            };
+            if parts.headers_at.is_some() {
+                blocks.push(block.r);
+            }
+            refs.insert(key.1, parts.json().into_bytes());
+        }
+    }
+    // (And those of messages an Undo step holds.)
+    for r in held {
+        if let Some(bytes) = get(&from.content, r, &folders)
+            && packed.place(r, Some(&bytes)).map_err(block_failed)?.is_some()
+        {
+            blocks.push(*r);
+        }
+    }
+    packed.sync().map_err(block_failed)?;
+    done.missing = named.iter().filter(|r| !copied.contains(&r.hash)).count();
+    named.retain(|r| copied.contains(&r.hash));
+    named.sort_unstable_by_key(|r| r.hash);
+    named.dedup();
+    blocks.sort_unstable_by_key(|r| r.hash);
+    blocks.dedup();
+    passed(3)?;
+
+    // 3. The mailbox file, and all of it read back.
+    let (mut out, _) = index::Log::whole(Summed::new(AtomicFile::create(file).map_err(io_error)?), to.vault.as_deref()).map_err(io_error)?;
+    let mut said: HashMap<Key, Fp> = HashMap::with_capacity(items.len());
+    let (_, rest_fp) = index::rest(&mut out, &rest).map_err(io_error)?;
+    for (key, item) in &items {
+        let names = refs.get(&key.1).filter(|_| key.0 == Coll::Message).map_or(item.refs(), Vec::as_slice);
+        let (_, fp) = index::put(&mut out, *key, item.json(), names).map_err(io_error)?;
+        said.insert(*key, fp);
+    }
+    let count = u32::try_from(items.len()).ok().and_then(|n| n.checked_add(1)).ok_or("the mailbox holds too many items to be saved")?;
+    index::commit(&mut out, count).map_err(io_error)?;
+    // (Its bytes are let go of before the file is read again.)
+    budget.give_back(items.iter().map(|(_, item)| item.cost()).fold(0u64, u64::saturating_add));
+    drop((items, rest, refs));
+    let Summed { inner: mut whole, sum, len: new_len } = out.out;
+    if new_len > MAX_INDEX {
+        return Err(too_big_to_open(new_len));
+    }
+    let checked = whole.settle().map_err(io_error).and_then(|written| {
+        passed(4)?;
+        check(written, new_len, to, &said, &rest_fp)?;
+        check_pieces(to, &named, &blocks, progress)?;
+        passed(5)
+    });
+    #[cfg(test)]
+    if let Err(why) = &checked
+        && stopped(why)
+    {
+        whole.abandon();
+        return Err(why.clone());
+    }
+    checked?;
+
+    // 4. The switch. (What the documents' thread was asked for is done first: it waits below.)
+    crate::dav_raw::settle();
+    let gate = form_gate().write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Content written ahead of its message meanwhile (an import).
+    let late: Vec<(Digest, u64)> = {
+        let known: HashSet<Digest> = files.iter().map(|(name, _)| *name).collect();
+        content_files(&from.content).map_err(io_error)?.into_iter().filter(|(name, _)| !known.contains(name)).collect()
+    };
+    let more = copy_files(from, to, &late, progress)?;
+    let folders = Folders::new();
+    if more.iter().any(|(hash, len)| get(&to.content, &Ref { hash: *hash, len: *len }, &folders).is_none()) {
+        return Err(NOT_READ_BACK.into());
+    }
+    copied.extend(more.into_keys());
+    crate::dav_raw::copy_all(&from.documents, &to.documents, from.vault.as_deref(), to.vault.as_deref())
+        .map_err(|e| format!("{}: {e}", to.documents.display()))?;
+    sync_dir_of(&to.documents);
+    if !there.still(file) {
+        return Err("another program changed the mailbox file meanwhile; nothing was changed: open the mailbox again first".into());
+    }
+    let ready = passed(6);
+    #[cfg(test)]
+    if let Err(why) = ready {
+        whole.abandon();
+        return Err(why);
+    }
+    ready?;
+    let renamed = whole.commit();
+    #[cfg(test)]
+    let renamed = if UNREADABLE.get() == 2 { Err(std::io::Error::other("the test says so")) } else { renamed };
+    // Which form the mailbox has now, its file says, whatever the renaming said. One that can't be
+    // read just now (a virus scanner has it) is the new one if the renaming said so.
+    let switched = match header_now(file) {
+        Ok(head) => head.is_some_and(|head| head.is_some()) == to.vault.is_some(),
+        Err(_) if renamed.is_ok() => true,
+        Err(why) => return Err(why),
+    };
+    if !switched {
+        return Err(renamed.err().map_or_else(|| "the mailbox file couldn't be replaced".to_string(), io_error));
+    }
+    if let Some(vault) = &to.vault {
+        seal::keep(vault.clone());
+    }
+    seal::set_file(file, to.vault.clone());
+    let _ = packed.done();
+    drop(gate);
+    done.pieces = copied.len().saturating_add(blocks.len());
+    Ok((done, new_len, sum))
+}
+
+const NOT_READ_BACK: &str = "what was written couldn't be read back; nothing was changed";
+
+/// Room left free beyond what is worked out to be needed.
+const SPARE: u64 = if cfg!(test) { 1 << 20 } else { 64 << 20 };
+
+/// What opens a file in the form `form` ([`index::replay_within`]).
+fn opener(form: &Form) -> impl Fn(&MailboxId) -> Result<Arc<Vault>, String> + '_ {
+    |id| form.vault.clone().filter(|v| v.id() == *id).ok_or_else(|| seal::LOCKED.to_string())
+}
+
+/// Whether the file just written says what the old one does, record by record.
+fn check(written: &Path, len: u64, to: &Form, said: &HashMap<Key, Fp>, rest: &Fp) -> Result<(), String> {
+    let read = fs::File::open(written).map_err(io_error)?;
+    let new = index::replay_within(std::io::BufReader::with_capacity(1 << 20, read), len, index::MAX_RECORDS, Some(&open_budget()), &opener(to))
+        .map_err(|e| format!("{NOT_READ_BACK} ({e})"))?;
+    let whole = new.tail == Tail::Clean
+        && new.good_len == len
+        && new.rest.is_some_and(|(_, fp)| fp == *rest)
+        && new.items.len() == said.len()
+        && new.items.iter().all(|(key, item)| said.get(key) == Some(&item.fp));
+    if whole { Ok(()) } else { Err(NOT_READ_BACK.into()) }
+}
+
+/// Whether every piece the new file names reads from the new folder.
+fn check_pieces(to: &Form, content: &[Ref], blocks: &[Ref], progress: &ConvertProgress) -> Result<(), String> {
+    let folders = Folders::new();
+    let reads = |refs: &[Ref], read: &(dyn Fn(&Ref) -> bool + Sync)| {
+        fan_out(refs.len(), |i| {
+            let ok = refs.get(i).is_some_and(read);
+            progress.step();
+            ok
+        })
+        .into_iter()
+        .all(|ok| ok == Some(true))
+    };
+    // (The blocks' places aren't known by the folder until the switch: the writer that placed them
+    // read each back as it wrote it.)
+    let _ = blocks;
+    if reads(content, &|r| get_in(&to.content, r, &folders).is_some()) { Ok(()) } else { Err(NOT_READ_BACK.into()) }
+}
+
+/// The content files in the folder `dir` as they are called there, with their lengths; none when
+/// there is no such folder.
+fn content_files(dir: &Path) -> std::io::Result<Vec<(Digest, u64)>> {
+    let mut out = Vec::new();
+    let subs = match fs::read_dir(dir) {
+        Ok(subs) => subs,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => return Err(e),
+    };
+    for sub in subs {
+        let sub = sub?;
+        let name = sub.file_name();
+        let Some(folder) = name.to_str().filter(|n| n.len() == 2 && is_hex(n)) else { continue };
+        if !sub.file_type()?.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(sub.path())? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(digest) = name.to_str().filter(|n| n.starts_with(folder)).and_then(Digest::parse) else { continue };
+            let meta = entry.metadata()?;
+            if meta.file_type().is_file() {
+                if out.len() >= MAX_ENTRIES {
+                    return Err(std::io::Error::other("the content folder holds too many files"));
+                }
+                out.push((digest, meta.len()));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The content of the file called `name` in the folder of `form`, checked: `None` when it isn't
+/// what its name says (damaged). An error is one of reading it, which stops the conversion: what
+/// can't be read now must not be taken for gone.
+fn read_named(form: &Form, name: &Digest, len: u64) -> std::io::Result<Option<(Ref, Vec<u8>)>> {
+    if len > MAX_BLOB.saturating_add(seal::EXTRA) {
+        return Ok(None);
+    }
+    let Some((_, file)) = named_path(&form.content, name) else { return Ok(None) };
+    let mut bytes = Vec::new();
+    let expected = usize::try_from(len).map_err(|_| std::io::Error::other("not enough memory to read it"))?;
+    bytes.try_reserve_exact(expected.saturating_add(1)).map_err(|_| std::io::Error::other("not enough memory to read it"))?;
+    fs::File::open(&file)?.take(len.saturating_add(1)).read_to_end(&mut bytes)?;
+    let bytes = match &form.vault {
+        None => bytes,
+        Some(vault) => match vault.open(Role::Content, &name.0, bytes) {
+            Some(bytes) => bytes,
+            None => return Ok(None),
+        },
+    };
+    let r = Ref::of(&bytes);
+    let named = form.vault.as_ref().map_or(r.hash, |v| Digest(v.name(Role::Content, &r.hash.0)));
+    Ok((named == *name).then_some((r, bytes)))
+}
+
+/// Write the content files `files` of the form `from` in the form `to`. What was written, with its
+/// length; damaged ones are left out.
+fn copy_files(from: &Form, to: &Form, files: &[(Digest, u64)], progress: &ConvertProgress) -> Result<HashMap<Digest, u64>, String> {
+    let done = fan_out(files.len(), |i| {
+        let (name, len) = files.get(i)?;
+        let copied = read_named(from, name, *len).and_then(|read| match read {
+            Some((r, bytes)) => put(&to.content, &r, &bytes).map(|_| Some(r)),
+            None => Ok(None),
+        });
+        progress.step();
+        Some(copied.map_err(|e| format!("content file {}: {e}", name.hex())))
+    });
+    let mut out = HashMap::new();
+    for one in done {
+        if let Some(r) = one.flatten().ok_or("the content couldn't be read")?? {
+            out.insert(r.hash, r.len);
+        }
+    }
+    Ok(out)
+}
+
+/// Step 5: what is left of the old form `from` goes, and, when the mailbox was `encrypted`, the
+/// plain copies beside it; then the file that says a conversion began, unless something stays (then
+/// the next opening tries again). What couldn't be removed.
+fn finish(file: &Path, from: &Form, encrypted: bool) -> Result<Vec<PathBuf>, String> {
+    pack::forget(&from.content);
+    let mut left = remove_form(from);
+    passed(8)?;
+    // (What the mailbox file, its index and the other form's were being written as: a save's, and
+    // this conversion's own if it was cut short, which may be the clear form.)
+    let temps = temporaries(file, encrypted);
+    let gone = |p: &Path| fs::remove_file(p).is_ok() || fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if encrypted {
+        let mut plain = vec![beside(file, WORDS)];
+        plain.extend(plain_copies(file));
+        for copy in plain {
+            // (A backup that was opened since has a folder of its own beside it.)
+            let folders = [beside(&copy, PLAIN), beside(&copy, PLAIN_DAV)];
+            if copy.file_name() != beside(file, WORDS).file_name() {
+                for dir in folders.iter().filter(|dir| fs::symlink_metadata(dir).is_ok()) {
+                    left.push(dir.to_path_buf());
+                }
+            }
+            if !gone(&copy) {
+                left.push(copy);
+            }
+        }
+    }
+    left.extend(temps.into_iter().filter(|p| !gone(p)));
+    sync_dir_of(file);
+    passed(9)?;
+    if left.is_empty() {
+        let _ = fs::remove_file(beside(file, CONVERTING));
+        sync_dir_of(file);
+    }
+    Ok(left)
+}
+
+/// The temporary files saves of the mailbox file left behind, and, with `words`, those of its word
+/// index (which a plain mailbox's may be writing right now).
+fn temporaries(file: &Path, with_words: bool) -> Vec<PathBuf> {
+    let (Some(parent), Some(stem)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else { return Vec::new() };
+    let parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
+    let words = format!("{stem}{WORDS}");
+    fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(MAX_ENTRIES)
+        .filter(|e| e.file_name().to_str().is_some_and(|n| is_temp_of(n, stem) || with_words && is_temp_of(n, &words)))
+        .map(|e| e.path())
+        .collect()
+}
+
+/// Remove the content and documents of `form`: only files named as ours are, and folders once they
+/// are empty; a link is never followed. What is still there after.
+fn remove_form(form: &Form) -> Vec<PathBuf> {
+    let mut left = Vec::new();
+    let real = |dir: &Path| fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_dir());
+    if real(&form.content) {
+        for sub in fs::read_dir(&form.content).into_iter().flatten().flatten() {
+            let name = sub.file_name();
+            if !name.to_str().is_some_and(|n| n.len() == 2 && is_hex(n)) || !real(&sub.path()) {
+                continue;
+            }
+            for entry in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
+                let name = entry.file_name();
+                // (`.<name>.icloud`: a cloud drive's stand-in for a file of ours it put away.)
+                let ours = name.to_str().is_some_and(|n| {
+                    let n = n.strip_prefix('.').and_then(|n| n.strip_suffix(".icloud")).unwrap_or(n);
+                    n.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && (n.len() == 64 || is_temp_of(n, stem)))
+                });
+                if ours {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+            let _ = fs::remove_dir(sub.path());
+        }
+        for (n, _) in pack::on_disk(&form.content) {
+            pack::remove(&form.content, n);
+        }
+        if fs::remove_dir(&form.content).is_err() && real(&form.content) {
+            left.push(form.content.clone());
+        }
+    }
+    if real(&form.documents) && fs::remove_dir_all(&form.documents).is_err() && real(&form.documents) {
+        left.push(form.documents.clone());
+    }
+    left
+}
+
+/// Take away what a conversion of the mailbox at `path` that was cut short, or that the computer
+/// refused part of, left beside it: whichever form its file, just opened, does not have.
+pub(super) fn clean_up(path: &Path) {
+    let shared = shared(path);
+    let _held = lock(&shared.state);
+    clean_up_now(&resolve(path));
+}
+
+fn clean_up_now(file: &Path) {
+    let marker = beside(file, CONVERTING);
+    let Ok(began) = fs::read(&marker) else { return };
+    // Only beside a mailbox that opens: one whose key isn't here is left as it is.
+    let Ok(vault) = vault_of(file) else { return };
+    if !matches!(header_of(file), Ok(Some(_))) {
+        return;
+    }
+    let sealed = vault.is_some();
+    // The other form of what it is now: by its folders' names alone.
+    let other = Form {
+        vault: None,
+        content: beside(file, if sealed { PLAIN } else { seal::FOLDER }),
+        documents: beside(file, if sealed { PLAIN_DAV } else { SEALED_DAV }),
+    };
+    // Turned on, and past the switch: the plain copies its owner agreed to lose go too.
+    let encrypted = sealed && began == b"sealed\n";
+    match finish(file, &other, encrypted) {
+        Ok(left) if left.is_empty() => log::info!("{}: what a change of its encryption left beside it is gone", file.display()),
+        Ok(left) => log::warn!("{}: {} files or folders of before its encryption changed couldn't be removed", file.display(), left.len()),
+        Err(e) => log::warn!("{}: {e}", file.display()),
+    }
+}
+
+/// Whether part of what the mailbox at `path` was before its encryption changed is still beside it:
+/// for a window to say.
+pub fn unfinished(path: &Path) -> bool {
+    fs::symlink_metadata(beside(&resolve(path), CONVERTING)).is_ok()
+}
+
+/// The bytes free for this user on the disk `file` is on, where that can be asked.
+fn free_space(file: &Path) -> Option<u64> {
+    let dir = file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    #[cfg(test)]
+    if let Some(free) = FREE.get() {
+        return Some(free);
+    }
+    #[cfg(unix)]
+    {
+        let stat = rustix::fs::statvfs(dir).ok()?;
+        stat.f_bavail.checked_mul(stat.f_frsize)
+    }
+    #[cfg(windows)]
+    {
+        let dir = fs::canonicalize(dir).ok()?;
+        // (`\\?\C:\…`, as Windows spells a path in full, against `C:\`.)
+        let plain = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+        let disks = sysinfo::Disks::new_with_refreshed_list();
+        disks.iter().filter(|d| plain.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(|d| d.available_space())
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = dir;
+        None
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: the free space there is.
+    pub(super) static FREE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}

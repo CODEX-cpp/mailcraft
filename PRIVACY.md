@@ -19,6 +19,11 @@ send ([Problem reports](#problem-reports)).
   to, as with any mail program. Those files are protected as your other files are, by your
   operating system's user account (and its disk encryption, where you have that on). Mail travels
   between your computer and your provider only over encrypted connections.
+- **Encrypting the mailbox** is your choice (File › Info › Encryption, off unless you turn it on). Mail,
+  attachments, calendars and contacts are then encrypted on this computer, with a key kept in the
+  credential store and as a recovery key you write down. If both are lost, nobody can open the
+  mailbox, us included. Settings, downloaded pictures, attachments you opened and what you export
+  aren't covered by it.
 - **Passwords and sign-in tokens** are kept in memory while the program runs. When you let the
   program remember a sign-in, the password or the refresh token goes to your operating system's
   credential store (Windows Credential Manager, the macOS keychain, or on Linux and FreeBSD the

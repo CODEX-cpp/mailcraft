@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A mailbox is encrypted only under a key the credential store gives back, and opens again with
+//! the key from there or with its recovery key.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use mailcraft_model::{Mailbox, Message};
+
+use super::*;
+use crate::secrets::SecretError;
+
+/// A credential store in memory, which can lose what it is given or be locked.
+#[derive(Default)]
+struct Store {
+    kept: Mutex<HashMap<String, String>>,
+    forgetful: bool,
+    locked: Mutex<bool>,
+}
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        if *self.locked.lock().unwrap() { None } else { self.kept.lock().unwrap().get(key).cloned() }
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        if !self.forgetful {
+            self.kept.lock().unwrap().insert(key.into(), secret.into());
+        }
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.kept.lock().unwrap().remove(key);
+    }
+    fn take_trouble(&self) -> Option<StoreTrouble> {
+        self.locked.lock().unwrap().then_some(StoreTrouble::Locked)
+    }
+}
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> (Temp, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("mailcraft-keys-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mailbox.mailcraft");
+        let mut mb = Mailbox::with_local_account("Avery Quinn", "avery@example.org");
+        let folder = mb.inbox().unwrap();
+        mb.add_message(Message { folder, subject: "Hello".into(), ..Default::default() }).unwrap();
+        store::save(&file, &mb).unwrap();
+        (Temp(dir), file)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn prepare(path: &Path, keys: &Arc<Store>) -> Result<Box<Prepared>, String> {
+    match run(Job::Prepare { path: path.into() }, Some(keys.clone()))? {
+        Answer::Prepared(p) => Ok(p),
+        _ => Err("another answer".into()),
+    }
+}
+
+#[test]
+fn a_mailbox_is_encrypted_with_a_key_the_store_has_and_opens_with_it() {
+    let (_t, path) = Temp::new("on");
+    let keys = Arc::new(Store::default());
+    let prepared = prepare(&path, &keys).unwrap();
+    let id = prepared.id;
+    assert!(keys.get(&entry(&id)).is_some(), "kept before anything is converted");
+    assert_eq!(store::sealed_id(&path).unwrap(), None);
+    let recovery = prepared.recovery();
+    let n = prepared.asked_group();
+    assert!((2..=14).contains(&n) && prepared.has_group(n, recovery.split('-').nth(n - 1).unwrap()));
+    assert!(!format!("{prepared:?}").contains(&recovery[..4]));
+    let on = Job::TurnOn { path: path.clone(), prepared, progress: Arc::default() };
+    assert!(matches!(run(on, Some(keys.clone())), Ok(Answer::Converted(_))));
+    assert_eq!(store::sealed_id(&path).unwrap(), Some(id));
+    store::unlock_with(&path, &Keys(keys.clone())).unwrap();
+    assert_eq!(store::open(&path).unwrap().mailbox.messages.len(), 1);
+    // Shown again, from the store; and the store locked says so.
+    assert!(matches!(run(Job::Recovery { path: path.clone() }, Some(keys.clone())), Ok(Answer::Recovery(text)) if *text == *recovery));
+    *keys.locked.lock().unwrap() = true;
+    assert!(run(Job::Recovery { path: path.clone() }, Some(keys.clone())).is_err_and(|e| e.contains("locked")));
+    *keys.locked.lock().unwrap() = false;
+    // Lost from the store: the recovery key opens it, and is kept again; another one isn't.
+    keys.delete(&entry(&id));
+    let typed = |text: &str| Job::Unlock { path: path.clone(), typed: Zeroizing::new(text.into()) };
+    assert!(run(typed(&MailboxKey::random().unwrap().recovery()), Some(keys.clone())).is_err());
+    assert!(run(typed("nothing"), Some(keys.clone())).is_err());
+    assert!(keys.kept.lock().unwrap().is_empty());
+    assert!(matches!(run(typed(&recovery.to_lowercase()), Some(keys.clone())), Ok(Answer::Unlocked { kept: true })));
+    assert_eq!(keys.get(&entry(&id)).as_deref(), Some(recovery.as_str()));
+    assert!(matches!(run(typed(&recovery), None), Ok(Answer::Unlocked { kept: false })));
+    let off = Job::TurnOff { path: path.clone(), progress: Arc::default() };
+    assert!(matches!(run(off, Some(keys.clone())), Ok(Answer::Converted(_))));
+    assert_eq!(store::sealed_id(&path).unwrap(), None);
+    assert!(keys.get(&entry(&id)).is_some(), "a backup may need it yet");
+}
+
+#[test]
+fn without_a_store_that_gives_the_key_back_nothing_is_encrypted() {
+    let (_t, path) = Temp::new("no-store");
+    let before = std::fs::read(&path).unwrap();
+    assert!(run(Job::Prepare { path: path.clone() }, None).is_err_and(|e| e == NO_STORE));
+    let forgetful = Arc::new(Store { forgetful: true, ..Default::default() });
+    assert_eq!(prepare(&path, &forgetful).err().as_deref(), Some(NO_STORE));
+    // Working at first, and not when it comes to it.
+    let good = Arc::new(Store::default());
+    let prepared = prepare(&path, &good).unwrap();
+    let on = Job::TurnOn { path: path.clone(), prepared, progress: Arc::default() };
+    assert!(run(on, Some(forgetful)).is_err_and(|e| e == NO_STORE));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_key_nothing_was_encrypted_with_is_let_go_of() {
+    let (t, path) = Temp::new("forget");
+    let keys = Arc::new(Store::default());
+    let prepared = prepare(&path, &keys).unwrap();
+    assert!(run(Job::Forget { prepared }, Some(keys.clone())).is_ok());
+    assert!(keys.kept.lock().unwrap().is_empty());
+    // A folder in the way: the mailbox stays as it is, and so does the store.
+    std::fs::create_dir(t.0.join("mailbox.mailcraft.sealed")).unwrap();
+    let prepared = prepare(&path, &keys).unwrap();
+    assert!(run(Job::TurnOn { path, prepared, progress: Arc::default() }, Some(keys.clone())).is_err());
+    assert!(keys.kept.lock().unwrap().is_empty());
+}

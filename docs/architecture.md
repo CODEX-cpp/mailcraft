@@ -181,6 +181,31 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going
   back to the version before, after an update that didn't start, loses nothing of it.
+- **A mailbox can be kept encrypted on disk** (off unless its owner turns it on in File › Info;
+  `crates/engine/src/store_seal.rs`). The file then begins `MailCraft sealed`, which every
+  MailCraft before calls one from a newer version, and holds the same records, each sealed with
+  AES-256-GCM. The mailbox has a random 256-bit key and a random id; the clear header holds the id,
+  a random file id and a random salt. **No nonce comes twice**: each save that appends begins a
+  segment with a fresh random salt, from which (with a mark of every segment before it) its own key
+  is derived by HKDF, and within a segment records are counted; each content file, header block and
+  calendar document has a random salt and key of its own. What a piece is, where it belongs and its
+  turn are authenticated with it, so one changed, moved, swapped or left out isn't read; a tail cut
+  short is handled as in the plain form. Content is in `<file>.sealed/` and documents in
+  `<file>.sealed-dav/`, under names that are a keyed hash, so a name doesn't tell what is in it.
+  There is no `.words` file: the index is built in memory at each start. Files kept aside are sealed
+  as they were. Not hidden: how many pieces there are, their sizes and their times. Not detected: the
+  whole mailbox, or its file cut back to the end of a save, put back as it was at an earlier time.
+  - **The key is the host's.** The engine asks for it by the mailbox's id (`seal::MailboxKeys`,
+    `Session::mailbox_keys`) and stores none; the desktop keeps it in the system's credential store
+    (`crates/host/src/mailbox_keys.rs`), written and read back before anything is converted, and its
+    owner has it as a recovery key. `mailcraft-cli` reads one with `--recovery-key-file`.
+  - **Without the key nothing is opened, written, swept or begun anew**, whoever asks: each writer
+    looks at the header of the file that is there (`store::vault_of`).
+  - **Turned on or off by writing the mailbox again** (`store_convert.rs`): all of it in the other
+    form beside itself, flushed, read back and compared, and then one rename; `<file>.converting`
+    says that a conversion began, and lets the next opening take away what is left of the form the
+    mailbox doesn't have. Turning it on also removes the older plain copies MailCraft kept beside it
+    (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`), which its owner is shown first.
 - **A Send/Receive arrives in pieces.** `mailcraft_net::sync_with` emits what was sent, what the
   server was told, then mail folder by folder (the Inbox first, newest first, fifty at a time),
   each piece safe to apply by itself (`apply_sync_part`), so mail shows while the rest is on its
