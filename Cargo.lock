@@ -3657,6 +3657,7 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-time",
  "serde_json",
+ "winresource",
 ]
 
 [[package]]
