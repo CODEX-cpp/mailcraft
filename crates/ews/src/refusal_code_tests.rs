@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A change the server refuses with a code this program has no words of its own for (#2682): the
 //! reason the owner reads names the code, and the log says the refusal at warn level with the kind
-//! of change. The log names the code only when it is one named here or one written as the service
-//! writes its codes (`ResponseCode::logged`): any other is whatever the server wrote, which could
-//! be the password it was sent. Nothing else the
-//! server wrote (its `MessageText`) and nothing of the item (a title, a name, a folder's name)
-//! reaches either.
+//! of change. The log names the code only when it is one of the service's published list
+//! (`ResponseCode::logged`): any other is whatever the server wrote, which could be the password
+//! it was sent. Nothing else the server wrote (its `MessageText`) and nothing of the item (a
+//! title, a name, a folder's name) reaches either.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -26,8 +25,11 @@ use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::*;
 
 const URL: &str = "https://mail.example.org/EWS/Exchange.asmx";
-/// A code this program has no words for: a short identifier, as a server's codes are.
-const NEW_CODE: &str = "ErrorNobodyHasWordsForThis";
+/// A code of the service's published list that this program has no words for.
+const NEW_CODE: &str = "ErrorIncorrectUpdatePropertyCount";
+/// A code written as the service writes its codes that is none of its list: it could be a password
+/// too. The reason may name it, the log never.
+const MADE_UP: &str = "ErrorPurplemonkey";
 /// A password, as a server that was sent it could write it back in place of a code: letters and
 /// digits, as a code is. The reason may name it (only the owner reads that), the log never.
 const PASSWORD: &str = "Hunter2Secret";
@@ -98,8 +100,8 @@ fn assert_warned_unnamed(code: &str, doing: &str) {
     assert_not_logged(code);
 }
 
-/// The warn line for `code` and `doing` as the log may say it: [`NEW_CODE`], written as the
-/// service writes its codes, is named; the password never is.
+/// The warn line for `code` and `doing` as the log may say it: [`NEW_CODE`], one of the
+/// service's list, is named; a made-up code and the password never are.
 fn assert_warned_as_logged(code: &str, doing: &str) {
     if code == NEW_CODE { assert_warned(code, doing) } else { assert_warned_unnamed(code, doing) }
 }
@@ -191,7 +193,7 @@ fn an_event_refused_with_a_code_of_no_words_here_names_the_code() {
         (EventChangeKind::Delete, "DeleteItem"),
         (EventChangeKind::Respond, "CreateItem"),
     ] {
-        for code in [NEW_CODE, PASSWORD] {
+        for code in [NEW_CODE, MADE_UP, PASSWORD] {
             keep_log();
             let outcome = events_refused(kind, operation, code);
             assert_eq!(outcome.result, EventResult::Refused, "{kind:?}: {outcome:?}");
@@ -242,7 +244,7 @@ fn a_contact_refused_with_a_code_of_no_words_here_names_the_code() {
     for (kind, operation) in
         [(ContactChangeKind::Create, "CreateItem"), (ContactChangeKind::Change, "UpdateItem"), (ContactChangeKind::Delete, "DeleteItem")]
     {
-        for code in [NEW_CODE, PASSWORD] {
+        for code in [NEW_CODE, MADE_UP, PASSWORD] {
             keep_log();
             let standin = StandIn::new();
             let refusing = Refusing { inner: &standin, operation, code };
@@ -281,7 +283,7 @@ fn a_folder_change_refused_with_a_code_of_no_words_here_names_the_code() {
         (FolderChange::Delete { id: empty.id.clone(), shown: Default::default() }, "DeleteFolder", "Delete"),
     ];
     for (change, operation, doing) in changes {
-        for code in [NEW_CODE, PASSWORD] {
+        for code in [NEW_CODE, MADE_UP, PASSWORD] {
             keep_log();
             let refusing = Refusing { inner: &standin, operation, code };
             let result = mail(&refusing, &folder_request(change.clone()));
@@ -306,7 +308,7 @@ fn a_folder_change_refused_with_a_code_that_has_words_here_says_them() {
 }
 
 /// A message the server won't move, copy, delete or mark has a status only, as before, and the
-/// refusal is said in the log (its code only when it is one named here or a plain one of the service's).
+/// refusal is said in the log (its code only when it is one of the service's list).
 #[test]
 fn a_message_change_refused_with_a_code_is_logged() {
     let changes = [
@@ -316,9 +318,9 @@ fn a_message_change_refused_with_a_code_is_logged() {
         (MessageChange::Update { message: 1, id: "item-1".into(), read: Some(true), flag: None, categories: None, importance: None }, "UpdateItem"),
     ];
     for (change, operation) in changes {
-        // (A plain code of the service's and one named here are named in the log, each with its
-        // own status; the password is not.)
-        for (code, status, named) in [(NEW_CODE, 400, true), (PASSWORD, 400, false), ("ErrorAccessDenied", 403, true)] {
+        // (Two codes of the service's list are named in the log, each with its own status; a
+        // made-up one and the password are not.)
+        for (code, status, named) in [(NEW_CODE, 400, true), (MADE_UP, 400, false), (PASSWORD, 400, false), ("ErrorAccessDenied", 403, true)] {
             keep_log();
             let standin = StandIn::new();
             let refusing = Refusing { inner: &standin, operation, code };
@@ -342,13 +344,13 @@ fn a_message_change_refused_with_a_code_is_logged() {
 }
 
 /// A draft the server won't make or change has a status only, and the refusal is said in the log
-/// (its code only when it is one named here or a plain one of the service's).
+/// (its code only when it is one of the service's list).
 #[test]
 fn a_draft_refused_with_a_code_is_logged() {
     let new = DraftUp { message: 5, marker: "mark-9".into(), saves: 1, subject: Some(TITLE.into()), ..Default::default() };
     let changed = DraftUp { id: "draft-1".into(), change_key: "key-1".into(), ..new.clone() };
     for (draft, operation, doing) in [(new, "CreateItem", "a new draft"), (changed, "UpdateItem", "a draft's change")] {
-        for code in [NEW_CODE, PASSWORD] {
+        for code in [NEW_CODE, MADE_UP, PASSWORD] {
             keep_log();
             let standin = StandIn::new();
             let refusing = Refusing { inner: &standin, operation, code };
@@ -408,13 +410,12 @@ fn a_send_turned_away_with_a_code_that_has_words_here_says_them() {
 }
 
 /// A send answered with a code that may follow its being sent is held as "may have been sent", as
-/// before; the log says so (naming the code only when it is one named here or a plain one of the
-/// service's), and doesn't call the
-/// answer lost. (A send turned away before anything was done has a code of `NOT_SENT`'s, each
-/// one named here.)
+/// before; the log says so (naming the code only when it is one of the service's list), and
+/// doesn't call the answer lost. (A send turned away before anything was done has a code of
+/// `NOT_SENT`'s, each one of the list.)
 #[test]
 fn a_send_answered_with_a_code_that_may_follow_it_is_held_and_logged() {
-    for code in [NEW_CODE, PASSWORD] {
+    for code in [NEW_CODE, MADE_UP, PASSWORD] {
         keep_log();
         assert_eq!(send_answered(code), SendOutcome::Held { lost: true, why: String::new() });
         assert_warned_as_logged(code, "send");

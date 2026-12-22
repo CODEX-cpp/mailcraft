@@ -1,22 +1,30 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An error as a log line says it (#2682): `Error::logged` is the reason the owner reads, with a
-//! server's code named only when it is one `ResponseCode` names or one written as the service
-//! writes its codes (`Error` and then letters alone). Any other is whatever letters and digits the
-//! server wrote, which could be the password it was sent. The program's new-mail watch logs its
+//! server's code named only when it is exactly one of the service's published list
+//! (`response_codes`). Any other is whatever letters and digits the server wrote, which could be
+//! the password it was sent, and is so even written as the service writes its codes. The program's new-mail watch logs its
 //! errors through it, from outside the crate.
 
 use crate::error::UNLOGGED_CODE;
 use crate::{EndpointError, Error, PolicyReason, ResponseCode, TransportError};
 
-/// A code this program has no words for: a short identifier, as a server's codes are.
-const NEW_CODE: &str = "ErrorNobodyHasWordsForThis";
 /// A password, as a server that was sent it could write it back in place of a code: letters and
 /// digits, as a code is.
 const PASSWORD: &str = "Hunter2Secret";
-/// Short identifiers that are not written as the service writes its codes: a password, one that
-/// starts as a code does but has digits, one with no more than the start, one in lower case.
-const NOT_CODES: [&str; 4] = [PASSWORD, "Error4Hunter2", "Error", "errorhunterpass"];
+/// Short identifiers that are none of the service's codes: a password, one written just as a code
+/// is, one with digits, one with no more than the start, and codes in another case, cut short or
+/// with more after them.
+const NOT_CODES: [&str; 8] = [
+    PASSWORD,
+    "ErrorPurplemonkey",
+    "Error4Hunter2",
+    "Error",
+    "errorpropertyupdate",
+    "ERRORPROPERTYUPDATE",
+    "ErrorPropertyUpdat",
+    "ErrorPropertyUpdates",
+];
 
 #[test]
 fn a_code_not_named_here_is_in_the_reason_but_not_in_the_log() {
@@ -38,12 +46,12 @@ fn a_code_not_named_here_is_in_the_reason_but_not_in_the_log() {
     }
 }
 
-/// A code none named here but written as the service writes its codes is one of its vocabulary,
-/// not anything of the owner's: the log names it, so that a refusal of a kind not met before says
-/// which (an Exchange server's refusal of a contact change, logged only as "a code not named").
+/// A code this program has no words for but the service's published list has is not anything of
+/// the owner's: the log names it, so that a refusal of a kind not met before says which (an
+/// Exchange server's refusal of a contact change, logged only as "a code not named").
 #[test]
-fn a_plain_code_of_the_service_is_named_in_the_log() {
-    for name in [NEW_CODE, "ErrorIncorrectUpdatePropertyCount", "ErrorPropertyUpdate"] {
+fn a_code_of_the_published_list_is_named_in_the_log() {
+    for name in ["ErrorIncorrectUpdatePropertyCount", "ErrorPropertyUpdate", "ErrorInvalidPropertySet", "ErrorWin32InteropError"] {
         let code = ResponseCode::from_name(name);
         assert_eq!(code, ResponseCode::Other(name.to_owned()));
         assert_eq!(code.logged(), name);
