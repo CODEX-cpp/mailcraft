@@ -161,26 +161,47 @@ fn up_and_down_cross_the_gap_under_the_text_beside_a_tall_picture() {
     use crate::compose::tests::{key, sel};
 
     let mut h = replying();
-    let (studio, after) = {
+    let (studio, column) = {
         let store = store(&h.ctx, id(h.state()));
         let layout = store.lock().unwrap();
         let first = layout.paras.iter().position(|p| p.source.signature).unwrap();
         let studio = &layout.paras[first + 2];
-        let after = layout.paras.iter().skip(first + 1).find(|p| !p.source.signature).unwrap();
-        ((studio.start, studio.end()), (after.start, after.end()))
+        // Six characters into the text's last line: the column the caret keeps.
+        ((studio.start, studio.end()), layout.caret(studio.start + 6).center().x)
     };
-    h.state_mut().execute("compose.select", json!({"from": studio.0})).unwrap();
+    let x = |h: &Window| {
+        let store = store(&h.ctx, id(h.state()));
+        let layout = store.lock().unwrap();
+        layout.caret(sel(h).head).center().x
+    };
+    h.state_mut().execute("compose.select", json!({"from": studio.0 + 6})).unwrap();
     h.state_mut().want_body_focus();
     h.run_steps(2);
     assert!(super::has_focus(&h.ctx));
+    // The reply's empty line follows the signature: Down goes to it.
+    key(&mut h, Key::ArrowDown);
+    let next = sel(&h).head;
+    assert_eq!(next, studio.1 + 1, "Down from the text's last line goes to what follows");
+    key(&mut h, Key::ArrowUp);
+    assert_eq!(sel(&h).head, studio.0 + 6, "Up comes back to the text's last line, in the same column");
+    // With text there instead, Down lands in it in the same column, and Up comes back.
+    key(&mut h, Key::ArrowDown);
+    key(&mut h, Key::Delete);
+    h.state_mut().execute("compose.select", json!({"from": studio.0 + 6})).unwrap();
+    h.run_steps(2);
     key(&mut h, Key::ArrowDown);
     let down = sel(&h).head;
-    assert!(down >= after.0 && down <= after.1, "Down from the text's last line goes to what follows: {down} in {after:?}");
+    assert!(down > next, "Down keeps the column, not the start of what follows: {down}");
+    let (pointer, line) = {
+        let store = store(&h.ctx, id(h.state()));
+        let layout = store.lock().unwrap();
+        let p = layout.paras.iter().find(|p| p.start == next).unwrap();
+        let row = p.galley.rows.first().unwrap().rect();
+        (layout.hit(vec2(column, p.top + row.center().y)), layout.paras.iter().find(|p| p.start == next).map(|p| p.chars))
+    };
+    assert_eq!(down, pointer, "where a click in that column on its first line goes ({line:?} characters, at {})", x(&h));
     key(&mut h, Key::ArrowUp);
-    let up = sel(&h).head;
-    assert!(up >= studio.0 && up <= studio.1, "Up comes back to the text's last line: {up} in {studio:?}");
-    key(&mut h, Key::ArrowDown);
-    assert_eq!(sel(&h).head, down, "and Down goes on again");
+    assert_eq!(sel(&h).head, studio.0 + 6, "and Up comes back to it");
 }
 
 /// A centred, right-aligned or indented picture, or one after spaces or before a line break, is not where

@@ -677,12 +677,25 @@ impl Layout {
 
     /// The position nearest to a point of the body.
     fn hit(&self, at: Vec2) -> usize {
-        self.hit_toward(at, false)
+        self.para_at_point(at).map_or(0, |p| Self::hit_in(p, at))
     }
 
     /// As [`Self::hit`], for the caret moving `up` or down to the point ([`Self::para_toward`]).
+    /// A point in the gap beside a tall signature picture is off the rows of the paragraph it
+    /// goes to, so it is taken to that paragraph's nearest row, keeping the caret's column.
     fn hit_toward(&self, at: Vec2, up: bool) -> usize {
         let Some(p) = self.para_toward(at, up) else { return 0 };
+        let gap = !p.lead && self.lead.and_then(|i| self.paras.get(i)).is_some_and(|l| l.lead && at.y >= l.top && at.y < l.top + l.height());
+        let rows = p.galley.rows.first().zip(p.galley.rows.last()).map(|(a, b)| (a.rect().center().y, b.rect().center().y));
+        let at = match rows {
+            Some((first, last)) if gap => vec2(at.x, (at.y - p.top).clamp(first, last.max(first)) + p.top),
+            _ => at,
+        };
+        Self::hit_in(p, at)
+    }
+
+    /// The position nearest to a point of the body in one paragraph.
+    fn hit_in(p: &Para, at: Vec2) -> usize {
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return p.start + b.local + usize::from(local.x > b.rect.center().x);
