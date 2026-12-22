@@ -3747,6 +3747,7 @@ dependencies = [
  "mailcraft-net",
  "mailcraft-time",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
