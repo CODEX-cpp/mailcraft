@@ -132,6 +132,7 @@ fn the_sample_is_kept_nowhere() {
 
 #[test]
 fn a_window_closed_while_opening_writes_no_settings() {
+    let _flag = crate::settings_unread_tests::left_in_place();
     let tmp = Temp::new("prefs");
     let file = tmp.0.join("ui.json");
     let (_tx, rx) = channel();
@@ -150,6 +151,7 @@ fn a_window_closed_while_opening_writes_no_settings() {
 /// stops any other way doesn't lose it; and nothing is written while nothing changed.
 #[test]
 fn a_changed_setting_is_written_while_the_window_is_open() {
+    let _flag = crate::settings_unread_tests::left_in_place();
     let tmp = Temp::new("prefs-changed");
     let file = tmp.0.join("ui.json");
     let mut app = mailcraft_ui_egui::MailApp::new(mailcraft_engine::Session::new(mailbox(1)), Default::default());
@@ -176,6 +178,7 @@ fn a_changed_setting_is_written_while_the_window_is_open() {
 /// A write that fails is tried again at the next look, not taken for done.
 #[test]
 fn a_setting_that_could_not_be_written_is_written_at_the_next_look() {
+    let _flag = crate::settings_unread_tests::left_in_place();
     let tmp = Temp::new("prefs-failed");
     let blocker = tmp.0.join("settings");
     std::fs::write(&blocker, b"a file where the folder should be").unwrap();

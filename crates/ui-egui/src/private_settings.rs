@@ -1,0 +1,359 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The part of the settings that names people and places, encrypted in the settings file (D1).
+//!
+//! `ui.json` has the senders whose pictures are downloaded, the mailbox files opened lately, what
+//! was searched for, the owner's own words. A host that keeps the settings in a file asks for this
+//! ([`MailApp::seal_settings`]); that part is then one field, [`crate::UiState::sealed`], sealed with
+//! AES-256-GCM under a random key the system's credential store keeps, and its plain fields are
+//! empty in the file. In memory, and in what `prefs` answers, nothing changes.
+//!
+//! - **The store may be locked**, and asking it then waits for the owner: a thread asks
+//!   (`secret_read.rs` says why), and only when there is something to seal or to open. Until it has
+//!   answered the file's sealed field is written back as it is, with what was added meanwhile beside
+//!   it: nothing is lost, and the next answer brings the two together.
+//! - **No store, or one that fails**: the settings are kept as they always were, in plain text. The
+//!   owner's settings aren't dropped for the want of a store.
+//! - The key is no sign-in: it is made whether or not sign-ins are remembered, and goes with
+//!   MailCraft's data (File › Info).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::mpsc;
+
+use mailcraft_model::Id;
+use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
+
+use crate::{ConfirmedMailbox, MailApp, SecretStore, UiState, own_keys, signature_files};
+
+/// The name of the key in the credential store.
+pub(crate) const STORE_KEY: &str = "settings-key";
+
+/// What a sealed field may hold at most, in bytes of the file.
+const MAX_SEALED: usize = 32 << 20;
+
+const KEY: usize = 32;
+type Key = Zeroizing<[u8; KEY]>;
+
+/// The settings that are sealed. Each is a field of [`UiState`] or of the engine's preferences.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Private {
+    picture_senders: Vec<String>,
+    picture_domains: Vec<String>,
+    recent: Vec<String>,
+    remembered_keys: Vec<String>,
+    confirmed_mailboxes: Vec<ConfirmedMailbox>,
+    imported_keys: Vec<own_keys::ImportedKey>,
+    custom_dictionary: Vec<String>,
+    collapsed_calendar_groups: Vec<String>,
+    signature_files: HashMap<String, signature_files::Setting>,
+    task_account_address: String,
+    people_account_address: String,
+    recent_searches: Vec<String>,
+    collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
+    collapsed_before_kinds: BTreeMap<Id, BTreeSet<String>>,
+}
+
+impl Private {
+    /// Take them out of `ui`, which has none of them afterwards.
+    fn take(ui: &mut UiState) -> Private {
+        use std::mem::take;
+        Private {
+            picture_senders: take(&mut ui.picture_senders),
+            picture_domains: take(&mut ui.picture_domains),
+            recent: take(&mut ui.recent),
+            remembered_keys: take(&mut ui.remembered_keys),
+            confirmed_mailboxes: take(&mut ui.confirmed_mailboxes),
+            imported_keys: take(&mut ui.imported_keys),
+            custom_dictionary: take(&mut ui.custom_dictionary),
+            collapsed_calendar_groups: take(&mut ui.collapsed_calendar_groups),
+            signature_files: take(&mut ui.signature_files),
+            task_account_address: take(&mut ui.task_account_address),
+            people_account_address: take(&mut ui.people_account_address),
+            recent_searches: take(&mut ui.options.recent_searches),
+            collapsed_groups: take(&mut ui.options.collapsed_groups),
+            collapsed_before_kinds: take(&mut ui.options.collapsed_before_kinds),
+        }
+    }
+
+    /// Put them into `ui`, beside what this run added there before they could be read: what the
+    /// run has is newer, and stays where the two differ.
+    fn give(self, ui: &mut UiState) {
+        /// The kept ones, then the new.
+        fn join<T: PartialEq>(new: &mut Vec<T>, kept: Vec<T>, same: impl Fn(&T, &T) -> bool) {
+            let mut all: Vec<T> = kept.into_iter().filter(|k| !new.iter().any(|n| same(n, k))).collect();
+            all.append(new);
+            *new = all;
+        }
+        /// The new ones, then the kept: what was used last comes first.
+        fn after<T: PartialEq>(new: &mut Vec<T>, kept: Vec<T>) {
+            for k in kept {
+                if !new.contains(&k) {
+                    new.push(k);
+                }
+            }
+        }
+        fn sets(new: &mut BTreeMap<Id, BTreeSet<String>>, kept: BTreeMap<Id, BTreeSet<String>>) {
+            for (id, groups) in kept {
+                new.entry(id).or_default().extend(groups);
+            }
+        }
+        join(&mut ui.picture_senders, self.picture_senders, |a, b| a.eq_ignore_ascii_case(b));
+        join(&mut ui.picture_domains, self.picture_domains, |a, b| a.eq_ignore_ascii_case(b));
+        join(&mut ui.remembered_keys, self.remembered_keys, |a, b| a == b);
+        join(&mut ui.confirmed_mailboxes, self.confirmed_mailboxes, |a, b| a.path == b.path);
+        join(&mut ui.imported_keys, self.imported_keys, |a, b| a.store_key == b.store_key);
+        join(&mut ui.custom_dictionary, self.custom_dictionary, |a, b| a == b);
+        join(&mut ui.collapsed_calendar_groups, self.collapsed_calendar_groups, |a, b| a == b);
+        after(&mut ui.recent, self.recent);
+        after(&mut ui.options.recent_searches, self.recent_searches);
+        for (name, setting) in self.signature_files {
+            ui.signature_files.entry(name).or_insert(setting);
+        }
+        for (new, kept) in [(&mut ui.task_account_address, self.task_account_address), (&mut ui.people_account_address, self.people_account_address)]
+        {
+            if new.is_empty() {
+                *new = kept;
+            }
+        }
+        sets(&mut ui.options.collapsed_groups, self.collapsed_groups);
+        sets(&mut ui.options.collapsed_before_kinds, self.collapsed_before_kinds);
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Private::default()
+    }
+}
+
+/// Where the key is.
+#[derive(Default)]
+pub(crate) enum Seal {
+    /// Not asked for: nothing to seal yet, or a host that keeps no settings file.
+    #[default]
+    Unasked,
+    Asked(mpsc::Receiver<Option<Key>>),
+    Open(Key),
+    /// No store, or it didn't give the key nor take a new one: plain text for this run, and
+    /// whatever was sealed is left as it is.
+    Without,
+}
+
+/// The key in `store`, made when there is none; nothing when the store is of no use.
+fn key_from(store: &dyn SecretStore) -> Option<Key> {
+    match store.read(STORE_KEY) {
+        Ok(Some(text)) => {
+            let text = Zeroizing::new(text);
+            // One that isn't ours is not written over: what it sealed may still be wanted.
+            return from_hex(text.trim()).and_then(|bytes| <[u8; KEY]>::try_from(bytes.as_slice()).ok()).map(Zeroizing::new);
+        }
+        Ok(None) => {}
+        Err(_) => return None,
+    }
+    // (A store that can't tell "nothing there" from "couldn't look" says the trouble afterwards.
+    // It is left to be told to the owner by whoever reads their sign-ins.)
+    if store.take_trouble().is_some() {
+        return None;
+    }
+    let key = cipher::random_key()?;
+    let text = Zeroizing::new(to_hex(&*key));
+    store.set(STORE_KEY, &text).ok()?;
+    // Used only when the store gives it back.
+    (store.read(STORE_KEY).ok()??.trim() == text.as_str()).then_some(key)
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn from_hex(text: &str) -> Option<Zeroizing<Vec<u8>>> {
+    if text.len() > MAX_SEALED || !text.len().is_multiple_of(2) {
+        return None;
+    }
+    let digit = |b: u8| char::from(b).to_digit(16).and_then(|d| u8::try_from(d).ok());
+    text.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| Some(digit(*pair.first()?)? << 4 | digit(*pair.get(1)?)?))
+        .collect::<Option<Vec<u8>>>()
+        .map(Zeroizing::new)
+}
+
+/// `private` sealed: a nonce, the ciphertext and its tag, in hexadecimal.
+fn seal(key: &Key, private: &Private) -> Option<String> {
+    let text = Zeroizing::new(serde_json::to_vec(private).ok()?);
+    cipher::seal(key, &text).map(|sealed| to_hex(&sealed)).filter(|sealed| sealed.len() <= MAX_SEALED)
+}
+
+fn open(key: &Key, sealed: &str) -> Option<Private> {
+    let text = cipher::open(key, &from_hex(sealed)?)?;
+    serde_json::from_slice(&text).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod cipher {
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+    use ring::rand::{SecureRandom as _, SystemRandom};
+    use zeroize::Zeroizing;
+
+    use super::{KEY, Key};
+
+    /// Goes with everything sealed: this use of the key and no other.
+    const LABEL: &[u8] = b"MailCraft settings 1";
+
+    pub(super) fn random_key() -> Option<Key> {
+        let mut key = Zeroizing::new([0u8; KEY]);
+        SystemRandom::new().fill(&mut *key).ok()?;
+        Some(key)
+    }
+
+    fn with(key: &Key) -> Option<LessSafeKey> {
+        Some(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &**key).ok()?))
+    }
+
+    /// (A random nonce each time: the settings are written some thousands of times, and a key
+    /// is good for billions.)
+    pub(super) fn seal(key: &Key, text: &[u8]) -> Option<Vec<u8>> {
+        let mut nonce = [0u8; NONCE_LEN];
+        SystemRandom::new().fill(&mut nonce).ok()?;
+        let mut body = text.to_vec();
+        with(key)?.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(LABEL), &mut body).ok()?;
+        let mut out = nonce.to_vec();
+        out.append(&mut body);
+        Some(out)
+    }
+
+    pub(super) fn open(key: &Key, sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+        let (nonce, body) = sealed.split_at_checked(NONCE_LEN)?;
+        let nonce = Nonce::try_assume_unique_for_key(nonce).ok()?;
+        let mut body = Zeroizing::new(body.to_vec());
+        let len = with(key)?.open_in_place(nonce, Aad::from(LABEL), &mut body).ok()?.len();
+        body.truncate(len);
+        Some(body)
+    }
+}
+
+/// The browser has no credential store to keep a key in, and its host asks for no sealing.
+#[cfg(target_arch = "wasm32")]
+mod cipher {
+    use zeroize::Zeroizing;
+
+    use super::Key;
+
+    pub(super) fn random_key() -> Option<Key> {
+        None
+    }
+    pub(super) fn seal(_: &Key, _: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    pub(super) fn open(_: &Key, _: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+        None
+    }
+}
+
+impl MailApp {
+    /// Once a frame: ask for the key when there is something to seal or to open, and take in the
+    /// answer.
+    pub(crate) fn private_settings_tick(&mut self) {
+        if let Seal::Asked(answer) = &self.settings_seal {
+            let key = match answer.try_recv() {
+                Ok(key) => key,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => None,
+            };
+            self.settings_seal = Seal::Without;
+            if self.data_removed || self.data_removal.is_some() {
+                // The settings are gone or going, and a key made meanwhile goes too.
+                if let (Some(_), Some(store)) = (key, &self.services.secrets) {
+                    store.delete(STORE_KEY);
+                }
+            } else if let Some(key) = key {
+                self.settings_opened(key);
+            } else {
+                log::warn!("the settings' key isn't to be had from the credential store: they are kept as they are");
+            }
+            return;
+        }
+        if !self.seal_settings
+            || !matches!(self.settings_seal, Seal::Unasked)
+            || self.data_removed
+            || self.data_removal.is_some()
+            || self.is_opening()
+        {
+            return;
+        }
+        if self.ui.sealed.is_empty() && Private::take(&mut self.prefs()).is_empty() {
+            return;
+        }
+        let Some(store) = self.services.secrets.clone() else {
+            self.settings_seal = Seal::Without;
+            return;
+        };
+        let (send, answer) = mpsc::channel();
+        let wake = self.ctx.clone();
+        let asked = std::thread::Builder::new().name("settings-key".into()).spawn(move || {
+            let _ = send.send(key_from(&*store));
+            if let Some(ctx) = wake {
+                ctx.request_repaint();
+            }
+        });
+        self.settings_seal = if asked.is_ok() { Seal::Asked(answer) } else { Seal::Without };
+    }
+
+    /// The key is here: what was sealed goes back among the settings, and from now on they are
+    /// written sealed.
+    fn settings_opened(&mut self, key: Key) {
+        let sealed = std::mem::take(&mut self.ui.sealed);
+        if !sealed.is_empty() {
+            match open(&key, &sealed) {
+                Some(private) => {
+                    self.ui.options = self.session.prefs.clone();
+                    private.give(&mut self.ui);
+                    self.private_settings_back();
+                }
+                // Sealed with a key that is no more, or damaged: nobody can read it again.
+                None => log::warn!("a part of the settings couldn't be decrypted and is left out"),
+            }
+        }
+        self.settings_seal = Seal::Open(key);
+    }
+
+    /// The preferences as the settings file has them: [`MailApp::prefs`], with what names people and
+    /// places sealed once there is a key for it.
+    pub fn prefs_to_keep(&self) -> UiState {
+        let mut ui = self.prefs();
+        if let Seal::Open(key) = &self.settings_seal {
+            let mut open = ui.clone();
+            let private = Private::take(&mut open);
+            if private.is_empty() {
+                return open;
+            }
+            if let Some(sealed) = seal(key, &private) {
+                open.sealed = sealed;
+                return open;
+            }
+            log::warn!("a part of the settings couldn't be encrypted");
+            ui.sealed.clear();
+        }
+        ui
+    }
+
+    /// Whether the settings are written sealed now: a file written before that is written again.
+    pub fn settings_sealed(&self) -> bool {
+        matches!(self.settings_seal, Seal::Open(_))
+    }
+
+    /// The name of the settings' key in the credential store, when this window has used it: for
+    /// the removal of the data.
+    pub(crate) fn settings_key_to_forget(&self) -> Option<String> {
+        (self.settings_sealed() || !self.ui.sealed.is_empty()).then(|| STORE_KEY.to_string())
+    }
+}
+
+#[cfg(test)]
+#[path = "private_settings_tests.rs"]
+mod tests;

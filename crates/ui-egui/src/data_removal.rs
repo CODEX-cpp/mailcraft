@@ -346,6 +346,9 @@ impl MailApp {
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
         let mut left = crate::security::forget_imported(self);
+        if let (Some(key), Some(store)) = (self.settings_key_to_forget(), &self.services.secrets) {
+            left.extend(crate::delete_and_check(store.as_ref(), vec![key]));
+        }
         left.extend(self.forget_every_secret());
         let trouble = self.services.secrets.as_ref().and_then(|store| store.take_trouble());
         Ok(self.report_removal(report, left, trouble, false))
@@ -363,7 +366,8 @@ impl MailApp {
         // What the window keeps about the entries is settled here; the store itself is asked on
         // the thread, after the files.
         let imported = crate::security::take_imported(self);
-        let keys = self.secret_keys_to_forget();
+        let mut keys = self.secret_keys_to_forget();
+        keys.extend(self.settings_key_to_forget());
         let store = self.services.secrets.clone();
         let ctx = self.ctx.clone();
         let progress = std::sync::Arc::new(WipeProgress::default());

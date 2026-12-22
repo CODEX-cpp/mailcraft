@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The sealed part of the settings (D1). The addresses are invented.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::{SecretError, Services, StoreTrouble};
+
+#[derive(Clone, Default)]
+struct Store {
+    kept: Arc<Mutex<HashMap<String, String>>>,
+    /// It can't be used: it says so when asked.
+    locked: bool,
+}
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        if self.locked { None } else { self.kept.lock().unwrap().get(key).cloned() }
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        if self.locked {
+            return Err(SecretError::Refused);
+        }
+        self.kept.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.kept.lock().unwrap().remove(key);
+    }
+    fn take_trouble(&self) -> Option<StoreTrouble> {
+        self.locked.then_some(StoreTrouble::Locked)
+    }
+}
+
+fn window(store: Option<&Store>) -> MailApp {
+    let mut a = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::with_local_account("", "")), Services::default());
+    a.autosave = false;
+    a.seal_settings = true;
+    a.services.secrets = store.map(|s| Arc::new(s.clone()) as Arc<dyn SecretStore>);
+    a
+}
+
+/// Frames until the store has answered.
+fn settle(a: &mut MailApp) {
+    for _ in 0..500 {
+        a.private_settings_tick();
+        if !matches!(a.settings_seal, Seal::Asked(_)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the store never answered");
+}
+
+fn names(ui: &mut UiState) {
+    ui.picture_senders = vec!["news@shop.example".into()];
+    ui.picture_domains = vec!["shop.example".into()];
+    ui.recent = vec!["/home/ada/mail/old.mailcraft".into()];
+    ui.remembered_keys = vec!["password:ada@example.org".into()];
+    ui.confirmed_mailboxes = vec![ConfirmedMailbox { path: "/home/ada/mail/old.mailcraft".into(), fingerprint: "f".into() }];
+    ui.custom_dictionary = vec!["Lovelace".into()];
+    ui.task_account_address = "ada@example.org".into();
+}
+
+/// The settings file of a window that had `names` and could seal them.
+fn file(store: &Store) -> String {
+    let mut a = window(Some(store));
+    names(&mut a.ui);
+    a.session.prefs.recent_searches = vec!["from:babbage".into()];
+    settle(&mut a);
+    assert!(a.settings_sealed());
+    serde_json::to_string(&a.prefs_to_keep()).unwrap()
+}
+
+#[test]
+fn the_file_names_nobody_and_the_next_run_has_everything() {
+    let store = Store::default();
+    let text = file(&store);
+    for said in ["shop.example", "ada", "Lovelace", "babbage", "old.mailcraft"] {
+        assert!(!text.contains(said), "{said}: {text}");
+    }
+    assert!(!text.contains(store.kept.lock().unwrap()[STORE_KEY].as_str()), "the key is beside what it seals");
+
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    assert!(b.ui.picture_senders.is_empty(), "not read yet");
+    settle(&mut b);
+    assert_eq!(b.ui.picture_senders, ["news@shop.example"]);
+    assert_eq!(b.ui.picture_domains, ["shop.example"]);
+    assert_eq!(b.ui.recent, ["/home/ada/mail/old.mailcraft"]);
+    assert_eq!(b.ui.remembered_keys, ["password:ada@example.org"]);
+    assert_eq!(b.ui.confirmed_mailboxes.len(), 1);
+    assert_eq!(b.ui.custom_dictionary, ["Lovelace"]);
+    assert_eq!(b.session.prefs.recent_searches, ["from:babbage"]);
+    assert!(b.ui.sealed.is_empty());
+}
+
+#[test]
+fn a_locked_store_loses_nothing_and_what_is_added_meanwhile_is_joined_later() {
+    let store = Store::default();
+    let text = file(&store);
+    let mut b = window(Some(&Store { locked: true, ..store.clone() }));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    settle(&mut b);
+    assert!(!b.settings_sealed());
+    b.ui.picture_senders.push("kit@example.net".into());
+    b.ui.recent.insert(0, "/home/ada/mail/new.mailcraft".into());
+    let text = serde_json::to_string(&b.prefs_to_keep()).unwrap();
+
+    let mut c = window(Some(&store));
+    c.apply_prefs(serde_json::from_str(&text).unwrap());
+    settle(&mut c);
+    assert_eq!(c.ui.picture_senders, ["news@shop.example", "kit@example.net"]);
+    assert_eq!(c.ui.recent, ["/home/ada/mail/new.mailcraft", "/home/ada/mail/old.mailcraft"]);
+    assert!(!serde_json::to_string(&c.prefs_to_keep()).unwrap().contains("kit@example.net"));
+}
+
+#[test]
+fn without_a_store_the_settings_are_kept_as_they_were() {
+    let mut a = window(None);
+    names(&mut a.ui);
+    settle(&mut a);
+    assert_eq!(a.prefs_to_keep().picture_senders, ["news@shop.example"]);
+    assert!(a.prefs_to_keep().sealed.is_empty());
+}
+
+#[test]
+fn the_store_is_left_alone_when_there_is_nothing_to_seal_or_nobody_asked() {
+    let store = Store::default();
+    let mut a = window(Some(&store));
+    a.private_settings_tick();
+    assert!(matches!(a.settings_seal, Seal::Unasked));
+    a.seal_settings = false;
+    names(&mut a.ui);
+    a.private_settings_tick();
+    assert!(matches!(a.settings_seal, Seal::Unasked) && store.kept.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_key_that_isnt_ours_is_not_written_over() {
+    let store = Store::default();
+    store.set(STORE_KEY, "something else").unwrap();
+    assert!(key_from(&store).is_none());
+    assert_eq!(store.get(STORE_KEY).as_deref(), Some("something else"));
+}
+
+#[test]
+fn a_changed_or_foreign_seal_is_not_read() {
+    let key = cipher::random_key().unwrap();
+    let mut private = Private { picture_senders: vec!["a@example.org".into()], ..Default::default() };
+    let sealed = seal(&key, &private).unwrap();
+    assert_ne!(sealed, seal(&key, &private).unwrap(), "a nonce was used twice");
+    assert_eq!(open(&key, &sealed), Some(std::mem::take(&mut private)));
+    assert_eq!(open(&cipher::random_key().unwrap(), &sealed), None);
+    let mut other = sealed.clone();
+    let last = if other.pop() == Some('0') { '1' } else { '0' };
+    other.push(last);
+    assert_eq!(open(&key, &other), None);
+}
+
+#[test]
+fn a_damaged_field_is_left_out_and_the_window_goes_on() {
+    let store = Store::default();
+    let _ = file(&store);
+    let mut b = window(Some(&store));
+    b.ui.sealed = "é00zz".into();
+    settle(&mut b);
+    assert!(b.settings_sealed() && b.ui.picture_senders.is_empty());
+}
+
+#[test]
+fn a_file_from_before_is_sealed_and_removing_the_data_forgets_the_key() {
+    let store = Store::default();
+    let mut a = window(Some(&store));
+    let mut old = UiState::default();
+    names(&mut old);
+    a.apply_prefs(old);
+    assert_eq!(a.settings_key_to_forget(), None);
+    settle(&mut a);
+    assert!(a.prefs_to_keep().picture_senders.is_empty() && !a.prefs_to_keep().sealed.is_empty());
+    assert_eq!(a.settings_key_to_forget().as_deref(), Some(STORE_KEY));
+}
+
+proptest! {
+    #[test]
+    fn any_sealed_text_is_safe(text in "\\PC{0,60}", hex in "[0-9a-fA-F]{0,120}") {
+        let key = cipher::random_key().unwrap();
+        prop_assert_eq!(open(&key, &text), None);
+        prop_assert_eq!(open(&key, &hex), None);
+    }
+}

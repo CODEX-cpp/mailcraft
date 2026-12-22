@@ -573,7 +573,9 @@ fn save_prefs_when_changed_at(app: &MailApp, path: &std::path::Path, seen: &mut 
     if let Some(left) = seen.as_ref().and_then(|s| every.checked_sub(s.at.elapsed())).filter(|left| !left.is_zero()) {
         return Look::Wait(left);
     }
-    let Ok(text) = serde_json::to_vec(&app.prefs()) else { return Look::Same };
+    let Ok(mut text) = serde_json::to_vec(&app.prefs()) else { return Look::Same };
+    // (Settings read in plain text are written once their key is here.)
+    text.push(u8::from(app.settings_sealed()));
     // The first look only notes what the settings are: they were just read.
     if seen.as_ref().is_none_or(|s| s.text == text) {
         *seen = Some(PrefsSeen { at: std::time::Instant::now(), text });
@@ -604,7 +606,7 @@ fn try_save_prefs_at(app: &MailApp, path: &std::path::Path) -> std::io::Result<(
     if !prefs_enabled() || app.data_removed || app.is_opening() || PREFS_LEFT_IN_PLACE.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(());
     }
-    write_prefs(path, &app.prefs())
+    write_prefs(path, &app.prefs_to_keep())
 }
 
 /// Run `work` on a background thread of its own; the answer comes back through the channel and
@@ -2080,6 +2082,7 @@ fn main() -> eframe::Result {
                 services.claim_mailbox =
                     claimer.map(|c| Box::new(move |path: &std::path::Path| c.claim(path)) as Box<dyn Fn(&std::path::Path) -> bool>);
                 let mut app = MailApp::new(session, services);
+                app.seal_settings = prefs_enabled();
                 app.trust_anchors_arriving = Some(anchors);
                 // Nowhere to keep the mailbox (the sample, a run without preferences): don't try.
                 app.autosave = kept;

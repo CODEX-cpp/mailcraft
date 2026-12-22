@@ -299,6 +299,7 @@ mod platform_tests;
 pub mod printing;
 #[cfg(test)]
 mod printing_tests;
+mod private_settings;
 mod problem_log;
 mod read_delay;
 #[cfg(test)]
@@ -1342,6 +1343,10 @@ pub struct UiState {
     pub download_pictures_from_contacts: bool,
     /// Senders whose pictures are downloaded without asking (addresses, in lower case).
     pub picture_senders: Vec<String>,
+    /// The part of the settings that names people and places, encrypted, in a settings file
+    /// ([`private_settings`]): empty while the window has opened it, and where there is no key for it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sealed: String,
     /// Domains whose senders' pictures are downloaded without asking (`shop.example`: what
     /// follows the `@` of an address, in lower case, and that domain only).
     pub picture_domains: Vec<String>,
@@ -1463,6 +1468,7 @@ impl Default for UiState {
             advanced_filters: Default::default(),
             download_pictures: false,
             download_pictures_from_contacts: false,
+            sealed: String::new(),
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
@@ -2240,6 +2246,10 @@ pub struct MailApp {
     secret_read: Option<(u64, std::sync::mpsc::Receiver<secret_read::SecretRead>)>,
     /// The opening, and whether remembering was on, when the store was last read by itself.
     secrets_asked: Option<(u64, bool)>,
+    /// The host keeps the settings in a file: the part of them that names people and places is
+    /// encrypted there ([`private_settings`]).
+    pub seal_settings: bool,
+    settings_seal: private_settings::Seal,
     /// Send/Receive the owner asked for, held until the store has answered.
     sync_after_secrets: Vec<Value>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
@@ -2732,6 +2742,8 @@ impl MailApp {
             client_secrets: Default::default(),
             secret_read: None,
             secrets_asked: None,
+            seal_settings: false,
+            settings_seal: Default::default(),
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             shared_address_judged: None,
@@ -2969,23 +2981,7 @@ impl MailApp {
         spelling::sanitize_saved(&mut self.ui);
         spelling::bump(self);
         self.ui.collapsed_folders.truncate(10_000);
-        self.ui.recent.truncate(20);
-        self.ui.confirmed_mailboxes.truncate(200);
-        self.ui.signature_files.retain(|key, value| {
-            key.len() <= 8192
-                && value.path.len() <= 4096
-                && !value.path.contains('\0')
-                && (value.path.is_empty() || std::path::Path::new(&value.path).is_absolute())
-        });
-        if self.ui.signature_files.len() > 200 {
-            let mut keys: Vec<String> = self.ui.signature_files.keys().cloned().collect();
-            keys.sort();
-            keys.truncate(200);
-            self.ui.signature_files.retain(|key, _| keys.binary_search(key).is_ok());
-        }
-        self.ui.collapsed_calendar_groups.truncate(200);
-        // What a settings file holds of collapsed groups is cut to what this MailCraft keeps (#929).
-        self.ui.options.cap_collapsed();
+        self.bound_kept_lists();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
         self.session.prefs = self.ui.options.clone();
@@ -3021,6 +3017,49 @@ impl MailApp {
             && let Some(anchor) = mailcraft_engine::unified::anchor(mailbox, kind)
         {
             (v.folder, v.unified) = (anchor, Some(kind));
+        }
+    }
+
+    /// What a settings file may hold of each list, whoever wrote it.
+    fn bound_kept_lists(&mut self) {
+        self.ui.recent.truncate(20);
+        self.ui.confirmed_mailboxes.truncate(200);
+        self.ui.signature_files.retain(|key, value| {
+            key.len() <= 8192
+                && value.path.len() <= 4096
+                && !value.path.contains('\0')
+                && (value.path.is_empty() || std::path::Path::new(&value.path).is_absolute())
+        });
+        if self.ui.signature_files.len() > 200 {
+            let mut keys: Vec<String> = self.ui.signature_files.keys().cloned().collect();
+            keys.sort();
+            keys.truncate(200);
+            self.ui.signature_files.retain(|key, _| keys.binary_search(key).is_ok());
+        }
+        self.ui.collapsed_calendar_groups.truncate(200);
+        // What a settings file holds of collapsed groups is cut to what this MailCraft keeps (#929).
+        self.ui.options.cap_collapsed();
+    }
+
+    /// The sealed part of the settings is back among them ([`private_settings`]), after
+    /// [`MailApp::apply_prefs`] went without it: what follows from it.
+    fn private_settings_back(&mut self) {
+        spelling::sanitize_saved(&mut self.ui);
+        spelling::bump(self);
+        self.bound_kept_lists();
+        self.session.prefs = self.ui.options.clone();
+        let mailbox = &self.session.mailbox;
+        let kept = &self.ui.view;
+        // (Unless the owner has chosen an account since.)
+        let v = &mut self.session.view;
+        if v.task_account == mailcraft_model::AccountChoice::All {
+            v.task_account = restored_choice(mailbox, kept.task_account, &self.ui.task_account_address);
+        }
+        if v.people_account == mailcraft_model::AccountChoice::All {
+            v.people_account = restored_choice(mailbox, kept.people_account, &self.ui.people_account_address);
+        }
+        if self.unconfirmed {
+            self.judge_mailbox();
         }
     }
 
@@ -6960,6 +6999,7 @@ impl MailApp {
         self.poll_admin_consent();
         self.sweep_admin_consent();
         self.drop_secrets_if_replaced();
+        self.private_settings_tick();
         // The mailbox the window started with: secrets kept the old way are filed under its servers.
         self.secrets_tick();
         self.poll_graph();
