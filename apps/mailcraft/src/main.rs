@@ -1863,8 +1863,9 @@ fn main() -> eframe::Result {
         }
     }
     // A copy that updates itself: a new version waits for the one it replaced to have gone, and
-    // finds out what came of the last update (`self_update`); a start that lasts a minute worked.
+    // finds out what came of the last update (`self_update`); a start whose window lasts a minute worked.
     let updates = HostUpdates::of_this_copy();
+    let (window_there, window) = std::sync::mpsc::channel();
     let update_start = match &updates {
         Some(updates) => {
             if after_update {
@@ -1873,12 +1874,12 @@ fn main() -> eframe::Result {
             let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
             let folders = updates.folders.clone();
             let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
-                std::thread::sleep(self_update::SETTLED_AFTER);
-                // Not into a folder MailCraft's data was removed from (#177), and not for a start
-                // that is only saying why there is no window.
-                if !wipe::begun() && !graphics_start::gave_up() {
-                    self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
-                }
+                self_update::settle_after_window(&window, self_update::SETTLED_AFTER, || {
+                    // Not into a folder MailCraft's data was removed from (#177).
+                    if !wipe::begun() {
+                        self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
+                    }
+                });
             });
             start
         }
@@ -2008,6 +2009,8 @@ fn main() -> eframe::Result {
         options,
         drawing,
         Box::new(move |cc| {
+            // (Nobody listens in a copy that doesn't update itself.)
+            let _ = window_there.send(());
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             if let Some(browser) = BROWSER.get() {
                 browser.set_window(&cc.egui_ctx);

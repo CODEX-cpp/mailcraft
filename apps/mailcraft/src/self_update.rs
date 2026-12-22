@@ -41,6 +41,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -56,7 +57,7 @@ pub const AFTER_UPDATE: &str = "--after-update";
 /// Started with this (a copy of the program in the data folder, on Windows), it installs an
 /// `.msi` once the program that started it has gone ([`finish`]), and does nothing else.
 pub const FINISH_UPDATE: &str = "--finish-update";
-/// How long a run has to last for its start to count as one that worked.
+/// How long a run has to last once its window is there for its start to count as one that worked.
 pub const SETTLED_AFTER: Duration = Duration::from_secs(60);
 /// Starts of a newly installed version left unfinished before going back is offered.
 const UNFINISHED: u64 = 2;
@@ -265,6 +266,16 @@ pub fn settle(folders: &Folders, running: &str) {
     record.settled = true;
     let _ = write_record(folders, &record);
     let _ = fs::remove_file(folders.starts());
+}
+
+/// Runs `settle` once the window has been there for `lasting`. `window` hears of it; when that ends
+/// without a word (no window could be made), this start never counts as one that worked, however
+/// long it took or a message saying so stays up.
+pub fn settle_after_window(window: &Receiver<()>, lasting: Duration, settle: impl FnOnce()) {
+    if window.recv().is_ok() {
+        std::thread::sleep(lasting);
+        settle();
+    }
 }
 
 /// Held by a program that has installed a new version and is about to exit, until it has.

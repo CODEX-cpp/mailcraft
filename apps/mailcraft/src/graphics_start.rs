@@ -23,7 +23,6 @@
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::{
@@ -86,14 +85,14 @@ impl Troubles {
 pub struct Drawing {
     /// The backends to try first ([`graphics::choose_backends`]).
     pub backends: Backends,
-    /// Whether the owner named the backends (`WGPU_BACKEND`): then nothing else is tried.
-    pub named: bool,
+    /// What may be tried when those can't draw the window ([`graphics::choose_fallback`]).
+    pub fallback: Backends,
     pub presentation: Dx12SwapchainKind,
 }
 
-/// The backend to try once those in `tried` didn't work.
-pub fn next_backends(tried: Backends) -> Option<Backends> {
-    [Backends::DX12, Backends::GL].into_iter().find(|b| !tried.intersects(*b))
+/// The backend of `fallback` to try once those in `tried` didn't work.
+pub fn next_backends(fallback: Backends, tried: Backends) -> Option<Backends> {
+    [Backends::DX12, Backends::GL].into_iter().find(|b| fallback.contains(*b) && !tried.intersects(*b))
 }
 
 /// One try at the window: the backends that are done with if it failed, and how it ended.
@@ -104,13 +103,13 @@ pub type Tried = (Backends, Result<(), String>);
 pub struct NoWindow(pub Vec<String>);
 
 /// Makes the window with `attempt`, given the backends to draw with, where to note the device's
-/// errors, and the app's creator: with `first`, then unless `named` with whatever else there is.
+/// errors, and the app's creator: with `first`, then with what `fallback` allows.
 ///
 /// The app is made only once the device has reported nothing, so another try starts from the
 /// beginning; from then on the window is running and `attempt`'s end is the program's.
 pub fn start<'a>(
     first: Backends,
-    named: bool,
+    fallback: Backends,
     creator: AppCreator<'a>,
     mut attempt: impl FnMut(Backends, &Troubles, AppCreator<'a>) -> Tried,
 ) -> Result<Result<(), String>, NoWindow> {
@@ -144,7 +143,7 @@ pub fn start<'a>(
                 said.push(format!("{backends:?}: {why}"));
                 // (Always at least what was asked for or part of it, so this ends.)
                 tried |= if done.is_empty() { backends } else { done };
-                if named { None } else { next_backends(tried) }
+                next_backends(fallback, tried)
             }
             // The last-resort guard: the event loop may have been left half way, so no other try.
             Err(_) => {
@@ -157,18 +156,19 @@ pub fn start<'a>(
 }
 
 /// The device eframe would create for `options`, with `troubles` hearing its errors, and the
-/// backend it draws with.
-pub fn open_device(options: &NativeOptions, troubles: &Troubles) -> Result<(WgpuSetupExisting, Backends), String> {
+/// backend it draws with. An error comes with the backends it rules out: all of them when there is
+/// no adapter, and only the adapter's own when that one refused to make a device.
+pub fn open_device(options: &NativeOptions, troubles: &Troubles) -> Result<(WgpuSetupExisting, Backends), (Backends, String)> {
     let setup = &options.wgpu_options.wgpu_setup;
     let WgpuSetup::CreateNew(create) = setup else {
-        return Err("the graphics device was already made".into());
+        return Err((Backends::empty(), "the graphics device was already made".into()));
     };
     let instance = block_on(setup.new_instance());
     let wanted = RequestAdapterOptions { power_preference: create.power_preference, ..Default::default() };
-    let adapter = block_on(instance.request_adapter(&wanted)).map_err(|e| e.to_string())?;
-    let (device, queue) = block_on(adapter.request_device(&(create.device_descriptor)(&adapter))).map_err(|e| e.to_string())?;
-    troubles.listen_to(&device);
+    let adapter = block_on(instance.request_adapter(&wanted)).map_err(|e| (create.instance_descriptor.backends, e.to_string()))?;
     let backend = Backends::from(adapter.get_info().backend);
+    let (device, queue) = block_on(adapter.request_device(&(create.device_descriptor)(&adapter))).map_err(|e| (backend, e.to_string()))?;
+    troubles.listen_to(&device);
     Ok((WgpuSetupExisting { instance, adapter, device, queue }, backend))
 }
 
@@ -183,20 +183,19 @@ fn options_for(options: &NativeOptions, backends: Backends, presentation: Dx12Sw
 /// Runs the window with `drawing`, and with the other graphics system when that one can't draw it.
 /// When none can, says so ([`cannot_draw`]) and answers an error.
 pub fn run(options: &NativeOptions, drawing: Drawing, creator: AppCreator<'_>) -> eframe::Result {
-    let ended = start(drawing.backends, drawing.named, creator, |backends, troubles, creator| {
+    let ended = start(drawing.backends, drawing.fallback, creator, |backends, troubles, creator| {
         let mut options = options_for(options, backends, drawing.presentation);
         match open_device(&options, troubles) {
             Ok((existing, used)) => {
                 options.wgpu_options.wgpu_setup = WgpuSetup::Existing(existing);
                 (used, eframe::run_native("MailCraft", options, creator).map_err(|e| e.to_string()))
             }
-            Err(why) => (backends, Err(why)),
+            Err((done, why)) => (done, Err(why)),
         }
     });
     match ended {
         Ok(result) => result.map_err(|e| eframe::Error::AppCreation(e.into())),
         Err(NoWindow(said)) => {
-            GAVE_UP.store(true, Ordering::SeqCst);
             log::error!("graphics: the window can't be drawn on this computer ({})", said.join("; "));
             cannot_draw();
             Err(eframe::Error::AppCreation("the window can't be drawn on this computer (see the log)".into()))
@@ -204,20 +203,13 @@ pub fn run(options: &NativeOptions, drawing: Drawing, creator: AppCreator<'_>) -
     }
 }
 
-static GAVE_UP: AtomicBool = AtomicBool::new(false);
-
-/// Whether this start ended without a window: it isn't one that worked, however long the message
-/// saying so stays up (`self_update::settle`).
-pub fn gave_up() -> bool {
-    GAVE_UP.load(Ordering::SeqCst)
-}
-
-/// Said when no graphics system can draw the window.
+/// Said when no graphics system that may be tried can draw the window. It names none: which were
+/// tried differs (`WGPU_BACKEND`, [`graphics::choose_fallback`]) and is in the log.
 fn cannot_draw() {
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("MailCraft")
-        .set_description("MailCraft can't draw its window on this computer: neither DirectX 12 nor OpenGL works here. Your mail is not affected. Installing the latest driver for the graphics card may help.")
+        .set_description("MailCraft can't draw its window on this computer. Your mail is not affected. Installing the latest driver for the graphics card may help.")
         .show();
 }
 

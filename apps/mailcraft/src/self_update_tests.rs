@@ -583,3 +583,20 @@ fn a_read_only_folder_is_copied_as_one_that_can_be_removed() {
     fs::remove_dir_all(&to).unwrap();
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_start_counts_as_working_only_once_its_window_is_there() {
+    let settled = |there: bool| {
+        let (window_there, window) = std::sync::mpsc::channel();
+        if there {
+            window_there.send(()).unwrap();
+        }
+        drop(window_there);
+        let mut settled = false;
+        settle_after_window(&window, Duration::ZERO, || settled = true);
+        settled
+    };
+    assert!(settled(true));
+    // No graphics system could draw it: never, however long that took.
+    assert!(!settled(false));
+}

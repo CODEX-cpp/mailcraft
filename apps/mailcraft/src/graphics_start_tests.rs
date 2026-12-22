@@ -7,6 +7,8 @@ use super::*;
 use eframe::wgpu::{BufferDescriptor, BufferUsages, Instance, InstanceDescriptor};
 use std::cell::Cell;
 
+const BOTH: Backends = Backends::DX12.union(Backends::GL);
+
 struct Nothing;
 impl eframe::App for Nothing {
     fn ui(&mut self, _: &mut egui::Ui, _: &mut eframe::Frame) {}
@@ -61,7 +63,7 @@ fn an_error_of_the_device_is_noted_and_does_not_panic() {
 fn a_device_that_reports_an_error_gives_way_to_the_other_backend() {
     // 32-bit MailCraft: DirectX 12 refuses every pipeline while eframe makes the device's own.
     let (made, mut seen) = (Rc::new(Cell::new(0)), Vec::new());
-    let ended = start(Backends::DX12, false, counting(&made), |backends, troubles, creator| {
+    let ended = start(Backends::DX12, BOTH, counting(&made), |backends, troubles, creator| {
         seen.push(backends);
         if backends == Backends::DX12 {
             let device = stand_in_device();
@@ -79,7 +81,7 @@ fn a_device_that_reports_an_error_gives_way_to_the_other_backend() {
 fn with_both_backends_only_the_one_that_failed_is_left_out() {
     // DirectX 12 next to OpenGL (#316): the adapter picked was OpenGL's, so DirectX 12 is next.
     let (made, mut seen) = (Rc::new(Cell::new(0)), Vec::new());
-    let ended = start(Backends::DX12 | Backends::GL, false, counting(&made), |backends, troubles, creator| {
+    let ended = start(Backends::DX12 | Backends::GL, BOTH, counting(&made), |backends, troubles, creator| {
         seen.push(backends);
         if seen.len() == 1 {
             troubles.note("no");
@@ -95,21 +97,21 @@ fn with_both_backends_only_the_one_that_failed_is_left_out() {
 #[test]
 fn when_nothing_works_every_try_is_told_and_the_app_is_never_made() {
     let made = Rc::new(Cell::new(0));
-    let ended = start(Backends::DX12, false, counting(&made), |backends, _, _| (backends, Err(format!("no {backends:?}"))));
+    let ended = start(Backends::DX12, BOTH, counting(&made), |backends, _, _| (backends, Err(format!("no {backends:?}"))));
     let Err(NoWindow(said)) = ended else { panic!("no window could be made") };
     assert_eq!(said.len(), 2);
     assert_eq!(made.get(), 0);
     // No adapter for either: there is nothing else to try. One that says nothing ends as well.
-    let ended = start(Backends::DX12 | Backends::GL, false, counting(&made), |backends, _, _| (backends, Err("none".into())));
+    let ended = start(Backends::DX12 | Backends::GL, BOTH, counting(&made), |backends, _, _| (backends, Err("none".into())));
     assert_eq!(ended.unwrap_err().0.len(), 1);
-    let ended = start(Backends::DX12, false, counting(&made), |_, _, _| (Backends::empty(), Ok(())));
+    let ended = start(Backends::DX12, BOTH, counting(&made), |_, _, _| (Backends::empty(), Ok(())));
     assert_eq!(ended.unwrap_err().0.len(), 2);
 }
 
 #[test]
 fn a_backend_the_owner_named_is_the_only_one_tried() {
     let (made, mut tries) = (Rc::new(Cell::new(0)), 0);
-    let ended = start(Backends::GL, true, counting(&made), |backends, _, _| {
+    let ended = start(Backends::GL, Backends::empty(), counting(&made), |backends, _, _| {
         tries += 1;
         (backends, Err("no".into()))
     });
@@ -120,7 +122,7 @@ fn a_backend_the_owner_named_is_the_only_one_tried() {
 #[test]
 fn a_panic_before_the_window_is_a_window_that_cannot_be_drawn() {
     let (made, mut tries) = (Rc::new(Cell::new(0)), 0);
-    let ended = start(Backends::DX12, false, counting(&made), |_, _, _| {
+    let ended = start(Backends::DX12, BOTH, counting(&made), |_, _, _| {
         tries += 1;
         panic!("a driver")
     });
@@ -132,7 +134,7 @@ fn a_panic_before_the_window_is_a_window_that_cannot_be_drawn() {
 #[test]
 fn how_a_window_ended_is_not_a_reason_for_another() {
     let (made, mut tries) = (Rc::new(Cell::new(0)), 0);
-    let ended = start(Backends::DX12, false, counting(&made), |backends, troubles, creator| {
+    let ended = start(Backends::DX12, BOTH, counting(&made), |backends, troubles, creator| {
         tries += 1;
         make(creator).unwrap();
         // An error of a frame, later: noted, and the window goes on.
@@ -145,8 +147,43 @@ fn how_a_window_ended_is_not_a_reason_for_another() {
 
 #[test]
 fn dx12_then_opengl_and_nothing_twice() {
-    assert_eq!(next_backends(Backends::empty()), Some(Backends::DX12));
-    assert_eq!(next_backends(Backends::DX12), Some(Backends::GL));
-    assert_eq!(next_backends(Backends::GL), Some(Backends::DX12));
-    assert_eq!(next_backends(Backends::DX12 | Backends::GL), None);
+    assert_eq!(next_backends(BOTH, Backends::empty()), Some(Backends::DX12));
+    assert_eq!(next_backends(BOTH, Backends::DX12), Some(Backends::GL));
+    assert_eq!(next_backends(BOTH, Backends::GL), Some(Backends::DX12));
+    assert_eq!(next_backends(BOTH, Backends::DX12 | Backends::GL), None);
+    // A backend that may not be tried isn't.
+    assert_eq!(next_backends(Backends::DX12, Backends::DX12), None);
+    assert_eq!(next_backends(Backends::empty(), Backends::GL), None);
+}
+
+#[test]
+fn a_backend_kept_out_of_the_fallback_is_never_loaded() {
+    let (made, mut seen) = (Rc::new(Cell::new(0)), Vec::new());
+    let ended = start(Backends::DX12, Backends::DX12, counting(&made), |backends, _, _| {
+        seen.push(backends);
+        (backends, Err("no".into()))
+    });
+    assert!(ended.is_err());
+    assert_eq!(seen, [Backends::DX12]);
+}
+
+#[test]
+fn a_device_that_is_refused_rules_out_its_own_backend_alone() {
+    let options = |enable: bool| {
+        let mut options = NativeOptions::default();
+        let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup else { panic!("eframe makes the device") };
+        create.instance_descriptor.backends = Backends::NOOP | Backends::BROWSER_WEBGPU;
+        create.instance_descriptor.backend_options.noop.enable = enable;
+        create.device_descriptor = Arc::new(|adapter| {
+            let mut wanted = eframe::wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() };
+            wanted.required_limits.max_bind_groups = u32::MAX;
+            wanted
+        });
+        options
+    };
+    let refused = open_device(&options(true), &Troubles::default()).map(|_| ()).unwrap_err();
+    assert_eq!(refused.0, Backends::NOOP, "{}", refused.1);
+    // No adapter at all: every backend asked for is done with.
+    let none = open_device(&options(false), &Troubles::default()).map(|_| ()).unwrap_err();
+    assert_eq!(none.0, Backends::NOOP | Backends::BROWSER_WEBGPU, "{}", none.1);
 }
