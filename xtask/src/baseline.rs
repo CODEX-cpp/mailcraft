@@ -1,17 +1,24 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `cargo xtask baseline [--base <rev>] [--results <file>]`: the security baseline
+//! `cargo xtask baseline [--base <rev>] [--results <file> [--released <rev>]]`: the security baseline
 //! (`docs/casa-requirements.md`) holds what it says it holds.
 //!
 //! - Each of the 48 CASA and 41 DASA requirements of the pinned specification has exactly one row,
 //!   with every column filled in and one of the four statuses; an UNKNOWN says what is missing.
 //! - The table of counts agrees with the rows.
-//! - The files and the tests the evidence names exist, so evidence can't be deleted unnoticed.
+//! - The files the evidence names exist, and what it names in one (`a/b.rs`: `name`) is in it. A
+//!   test or function named by itself is looked for by its long name in every Rust file, so one that
+//!   shares its name with another needs its file beside it for its deletion to be noticed.
+//! - An exception whose date has passed is a warning.
 //! - `--base <rev>`: no status is worse than at `<rev>` without an exception that has not expired,
-//!   or a new row saying that the problem was found and not caused by the change.
+//!   or a new row saying that the problem was found and not caused by the change. Nothing becomes
+//!   N/A without an exception, and a FAIL that becomes UNKNOWN is a warning.
 //! - `--results <file>`: what the release artifact checks found (`<ID> ok|bad <words>` a line)
 //!   agrees with the rows: a `bad` passes only when its row is a FAIL and that very check is in
 //!   `xtask/artifact-failures.txt`, so a known gap hides no new one.
+//!   With `--released <rev>` (a pull request, whose results are of a release made before it), what
+//!   the release was known to fail at `<rev>` is a warning: a gap can be fixed and its row made a
+//!   PASS before the release that has the fix.
 //!
 //! It can't tell whether the evidence shows what a row says: whoever changes a row does.
 
@@ -204,20 +211,80 @@ fn function_named(word: &str) -> Option<&str> {
     (plain && word.bytes().filter(|b| *b == b'_').count() >= 2).then_some(word)
 }
 
-/// The files and functions the evidence names that aren't there.
-fn missing_evidence(text: &str, exists: impl Fn(&str) -> bool, functions: &BTreeSet<String>) -> Vec<String> {
+/// Whether `name` is in `source` as a whole word.
+fn has_word(source: &str, name: &str) -> bool {
+    source.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == name)
+}
+
+/// What a piece of evidence says is in a file: the last part of `a::b`, when it is a plain name.
+fn symbol_named(word: &str) -> Option<&str> {
+    let name = word.rsplit("::").next()?;
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then_some(name)
+}
+
+/// The Rust files `word` names, by a path or only the end of one (`oauth.rs`); None: no Rust file's name.
+fn rust_files<'a>(word: &str, sources: &'a BTreeMap<String, String>) -> Option<Vec<&'a str>> {
+    let plain = word.ends_with(".rs") && !word.contains([' ', '*', '{', '<']);
+    plain.then(|| {
+        let end = format!("/{word}");
+        sources.iter().filter(|(path, _)| *path == word || path.ends_with(&end)).map(|(_, source)| source.as_str()).collect()
+    })
+}
+
+/// The names each piece of evidence says are in a Rust file: `file`: `name`, `name` and `name`, or
+/// `file: name`.
+fn names_in_files(evidence: &str) -> Vec<(&str, &str)> {
+    let pieces: Vec<&str> = evidence.split('`').collect();
+    let mut found = Vec::new();
+    let mut file: Option<&str> = None;
+    for (i, word) in pieces.iter().enumerate().skip(1).step_by(2) {
+        let before = pieces.get(i - 1).copied().unwrap_or_default();
+        let follows = if file.is_some_and(|f| pieces.get(i.wrapping_sub(2)) == Some(&f)) { before == ": " } else { matches!(before, ", " | " and ") };
+        if let Some((path, name)) = word.split_once(": ") {
+            file = None;
+            if path.ends_with(".rs") {
+                found.push((path, name));
+            }
+        } else if word.ends_with(".rs") {
+            file = Some(word);
+        } else if let Some(f) = file.filter(|_| follows) {
+            found.push((f, word));
+        } else {
+            file = None;
+        }
+    }
+    found
+}
+
+/// The files, and the names in them, that the evidence gives and that aren't there. `sources` is
+/// every Rust file of the repository.
+fn missing_evidence(text: &str, exists: impl Fn(&str) -> bool, sources: &BTreeMap<String, String>) -> Vec<String> {
+    let mut functions = BTreeSet::new();
+    sources.values().for_each(|s| functions_in(s, &mut functions));
     let mut problems = Vec::new();
     for row in rows(text).0 {
+        let at = format!("{DOC}:{}: {}", row.line, row.id);
         for word in quoted(&row.evidence) {
-            if let Some(path) = file_named(word)
-                && !exists(path)
-            {
-                problems.push(format!("{DOC}:{}: {} names `{path}`, which isn't there", row.line, row.id));
+            if let Some(path) = file_named(word) {
+                if !exists(path) {
+                    problems.push(format!("{at} names `{path}`, which isn't there"));
+                }
+            } else if rust_files(word, sources).is_some_and(|files| files.is_empty()) {
+                problems.push(format!("{at} names `{word}`, and no Rust file ends in that"));
             }
             if let Some(name) = function_named(word)
                 && !functions.contains(name)
             {
-                problems.push(format!("{DOC}:{}: {} names `{name}`, and no Rust file has a function of that name", row.line, row.id));
+                problems.push(format!("{at} names `{name}`, and no Rust file has a function of that name"));
+            }
+        }
+        for (file, word) in names_in_files(&row.evidence) {
+            // (A file that isn't there is said above.)
+            if let (Some(name), Some(files)) = (symbol_named(word), rust_files(file, sources))
+                && !files.is_empty()
+                && !files.iter().any(|source| has_word(source, name))
+            {
+                problems.push(format!("{at} says `{name}` is in `{file}`, and it isn't"));
             }
         }
     }
@@ -248,6 +315,19 @@ fn excepted(text: &str, today: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// What to say of the exceptions whose date has passed: each was for a time, and that is over.
+fn expired(text: &str, today: &str) -> Vec<String> {
+    section(text, "## Exceptions")
+        .into_iter()
+        .filter_map(|(line, l)| match cells(l)?.as_slice() {
+            [id, _, owner, until] if crate::docs_log::is_date(until) && *until < today => Some(format!(
+                "{DOC}:{line}: the exception for {id} ended on {until}: fix what it covers, ask the owner ({owner}) to renew it, or take the row out if nothing needs it"
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The IDs with a row under "Found, not caused" that says what was found, how it is known to have been
 /// there before, and when. `old`'s rows don't count: each covers only the change that adds it.
 fn found(old: &str, new: &str) -> BTreeSet<String> {
@@ -264,11 +344,12 @@ fn found(old: &str, new: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The rows of `new` that are worse than in `old`: a PASS that is anything else (N/A has to be the
-/// owner's word too), and anything that has become FAIL. A document from before the IDs had their
-/// prefixes has no rows to compare.
+/// The rows of `new` that are worse than in `old`: a PASS that is anything else, and anything that
+/// has become FAIL or N/A (that a requirement doesn't apply is the owner's word). A document from
+/// before the IDs had their prefixes has no rows to compare.
 ///
-/// The second list is what an exception, or a problem found and not caused, let through. That it is
+/// The second list is what an exception, or a problem found and not caused, let through, and each
+/// FAIL that is now UNKNOWN. That it is
 /// so is for whoever reviews the change to see: the document can't prove it, as the change may have written both.
 fn worse(old: &str, new: &str, today: &str) -> (Vec<String>, Vec<String>) {
     let before: BTreeMap<String, Status> = rows(old).0.into_iter().filter_map(|r| Some((r.id, r.status?))).collect();
@@ -276,27 +357,40 @@ fn worse(old: &str, new: &str, today: &str) -> (Vec<String>, Vec<String>) {
     let (mut problems, mut let_through) = (Vec::new(), Vec::new());
     for row in rows(new).0 {
         let (Some(now), Some(was)) = (row.status, before.get(&row.id).copied()) else { continue };
-        let bad = now != was && (was == Status::Pass || now == Status::Fail);
+        let change = format!("{} went from {} to {}", row.id, was.word(), now.word());
+        if (was, now) == (Status::Fail, Status::Unknown) {
+            let_through.push(format!("{change}: check that what failed is gone, and not only no longer known"));
+            continue;
+        }
+        let bad = now != was && (was == Status::Pass || matches!(now, Status::Fail | Status::NotApplicable));
         if !bad {
             continue;
         }
-        let change = format!("{} went from {} to {}", row.id, was.word(), now.word());
         if excepted.contains(&row.id) {
             let_through.push(format!("{change} under an exception: check that the owner approved it, before this is merged"));
         } else if now != Status::NotApplicable && found.contains(&row.id) {
             let_through.push(format!("{change}, said to be found and not caused by this change: check that the base has the problem"));
         } else {
-            problems.push(format!("{DOC}:{}: {change} without an exception the owner approved (› Exceptions), or a new row saying it was there before (› Found, not caused)", row.line));
+            let or = if now == Status::NotApplicable { "" } else { ", or a new row saying it was there before (› Found, not caused)" };
+            problems.push(format!("{DOC}:{}: {change} without an exception the owner approved (› Exceptions){or}", row.line));
         }
     }
     (problems, let_through)
 }
 
+/// The checks a list like [`FAILURES`] names.
+fn known_failures(list: &str) -> BTreeSet<&str> {
+    list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
 /// What the artifact checks found, held against the rows: what fails, and what is only said.
 /// A `bad` passes only when its row is a FAIL and `failures` ([`FAILURES`]) lists that very check: a
 /// row stands for several checks on several files, and a known one must not hide another.
-fn against(text: &str, failures: &str, results: &str) -> (Vec<String>, Vec<String>) {
-    let known: BTreeSet<&str> = failures.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+///
+/// `released` is for results of a release made before `text`: whether a check, as [`FAILURES`]
+/// writes it, was known to fail when that release was made. Such a `bad` is a warning.
+fn against(text: &str, failures: &str, results: &str, released: impl Fn(&str) -> bool) -> (Vec<String>, Vec<String>) {
+    let known = known_failures(failures);
     let status: BTreeMap<String, Status> = rows(text).0.into_iter().filter_map(|r| Some((r.id, r.status?))).collect();
     let (mut problems, mut notes) = (Vec::new(), Vec::new());
     let mut any = false;
@@ -304,12 +398,19 @@ fn against(text: &str, failures: &str, results: &str) -> (Vec<String>, Vec<Strin
         let mut words = line.splitn(3, ' ');
         let (id, found, what) = (words.next().unwrap_or_default(), words.next().unwrap_or_default(), words.next().unwrap_or_default());
         any = true;
-        match (status.get(id), found) {
-            (Some(Status::Fail), "bad") if !known.contains(format!("{id} {what}").as_str()) => {
+        let check = format!("{id} {what}");
+        let stated = status.get(id).copied();
+        let excused = known.contains(check.as_str()) && stated == Some(Status::Fail);
+        if found == "bad" && stated.is_some() && !excused && released(&check) {
+            notes.push(format!("::warning::the release from before this change fails this; the next one must not: {check}"));
+            continue;
+        }
+        match (stated, found) {
+            (Some(Status::Fail), "bad") if !known.contains(check.as_str()) => {
                 problems.push(format!("{id} is a FAIL in {DOC}, but not for this, which is new ({FAILURES}): {what}"));
             }
-            (Some(was), "bad") if *was != Status::Fail => problems.push(format!("{id} is {} in {DOC}, and the check says: {what}", was.word())),
-            (Some(_), "ok") if known.contains(format!("{id} {what}").as_str()) => {
+            (Some(was), "bad") if was != Status::Fail => problems.push(format!("{id} is {} in {DOC}, and the check says: {what}", was.word())),
+            (Some(_), "ok") if known.contains(check.as_str()) => {
                 notes.push(format!("::warning::{id} now passes, so take it out of {FAILURES}: {what}"));
             }
             (Some(_), "ok" | "bad") => notes.push(format!("{id} {found}: {what}")),
@@ -328,6 +429,11 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
         return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// An error when `rev` is no commit here.
+fn commit(root: &Path, rev: &str) -> Result<(), String> {
+    git(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).map(|_| ()).map_err(|_| format!("no commit `{rev}`"))
 }
 
 /// Today's date (UTC), as the exceptions write theirs.
@@ -356,42 +462,57 @@ fn date(days: u64) -> String {
 }
 
 pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
-    const USAGE: &str = "usage: cargo xtask baseline [--base <rev>] [--results <file>]";
-    let (mut base, mut results) = (None, None);
+    const USAGE: &str = "usage: cargo xtask baseline [--base <rev>] [--results <file> [--released <rev>]]";
+    let (mut base, mut results, mut released) = (None, None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let value = rest.next().ok_or(USAGE)?;
         match *arg {
             "--base" => base = Some(*value),
             "--results" => results = Some(*value),
+            "--released" => released = Some(*value),
             _ => return Err(USAGE.into()),
         }
+    }
+    if released.is_some() && results.is_none() {
+        return Err(USAGE.into());
     }
     let text = std::fs::read_to_string(root.join(DOC)).map_err(|e| format!("{DOC}: {e}"))?;
     let mut problems = check(&text);
 
-    let mut functions = BTreeSet::new();
+    let mut sources = BTreeMap::new();
     for file in git(root, &["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"])?.lines() {
         // (A file deleted and not yet committed is listed and can't be read.)
         if let Ok(source) = std::fs::read_to_string(root.join(file)) {
-            functions_in(&source, &mut functions);
+            sources.insert(file.to_string(), source);
         }
     }
-    problems.extend(missing_evidence(&text, |p| root.join(p).exists(), &functions));
+    problems.extend(missing_evidence(&text, |p| root.join(p).exists(), &sources));
+    // (`::warning::` shows on the pull request itself, beside a green check.)
+    let today = today()?;
+    expired(&text, &today).iter().for_each(|n| println!("::warning::{n}"));
 
     if let Some(rev) = base {
         // (A revision that isn't there is an error; a revision without the document has no rows.)
-        git(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).map_err(|_| format!("no commit `{rev}`"))?;
+        commit(root, rev)?;
         let old = git(root, &["show", &format!("{rev}:{DOC}")]).unwrap_or_default();
-        let (bad, let_through) = worse(&old, &text, &today()?);
+        let (bad, let_through) = worse(&old, &text, &today);
         problems.extend(bad);
-        // (`::warning::` shows on the pull request itself, beside a green check.)
         let_through.iter().for_each(|n| println!("::warning::{n}"));
     }
     if let Some(file) = results {
         let found = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         let failures = std::fs::read_to_string(root.join(FAILURES)).map_err(|e| format!("{FAILURES}: {e}"))?;
-        let (bad, notes) = against(&text, &failures, &found);
+        // What the release was known to fail: nothing without `--released`, and anything when the
+        // release is from before there was a list.
+        let then = match released {
+            None => Some(String::new()),
+            Some(rev) => {
+                commit(root, rev)?;
+                git(root, &["show", &format!("{rev}:{FAILURES}")]).ok()
+            }
+        };
+        let (bad, notes) = against(&text, &failures, &found, |check| then.as_deref().is_none_or(|list| known_failures(list).contains(check)));
         problems.extend(bad);
         notes.iter().for_each(|n| println!("{n}"));
     }

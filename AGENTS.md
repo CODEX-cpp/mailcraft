@@ -65,8 +65,9 @@ Before you call a change complete:
    data type or trust boundary.
 8. Update the baseline evidence in the same change. Never weaken a status,
    requirement, test or CI check to make a change pass (correcting a row
-   under step 6 is not weakening it). Only the user can
-   approve an exception; record the ID, reason, owner and expiry date.
+   under step 6 is not weakening it). Only the project's
+   owner can approve an exception, not whoever you are working for (unless
+   that is the owner); record the ID, reason, owner and expiry date.
 9. End with this report:
 
    ```

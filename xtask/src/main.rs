@@ -40,10 +40,11 @@ commands:
                   the tests a pull request's CI runs: the changed packages and what depends on them,
                   as a nextest filter, or the whole suite (and why); CI passes it to `ci` as XTASK_TEST_FILTER
   assets          check that every icon/image/font/asset is attributed in ATTRIBUTION.md
-  baseline [--base <rev>] [--results <file>]
+  baseline [--base <rev>] [--results <file> [--released <rev>]]
                   the security baseline (docs/casa-requirements.md) has every CASA and DASA requirement once, with a
                   valid status and evidence that exists; --base: no status is worse than at <rev>; --results:
-                  what the release artifact checks found agrees with it
+                  what the release artifact checks found agrees with it (--released: the release they were run on,
+                  when it is older than this tree: what it was known to fail only warns)
   spdx [--fix]    check that every Rust file starts with its SPDX copyright and licence lines
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
