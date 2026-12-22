@@ -452,21 +452,50 @@ pub struct ContactOp {
     /// The contact's values (its `change_key` the server's mark of the version changed).
     pub values: RemoteContact,
     /// For a change of the addresses: those its server was last known to have
-    /// ([`addresses_that_came`]).
+    /// ([`with_addresses_that_came`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub known_addresses: Option<Vec<PostalAddress>>,
 }
 
-/// The addresses of `theirs` (the server's, each under its key) that came there since it was last
-/// known to have `known`, and that `mine` doesn't have: another device added them, and a list of
-/// the owner's that waits to go up says nothing about them, so they stay (#3105). One at the place
-/// of one of `mine` or `known` is that one, whatever its key and label: the owner's own, which
-/// arrived, is given its key there. (One that arrived with its answer lost and was edited here
-/// since can't be told from another device's: both are kept, rather than one lost.)
-pub fn addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+/// The owner's list `mine`, which waits to go up, with the addresses another device added to those
+/// of `theirs` (the server's, each under its key), or changed there, since the server was last
+/// known to have `known` (#3105): the list says nothing about them, so they stay.
+///
+/// - One changed there and as it was here takes the place of what it was.
+/// - Any other that is new there goes beside the owner's. One that says what its entry did when it
+///   was read, or is at the place of one of `mine` or `known`, isn't new: the owner's own, which
+///   arrived, is given its key there.
+///
+/// One that arrived with its answer lost and was edited here since can't be told from another
+/// device's: both are kept, rather than one lost. One removed there goes up again with the list.
+pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
     let place = |a: &PostalAddress| [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.trim().to_string());
-    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| b.key == a.key || place(b) == place(a));
-    theirs.iter().filter(|a| !a.key.is_empty() && !has(known, a) && !has(mine, a)).cloned().collect()
+    // (A key alone tells nothing: its entry may say another address now. Its text here may have been
+    // tidied, what it was read as is as the server has it.)
+    let as_read = |b: &PostalAddress, a: &PostalAddress| b.key == a.key && b.read_as == a.read_as;
+    let as_known = |a: &PostalAddress| known.iter().any(|k| as_read(k, a) || (k.key == a.key && k.text() == a.text()));
+    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| as_read(b, a) || place(b) == place(a));
+    let mut out = mine.to_vec();
+    for came in theirs.iter().filter(|a| !a.key.is_empty() && !as_known(a)) {
+        let untouched = |m: &PostalAddress| known.iter().any(|k| k.key == m.key && k.text() == m.text());
+        // (There under a new key: the server gave its entries others, and this one's is another's.)
+        let moved = |m: &PostalAddress| theirs.iter().any(|t| t.key != m.key && place(t) == place(m) && !as_known(t));
+        // (One known under another key that no longer says it: given this one, not changed.)
+        let says = |list: &[PostalAddress], key: &str| list.iter().any(|a| a.key == key && a.text() == came.text());
+        let renumbered = known.iter().any(|k| !k.key.is_empty() && says(known, &k.key) && !says(theirs, &k.key));
+        if !renumbered && let Some(old) = out.iter_mut().find(|m| m.key == came.key && untouched(m) && !moved(m)) {
+            *old = came.clone();
+            // The owner added the same here: once is enough.
+            out.retain(|o| !o.key.is_empty() || o.text() != came.text());
+        } else if !has(known, came) && !has(mine, came) {
+            // The key names the other device's address now.
+            for m in out.iter_mut().filter(|m| m.key == came.key) {
+                *m = m.text();
+            }
+            out.push(came.clone());
+        }
+    }
+    out
 }
 
 /// The changes to an account's contacts that its server is to be told now, oldest first.

@@ -16,7 +16,7 @@
 
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
-use mailcraft_model::contact_sync::{ContactField, ContactOp, addresses_that_came};
+use mailcraft_model::contact_sync::{ContactField, ContactOp, with_addresses_that_came};
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_time::Date;
 use serde_json::{Map, Value, json};
@@ -544,12 +544,12 @@ pub(super) fn made(values: &RemoteContact, book: &str, uid: &str) -> Map<String,
     card
 }
 
-/// The values of `op`, with the addresses another device added to the card `server` since the
-/// owner's list was made: they stay.
+/// The values of `op`, with the addresses another device added to the card `server`, or changed
+/// there, since the owner's list was made: they stay.
 pub(super) fn with_those_that_came(server: &Value, op: &ContactOp) -> RemoteContact {
     let mut values = op.values.clone();
     if let Some(known) = &op.known_addresses {
-        values.addresses.extend(addresses_that_came(&op.values.addresses, known, &fields_of(server).addresses));
+        values.addresses = with_addresses_that_came(&op.values.addresses, known, &fields_of(server).addresses);
     }
     values
 }

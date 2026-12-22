@@ -304,6 +304,53 @@ fn an_address_added_elsewhere_while_a_change_waited_stays_on_the_card() {
     });
 }
 
+/// #3105: another device changes an address on the card, under its key, and the owner's list, made
+/// before, goes up: the change stays with all of its entry, the address it was isn't back, one
+/// edited here too is beside it, and one the owner removed or edited that nobody else touched goes
+/// or is edited as ever.
+#[test]
+fn an_address_changed_elsewhere_while_a_change_waited_stays_on_the_card() {
+    let address = |street: &str, flat: &str| json!({"components": [{"kind": "name", "value": street}, {"kind": "apartment", "value": flat}]});
+    let read = |key: &str, street: &str| {
+        let a = PostalAddress { street: street.into(), ..Default::default() };
+        PostalAddress { key: key.into(), read_as: a.said(), ..a }
+    };
+    let (mill, dock) = (read("a1", "1 Mill Lane"), read("a2", "2 Engine Row"));
+    let own = PostalAddress { street: "7 Ropery Row".into(), ..Default::default() };
+    let edited = PostalAddress { street: "11 Mill Lane".into(), ..mill.clone() };
+    let after_known = |known: &PostalAddress, mine: Vec<PostalAddress>, there: &str| {
+        let (stand_in, [personal, ..]) = served();
+        let bo = stand_in.with(|d| {
+            let mut card = person("Bo Park", "bo@example.org", &personal);
+            card["addresses"] = json!({"a1": address(there, "A"), "a2": address("2 Engine Row", "B")});
+            d.contacts.card(ACCOUNT, card)
+        });
+        let values = RemoteContact { addresses: mine, ..Default::default() };
+        let known_addresses = Some(vec![known.clone(), dock.clone()]);
+        let op = ContactOp { known_addresses, ..op(ContactChangeKind::Change, 1, &bo, &[ContactField::Addresses], values) };
+        run_stand_in(&stand_in, &ask(JmapContactsRequest { ops: vec![op], ..Default::default() }));
+        stand_in.with(|d| {
+            let now = d.contacts.get(&bo).unwrap()["addresses"].as_object().cloned().unwrap();
+            let part = |a: &Value, kind: &str| {
+                let of = a["components"].as_array().unwrap().iter().find(|p| p["kind"] == kind);
+                of.map(|p| p["value"].as_str().unwrap().to_string()).unwrap_or_default()
+            };
+            let mut said: Vec<String> = now.values().map(|a| format!("{} {}", part(a, "name"), part(a, "apartment"))).collect();
+            said.sort();
+            said
+        })
+    };
+    let after = |mine: Vec<PostalAddress>, there: &str| after_known(&mill, mine, there);
+    assert_eq!(after(vec![mill.clone(), dock.clone(), own.clone()], "9 Oak Ave"), ["2 Engine Row B", "7 Ropery Row ", "9 Oak Ave A"]);
+    assert_eq!(after(vec![edited.clone(), dock.clone()], "9 Oak Ave"), ["11 Mill Lane ", "2 Engine Row B", "9 Oak Ave A"]);
+    assert_eq!(after(vec![edited, dock.clone()], "1 Mill Lane"), ["11 Mill Lane A", "2 Engine Row B"]);
+    assert_eq!(after(vec![dock.clone(), own], "1 Mill Lane"), ["2 Engine Row B", "7 Ropery Row "]);
+    // Kept here without the control character the server has in it: it is still the one it was.
+    let tidied = PostalAddress { street: "1 Mill Lane".into(), ..read("a1", "1 Mill\u{7} Lane") };
+    let edited = PostalAddress { street: "11 Mill Lane".into(), ..tidied.clone() };
+    assert_eq!(after_known(&tidied, vec![edited, dock.clone()], "1 Mill\u{7} Lane"), ["11 Mill Lane A", "2 Engine Row B"]);
+}
+
 #[test]
 fn what_the_server_says_no_with_comes_to_gone_denied_refused_or_failed() {
     let (stand_in, [personal, archive, _, _]) = served();

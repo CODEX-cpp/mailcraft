@@ -260,6 +260,9 @@ fn alike(a: &PostalAddress, b: &PostalAddress) -> usize {
 ///   one says what this key's address said; or both are on another street than their key's, and
 ///   each more like the other's. One row alone tells nothing: an address moved to another's town is
 ///   still that address, also where one with no key is added at its old place.
+///   (Two addresses each edited, under their own keys, into more of the other than of themselves
+///   can't be told from a swap: both lose their keys, and with them what their entries hide, rather
+///   than it going to the wrong address.)
 /// - A key more than one of the rest claims says which of them is which no longer: none keeps it.
 fn one_key_each(list: &mut [PostalAddress], had: &[PostalAddress]) {
     let named = |a: &PostalAddress| had.iter().find(|o| !a.key.is_empty() && o.key == a.key);
