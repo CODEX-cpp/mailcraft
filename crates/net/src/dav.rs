@@ -821,14 +821,21 @@ impl Run<'_> {
         }
         let mut ms = self.multistatus(site, &response, home)?;
         // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is
-        // in it is spelled that way too, so the answer is read by the server's spelling, #2956.)
+        // in it is spelled that way too, #2956. An address relative to the one that was asked comes
+        // out in the typed spelling, and is kept in the server's like the others.)
         let mut home = home.to_owned();
         if !has_base(&ms)
             && let Some(held) = self.sites.get(site)
-            && let Some(own) = ms.entries.iter().find(|e| held.origin.is_same(&home, &e.href))
+            && let Some(own) = ms.entries.iter_mut().find(|e| held.origin.is_same(&home, &e.href))
         {
+            own.is_base = true;
+            let (typed, spelled) = (format!("{}/", home.trim_end_matches('/')), format!("{}/", own.href.trim_end_matches('/')));
             home = own.href.clone();
-            ms = self.multistatus(site, &response, &home)?;
+            for e in ms.entries.iter_mut().filter(|e| !e.is_base) {
+                if let Some(rest) = e.href.strip_prefix(&typed) {
+                    e.href = format!("{spelled}{rest}");
+                }
+            }
         }
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);

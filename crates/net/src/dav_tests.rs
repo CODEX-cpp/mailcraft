@@ -755,6 +755,36 @@ fn a_home_spelled_otherwise_still_lists_only_what_is_in_it() {
     assert!(!listing.complete);
 }
 
+/// Addresses in an answer that are relative are so to the address that was asked, also where the
+/// server spells the home otherwise; each is kept in the server's spelling (#2956).
+#[test]
+fn a_relative_address_in_a_home_spelled_otherwise_is_read_from_the_one_asked() {
+    let listed = |home: &str, child: &str| {
+        let entry = |href: &str, kind: &str| {
+            format!(
+                "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{kind}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            )
+        };
+        multistatus(&format!("{}{}", entry(home, ""), entry(child, "<c:calendar/>")))
+    };
+    for (typed, child, found) in [
+        ("/owner@example.org", "owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner@example.org/one/", "/owner%40example.org/one/"),
+    ] {
+        let listing = list_of(typed, false, move |_| listed("/owner%40example.org/", child));
+        assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}{found}")], "{typed} {child}");
+        assert!(listing.complete, "{typed} {child}");
+    }
+    // Cut short, the server says under its own spelling: no proof of what is gone.
+    let cut = "<d:response><d:href>/owner%40example.org/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>";
+    let listing = list_of("/owner@example.org/", false, move |_| multistatus(cut));
+    assert!(!listing.complete);
+    let listing = list_of("/owner@example.org/", false, move |_| spelled_home("/owner%40example.org/", cut));
+    assert!(!listing.complete);
+}
+
 #[test]
 fn a_collection_whose_members_are_spelled_otherwise_is_no_proof_that_any_is_gone() {
     let x = Scripted::new(|request| match kind(request) {
