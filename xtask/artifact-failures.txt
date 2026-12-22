@@ -1,7 +1,6 @@
 # What the release artifact checks (packaging/ci/artifact-checks.sh) are known to find wrong, one
 # check a line, each a FAIL of docs/casa-requirements.md (> Gaps). Only ever shrinks: a new failure
-# is a regression, and a line goes when what it says is fixed. The macOS lines follow from the
-# ad hoc signature; the first run on macOS confirms them.
+# is a regression, and a line goes when what it says is fixed.
 DASA-1.6.3 deb: signed
 DASA-1.6.3 dmg: signed by a known developer
 DASA-2.1.2 windows-arm64/mailcraft-cli.exe: Control Flow Guard
