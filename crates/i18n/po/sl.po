@@ -29717,6 +29717,12 @@ msgid "the message isn't Encrypted"
 msgstr "sporočilo ni šifrirano"
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "sporočilo čaka na ponoven prenos s svojega strežnika; priponko lahko odstranite, ko prispe"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"
@@ -32717,6 +32723,16 @@ msgstr[0] "{n} sporočilo je že tukaj in je izpuščeno"
 msgstr[1] "{n} sporočili sta že tukaj in sta izpuščeni"
 msgstr[2] "{n} sporočila so že tukaj in so izpuščena"
 msgstr[3] "{n} sporočil je že tukaj in je izpuščenih"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} sporočilo se znova prenaša s strežnika."
+msgstr[1] "{n} sporočili se znova prenašata s strežnika."
+msgstr[2] "{n} sporočila se znova prenašajo s strežnika."
+msgstr[3] "{n} sporočil se znova prenaša s strežnika."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
