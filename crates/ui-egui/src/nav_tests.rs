@@ -917,3 +917,48 @@ fn folding_a_folder_brings_its_number_up() {
     harness.state_mut().execute("ui.toggleFolder", serde_json::json!({"id": alpha})).unwrap();
     assert_eq!(said(&mut harness), ["Zz Alpha"]);
 }
+
+/// #3150: a subfolder dragged into a gap among the top-level folders goes there, out of its
+/// parent; one dragged onto its account's heading goes to the top level; and the heading's menu
+/// asks for a new folder at the account's top level.
+#[test]
+fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let sub = |h: &mut egui_kittest::Harness<'static, MailApp>, name: &str| {
+        h.state_mut().session.run("folder.new", &serde_json::json!({"name": name, "parent": alpha})).unwrap()["id"].as_u64().unwrap()
+    };
+    let (one, two) = (sub(&mut harness, "One"), sub(&mut harness, "Two"));
+    harness.run_steps(3);
+    let row = |h: &egui_kittest::Harness<'static, MailApp>, id: Id| h.state().hit.rect("folder", id).unwrap();
+    // One into the upper half of Beta's row: the line shows, and it goes before Beta, at the top level.
+    let from = row(&harness, one).center();
+    let to = pos2(from.x, row(&harness, beta).min.y + 4.0);
+    press_and_move(&mut harness, from, to);
+    assert!(harness.state().hit.rect("folderGap", beta).is_some(), "the line above Beta");
+    let_go(&mut harness, to);
+    let mb = &harness.state().session.mailbox;
+    assert_eq!(mb.folder(one).unwrap().parent, None);
+    let siblings = mb.reorder_siblings(beta);
+    let at = |id: Id| siblings.iter().position(|s| *s == id).unwrap();
+    assert_eq!(at(one) + 1, at(beta));
+    // Two onto the account's heading: the top level.
+    let from = row(&harness, two).center();
+    let to = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    press_and_move(&mut harness, from, to);
+    assert!(harness.state().hit.rect("folderHeadingDrop", account).is_some(), "the heading shows it takes it");
+    let_go(&mut harness, to);
+    assert_eq!(harness.state().session.mailbox.folder(two).unwrap().parent, None);
+    // Inbox doesn't drag onto the heading.
+    let inbox = harness.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    assert!(!moves_to(&harness.state().session.mailbox, harness.state().session.mailbox.folder(inbox).unwrap(), account, None));
+    // The heading's menu: New Folder… at the account's top level.
+    let at = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    right_click(&mut harness, at);
+    harness.get_by_label("New Folder…").click();
+    harness.run_steps(3);
+    assert!(matches!(
+        harness.state().dialog,
+        Some(crate::dialogs::Dialog::Folder { mode: crate::dialogs::FolderMode::New { parent: None, account: Some(a) }, .. }) if a == account
+    ));
+}

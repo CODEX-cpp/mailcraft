@@ -483,6 +483,21 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     if movable {
         resp.dnd_set_drag_payload(AccountDrag(id));
     }
+    // A folder of this account's dragged onto it goes to its top level (#3150).
+    if let Some(drag) = resp.dnd_hover_payload::<FolderDrag>()
+        && !drag.favorite
+        && app.session.mailbox.folder(drag.id).is_some_and(|f| moves_to(&app.session.mailbox, f, id, None))
+    {
+        crate::drag_pointer::note_folder(ui.ctx(), true);
+        ui.painter().rect_stroke(r.shrink2(vec2(HIGHLIGHT_LEFT, 1.0)), 4.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        app.hit.add("folderHeadingDrop", id, r);
+    }
+    if let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
+        && !drag.favorite
+        && app.session.mailbox.folder(drag.id).is_some_and(|f| moves_to(&app.session.mailbox, f, id, None))
+    {
+        let _ = app.run("folder.move", json!({"id": drag.id, "parent": null}));
+    }
     if ruled {
         let y = r.min.y + 9.5;
         ui.painter().line_segment([pos2(r.min.x + HIGHLIGHT_LEFT, y), pos2(r.max.x - HIGHLIGHT_RIGHT, y)], Stroke::new(1.0, t.border));
@@ -572,6 +587,12 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 }
                 ui.separator();
             }
+            // A folder of its own at the account's top level, beside Inbox rather than in it (#3150).
+            if ui.add(egui::Button::new(tl!("New Folder…")).min_size(vec2(180.0, 0.0))).clicked() {
+                let _ = app.run("ui.dialog", json!({"name": "folder", "mode": "new", "parent": null, "account": id}));
+                ui.close();
+            }
+            ui.separator();
             if ui.add(egui::Button::new(tl!("Properties…")).min_size(vec2(180.0, 0.0))).clicked() {
                 let _ = app.run("folder.properties", json!({"account": id}));
                 ui.close();
@@ -641,6 +662,49 @@ fn drop_before(peers: &[Id], dragged: Id, target: Id, upper: bool) -> Option<Opt
     let rest: Vec<Id> = peers.iter().copied().filter(|p| *p != dragged).collect();
     let at = rest.iter().position(|p| *p == target)?;
     Some(if upper { Some(target) } else { rest.get(at.saturating_add(1)).copied() })
+}
+
+/// Where a folder dragged over a row goes when let go there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderDrop {
+    /// Among the folders beside it, before this one (`None`: last).
+    Beside(Option<Id>),
+    /// Out of its parent, into `parent` (`None`: the account's top level), before `before` there
+    /// (#3150).
+    Into { parent: Option<Id>, before: Option<Id> },
+}
+
+/// Where `drag` goes when let go over the row of `target`, in its upper half (`upper`) or its
+/// lower: among its own folders (#1514), or among the folders of another level of the same
+/// account (#3150). `None` where it can't go.
+fn folder_drop(app: &MailApp, drag: FolderDrag, target: Id, favorite: bool, upper: bool) -> Option<FolderDrop> {
+    if drag.favorite != favorite {
+        return None;
+    }
+    let peers = reorder_peers(app, target, favorite);
+    if favorite || peers.contains(&drag.id) {
+        return drop_before(&peers, drag.id, target, upper).map(FolderDrop::Beside);
+    }
+    let mb = &app.session.mailbox;
+    let (dragged, there) = (mb.folder(drag.id)?, mb.folder(target)?);
+    if !moves_to(mb, dragged, there.account, there.parent) {
+        return None;
+    }
+    let at = peers.iter().position(|p| *p == target)?;
+    let before = if upper { Some(target) } else { peers.get(at.saturating_add(1)).copied() };
+    Some(FolderDrop::Into { parent: there.parent, before })
+}
+
+/// Whether the folder `f` can be dragged into `parent` of `account` (`None`: its top level), a
+/// place other than its own: as `folder.move` takes it (#3150). (Anything the mailbox refuses
+/// beyond this, a level too deep say, is said in the status bar on letting go.)
+fn moves_to(mb: &Mailbox, f: &Folder, account: Id, parent: Option<Id>) -> bool {
+    f.account == account
+        && f.parent != parent
+        && f.kind == FolderKind::Custom
+        && !f.server_owned()
+        && !mb.folder_stays_on_server(f.id)
+        && parent.is_none_or(|p| !mb.subtree(f.id).contains(&p))
 }
 
 /// How far the folder pane scrolls this frame while an account is dragged with the pointer at
@@ -856,7 +920,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         && let Some(pos) = ui.ctx().pointer_interact_pos()
     {
         let upper = pos.y < r.center().y;
-        if (upper || !subtree_shows) && drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, upper).is_some() {
+        if (upper || !subtree_shows) && folder_drop(app, *drag, f.id, favorite_row, upper).is_some() {
             crate::drag_pointer::note_folder(ui.ctx(), true);
             let y = if upper { r.min.y + 0.5 } else { r.max.y - 0.5 };
             let (left, right) = (r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT + HIGHLIGHT_LEFT, r.max.x - HIGHLIGHT_RIGHT);
@@ -870,10 +934,15 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         && drag.favorite == favorite_row
         && let Some(pos) = ui.ctx().pointer_interact_pos()
         && (pos.y < r.center().y || !subtree_shows)
-        && let Some(before) = drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, pos.y < r.center().y)
+        && let Some(place) = folder_drop(app, *drag, f.id, favorite_row, pos.y < r.center().y)
     {
-        let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
-        let _ = app.run(cmd, json!({"id": drag.id, "before": before}));
+        let _ = match place {
+            FolderDrop::Beside(before) => {
+                let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
+                app.run(cmd, json!({"id": drag.id, "before": before}))
+            }
+            FolderDrop::Into { parent, before } => app.run("folder.move", json!({"id": drag.id, "parent": parent, "before": before})),
+        };
     }
     // (One of the server's own, Conversation History say, is left as it is, and takes no new
     // folder either: #756.)

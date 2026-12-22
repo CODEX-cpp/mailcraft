@@ -23,7 +23,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+Shift+E")
             .params(r#"{"name": string, "parent"?: number | null (default: the folder in view, when it is `account`'s or no account is named; otherwise the account's top level. null: the account's top level), "account"?: number} — `account` says whose folder it is, and is an account that is there; a `parent` of another account's is refused rather than quietly given. Answers {"id", "account", "path"}"#),
         CommandSpec::new("folder.rename", "Rename Folder", "Folder › Actions", rename).key("F2").params(r#"{"name": string, "id"?: number}"#).selection(can_rename),
-        CommandSpec::new("folder.move", "Move Folder", "Folder › Actions", move_folder).params(r#"{"parent": number | null, "id"?: number}"#).selection(can_move),
+        CommandSpec::new("folder.move", "Move Folder", "Folder › Actions", move_folder).params(r#"{"parent": number | null, "id"?: number, "before"?: number | null} — `before`: one of the folders beside it there to go before (a drag's gap, #3150); without it, it goes where its name sorts"#).selection(can_move),
         CommandSpec::new("folder.delete", "Delete Folder", "Folder › Actions", delete).params(FOLDER).selection(can_delete),
         CommandSpec::new("folder.favorite", "Add to Favorites", "Folder › Favorites", favorite).params(
             r#"{"value"?: bool (default: toggle), "id"?: number} — refused for a folder of an account whose Favorites come from its server (Outlook's list, which is changed in Outlook; `view.favorites` says which accounts those are). A shared mailbox's folders are favourites kept in MailCraft, whatever the account it is opened through has: nothing is written to any server for them"#,
@@ -502,7 +502,22 @@ fn move_folder(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => Some(p::req_id(v, "parent")?),
         None => return Err(bad("`parent` (a folder id, or null for the top level) is required")),
     };
+    let before = p::id_strict(v, "before")?;
+    // (`before` is checked first: a refused one leaves the folder where it was.)
+    if let Some(b) = before {
+        let account = s.mailbox.folder(id).map(|f| f.account);
+        let bf = s.mailbox.folder(b).ok_or_else(|| {
+            let id = b;
+            failed!("no folder with id {id}", id)
+        })?;
+        if b == id || Some(bf.account) != account || bf.parent != parent || mailcraft_model::leads(bf) {
+            return Err(bad("`before` is one of the folders it goes among, other than itself and Inbox, Drafts, Sent Items and Deleted Items"));
+        }
+    }
     s.mailbox.move_folder(id, parent)?;
+    if before.is_some() {
+        s.mailbox.reorder_folder(id, before)?;
+    }
     Ok(json!({"id": id, "path": s.mailbox.folder_path(id)}))
 }
 
