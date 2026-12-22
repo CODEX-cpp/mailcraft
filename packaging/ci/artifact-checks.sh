@@ -87,10 +87,16 @@ pe() { # <program> <name> <x64|x86|arm64>
 # it and matches; every file of the list is here, unless --part. (The build's provenance is made
 # after the list and isn't in it.)
 sums() {
-  local key raw f ok=1
+  local key raw f version ok=1
+  # The release's version, from a file every release has.
+  version="$(one 'mailcraft-[0-9]*-linux-x86_64.deb')"
+  version="${version##*/mailcraft-}"
+  version="${version%-linux-x86_64.deb}"
   sed -E 's/^[0-9a-f]{64} [ *]//' "$dir/SHA256SUMS.txt" >"$work/listed"
   while IFS= read -r f; do
-    case "$f" in SHA256SUMS* | *.intoto.jsonl) continue ;; esac
+    case "$f" in
+      SHA256SUMS.txt | SHA256SUMS.txt.sig | SHA256SUMS.txt.asc | "mailcraft-$version.intoto.jsonl") continue ;;
+    esac
     grep -qxF -- "$f" "$work/listed" ||
       { echo "::error::$f isn't in SHA256SUMS.txt" >&2; return 1; }
   done < <(cd "$dir" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||')

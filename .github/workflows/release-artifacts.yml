@@ -68,7 +68,7 @@ jobs:
           bundle="files/mailcraft-${TAG#v}.intoto.jsonl"
           [[ -s "$bundle" ]] || { echo "::error::the release has no $bundle"; exit 1; }
           for f in files/*; do
-            case "$f" in *.intoto.jsonl | files/SHA256SUMS*) continue ;; esac
+            [[ "$f" != "$bundle" ]] || continue
             gh attestation verify "$f" --bundle "$bundle" -R "$GITHUB_REPOSITORY" >/dev/null || { echo "::error::$bundle doesn't vouch for $f"; exit 1; }
           done
       - run: packaging/ci/artifact-checks.sh linux files | tee linux.txt
