@@ -108,12 +108,26 @@ sums() {
 
 # SHA256SUMS.txt.asc is a good GPG signature of the list by the release's key, kept in the
 # repository. There is neither yet (the baseline's D6): the check fails until there are both.
-gpg_signed() {
+gpg_signed() { gpg_verify "$dir/SHA256SUMS.txt.asc" "$dir/SHA256SUMS.txt"; }
+
+gpg_verify() { # <signature> <file>
   local key="$root/packaging/release-gpg.asc" home="$work/gpg"
-  [[ -s "$key" && -s "$dir/SHA256SUMS.txt.asc" ]] || return 1
-  mkdir -m 700 "$home" || return 1
+  [[ -s "$key" && -s "$1" ]] || return 1
+  { mkdir -p "$home" && chmod 700 "$home"; } || return 1
   gpg --homedir "$home" --batch --quiet --import "$key" >&2 || return 1
-  gpg --homedir "$home" --batch --verify "$dir/SHA256SUMS.txt.asc" "$dir/SHA256SUMS.txt" >&2
+  gpg --homedir "$home" --batch --verify "$1" "$2" >&2
+}
+
+# The .deb carries a signature (debsigs' `_gpgorigin`, over its three members in their order) that
+# verifies with that same key. A member of that name alone is no signature.
+deb_signed() { # <deb>
+  local control data
+  control="$(ar t "$1" | grep '^control\.tar')" || return 1
+  data="$(ar t "$1" | grep '^data\.tar')" || return 1
+  ar t "$1" | grep -x _gpgorigin >/dev/null || return 1
+  ar p "$1" _gpgorigin >"$work/deb.sig" || return 1
+  { ar p "$1" debian-binary && ar p "$1" "$control" && ar p "$1" "$data"; } >"$work/deb.signed" || return 1
+  gpg_verify "$work/deb.sig" "$work/deb.signed"
 }
 
 linux() {
@@ -142,8 +156,7 @@ linux() {
       pe "$f" "windows-$arch/$p" "$arch"
     done
   done
-  ar t "$(one 'mailcraft-[0-9]*-linux-x86_64.deb')" >"$work/deb"
-  say DASA-1.6.3 "deb" "signed" has '^_gpg' "$work/deb"
+  say DASA-1.6.3 "deb" "signed" deb_signed "$(one 'mailcraft-[0-9]*-linux-x86_64.deb')"
   say DASA-1.6.2 "SHA256SUMS.txt" "signed with a release key, and every file here matching" sums
   say DASA-4.2.1 "SHA256SUMS.txt" "signed with GPG" gpg_signed
 }
@@ -225,7 +238,10 @@ macos() {
   say DASA-3.2.1 "macos/MailCraft.app" "stapled" xcrun stapler validate -q "$mnt/MailCraft.app"
   spctl -a -vv -t open --context context:primary-signature "$dmg" >"$work/g" 2>&1 || true
   say DASA-1.6.3 "dmg" "signed by a known developer" has 'accepted' "$work/g"
+  say DASA-3.2.1 "dmg" "stapled" xcrun stapler validate -q "$dmg"
   macho "$cli" "$cli" "macos/mailcraft-cli"
+  # (A bare program can't carry a ticket: Apple is asked for it.)
+  say DASA-3.2.1 "macos/mailcraft-cli" "notarized" codesign --verify --strict --check-notarization -R=notarized "$cli"
 }
 
 case "$mode" in

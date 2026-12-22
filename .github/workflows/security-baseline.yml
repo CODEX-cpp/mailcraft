@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: packaging/ci/install-gitleaks.sh
-      - run: gitleaks git . --config .gitleaks.toml --redact --no-banner
+      - run: gitleaks git . --config .gitleaks.toml --ignore-gitleaks-allow --redact --no-banner
 
   web:
     name: Scan the browser build

@@ -114,8 +114,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      # The change brings its own list of exceptions, so one that touches the list is said aloud.
+      - name: Did the exceptions change?
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          git diff --quiet HEAD^1 -- .gitleaks.toml ||
+            echo "::warning file=.gitleaks.toml::this change edits what the secret scan passes over: check each exception before merging"
       - run: packaging/ci/install-gitleaks.sh
-      - run: gitleaks dir . --config .gitleaks.toml --redact --no-banner
+      # Exceptions live in .gitleaks.toml alone: not in a comment beside a secret, nor in a list of
+      # findings to skip.
+      - run: |
+          if [[ -e .gitleaksignore ]]; then echo "::error::.gitleaksignore: use .gitleaks.toml"; exit 1; fi
+          gitleaks dir . --config .gitleaks.toml --ignore-gitleaks-allow --redact --no-banner
 
   ci:
     needs: changes
