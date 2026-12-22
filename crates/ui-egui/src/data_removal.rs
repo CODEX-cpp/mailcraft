@@ -443,7 +443,11 @@ impl MailApp {
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
             let in_browser = self.services.data_wipe.as_ref().is_some_and(|host| host.in_browser());
-            self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report, in_browser) }));
+            self.set_dialog(Some(Dialog::Report {
+                name: "dataRemoval",
+                title: tl!("Remove MailCraft's Data").to_string(),
+                lines: lines(&report, in_browser),
+            }));
             // By hand the owner reads it, wherever the window is (minimised, or behind another).
             if let (true, Some(ctx)) = (bring_forward, &self.ctx) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -661,7 +665,9 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.add_space(10.0);
     if app.services.data_wipe.as_ref().is_some_and(|host| host.in_browser()) {
         ui.label(egui::RichText::new(tl!("Data in this browser")).font(crate::theme::semibold(14.0)).color(t.accent_text));
-        ui.label(egui::RichText::new(tl!("Take everything MailCraft keeps here with you when you are done with a shared computer.")).color(t.text_dim));
+        ui.label(
+            egui::RichText::new(tl!("Take everything MailCraft keeps here with you when you are done with a shared computer.")).color(t.text_dim),
+        );
         if ui.button(tl!("Remove MailCraft's data from this browser…")).on_hover_text(tl!("Mail on the servers is not touched.")).clicked() {
             let _ = app.run("ui.removeAllData", json!({}));
         }

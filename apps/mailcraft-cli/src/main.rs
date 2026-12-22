@@ -380,7 +380,7 @@ fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Resu
                     Ok(renewed) => {
                         // (A sign-in just now that may change them: what was held for it goes.)
                         mailcraft_engine::cmd::contacts_remote::retry_contact_changes(s, account);
-                        contacts_token = Some(renewed.tokens.access);
+                        contacts_token = Some(renewed.tokens.access.to_string());
                     }
                     Err(e) => {
                         contacts_consent = e.is_consent_needed();
@@ -389,7 +389,7 @@ fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Resu
                 }
                 signed
             };
-            tokens.access
+            tokens.access.to_string()
         }
     };
     let result = mailcraft_net::graph::sync_folders(&token, &request);
@@ -732,7 +732,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 // the sign-in itself, with the page's address printed for a browser.
                 Some(mut oauth) => {
                     request.access_token = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
-                        Ok(token) => token,
+                        Ok(token) => token.into(),
                         Err(_) => {
                             if oauth.client_id.is_empty() {
                                 // Never give a Google sign-in the Microsoft app registration.
@@ -787,12 +787,13 @@ fn run(args: &[String]) -> Result<(), Failure> {
                             if mailcraft_engine::sync_driver::signed_in_as_other(&request.account, &tokens) {
                                 return Err(SOMEONE_ELSE.to_string().into());
                             }
-                            tokens.access
+                            tokens.access.into()
                         }
                     };
                 }
                 None => {
-                    request.password = std::env::var("MAILCRAFT_PASSWORD").map_err(|_| "sync: set MAILCRAFT_PASSWORD to the account's password")?
+                    request.password =
+                        std::env::var("MAILCRAFT_PASSWORD").map_err(|_| "sync: set MAILCRAFT_PASSWORD to the account's password")?.into()
                 }
             }
             let result = mailcraft_net::sync(&request);

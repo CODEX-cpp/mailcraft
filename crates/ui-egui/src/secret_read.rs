@@ -188,7 +188,7 @@ impl MailApp {
                     // Noted, as one written here is, so that Remove all data finds it whichever
                     // mailbox is open then (AU3-18).
                     self.index_secret_key(key.clone());
-                    self.secret_cache.insert(key, secret);
+                    self.secret_cache.insert(key, secret.into());
                 }
             }
             for key in brought.moved {

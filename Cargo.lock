@@ -3909,6 +3909,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -4088,6 +4089,7 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-spell",
  "mailcraft-time",
+ "proptest",
  "resvg 0.45.1",
  "serde",
  "serde_json",

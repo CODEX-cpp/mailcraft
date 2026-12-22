@@ -214,7 +214,15 @@ impl Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_bytes: MAX_BYTES, patience: PATIENCE, connect: CONNECT, head_start: HEAD_START, retry_wait: RETRY_WAIT, https_only: false, upgrade: false }
+        Limits {
+            max_bytes: MAX_BYTES,
+            patience: PATIENCE,
+            connect: CONNECT,
+            head_start: HEAD_START,
+            retry_wait: RETRY_WAIT,
+            https_only: false,
+            upgrade: false,
+        }
     }
 }
 

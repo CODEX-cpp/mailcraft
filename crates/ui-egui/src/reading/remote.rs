@@ -399,7 +399,7 @@ fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<
         app.remote_pictures.busy.get(&of).filter(|until| still_busy(**until, now)).map(|_| NoPicture::Busy(None))
     };
     let asked = hold.is_none().then(|| secret.clone());
-    let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret, url, keep, hold };
+    let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret: secret.into(), url, keep, hold };
     let answer = app.services.jmap_pictures.as_ref()?(job);
     Some(Answer::Server(FromServer { answer, of, secret: asked }))
 }

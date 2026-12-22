@@ -2477,8 +2477,6 @@ pub mod standin;
 #[cfg(test)]
 mod auto_replies_tests;
 #[cfg(test)]
-mod sessions_tests;
-#[cfg(test)]
 mod categories_tests;
 #[cfg(test)]
 mod group_calendar_tests;
@@ -2488,6 +2486,8 @@ mod people_tests;
 mod recategorize_tests;
 #[cfg(test)]
 mod rules_tests;
+#[cfg(test)]
+mod sessions_tests;
 #[cfg(test)]
 mod shared_calendar_tests;
 #[cfg(test)]

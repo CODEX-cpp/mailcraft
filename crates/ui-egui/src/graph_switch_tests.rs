@@ -237,7 +237,7 @@ fn on_graph(name: &str, answer: fn() -> crate::GraphResult) -> (MailApp, Id, Arc
     // Only the runs the tests start (no round of Send/Receive by itself).
     app.session.driver.set_auto_sync(false);
     app.session.mailbox.account_mut(account).unwrap().kind = AccountKind::Microsoft;
-    let refresh = Tokens { access: String::new(), refresh: "kept-refresh".into(), expires_at: 0, ..Default::default() };
+    let refresh = Tokens { access: String::new().into(), refresh: "kept-refresh".into(), expires_at: 0, ..Default::default() };
     app.tokens.insert(account, refresh);
     app.services.sync = Some(Box::new(|_req: SyncRequest| mpsc::channel().1));
     let runs = Arc::new(Mutex::new(Vec::new()));

@@ -122,7 +122,7 @@ pub enum Dialog {
     /// The password for a Send/Receive. Kept in memory only.
     Password {
         account: Id,
-        password: String,
+        password: mailcraft_model::secret::Secret,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
@@ -504,7 +504,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
-                password: String::new(),
+                password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
             },
@@ -3061,7 +3061,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
-                let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
+                let resp = crate::secret_field::field(ui, password.text_mut(), shown, watch, room, |edit| edit);
                 crate::text_menu::hold(&resp);
                 ui.label(
                     egui::RichText::new(tl!("MailCraft keeps it in memory until you close the app. It is never written to disk."))
@@ -3074,8 +3074,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params =
-                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let params = if *outgoing {
+                    json!({"account": account, "smtpPassword": password.as_str()})
+                } else {
+                    json!({"account": account, "password": password.as_str()})
+                };
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();

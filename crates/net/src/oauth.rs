@@ -1876,8 +1876,8 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
         Some(_) => return Err(nonsense("the sign-in server's identity token can't be read")),
     }
     Ok(Tokens {
-        access: access.to_string(),
-        refresh: refresh.to_string(),
+        access: access.into(),
+        refresh: refresh.into(),
         expires_at: now.saturating_add(lifetime),
         issued_at: now,
         granted_scope: text("scope").chars().take(4096).collect(),

@@ -465,7 +465,8 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
         ),
         Some(Trouble::Unreadable(why)) => (
             tl!("Your mailbox couldn't be opened"),
-            tl!(why).to_string(),
+            // (The log has the whole path, `launch.rs`.)
+            crate::file_names::names_only(tl!(why)),
             tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
         ),
         Some(Trouble::Stopped) | None => (

@@ -549,7 +549,9 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     let mut private = app.ui.private_titles;
     if ui
         .checkbox(&mut private, tl!("Hide names and subjects in desktop alerts and window titles"))
-        .on_hover_text(tl!("Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."))
+        .on_hover_text(tl!(
+            "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+        ))
         .changed()
     {
         let _ = app.run("ui.privateTitles", json!({"value": private}));

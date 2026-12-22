@@ -47,7 +47,7 @@ fn signed_in(w: &mut Window, id: u64) {
 }
 
 fn signed_in_with(w: &mut Window, id: u64, access: &str) {
-    w.state_mut().adopt_tokens(id, Tokens { access: access.into(), refresh: format!("{access}-r"), ..Default::default() });
+    w.state_mut().adopt_tokens(id, Tokens { access: access.into(), refresh: format!("{access}-r").into(), ..Default::default() });
 }
 
 fn page(app: &MailApp) -> Option<&'static str> {

@@ -1162,9 +1162,9 @@ fn rules_job_with(
     if !job.upload.ops.is_empty() {
         match write(&job.oauth, &refresh) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 if !got.tokens.refresh.is_empty() {
-                    refresh = got.tokens.refresh.clone();
+                    refresh = got.tokens.refresh.to_string();
                 }
                 out.tokens = Some(got.tokens);
             }
@@ -1189,7 +1189,7 @@ fn rules_job_with(
     if access.is_empty() {
         match read(&job.oauth, &refresh) {
             Ok(got) => {
-                access = got.tokens.access.clone();
+                access = got.tokens.access.to_string();
                 out.tokens = Some(got.tokens);
             }
             Err(e) if e.is_consent_needed() => {
