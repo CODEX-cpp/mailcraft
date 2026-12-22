@@ -3984,13 +3984,16 @@ fn an_appointment_deleted_before_it_ever_went_leaves_nothing_for_the_server() {
 }
 
 /// A mailbox file that has someone invited to an appointment that waits to go up: it isn't sent,
-/// since the server could write to them.
+/// since the server could write to them, but kept on this computer, and the owner told.
 #[test]
 fn a_waiting_appointment_with_people_in_it_is_not_sent() {
     let (mut s, id, _, ev) = made();
     let guest = mailcraft_model::Attendee { address: mailcraft_model::Address::new("Grace", "grace@example.org"), ..Default::default() };
     s.mailbox.event_mut(ev).unwrap().attendees.push(guest);
     assert!(creates(&mut s, id).is_empty());
+    let said = answered(&mut s, id, vec![]);
+    assert_eq!(said["refused"], json!(["Zahnarzt"]), "{said}");
+    assert!(s.mailbox.event(ev).unwrap().origin.is_local() && s.mailbox.event_changes.is_empty());
 }
 
 /// A calendar with an appointment whose title, place, description and categories are longer than
@@ -4002,7 +4005,12 @@ fn long_and_short() -> (Session, Id, [Id; 2], String, Kept) {
     let many: Vec<String> = (0..60).map(|n| format!("K{n}")).collect();
     // (A space where the title is cut: what is kept ends before it.)
     let title = format!("{} {}", "t".repeat(499), "u".repeat(50));
-    let texts = format!("LOCATION:{}\r\nDESCRIPTION:{}\r\nCATEGORIES:{}\r\nEND:VEVENT", "o".repeat(600), "d".repeat(100_001), many.join(","));
+    let texts = format!(
+        "LOCATION:{}\r\nDESCRIPTION:{}\r\nCATEGORIES:{}\r\nEND:VEVENT",
+        "o".repeat(600),
+        "d".repeat(100_001),
+        format!("\u{200b},{}", many.join(","))
+    );
     let long = event("a", 22, &title).replace("END:VEVENT", &texts);
     let short = event("b", 23, "Kurz").replace("END:VEVENT", "CATEGORIES:K1\r\nEND:VEVENT");
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &long), change("b.ics", "\"8\"", &short)], true, true, "t1")]);
@@ -4024,6 +4032,10 @@ fn a_text_that_was_cut_is_not_written_over_the_servers() {
     }
     assert!(s.run("calendar.categorize", &json!({"id": long, "category": "K1"})).is_err());
     assert!(s.mailbox.event_changes.iter().all(|c| c.event == short));
+    // (What is long only here since is the owner's to change.)
+    for title in ["l".repeat(500), "Wieder kurz".to_string()] {
+        s.run("calendar.edit", &json!({"id": short, "title": title})).unwrap();
+    }
     s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
     let up = updates(&mut s, id);
     // (Folded lines: put together again.)
@@ -4031,16 +4043,32 @@ fn a_text_that_was_cut_is_not_written_over_the_servers() {
     assert!(body.contains(&"d".repeat(100_001)) && body.contains(&title) && body.contains("K59") && body.contains("CLASS:PRIVATE"));
 }
 
+/// The list of categories is full here though one of the server's shows nothing and is left out:
+/// that is how a list that was cut is told.
+#[test]
+fn a_category_that_shows_nothing_does_not_hide_that_the_list_was_cut() {
+    let (s, _, [long, _], _, _kept) = long_and_short();
+    assert_eq!(s.mailbox.event(long).unwrap().categories.len(), 50);
+}
+
 /// One appointment whose categories may not all be here doesn't stop a category's new name: it gets
 /// it here, and the server keeps its own, as for a series.
 #[test]
 fn a_category_is_renamed_though_an_appointment_has_more_than_are_shown() {
-    let (mut s, _, [long, short], _, _kept) = long_and_short();
-    s.run("category.set", &json!({"name": "K1"})).unwrap();
+    let (mut s, id, [long, short], _, _kept) = long_and_short();
+    s.run("category.set", &json!({"name": "K1", "color": "#cc0000"})).unwrap();
     s.run("category.rename", &json!({"from": "K1", "to": "Blau"})).unwrap();
     assert!(s.mailbox.event(long).unwrap().categories.contains(&"Blau".to_string()));
     assert_eq!(s.mailbox.event(short).unwrap().categories, ["Blau"]);
     assert_eq!(s.mailbox.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [short], "only the other goes up");
+    // Nor does the list go up with another change of that one, made before a rename or after.
+    s.run("calendar.edit", &json!({"id": long, "private": true})).unwrap();
+    s.run("category.rename", &json!({"from": "Blau", "to": "Rot"})).unwrap();
+    let up = updates(&mut s, id);
+    let body = up.iter().find(|u| u.href.ends_with("a.ics")).unwrap().body.replace("\r\n ", "");
+    assert!(body.contains("K1,K2,") && body.contains("K59") && body.contains("CLASS:PRIVATE"), "the server's list as it was");
+    // What else is changed of it is still taken.
+    s.run("calendar.edit", &json!({"id": long, "start": "2026-11-22T12:00", "end": "2026-11-22T13:00"})).unwrap();
 }
 
 #[cfg(unix)]
