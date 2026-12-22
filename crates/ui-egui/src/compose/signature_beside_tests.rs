@@ -115,15 +115,19 @@ fn in_plain_text_the_signature_is_drawn_as_it_stands() {
     assert_eq!(paras[0].0, paras[1].0, "{paras:?}");
 }
 
-#[test]
-fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_picked_by_the_pointer() {
-    // A reply to a plain-text message, made HTML: its original follows the signature in the text.
-    let h = writing_on("pictureLeft", json!({}), |a| {
+/// A reply to a plain-text message, made HTML: its original follows the signature in the text.
+fn replying() -> Window {
+    writing_on("pictureLeft", json!({}), |a| {
         let id =
             a.session.mailbox.messages.values().find(|m| m.subject == "Q4 roadmap review moved to Thursday" && m.body.html.is_none()).unwrap().id;
         a.execute("mail.reply", json!({"id": id})).unwrap();
         a.execute("compose.formatHtml", json!({})).unwrap();
-    });
+    })
+}
+
+#[test]
+fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_picked_by_the_pointer() {
+    let h = replying();
     let store = store(&h.ctx, id(h.state()));
     let layout = store.lock().unwrap();
     let first = layout.paras.iter().position(|p| p.source.signature).unwrap();
@@ -143,13 +147,40 @@ fn what_follows_the_signature_starts_under_its_picture_and_the_picture_is_still_
     let on_text = vec2(name.indent() + 2.0, name.top + name.height() / 2.0);
     assert!(layout.picture_hit(on_text).is_none());
     assert_eq!(layout.hit(on_text), name.start, "the start of the name");
-    // Under the text, still beside the picture (taller than the two lines): the last line of the
-    // text, where Up from the original lands, not the original again.
     let studio = &layout.paras[first + 2];
     assert!(studio.top + studio.height() < bottom - 4.0, "the picture is taller than the text");
-    let under_text = vec2(studio.indent() + 2.0, bottom - 2.0);
-    let at = layout.hit(under_text);
-    assert!(at >= studio.start && at <= studio.end(), "{at} in the last line {}..{}", studio.start, studio.end());
+}
+
+/// With the picture taller than the text beside it, Up and Down cross the gap under the text both
+/// ways: Down from the text's last line goes on to what follows the signature, and Up from there
+/// comes back to that line, not stuck on either.
+#[test]
+fn up_and_down_cross_the_gap_under_the_text_beside_a_tall_picture() {
+    use egui::Key;
+
+    use crate::compose::tests::{key, sel};
+
+    let mut h = replying();
+    let (studio, after) = {
+        let store = store(&h.ctx, id(h.state()));
+        let layout = store.lock().unwrap();
+        let first = layout.paras.iter().position(|p| p.source.signature).unwrap();
+        let studio = &layout.paras[first + 2];
+        let after = layout.paras.iter().skip(first + 1).find(|p| !p.source.signature).unwrap();
+        ((studio.start, studio.end()), (after.start, after.end()))
+    };
+    h.state_mut().execute("compose.select", json!({"from": studio.0})).unwrap();
+    h.state_mut().want_body_focus();
+    h.run_steps(2);
+    assert!(super::has_focus(&h.ctx));
+    key(&mut h, Key::ArrowDown);
+    let down = sel(&h).head;
+    assert!(down >= after.0 && down <= after.1, "Down from the text's last line goes to what follows: {down} in {after:?}");
+    key(&mut h, Key::ArrowUp);
+    let up = sel(&h).head;
+    assert!(up >= studio.0 && up <= studio.1, "Up comes back to the text's last line: {up} in {studio:?}");
+    key(&mut h, Key::ArrowDown);
+    assert_eq!(sel(&h).head, down, "and Down goes on again");
 }
 
 /// A centred, right-aligned or indented picture, or one after spaces or before a line break, is not where

@@ -637,6 +637,14 @@ impl Layout {
     /// The paragraph a point of the body is in: a signature's picture drawn beside the text where
     /// the point is on it or left of the text (#2068), otherwise by its height.
     fn para_at_point(&self, at: Vec2) -> Option<&Para> {
+        self.para_toward(at, false)
+    }
+
+    /// As [`Self::para_at_point`], for a point the caret moves to: `up` from below. Right of a
+    /// picture taller than the text beside it and under that text, Up goes to the text's last
+    /// paragraph, so it reaches the text from what follows the signature rather than finding
+    /// that line again; Down (and the pointer) goes on to what follows, as before.
+    fn para_toward(&self, at: Vec2, up: bool) -> Option<&Para> {
         let beside = self.lead.filter(|&i| self.paras.get(i).is_some_and(|p| p.lead && at.y >= p.top && at.y < p.top + p.height()));
         if let Some(i) = beside {
             let p = self.paras.get(i)?;
@@ -644,10 +652,8 @@ impl Layout {
             if at.x < right {
                 return Some(p);
             }
-            // Right of a picture taller than the text beside it, under that text: the text's last
-            // paragraph, so Up from what follows the signature reaches the text, not itself again.
             let last = self.paras.get(i + 1..)?.iter().take_while(|q| q.left > 0.0).last();
-            if let Some(last) = last.filter(|q| at.y >= q.top + q.height()) {
+            if let Some(last) = last.filter(|q| up && at.y >= q.top + q.height()) {
                 return Some(last);
             }
         }
@@ -671,7 +677,12 @@ impl Layout {
 
     /// The position nearest to a point of the body.
     fn hit(&self, at: Vec2) -> usize {
-        let Some(p) = self.para_at_point(at) else { return 0 };
+        self.hit_toward(at, false)
+    }
+
+    /// As [`Self::hit`], for the caret moving `up` or down to the point ([`Self::para_toward`]).
+    fn hit_toward(&self, at: Vec2, up: bool) -> usize {
+        let Some(p) = self.para_toward(at, up) else { return 0 };
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return p.start + b.local + usize::from(local.x > b.rect.center().x);
@@ -2059,7 +2070,7 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         let caret = layout.caret(head);
         let column = *st.column.get_or_insert(caret.center().x);
         let y = if dy < 0.0 { caret.min.y + dy } else { caret.max.y + dy };
-        layout.hit(vec2(column, y))
+        layout.hit_toward(vec2(column, y), dy < 0.0)
     };
     let asked = match key {
         Key::B | Key::I | Key::U if chord && !m.shift => {
