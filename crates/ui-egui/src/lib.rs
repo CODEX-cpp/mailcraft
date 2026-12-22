@@ -1513,6 +1513,12 @@ const SYNC_FRAME_BUDGET: std::time::Duration = std::time::Duration::from_millis(
 /// Most new messages in the pieces taken in together: a batch stops growing once it has these.
 const SYNC_BATCH_MESSAGES: usize = 500;
 
+/// What `ui.pinFavorites` takes and answers.
+const PIN_FAVORITES_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether All Accounts and the Favorites stay in view at the top of the folder pane while the folders under them scroll (off unless turned on; the pin on the Favorites heading, or on the All Accounts heading without Favorites). Answers the switch"#;
+
+/// What `ui.showAllAccounts` takes and answers.
+const SHOW_ALL_ACCOUNTS_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. Turned off while All Accounts is in view, the list goes back to that folder of the default account"#;
+
 /// UI-level commands (`ui.*`): id, label, location, params. They change the window, not the
 /// mailbox, and are listed with the engine's commands in command search and `engine.commands`.
 pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
@@ -1615,18 +1621,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Message",
         r#"{"value"?: bool (default: toggle)} — whether a new message opens with its Cc line shown (off unless turned on; a message with Cc recipients shows it anyway)"#,
     ),
-    (
-        "ui.pinFavorites",
-        "Pin All Accounts and Favorites to the Top",
-        "Folder Pane",
-        r#"{"value"?: bool (default: toggle)} — whether All Accounts and the Favorites stay in view at the top of the folder pane while the folders under them scroll (off unless turned on; the pin on the Favorites heading, or on the All Accounts heading without Favorites). Answers the switch"#,
-    ),
-    (
-        "ui.showAllAccounts",
-        "All Accounts in the Folder Pane",
-        "View › Layout",
-        r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. Turned off while All Accounts is in view, the list goes back to that folder of the default account"#,
-    ),
+    ("ui.pinFavorites", "Pin All Accounts and Favorites to the Top", "Folder Pane", PIN_FAVORITES_PARAMS),
+    ("ui.showAllAccounts", "All Accounts in the Folder Pane", "View › Layout", SHOW_ALL_ACCOUNTS_PARAMS),
     (
         "ui.repliesInWindow",
         "Open Replies and Forwards in a New Window",
