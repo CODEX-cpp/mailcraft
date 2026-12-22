@@ -329,6 +329,41 @@ fn what_the_mailbox_shows_besides_what_was_signed_is_not_verified() {
     }
 }
 
+/// A message fetched again whose server now gives other words, with none of the bytes it came as,
+/// keeps those here: what was found of them before is no word for what it shows now. (CodeRabbit.)
+#[test]
+fn a_message_fetched_again_with_other_words_is_not_verified_by_what_was_found_before() {
+    let mut s = session(&crlf(WITH_KEY)).0;
+    let account =
+        s.run("account.add", &json!({"email": "bob@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "1m"})).unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let folder = s.mailbox.folder_mut(inbox).unwrap();
+    (folder.remote, folder.uid_validity) = ("INBOX".into(), 7);
+    let mut m = mailcraft_mime_model::parse_fetched(crlf(WITH_KEY).as_bytes());
+    (m.account, m.folder, m.uid, m.received) = (account, inbox, 1, 1_794_400_000 - 400 * 86_400);
+    let id = s.mailbox.add_message(m).unwrap();
+    assert_eq!(s.digital_signature(id).unwrap().verdict, Verdict::Verified);
+
+    assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 1);
+    assert!(!s.digital_signature_checked(id));
+    let result = mailcraft_model::sync::GraphFetchResult {
+        account,
+        email: "bob@mail.example".into(),
+        fetched: vec![mailcraft_model::sync::GraphFetched {
+            id: mailcraft_model::sync::ImapFetchKey { remote: "INBOX".into(), uid_validity: 7, uid: 1 }.write(),
+            mime: b"From: Alice <alice@example.org>\r\nSubject: Minutes\r\n\r\nPay Mallory 10000 EUR.\r\n".to_vec(),
+        }],
+        ..Default::default()
+    };
+    // (Looked at while it was a preview, so that there is a result to go by.)
+    s.digital_signature(id);
+    assert_eq!(s.run("sync.applyImapFetch", &json!({"result": result})).unwrap()["fetched"], 1);
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.has_original() && m.shown_text().contains("Mallory"));
+    assert!(s.digital_signature(id).is_none_or(|d| d.verdict != Verdict::Verified));
+}
+
 /// What is put into a signed message: pieces that mean something to one reader or another, and
 /// words of the attacker's.
 fn piece() -> impl Strategy<Value = &'static str> {

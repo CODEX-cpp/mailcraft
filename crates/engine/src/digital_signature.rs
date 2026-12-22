@@ -503,6 +503,16 @@ impl Session {
         self.found(id).part
     }
 
+    /// Message `ids` show other words now, or other files, with the bytes they came as as they were
+    /// (fetched again from their server, or back to a preview): what was found of them, which
+    /// rests on what they show too ([`Basis`] doesn't say it), is worked out again
+    /// (GHSA-fq73-px8r-vrp4).
+    pub(crate) fn forget_signatures<'a>(&mut self, ids: impl IntoIterator<Item = &'a Id>) {
+        for id in ids {
+            self.signatures.kept.remove(id);
+        }
+    }
+
     fn found(&mut self, id: Id) -> Found {
         let Some(m) = self.mailbox.messages.get(&id).cloned() else { return Found::default() };
         let basis = basis(self, &m);
