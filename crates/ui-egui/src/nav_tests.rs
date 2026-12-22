@@ -918,7 +918,7 @@ fn folding_a_folder_brings_its_number_up() {
     assert_eq!(said(&mut harness), ["Zz Alpha"]);
 }
 
-/// #3150: a subfolder dragged into a gap among the top-level folders goes there, out of its
+/// #3173: a subfolder dragged into a gap among the top-level folders goes there, out of its
 /// parent; one dragged onto its account's heading goes to the top level; and the heading's menu
 /// asks for a new folder at the account's top level.
 #[test]

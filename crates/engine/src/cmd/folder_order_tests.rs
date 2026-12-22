@@ -171,7 +171,7 @@ fn a_favorite_is_moved_before_one_past_the_cap() {
     assert!(place(&s, ids[1_000]) < place(&s, first));
 }
 
-/// #3150: `folder.move` with `before` takes a subfolder out to the top level, into the gap it was
+/// #3173: `folder.move` with `before` takes a subfolder out to the top level, into the gap it was
 /// let go in, as one step Undo takes back; a `before` of another level is refused and nothing moves.
 #[test]
 fn a_subfolder_moves_out_into_a_place_among_the_top_level() {

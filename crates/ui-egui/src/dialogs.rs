@@ -20,7 +20,7 @@ use crate::{MailApp, UI_COMMANDS};
 #[derive(Clone, Debug, PartialEq)]
 pub enum FolderMode {
     /// `account`: whose top level, when `parent` is `None` and an account's heading asked
-    /// (#3150); otherwise the folder in view's account's.
+    /// (#3173); otherwise the folder in view's account's.
     New {
         parent: Option<Id>,
         account: Option<Id>,
@@ -442,7 +442,7 @@ impl Dialog {
                         Some(Value::Null) => None,
                         _ => id("parent").or(Some(app.session.view.folder)).filter(|p| app.session.mailbox.folder(*p).is_some()),
                     };
-                    // An account's heading names whose top level (#3150).
+                    // An account's heading names whose top level (#3173).
                     let account = id("account").filter(|a| parent.is_none() && app.session.mailbox.account(*a).is_some());
                     Dialog::Folder { mode: FolderMode::New { parent, account }, name: String::new(), error: String::new() }
                 }
