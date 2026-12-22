@@ -287,7 +287,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let layer = egui::LayerId::new(egui::Order::Middle, id);
     ctx.memory_mut(|m| m.set_modal_layer(layer));
     ctx.move_to_top(layer);
-    if pressed.is_none() && !matches!(step, Step::Asking | Step::Converting { .. }) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if pressed.is_none() && !matches!(step, Step::Asking | Step::Converting { .. }) && crate::keys::escape(ctx, layer) {
         pressed = Some(Pressed::Close);
     }
     // The owner's press only: nothing the control channel injected goes on, or closes, any of this.
@@ -405,7 +405,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             if *wrong {
                 ui.label(egui::RichText::new(tl!("That isn't it. Look at the key you kept; Cancel starts over with another key.")).color(t.red));
             }
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let enter = field.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
             pressed = buttons(ui, tl!("Encrypt"), !typed.trim().is_empty(), true).or(enter.then_some(Pressed::Next));
         }
         Step::TurnOff => {
@@ -437,7 +437,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             if !why.is_empty() {
                 ui.label(egui::RichText::new(why.as_str()).color(t.red));
             }
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let enter = field.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
             pressed = buttons(ui, tl!("Open"), !typed.trim().is_empty(), true).or(enter.then_some(Pressed::Next));
         }
         Step::Said(lines) => {

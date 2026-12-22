@@ -581,7 +581,7 @@ fn locked(ui: &mut Ui, t: &Tokens, why: &str, typed: &mut (Zeroizing<String>, bo
     ui.label(egui::RichText::new(tl!(why)).font(regular(13.0)).color(t.text));
     ui.add_space(12.0);
     let field = crate::mailbox_encryption::typed_key(ui, &mut typed.0, &mut typed.1, watch);
-    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let enter = field.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
     let can = !typed.0.trim().is_empty();
     ui.add_space(12.0);
     let mut chosen = None;

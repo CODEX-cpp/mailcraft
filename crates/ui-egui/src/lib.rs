@@ -7490,6 +7490,8 @@ impl MailApp {
         }
         // Waiting for the mailbox: the opening screen and nothing else.
         if self.opening.is_some() {
+            // (Enter in the recovery key's field, #406.)
+            keys::gate_main(self, &ctx);
             opening::show(self, ui);
             return;
         }

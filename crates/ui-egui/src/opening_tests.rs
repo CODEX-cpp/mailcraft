@@ -1333,7 +1333,14 @@ fn an_encrypted_mailbox_whose_key_is_not_here_is_asked_about_and_read_again_with
             *o.typed.0 = text.into();
         }
         h.run_steps(2);
-        h.get_by_label("Open with the Recovery Key").click();
+        if text == "right" {
+            // Enter in the field does as the button.
+            h.get_by_label("Recovery key").focus();
+            h.run_steps(2);
+            h.key_press(egui::Key::Enter);
+        } else {
+            h.get_by_label("Open with the Recovery Key").click();
+        }
         h.run_steps(4);
     };
     h.get_by_label("Ask the Credential Store Again").click();

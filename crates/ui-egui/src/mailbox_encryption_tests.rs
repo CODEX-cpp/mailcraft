@@ -256,3 +256,60 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         [seal::LOCKED, seal::WRONG_KEY, &seal::BadRecovery::Check.to_string(), mailbox_keys::NO_STORE, mailbox_keys::NOT_KEPT].map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
 }
+
+#[test]
+fn enter_goes_on_and_escape_calls_it_off() {
+    let (_t, file, keys, mut w) = window("keys");
+    press(&mut w, "Encrypt This Mailbox…");
+    press(&mut w, "Continue");
+    press(&mut w, "I have kept it");
+    w.key_press(egui::Key::Escape);
+    w.run_steps(4);
+    // (The first may only take the keyboard out of the field.)
+    if step(&w) != Value::Null {
+        w.key_press(egui::Key::Escape);
+        w.run_steps(4);
+    }
+    assert_eq!(step(&w), Value::Null);
+    assert!(keys.0.lock().unwrap().is_empty());
+    let recovery = encrypted(&file);
+    w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
+    w.run_steps(4);
+    w.get_by_label("Recovery key").focus();
+    w.run_steps(2);
+    testing::text(&mut w, &recovery);
+    w.key_press(egui::Key::Enter);
+    w.run_steps(6);
+    assert_eq!(keys.0.lock().unwrap().values().next(), Some(&*recovery), "Enter opened it");
+}
+
+/// Each page fits the window, in both looks (written as pictures with `MAILCRAFT_SHOTS_DIR`).
+#[test]
+fn the_pages_fit_in_both_looks() {
+    for theme in ["light", "dark"] {
+        let (_t, file, _keys, mut w) = window(&format!("looks-{theme}"));
+        w.state_mut().headless_shots = true;
+        w.state_mut().run("ui.theme", json!({"value": theme})).unwrap();
+        w.run_steps(4);
+        let mut page = 0;
+        let mut look = |w: &mut Window, button: &str| {
+            let (screen, at) = (w.ctx.content_rect(), w.get_by_label(button).rect());
+            assert!(screen.contains_rect(at), "{theme} {button}: {at:?}");
+            if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+                w.render().unwrap().save(Path::new(&dir).join(format!("encryption-{theme}-{page}.png"))).unwrap();
+            }
+            page += 1;
+        };
+        look(&mut w, "Encrypt This Mailbox…");
+        press(&mut w, "Encrypt This Mailbox…");
+        look(&mut w, "Continue");
+        press(&mut w, "Continue");
+        look(&mut w, "I have kept it");
+        press(&mut w, "I have kept it");
+        look(&mut w, "Encrypt");
+        press(&mut w, "Cancel");
+        w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
+        w.run_steps(4);
+        look(&mut w, "Open");
+    }
+}

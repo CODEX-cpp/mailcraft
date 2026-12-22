@@ -347,13 +347,14 @@ fn write_other(
         check_pieces(to, &named, &blocks, progress)?;
         passed(5)
     });
-    if let Err(why) = checked {
-        #[cfg(test)]
-        if stopped(&why) {
-            whole.abandon();
-        }
-        return Err(why);
+    #[cfg(test)]
+    if let Err(why) = &checked
+        && stopped(why)
+    {
+        whole.abandon();
+        return Err(why.clone());
     }
+    checked?;
 
     // 4. The switch. (What the documents' thread was asked for is done first: it waits below.)
     crate::dav_raw::settle();
@@ -375,11 +376,13 @@ fn write_other(
     if !there.still(file) {
         return Err("another program changed the mailbox file meanwhile; nothing was changed: open the mailbox again first".into());
     }
-    if let Err(why) = passed(6) {
-        #[cfg(test)]
+    let ready = passed(6);
+    #[cfg(test)]
+    if let Err(why) = ready {
         whole.abandon();
         return Err(why);
     }
+    ready?;
     let renamed = whole.commit();
     // Which form the mailbox has now, its file says, whatever the renaming said.
     let switched = header_of(file)?.is_some_and(|head| head.is_some()) == to.vault.is_some();
