@@ -77,4 +77,44 @@
   <file name="usp10.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="rmclient.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="resourcepolicyclient.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="devobj.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dxilconv.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d3d9.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d3d10.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d3d10_1.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d3d10core.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d3d10_1core.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="d2d1.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dwrite.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="wintypes.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="kernel.appcore.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="ntmarta.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="drvstore.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="windows.storage.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="wldp.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="apphelp.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="mscms.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="twinapi.appcore.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="bcp47langs.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="bcp47mrm.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="inputhost.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="directmanipulation.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="ninput.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dataexchange.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="atlthunk.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="edputil.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="mswsock.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="rasadhlp.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="fwpuclnt.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dhcpcsvc.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dhcpcsvc6.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="winnsi.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="ntasn1.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="gpapi.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="rsaenh.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="dpapi.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="msasn1.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="hid.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="avrt.dll" loadFrom="%SystemRoot%\system32\"/>
+  <file name="mmdevapi.dll" loadFrom="%SystemRoot%\system32\"/>
 </assembly>

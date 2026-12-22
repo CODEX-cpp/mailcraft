@@ -50,10 +50,15 @@ function Get-Loaded { if (Test-Path $env:PLANTED_LOG) { @(Get-Content $env:PLANT
 
 # Starts <folder>\mailcraft.exe on the sample, gives it time to draw, and returns its libraries.
 function Start-Window([string] $dir) {
-  $p = Start-Process (Join-Path $dir 'mailcraft.exe') -ArgumentList '--sample' -WorkingDirectory $work -PassThru
+  $said = Join-Path $work "$(Split-Path -Leaf $dir).txt"
+  $p = Start-Process (Join-Path $dir 'mailcraft.exe') -ArgumentList '--sample' -WorkingDirectory $work -PassThru -RedirectStandardError $said
   Start-Sleep -Seconds 25
   $p.Refresh()
-  if ($p.HasExited) { throw "the window closed by itself ($($p.ExitCode)); planted libraries loaded: $((Get-Loaded) -join ', ')" }
+  if ($p.HasExited) {
+    # (On the sample mailbox, so nothing it says is anybody's.)
+    Get-Content $said -Tail 20 | ForEach-Object { Write-Host "  it said: $_" }
+    throw "the window closed by itself ($($p.ExitCode)); planted libraries loaded: $((Get-Loaded) -join ', ')"
+  }
   $modules = @($p.Modules | ForEach-Object { $_.FileName })
   Stop-Process -Id $p.Id -Force
   $p.WaitForExit()
@@ -77,9 +82,21 @@ Write-Output 'ok a program without the protection loads the planted library'
 
 # What the window loads when nothing is planted.
 $clean = New-Copy 'clean' @()
-$modules = Start-Window $clean
+try { $modules = Start-Window $clean } catch {
+  $why = "$_"
+  # Is it the list of libraries, or this computer? The same program with a manifest that has none.
+  $bare = New-Copy 'bare' @()
+  $xml = [xml](Get-Content -Raw (Join-Path $root 'packaging\windows\mailcraft.manifest'))
+  @($xml.assembly.file) | ForEach-Object { [void]$xml.DocumentElement.RemoveChild($_) }
+  $xml.Save((Join-Path $work 'bare.manifest'))
+  cmd /c "`"$setup`" $arch >nul && mt -nologo -manifest `"$work\bare.manifest`" `"-outputresource:$bare\mailcraft.exe;#1`""
+  if ($LASTEXITCODE) { throw "$why (and the manifest without the list could not be put in)" }
+  try { [void](Start-Window $bare) } catch { throw "$why; without the manifest's list too, so this computer can't show the window" }
+  throw "$why; without the manifest's list it stays open: the list breaks it"
+}
 $graphics = @($modules | Where-Object { $_ -match '\\(d3d12|dxgi|opengl32|vulkan-1)\.dll$' })
 if (-not $graphics) { throw 'the window loaded no graphics library: it did not get far enough to try' }
+Write-Output "loaded: $((@($modules | ForEach-Object { Split-Path -Leaf $_ }) | Sort-Object -Unique) -join ' ')"
 Write-Output "the window loaded $($modules.Count) modules; graphics: $($graphics -join ', ')"
 
 $listed = @(([xml](Get-Content -Raw (Join-Path $root 'packaging\windows\mailcraft.manifest'))).assembly.file | ForEach-Object { $_.name })
