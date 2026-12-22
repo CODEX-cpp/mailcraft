@@ -820,12 +820,22 @@ impl Run<'_> {
             return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
         }
         let mut ms = self.multistatus(site, &response, home)?;
+        // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is
+        // in it is spelled that way too, so the answer is read by the server's spelling, #2956.)
+        let mut home = home.to_owned();
+        if !has_base(&ms)
+            && let Some(held) = self.sites.get(site)
+            && let Some(own) = ms.entries.iter().find(|e| held.origin.is_same(&home, &e.href))
+        {
+            home = own.href.clone();
+            ms = self.multistatus(site, &response, &home)?;
+        }
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);
         let mut whole = !redirected && understood && has_base(&ms) && ms.skipped == 0 && !ms.capped && !ms.truncated;
         // Only what is inside the home is one of its calendars.
         let before = ms.entries.len();
-        ms.entries.retain(|e| e.is_base || self.inside(site, home, &e.href));
+        ms.entries.retain(|e| e.is_base || self.inside(site, &home, &e.href));
         if ms.entries.len() != before {
             self.skip(before - ms.entries.len());
             whole = false;
