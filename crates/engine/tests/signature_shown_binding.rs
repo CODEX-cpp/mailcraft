@@ -320,6 +320,48 @@ fn a_message_that_came_in_bare_lf_lines_stays_verified() {
     assert_eq!((v.verdict, v.coverage), (Some(Verdict::Verified), Some(Coverage::Whole)));
 }
 
+#[test]
+fn a_file_with_another_type_or_place_is_not_verified() {
+    // A file the pane would open as another kind, or one it no longer lists (shown in the body).
+    let changes: [fn(&mut mailcraft_model::Attachment); 2] = [|a| a.mime = "text/html".into(), |a| a.inline = !a.inline];
+    for change in changes {
+        let (mb, id) = pgp_message(|m| change(m.attachments.iter_mut().find(|a| a.name == "signature.asc").unwrap()));
+        let mut s = through_file(&mb, "kind");
+        trust_alice(&mut s);
+        let v = look(&mut s, id);
+        assert_eq!((v.verdict, v.why), (Some(Verdict::Unchecked), Some(Why::NotAsItCame)));
+    }
+    // Changed after its result was worked out: never served over the change.
+    let (mb, id) = pgp_message(|_| {});
+    let mut s = Session::new(mb);
+    trust_alice(&mut s);
+    assert_eq!(look(&mut s, id).verdict, Some(Verdict::Verified));
+    s.mailbox.message_mut(id).unwrap().attachments[0].inline ^= true;
+    assert!(s.digital_signature_known(id).is_none(), "the list says nothing of it until it is asked again");
+    assert_eq!(look(&mut s, id).why, Some(Why::NotAsItCame));
+}
+
+#[test]
+fn a_picture_read_before_drawn_parts_were_marked_shows_what_came() {
+    // A picture sent as a file and drawn by the HTML is marked shown in the body once read (#1970);
+    // one read before that is as the bytes say. (Alice signed neither: the check says so itself.)
+    let picture = "Content-Type: multipart/mixed; boundary=\"r\"\n\n--r\nContent-Type: text/html\n\n<p>Hello Bob</p><img src=\"cid:logo@example.org\">\n--r\nContent-Type: application/octet-stream; name=\"logo.png\"\nContent-Disposition: attachment; filename=\"logo.png\"\nContent-ID: <logo@example.org>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUg==\n--r--\n";
+    let bytes = crlf(&signed().replace(TEXT_PART, picture));
+    let why = |m: Message| {
+        let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
+        let folder = mb.inbox().unwrap();
+        let id = mb.add_message(Message { folder, ..m }).unwrap();
+        let mut s = Session::new(mb);
+        trust_alice(&mut s);
+        look(&mut s, id).why
+    };
+    let (marked, unmarked) = (mailcraft_mime_model::parse_fetched(&bytes), mailcraft_mime_model::parse_fetched_unmarked(&bytes));
+    assert_ne!(marked.attachments, unmarked.attachments, "the picture is marked");
+    let mut neither = marked.clone();
+    neither.attachments[0].mime = "text/html".into();
+    assert_eq!([why(marked), why(unmarked), why(neither)], [Some(Why::Altered), Some(Why::Altered), Some(Why::NotAsItCame)]);
+}
+
 // ---------------------------------------------------------------- a fetch whole again
 
 #[test]

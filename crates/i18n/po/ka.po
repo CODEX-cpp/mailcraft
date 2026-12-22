@@ -25444,8 +25444,9 @@ msgstr "რას ეკითხებიან მოწვეულებს,
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "რასაც ეს წერილი აჩვენებს, არ არის ის, რასაც მოსვლისას შეიცავდა, ამიტომ მისი ციფრული ხელმოწერა არ ეხება იმას, რასაც ხედავთ."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

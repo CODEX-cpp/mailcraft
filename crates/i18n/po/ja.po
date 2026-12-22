@@ -25384,8 +25384,9 @@ msgstr "招待した相手に何を求めるかは、開催者が決めます。
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "このメッセージに表示されている内容は受信時の内容と異なるため、デジタル署名は表示中の内容に対するものではありません。"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

@@ -25372,8 +25372,9 @@ msgstr "要求受邀人做什么由组织者决定。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "此邮件显示的内容与收到时的内容不同，因此其数字签名并不针对您看到的内容。"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

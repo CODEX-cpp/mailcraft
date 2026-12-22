@@ -25410,8 +25410,9 @@ msgstr "Amit az emberek meghívottak kérnek, az az, hogy a szervezője mondja e
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "Az üzenet nem azt jeleníti meg, amit érkezésekor tartalmazott, ezért a digitális aláírása nem arra vonatkozik, amit Ön lát."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

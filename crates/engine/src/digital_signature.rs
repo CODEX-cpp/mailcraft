@@ -67,6 +67,9 @@ pub(crate) struct SignatureChecks {
     /// with the revision of the keys and of the session it was worked out at: a row's result is
     /// asked of at every frame, and the keys change seldom.
     key_hashes: Mutex<HashMap<String, (u64, u64, u64)>>,
+    /// What the reading pane shows of each message a result was asked for ([`Shown`]), with the
+    /// very message it was worked out from: a row's result is asked for at every frame.
+    shown: Mutex<HashMap<Id, (Weak<Message>, Arc<Shown>)>>,
     /// The OpenPGP keys the owner's GnuPG keyring holds at full or ultimate validity, as
     /// (fingerprint in upper-case hexadecimal, address in lower case), handed in by the host.
     gnupg: HashSet<(String, String)>,
@@ -75,6 +78,9 @@ pub(crate) struct SignatureChecks {
     /// How many times keys were hashed, for the tests.
     #[cfg(test)]
     pub(crate) hashed: std::sync::atomic::AtomicUsize,
+    /// How many times what a message shows was hashed, for the tests.
+    #[cfg(test)]
+    pub(crate) shown_hashed: std::sync::atomic::AtomicUsize,
 }
 
 /// The messages to read again, in order, with a set beside them so that whether one is there
@@ -127,41 +133,71 @@ pub(crate) struct Found {
 }
 
 /// What a result rests on: the bytes the message came as (their size and where they are kept),
-/// what the reading pane shows of the message ([`Shown`]), its From address, the Public keys kept
-/// for that address and on its contacts' cards (every one of them and whether the owner marked
-/// it, not how many: one put in the place of another changes it), what GnuPG was said to trust,
-/// and the day (a certificate runs out on one).
+/// what the reading pane shows of the message ([`Shown`]), and what says who signed it.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Basis {
+struct Basis {
     original: Option<(u64, Option<[u8; 32]>)>,
-    shown: Shown,
+    shown: Arc<Shown>,
+    signer: SignerBasis,
+}
+
+/// What the word on a signer rests on: the message's From address, the Public keys kept for that
+/// address and on its contacts' cards (every one of them and whether the owner marked it, not how
+/// many: one put in the place of another changes it), what GnuPG was said to trust, and the day (a
+/// certificate runs out on one).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct SignerBasis {
     from: String,
     known: u64,
     gnupg: u64,
     day: i64,
 }
 
-pub(crate) fn basis(session: &Session, m: &Message) -> Basis {
-    let from = m.from.email.trim().to_lowercase();
+fn basis(session: &Session, m: &Arc<Message>) -> Basis {
     Basis {
         original: m.original.as_ref().filter(|o| o.is_there()).map(|o| (o.size(), o.kept.map(|k| k.sha256))),
-        shown: Shown::of(m),
-        known: keys_hash(session, &from),
-        from,
-        gnupg: session.signatures.gnupg_revision,
-        day: session.now().div_euclid(86_400),
+        shown: shown(session, m),
+        signer: signer_basis(session, m),
     }
+}
+
+pub(crate) fn signer_basis(session: &Session, m: &Message) -> SignerBasis {
+    let from = m.from.email.trim().to_lowercase();
+    SignerBasis { known: keys_hash(session, &from), from, gnupg: session.signatures.gnupg_revision, day: session.now().div_euclid(86_400) }
+}
+
+/// [`Shown`] of `m`, worked out once for each change of the message. The message it was worked out
+/// from is held weakly: a mailbox changes a message through `Arc::make_mut`, which never changes
+/// one held so in place but puts the changed one elsewhere, and no other message can be put in
+/// that memory meanwhile. The same memory is thus the same message, unchanged.
+fn shown(session: &Session, m: &Arc<Message>) -> Arc<Shown> {
+    let mut cache = session.signatures.shown.lock().ok();
+    if let Some((of, shown)) = cache.as_ref().and_then(|c| c.get(&m.id))
+        && std::ptr::eq(of.as_ptr(), Arc::as_ptr(m))
+    {
+        return shown.clone();
+    }
+    #[cfg(test)]
+    session.signatures.shown_hashed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let shown = Arc::new(Shown::of(m));
+    if let Some(cache) = cache.as_mut() {
+        if cache.len() >= MAX_KEPT {
+            cache.clear();
+        }
+        cache.insert(m.id, (Arc::downgrade(m), shown.clone()));
+    }
+    shown
 }
 
 /// What the reading pane shows of a message, as a result was worked out over it: the SHA-256 of
 /// its text, its HTML (each in memory, or the file it is kept in), its files (each one's name,
-/// Content-ID, size and the file it is kept in) and whether it is only its headers and preview;
-/// and which bytes are each file's and the bytes it came as, while they are in memory. A result
+/// type, Content-ID, whether it is shown in the body, size and the file it is kept in) and
+/// whether it is only its headers and preview; and which bytes are each file's and the bytes it came as, while they are in memory. A result
 /// is never served over another body, other files or other bytes than it was worked out with
 /// (GHSA-h64x-9jrh-wgw5): a server or a command that puts others in their place makes it
 /// worked out again.
 #[derive(Clone)]
-pub(crate) struct Shown {
+struct Shown {
     digest: [u8; 32],
     /// The bytes in memory of each file, then of the bytes it came as, by the memory that holds
     /// them: held weakly, so that while this is kept no other bytes can be put in that memory
@@ -206,20 +242,14 @@ impl Shown {
             put(9, a.content_id.as_bytes());
             put(10, &(a.size() as u64).to_le_bytes());
             put(11, &place(a.kept));
+            put(12, a.mime.as_bytes());
+            put(13, &[u8::from(a.inline)]);
             held.push(Arc::downgrade(&a.data));
         }
         if let Some(o) = m.original.as_ref() {
             held.push(Arc::downgrade(&o.data));
         }
         Shown { digest: hash.finalize().into(), held }
-    }
-}
-
-impl Basis {
-    /// The same, but for the bytes the message came as (an opened message's own basis covers
-    /// those: where they are kept may change without them changing).
-    pub(crate) fn same_but_bytes(&self, other: &Basis) -> bool {
-        self.from == other.from && self.known == other.known && self.gnupg == other.gnupg && self.day == other.day
     }
 }
 
@@ -700,24 +730,33 @@ impl Session {
     }
 
     /// Whether what the reading pane shows of `m` is what `bytes`, the bytes it came as, read to
-    /// (`mailcraft_mime_model::parse`, as they were read when they came): the same text, the
-    /// same HTML, and the same files, by name, Content-ID and bytes, wherever they are kept. A
-    /// body that can't be brought in, or a file that can't be read, isn't. The bytes are kept in
-    /// CRLF lines, a bare LF of the message as it came made CRLF and nothing else changed: one
-    /// that came in bare LF lines was read from those, which are the bytes with every CRLF a
-    /// bare LF again ([`lf_lines`]).
+    /// (as they were read when they came, [`Session::shows_read`]), or what it was sent as
+    /// ([`Session::shows_sent`]). A body that can't be brought in, or a file that can't be read,
+    /// is neither. The bytes are kept in CRLF lines, a bare LF of the message as it came made CRLF
+    /// and nothing else changed: one that came in bare LF lines was read from those ([`lf_lines`]).
     fn shows_its_bytes(&self, m: &Message, bytes: &[u8]) -> bool {
         let Ok(here) = self.loaded_message_where(m.id, |_| false) else { return false };
-        self.shows_read(&here, &mailcraft_mime_model::parse(bytes))
-            || (bytes.windows(2).any(|w| w == b"\r\n") && self.shows_read(&here, &mailcraft_mime_model::parse(&lf_lines(bytes))))
+        self.shows_read(&here, bytes) || lf_lines(bytes).is_some_and(|lines| self.shows_read(&here, &lines)) || self.shows_sent(m, bytes)
     }
 
-    /// Whether `here`, a message of the mailbox with its body in memory, shows what `read` is: its
-    /// text, its HTML, and its files' names, Content-IDs and bytes.
-    fn shows_read(&self, here: &Message, read: &Message) -> bool {
+    /// Whether `here`, a message of the mailbox with its body in memory, shows what `bytes` read
+    /// to: the same text, the same HTML, and the same files in the same order, by name, type,
+    /// Content-ID, whether each is shown in the body, and bytes, wherever they are kept.
+    fn shows_read(&self, here: &Message, bytes: &[u8]) -> bool {
+        // A part the HTML draws is marked shown in the body once it is read, with the type its
+        // bytes are (`mark_drawn`, #1970): a message read before that, or while it was a draft, has
+        // what the bytes themselves say of it.
+        let mut read = mailcraft_mime_model::parse_fetched_unmarked(bytes);
+        let said: Vec<(String, bool)> = read.attachments.iter().map(|a| (a.mime.clone(), a.inline)).collect();
+        mailcraft_mime_model::mark_drawn(&mut read);
         let file = |i: usize, b: &mailcraft_model::Attachment| {
-            here.attachments.get(i).is_some_and(|a| a.name == b.name && a.content_id == b.content_id && a.size() == b.data.len())
-                && self.content(here.id, Part::Attachment(i)).is_ok_and(|data| data.as_slice() == b.data.as_slice())
+            here.attachments.get(i).is_some_and(|a| {
+                let marked = a.mime == b.mime && a.inline == b.inline;
+                (marked || said.get(i).is_some_and(|(mime, inline)| a.mime == *mime && a.inline == *inline))
+                    && a.name == b.name
+                    && a.content_id == b.content_id
+                    && a.size() == b.data.len()
+            }) && self.content(here.id, Part::Attachment(i)).is_ok_and(|data| data.as_slice() == b.data.as_slice())
         };
         // An opaque signed message as a build before #30's read it shows the file it came as and
         // nothing else, until it is read again before the next command: it shows its bytes when
@@ -729,6 +768,23 @@ impl Session {
             && here.body.html == read.body.html
             && here.attachments.len() == read.attachments.len()
             && read.attachments.iter().enumerate().all(|(i, b)| file(i, b))
+    }
+
+    /// Whether `m` is the owner's own message as it was written, and `bytes` the signed body it was
+    /// sent as: Sent Items keeps both (#2657), and they don't read the same (the signature is a
+    /// file of the one alone, blank lines at the end aren't signed, a picture in the body goes
+    /// before the files). Send makes the signed part from the message, always the same way
+    /// (`signable`): it is that message when the part made from it again is the signed one, byte
+    /// for byte. Only for bytes without a sender: what Send keeps is the body alone, and a message
+    /// that came has a `From:` field.
+    fn shows_sent(&self, m: &Message, bytes: &[u8]) -> bool {
+        use mailcraft_mime::{Sender, SignedKind};
+        if mailcraft_mime::sender(bytes) != Sender::Missing {
+            return false;
+        }
+        let signed = mailcraft_mime::signed_parts(bytes).filter(|p| p.whole && p.kind != SignedKind::SmimeOpaque);
+        signed
+            .is_some_and(|signed| self.loaded_message_where(m.id, |_| true).is_ok_and(|here| mailcraft_mime_model::signable(&here) == signed.content))
     }
 
     /// The Digital signature of the message `bytes` (as the From address and keys of `m` go),
@@ -1086,10 +1142,24 @@ pub(crate) fn has_whole(hay: &str, needle: &str) -> bool {
     false
 }
 
-/// `bytes` with every CRLF a bare LF: what a message kept in CRLF lines was as it came, when it
-/// came in bare LF ones.
-fn lf_lines(bytes: &[u8]) -> Vec<u8> {
-    bytes.iter().enumerate().filter(|&(i, c)| !(*c == b'\r' && bytes.get(i.saturating_add(1)) == Some(&b'\n'))).map(|(_, c)| *c).collect()
+/// `bytes`, kept in CRLF lines, in bare LF ones: what a message that came so was read from. `None`
+/// when they can't be of one: there is no line end, or a CR that is no part of one, so that what
+/// was a line end and what wasn't can't be told.
+pub(crate) fn lf_lines(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes.iter().peekable();
+    let mut ends = false;
+    while let Some(&c) = rest.next() {
+        if c == b'\r' {
+            if rest.peek() != Some(&&b'\n') {
+                return None;
+            }
+            ends = true;
+            continue;
+        }
+        out.push(c);
+    }
+    ends.then_some(out)
 }
 
 /// How many places of the signed words [`has_whole`] looks at before it gives up.

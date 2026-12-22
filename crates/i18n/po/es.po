@@ -25413,8 +25413,9 @@ msgstr "Lo que se pide a los invitados lo decide su organizador."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "Lo que muestra este mensaje no es lo que contenía cuando llegó, así que su firma digital no corresponde a lo que ve."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

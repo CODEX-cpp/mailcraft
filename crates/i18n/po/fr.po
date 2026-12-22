@@ -24813,8 +24813,9 @@ msgstr "C'est à son organisateur de décider de ce qui est demandé aux personn
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "Ce que ce message affiche n'est pas ce qu'il contenait à son arrivée : sa signature numérique ne porte donc pas sur ce que vous voyez."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

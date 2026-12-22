@@ -25505,8 +25505,9 @@ msgstr "Na co se pozvaných ptát, určuje organizátor."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "To, co tato zpráva zobrazuje, není to, co obsahovala při doručení, takže její digitální podpis se nevztahuje na to, co vidíte."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

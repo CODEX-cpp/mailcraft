@@ -25570,8 +25570,9 @@ msgstr "Kaj se zahteva od povabljenih, določi organizator."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "To, kar prikazuje to sporočilo, ni to, kar je vsebovalo ob prejemu, zato se njegov digitalni podpis ne nanaša na to, kar vidite."
 
 #. command label
 #: crates/ui-egui/src/lib.rs

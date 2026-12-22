@@ -25388,8 +25388,9 @@ msgstr "Cosa viene chiesto agli invitati lo decide l'organizzatore."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
 msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
+msgstr "Ciò che questo messaggio mostra non è ciò che conteneva quando è arrivato, quindi la sua firma digitale non riguarda ciò che vedi."
 
 #. command label
 #: crates/ui-egui/src/lib.rs
