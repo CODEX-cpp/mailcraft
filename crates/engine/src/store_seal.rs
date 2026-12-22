@@ -608,8 +608,7 @@ pub(super) fn of_dir(dir: &Path) -> std::io::Result<Option<Arc<Vault>>> {
 }
 
 /// Let go of everything known of the mailbox `id`, as when the program is started again.
-#[cfg(test)]
-pub(super) fn forget_all_for_test(id: &MailboxId) {
+pub(super) fn forget(id: &MailboxId) {
     unlocked(|u| {
         u.by_id.remove(id);
         u.by_file.retain(|_, v| v.id != *id);

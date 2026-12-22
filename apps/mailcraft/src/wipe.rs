@@ -178,7 +178,7 @@ pub fn erase_reporting(roots: &Roots, mailbox: Option<&Path>, progress: &WipePro
         // The file, and what sits beside it (its content folder and word index): all private
         // mail, all left, all said.
         report.left.push((file.display().to_string(), Why::KeptByOwner));
-        for beside in [mailcraft_engine::store::blob_dir(file), mailcraft_engine::store::words_file(file), mailcraft_engine::store::dav_dir(file)] {
+        for beside in mailcraft_engine::store::parts_beside(file) {
             if fs::symlink_metadata(&beside).is_ok() {
                 report.left.push((beside.display().to_string(), Why::KeptByOwner));
             }

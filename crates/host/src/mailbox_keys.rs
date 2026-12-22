@@ -89,16 +89,32 @@ impl Prepared {
 /// What a front end asks for.
 pub enum Job {
     /// Make a key for the mailbox at `path`, and keep it in the store.
-    Prepare { path: PathBuf },
+    Prepare {
+        path: PathBuf,
+    },
     /// The owner didn't go on: the key made is let go of.
-    Forget { prepared: Box<Prepared> },
+    Forget {
+        prepared: Box<Prepared>,
+    },
     /// Encrypt the mailbox at `path`: its owner has the recovery key.
-    TurnOn { path: PathBuf, prepared: Box<Prepared>, progress: Arc<ConvertProgress> },
-    TurnOff { path: PathBuf, progress: Arc<ConvertProgress> },
+    TurnOn {
+        path: PathBuf,
+        prepared: Box<Prepared>,
+        progress: Arc<ConvertProgress>,
+    },
+    TurnOff {
+        path: PathBuf,
+        progress: Arc<ConvertProgress>,
+    },
     /// The recovery key of the encrypted mailbox at `path`, to be shown again.
-    Recovery { path: PathBuf },
+    Recovery {
+        path: PathBuf,
+    },
     /// Unlock the mailbox at `path` with the recovery key `typed`, and keep it in the store again.
-    Unlock { path: PathBuf, typed: Zeroizing<String> },
+    Unlock {
+        path: PathBuf,
+        typed: Zeroizing<String>,
+    },
 }
 
 /// What came of it.
@@ -174,7 +190,9 @@ pub fn unlock(path: &Path, typed: &str, keys: Option<&Arc<dyn SecretStore>>) -> 
     store::unlock(path, &key)?;
     let kept = keys.is_some_and(|keys| is_kept(keys, &id, &key) || keep(keys, &id, &key));
     if !kept {
-        log::warn!("the key of the encrypted mailbox couldn't be kept in the system's credential store: its recovery key is asked for at the next start");
+        log::warn!(
+            "the key of the encrypted mailbox couldn't be kept in the system's credential store: its recovery key is asked for at the next start"
+        );
     }
     Ok(kept)
 }

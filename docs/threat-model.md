@@ -902,8 +902,15 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built
   (#30).
-- **The mailbox isn't encrypted at rest.** It relies on the operating system's disk encryption
-  (BitLocker, FileVault, LUKS, GELI).
+- **The mailbox isn't encrypted at rest unless its owner turns that on** (File › Info; desktop only).
+  Off, it relies on the operating system's disk encryption (BitLocker, FileVault, LUKS, GELI). On,
+  the mailbox file, content, header blocks and calendar documents are sealed (AES-256-GCM) under a
+  key in the system's credential store, against somebody who has the disk or a copy of the files.
+  It doesn't protect against a program running as the owner, who can ask that store; it doesn't
+  cover MailCraft's settings, downloaded pictures, opened attachments, logs, or what is exported or
+  saved; sizes, counts and times of files show; an earlier state of the whole mailbox put back isn't
+  noticed. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
+  a snapshot or in a backup. With the key and the recovery key both lost, the mailbox is lost.
 - **Builds not signed by Windows or macOS.** Releases carry MailCraft's own signature over their
   checksums, which the program checks before it installs an update, but the Windows and macOS
   builds aren't code-signed yet, so the systems warn before running them; check a first download

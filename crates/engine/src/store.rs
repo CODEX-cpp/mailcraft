@@ -301,6 +301,16 @@ pub fn unlock_with(path: &Path, keys: &dyn seal::MailboxKeys) -> Result<(), Stri
     }
 }
 
+/// Let go of the key of the encrypted mailbox at `path`: it is locked again, and nothing of it is
+/// read or written until it is unlocked. (What a host's tests do to be a program started anew.)
+pub fn lock_again(path: &Path) -> Result<(), String> {
+    if let Some(id) = sealed_id(path)? {
+        seal::forget(&id);
+        clear_cache();
+    }
+    Ok(())
+}
+
 /// Have the mailbox first saved at `to` encrypted as the one at `from` is, when it is, with the same
 /// key: a mailbox kept somewhere else from now on is what it was. Nothing is there yet.
 pub fn keep_sealed(from: &Path, to: &Path) -> Result<(), String> {
@@ -310,6 +320,12 @@ pub fn keep_sealed(from: &Path, to: &Path) -> Result<(), String> {
         seal::set_file(&to, vault);
     }
     Ok(())
+}
+
+/// Where whatever MailCraft keeps beside the mailbox file `path` is, in either form, there or not:
+/// its content, its documents, its word index.
+pub fn parts_beside(path: &Path) -> Vec<PathBuf> {
+    [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS].iter().map(|end| beside(&resolve(path), end)).collect()
 }
 
 /// Whether a content folder of either form is beside `path`.

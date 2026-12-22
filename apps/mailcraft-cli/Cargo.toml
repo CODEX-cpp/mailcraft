@@ -20,6 +20,8 @@ mailcraft-engine = { workspace = true }
 mailcraft-mcp = { workspace = true }
 mailcraft-net = { workspace = true }
 serde_json = { workspace = true }
+# A mailbox's recovery key as it is read, overwritten when it is let go of; already in the tree.
+zeroize = "1"
 
 [dev-dependencies]
 # Synthetic .pst files for `tests/import_pst.rs` (the reader's test writer, a dev-only feature).

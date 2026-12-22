@@ -52,7 +52,7 @@ impl Sealed {
 
     /// As when the program is started again: nothing is known of the mailbox but what is on disk.
     fn restart(&self, path: &Path) {
-        seal::forget_all_for_test(&self.id);
+        seal::forget(&self.id);
         *lock(&shared(path).state) = State::default();
         for end in [PLAIN, seal::FOLDER] {
             pack::forget(&beside(path, end));

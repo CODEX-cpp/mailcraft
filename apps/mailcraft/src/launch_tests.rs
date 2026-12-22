@@ -87,7 +87,7 @@ fn a_mailbox_file_opens_on_its_thread_and_counts_what_it_reads_and_writes_nothin
     let before = everything(&tmp.0);
     let progress = Arc::new(OpenProgress::default());
     let (path, counted) = (file.clone(), progress.clone());
-    let rx = start(move || first_mailbox(false, Some(path), &counted), || {});
+    let rx = start(move || first_mailbox(false, Some(path), &counted, None, None), || {});
     let arrival = rx.recv_timeout(Duration::from_secs(30)).unwrap();
     assert_eq!(arrival.trouble, None);
     assert_eq!(arrival.path.as_deref(), Some(file.as_path()));
@@ -104,7 +104,7 @@ fn a_file_that_isnt_a_mailbox_says_why_and_is_kept_nowhere() {
     let tmp = Temp::new("bad");
     let file = tmp.0.join("mailbox.mailcraft");
     std::fs::write(&file, b"{ this is not a mailbox").unwrap();
-    let arrival = first_mailbox(false, Some(file.clone()), &OpenProgress::default());
+    let arrival = first_mailbox(false, Some(file.clone()), &OpenProgress::default(), None, None);
     match &arrival.trouble {
         Some(Trouble::Unreadable(why)) => assert!(why.contains("isn't a MailCraft mailbox"), "{why}"),
         other => panic!("{other:?}"),
@@ -113,11 +113,62 @@ fn a_file_that_isnt_a_mailbox_says_why_and_is_kept_nowhere() {
     assert_eq!(std::fs::read(&file).unwrap(), b"{ this is not a mailbox");
 }
 
+/// A credential store in memory.
+#[derive(Default)]
+struct Store(std::sync::Mutex<std::collections::HashMap<String, String>>);
+
+impl mailcraft_host::SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+}
+
+#[test]
+fn an_encrypted_mailbox_without_its_key_is_kept_nowhere_and_opens_with_the_recovery_key() {
+    use mailcraft_engine::store::{self, convert, seal};
+    let tmp = Temp::new("encrypted");
+    let file = tmp.0.join("mailbox.mailcraft");
+    let mut mb = mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@example.org");
+    let folder = mb.inbox().unwrap();
+    mb.add_message(mailcraft_model::Message { folder, subject: "Hello".into(), ..Default::default() }).unwrap();
+    store::save(&file, &mb).unwrap();
+    let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
+    convert::encrypt(&file, id, &key, &Default::default()).unwrap();
+    store::lock_again(&file).unwrap();
+    let before = everything(&tmp.0);
+    let keys: std::sync::Arc<dyn mailcraft_host::SecretStore> = std::sync::Arc::new(Store::default());
+    let start = |keys: Option<&_>, typed: Option<&str>| {
+        first_mailbox(false, Some(file.clone()), &OpenProgress::default(), keys, typed.map(|t| zeroize::Zeroizing::new(t.to_string())))
+    };
+    // No store, a store without the key, a store that holds nonsense, a wrong key, no key at all.
+    let wrong = seal::MailboxKey::random().unwrap().recovery();
+    for (keys, typed) in [(None, None), (Some(&keys), None), (Some(&keys), Some(wrong.as_str())), (Some(&keys), Some("nonsense"))] {
+        let arrival = start(keys, typed);
+        assert!(matches!(&arrival.trouble, Some(Trouble::Locked(_))), "{:?}", arrival.trouble);
+        assert!(arrival.path.is_none() && arrival.mailbox.messages.is_empty(), "an empty mailbox that is kept nowhere");
+        assert_eq!(everything(&tmp.0), before);
+    }
+    assert!(keys.get(&mailcraft_host::mailbox_keys::entry(&id)).is_none(), "a wrong key isn't kept");
+    let arrival = start(Some(&keys), Some(&key.recovery()));
+    assert_eq!((arrival.trouble, arrival.mailbox.messages.len()), (None, 1));
+    assert_eq!(arrival.path.as_deref(), Some(file.as_path()));
+    // From then on the store has it.
+    store::lock_again(&file).unwrap();
+    assert_eq!(start(Some(&keys), None).mailbox.messages.len(), 1);
+}
+
 #[test]
 fn a_mailbox_not_there_yet_starts_empty_where_it_will_be_kept() {
     let tmp = Temp::new("new");
     let file = tmp.0.join("mailbox.mailcraft");
-    let arrival = first_mailbox(false, Some(file.clone()), &OpenProgress::default());
+    let arrival = first_mailbox(false, Some(file.clone()), &OpenProgress::default(), None, None);
     assert_eq!(arrival.trouble, None);
     assert_eq!(arrival.path.as_deref(), Some(file.as_path()));
     assert!(!file.exists());
@@ -125,7 +176,7 @@ fn a_mailbox_not_there_yet_starts_empty_where_it_will_be_kept() {
 
 #[test]
 fn the_sample_is_kept_nowhere() {
-    let arrival = first_mailbox(true, None, &OpenProgress::default());
+    let arrival = first_mailbox(true, None, &OpenProgress::default(), None, None);
     assert!(arrival.path.is_none());
     assert!(!arrival.mailbox.messages.is_empty());
 }
@@ -202,7 +253,7 @@ fn a_mailbox_that_cant_be_looked_at_is_never_taken_for_a_first_start() {
     let not_a_folder = tmp.0.join("settings");
     std::fs::write(&not_a_folder, b"a file, not a folder").unwrap();
     let path = not_a_folder.join("mailbox.mailcraft");
-    let arrival = first_mailbox(false, Some(path), &OpenProgress::default());
+    let arrival = first_mailbox(false, Some(path), &OpenProgress::default(), None, None);
     assert!(arrival.path.is_none(), "an empty mailbox is never kept where the real one may be");
     assert!(matches!(arrival.trouble, Some(Trouble::Unreadable(_))), "the owner is told: {:?}", arrival.trouble);
     // Nothing was written or made.

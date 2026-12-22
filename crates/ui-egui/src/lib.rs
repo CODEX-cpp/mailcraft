@@ -193,6 +193,8 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+#[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
+pub mod mailbox_encryption;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -717,7 +719,9 @@ pub struct Services {
     /// background thread: the copy kept before an account switches to Microsoft Graph, which can
     /// take a while for a large mailbox. Without one (tests, scripts) the copy is written in
     /// place by `account.graphSwitch`.
-    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
+    /// (The mailbox's own file, the copy's, and what goes in it.)
+    #[allow(clippy::type_complexity)]
+    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
     /// Desktop: walk, read and parse a folder of mbox files on a background thread
     /// (`mailcraft_engine::import_tree::load_path`), so that neither the look at it nor the
     /// import holds the window up (#420). The job carries the folder and a shared progress the
@@ -795,6 +799,9 @@ pub struct Services {
     /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
     /// this computer, #177). Absent in the browser and the tests.
     pub data_wipe: Option<Box<dyn data_removal::DataWipe>>,
+    /// Desktop: make, keep and use the key of an encrypted mailbox ([`mailbox_encryption`], File ›
+    /// Info › Encryption), on a background thread. Absent where there is no mailbox file.
+    pub mailbox_keys: Option<mailbox_encryption::Host>,
     /// Desktop: the settings folder, and the host's way of showing a folder in the system's file
     /// manager ([`data_removal::DataFolder`], File › Info › Open MailCraft's data folder, #460):
     /// the window shows the open mailbox's own folder instead when it is kept elsewhere. Absent in
@@ -1647,6 +1654,24 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "{} — removes everything MailCraft keeps on this computer, for an installed or a portable copy alike: every account's mail and the settings (the mailbox file and its content, the settings, the logs), the sign-ins remembered in the system's credential store, the downloaded pictures and the opened attachments; then quits. Mail on the servers is not touched. By hand it asks first; never for an agent",
     ),
     (
+        "ui.encryptMailbox",
+        "Encrypt This Mailbox",
+        "File › Info",
+        "{} — asks the owner whether the mailbox is to be kept encrypted on this computer from now on, and shows the recovery key. Only the owner's own click: refused for a script, the control channel and an agent (`file.encryption` says whether it is)",
+    ),
+    (
+        "ui.decryptMailbox",
+        "Stop Encrypting This Mailbox",
+        "File › Info",
+        "{} — asks the owner whether the mailbox is to be kept in the clear again. Only the owner's own click: refused for a script, the control channel and an agent",
+    ),
+    (
+        "ui.showRecoveryKey",
+        "Show Recovery Key",
+        "File › Info",
+        "{} — shows the recovery key of an encrypted mailbox to the owner, and to nobody else. Only the owner's own click: refused for a script, the control channel and an agent",
+    ),
+    (
         "ui.openDataFolder",
         "Open Data Folder",
         "File › Info",
@@ -2450,6 +2475,8 @@ pub struct MailApp {
     /// The files are being removed on a thread of its own ([`data_removal::Removal`]): the window
     /// shows how far it has got and doesn't close until it is done.
     pub(crate) data_removal: Option<data_removal::Removal>,
+    /// The mailbox's encryption being turned on or off, or its recovery key asked for.
+    pub(crate) mailbox_encryption: mailbox_encryption::State,
     /// Save the mailbox by itself a moment after each change (on by default).
     pub autosave: bool,
     /// Open account setup when the app starts on a mailbox nobody has set up yet (the host turns
@@ -2797,6 +2824,7 @@ impl MailApp {
             wants_main: false,
             data_removed: false,
             data_removal: None,
+            mailbox_encryption: Default::default(),
             autosave: true,
             offer_setup: false,
             offer_graph_switch: false,
@@ -3034,6 +3062,7 @@ impl MailApp {
             // Paste needs the same calendar in front, a clipboard of this mailbox whose events are
             // still the ones it took, and a time picked to put them at. A hint only, as above.
             None if id == "ui.calendarPaste" => calendar_view::paste_ready(self),
+            None if matches!(id, "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey") => mailbox_encryption::enabled(self),
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,
             None if id == "ui.replaceStoredMailbox" => opening::replace_refused(self).is_none(),
             None if id == "ui.downloadStoredMailbox" => opening::download_refused(self).is_none(),
@@ -3082,6 +3111,11 @@ impl MailApp {
         // status bar says why (a box of its own would hold the quit after it).
         if self.data_removal.is_some() {
             let said = tl!("MailCraft's data is being removed").to_string();
+            self.status(said.clone());
+            return Err(said);
+        }
+        if self.mailbox_encryption.converting() {
+            let said = tl!("The mailbox's encryption is being changed").to_string();
             self.status(said.clone());
             return Err(said);
         }
@@ -3269,6 +3303,8 @@ impl MailApp {
             // paste asks and keeping the cut with the question. The way in by `execute` is the
             // other one, and never asks.
             "ui.calendarPaste" => calendar_view::paste_owner(self, &params),
+            // The owner's click alone; `execute` refuses.
+            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey" => mailbox_encryption::asked(self, id),
             // By hand the files and the sign-ins go on a thread of their own, the window showing
             // what is going (#1876); a script's `execute` waits for the report. (Its refusals are
             // said below like any other.)
@@ -3419,6 +3455,11 @@ impl MailApp {
         }
         if self.opening.is_some() {
             return Err(opening::STILL_OPENING.into());
+        }
+        // The mailbox file is being written in its other form: another isn't opened meanwhile. (What
+        // a synchronisation brings is still taken in, and saved after.)
+        if self.mailbox_encryption.converting() && matches!(id, "file.open" | "file.new" | "file.save" | "file.saveAs" | "ui.removeAllData") {
+            return Err(tl!("The mailbox's encryption is being changed").to_string());
         }
         // Another window's mailbox is neither opened nor written over, and what is under way here
         // stays as it is (#517).
@@ -3686,6 +3727,7 @@ impl MailApp {
             return Some(r);
         }
         Some(match id {
+            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey" => mailbox_encryption::refuse(),
             "ui.removeAllData" => self.remove_all_data(),
             "ui.openDataFolder" => self.open_data_folder(),
             "ui.replaceStoredMailbox" => opening::replace_stored(self, p),
@@ -6950,6 +6992,7 @@ impl MailApp {
         security::tick(self, ctx.input(|i| i.viewport().focused.unwrap_or(true)));
         self.poll_data_removal();
         self.data_removal_tick();
+        mailbox_encryption::poll(self, ctx);
         if !self.data_removed {
             // Whether a new version is out, when the owner wants that known ([`updates`]).
             self.updates_tick(ctx);
@@ -7513,6 +7556,7 @@ impl MailApp {
         if !std::mem::take(&mut self.windows.dialog_shown) {
             dialogs::show(self, &ctx);
         }
+        mailbox_encryption::show(self, &ctx);
         self.show_data_removal(&ctx);
         close_to_tray::show(&ctx, self);
         reminders::show(self, &ctx);
@@ -7547,8 +7591,9 @@ impl MailApp {
 
     /// MailCraft's files and sign-ins are being removed on their thread ([`data_removal`]): the
     /// window neither hides nor closes until it is done.
+    /// (And while the mailbox's encryption is being changed, for the same reason.)
     pub fn removing_data(&self) -> bool {
-        self.data_removal.is_some()
+        self.data_removal.is_some() || self.mailbox_encryption.converting()
     }
 
     /// The window's close button. MailCraft saves by itself, so closing only waits for a message
@@ -7558,7 +7603,7 @@ impl MailApp {
         // later one: held below by a question, the close the owner asks for next waits again for
         // whatever the saver is at by then.
         // MailCraft's files are going: closing now would leave half of them. It quits when done.
-        if self.data_removal.is_some() {
+        if self.data_removal.is_some() || self.mailbox_encryption.converting() {
             return false;
         }
         let (ready, anyway) = (std::mem::take(&mut self.close_ready), std::mem::take(&mut self.close_anyway));

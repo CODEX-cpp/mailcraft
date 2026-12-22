@@ -4,12 +4,14 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::fmt;
-use std::io::Write;
+use std::io::{Read as _, Write};
 use std::process::ExitCode;
 
 use mailcraft_engine::Session;
+use mailcraft_engine::store::seal::{MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_model::Mailbox;
 use serde_json::{Value, json};
+use zeroize::Zeroizing;
 
 const USAGE: &str = "\
 mailcraft-cli — MailCraft from the command line
@@ -70,11 +72,68 @@ USAGE:
                                                 or changing is asked about in the app every time
                                                 (with input, the agent clicks as the owner does)
   mailcraft-cli --version
+
+An encrypted mailbox opens with its recovery key, read from a file (or from standard input, `-`):
+  --recovery-key-file FILE|-                    with any command that opens a mailbox; never the key
+                                                itself on the command line. What `export`, `convert`
+                                                and `--save` write to another file is not encrypted
 ";
+
+/// The recovery key `--recovery-key-file` gave this run, for whichever mailbox it opens.
+struct RecoveryKey(MailboxKey);
+
+impl MailboxKeys for RecoveryKey {
+    // (Whether it is this mailbox's is checked as it is unlocked.)
+    fn key(&self, _: &MailboxId) -> Result<Option<MailboxKey>, String> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+/// Said once, before the command runs.
+static RECOVERY_KEY: std::sync::OnceLock<std::sync::Arc<RecoveryKey>> = std::sync::OnceLock::new();
+
+/// The longest file read for a recovery key.
+const RECOVERY_KEY_BYTES: u64 = 4096;
+
+/// Take `--recovery-key-file` out of `args`, and read the key it names.
+fn take_recovery_key(args: &mut Vec<String>) -> Result<(), String> {
+    const OPTION: &str = "--recovery-key-file";
+    let Some(at) = args.iter().position(|a| a == OPTION) else { return Ok(()) };
+    let from = args.get(at + 1).cloned().ok_or_else(|| format!("{OPTION} needs a file, or - for standard input"))?;
+    if args.first().is_some_and(|c| c == "mcp") && from == "-" {
+        return Err(format!("mcp: {OPTION} needs a file: standard input is the agent's"));
+    }
+    args.drain(at..at + 2);
+    if args.iter().any(|a| a == OPTION) {
+        return Err(format!("{OPTION} is given twice"));
+    }
+    let mut text = Zeroizing::new(String::new());
+    let read = match from.as_str() {
+        "-" => std::io::stdin().lock().take(RECOVERY_KEY_BYTES).read_to_string(&mut text),
+        file => std::fs::File::open(file).and_then(|f| f.take(RECOVERY_KEY_BYTES).read_to_string(&mut text)),
+    };
+    // (Nothing of what was read is said: it may be most of a key.)
+    read.map_err(|e| format!("{OPTION} {from}: {e}"))?;
+    let key = MailboxKey::from_recovery(&text).map_err(|e| format!("{OPTION} {from}: {e}"))?;
+    let _ = RECOVERY_KEY.set(std::sync::Arc::new(RecoveryKey(key)));
+    Ok(())
+}
+
+/// Unlock the mailbox at `path`, when it is an encrypted one, with the recovery key given.
+fn unlock(path: &std::path::Path) -> Result<(), String> {
+    if !mailcraft_engine::store::is_locked(path) {
+        return Ok(());
+    }
+    let Some(key) = RECOVERY_KEY.get() else {
+        return Err(format!("{} is encrypted: give its recovery key with --recovery-key-file FILE (or - for standard input)", path.display()));
+    };
+    mailcraft_engine::store::unlock_with(path, key.as_ref()).map_err(|e| format!("{}: {e}", path.display()))
+}
 
 /// A session on the mailbox file at `path`: one self-contained file, or a mailbox as the app
 /// keeps it, with its messages' content in the folder `<file>.blobs` beside it.
 fn open(path: &str) -> Result<Session, String> {
+    unlock(std::path::Path::new(path))?;
     let opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
     // Whatever of it couldn't be read: damaged saves left out, missing content.
     if let Some(notice) = opened.notice() {
@@ -178,6 +237,7 @@ fn sample() -> Session {
 fn trusting(mut s: Session) -> Session {
     s.set_trust_anchors(mailcraft_net::system_trust_anchors());
     s.zimbra = zimbra_switch();
+    s.mailbox_keys = RECOVERY_KEY.get().map(|key| key.clone() as _);
     s
 }
 
@@ -900,8 +960,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    match take_recovery_key(&mut args).map_err(Failure::from).and_then(|()| run(&args)) {
         Ok(()) | Err(Failure::StdoutClosed) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");

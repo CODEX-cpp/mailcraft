@@ -62,7 +62,10 @@ CASA and DASA requirements), for example:
   where the system has no certificate store of its own), in the system's credential store, still
   protected by its passphrase. MailCraft doesn't protect against someone who already controls
   that store, token or agent.
-- The mailbox file on disk isn't encrypted by MailCraft; it relies on the operating system's disk
-  encryption (BitLocker, FileVault, LUKS).
+- The mailbox on disk isn't encrypted by MailCraft unless you turn that on (File › Info ›
+  Encryption); otherwise it relies on the operating system's disk encryption (BitLocker, FileVault,
+  LUKS). Turned on, it doesn't cover settings, downloaded pictures, opened attachments, logs or what
+  you export, and files deleted when it was turned on may survive on an SSD, in a snapshot or in a
+  backup.
 - Anyone who can run programs as you on your computer can read your mailbox; MailCraft doesn't
   protect against that.
