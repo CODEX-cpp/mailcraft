@@ -5,7 +5,7 @@
 use mailcraft_model::SearchFavorite;
 use serde_json::json;
 
-use crate::list::saved_search_unread;
+use crate::list::{SavedSearchUnread, saved_search_unread};
 use crate::{Session, sample};
 
 fn session() -> Session {
@@ -33,24 +33,22 @@ fn the_count_is_what_the_search_lists_unread() {
     let inbox = s.view.folder;
     for (query, scope) in [("the", "everywhere"), ("the", "folder"), ("has:attachment", "mailbox"), ("from:ada", "subfolders")] {
         let fav = saved(query, scope, inbox);
-        let counted = saved_search_unread(&s, &fav).unwrap();
-        assert!(counted.complete(), "{query} in {scope}: every body is in memory");
-        let counted = counted.found as u64;
+        let counted = saved_search_unread(&s, &fav).unwrap().found().expect("every body is in memory") as u64;
         assert_eq!(counted, listed_unread(&mut s, &fav), "{query} in {scope}");
     }
-    assert!(saved_search_unread(&s, &saved("the", "everywhere", inbox)).unwrap().found > 0, "the sample has unread mail the search finds");
+    assert!(saved_search_unread(&s, &saved("the", "everywhere", inbox)).unwrap().found() > Some(0), "the sample has unread mail the search finds");
 }
 
 #[test]
 fn reading_a_message_it_finds_takes_it_off_the_count() {
     let mut s = session();
     let fav = saved("the", "everywhere", s.view.folder);
-    let before = saved_search_unread(&s, &fav).unwrap().found;
+    let before = saved_search_unread(&s, &fav).unwrap().found().unwrap();
     let query = mailcraft_model::search::Query::parse("the").on(s.today(), s.prefs.week_start);
     let offset = s.offset_at(0);
     let one = s.mailbox.messages.values().find(|m| !m.read && query.matches(m, offset)).map(|m| m.id).unwrap();
     s.run("mail.markRead", &json!({"ids": [one]})).unwrap();
-    assert_eq!(saved_search_unread(&s, &fav).map(|n| n.found), Some(before - 1));
+    assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Found(before - 1)));
 }
 
 #[test]
@@ -88,10 +86,8 @@ fn a_body_kept_on_disk_leaves_the_count_undecided_not_lower() {
     let mut s = session();
     let id = body_only(&mut s, "quillwort");
     let fav = saved("quillwort", "everywhere", s.view.folder);
-    let in_memory = saved_search_unread(&s, &fav).unwrap();
-    assert_eq!((in_memory.found, in_memory.complete()), (1, true));
+    assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Found(1)));
     keep_on_disk(&mut s, id);
     // The body isn't brought back for a count: the message is neither found nor taken for no match.
-    let kept = saved_search_unread(&s, &fav).unwrap();
-    assert_eq!((kept.found, kept.undecided, kept.complete()), (0, 1, false));
+    assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Undecided));
 }

@@ -26,7 +26,7 @@ fn a_saved_search_shows_how_much_of_what_it_finds_is_unread() {
     let mut w = window();
     let id = save(&mut w, "the");
     let fav = w.state().session.mailbox.search_favorites[0].clone();
-    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap().found;
+    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap().found().unwrap();
     assert!(n > 0);
     let pill = w.state().hit.rect("searchFavoriteCount", id).expect("the count beside the name");
     let row = w.state().hit.rect("searchFavorite", id).unwrap();
@@ -67,7 +67,7 @@ fn several_saved_searches_are_counted_one_a_frame_and_all_shown() {
     let favs = w.state().session.mailbox.search_favorites.clone();
     assert_eq!(favs.len(), 3);
     for fav in favs {
-        let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).map_or(0, |n| n.found);
+        let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).and_then(|n| n.found()).unwrap_or(0);
         assert_eq!(w.state().hit.rect("searchFavoriteCount", fav.id).is_some(), n > 0, "{}", fav.query);
     }
 }
@@ -126,8 +126,8 @@ fn a_count_left_undecided_by_a_body_on_disk_shows_no_number() {
     w.state_mut().execute("mail.markRead", json!({"ids": [other]})).unwrap();
     w.run_steps(4);
     let fav = w.state().session.mailbox.search_favorites[0].clone();
-    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap();
-    assert_eq!((n.found, n.undecided), (1, 1), "one found in memory, one on disk undecided");
+    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav);
+    assert_eq!(n, Some(mailcraft_engine::list::SavedSearchUnread::Undecided), "the one on disk leaves it undecided");
     assert!(w.state().hit.rect("searchFavoriteCount", id).is_none(), "no 1 while the list may show 2");
     w.get_by_label("Saved");
 }

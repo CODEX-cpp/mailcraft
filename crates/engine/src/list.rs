@@ -391,27 +391,32 @@ fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
 
 /// The unread mail a search saved in Favorites finds ([`saved_search_unread`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SavedSearchUnread {
-    /// The unread messages it found.
-    pub found: usize,
-    /// The unread messages it couldn't say of: whether they match turns on a body it would have
-    /// had to bring in from disk, or one the session's search budget ran out on. While there are
-    /// any, `found` may be fewer than a click on the search lists.
-    pub undecided: usize,
+pub enum SavedSearchUnread {
+    /// Every unread message it looked at was decided: this many match, as a click on the search
+    /// lists them.
+    Found(usize),
+    /// An unread message it couldn't say of: whether it matches turns on a body it would have had
+    /// to bring in from disk, or one the session's search budget ran out on. The count stops there,
+    /// as any number would be one the list may show more than.
+    Undecided,
 }
 
 impl SavedSearchUnread {
-    /// Whether every unread message it looked at was decided, so `found` is what the list shows.
-    pub fn complete(&self) -> bool {
-        self.undecided == 0
+    /// The unread messages it found, when every one it looked at was decided.
+    pub fn found(self) -> Option<usize> {
+        match self {
+            SavedSearchUnread::Found(n) => Some(n),
+            SavedSearchUnread::Undecided => None,
+        }
     }
 }
 
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
 /// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
-/// or that the session's search budget runs out on, isn't counted as found but as undecided
-/// ([`SavedSearchUnread::undecided`]), so a partial count is never taken for the whole one.
+/// or that the session's search budget runs out on, ends the count as undecided
+/// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
+/// more bodies are searched for a number the row won't show.
 /// `None` for a search that needs a folder and has none (its folder was removed: a click searches
 /// the folder in view then), or that is empty.
 pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
@@ -427,16 +432,16 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSea
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
     let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
-    let mut counted = SavedSearchUnread { found: 0, undecided: 0 };
+    let mut found = 0;
     for m in unread {
         let body = || (!m.body_is_kept()).then(|| m.shown_within(&mut budget).map(|shown| shown.text)).flatten();
         match query.matches_within(m, offset, |_| None, body) {
-            Some(true) => counted.found += 1,
+            Some(true) => found += 1,
             Some(false) => {}
-            None => counted.undecided += 1,
+            None => return Some(SavedSearchUnread::Undecided),
         }
     }
-    Some(counted)
+    Some(SavedSearchUnread::Found(found))
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the
