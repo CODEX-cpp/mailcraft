@@ -3704,6 +3704,7 @@ dependencies = [
  "mailcraft-smime",
  "mailcraft-spell",
  "mailcraft-time",
+ "mailcraft-tnef",
  "mailcraft-vcard",
  "proptest",
  "quick-xml 0.42.0",

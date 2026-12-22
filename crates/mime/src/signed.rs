@@ -109,6 +109,12 @@ pub fn signed_text(bytes: &[u8]) -> Option<SignedText> {
     None
 }
 
+/// Whether `media_type` (lower case) is that of a detached signature's part: S/MIME's (RFC 8551
+/// §3.5), also in its old form, or PGP/MIME's (RFC 3156 §5).
+pub(crate) fn is_signature_type(media_type: &str) -> bool {
+    matches!(media_type, "application/pkcs7-signature" | "application/x-pkcs7-signature" | "application/pgp-signature")
+}
+
 /// Who the header of a message or entity says sent it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sender {

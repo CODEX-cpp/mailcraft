@@ -36,6 +36,7 @@ use mailcraft_model::{Address, Id, Message};
 use zeroize::Zeroizing;
 
 use crate::cmd::compose;
+use crate::digital_signature::Pane;
 use crate::{Part, Session};
 
 /// How many opened messages are kept at once.
@@ -755,7 +756,7 @@ impl Session {
         let found = match format {
             SignatureFormat::OpenPgp if !plain.signatures.is_empty() => {
                 let outer = outer?;
-                self.check_openpgp(stored, &outer, &sender, None, Some((&plain.data, &plain.signatures, whole))).result
+                self.check_openpgp(stored, &outer, &sender, None, Pane::Inside { data: &plain.data, signatures: &plain.signatures, whole }).result
             }
             _ => self.check_signed_inside(stored, entity, &sender).result,
         };

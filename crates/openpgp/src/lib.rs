@@ -212,6 +212,14 @@ fn partly(outcome: Outcome) -> Outcome {
     }
 }
 
+impl Checked {
+    /// The same, said of only part of what the message shows: at best [`Outcome::Valid`]. For a
+    /// caller that shows more than was signed.
+    pub fn partly(self) -> Checked {
+        Checked { outcome: partly(self.outcome), coverage: Coverage { whole: false, ..self.coverage } }
+    }
+}
+
 /// Checks the Digital signature packets `signatures` (binary) that came inside an Encrypted
 /// message over the `data` it opened to ([`Plaintext`]): as [`verify_detached`] checks any other, with the
 /// same keys, time and trust. The signature covers what was encrypted, so it is
