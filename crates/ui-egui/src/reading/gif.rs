@@ -192,12 +192,12 @@ pub fn takes(rect: Rect, playing: bool, at: Pos2) -> bool {
     circle(rect).is_some_and(|(centre, radius)| if playing { rect.contains(at) } else { centre.distance(at) <= radius })
 }
 
-/// Paint the circle of a GIF that is still: dark and see-through, so that it is read on any
-/// picture, in either theme.
+/// Paint the circle of a GIF that is still: dark and see-through, its word and edge a soft white,
+/// so that it is read on any picture, in either theme, without standing out of it.
 pub fn paint_circle(painter: &Painter, rect: Rect, hovered: bool) {
     let Some((centre, radius)) = circle(rect) else { return };
-    painter.circle(centre, radius, Color32::from_black_alpha(if hovered { 200 } else { 150 }), Stroke::new(1.5, Color32::from_white_alpha(220)));
-    painter.text(centre, egui::Align2::CENTER_CENTER, "GIF", crate::theme::bold(radius * 0.72), Color32::WHITE);
+    painter.circle(centre, radius, Color32::from_black_alpha(if hovered { 200 } else { 150 }), Stroke::new(1.5, Color32::from_white_alpha(130)));
+    painter.text(centre, egui::Align2::CENTER_CENTER, "GIF", crate::theme::bold(radius * 0.72), Color32::from_gray(200));
 }
 
 /// What a click on it would do, for its tip.
