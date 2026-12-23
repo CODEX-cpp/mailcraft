@@ -250,10 +250,10 @@ pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft
 /// again changes nothing (a program that drives MailCraft may give it twice). Without this, one
 /// whose server's copy was listed meanwhile would be forgotten here, or that copy deleted (#2964
 /// review). Said by the message ([`mailcraft_model::Message::sent_kept`]), not by the folder it is
-/// in: its owner may have filed it elsewhere since, or put it in Sent Items while it was being sent.
+/// in: its owner may have filed it elsewhere since (the Outbox included, until a run is to send it
+/// again: [`note_sends`]), or put it in Sent Items while it was being sent.
 fn taken_as_sent(mb: &Mailbox, account: Id, message: Id) -> bool {
     mb.message(message).is_some_and(|m| m.account == account && m.sent_kept && !m.sending)
-        && mb.message(message).and_then(|m| mb.folder(m.folder)).is_none_or(|f| f.kind != FolderKind::Outbox)
 }
 
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them

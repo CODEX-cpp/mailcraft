@@ -3997,7 +3997,7 @@ impl Mailbox {
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             // (A copy is not the message sent, whose server's copy is to come.)
-            (copy.sent_clear, copy.sent_kept) = (false, false);
+            (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
@@ -4042,7 +4042,7 @@ impl Mailbox {
         copy.vanished = false;
         copy.left_gmail_inbox();
         // (A copy is not the message sent, whose server's copy is to come.)
-        (copy.sent_clear, copy.sent_kept) = (false, false);
+        (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
         if let Some(server) = server {

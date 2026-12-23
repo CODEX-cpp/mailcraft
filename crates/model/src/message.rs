@@ -729,6 +729,12 @@ pub struct Message {
     /// review). False again once it is handed to a run to be sent, and for a copy of it.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_kept: bool,
+    /// The account that kept it as sent ([`Message::sent_clear`]) and that it was moved out of
+    /// before its server's copy was listed: that copy is this message's, and goes with it
+    /// ([`crate::Mailbox::sent_copies_unwanted`]), not with another copy here of the same
+    /// Message-ID (CodeRabbit on #2964). `None` for every other message, and for a copy of it.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sent_moved_from: Option<Id>,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.

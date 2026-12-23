@@ -767,11 +767,13 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
 }
 
 /// The message `account` kept as sent under `message_id` that was moved to another account before
-/// its copy was listed: one no server has yet, the oldest of them (a copy made of it is newer).
-/// `None` when it was deleted for good, or is on another server already.
+/// its copy was listed ([`Message::sent_moved_from`]), while no server has it. `None` when it was
+/// deleted for good, whatever copies of it are here, or is on another server already.
 fn moved_from_sent(mb: &Mailbox, account: Id, message_id: &str) -> Option<Id> {
-    let there = |m: &&std::sync::Arc<Message>| m.account != account && m.message_id == message_id && m.server.is_none() && m.uid == 0;
-    mb.messages.values().filter(there).map(|m| m.id).min()
+    let moved = |m: &&std::sync::Arc<Message>| {
+        m.sent_moved_from == Some(account) && m.account != account && m.message_id == message_id && m.server.is_none() && m.uid == 0
+    };
+    mb.messages.values().find(moved).map(|m| m.id)
 }
 
 /// The message being moved out of `account` whose server copy is `id`.

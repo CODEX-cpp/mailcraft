@@ -177,9 +177,14 @@ impl Mailbox {
     /// beside it.
     pub(super) fn sent_copy_follows(&mut self, id: Id, came_from: Option<Id>, left: Option<(Id, String)>) {
         if let Some(entry) = left {
+            if let Ok(m) = self.message_mut(id) {
+                m.sent_moved_from = Some(entry.0);
+            }
             self.sent_copy_unwanted(entry);
         }
-        let Some((account, message_id)) = self.message(id).map(|m| (m.account, m.message_id.clone())) else { return };
+        // (Only the message that left: another copy here of one deleted for good doesn't bring it back.)
+        let back = self.message(id).filter(|m| m.sent_moved_from == Some(m.account));
+        let Some((account, message_id)) = back.map(|m| (m.account, m.message_id.clone())) else { return };
         if came_from == Some(account) {
             return;
         }

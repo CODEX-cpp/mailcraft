@@ -579,6 +579,23 @@ fn where_the_owner_puts_a_message_does_not_say_whether_its_answer_was_taken_in()
     assert_eq!(s.mailbox.message(id).unwrap().folder, deleted, "it stays where its owner put it");
 }
 
+/// CodeRabbit on #2964: a copy kept here of a message deleted for good is not that message: the
+/// server's copy is deleted, not handed to it.
+#[test]
+fn a_copy_kept_here_is_not_taken_for_the_message_deleted_for_good() {
+    let (mut s, account, original, _) = setup();
+    let id = reply(&mut s, account, original);
+    let message_id = s.mailbox.message(id).unwrap().message_id.clone();
+    went(&mut s, account, id);
+    let local = s.run("account.add", &json!({"email": "ada@example.net"})).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(local, FolderKind::Inbox).unwrap();
+    let kept = s.run("mail.copy", &json!({"ids": [id], "folder": inbox})).unwrap()["copies"][0].as_u64().unwrap();
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    listed(&mut s, account, &message_id, "S1");
+    assert!(deletes(&s, account, "S1"));
+    assert!(s.mailbox.message(kept).is_some_and(|m| m.moving_out.is_none()));
+}
+
 /// The move back undone before the copy is listed: the message is on this computer again, and the
 /// copy goes as that of any message moved out, once it is saved here.
 #[test]

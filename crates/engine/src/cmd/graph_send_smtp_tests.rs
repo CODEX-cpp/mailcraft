@@ -479,6 +479,49 @@ fn where_the_owner_puts_a_message_does_not_say_whether_its_answer_was_taken_in()
     assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
 }
 
+/// CodeRabbit on #2964: a copy kept here of a message deleted for good is not that message. Outlook.com's
+/// copy is deleted, whether the one here is moved into the account before it is listed or after.
+#[test]
+fn a_copy_kept_here_does_not_bring_back_a_message_deleted_for_good() {
+    for first in [true, false] {
+        let (mut s, account) = personal();
+        let id = queue_reply(&mut s, account, false);
+        asked(&mut s, account);
+        answered(&mut s, account, id, SendOutcome::Sent, "");
+        let inbox = local_inbox(&mut s);
+        let kept = s.run("mail.copy", &json!({"ids": [id], "folder": inbox})).unwrap()["copies"][0].as_u64().unwrap();
+        s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+        let archive = s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+        if first {
+            s.run("mail.move", &json!({"id": kept, "folder": archive})).unwrap();
+        }
+        copy_listed(&mut s, account, FILED);
+        assert!(deletes(&s, account, "AAkS1"), "moved first: {first}");
+        if !first {
+            s.run("mail.move", &json!({"id": kept, "folder": archive})).unwrap();
+        }
+        assert!(deletes(&s, account, "AAkS1"), "moved first: {first}");
+        assert!(s.mailbox.message(kept).is_some_and(|m| m.server.is_none() && m.moving_out.is_none()));
+    }
+}
+
+/// Sent, then put in the Outbox by its owner: the same answer again leaves it there; handed to a
+/// run to be sent again, its new answer is taken in.
+#[test]
+fn an_answer_taken_in_twice_leaves_a_message_put_back_in_the_outbox() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert_eq!(s.mailbox.message(id).unwrap().folder, outbox);
+    assert_eq!(asked(&mut s, account), [id]);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert_eq!(s.mailbox.message(id).unwrap().folder, s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap());
+}
+
 /// #2964 review: the same answer taken in twice, before the copy is listed or after, leaves the
 /// message and the copy alone.
 #[test]
