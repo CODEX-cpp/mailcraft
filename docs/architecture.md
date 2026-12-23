@@ -46,7 +46,7 @@ egui, eframe, winit or rfd.
 | L3 | `net` | TCP + TLS (rustls), sending through SMTP, two-way IMAP synchronisation, OAuth sign-in (Microsoft, Google, and the owner's own identity provider, whose addresses `oauth::discovery` finds from its issuer), MX and Autodiscover SRV lookup, Microsoft Graph (`graph`), one HTTPS exchange with an Exchange server that can trust one certificate by its fingerprint, and a held connection that carries the legs of an NTLM sign-in on one socket and names its certificate's hash for channel binding (`https`); empty on wasm |
 | L3 | `ews` | Exchange Web Services (Microsoft's public documentation only) without sockets or browser APIs: the SOAP request writer, a hostile XML reader, the response-code and `ErrorServerBusy` judgement and `GetFolder`, Autodiscover as a state machine the host drives (the order of places, redirects, the owner's say for another host, Exchange Online told apart), Basic credentials, NTLMv2 written from MS-NLMP (the three legs, MIC, channel binding; MD4, MD5 and HMAC from RustCrypto) and the choice of NTLM or Basic from what the server offers, and mail down: `SyncFolderHierarchy`, `SyncFolderItems` and `GetItem` with their answer readers, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces (waiting for a busy server through a hook the host gives); the program does the exchange (`HttpExchange`); a strict in-process stand-in of Exchange Web Services and of Autodiscover for tests (`stand-in` feature) (#252); going up: changes of messages and folders, drafts kept in the server's Drafts and found again by a marker, sending, never repeated after a lost answer (`changes`, `compose`, `up`); NTLM or Basic chosen from the server's offer (`auth`); the organisation's Offline Address Book downloaded from the account's own server and read by `oab` (`oab`, #1393) |
 | L3 | `zimbra` | A Zimbra Collaboration server's own web service (Zimbra's public SOAP and REST references only) without sockets or browser APIs: the SOAP request in JSON with the sign-in token in its header (never in an address), the reading of an answer as hostile JSON (a fault by its code alone, nothing a server wrote kept), `AuthRequest`, `GetFolderRequest` (the folders of mail as a complete listing), `SyncRequest` (what changed since a token), `SearchRequest` (headers and a preview by folder or by id), a message whole from its REST address with the token in a cookie, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces; a strict in-process stand-in of a Zimbra server for tests (`stand-in` feature). Behind `MAILCRAFT_ZIMBRA=1`; nothing drives it yet |
-| L3 | `jmap` | JMAP (RFC 8620, 8621) without sockets or browser APIs: builds each HTTP request and judges the answer, the program does the exchange (`HttpExchange`); an in-process server for tests (`stand-in` feature). The browser build runs it over `fetch`, the desktop app over `mailcraft_net::https` (M6, [jmap.md](jmap.md)); the browser build also listens to the session's event source through it for push (`push`: the event stream format read without I/O, #1522) |
+| L3 | `jmap` | JMAP (RFC 8620, 8621) without sockets or browser APIs: builds each HTTP request and judges the answer, the program does the exchange (`HttpExchange`); an in-process server for tests (`stand-in` feature). The browser build runs it over `fetch`, the desktop app over `mailcraft_net::https` (M6, [jmap.md](jmap.md)); the browser build and the desktop app also listen to the session's event source through it for push (`push`: the event stream format read without I/O, #1522, #2405) |
 | L4 | `engine` | `Session` (mailbox, selection, view, the message being written, undo), the **command registry** (`cmd/*.rs`), the message list (`list.rs`), the Outlook feature catalog (`catalog.rs`), the sample mailbox, file dispatch (`io.rs`) |
 | L5 | `host` | What a platform gives the program, below the window and without egui: the `Platform` trait (credential store, opening the sign-in page and files, notifications, a bounded connection, a memory budget), `init`, and `run_job`, which runs a background job on a thread of its own with the platform in hand; the Microsoft To Do, Graph, message-fetch and calendar runs, which build for wasm only as their plain request and result types; the calendar's and the to-dos' jobs in flight between Send/Receive runs (`calendar_job`, `tasks_job`: the request a plan of the engine's makes, and the answer taken in through the engine), which the desktop and the phone both drive. The desktop's platform is `crates/ui-egui/src/platform.rs` |
 | L5 | `mcp` | MCP server: tools over the command registry; headless or bridged to the running app |
@@ -181,6 +181,64 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going
   back to the version before, after an update that didn't start, loses nothing of it.
+- **A mailbox can be kept encrypted on disk** (off unless its owner turns it on in File › Info;
+  `crates/engine/src/store_seal.rs`). The file then begins `MailCraft sealed`, which every
+  MailCraft before calls one from a newer version, and holds the same records, each sealed with
+  AES-256-GCM. The mailbox has a random 256-bit key and a random id; the clear header holds the id,
+  a random file id and a random salt. **No nonce comes twice**: each save that appends begins a
+  segment with a fresh random salt, from which (with a mark of every segment before it) its own key
+  is derived by HKDF, and within a segment records are counted; each content file, header block and
+  calendar document has a random salt and key of its own. What a piece is, where it belongs and its
+  turn are authenticated with it, so one changed, moved, swapped or left out isn't read; a tail cut
+  short is handled as in the plain form. Content is in `<file>.sealed/` and documents in
+  `<file>.sealed-dav/`, under names that are a keyed hash, so a name doesn't tell what is in it.
+  There is no `.words` file: the index is built in memory at each start. Files kept aside are sealed
+  as they were. Not hidden: how many pieces there are, their sizes and their times. Not detected: the
+  whole mailbox, or its file cut back to the end of a save, put back as it was at an earlier time.
+  - **The key is the host's.** The engine asks for it by the mailbox's id (`seal::MailboxKeys`,
+    `Session::mailbox_keys`) and stores none; the desktop keeps it in the system's credential store
+    (`crates/host/src/mailbox_keys.rs`), written and read back before anything is converted, and its
+    owner has it as a recovery key. `mailcraft-cli` reads one with `--recovery-key-file`.
+  - **Without the key nothing is opened, written, swept or begun anew**, whoever asks: each writer
+    looks at the header of the file that is there (`store::vault_of`).
+  - **Turned on or off by writing the mailbox again** (`store_convert.rs`): all of it in the other
+    form beside itself, flushed, read back and compared, and then one rename; `<file>.converting`
+    says that a conversion began: which files it is between (an encrypted one by its id, one in the
+    clear by its length and hash), on which computer, and, once the rename is made, that it was. **Only the run that has just
+    written and checked the new form removes the old one by itself**, and of it only what it copied,
+    and only for as long as the mailbox file is the one it wrote: that is looked at before and while the
+    old form goes, as a cloud drive may put the earlier file back at any moment, and what is left then stays.
+    What a later opening finds stays where it is: a file put back or begun anew at that path, or a
+    folder kept in step with another computer, can make any guess at what is spare wrong. File › Info
+    lists it, and its owner has it removed (still only when the marker and the mailbox file agree on
+    which form is the mailbox's, and all that the file names is in its own folder; once the marker didn't
+    fit a mailbox that was opened it says so, and nothing is removed by it any more) or moved aside,
+    which renames the folders to `….aside-<time>`, listed in File › Info for as long as they are there;
+    until then the encryption isn't changed again. A mailbox whose file name isn't text isn't encrypted. The
+    marker is read a line at a time, within limits. `<file>.encryption` remembers what doesn't fit, that a
+    mailbox is encrypted (one with little mail has no folder to tell by) or in the clear by its owner's
+    choice, the ids it was encrypted by, and the links it was opened through. A file in the clear, or
+    none, where an encrypted mailbox was isn't opened or begun anew until its owner says so; that yes
+    ends when an encrypted one is opened there again, or, where it can't be written down (a full disk),
+    with the program.
+    Turning it on also removes the older plain copies MailCraft kept beside it
+    (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
+    is shown first, looked for again just before the rename: one that they weren't shown stops it. With
+    another mailbox in the folder only the reports that name this one go, and File › Info lists those
+    that don't say, or name a mailbox that isn't there (it may have been renamed). Documents, backups and reports are kept beside the file itself, whatever link it is
+    opened through; those that earlier versions left beside the link are found too, also
+    when the file is opened by its own name later. File › Info lists
+    whatever is in the clear beside an encrypted mailbox, looked for anew, for as long as it is there. **Mail is never lost to it**: only who holds the mailbox's lock converts it
+    or tidies up beside it; it doesn't begin while a cloud drive has content, or a copy kept beside
+    the mailbox, put away; a folder or pack that isn't there is asked about twice, first whether it is
+    gone for good; it goes on without missing or damaged parts only on the owner's say-so, for the
+    very parts they were told of; and what wasn't copied, a part that comes back later, a stand-in,
+    and what isn't MailCraft's stay where they are when the old form is removed. When it fails and
+    what it wrote can't be removed, the owner is told and `<file>.converting` stays, for them to see
+    to in File › Info. What stays when the old form goes includes
+    the encrypted `.damaged-*` and `.changed-*` files when it is turned off, with the content they
+    name. (A sweep of an encrypted mailbox removes nothing while such a file can't be read through;
+    one that only ends in a save cut short can.)
 - **A Send/Receive arrives in pieces.** `mailcraft_net::sync_with` emits what was sent, what the
   server was told, then mail folder by folder (the Inbox first, newest first, fifty at a time),
   each piece safe to apply by itself (`apply_sync_part`), so mail shows while the rest is on its
