@@ -181,7 +181,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 MessageChange::Copy { .. } => copies += 1,
                 MessageChange::Delete { .. } | MessageChange::MovedOut { .. } => deletes += 1,
                 MessageChange::Update { .. } => updates += 1,
-                _ => {}
             }
         }
         if !changes.is_empty() {
