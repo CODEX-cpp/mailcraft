@@ -37,6 +37,7 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
     ("crates/engine/src/io.rs", "reads a file named from outside"),
     ("crates/engine/src/import_pst.rs", "the import's own report"),
     ("crates/net/src/update_download.rs", "a new version of the program, checked by its signature"),
+    ("crates/ui-egui/src/control.rs", "a picture of the window, asked for without a place for it"),
     ("crates/ui-egui/src/theme.rs", "its tests"),
     ("apps/mailcraft/src/control_server.rs", "the control channel's key"),
     ("apps/mailcraft/src/desktop_icons.rs", "the desktop's entry for the program"),

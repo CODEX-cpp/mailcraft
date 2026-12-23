@@ -32,7 +32,7 @@ pub struct ModDecl {
     pub name: String,
     /// `#[path = "…"]`, as written.
     pub path: Option<String>,
-    /// Compiled natively only.
+    /// Compiled natively only (for [`walk`]: left out).
     pub native: bool,
 }
 
@@ -243,8 +243,8 @@ pub fn scan(text: &str, native: bool) -> Scan {
 }
 
 /// What `find` finds in the code ([`code_only`]) of one file: it is asked at each place, with
-/// whether a word starts there, and answers with what it found. Code that `is_left_out` says of its `cfg(…)` is passed
-/// over, and so is the whole file when `left_out`; a module says which it is (`native`).
+/// whether a word starts there, and answers with what it found. Code whose `cfg(…)` `is_left_out`
+/// is passed over, and so is the whole file when `left_out`; a module says whether it is (`native`).
 pub fn walk(text: &str, left_out: bool, is_left_out: &dyn Fn(&str) -> bool, find: &dyn Fn(&str, usize, bool) -> Option<&'static str>) -> Scan {
     let native = left_out;
     let code = code_only(text);

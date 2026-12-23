@@ -36,6 +36,9 @@ const SETTINGS: &[&str] = &["\"TMPDIR\"", "\"TEMP\"", "\"TMP\""];
 /// Shared temporary folders, at the start of a string.
 const PLACES: &[&str] = &["\"/tmp", "\"/var/tmp", "\"/dev/shm"];
 
+/// Each file that names the temporary folder: the lines, and what it says there.
+type Uses = BTreeMap<PathBuf, Vec<(usize, &'static str)>>;
+
 /// Whether what is under `cfg(pred)` is compiled for tests alone.
 fn is_test_cfg(pred: &str) -> bool {
     never(pred, &|name, value| (name == "test" && value.is_none()).then_some(false))
@@ -64,7 +67,7 @@ fn is_integration_test(root: &Path, path: &Path) -> bool {
 
 /// Each of `files` (under `root`) that names the temporary folder outside the tests, with where.
 /// Tests are the files only a test declares as its module; everything else is read.
-pub fn uses(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, Vec<(usize, &'static str)>>, String> {
+pub fn uses(root: &Path, files: &[PathBuf]) -> Result<Uses, String> {
     let mut scans = BTreeMap::new();
     for file in files {
         let text = std::fs::read_to_string(root.join(file)).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -107,7 +110,7 @@ pub fn parse_list(list: &str) -> Result<BTreeMap<PathBuf, usize>, String> {
 }
 
 /// What is wrong, given where each file names the temporary folder and the list.
-pub fn problems(found: &BTreeMap<PathBuf, Vec<(usize, &'static str)>>, listed: &BTreeMap<PathBuf, usize>) -> Vec<String> {
+pub fn problems(found: &Uses, listed: &BTreeMap<PathBuf, usize>) -> Vec<String> {
     let mut out = Vec::new();
     for (path, uses) in found {
         let allowed = listed.get(path).copied().unwrap_or(0);
