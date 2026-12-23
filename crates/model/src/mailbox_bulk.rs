@@ -147,11 +147,12 @@ impl Mailbox {
 
     /// The account and Message-ID of `id` when it is a message kept here as sent whose server's
     /// copy is still to be listed (#2211, #2952): that copy is to be deleted when it is, should the
-    /// message leave its account. (Not one still in the Outbox: nothing says it went.)
+    /// message leave its account. Not one in the Outbox, unless it went and was put back there
+    /// ([`Message::sent_kept`], CodeRabbit on #2964).
     pub(super) fn copy_to_come(&self, id: Id) -> Option<(Id, String)> {
         self.message(id)
             .filter(|m| m.sent_clear && m.server.is_none() && !m.message_id.is_empty())
-            .filter(|m| self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+            .filter(|m| m.sent_kept || self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
             .map(|m| (m.account, m.message_id.clone()))
     }
 

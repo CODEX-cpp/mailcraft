@@ -522,6 +522,36 @@ fn an_answer_taken_in_twice_leaves_a_message_put_back_in_the_outbox() {
     assert_eq!(s.mailbox.message(id).unwrap().folder, s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap());
 }
 
+/// CodeRabbit on #2964: sent, put back in the Outbox and deleted for good there: Outlook.com's copy
+/// is deleted too, listed before (it is taken for the message there as anywhere) or after. Nothing
+/// is noted for a message that had not gone yet.
+#[test]
+fn a_sent_message_deleted_for_good_in_the_outbox_does_not_come_back() {
+    for listed_first in [false, true] {
+        let (mut s, account) = personal();
+        let id = queue_reply(&mut s, account, false);
+        asked(&mut s, account);
+        answered(&mut s, account, id, SendOutcome::Sent, "");
+        let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
+        if listed_first {
+            copy_listed(&mut s, account, FILED);
+        }
+        s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+        if !listed_first {
+            copy_listed(&mut s, account, FILED);
+        }
+        assert!(!s.mailbox.messages.values().any(|m| m.message_id == FILED), "listed first: {listed_first}");
+        assert!(deletes(&s, account, "AAkS1"), "listed first: {listed_first}");
+        assert!(s.mailbox.sent_copies_unwanted.is_empty(), "nothing is left waiting");
+    }
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    assert!(s.mailbox.sent_copies_unwanted.is_empty(), "it had not gone");
+}
+
 /// #2964 review: the same answer taken in twice, before the copy is listed or after, leaves the
 /// message and the copy alone.
 #[test]
