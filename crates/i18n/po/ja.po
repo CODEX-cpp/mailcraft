@@ -10911,6 +10911,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft はこれらのサインインを追跡しなくなりました。システムの資格情報ストアの MailCraft という名前の項目にまだ残っている可能性があります。"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft はこの鍵を追跡しなくなりました。システムの資格情報ストアの MailCraft という名前の項目にまだ残っている可能性があります。"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12888,12 +12894,6 @@ msgstr "このコピーには、貢献者のクレジットが組み込まれて
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "サーバーにあるメールのコピーが、このコンピューターには見つかりませんでした"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "資格情報ストアから応答がありませんでした (Linux では GNOME Keyring または KWallet が提供します)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19703,7 +19703,7 @@ msgid "Stop"
 msgstr "停止"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "追跡をやめる"
@@ -22772,6 +22772,12 @@ msgstr "システムの資格情報ストア"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "システムの資格情報ストアが応答しませんでした (Linux では GNOME Keyring または KWallet が提供します)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "システムの資格情報ストアがロックされているか、ロック解除が拒否されました"
 
@@ -24785,6 +24791,12 @@ msgstr "{what}を元に戻す"
 #, fuzzy
 msgid "Unfolded"
 msgstr "展開されています"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "ストアのロックを解除してもう一度試すか、MailCraft によるこの鍵の追跡をやめてください。その場合、鍵はまだ残っている可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33247,6 +33259,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "資格情報ストアから応答がありませんでした (Linux では GNOME Keyring または KWallet が提供します)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

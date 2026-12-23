@@ -10932,6 +10932,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "O MailCraft não acompanha mais essas entradas. Elas ainda podem estar no armazenamento de credenciais do sistema, em itens com o nome MailCraft."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "O MailCraft não acompanha mais esta chave. Ela ainda pode estar no armazenamento de credenciais do sistema, em um item com o nome MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12912,12 +12918,6 @@ msgstr "Nenhum crédito de colaboradores foi incluído nesta cópia."
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Não foram encontradas cópias neste computador de email que o servidor tem"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nenhum armazenamento de credenciais respondeu (no Linux, GNOME Keyring ou KWallet fornece um)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19734,7 +19734,7 @@ msgid "Stop"
 msgstr "Parar"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Parar de acompanhar"
@@ -22816,6 +22816,12 @@ msgstr "O armazenamento de credenciais do sistema"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "O armazenamento de credenciais do sistema não respondeu (no Linux, o GNOME Keyring ou o KWallet fornece um)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "O armazenamento de credenciais do sistema está bloqueado, ou o desbloqueio foi recusado"
 
@@ -24840,6 +24846,12 @@ msgstr "Desfazer {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Expandido"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Desbloqueie o armazenamento e tente de novo, ou deixe o MailCraft parar de acompanhar a chave: ela ainda pode estar lá."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33465,6 +33477,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nenhum armazenamento de credenciais respondeu (no Linux, GNOME Keyring ou KWallet fornece um)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

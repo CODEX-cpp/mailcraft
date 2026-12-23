@@ -10907,6 +10907,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft 不再跟踪这些登录信息。它们可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft 不再跟踪此密钥。它可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12882,12 +12888,6 @@ msgstr "此版本未内置贡献者名单。"
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "在此计算机上未找到服务器上已有邮件的副本"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "没有凭据存储响应（在 Linux 上，GNOME Keyring 或 KWallet 可提供凭据存储）"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19690,7 +19690,7 @@ msgid "Stop"
 msgstr "停止"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "停止跟踪"
@@ -22759,6 +22759,12 @@ msgstr "系统的凭证存储"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "系统的凭证存储没有响应（在 Linux 上由 GNOME Keyring 或 KWallet 提供）"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "系统的凭证存储已锁定，或解锁被拒绝"
 
@@ -24772,6 +24778,12 @@ msgstr "撤销 {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "已展开"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "请解锁存储后重试，或让 MailCraft 停止跟踪此密钥：它可能仍在其中。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33242,6 +33254,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "没有凭据存储响应（在 Linux 上，GNOME Keyring 或 KWallet 可提供凭据存储）"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

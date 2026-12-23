@@ -1074,22 +1074,32 @@ impl<'a> Forgetting<'a> {
             return (keys, closed);
         }
         let mut failed = Vec::new();
+        let mut done = Vec::new();
         let mut trouble = None;
         let mut keys = keys.into_iter();
         for key in keys.by_ref() {
             // (Found and deleted is gone. An older copy may still sit in a locked keyring: nothing
             // tells of it, and a name kept for that would never go.)
-            let gone = match self.store.remove_found(&key) {
-                Ok(found) => (found || self.state == StoreState::Open) && matches!(self.store.read(&key), Ok(None)),
-                Err(_) => false,
-            };
+            let found = self.store.remove_found(&key);
+            let gone = found.is_ok() && matches!(self.store.read(&key), Ok(None));
             let said = self.store.take_trouble();
             if !gone || said.is_some() {
                 failed.push(key);
+            } else {
+                done.push((key, found == Ok(true)));
             }
             if said.is_some() && std::mem::replace(&mut trouble, said).is_some() {
                 break;
             }
+        }
+        // (A store that locks itself meanwhile may answer with success and nothing, even between
+        // two pieces of one entry: then nothing here is shown to be gone. Not found is gone only in
+        // a store that is open as a whole, before and after.)
+        if !done.is_empty() {
+            let now = self.store.state();
+            let steady = now == StoreState::Open || now == self.state;
+            let open = now == StoreState::Open && self.state == StoreState::Open;
+            failed.extend(done.into_iter().filter(|(_, found)| !(open || (*found && steady))).map(|(key, _)| key));
         }
         (keys.chain(failed).collect(), trouble)
     }
@@ -1104,7 +1114,7 @@ pub(crate) fn delete_and_check(store: &dyn SecretStore, keys: Vec<String>) -> Ve
 /// sign-in: in the status bar once, and under the switch in File › Options.
 pub fn store_trouble_notice(trouble: StoreTrouble) -> String {
     let why = match trouble {
-        StoreTrouble::Unavailable => tl!("No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"),
+        StoreTrouble::Unavailable => tl!("The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"),
         StoreTrouble::Locked => tl!("The system's credential store is locked, or unlocking it was refused"),
     };
     i18n::fmt(tl!("{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."), &[("why", why)])
@@ -4455,16 +4465,15 @@ impl MailApp {
         let mut waiting = Vec::new();
         for (receive, started) in std::mem::take(&mut self.dav_forgetting) {
             match receive.try_recv() {
-                Ok((confirmed, trouble)) => match trouble {
-                    Some(trouble) => self.note_secret_trouble(trouble),
-                    None => {
-                        // A name the settings give again, or that a password is held under now
-                        // (they were put back while the store was asked), is in use: it stays
-                        // noted, for Remove all data.
-                        let in_use = self.dav_keys_in_use();
-                        self.ui.remembered_keys.retain(|key| !confirmed.contains(key) || in_use.contains(key));
-                    }
-                },
+                Ok((confirmed, trouble)) => {
+                    // A name the settings give again, or that a password is held under now
+                    // (they were put back while the store was asked), is in use: it stays
+                    // noted, for Remove all data.
+                    let in_use = self.dav_keys_in_use();
+                    self.ui.remembered_keys.retain(|key| !confirmed.contains(key) || in_use.contains(key));
+                    let left: Vec<String> = started.into_iter().filter(|key| !confirmed.contains(key)).collect();
+                    self.say_what_stayed(&left, trouble);
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push((receive, started)),
                 // (The thread ended without an answer: the names stay noted.)
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
@@ -4703,29 +4712,33 @@ impl MailApp {
             .into_iter()
             .flat_map(|kind| Self::secret_keys_of(kind, a))
             .chain(dav)
-            .collect();
-        for key in self.forget_entries(named) {
-            self.secret_cache.remove(&key);
+            .collect::<Vec<_>>();
+        for key in &named {
+            self.secret_cache.remove(key);
         }
+        self.forget_entries(named);
     }
 
     /// Delete these entries, and the names of those that went from `remembered_keys`; the owner is
-    /// told when a noted one may have stayed. Gives the names that went.
-    pub(crate) fn forget_entries(&mut self, mut keys: Vec<String>) -> Vec<String> {
-        let Some(store) = self.services.secrets.clone() else { return Vec::new() };
+    /// told when a noted one may have stayed.
+    pub(crate) fn forget_entries(&mut self, mut keys: Vec<String>) {
+        let Some(store) = self.services.secrets.clone() else { return };
         // (The noted ones first: a store that is shut is asked about one alone.)
         keys.sort_by_key(|key| !self.ui.remembered_keys.contains(key));
         let (left, trouble) = Forgetting::start(&*store, keys.first()).forget(keys.clone());
         self.read_overtaken(&keys, &left);
+        self.ui.remembered_keys.retain(|key| !keys.contains(key) || left.contains(key));
+        self.say_what_stayed(&left, trouble);
+    }
+
+    /// Say why the store couldn't be used, once a session, and when a noted one of `left` may stay.
+    fn say_what_stayed(&mut self, left: &[String], trouble: Option<StoreTrouble>) {
         if let Some(trouble) = trouble {
             self.note_secret_trouble(trouble);
         }
         if left.iter().any(|key| self.ui.remembered_keys.contains(key)) {
             self.status(tl!("What was remembered may still be in the system's credential store, in entries named MailCraft."));
         }
-        keys.retain(|key| !left.contains(key));
-        self.ui.remembered_keys.retain(|key| !keys.contains(key));
-        keys
     }
 
     /// Forget only this account's rejected refresh grant, including the in-memory cache.

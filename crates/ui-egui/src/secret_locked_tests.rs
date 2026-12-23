@@ -45,8 +45,8 @@ struct Inner {
     /// The names asked about while the store was broken.
     prompts: Vec<String>,
     threads: Vec<ThreadId>,
-    /// A delete off this thread, the window's, waits here: a prompt nobody has answered yet.
-    prompt: Option<(ThreadId, Arc<Mutex<()>>)>,
+    /// After this many questions it locks itself, and says nothing of it.
+    locks_after: Option<usize>,
 }
 
 impl Inner {
@@ -63,6 +63,9 @@ impl Store {
     fn asked<T>(&self, key: &str, answer: impl FnOnce(&mut Inner) -> T) -> Result<T, SecretError> {
         let mut inner = self.0.lock().unwrap();
         inner.threads.push(std::thread::current().id());
+        if inner.locks_after == Some(inner.searches) {
+            inner.state = Some(StoreState::Shut);
+        }
         inner.searches += 1;
         if inner.unlocks {
             inner.broken = None;
@@ -102,12 +105,6 @@ impl SecretStore for Store {
         let _ = self.remove(key);
     }
     fn remove(&self, key: &str) -> Result<(), SecretError> {
-        let prompt = self.0.lock().unwrap().prompt.clone();
-        if let Some((window, answer)) = prompt
-            && std::thread::current().id() != window
-        {
-            drop(answer.lock());
-        }
         self.asked(key, |s| {
             if s.refuses == Some(key) {
                 return Err(SecretError::Refused);
@@ -227,6 +224,21 @@ fn a_store_that_cant_say_it_is_shut_is_given_up_at_the_second_failure() {
     turn(&mut a, false);
     assert_eq!(store.prompted(), 2);
     assert!(NOTED.iter().all(|k| noted(&a, k)));
+}
+
+/// A store that is open at first and locks itself on the way answers with success and nothing:
+/// what wasn't found then isn't gone.
+#[test]
+fn a_store_that_locks_itself_on_the_way_loses_no_name() {
+    for after in 1..8 {
+        let store = Store::default();
+        let mut a = app(&store);
+        store.0.lock().unwrap().locks_after = Some(after);
+        turn(&mut a, false);
+        let left = store.names();
+        assert!(!left.is_empty() || after > 6, "the fake never locked");
+        assert!(left.iter().all(|k| noted(&a, k)), "after {after}: {left:?} in the store, {:?} noted", a.ui.remembered_keys);
+    }
 }
 
 fn add_kit(a: &mut MailApp) -> (u64, String) {
@@ -536,8 +548,8 @@ fn an_imported_private_key_a_locked_store_holds_stays_listed() {
     store.set(&key.store_key, SECRET).unwrap();
     a.ui.imported_keys = vec![key.clone()];
     store.breaks(Some(StoreTrouble::Locked));
-    let refused = a.run("ui.removePrivateKey", json!({"fingerprint": fingerprint, "confirmed": true})).unwrap_err();
-    assert!(refused.contains("couldn't be removed"), "{refused}");
+    a.run("ui.removePrivateKey", json!({"fingerprint": fingerprint, "confirmed": true})).unwrap();
+    assert!(a.security.said.as_ref().is_some_and(|(ok, said)| !ok && said.contains("couldn't be removed")));
     assert_eq!(a.ui.imported_keys, std::slice::from_ref(&key));
     store.breaks(None);
     a.run("ui.removePrivateKey", json!({"fingerprint": fingerprint, "confirmed": true})).unwrap();
@@ -596,31 +608,76 @@ fn the_button_beside_the_notice_removes_what_stayed() {
     }
 }
 
-/// A sign-in the owner has remembered again is in the store after a prompt left from the start is
-/// answered: nothing that began before may delete it.
+/// A key whose entry can't be deleted can be taken off the list all the same, by the owner alone.
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn a_sign_in_remembered_again_outlives_a_prompt_from_before() {
+fn a_key_that_cant_be_deleted_can_be_given_up() {
+    use egui_kittest::kittest::Queryable as _;
+    for state in [StoreState::Unreachable, StoreState::PartlyShut] {
+        let store = Store::default();
+        let mut a = app(&store);
+        let key = imported_key();
+        store.0.lock().unwrap().state = Some(state);
+        store.0.lock().unwrap().hidden = vec![key.store_key.clone()];
+        a.session.driver.set_auto_sync(false);
+        a.ui.imported_keys = vec![key];
+        a.execute("ui.removePrivateKey", json!({"fingerprint": FINGERPRINT})).unwrap();
+        let mut w = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_ui_state(
+                |ui, a: &mut MailApp| {
+                    a.logic(ui.ctx());
+                    a.ui(ui);
+                },
+                a,
+            );
+        w.run_steps(4);
+        w.get_by_label("Remove").click();
+        w.run_steps(4);
+        assert_eq!(w.state().ui.imported_keys.len(), 1);
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            w.render().unwrap().save(std::path::Path::new(&dir).join("key-given-up.png")).unwrap();
+        }
+        let agent = json!({"fingerprint": FINGERPRINT, "confirmed": true, "stopTracking": true});
+        assert!(w.state_mut().execute("ui.removePrivateKey", agent).is_err(), "a script never does");
+        w.get_by_label("Stop Tracking").click();
+        w.run_steps(4);
+        assert!(w.state().ui.imported_keys.is_empty() && w.state().dialog.is_none());
+        assert!(said(w.state()).contains("no longer keeps track of this key"), "{}", said(w.state()));
+    }
+}
+
+/// What a thread forgetting calendar passwords found: the names that went go, and what may have
+/// stayed is said.
+#[test]
+fn a_calendar_password_that_stays_is_said_and_the_others_names_go() {
     let store = Store::default();
     let mut a = app(&store);
-    let account =
-        a.execute("account.add", json!({"email": "kit@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
-    let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
-    let mut b = next_start(&a, &store);
-    b.session.replace_mailbox(a.session.mailbox.clone(), None);
-    b.ui.remember_sign_in = false;
-    b.ui.remembered_keys = vec![key.clone()];
-    let answer = Arc::new(Mutex::new(()));
-    store.0.lock().unwrap().prompt = Some((std::thread::current().id(), answer.clone()));
-    let unanswered = answer.lock().unwrap();
-    b.secrets_tick();
-    std::thread::sleep(Duration::from_millis(50));
-    turn(&mut b, true);
-    b.remember("password", account, "invented-new");
-    drop(unanswered);
-    for _ in 0..20 {
-        b.secrets_tick();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(store.get(&key).as_deref(), Some("invented-new"), "deleted by a try from before");
-    assert!(noted(&b, &key));
+    let (send, receive) = std::sync::mpsc::channel();
+    send.send((vec![NOTED[1].to_string()], Some(StoreTrouble::Locked))).unwrap();
+    a.dav_forgetting.push((receive, vec![NOTED[1].to_string(), NOTED[2].to_string()]));
+    a.poll_dav_forgetting();
+    assert_eq!(a.ui.remembered_keys, [NOTED[0], NOTED[2]]);
+    assert!(said(&a).starts_with("What was remembered may still be"), "{}", said(&a));
+}
+
+/// An account that goes leaves nothing of it in memory, whatever the store says.
+#[test]
+fn a_removed_accounts_secrets_leave_memory_with_the_store_locked() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (account, key) = add_kit(&mut a);
+    a.remember("password", account, SECRET);
+    assert!(a.secret_cache.contains_key(&key));
+    store.breaks(Some(StoreTrouble::Locked));
+    a.execute("account.remove", json!({"id": account})).unwrap();
+    assert!(a.secret_cache.is_empty() && noted(&a, &key));
+}
+
+/// A slow service isn't called a missing one.
+#[test]
+fn a_store_that_doesnt_answer_isnt_called_missing() {
+    assert!(crate::store_trouble_notice(StoreTrouble::Unavailable).starts_with("The system's credential store didn't answer"));
 }

@@ -10933,6 +10933,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft אינו עוקב עוד אחר פרטי ההתחברות האלה. ייתכן שהם עדיין נמצאים במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft אינו עוקב עוד אחר מפתח זה. ייתכן שהוא עדיין נמצא במאגר פרטי ההתחברות של המערכת, ברשומה בשם MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12913,12 +12919,6 @@ msgstr "עותק זה נבנה ללא רשימת קרדיטים של תורמי�
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "לא נמצאו במחשב זה עותקים של דואר שנמצא בשרת"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "אף מאגר פרטי התחברות לא הגיב (במערכת Linux, השירותים GNOME Keyring או KWallet מספקים מאגר כזה)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19735,7 +19735,7 @@ msgid "Stop"
 msgstr "עצירה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "הפסקת מעקב"
@@ -22817,6 +22817,12 @@ msgstr "מאגר פרטי ההתחברות של המערכת"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "מאגר פרטי ההתחברות של המערכת לא הגיב (ב-Linux הוא מסופק על ידי GNOME Keyring או KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "מאגר פרטי ההתחברות של המערכת נעול, או שבקשת הפתיחה שלו נדחתה"
 
@@ -24841,6 +24847,12 @@ msgstr "ביטול: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "פרוש"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "יש לפתוח את המאגר ולנסות שוב, או לאפשר ל-MailCraft להפסיק לעקוב אחר המפתח: ייתכן שהוא עדיין יהיה שם."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33470,6 +33482,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "אף מאגר פרטי התחברות לא הגיב (במערכת Linux, השירותים GNOME Keyring או KWallet מספקים מאגר כזה)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

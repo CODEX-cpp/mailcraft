@@ -117,7 +117,9 @@ mod os {
     /// with its database closed.
     #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
     pub(super) fn seen(mut collections: Vec<String>, locked: impl Fn(&str) -> bool) -> StoreState {
-        // (GNOME Keyring's own for the session is in memory, always open, and nothing of ours.)
+        // (GNOME Keyring's own for the session is in memory, always open, and nothing of ours is
+        // in it. Known by its path alone: another service's collection of that name is left out
+        // too, and its being locked isn't seen.)
         collections.retain(|path| !path.ends_with("/collection/session"));
         let shut = collections.iter().filter(|path| locked(path)).count();
         match shut {

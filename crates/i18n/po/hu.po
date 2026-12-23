@@ -10914,6 +10914,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "A MailCraft már nem követi ezeket a bejelentkezéseket. Még a rendszer hitelesítőadat-tárolójában lehetnek, MailCraft nevű bejegyzésekben."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "A MailCraft már nem követi ezt a kulcsot. Még a rendszer hitelesítőadat-tárolójában lehet, egy MailCraft nevű bejegyzésben."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12890,12 +12896,6 @@ msgstr "Nem építettek be hozzá hozzájáruló krediteket."
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Nem találtak másolatot ezen a számítógépen a szervere"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nem válaszolt hiteles bolt (a Linux, a GNOME Keyring vagy a KWallet biztosít egyet)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19701,7 +19701,7 @@ msgid "Stop"
 msgstr "Állj!"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Követés leállítása"
@@ -22783,6 +22783,12 @@ msgstr "A rendszer hiteles boltja."
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "A rendszer hitelesítőadat-tárolója nem válaszolt (Linuxon a GNOME Keyring vagy a KWallet biztosítja)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "A rendszer hiteles boltja zárva van, vagy nem volt hajlandó kinyitni."
 
@@ -24805,6 +24811,12 @@ msgstr "Visszavonás: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Kinyitva"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Oldja fel a tárolót, és próbálja újra, vagy hagyja, hogy a MailCraft ne kövesse tovább a kulcsot: ekkor az még ott lehet."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33428,6 +33440,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nem válaszolt hiteles bolt (a Linux, a GNOME Keyring vagy a KWallet biztosít egyet)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

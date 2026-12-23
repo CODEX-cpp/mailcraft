@@ -10469,6 +10469,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft ne suit plus ces connexions. Elles peuvent encore se trouver dans le magasin d'identifiants du système, dans des entrées nommées MailCraft."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft ne suit plus cette clé. Elle peut encore se trouver dans le magasin d'identifiants du système, dans une entrée nommée MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12411,12 +12417,6 @@ msgstr "Aucune liste de contributeurs n'est incluse dans cette copie."
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Aucune copie sur cet ordinateur du courrier que possède son serveur n'a été trouvée"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Aucun magasin d'identifiants n'a répondu (sous Linux, GNOME Keyring ou KWallet en fournit un)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19140,7 +19140,7 @@ msgid "Stop"
 msgstr "Arrêter"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Ne plus suivre"
@@ -22208,6 +22208,12 @@ msgstr "Le magasin d'identifiants du système"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Le magasin d'identifiants du système n'a pas répondu (sous Linux, GNOME Keyring ou KWallet en fournit un)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Le magasin d'identifiants du système est verrouillé, ou son déverrouillage a été refusé"
 
@@ -24220,6 +24226,12 @@ msgstr "Annuler {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Déplié"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Déverrouillez le magasin et réessayez, ou laissez MailCraft ne plus suivre la clé : elle peut alors encore s'y trouver."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -32786,6 +32798,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Aucun magasin d'identifiants n'a répondu (sous Linux, GNOME Keyring ou KWallet en fournit un)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

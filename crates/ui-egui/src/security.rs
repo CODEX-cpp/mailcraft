@@ -411,18 +411,35 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if app.driven {
         return Err(tl!("Your own key is removed only by you, in the window").to_string());
     }
+    // The entry couldn't be deleted, and the owner gives it up.
+    let given_up = p.get("stopTracking").and_then(Value::as_bool) == Some(true);
     let gone = match (&app.services.secrets, crate::own_keys::is_store_name(&key.store_key)) {
+        _ if given_up => true,
         (Some(store), true) => crate::delete_and_check(store.as_ref(), vec![key.store_key.clone()]).is_empty(),
         // (Nothing of the store's but a key's own name is ever deleted.)
         (None, _) | (_, false) => true,
     };
     if !gone {
         let said = tl!("The key couldn't be removed from the system's credential store.").to_string();
-        app.security.said = Some((false, said.clone()));
-        return Err(said);
+        let text = format!(
+            "{said}\n\n{}",
+            tl!("Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there.")
+        );
+        app.security.said = Some((false, said));
+        app.set_dialog(Some(Dialog::Confirm {
+            command: "ui.removePrivateKey".to_string(),
+            params: json!({"fingerprint": key.fingerprint}),
+            ask: Box::new(Question::new(tl!("Remove Your Key"), text, tl!("Stop Tracking"), json!({"confirmed": true, "stopTracking": true}))),
+        }));
+        return Ok(json!({"pending": "confirm"}));
     }
     app.ui.imported_keys.retain(|k| k.store_key != key.store_key);
-    let said = tl!("The key was removed from this computer.").to_string();
+    let said = if given_up {
+        tl!("MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft.")
+    } else {
+        tl!("The key was removed from this computer.")
+    }
+    .to_string();
     app.status(said.clone());
     app.security.said = Some((true, said));
     Ok(json!({"removed": key.fingerprint}))

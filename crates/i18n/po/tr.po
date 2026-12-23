@@ -10936,6 +10936,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft bu oturum açma bilgilerini artık izlemiyor. Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde olabilirler."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft bu anahtarı artık izlemiyor. Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı bir girdide olabilir."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12916,12 +12922,6 @@ msgstr "Bu kopyaya katkıda bulunanların adları eklenmemiş."
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Sunucusundaki postaların bu bilgisayarda kopyası bulunamadı"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Hiçbir kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19738,7 +19738,7 @@ msgid "Stop"
 msgstr "Durdur"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "İzlemeyi Bırak"
@@ -22820,6 +22820,12 @@ msgstr "Sistemin kimlik bilgisi deposu"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Sistemin kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemin kimlik bilgisi deposu kilitli veya kilidini açma reddedildi"
 
@@ -24844,6 +24850,12 @@ msgstr "Geri Al: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Genişletilmiş"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Deponun kilidini açıp yeniden deneyin veya MailCraft'ın anahtarı izlemeyi bırakmasına izin verin: anahtar o zaman hâlâ orada olabilir."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33468,6 +33480,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Hiçbir kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"

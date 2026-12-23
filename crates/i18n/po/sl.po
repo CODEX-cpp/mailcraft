@@ -10980,6 +10980,12 @@ msgid "MailCraft no longer keeps track of these sign-ins. They may still be in t
 msgstr "MailCraft tem prijavam ne sledi več. Morda so še vedno v sistemski shrambi poverilnic, v vnosih z imenom MailCraft."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft temu ključu ne sledi več. Morda je še vedno v sistemski shrambi poverilnic, v vnosu z imenom MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12966,12 +12972,6 @@ msgstr "V to kopijo niso vgrajene zahvale sodelavcem."
 #, fuzzy
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Na tem računalniku ni bilo najdenih kopij pošte, ki jo ima strežnik"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nobena shramba poverilnic ni odgovorila (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -19802,7 +19802,7 @@ msgid "Stop"
 msgstr "Ustavi"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Prenehaj slediti"
@@ -22910,6 +22910,12 @@ msgstr "Sistemska shramba poverilnic"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Sistemska shramba poverilnic se ni odzvala (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemska shramba poverilnic je zaklenjena ali pa je bilo odklepanje zavrnjeno"
 
@@ -24956,6 +24962,12 @@ msgstr "Razveljavi {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Razprto"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Odklenite shrambo in poskusite znova ali pustite, da MailCraft ključu ne sledi več: morda je potem še vedno tam."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -33901,6 +33913,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nobena shramba poverilnic ni odgovorila (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
 
 #, fuzzy
 #~ msgid "{n} remembered sign-in could not be removed from the credential store"
