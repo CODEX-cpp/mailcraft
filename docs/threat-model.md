@@ -5,9 +5,9 @@
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
 vulnerability is in [`SECURITY.md`](../SECURITY.md). A claim here that the code doesn't keep is a
-bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA
-specification, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
-this threat model goes further than CASA, and is never weaker.
+bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA and
+DASA specifications, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
+this threat model goes further than they do, and is never weaker.
 
 ## Assets
 
@@ -65,7 +65,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
   look shows (the text part when no look shows the HTML), an agent is told when that left out
   words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
-  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. A signature is checked over what the pane's own MIME reader finds in the message (the signed part and the signature part, or the text an inline signature is in, its transfer encoding undone as the body's is), never over what another reading of the same bytes finds, so that a signature of the whole message is one of all the text, HTML and files the pane shows. (Not of its header: the subject, the date and the name beside the sender's address aren't signed, and only the address is compared with the signer's.) An inline signature is looked for only in a text the pane shows as the body (never one it shows as a file), in a character set whose bytes are the lines it shows (not UTF-16 or ISO-2022-JP). Its armour headers are shown and not signed: any in its signature block (`Comment:`, and the `Version:` older programs write too), more than one `Hash:` line before the text, or one of over 80 characters or with white space other than spaces in it, makes the message at best partly signed. The base64 of its signature block is shown too and could spell words: the block must be the one signature as a program writes it (even lines of 60 to 76 characters, no blank ones, its own checksum if any), with nothing beside its signer's own key id and fingerprint in the part of it nobody signed; any more, or a `- ` before a line that needed none, makes the message partly signed. So does more blank space than programs leave, which nobody signed either and which could put the signed words out of sight: a stray CR at a line's end, over 80 spaces and tabs there, or over 16 bytes of white space before the block or after it (or, in a message a server gives in a signed one's place, over 16 bytes more of it in the text than was signed). So does a name of the signature's own file that no mail program gives it, and a character set, which nobody signed either, that shows an inline text as other than the UTF-8 its bytes are, in the clear or inside an encryption. Whatever the check takes for the whole message, OpenPGP's or S/MIME's, it is said of all of it only when the pane shows the HTML and the lines of text that were signed, and no file but those that were, by name, type, `Content-ID` and bytes (a file whose bytes can't be had isn't known to be one; one sent as text may have LF line ends for the CRLF that was signed, as mail kept in a file of LF lines has, and so may an OpenPGP signature's own file, but one sent in base64 has to be the same bytes), so that a server that gives other files or HTML in a signed message's place doesn't keep its signature. A signature's part is never opened as a `winmail.dat`. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
   on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
   time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
   text part. Phones decide by
@@ -286,9 +286,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
   Team" is a list's for its member and makes none either (nor, with the list's own `List-Id` or
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
-  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (a
-  shared mailbox's too) only for a failed check, since anybody can write them on a message; Junk
-  E-mail is checked. A message's links are gathered in every look its style sheets give it (a
+  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
+  account's aliases and a shared mailbox's too) only for a failed check, since
+  anybody can write them on a message. An alias's domain is the organisation's too, unless it is
+  a public mail provider's, so a colleague there isn't tagged External. Junk E-mail is checked. A
+  message's links are gathered in every look its style sheets give it (a
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
@@ -349,8 +351,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   backslash, a control character, no `//`, a space or `%` in the host) is no link. The opener is
   a program given that one string as its argument, never a shell (`rundll32.exe url.dll,
   FileProtocolHandler` on Windows, `open` on macOS, `$BROWSER` and the desktops' openers
-  elsewhere); `mailto:` and `tel:` are written without spaces or quotes first. There is no UTS
-  \#46 mapping: a name is shown and launched as written, lower-cased.
+  elsewhere, `$BROWSER` for web pages only); `mailto:` and `tel:` are written without spaces or
+  quotes first. There is no UTS \#46 mapping: a name is shown and launched as written,
+  lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
   every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
@@ -367,7 +370,25 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   an address taken off the list isn't sent. A reply's From is picked from the original's To, Cc,
   `X-Original-To` and `Delivered-To`, but only among the owner's own addresses: what a sender
   writes there can't make the owner's mail claim to be from an address the owner didn't list.
-  An agent changes the list only on the owner's yes (class accounts), shown every address.
+  An agent changes the list only on the owner's yes (class accounts), shown every address and
+  its kind. Each alias listed is the owner's own (#3056): mail from it is warned of only when the
+  account's server says it failed DMARC, or SPF where it gives no DMARC verdict
+  (`auth_results::failed_check`; a DKIM failure alone isn't one), is never tagged External and is
+  never reacted to, and the question an agent's ask puts says so, and that other addresses at its
+  domain are the organisation's unless the domain is a public mail provider's
+  (`crates/engine/src/agent.rs`). Mail from a send-as address is checked as anyone else's.
+- **Whose a sender address is (#1313).** Each sender address is an alias (another address of the
+  owner's own mailbox) or a send-as address (a distribution list, a group, another person's
+  mailbox), as the owner names it; older lists read as aliases, and a kind a file names that
+  this version doesn't know reads as send-as. Only an alias counts as the owner's own
+  (`Account::own_addresses`: left out of Reply All and a reply's Reply-To, its mail answered to
+  its recipients, offered last in search suggestions); a send-as address is only offered in
+  From, since colleagues and spoofers send mail from it too, and mail sent to it is answered
+  from the account's own address. The owner's own copy of mail sent as one (in that account's
+  Sent Items or Outbox) is still the owner's for a reply and Resend. A wrong "send-as" costs the
+  owner a Reply All that keeps that address; a wrong "alias" would treat others' mail as the
+  owner's own. `a_send_as_address_is_never_the_owners_own_and_an_alias_is`
+  (`crates/engine/src/cmd/senders_tests.rs`) asks every reader.
 
 ### A malicious picture host
 
@@ -510,8 +531,11 @@ Watches or changes traffic between MailCraft and its servers.
   the domain, and has the sign-in only after the owner's yes inside it too (AU3-V1, as §3.1.5.4 asks
   the user, and RFC 9525 §6.1.1 lets a name from the DNS be checked against only once the user has
   associated it). A forged or stale alias costs a question, never the password.
-- The one thing fetched over plain `http` is a picture the owner asked for, when that is the address
-  the message gives; nothing of the owner's travels with it.
+- The one thing that can be fetched over plain `http` is a picture the owner asked for whose address
+  is `http`: it is asked for over `https` first, and over `http` only when no encrypted
+  connection to its server can be made and the owner says so for that message; with that yes too, each
+  server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
+  answer there isn't taken to have none; nothing of the owner's travels with it.
 
 ### A hostile mailbox or import file
 
@@ -673,7 +697,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   from `Debug` output (`SyncRequest`, `Tokens` in `crates/model/src/sync.rs`) and from error text. Access tokens are never stored.
   `ui.json` holds the key names of the entries MailCraft wrote, moved or read (`rememberedKeys`,
   names only), so that the full wipe and turning Remember sign-in off delete all of them, whichever
-  mailbox they were for, and report any that stay (AU2-18, AU3-18); removing an account deletes
+  mailbox they were for, and report any that stay (AU2-18, AU3-18). Those names are sealed with the
+  settings: while they can't be read (the credential store is locked, or has another key), turning it
+  off deletes the entries of the accounts of the mailbox that is open, says that others may remain, and
+  deletes the others once the names can be read, even if it is on again by then; removing an account deletes
   its entries under every name it may have had. A secret belongs to one confirmed account as it
   is: it is kept under that account's own name (its address and its servers, and for an Exchange
   server account the certificate it trusts besides the system's) and read and written by that
@@ -884,8 +911,16 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built
   (#30).
-- **The mailbox isn't encrypted at rest.** It relies on the operating system's disk encryption
-  (BitLocker, FileVault, LUKS, GELI).
+- **The mailbox isn't encrypted at rest unless its owner turns that on** (File › Info; desktop only).
+  Off, it relies on the operating system's disk encryption (BitLocker, FileVault, LUKS, GELI). On,
+  the mailbox file, content, header blocks and calendar documents are sealed (AES-256-GCM) under a
+  key in the system's credential store, against somebody who has the disk or a copy of the files.
+  It doesn't protect against a program running as the owner, who can ask that store; it doesn't
+  cover MailCraft's settings, downloaded pictures, opened attachments, logs, or what is exported or
+  saved; sizes, counts and times of files show; an earlier state of the whole mailbox put back isn't
+  noticed, but a file in the clear put in its place isn't opened until its owner says so. What couldn't
+  be removed, or may be another mailbox's, is listed in File › Info while it is there. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
+  a snapshot or in a backup. With the key and the recovery key both lost, the mailbox is lost.
 - **Builds not signed by Windows or macOS.** Releases carry MailCraft's own signature over their
   checksums, which the program checks before it installs an update, but the Windows and macOS
   builds aren't code-signed yet, so the systems warn before running them; check a first download
