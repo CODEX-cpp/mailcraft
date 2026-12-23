@@ -1042,6 +1042,17 @@ pub(crate) struct Stayed {
     pub(crate) there: Vec<String>,
 }
 
+/// What became of an entry that a forget went over while the store was being read.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Overtaken {
+    /// It is being deleted: how that ended isn't known yet.
+    Asked,
+    /// It may still be there: noted, if the read found it.
+    Stayed,
+    /// Gone, or given up by the owner: it stays so, whatever a later removal can't do.
+    Gone,
+}
+
 /// Deleting entries from the credential store, whose state is asked once for all of them (#3186).
 pub(crate) struct Forgetting<'a> {
     store: &'a dyn SecretStore,
@@ -2300,9 +2311,9 @@ pub struct MailApp {
     secrets_asked: Option<(u64, bool)>,
     /// The names of the entries noted when a forget of them all began ([`MailApp::secrets_forgotten`]).
     secrets_noted: Vec<String>,
-    /// The names a forget went over while [`Self::secret_read`] was under way, and whether their
-    /// entries are gone (or given up): what the read brings of them is from before.
-    read_forgotten: std::collections::HashMap<String, bool>,
+    /// The names a forget went over while [`Self::secret_read`] was under way: what the read brings
+    /// of them is from before.
+    read_forgotten: std::collections::HashMap<String, Overtaken>,
     /// Send/Receive the owner asked for, held until the store has answered.
     sync_after_secrets: Vec<Value>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
@@ -4659,7 +4670,7 @@ impl MailApp {
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(keys.iter().cloned());
         }
-        self.read_overtaken(&keys, &[]);
+        self.read_overtaken(&keys, Overtaken::Asked);
         keys
     }
 
@@ -4670,19 +4681,21 @@ impl MailApp {
             return Err(tl!("Turn remembering off first").to_string());
         }
         let names = std::mem::take(&mut self.ui.remembered_keys);
-        self.read_forgotten.values_mut().for_each(|gone| *gone = true);
-        self.read_overtaken(&names, &[]);
+        self.read_forgotten.values_mut().for_each(|became| *became = Overtaken::Gone);
+        self.read_overtaken(&names, Overtaken::Gone);
         self.status(names_forgotten());
         Ok(json!({"value": false}))
     }
 
-    /// `keys` were forgotten, all but those `left`: a read of the store under way brought them
-    /// from before ([`Self::poll_secret_read`]).
-    fn read_overtaken(&mut self, keys: &[String], left: &[String]) {
+    /// What `became` of `keys` in a forget: a read of the store under way brings them from before
+    /// it ([`Self::poll_secret_read`]).
+    fn read_overtaken<'k>(&mut self, keys: impl IntoIterator<Item = &'k String>, became: Overtaken) {
         if self.secret_read.is_some() {
             for key in keys {
-                // A name given up or gone stays so, whatever a later removal couldn't do.
-                *self.read_forgotten.entry(key.clone()).or_default() |= !left.contains(key);
+                let known = self.read_forgotten.entry(key.clone()).or_insert(became);
+                if *known != Overtaken::Gone {
+                    *known = became;
+                }
             }
         }
     }
@@ -4692,7 +4705,8 @@ impl MailApp {
     /// guessed ones nothing says there is an entry.
     pub(crate) fn secrets_forgotten(&mut self, left: Stayed) -> Vec<String> {
         let Stayed { names: mut left, there } = left;
-        self.read_overtaken(&left, &left);
+        self.read_overtaken(&left, Overtaken::Stayed);
+        self.read_forgotten.values_mut().filter(|became| **became == Overtaken::Asked).for_each(|became| *became = Overtaken::Gone);
         let noted = std::mem::take(&mut self.secrets_noted);
         left.retain(|key| noted.contains(key) || there.contains(key));
         self.ui.remembered_keys = left.clone();
@@ -4763,7 +4777,9 @@ impl MailApp {
         // (The noted ones first: a store that is shut is asked about one alone.)
         keys.sort_by_key(|key| !self.ui.remembered_keys.contains(key));
         let (left, trouble) = Forgetting::start(&*store, keys.first()).forget(keys.clone());
-        self.read_overtaken(&keys, &left.names);
+        let (stayed, gone): (Vec<_>, Vec<_>) = keys.iter().partition(|key| left.names.contains(key));
+        self.read_overtaken(stayed, Overtaken::Stayed);
+        self.read_overtaken(gone, Overtaken::Gone);
         self.ui.remembered_keys.retain(|key| !keys.contains(key) || left.names.contains(key));
         self.say_what_stayed(&left.names, trouble);
     }

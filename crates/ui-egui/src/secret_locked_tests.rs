@@ -362,6 +362,25 @@ fn a_read_overtaken_by_a_forget_brings_nothing_back() {
     assert!(a.read_forgotten.is_empty());
 }
 
+/// An entry never noted, behind a store that is shut when remembering is turned off, is noted when
+/// a read from before brings it: nothing deleted it.
+#[test]
+fn a_read_under_way_notes_an_entry_the_shut_store_kept() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (_, key) = add_kit(&mut a);
+    a.ui.remembered_keys.clear();
+    store.breaks(Some(StoreTrouble::Locked));
+    let (send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    turn(&mut a, false);
+    let answers = vec![(key.clone(), Some(SECRET.to_string()))];
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    a.poll_secret_read();
+    assert_eq!(a.ui.remembered_keys, [key]);
+    assert!(a.secret_cache.is_empty(), "remembering is off");
+}
+
 /// The names can be given up, once remembering is off.
 #[test]
 fn the_names_of_what_stayed_can_be_given_up() {

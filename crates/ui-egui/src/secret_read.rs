@@ -191,7 +191,7 @@ impl MailApp {
                     // mailbox is open then (AU3-18).
                     // (Forgotten since: gone, or kept by the store and then noted alone.)
                     let overtaken = forgotten.get(&key);
-                    if overtaken != Some(&true) {
+                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
                         self.index_secret_key(key.clone());
                     }
                     if overtaken.is_none() {
