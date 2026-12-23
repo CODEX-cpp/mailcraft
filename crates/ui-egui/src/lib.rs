@@ -4684,15 +4684,15 @@ impl MailApp {
         }
     }
 
-    /// Note what is left once the entries were deleted: the names noted before and not shown to be
-    /// gone. Gives those to tell the owner of: with them, the guessed ones that are there. Of the
-    /// other guessed ones nothing says there is an entry.
+    /// Note what is left once the entries were deleted, and give it to tell the owner of: the names
+    /// noted before and not shown to be gone, and the guessed ones that are there. Of the other
+    /// guessed ones nothing says there is an entry.
     pub(crate) fn secrets_forgotten(&mut self, left: Stayed) -> Vec<String> {
         let Stayed { names: mut left, there } = left;
         self.read_overtaken(&left, &left);
         let noted = std::mem::take(&mut self.secrets_noted);
-        self.ui.remembered_keys = left.iter().filter(|key| noted.contains(key)).cloned().collect();
         left.retain(|key| noted.contains(key) || there.contains(key));
+        self.ui.remembered_keys = left.clone();
         // The addresses of subscribed calendars already read stay in memory for the session (the
         // owner turned remembering off, not the calendars): they are off the store, not off the window.
         self.keep_read_subscription_addresses();

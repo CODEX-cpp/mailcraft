@@ -719,9 +719,11 @@ fn removing_all_data_reports_an_entry_never_noted_that_is_there() {
         store.0.lock().unwrap().entries.retain(|k, _| *k == key);
         setup(&mut store.0.lock().unwrap(), key.clone().leak());
         a.execute("ui.removeAllData", json!({})).unwrap();
-        assert!(a.ui.remembered_keys.is_empty(), "a guessed name isn't saved");
+        let saved = a.ui.remembered_keys.clone();
         let lines = if let Some(Dialog::Report { lines, .. }) = &a.dialog { lines.join("\n") } else { String::new() };
-        (lines.contains(&format!("credential store: {key}")), lines.matches("credential store: ").count())
+        let named = lines.contains(&format!("credential store: {key}"));
+        assert_eq!(saved, if named { vec![key] } else { Vec::new() }, "only the name of an entry that is there is saved");
+        (named, lines.matches("credential store: ").count())
     };
     let (named, lines) = report(&|s, key| s.refuses = Some(key));
     assert!(named && lines <= 2, "{lines}");
@@ -731,6 +733,21 @@ fn removing_all_data_reports_an_entry_never_noted_that_is_there() {
     for trouble in [StoreTrouble::Unavailable, StoreTrouble::Locked] {
         assert!(!report(&|s, _| (s.broken, s.tells) = (Some(trouble), false)).0);
     }
+}
+
+/// An entry that was never noted, and that the store refuses to delete, is noted once it is found:
+/// turning remembering off says so, and leaves a way to try again.
+#[test]
+fn turning_remembering_off_notes_an_entry_it_found_and_couldnt_delete() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (account, key) = add_kit(&mut a);
+    a.remember("password", account, SECRET);
+    a.ui.remembered_keys.clear();
+    store.0.lock().unwrap().entries.retain(|k, _| *k == key);
+    store.0.lock().unwrap().refuses = Some(key.clone().leak());
+    turn(&mut a, false);
+    assert_eq!(a.ui.remembered_keys, vec![key]);
 }
 
 /// The marks of a read that was given up with its mailbox say nothing of the next one's.
