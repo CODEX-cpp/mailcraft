@@ -782,6 +782,8 @@ fn a_read_under_way_brings_no_given_up_name_back() {
     a.secret_read = Some((a.session.openings(), receive));
     turn(&mut a, false);
     a.run("ui.rememberSignIn", json!({"forgetNames": true})).unwrap();
+    // A later removal that can't delete them either doesn't take that back.
+    a.forget_entries(vec![NOTED[2].to_string(), key.clone()]);
     let answers = [NOTED[2], &key].map(|k| (k.to_string(), Some(SECRET.to_string()))).to_vec();
     send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
     a.poll_secret_read();

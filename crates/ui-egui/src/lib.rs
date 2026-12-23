@@ -4680,7 +4680,10 @@ impl MailApp {
     /// from before ([`Self::poll_secret_read`]).
     fn read_overtaken(&mut self, keys: &[String], left: &[String]) {
         if self.secret_read.is_some() {
-            self.read_forgotten.extend(keys.iter().map(|key| (key.clone(), !left.contains(key))));
+            for key in keys {
+                // A name given up or gone stays so, whatever a later removal couldn't do.
+                *self.read_forgotten.entry(key.clone()).or_default() |= !left.contains(key);
+            }
         }
     }
 
