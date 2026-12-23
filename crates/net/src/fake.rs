@@ -31,6 +31,17 @@ impl Drop for Stop {
     }
 }
 
+/// A port of 127.0.0.1 that refuses every connection for as long as the returned sockets are
+/// kept. The port is the near end of a connection the test holds: no socket listens on it, and
+/// while it is in use no other program or test is given it. (A port that was free a moment ago
+/// can be taken by anybody in between, and then answers.)
+pub(crate) fn refusing_port() -> (u16, (TcpStream, TcpStream)) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (far, _) = listener.accept().unwrap();
+    (near.local_addr().unwrap().port(), (near, far))
+}
+
 /// A fake web server (a token endpoint, a name server that answers over HTTP): each request is
 /// answered with bytes of the test's choosing, and kept for the test to look at.
 pub(crate) struct FakeHttp {
@@ -326,6 +337,15 @@ pub(crate) struct ImapWorld {
     pub(crate) starttls_good_for: Option<usize>,
     /// Know UID MOVE (RFC 6851), and say so.
     pub(crate) can_move: bool,
+    /// Keep the original in the source mailbox after a MOVE, as some servers do.
+    pub(crate) move_keeps_source: bool,
+    /// Refuse the next UID FETCH after a MOVE, once: the server won't say which messages stayed.
+    pub(crate) refuse_fetch_after_move: bool,
+    /// Refuse the next STATUS after a MOVE, once: the check after it can't be made either.
+    pub(crate) refuse_status_after_move: bool,
+    /// The one-shot refusals above, armed by a MOVE.
+    pub(crate) fetch_after_move_pending: bool,
+    pub(crate) status_after_move_pending: bool,
     /// Know UID EXPUNGE and tell where copied and appended messages went (RFC 4315), and say so.
     pub(crate) uidplus: bool,
     /// What separates the levels of a mailbox name; `/` when not set.
@@ -390,6 +410,11 @@ pub(crate) struct ImapWorld {
     /// sent to it, once, as the server's own news (`* 3 EXISTS`).
     pub(crate) idle: bool,
     pub(crate) idle_events: Vec<String>,
+    /// Said, once, on the way into the next IDLE: before its go-ahead (`+ idling`).
+    pub(crate) idle_begin_events: Vec<String>,
+    /// Said, once, on the way out of the next IDLE the client ends: after its DONE and before the
+    /// tagged OK.
+    pub(crate) idle_done_events: Vec<String>,
     /// End the next IDLE the way a server may on its own (the tagged OK), after this many polls
     /// of 20 ms; `None` for never.
     pub(crate) idle_ends_after: Option<usize>,
@@ -926,15 +951,18 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             "IDLE" if world.idle && open.is_some() => {
                 world.idles += 1;
                 world.idling += 1;
+                let mut go_ahead: String = std::mem::take(&mut world.idle_begin_events).into_iter().map(|line| format!("{line}\r\n")).collect();
+                go_ahead.push_str("+ idling\r\n");
                 drop(world);
-                if reader.get_mut().write_all(b"+ idling\r\n").is_err() {
+                if reader.get_mut().write_all(go_ahead.as_bytes()).is_err() {
                     return;
                 }
                 if let Some(socket) = &socket {
                     let _ = socket.set_read_timeout(Some(Duration::from_millis(20)));
                 }
                 let mut polls = 0usize;
-                let ended = loop {
+                // Whether the client ended it (DONE), rather than the server by itself.
+                let by_the_client = loop {
                     let news: Vec<String> = std::mem::take(&mut shared.lock().unwrap().idle_events);
                     for line in news {
                         if reader.get_mut().write_all(format!("{line}\r\n").as_bytes()).is_err() {
@@ -951,7 +979,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     }
                     if shared.lock().unwrap().idle_ends_after.is_some_and(|after| polls > after) {
                         shared.lock().unwrap().idle_ends_after = None;
-                        break "by itself";
+                        break false;
                     }
                     let mut line = String::new();
                     match reader.read_line(&mut line) {
@@ -962,7 +990,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         Ok(_) => {
                             shared.lock().unwrap().log.push(line.trim_end().to_string());
                             if line.trim().eq_ignore_ascii_case("DONE") {
-                                break "by the client";
+                                break true;
                             }
                         }
                         Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
@@ -975,31 +1003,43 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 if let Some(socket) = &socket {
                     let _ = socket.set_read_timeout(None);
                 }
-                shared.lock().unwrap().idling -= 1;
-                let _ = ended;
-                if reader.get_mut().write_all(format!("{tag} OK IDLE terminated\r\n").as_bytes()).is_err() {
+                let mut world = shared.lock().unwrap();
+                world.idling -= 1;
+                let mut ending: String = if by_the_client {
+                    std::mem::take(&mut world.idle_done_events).into_iter().map(|line| format!("{line}\r\n")).collect()
+                } else {
+                    String::new()
+                };
+                drop(world);
+                ending.push_str(&format!("{tag} OK IDLE terminated\r\n"));
+                if reader.get_mut().write_all(ending.as_bytes()).is_err() {
                     return;
                 }
                 continue;
             }
             // What a mailbox holds, without opening it (RFC 3501 §6.3.10).
             "STATUS" if !world.no_status => {
-                let name = words(args).into_iter().next().unwrap_or_default();
-                match world.mailboxes.iter().find(|m| m.raw == name && !m.flags.contains("\\Noselect")) {
-                    Some(mailbox) => {
-                        let next = mailbox.next_uid.max(mailbox.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 1);
-                        let unseen = mailbox.messages.iter().filter(|m| !m.has("\\Seen")).count();
-                        reply.extend(
-                            format!(
-                                "* STATUS {} (MESSAGES {} UIDNEXT {next} UIDVALIDITY {} UNSEEN {unseen})\r\n{tag} OK done\r\n",
-                                quote(&mailbox.raw),
-                                mailbox.messages.len(),
-                                mailbox.uid_validity
-                            )
-                            .bytes(),
-                        );
+                if world.refuse_status_after_move && world.status_after_move_pending {
+                    world.status_after_move_pending = false;
+                    reply.extend(format!("{tag} NO [UNAVAILABLE] not now\r\n").bytes());
+                } else {
+                    let name = words(args).into_iter().next().unwrap_or_default();
+                    match world.mailboxes.iter().find(|m| m.raw == name && !m.flags.contains("\\Noselect")) {
+                        Some(mailbox) => {
+                            let next = mailbox.next_uid.max(mailbox.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 1);
+                            let unseen = mailbox.messages.iter().filter(|m| !m.has("\\Seen")).count();
+                            reply.extend(
+                                format!(
+                                    "* STATUS {} (MESSAGES {} UIDNEXT {next} UIDVALIDITY {} UNSEEN {unseen})\r\n{tag} OK done\r\n",
+                                    quote(&mailbox.raw),
+                                    mailbox.messages.len(),
+                                    mailbox.uid_validity
+                                )
+                                .bytes(),
+                            );
+                        }
+                        None => reply.extend(format!("{tag} NO [NONEXISTENT] no such mailbox\r\n").bytes()),
                     }
-                    None => reply.extend(format!("{tag} NO [NONEXISTENT] no such mailbox\r\n").bytes()),
                 }
             }
             "CREATE" => {
@@ -1107,6 +1147,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 let mut parts = args.splitn(3, ' ');
                 let (what, set, rest) = (parts.next().unwrap_or("").to_ascii_uppercase(), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
                 let (can_move, uidplus, copyuid) = (world.can_move, world.uidplus, world.copyuid.clone());
+                let move_keeps_source = world.move_keeps_source;
                 let known = matches!(what.as_str(), "STORE" | "COPY") || (what == "MOVE" && can_move) || (what == "EXPUNGE" && uidplus);
                 let changes = what != "COPY";
                 match open.filter(|_| known) {
@@ -1166,12 +1207,16 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                                     (false, None) => String::new(),
                                 };
                                 if what == "MOVE" {
+                                    world.fetch_after_move_pending = true;
+                                    world.status_after_move_pending = true;
                                     // As RFC 6851 has it: where they went, then that they left.
                                     if !code.is_empty() {
                                         reply.extend(format!("* OK {code}moved\r\n").bytes());
                                     }
                                     // Gmail: a label is added, and the message stays in all mail.
-                                    if !from_all || to_trash {
+                                    // A server that says MOVE but only copies the message keeps
+                                    // the original, so the client has to mark it deleted itself.
+                                    if (!from_all || to_trash) && !move_keeps_source {
                                         world.mailboxes[at].remove(|m| in_set(set, m.uid));
                                         reply.extend("* 1 EXPUNGE\r\n".repeat(from_uids.len()).bytes());
                                     }
@@ -1191,8 +1236,13 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 let start: Option<usize> =
                     items.split_once("BODY.PEEK[]<0.").and_then(|(_, rest)| rest.split_once('>')).and_then(|(n, _)| n.parse().ok());
                 let (whole, header) = (items.contains("BODY.PEEK[]") && start.is_none(), items.contains("BODY.PEEK[HEADER]"));
-                let mut refused = !fetch.eq_ignore_ascii_case("FETCH");
-                let messages = open.and_then(|i| world.mailboxes.get(i)).map_or(&[][..], |m| &m.messages[..]);
+                let after_move = world.refuse_fetch_after_move && world.fetch_after_move_pending;
+                if after_move {
+                    world.fetch_after_move_pending = false;
+                }
+                let mut refused = !fetch.eq_ignore_ascii_case("FETCH") || after_move;
+                let messages: &[FakeMessage] =
+                    if after_move { &[] } else { open.and_then(|i| world.mailboxes.get(i)).map_or(&[], |m| &m.messages[..]) };
                 let open_raw = open.and_then(|i| world.mailboxes.get(i)).map_or("", |m| m.raw.as_str());
                 for (index, message) in messages.iter().enumerate().filter(|(_, m)| in_set(set, m.uid)) {
                     let (seq, uid, flags) = (index + 1, message.uid, &message.flags);
