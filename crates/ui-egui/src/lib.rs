@@ -703,9 +703,10 @@ pub struct Services {
     pub animations_enabled: Option<Box<dyn Fn() -> bool>>,
     /// Keep the mailbox where the host stores it (the browser's storage); called a moment after
     /// each change. Desktop saves to the mailbox file instead (see `saver`). The `bool`: the
-    /// window holds this mailbox back until the owner confirms its servers (one opened from a
-    /// file), which the host stores with it, so that the next start holds it back too
-    /// ([`opening::Arrival::unconfirmed`]); `false` takes that back.
+    /// mailbox was opened from a file and the window holds it back until the owner confirms its
+    /// servers, which the host stores with it, so that the next start holds it back too
+    /// ([`opening::Arrival::unconfirmed`]); `false` takes that back. Called through
+    /// [`opening::write_kept`] alone, which says which it is.
     pub persist: Option<Box<dyn Fn(&[u8], bool) -> Result<(), String>>>,
     /// Web: write the mailbox over the one kept in the browser's storage (one that couldn't be
     /// read, or one another tab keeps or saved), for `ui.replaceStoredMailbox`, the owner's own
@@ -7550,7 +7551,7 @@ impl MailApp {
         self.last_autosave = now;
         let rev = self.session.rev();
         let result = if let Some(persist) = &self.services.persist {
-            mailcraft_engine::io::write_mailbox(&self.session.mailbox).and_then(|bytes| persist(&bytes, self.unconfirmed))
+            opening::write_kept(self, persist)
         } else if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             // A snapshot costs next to nothing (the items are shared), and is only taken of a
             // state not already on its way. Writing it is the saver's business, all of it on its

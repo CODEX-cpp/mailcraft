@@ -309,6 +309,14 @@ impl MailApp {
         self.judge_mailbox();
     }
 
+    /// Whether the open mailbox, where the browser keeps it, is stored as one to hold back at the
+    /// next start: one from a file whose servers aren't confirmed. (The owner's own, held back
+    /// because two accounts have one address, is found again at each start by its accounts, and
+    /// stored as held back it would be taken for a file's.)
+    pub(crate) fn kept_held_back(&self) -> bool {
+        self.unconfirmed && !self.opened_own_mailbox()
+    }
+
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one
     /// address), not one opened from a file.
     fn opened_own_mailbox(&self) -> bool {

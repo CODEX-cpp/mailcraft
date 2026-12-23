@@ -34,8 +34,8 @@ const AUTHOR: &str = "mallory@attacker.example";
 /// (an empty secret), and how many messages went with it.
 type Jobs = Arc<Mutex<Vec<(String, String, bool, usize)>>>;
 
-/// The browser's storage: what it holds, whether the page stored it as held back (the mark of
-/// `keep.rs` I5), and every write as (text, held back).
+/// The browser's storage: what it holds, whether the page stored it as held back (I6 of
+/// `keep.rs`), and every write as (text, held back).
 #[derive(Default)]
 struct Storage {
     text: Option<Vec<u8>>,
@@ -305,6 +305,68 @@ fn replace_the_stored_mailbox_stores_a_file_mailbox_as_held_back() {
     let mut app = start(&storage, state, true, Default::default());
     assert!(app.is_unconfirmed());
     assert_eq!(app.run("ui.sync", json!({})).unwrap(), json!({"pending": "confirmServers"}));
+}
+
+#[test]
+fn a_second_file_opened_over_a_held_back_one_is_stored_as_held_back_too() {
+    let storage: Shared = Default::default();
+    storage.borrow_mut().text = Some(mailcraft_engine::io::write_mailbox(&mailbox_with(PAGE_SESSION, false)).unwrap());
+    let state = Rc::new(Cell::new(StoredState::Kept));
+    let mut tab = start(&storage, state.clone(), true, Default::default());
+    open_file(&mut tab, &file_data(PAGE_SESSION));
+    // Changed, with no autosave since: opening the second file saves the first one first.
+    tab.run("folder.new", json!({"name": "Changed since"})).unwrap();
+    let before = storage.borrow().writes.len();
+    tab.run("file.open", json!({"name": "another.mailcraft", "data": file_data(FILE_SESSION), "downloadStored": true})).unwrap();
+    {
+        let st = storage.borrow();
+        assert_eq!(st.writes.len(), before + 1, "the change was saved before the copy was made");
+        assert!(st.writes[before].0.contains("Changed since") && st.writes[before].1, "as held back");
+    }
+    tab.dialog = None;
+    tab.run("file.open", json!({"name": "another.mailcraft", "data": file_data(FILE_SESSION), "confirmed": true})).unwrap();
+    tab.dialog = None;
+    assert!(tab.is_unconfirmed() && storage.borrow().writes.len() == before + 2);
+    assert!(storage.borrow().text.as_deref().is_some_and(|t| String::from_utf8_lossy(t).contains(FILE_SESSION)), "the second file is stored");
+    assert!(storage.borrow().marked && storage.borrow().every_file_write_marked());
+    drop(tab);
+
+    let mut app = start(&storage, state, true, Default::default());
+    assert!(app.is_unconfirmed());
+    assert_eq!(app.run("ui.sync", json!({})).unwrap(), json!({"pending": "confirmServers"}));
+    assert!(asks_confirm_servers(&app));
+}
+
+#[test]
+fn the_owners_own_mailbox_held_for_a_shared_address_is_never_stored_as_a_files() {
+    // Two accounts of the owner's own mailbox have one address: it waits for Confirm Servers, at
+    // each start, and no question says that it came from a file.
+    let mut own = mailbox_with(PAGE_SESSION, false);
+    let first = own.accounts.iter().find(|a| a.email == OWN_EMAIL).unwrap().clone();
+    let jmap = first.jmap.clone().map(|j| mailcraft_model::JmapServer { session: "https://other.example.org/jmap/session".into(), ..j });
+    own.add_account(mailcraft_model::Account { id: 0, jmap, ..first });
+    let storage: Shared = Default::default();
+    storage.borrow_mut().text = Some(mailcraft_engine::io::write_mailbox(&own).unwrap());
+    let state = Rc::new(Cell::new(StoredState::Kept));
+    for name in ["Kept", "Kept again"] {
+        let mut app = start(&storage, state.clone(), true, Default::default());
+        assert!(app.is_unconfirmed(), "held back by its accounts");
+        assert_eq!(app.run("ui.sync", json!({})).unwrap(), json!({"pending": "confirmServers"}));
+        assert!(matches!(&app.dialog, Some(Dialog::Confirm { ask, .. }) if ask.text.contains("have the same address")));
+        assert!(!asks_confirm_servers(&app), "it isn't from a file");
+        app.dialog = None;
+        // Autosave stores it, as the owner's.
+        let before = storage.borrow().writes.len();
+        app.run("folder.new", json!({"name": name})).unwrap();
+        for _ in 0..20 {
+            if storage.borrow().writes.len() > before {
+                break;
+            }
+            frames(&mut app, 50);
+        }
+        assert!(storage.borrow().writes.len() > before, "autosave stored it");
+        assert!(storage.borrow().writes.iter().all(|(_, held)| !held));
+    }
 }
 
 #[test]

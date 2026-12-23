@@ -936,6 +936,12 @@ pub(crate) fn copy_still_stored(app: &mut MailApp, id: &str, params: &Value) -> 
     Ok(Some(copy))
 }
 
+/// The open mailbox written with `write` where the browser keeps it, and whether it is held back at
+/// the next start ([`MailApp::kept_held_back`]). Every write there is through here.
+pub(crate) fn write_kept(app: &MailApp, write: impl Fn(&[u8], bool) -> Result<(), String>) -> Result<(), String> {
+    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| write(&bytes, app.kept_held_back()))
+}
+
 /// After File › New or File › Open put another mailbox in the window: the browser shell is told
 /// the copy that was taken (`copy`), and with it (autosave on) the other mailbox is saved at
 /// once, so a reload opens it, through the keeper and its compare.
@@ -949,22 +955,22 @@ pub(crate) fn after_swap(app: &mut MailApp, copy: Option<Vec<u8>>) {
     }
     let Some(persist) = &app.services.persist else { return };
     let rev = app.session.rev();
-    match mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes, app.unconfirmed)) {
+    match write_kept(app, persist) {
         Ok(()) => app.saved_rev = rev,
         Err(e) => app.status(crate::i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)])),
     }
 }
 
 /// After Confirm Servers: the mailbox kept in the browser's storage is saved again at once, no
-/// longer held back, when this tab keeps it as usual. Otherwise what is stored keeps its mark,
-/// and is held back again at the next start.
+/// longer held back, when this tab keeps it as usual. Otherwise, and when the storage refuses,
+/// what is stored is held back again at the next start.
 pub(crate) fn after_confirm(app: &mut MailApp) {
     if !app.autosave || stored_state(app) != Some(StoredState::Kept) {
         return;
     }
     let Some(persist) = &app.services.persist else { return };
     let rev = app.session.rev();
-    match mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes, false)) {
+    match write_kept(app, persist) {
         Ok(()) => app.saved_rev = rev,
         Err(e) => app.status(crate::i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)])),
     }
@@ -975,7 +981,7 @@ fn flush_pending(app: &mut MailApp) -> Result<(), String> {
     let rev = app.session.rev();
     let keeps = stored_state(app).is_none_or(|state| state == StoredState::Kept);
     let Some(persist) = app.services.persist.as_ref().filter(|_| keeps && app.autosave && rev != app.saved_rev) else { return Ok(()) };
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes, app.unconfirmed))?;
+    write_kept(app, persist)?;
     app.saved_rev = rev;
     Ok(())
 }
@@ -1017,7 +1023,7 @@ pub(crate) fn replace_stored(app: &mut MailApp, params: &Value) -> Result<Value,
         return Err(nothing_kept_here_text());
     };
     let rev = app.session.rev();
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| replace(&bytes, copy.as_deref(), app.unconfirmed))?;
+    write_kept(app, |bytes, held_back| replace(bytes, copy.as_deref(), held_back))?;
     app.saved_rev = rev;
     app.unkept_said = None;
     app.status(tl!("The mailbox kept in this browser is now this one."));

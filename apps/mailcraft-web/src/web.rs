@@ -245,13 +245,10 @@ fn first_mailbox(named: bool, lease: Lease) -> Arrival {
         let mailbox = if page::has_flag(&q, "empty") { Mailbox::with_local_account("", "") } else { sample() };
         (keeper, Arrival::opened(mailbox, None))
     } else {
-        // (With whether it was stored while the window held it back until its servers were
-        // confirmed: then this window is held back too, I6 of `keep.rs`.)
-        let (keeper, opened) = open_stored(&Web, |text| {
-            mailcraft_engine::io::read_mailbox(text.as_bytes()).map(|mailbox| (mailbox, crate::keep::marked(&Web, text))).map_err(|e| e.to_string())
-        });
+        let (keeper, opened) = open_stored(&Web, |text| mailcraft_engine::io::read_mailbox(text.as_bytes()).map_err(|e| e.to_string()));
         let arrival = match opened {
-            Opened::Mailbox((mailbox, unconfirmed)) => Arrival { unconfirmed, ..Arrival::opened(mailbox, None) },
+            // (Stored while the window held it back: this one does too, I6 of `keep.rs`.)
+            Opened::Mailbox { mailbox, held_back } => Arrival { unconfirmed: held_back, ..Arrival::opened(mailbox, None) },
             Opened::Nothing => Arrival::opened(fresh(), None),
             Opened::Held { why, original } => {
                 log::error!("the stored mailbox couldn't be read: {why}");
