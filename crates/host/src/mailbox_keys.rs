@@ -22,7 +22,7 @@ use mailcraft_engine::store::seal::{LOCKED, MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_engine::store::{self};
 use zeroize::Zeroizing;
 
-use crate::secrets::{SecretStore, StoreTrouble};
+use crate::secrets::{SecretStore, StoreState, StoreTrouble};
 
 /// Why encryption isn't turned on where there is no credential store that works.
 pub const NO_STORE: &str = "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start.";
@@ -44,12 +44,16 @@ impl MailboxKeys for Keys {
                 let text = Zeroizing::new(text);
                 MailboxKey::from_recovery(&text).map(Some).map_err(|_| "what the system's credential store keeps for it isn't a key".to_string())
             }
-            Ok(None) => match self.0.take_trouble() {
+            // (One that is shut may find nothing and say nothing of it.)
+            missing => match self.0.take_trouble().or_else(|| match self.0.state() {
+                StoreState::Shut => Some(StoreTrouble::Locked),
+                StoreState::Unreachable => Some(StoreTrouble::Unavailable),
+                StoreState::Open | StoreState::PartlyShut => None,
+            }) {
                 Some(StoreTrouble::Locked) => Err("the system's credential store is locked".into()),
                 Some(StoreTrouble::Unavailable) => Err("the system's credential store isn't running".into()),
-                None => Ok(None),
+                None => missing.map(|_| None).map_err(|_| "the system's credential store couldn't be read".into()),
             },
-            Err(_) => Err("the system's credential store couldn't be read".into()),
         }
     }
 }

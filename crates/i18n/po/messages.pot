@@ -890,6 +890,11 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "A time zone of its own"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr ""
@@ -2784,6 +2789,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "By Importance"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
 msgstr ""
 
 #. interface
@@ -6411,6 +6421,11 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Forget"
 msgstr ""
@@ -7255,6 +7270,18 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/signatures.rs
 msgid "Highlight"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+msgid "Highlight Unread Messages"
 msgstr ""
 
 #. command label
@@ -9247,6 +9274,16 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr ""
@@ -10905,11 +10942,6 @@ msgstr ""
 msgid "No copies on this computer of mail its server has were found"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr ""
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 msgid "No date"
@@ -10956,7 +10988,7 @@ msgid "No file manager could be started to show the folder."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 msgid "No folders match"
 msgstr ""
 
@@ -11216,7 +11248,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr ""
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 msgid "None"
 msgstr ""
 
@@ -12085,6 +12117,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Only you can stop tracking sign-ins, in the window"
 msgstr ""
 
 #. interface
@@ -13295,8 +13332,8 @@ msgstr ""
 msgid "React"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 msgid "Read"
 msgstr ""
 
@@ -13313,6 +13350,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/signatures.rs
 msgid "Read again for each new message. If unavailable, the usual signature is used."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
 msgstr ""
 
 #. interface
@@ -13718,6 +13760,11 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 msgid "Remove Shared Mailbox"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Remove Sign-ins"
 msgstr ""
 
 #. interface
@@ -14783,7 +14830,7 @@ msgid "Search contacts"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 msgid "Search folders"
 msgstr ""
 
@@ -14828,7 +14875,7 @@ msgid "Searching the server…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 msgid "Searching…"
 msgstr ""
 
@@ -16473,6 +16520,11 @@ msgid "Some of your settings (such as remembered senders and recent files) can't
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 msgid "Somebody"
 msgstr ""
@@ -16670,6 +16722,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 msgid "Stop Encrypting This Mailbox…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+msgid "Stop Tracking"
 msgstr ""
 
 #. command label
@@ -19341,6 +19398,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr ""
 
@@ -19422,6 +19484,11 @@ msgstr ""
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
 msgstr ""
 
 #. interface
@@ -20693,7 +20760,7 @@ msgid "Time scale"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 msgid "Time zone"
 msgstr ""
 
@@ -20964,6 +21031,11 @@ msgid "Turn on attachment previews in File › Options."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Turn remembering off first"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 msgid "Turned off by your organisation"
 msgstr ""
@@ -21079,6 +21151,11 @@ msgid "Unfolded"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "Unmarked on top"
 msgstr ""
@@ -21096,6 +21173,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
 msgid "Unread messages in the folder itself"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
 msgstr ""
 
 #. ribbon
@@ -21668,6 +21750,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/start_view.rs
 msgid "What was open when it was closed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
 msgstr ""
 
 #. interface
@@ -23566,6 +23653,11 @@ msgstr ""
 msgid "it took too long"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
@@ -24433,6 +24525,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms/junk.rs
 msgid "someone@example.org or @example.org"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
 msgstr ""
 
 #. interface
@@ -27982,13 +28079,6 @@ msgstr ""
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{n} problem"
 msgid_plural "{n} problems"
-msgstr[0] ""
-msgstr[1] ""
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
 msgstr[0] ""
 msgstr[1] ""
 

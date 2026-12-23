@@ -1069,6 +1069,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Bir metin imza dosyası en fazla 10.000 karakter olabilir."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Kendi saat dilimi"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -3353,6 +3359,12 @@ msgstr "Gönderene Göre"
 #, fuzzy
 msgid "By Importance"
 msgstr "Öneme Göre"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "Okunmaya göre"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -7727,6 +7739,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Şimdilik otomatik yanıtlarınız değiştirilmez: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Bu hesabın postalarının listede ve okuma bölmesindeki saatleri için. Seçilmezse Dosya › Seçenekler'deki geçerli olur."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8759,6 +8777,22 @@ msgstr "Yüksek olanlar üstte"
 #, fuzzy
 msgid "Highlight"
 msgstr "Vurgu"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Okunmamışları\n"
+"vurgula"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Okunmamış iletileri vurgula"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -11146,6 +11180,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft'ın oturum açmak için sistem tarayıcınıza ihtiyacı var. Ayrıca bir Google uygulama şifresi de kullanabilirsiniz."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft bu oturum açma bilgilerini artık izlemiyor. Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde olabilirler."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft bu anahtarı artık izlemiyor. Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı bir girdide olabilir."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -13157,12 +13203,6 @@ msgstr "Bu kopyaya katkıda bulunanların adları eklenmemiş."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Sunucusundaki postaların bu bilgisayarda kopyası bulunamadı"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Hiçbir kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -13218,7 +13258,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Klasörü göstermek için bir dosya yöneticisi başlatılamadı."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Eşleşen klasör yok"
@@ -13530,7 +13570,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Şunlarla eşleşen kimse yok veya birden fazla kişiniz eşleşiyor: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Yok"
@@ -14574,6 +14614,12 @@ msgstr "Yalnızca MailCraft öndeki pencere değilken ve yalnızca kendi hesapla
 #, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
 msgstr "Bunu yalnızca siz, Dosya › Bilgi bölümünde tıklayarak yapabilirsiniz: bir betik veya aracı için asla yapılmaz"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Oturum açma bilgilerini izlemeyi yalnızca siz, pencerede durdurabilirsiniz"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16029,8 +16075,8 @@ msgstr "Aralık"
 msgid "React"
 msgstr "Tepki Ver"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Okundu"
@@ -16052,6 +16098,12 @@ msgstr "Daveti Oku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Her yeni iletide yeniden okunur. Kullanılamıyorsa olağan imza kullanılır."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Okunanlar üstte"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -16546,6 +16598,12 @@ msgstr "Paylaşılan Takvimi Kaldır"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Paylaşılan Posta Kutusunu Kaldır"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Oturum Açma Bilgilerini Kaldır"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -17842,7 +17900,7 @@ msgid "Search contacts"
 msgstr "Kişilerde ara"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Klasörlerde ara"
@@ -17896,7 +17954,7 @@ msgid "Searching the server…"
 msgstr "Sunucuda aranıyor…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Aranıyor…"
@@ -19882,6 +19940,12 @@ msgid "Some of your settings (such as remembered senders and recent files) can't
 msgstr "Ayarlarınızdan bazıları (anımsanan gönderenler ve son kullanılan dosyalar gibi) okunamıyor: anahtarları bu bilgisayarın kimlik bilgisi deposunda değil. MailCraft onları saklar; anahtar geri geldiğinde onlar da geri gelir."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Hatırlanan bazı oturum açma bilgileri hâlâ sistemin kimlik bilgisi deposunda olabilir. Kilitliyse kilidini açın, ardından Dosya › Seçenekler altında Oturum Açma Bilgilerini Kaldır'a basın."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -20120,6 +20184,12 @@ msgstr "Bu Posta Kutusunu Şifrelemeyi Durdur"
 #, fuzzy
 msgid "Stop Encrypting This Mailbox…"
 msgstr "Bu Posta Kutusunu Şifrelemeyi Durdur…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "İzlemeyi Bırak"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -23324,6 +23394,12 @@ msgstr "Sistemin kimlik bilgisi deposu anahtarı saklayıp geri veremedi, bu yü
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Sistemin kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemin kimlik bilgisi deposu kilitli veya kilidini açma reddedildi"
 
@@ -23422,6 +23498,12 @@ msgstr "Ayrıntıları aynı; tutulan kişi hiçbir şey kaybetmez."
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Sonra"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24944,7 +25026,7 @@ msgid "Time scale"
 msgstr "Zaman ölçeği"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Saat dilimi"
@@ -25286,6 +25368,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Dosya › Seçenekler bölümünden ek önizlemelerini açın."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Önce hatırlamayı kapatın"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25424,6 +25512,12 @@ msgid "Unfolded"
 msgstr "Genişletilmiş"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Deponun kilidini açıp yeniden deneyin veya MailCraft'ın anahtarı izlemeyi bırakmasına izin verin: anahtar o zaman hâlâ orada olabilir."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Unmarked on top"
@@ -25446,6 +25540,12 @@ msgstr "Okunmamış"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Klasörün kendisindeki okunmamış iletiler"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Okunmayanlar üstte"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -26131,6 +26231,12 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Kapatıldığında açık olan"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Hatırlananlar hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde olabilir."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28405,6 +28511,12 @@ msgstr "pencereyi, sahibinin yazmakta olduğu iletiden ayırır"
 msgid "it took too long"
 msgstr "çok uzun sürdü"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
+msgstr "tutuldu, çünkü posta kutusunun şifreli kopyaları o olmadan açılamaz"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29444,6 +29556,12 @@ msgstr "bazı Gizli alıcıların bu iletinin kopyası zaten var, bu yüzden yen
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "biri@example.org veya @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "MailCraft'ın orada sakladığı bir şey hâlâ duruyor olabilir: kilitliyse kilidini açın, MailCraft adlı girdileri bulup silin"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33653,14 +33771,6 @@ msgstr[0] "{n} sorun"
 msgstr[1] "{n} sorun"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "Hatırlanan {n} oturum açma bilgisi kimlik bilgisi deposundan kaldırılamadı"
-msgstr[1] "Hatırlanan {n} oturum açma bilgisi kimlik bilgisi deposundan kaldırılamadı"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -34241,6 +34351,16 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
 #~ msgstr "posta kutusu içeriğinin bir bölümü şu anda bu bilgisayarda değil (bir bulut sürücüsü onu kaldırmış, bir disk veya paylaşım bağlı değil ya da klasörü hâlâ kopyalanıyor); hiçbir şey değiştirilmedi: onu geri getirin ve yeniden deneyin"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Hiçbir kimlik bilgisi deposu yanıt vermedi (Linux'ta bunu GNOME Keyring veya KWallet sağlar)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "Hatırlanan {n} oturum açma bilgisi kimlik bilgisi deposundan kaldırılamadı"
+#~ msgstr[1] "Hatırlanan {n} oturum açma bilgisi kimlik bilgisi deposundan kaldırılamadı"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

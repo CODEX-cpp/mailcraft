@@ -8,18 +8,20 @@ use std::sync::{Arc, Mutex};
 use proptest::prelude::*;
 
 use super::*;
-use crate::{SecretError, Services, StoreTrouble};
+use crate::{SecretError, Services, StoreState, StoreTrouble};
 
 #[derive(Clone, Default)]
 struct Store {
     kept: Arc<Mutex<HashMap<String, String>>>,
     /// It can't be used: it says so when asked.
     locked: bool,
+    /// What it finds nothing in, with no word of it, is this shut.
+    silent: Option<StoreState>,
 }
 
 impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
-        if self.locked { None } else { self.kept.lock().unwrap().get(key).cloned() }
+        if self.locked || self.silent.is_some() { None } else { self.kept.lock().unwrap().get(key).cloned() }
     }
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
         if self.locked {
@@ -30,6 +32,9 @@ impl SecretStore for Store {
     }
     fn delete(&self, key: &str) {
         self.kept.lock().unwrap().remove(key);
+    }
+    fn state(&self) -> StoreState {
+        self.silent.unwrap_or(StoreState::Open)
     }
     fn take_trouble(&self) -> Option<StoreTrouble> {
         self.locked.then_some(StoreTrouble::Locked)
@@ -123,6 +128,22 @@ fn a_locked_store_loses_nothing_and_what_is_added_meanwhile_is_joined_later() {
     assert!(!serde_json::to_string(&c.prefs_to_keep()).unwrap().contains("kit@example.net"));
 }
 
+/// A store that is shut, or partly, may find nothing and say nothing of it (KeePassXC): no new key
+/// takes the place of the one the sealed part needs.
+#[test]
+fn a_store_that_is_shut_without_a_word_keeps_the_key_it_has() {
+    let store = Store::default();
+    let text = file(&store);
+    let key = store.get(STORE_KEY);
+    for state in [StoreState::Shut, StoreState::PartlyShut, StoreState::Unreachable] {
+        let mut a = window(Some(&Store { silent: Some(state), ..store.clone() }));
+        a.apply_prefs(serde_json::from_str(&text).unwrap());
+        settle(&mut a);
+        assert!(!a.settings_sealed() && !a.ui.sealed.is_empty(), "{state:?}");
+        assert_eq!(store.get(STORE_KEY), key, "{state:?}");
+    }
+}
+
 #[test]
 fn without_a_store_the_settings_are_kept_as_they_were() {
     let mut a = window(None);
@@ -148,7 +169,7 @@ fn the_store_is_left_alone_when_there_is_nothing_to_seal_or_nobody_asked() {
 fn a_key_that_isnt_ours_is_not_written_over() {
     let store = Store::default();
     store.set(STORE_KEY, "something else").unwrap();
-    assert!(key_from(&store).is_none());
+    assert!(key_from(&store, false).is_none());
     assert_eq!(store.get(STORE_KEY).as_deref(), Some("something else"));
 }
 
@@ -266,6 +287,20 @@ fn what_is_remembered_after_it_was_turned_off_and_on_stays_at_every_start() {
         assert_eq!(c.ui.forget_sign_ins_in.len(), 1, "{start}: still to be forgotten");
         text = written(&c);
     }
+}
+
+/// Remembering is off and names are still noted (a store that was locked then): they come back with the
+/// settings, for the owner's button, and no start deletes their entries by itself (#3186).
+#[test]
+fn no_start_deletes_what_is_noted_while_remembering_is_off() {
+    let store = Store::default();
+    let mut a = reopened(&store, &file(&store));
+    store.set("password:ada@example.org", "pw").unwrap();
+    a.ui.remember_sign_in = false;
+    let b = reopened(&store, &written(&a));
+    assert_eq!(b.ui.remembered_keys, ["password:ada@example.org"]);
+    assert_eq!(store.get("password:ada@example.org").as_deref(), Some("pw"));
+    assert!(b.kept_notice().is_some());
 }
 
 #[test]

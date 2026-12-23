@@ -1067,6 +1067,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Um ficheiro de assinatura de texto tem no máximo 10.000 caracteres."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Um fuso horário próprio"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -3351,6 +3357,12 @@ msgstr "Por De"
 #, fuzzy
 msgid "By Importance"
 msgstr "Por Importância"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "Por leitura"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -7723,6 +7735,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Por agora, suas respostas automáticas não são alteradas: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Para as horas dos e-mails desta conta na lista e no painel de leitura. Sem ele, seguem Ficheiro › Opções."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8755,6 +8773,22 @@ msgstr "Alta no topo"
 #, fuzzy
 msgid "Highlight"
 msgstr "Realce"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Destacar\n"
+"não lidas"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Destacar mensagens não lidas"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -11142,6 +11176,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "O MailCraft precisa do navegador do sistema para entrar. Também pode usar uma palavra-passe de app do Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "O MailCraft já não acompanha estas entradas. Ainda podem estar no armazenamento de credenciais do sistema, em itens com o nome MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "O MailCraft já não acompanha esta chave. Ainda pode estar no armazenamento de credenciais do sistema, num item com o nome MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -13153,12 +13199,6 @@ msgstr "Nenhum crédito de colaboradores foi incluído nesta cópia."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Não foram encontradas cópias neste computador de e-mail que o servidor tem"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nenhum armazenamento de credenciais respondeu (no Linux, GNOME Keyring ou KWallet fornece um)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -13214,7 +13254,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Nenhum gerenciador de ficheiros pôde ser iniciado para mostrar a pasta."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Nenhuma pasta corresponde"
@@ -13526,7 +13566,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Ninguém, ou mais de um dos seus contactos, corresponde: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Nenhuma"
@@ -14570,6 +14610,12 @@ msgstr "Só enquanto o MailCraft não for a janela da frente, e só para as Caix
 #, fuzzy
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
 msgstr "Só o utilizador pode fazer isto, com um clique em Ficheiro › Informações: nunca é feito para um script ou um agente"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Só o utilizador pode deixar de acompanhar os inícios de sessão, na janela"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16025,8 +16071,8 @@ msgstr "Intervalo"
 msgid "React"
 msgstr "Reagir"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Lidas"
@@ -16048,6 +16094,12 @@ msgstr "Ler Convite"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Lida novamente para cada nova mensagem. Se indisponível, usa-se a assinatura habitual."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Lidas no topo"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -16542,6 +16594,12 @@ msgstr "Remover Calendário Partilhado"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Remover Caixa de Correio Partilhada"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Remover entradas"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -17838,7 +17896,7 @@ msgid "Search contacts"
 msgstr "Pesquisar contactos"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Pesquisar pastas"
@@ -17892,7 +17950,7 @@ msgid "Searching the server…"
 msgstr "Pesquisando no servidor…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Pesquisando…"
@@ -19878,6 +19936,12 @@ msgid "Some of your settings (such as remembered senders and recent files) can't
 msgstr "Algumas das suas definições (como remetentes memorizados e ficheiros recentes) não podem ser lidas: a chave delas não está no armazenamento de credenciais deste computador. O MailCraft mantém-nas, e elas voltam quando a chave voltar."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Algumas entradas lembradas ainda podem estar no armazenamento de credenciais do sistema. Desbloqueie-o se estiver bloqueado e prima Remover entradas em Ficheiro › Opções."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -20116,6 +20180,12 @@ msgstr "Parar de Encriptar Esta Caixa de Correio"
 #, fuzzy
 msgid "Stop Encrypting This Mailbox…"
 msgstr "Parar de Encriptar Esta Caixa de Correio…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Deixar de acompanhar"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -23320,6 +23390,12 @@ msgstr "O armazenamento de credenciais do sistema não conseguiu guardar a chave
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "O armazenamento de credenciais do sistema não respondeu (no Linux, o GNOME Keyring ou o KWallet fornece um)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "O armazenamento de credenciais do sistema está bloqueado, ou o desbloqueio foi recusado"
 
@@ -23418,6 +23494,12 @@ msgstr "Os detalhes são iguais; o contacto mantido não perde nada."
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Depois por"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24940,7 +25022,7 @@ msgid "Time scale"
 msgstr "Escala de tempo"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Fuso horário"
@@ -25282,6 +25364,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Ative prévias de anexos em Ficheiro › Opções."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Desative primeiro a opção de lembrar"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25420,6 +25508,12 @@ msgid "Unfolded"
 msgstr "Expandido"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Desbloqueie o armazenamento e tente novamente, ou deixe o MailCraft deixar de acompanhar a chave: ela ainda pode lá estar."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Unmarked on top"
@@ -25442,6 +25536,12 @@ msgstr "Não lidas"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Mensagens não lidas na própria pasta"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Não lidas no topo"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -26127,6 +26227,12 @@ msgstr "O que foi recortado mudou desde então; recorte de novo para colar"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "O que estava aberto ao fechar"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "O que foi lembrado ainda pode estar no armazenamento de credenciais do sistema, em itens com o nome MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28401,6 +28507,12 @@ msgstr "ele tira a janela da mensagem que o dono está a escrever"
 msgid "it took too long"
 msgstr "demorou demais"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
+msgstr "foi mantida, porque sem ela não é possível abrir as cópias encriptadas da caixa de correio"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29440,6 +29552,12 @@ msgstr "alguns destinatários em Bcc já têm a sua cópia desta mensagem, por i
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "alguem@exemplo.org ou @exemplo.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "algo que o MailCraft guardou lá ainda pode lá estar: desbloqueie-o se estiver bloqueado, procure as entradas com o nome MailCraft e elimine-as"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33650,14 +33768,6 @@ msgstr[0] "{n} problema"
 msgstr[1] "{n} problemas"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} entrada lembrada não pôde ser removida do armazenamento de credenciais"
-msgstr[1] "{n} entradas lembradas não puderam ser removidas do armazenamento de credenciais"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -34238,6 +34348,16 @@ msgstr "−Linhas"
 #, fuzzy
 #~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
 #~ msgstr "parte do conteúdo da caixa de correio não está neste computador neste momento (uma unidade na nuvem retirou-a, um disco ou uma partilha não está ligado, ou a pasta dela ainda está a ser copiada); nada foi alterado: reponha-a e tente de novo"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nenhum armazenamento de credenciais respondeu (no Linux, GNOME Keyring ou KWallet fornece um)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} entrada lembrada não pôde ser removida do armazenamento de credenciais"
+#~ msgstr[1] "{n} entradas lembradas não puderam ser removidas do armazenamento de credenciais"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

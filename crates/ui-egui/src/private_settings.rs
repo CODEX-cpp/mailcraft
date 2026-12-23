@@ -28,7 +28,7 @@ use mailcraft_model::Id;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::{ConfirmedMailbox, MailApp, SecretStore, UiState, own_keys, signature_files};
+use crate::{ConfirmedMailbox, MailApp, SecretStore, StoreState, UiState, own_keys, signature_files};
 
 /// The name of the key in the credential store.
 pub(crate) const STORE_KEY: &str = "settings-key";
@@ -153,8 +153,9 @@ fn key_of(text: String) -> Option<Key> {
     from_hex(text.trim()).and_then(|bytes| <[u8; KEY]>::try_from(bytes.as_slice()).ok()).map(Zeroizing::new)
 }
 
-/// The key in `store`, made when there is none; nothing when the store is of no use.
-fn key_from(store: &dyn SecretStore) -> Option<Key> {
+/// The key in `store`, made when there is none; nothing when the store is of no use. `sealed`: there
+/// are parts that a key was made for.
+fn key_from(store: &dyn SecretStore, sealed: bool) -> Option<Key> {
     match store.read(STORE_KEY) {
         // One that isn't ours is not written over: what it sealed may still be wanted.
         Ok(Some(text)) => return key_of(text),
@@ -165,6 +166,13 @@ fn key_from(store: &dyn SecretStore) -> Option<Key> {
     // It is left to be told to the owner by whoever reads their sign-ins.)
     if store.take_trouble().is_some() {
         return None;
+    }
+    // (Nor does one that is shut always say so, or that the key may be in a part of it that is: a new
+    // one would take the place of what the sealed parts need.)
+    match store.state() {
+        StoreState::Open => {}
+        StoreState::PartlyShut if !sealed => {}
+        StoreState::PartlyShut | StoreState::Shut | StoreState::Unreachable => return None,
     }
     let key = cipher::random_key()?;
     let text = Zeroizing::new(to_hex(&*key));
@@ -334,10 +342,11 @@ impl MailApp {
             self.settings_seal = Seal::Without;
             return;
         };
+        let sealed = !self.ui.sealed.is_empty() || !self.ui.sealed_aside.is_empty();
         let (send, answer) = mpsc::channel();
         let wake = self.ctx.clone();
         let asked = std::thread::Builder::new().name("settings-key".into()).spawn(move || {
-            let _ = send.send(key_from(&*store));
+            let _ = send.send(key_from(&*store, sealed));
             if let Some(ctx) = wake {
                 ctx.request_repaint();
             }
@@ -384,15 +393,11 @@ impl MailApp {
         self.ui.sealed_aside = aside;
         self.settings_seal = Seal::Open(key);
         unwanted.retain(|key| !self.ui.remembered_keys.contains(key));
-        if !unwanted.is_empty()
-            && let Some(store) = &self.services.secrets
-        {
-            let left = crate::delete_and_check(store.as_ref(), unwanted);
-            self.say_not_forgotten(left.len());
-            self.ui.remembered_keys.extend(left);
-        }
-        if !self.ui.remember_sign_in && !self.ui.remembered_keys.is_empty() {
-            self.stop_remembering();
+        if !unwanted.is_empty() && self.services.secrets.is_some() {
+            // (What the owner asked for when they turned it off, once. Noted while they go: those that
+            // stay are for the button in File › Options, and never tried again by themselves.)
+            self.ui.remembered_keys.extend(unwanted.iter().cloned());
+            self.forget_entries(unwanted);
         }
     }
 

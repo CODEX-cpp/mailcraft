@@ -473,7 +473,8 @@ fn a_store_that_cannot_be_used_keeps_every_name() {
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(a.ui.remembered_keys, names);
     assert_eq!(a.secrets_trouble, Some(crate::StoreTrouble::Locked));
-    assert_eq!(a.status_msg.as_ref().map(|(text, _)| text.clone()), Some(crate::store_trouble_notice(crate::StoreTrouble::Locked)));
+    let said = a.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
+    assert!(said.contains("may still be in the system's credential store"), "{said}");
 }
 
 /// Open MailCraft's data folder (#460): a host that opens nothing and notes which folder it was
@@ -738,7 +739,8 @@ fn the_key_of_before_encryption_was_turned_off_goes_or_is_told() {
     let store = Store::default();
     let remove = || {
         store.set(&entry, "key").unwrap();
-        forget_sealed_keys(Some(&store), Some(&file), sealed_keys(Some(&file)))
+        let sorted = sort_sealed_keys(Some(&file), sealed_keys(Some(&file)));
+        forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted).kept
     };
     assert!(remove().is_empty() && store.get(&entry).is_none());
     let copies = dir.join("mailbox.mailcraft.sealed");
@@ -776,7 +778,27 @@ fn the_key_of_a_mailbox_whose_link_alone_went_stays() {
     store.set(&entry, "key").unwrap();
     let keys = sealed_keys(Some(&link));
     std::fs::remove_file(&link).unwrap();
-    forget_sealed_keys(Some(&store), Some(&link), keys);
+    let sorted = sort_sealed_keys(Some(&link), keys);
+    forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted);
     assert!(file.exists() && store.get(&entry).is_some());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The keys that mailboxes and settings are sealed with are told of in the report, and never noted among
+/// the sign-ins: what removes those later would take them too. One kept on purpose is said to be.
+#[test]
+fn a_sealing_key_that_stays_is_told_and_is_no_sign_in() {
+    let mut a = app(&Host::default(), &Store::default());
+    let entries = Entries {
+        keys_left: crate::Stayed { names: vec!["password:a".into()], there: vec!["password:a".into()] },
+        sealing_left: vec![crate::private_settings::STORE_KEY.into()],
+        kept: vec!["mailbox-key".into()],
+        ..Entries::default()
+    };
+    let said = a.report_entries(WipeReport::default(), entries, false);
+    assert_eq!(a.ui.remembered_keys, ["password:a"]);
+    let failed = said["failed"].to_string();
+    assert!(failed.contains("password:a") && failed.contains(crate::private_settings::STORE_KEY) && !failed.contains("mailbox-key"), "{said}");
+    let left = said["left"].to_string();
+    assert!(left.contains("mailbox-key") && left.contains("it was kept"), "{said}");
 }

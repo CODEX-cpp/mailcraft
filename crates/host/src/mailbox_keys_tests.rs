@@ -164,3 +164,27 @@ fn a_mailbox_with_parts_missing_is_converted_only_once_its_owner_says_so_and_the
     let Ok(Answer::Missing { lost, prepared: None }) = run(off(Lost::default()), Some(keys.clone())) else { panic!("not asked") };
     assert!(matches!(run(off(lost), Some(keys)), Ok(Answer::Converted(_))));
 }
+
+/// A store that finds nothing while it is shut, and says nothing of it, isn't one without the key.
+#[test]
+fn a_store_that_is_shut_without_a_word_is_said_to_be_locked() {
+    struct Silent(crate::secrets::StoreState);
+    impl SecretStore for Silent {
+        fn get(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), SecretError> {
+            Err(SecretError::Refused)
+        }
+        fn delete(&self, _: &str) {}
+        fn state(&self) -> crate::secrets::StoreState {
+            self.0
+        }
+    }
+    use crate::secrets::StoreState;
+    let id = MailboxId::random().unwrap();
+    let said = |state| Keys(Arc::new(Silent(state))).key(&id).map(|key| key.is_some());
+    assert_eq!(said(StoreState::Open), Ok(false));
+    assert!(said(StoreState::Shut).unwrap_err().contains("is locked"));
+    assert!(said(StoreState::Unreachable).unwrap_err().contains("isn't running"));
+}

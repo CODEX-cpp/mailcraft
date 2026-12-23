@@ -63,6 +63,8 @@ pub enum Why {
     /// Not removed because the mailbox file of its folder could not be: a mailbox without its
     /// content would look whole and not be.
     MailboxStays,
+    /// A key that encrypted copies of the mailbox can't be opened without.
+    KeyNeeded,
 }
 
 impl Why {
@@ -79,6 +81,7 @@ impl Why {
                 tl!("is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched").to_string()
             }
             Why::MailboxStays => tl!("was kept because the mailbox file beside it could not be removed: remove them together").to_string(),
+            Why::KeyNeeded => tl!("it was kept, because encrypted copies of the mailbox can't be opened without it").to_string(),
         }
     }
 }
@@ -222,16 +225,20 @@ pub(crate) struct Finished {
 
 /// What became of the entries in the credential store.
 #[derive(Default)]
-struct Entries {
+pub(crate) struct Entries {
     /// The imported keys whose entry in the credential store is still there.
-    imported_left: Vec<crate::own_keys::ImportedKey>,
+    pub(crate) imported_left: Vec<crate::own_keys::ImportedKey>,
     /// The other entries still there.
-    keys_left: Vec<String>,
+    keys_left: crate::Stayed,
+    /// The keys of the settings and of the mailbox that may still be there.
+    sealing_left: Vec<String>,
+    /// The mailbox's keys left there on purpose.
+    kept: Vec<String>,
     /// What the store said of itself while it was asked, taken on the thread that asked it (the
     /// window leaves the store's say to the thread meanwhile).
     trouble: Option<crate::StoreTrouble>,
     /// The names of some couldn't be read (they are sealed, and their key isn't to be had).
-    unread: bool,
+    pub(crate) unread: bool,
 }
 
 /// A thread started and waiting for its work, so that whether a thread can be had is known before
@@ -273,21 +280,47 @@ impl<T: Send + 'static> Parked<T> {
     }
 }
 
-/// The sign-ins taken out of the credential store, those that only the settings' parts in `sealed`
-/// name too: what is still there, and what the store said of itself meanwhile.
-fn forget_in_store(
+/// The sign-ins and imported keys taken out of the credential store, those that only the settings'
+/// parts in `sealed` name too, and the keys of the settings and of the mailbox: what may still be
+/// there of each, and why the store couldn't be used. Its state is asked once for all (one prompt,
+/// not one for each), and those that fail leave the others their turn.
+pub(crate) fn forget_in_store(
     store: Option<&dyn crate::SecretStore>,
     imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
     sealed: &[String],
+    mailbox: MailboxKeys,
 ) -> Entries {
-    // (Before anything is deleted: the key they are sealed with goes with the rest.)
-    let named = crate::private_settings::named_in(store, sealed);
-    let Some(store) = store else { return Entries { unread: named.unread, ..Entries::default() } };
-    let (imported, keys) = (with(imported, named.imported), with(keys, named.keys));
-    let imported_left = crate::security::forget_imported_keys(store, imported);
-    let keys_left = crate::delete_and_check(store, keys);
-    Entries { imported_left, keys_left, trouble: store.take_trouble(), unread: named.unread }
+    let Some(store) = store else { return Entries { unread: !sealed.is_empty(), ..Entries::default() } };
+    let settings_key = crate::private_settings::STORE_KEY.to_string();
+    let (mut sealing, keys): (Vec<String>, Vec<String>) = keys.into_iter().partition(|key| *key == settings_key);
+    sealing.extend(mailbox.going);
+    let first = if sealed.is_empty() { imported.first().map(|k| &k.store_key).or(keys.first()).or(sealing.first()) } else { Some(&settings_key) };
+    let run = crate::Forgetting::start(store, first);
+    // (Before anything is deleted: the key they are sealed with goes with the rest. A store that is
+    // shut isn't asked again.)
+    let named = if run.is_shut() {
+        crate::private_settings::Named { unread: !sealed.is_empty(), ..Default::default() }
+    } else {
+        crate::private_settings::named_in(Some(store), sealed)
+    };
+    let noted = named.keys.clone();
+    let (mut imported, keys) = (with(imported, named.imported), with(keys, named.keys));
+    let (names_left, first) = run.forget(imported.iter().map(|k| k.store_key.clone()).collect());
+    let (mut keys_left, second) = run.forget(keys);
+    let (sealing_left, third) = run.forget(sealing);
+    imported.retain(|k| names_left.names.contains(&k.store_key));
+    // (Those the settings had noted are known to have been put there, as the window's own are.)
+    let known = keys_left.names.iter().filter(|key| noted.contains(key) && !keys_left.there.contains(key)).cloned().collect::<Vec<_>>();
+    keys_left.there.extend(known);
+    Entries {
+        imported_left: imported,
+        keys_left,
+        sealing_left: sealing_left.names,
+        kept: mailbox.kept,
+        trouble: second.or(first).or(third),
+        unread: named.unread,
+    }
 }
 
 /// `list` and those of `more` it hasn't got.
@@ -328,13 +361,20 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
     }
 }
 
+/// What becomes of a mailbox's keys once its files were removed.
+#[derive(Default)]
+pub(crate) struct MailboxKeys {
+    going: Vec<String>,
+    /// Those that encrypted copies, or a mailbox that stays, still need.
+    kept: Vec<String>,
+}
+
 /// The keys of an encrypted mailbox go with it, and only with it: one that was left (the owner keeps
 /// it elsewhere, only the link to it went, or it couldn't be removed) couldn't be opened without. So
 /// do they all stay while encrypted copies of the mailbox are still there, and the earlier ones while
 /// a mailbox that stays has encrypted content beside it.
-/// What is still there of them; one that stays for a copy's sake is among it.
-fn forget_sealed_keys(store: Option<&dyn crate::SecretStore>, mailbox: Option<&std::path::Path>, keys: SealedKeys) -> Vec<String> {
-    let (Some(store), Some(mailbox)) = (store, mailbox) else { return Vec::new() };
+fn sort_sealed_keys(mailbox: Option<&std::path::Path>, keys: SealedKeys) -> MailboxKeys {
+    let Some(mailbox) = mailbox else { return MailboxKeys::default() };
     let SealedKeys { file, current, mut earlier } = keys;
     let places = [Some(mailbox), file.as_deref()];
     let gone = places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
@@ -346,24 +386,12 @@ fn forget_sealed_keys(store: Option<&dyn crate::SecretStore>, mailbox: Option<&s
     };
     #[cfg(target_arch = "wasm32")]
     let needed = false;
-    let (mut going, mut left) = (Vec::new(), Vec::new());
     // (One can be the mailbox's again: put back from a backup.)
     earlier.retain(|key| Some(key) != current.as_ref());
-    if needed {
-        left = earlier;
-        if gone {
-            left.extend(current);
-        }
-    } else {
-        going.extend(earlier);
-        if gone {
-            going.extend(current);
-        }
+    if gone {
+        earlier.extend(current);
     }
-    if !going.is_empty() {
-        left.extend(crate::delete_and_check(store, going));
-    }
-    left
+    if needed { MailboxKeys { going: Vec::new(), kept: earlier } } else { MailboxKeys { going: earlier, kept: Vec::new() } }
 }
 
 /// What a removal whose thread died says.
@@ -437,12 +465,9 @@ impl MailApp {
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
         let (imported, keys, parts) = self.entries_to_forget();
-        let store = self.services.secrets.clone();
-        let sealed_left = forget_sealed_keys(store.as_deref(), mailbox.as_deref(), sealed);
-        let mut entries = forget_in_store(store.as_deref(), imported, keys, &parts);
-        entries.keys_left.extend(sealed_left);
-        let left = self.sign_ins_left(entries.imported_left, entries.keys_left);
-        Ok(self.report_removal(report, left, entries.trouble, entries.unread, false))
+        let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
+        let entries = forget_in_store(self.services.secrets.as_deref(), imported, keys, &parts, mailbox_keys);
+        Ok(self.report_entries(report, entries, false))
     }
 
     /// By hand, once the owner said yes: the same removal, with the same refusals and with
@@ -466,9 +491,8 @@ impl MailApp {
             let sealed = sealed_keys(mailbox.as_deref());
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
-            let sealed_left = forget_sealed_keys(store.as_deref(), mailbox.as_deref(), sealed);
-            let mut entries = forget_in_store(store.as_deref(), imported, keys, &parts);
-            entries.keys_left.extend(sealed_left);
+            let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
+            let entries = forget_in_store(store.as_deref(), imported, keys, &parts, mailbox_keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
             if let Some(ctx) = &ctx {
@@ -531,16 +555,18 @@ impl MailApp {
     }
 
     /// The files and the entries are gone: what could not be removed, in the report the owner
-    /// reads, and the answer. `left` names the credential-store entries still there.
-    /// `unread`: there may be others, whose names couldn't be read.
-    fn report_removal(
-        &mut self,
-        mut report: WipeReport,
-        left: Vec<String>,
-        trouble: Option<crate::StoreTrouble>,
-        unread: bool,
-        bring_forward: bool,
-    ) -> Value {
+    /// reads, and the answer. `left` names the credential-store entries that may still be there, and
+    /// `kept` those left there on purpose. `unread`: there may be others, whose names couldn't be read.
+    fn report_entries(&mut self, mut report: WipeReport, entries: Entries, bring_forward: bool) -> Value {
+        let Entries { imported_left, keys_left, sealing_left, kept, trouble, unread } = entries;
+        let mut left = self.sign_ins_left(imported_left, keys_left);
+        // (Never among the noted names: what goes over those deletes them, and other files may be
+        // sealed with these by then.)
+        left.extend(sealing_left);
+        let stayed = !left.is_empty();
+        for key in kept {
+            report.left.push((crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]), Why::KeyNeeded));
+        }
         for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
@@ -561,7 +587,15 @@ impl MailApp {
         self.subscribed.forget_addresses();
         self.tokens.clear();
         self.graph_tokens.clear();
-        if let Some(trouble) = trouble {
+        if stayed {
+            report.failed.push((
+                tl!("The system's credential store").to_string(),
+                Why::Io(
+                    tl!("something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them")
+                        .to_string(),
+                ),
+            ));
+        } else if let Some(trouble) = trouble {
             report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
@@ -607,20 +641,22 @@ impl MailApp {
                 let (imported, keys, parts) = (removal.imported.clone(), removal.keys.clone(), removal.sealed.clone());
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
-                    let left = self.sign_ins_left(imported, keys);
-                    self.report_removal(died(), left, None, !parts.is_empty(), true);
+                    let (sealing_left, names) = keys.into_iter().partition(|key| key == crate::private_settings::STORE_KEY);
+                    let keys_left = crate::Stayed { names, there: Vec::new() };
+                    let unread = !parts.is_empty();
+                    self.report_entries(died(), Entries { imported_left: imported, keys_left, sealing_left, unread, ..Entries::default() }, true);
                     return;
                 }
                 let Some(parked) = parked else {
                     // No thread to be had: the window takes them out itself, the last resort.
-                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts);
+                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
                     self.finish_removal(Finished { report: died(), host: None, entries });
                     return;
                 };
                 let (ctx, shared) = (self.ctx.clone(), removal.progress.clone());
                 let done = parked.start(move || {
                     shared.enter(Area::SignIns);
-                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts);
+                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
                     if let Some(ctx) = &ctx {
                         ctx.request_repaint();
                     }
@@ -639,17 +675,14 @@ impl MailApp {
         }
         // (A key of the settings made while the removal ran goes too.)
         self.private_settings_tick();
-        let entries = finished.entries;
-        let left = self.sign_ins_left(entries.imported_left, entries.keys_left);
-        self.report_removal(finished.report, left, entries.trouble, entries.unread, true);
+        self.report_entries(finished.report, finished.entries, true);
     }
 
     /// Note which entries of the credential store stayed, and name them for the report.
-    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: crate::Stayed) -> Vec<String> {
         let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
         self.ui.imported_keys = imported_left;
-        left.extend(keys_left.iter().cloned());
-        self.secrets_forgotten(keys_left);
+        left.extend(self.secrets_forgotten(keys_left));
         left
     }
 
