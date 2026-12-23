@@ -11863,6 +11863,11 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 msgid "Only you choose how this account signs, in the window"
 msgstr ""

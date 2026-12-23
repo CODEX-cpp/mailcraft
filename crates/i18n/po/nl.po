@@ -13899,6 +13899,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Alleen wanneer MailCraft niet het voorste venster is, en alleen voor de Postvakken IN van uw eigen accounts."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Alleen u kunt stoppen met het bijhouden van aanmeldingen, in het venster"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"

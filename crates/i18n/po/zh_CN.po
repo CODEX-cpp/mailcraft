@@ -14271,6 +14271,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "只有您本人可以在窗口中停止跟踪登录信息"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"

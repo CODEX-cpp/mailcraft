@@ -14277,6 +14277,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "MailCraft が最前面のウィンドウでないときのみ、自分のアカウントの受信トレイが対象です。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "サインインの追跡をやめられるのは、ウィンドウで操作するあなただけです"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"

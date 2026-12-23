@@ -367,11 +367,17 @@ fn a_read_overtaken_by_a_forget_brings_nothing_back() {
 fn the_names_of_what_stayed_can_be_given_up() {
     let store = Store::default();
     let mut a = app(&store);
-    assert!(a.execute("ui.rememberSignIn", json!({"forgetNames": true})).is_err());
+    assert!(a.run("ui.rememberSignIn", json!({"forgetNames": true})).is_err());
     assert_eq!(a.ui.remembered_keys, NOTED);
     store.breaks(Some(StoreTrouble::Locked));
     turn(&mut a, false);
-    a.execute("ui.rememberSignIn", json!({"forgetNames": true})).unwrap();
+    // (By the owner alone: not by an agent, nor by a click it makes.)
+    assert!(a.execute("ui.rememberSignIn", json!({"forgetNames": true})).is_err());
+    a.driven = true;
+    assert!(a.run("ui.rememberSignIn", json!({"forgetNames": true})).is_err());
+    a.driven = false;
+    assert_eq!(a.ui.remembered_keys.len(), NOTED.len());
+    a.run("ui.rememberSignIn", json!({"forgetNames": true})).unwrap();
     assert!(a.ui.remembered_keys.is_empty() && a.kept_notice().is_none() && !a.ui.remember_sign_in);
     assert!(said(&a).contains("may still be in the system's credential store"), "{}", said(&a));
     assert_eq!(store.names(), NOTED);
@@ -634,6 +640,23 @@ fn a_key_that_cant_be_deleted_can_be_given_up() {
                 a,
             );
         w.run_steps(4);
+        // (A double click on Remove isn't a yes to the question that takes its place.)
+        let place = w.get_by_label("Remove").rect();
+        for x in [place.left() + 2.0, place.center().x, place.right() - 2.0] {
+            for _ in 0..2 {
+                for pressed in [true, false] {
+                    let (pos, button) = (egui::pos2(x, place.center().y), egui::PointerButton::Primary);
+                    w.event(egui::Event::PointerMoved(pos));
+                    w.event(egui::Event::PointerButton { pos, button, pressed, modifiers: egui::Modifiers::NONE });
+                    w.run_steps(1);
+                }
+                w.run_steps(3);
+            }
+            assert_eq!(w.state().ui.imported_keys.len(), 1, "given up by a double click");
+            assert!(w.state().dialog.is_none(), "the second click was on Cancel");
+            w.state_mut().execute("ui.removePrivateKey", json!({"fingerprint": FINGERPRINT})).unwrap();
+            w.run_steps(4);
+        }
         w.get_by_label("Remove").click();
         w.run_steps(4);
         assert_eq!(w.state().ui.imported_keys.len(), 1);
@@ -680,4 +703,90 @@ fn a_removed_accounts_secrets_leave_memory_with_the_store_locked() {
 #[test]
 fn a_store_that_doesnt_answer_isnt_called_missing() {
     assert!(crate::store_trouble_notice(StoreTrouble::Unavailable).starts_with("The system's credential store didn't answer"));
+}
+
+/// An entry of an account here that was never noted, and that the store refuses to delete, is in
+/// the removal's report; a name that is only guessed isn't, whatever the store is like.
+#[test]
+fn removing_all_data_reports_an_entry_never_noted_that_is_there() {
+    let report = |setup: &dyn Fn(&mut Inner, &'static str)| {
+        let store = Store::default();
+        let mut a = app(&store);
+        a.services.data_wipe = Some(Box::new(Host));
+        let (account, key) = add_kit(&mut a);
+        a.remember("password", account, SECRET);
+        a.ui.remembered_keys.clear();
+        store.0.lock().unwrap().entries.retain(|k, _| *k == key);
+        setup(&mut store.0.lock().unwrap(), key.clone().leak());
+        a.execute("ui.removeAllData", json!({})).unwrap();
+        assert!(a.ui.remembered_keys.is_empty(), "a guessed name isn't saved");
+        let lines = if let Some(Dialog::Report { lines, .. }) = &a.dialog { lines.join("\n") } else { String::new() };
+        (lines.contains(&format!("credential store: {key}")), lines.matches("credential store: ").count())
+    };
+    let (named, lines) = report(&|s, key| s.refuses = Some(key));
+    assert!(named && lines <= 2, "{lines}");
+    assert!(!report(&|s, _| s.entries.clear()).0);
+    assert!(!report(&|s, _| s.state = Some(StoreState::Unreachable)).0);
+    assert!(!report(&|s, key| (s.state, s.hidden) = (Some(StoreState::PartlyShut), vec![key.into()])).0);
+    for trouble in [StoreTrouble::Unavailable, StoreTrouble::Locked] {
+        assert!(!report(&|s, _| (s.broken, s.tells) = (Some(trouble), false)).0);
+    }
+}
+
+/// The marks of a read that was given up with its mailbox say nothing of the next one's.
+#[test]
+fn another_mailboxs_read_isnt_held_to_the_marks_of_the_one_before() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.drop_secrets_if_replaced();
+    let (_send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    turn(&mut a, false);
+    let mailbox = a.session.mailbox.clone();
+    a.session.replace_mailbox(mailbox, None);
+    a.drop_secrets_if_replaced();
+    let (send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    let answers = vec![(NOTED[2].to_string(), Some(SECRET.to_string()))];
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    a.poll_secret_read();
+    assert!(a.secret_cache.contains_key(NOTED[2]) && noted(&a, NOTED[2]));
+}
+
+/// Names given up while the store is being read don't come back with the answer, guessed ones
+/// included.
+#[test]
+fn a_read_under_way_brings_no_given_up_name_back() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (_, key) = add_kit(&mut a);
+    store.breaks(Some(StoreTrouble::Locked));
+    let (send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    turn(&mut a, false);
+    a.run("ui.rememberSignIn", json!({"forgetNames": true})).unwrap();
+    let answers = [NOTED[2], &key].map(|k| (k.to_string(), Some(SECRET.to_string()))).to_vec();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    a.poll_secret_read();
+    assert!(a.ui.remembered_keys.is_empty() && a.secret_cache.is_empty(), "{:?}", a.ui.remembered_keys);
+}
+
+/// Every calendar password of a batch is tried: two that fail don't cost the others their turn.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn two_calendar_passwords_that_fail_dont_keep_the_others() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let names = ["dav:1", "dav:2", "dav:3"];
+    a.ui.remembered_keys = names.map(String::from).to_vec();
+    store.0.lock().unwrap().entries = names.iter().map(|k| (k.to_string(), SECRET.to_string())).collect();
+    store.0.lock().unwrap().bad = names[..2].to_vec();
+    a.forget_dav_entries(names.map(String::from).to_vec());
+    let started = Instant::now();
+    while !a.dav_forgetting.is_empty() && started.elapsed() < Duration::from_secs(10) {
+        a.poll_dav_forgetting();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(store.names(), names[..2]);
+    assert_eq!(a.ui.remembered_keys, names[..2]);
 }

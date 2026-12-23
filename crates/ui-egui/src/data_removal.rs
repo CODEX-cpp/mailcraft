@@ -212,7 +212,7 @@ pub(crate) struct Finished {
     /// The imported keys whose entry in the credential store is still there.
     imported_left: Vec<crate::own_keys::ImportedKey>,
     /// The other entries still there.
-    keys_left: Vec<String>,
+    keys_left: crate::Stayed,
     /// What the store said of itself while it was asked, taken on the thread that asked it (the
     /// window leaves the store's say to the thread meanwhile).
     trouble: Option<crate::StoreTrouble>,
@@ -264,13 +264,13 @@ pub(crate) fn forget_in_store(
     store: Option<&dyn crate::SecretStore>,
     mut imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
-) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>, Option<crate::StoreTrouble>) {
-    let Some(store) = store else { return (Vec::new(), Vec::new(), None) };
+) -> (Vec<crate::own_keys::ImportedKey>, crate::Stayed, Option<crate::StoreTrouble>) {
+    let Some(store) = store else { return (Vec::new(), crate::Stayed::default(), None) };
     let names: Vec<String> = imported.iter().map(|k| k.store_key.clone()).collect();
     let run = crate::Forgetting::start(store, names.first().or(keys.first()));
     let (names_left, earlier) = run.forget(names);
     let (keys_left, trouble) = run.forget(keys);
-    imported.retain(|k| names_left.contains(&k.store_key));
+    imported.retain(|k| names_left.names.contains(&k.store_key));
     (imported, keys_left, trouble.or(earlier))
 }
 
@@ -486,7 +486,7 @@ impl MailApp {
                 let (imported, keys) = (removal.imported.clone(), removal.keys.clone());
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
-                    let left = self.sign_ins_left(imported, keys);
+                    let left = self.sign_ins_left(imported, crate::Stayed { names: keys, there: Vec::new() });
                     self.report_removal(died(), left, None, true);
                     return;
                 }
@@ -521,7 +521,7 @@ impl MailApp {
     }
 
     /// Note which entries of the credential store stayed, and name them for the report.
-    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: crate::Stayed) -> Vec<String> {
         let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
         self.ui.imported_keys = imported_left;
         left.extend(self.secrets_forgotten(keys_left));

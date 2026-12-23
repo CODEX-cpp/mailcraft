@@ -376,6 +376,7 @@ pub(crate) fn owners_press(app: &mut MailApp, id: &str, p: &Value) -> Option<Res
             mark_key_verified(app, &s("address"), &s("fingerprint"), verified)
         }
         "ui.removePrivateKey" => remove_private_key(app, p),
+        "ui.rememberSignIn" if p.get("forgetNames").and_then(Value::as_bool) == Some(true) && !app.driven => app.give_up_names(),
         _ => return None,
     })
 }
