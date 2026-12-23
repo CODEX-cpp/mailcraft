@@ -161,7 +161,7 @@ pub fn verify_detached(
 /// is made from), so that the words checked are the words shown (GHSA-pmw2-38rr-fqq9). `whole`
 /// says the part is the message's own body, not one part of several; it covers the whole message
 /// only when the block is also all of the text, and nothing in it that is shown and not signed
-/// could be a sender's words: an armour header (`Comment:`, say), a dash before a line that needed
+/// could be a sender's words: an armour header (but one short `Hash:` line), a dash before a line that needed
 /// none, or anything in the signature block but that one signature, as a program writes it. `None`
 /// when `text` holds no whole
 /// cleartext-signed block. From, keys, time and trust go as in [`verify_detached`].

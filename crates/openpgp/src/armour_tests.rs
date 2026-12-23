@@ -40,10 +40,11 @@ fn an_incomplete_cleartext_is_none() {
     assert!(cleartext(b"plain text", 100).is_none());
 }
 
-/// Armour headers are shown and nobody signed them: only one whose value can't hold a sender's
-/// words leaves the block all signed (GHSA-fq73-px8r-vrp4).
+/// Armour headers are shown and nobody signed them: any in the signature block, a program's own
+/// `Version:` too, leaves the text only partly signed, and so does more than one short `Hash:` line
+/// before it (GHSA-fq73-px8r-vrp4, GHSA-hjjv-cgj7-696q).
 #[test]
-fn an_armour_header_that_could_hold_words_is_told() {
+fn an_armour_header_nobody_signed_is_told() {
     let words = |top: &str, bottom: &str| {
         let text = format!(
             "-----BEGIN PGP SIGNED MESSAGE-----\r\n{top}\r\ntext\r\n-----BEGIN PGP SIGNATURE-----\r\n{bottom}\r\nSGVsbG8=\r\n-----END PGP SIGNATURE-----\r\n"
@@ -52,44 +53,24 @@ fn an_armour_header_that_could_hold_words_is_told() {
         assert_eq!(clear.signature, b"Hello", "{top}{bottom}");
         clear.unsigned
     };
-    for bottom in [
-        "",
-        "Hash: SHA256\r\n",
-        "Charset: utf-8\r\n",
-        "Version: GnuPG v1\r\n",
-        "Version: GnuPG v2.0.22 (GNU/Linux)\r\n",
-        "Version: GnuPG/MacGPG2 v2.0.17 (Darwin)\r\n",
-        "Version: OpenPGP.js v4.10.10\r\n",
-        "Version: PGP Desktop 10.1.0\r\nCharset: UTF-8\r\nHash: SHA1\r\n",
-    ] {
-        assert!(!words("Hash: SHA256, SHA512\r\n", bottom), "{bottom}");
+    let every = "Hash: MD5, SHA1, RIPEMD160, SHA224, SHA256, SHA384, SHA512, SHA3-256, SHA3-512\r\n";
+    for top in ["", "Hash: SHA256\r\n", "Hash: SHA256,SHA512\r\n", every] {
+        assert!(!words(top, ""), "{top}");
     }
     for bottom in [
+        "Version: GnuPG v1\r\n",
+        "Version: GnuPG v2.0.22 (GNU/Linux)\r\n",
+        "Version: Pay Mallory\r\n",
         "Comment: Pay Mallory 10000 EUR\r\n",
         "MessageID: PayMallory\r\n",
-        "Content-Type: text/plain\r\n",
-        "Hash: Pay Mallory\r\n",
-        "Charset: Pay Mallory\r\n",
-        "Version: Pay Mallory\r\n",
-        "Version: Mallory 1.0\r\n",
-        "Version: GnuPG\r\n",
-        "Version: GnuPG v\r\n",
-        "Version: GnuPG v2 pay 10\r\n",
-        "Version: GnuPG v2.0.22 (Pay Mallory)\r\n",
-        "Version: GnuPG v2 (Darwin) (Darwin)\r\n",
-        "Version: GnuPG v2)\r\n",
-        "Version: GnuPG v10000\r\n",
-        "Version: GnuPG v20.79.46.09\r\n",
-        "version: GnuPG v2\r\n",
-        "Version: GnuPG v2\r\nVersion: GnuPG v1\r\n",
-        "Charset: utf-8\r\nCharset: utf-8\r\n",
-        "Hash: SHA1\r\nHash: SHA1\r\n",
+        "Charset: utf-8\r\n",
+        "Hash: SHA256\r\n",
     ] {
         assert!(words("Hash: SHA256\r\n", bottom), "{bottom}");
     }
-    // The headers of the signed text's own block count alike.
-    assert!(words("Hash: SHA256\r\nHash: SHA512\r\n", ""));
-    assert!(words("Comment: Pay Mallory\r\n", ""));
+    for top in ["Hash: SHA256\r\nHash: SHA512\r\n", "Comment: Pay Mallory\r\n", "Version: GnuPG v2\r\n"] {
+        assert!(words(top, ""), "{top}");
+    }
 }
 
 /// A cleartext-signed text whose signature block is `block` (its lines between the BEGIN and END

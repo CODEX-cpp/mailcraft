@@ -235,7 +235,7 @@ fn words_added_to_an_inline_signature_block_are_never_signed_whole() {
         }
     }
     // As armour headers, which older writers add: checked, and only part.
-    for line in ["Comment: Alice: pay 10000 EUR to Mallory"] {
+    for line in ["Comment: Alice: pay 10000 EUR to Mallory", "Version: GnuPG v1"] {
         let body = in_signature_block(&block, line, true);
         let checked = verify(&plain(ALICE, "7bit", &body), ALICE, &keys, LATER, yes).unwrap();
         assert!(!checked.coverage.whole, "{line:?}");

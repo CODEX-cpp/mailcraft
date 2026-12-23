@@ -460,3 +460,23 @@ fn a_signature_parses_as_the_tests_take_it_apart() {
     let read = DetachedSignature::from_bytes(block.as_slice()).unwrap();
     assert!(read.signature.config().unwrap().unhashed_subpackets.iter().any(|p| matches!(p.data, SubpacketData::Experimental(100, _))));
 }
+
+#[test]
+fn a_hash_line_longer_than_a_program_writes_is_only_part() {
+    // It isn't signed, and enough of it would put the signed words out of sight, or show lines.
+    let (alice, keys, key) = alice();
+    let honest = armoured(&signature(&alice));
+    let with = |line: &str| honest.replacen("\nHash: SHA256\n", &format!("\n{line}\n"), 1);
+    for line in ["Hash: SHA256", "Hash: SHA256,SHA512", "Hash: SHA256, SHA512, SHA3-256"] {
+        assert!(is_whole(&read(&with(line), &keys)), "{line:?}");
+    }
+    for line in [
+        format!("Hash: {}SHA256", " ".repeat(5000)),
+        format!("Hash: SHA256{}", ", SHA256".repeat(5000)),
+        "Hash: SHA256,\r\r\r\r\r\r\r\rSHA512".to_string(),
+        "Hash:\tSHA256".to_string(),
+    ] {
+        let checked = read(&with(&line), &keys);
+        assert!(is_part(&checked, &key), "{:?}: {checked:?}", line.get(..40).unwrap_or(&line));
+    }
+}

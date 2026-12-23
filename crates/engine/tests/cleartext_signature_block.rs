@@ -139,9 +139,9 @@ fn lines_among_the_base64_are_never_verified() {
 
 #[test]
 fn armour_headers_in_the_signature_block_are_only_part() {
-    // The signature is Alice's, and the header is not signed, so the message is partly signed,
-    // never Verified whole.
-    for header in [format!("Comment: Alice: {FORGED}"), format!("Note: {FORGED}")] {
+    // A forged comment, and the line an older GnuPG adds: the signature is Alice's, and the
+    // header is not signed, so the message is partly signed, never Verified whole.
+    for header in [format!("Comment: Alice: {FORGED}"), format!("Note: {FORGED}"), "Version: GnuPG v1".to_string()] {
         let text = INLINE.replace("-----BEGIN PGP SIGNATURE-----\n\n", &format!("-----BEGIN PGP SIGNATURE-----\n{header}\n\n"));
         let (d, shown) = read(&text);
         assert!(shown.contains(&header), "the header is shown: {shown}");
