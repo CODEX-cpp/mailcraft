@@ -226,13 +226,13 @@ pub struct Shown {
     /// alone.
     composing: u64,
     keys: RandomState,
+    /// The messages a Move puts into a server's Sent Items, each with whom it is addressed to, as
+    /// the question said ([`super::kept::into_sent`]).
+    into_sent: Vec<(Id, Vec<String>)>,
     /// A folder emptied or deleted, and the messages and folders that go with it.
     held: Option<Held>,
     /// Everybody a calendar command writes to, in full (the question names the first few).
     people: Vec<String>,
-    /// The messages a Move puts into a server's Sent Items, each with whom it is addressed to, as
-    /// the question said ([`super::kept::into_sent`]).
-    into_sent: Vec<(Id, Vec<String>)>,
     /// Where the account a calendar and contacts server command acts on had its server when the
     /// question was asked (homes, user name, pin), as a digest keyed for this question alone: the
     /// text of the question names none of it, and a yes must not reach another server than the
@@ -365,10 +365,10 @@ impl Shown {
             view: s.view.clone(),
             accounts: s.mailbox.accounts.iter().map(|a| a.id).collect(),
             composing: digest(&keys, s.all_composing()),
+            into_sent: super::kept::into_sent(s, id, params),
             keys,
             held,
             people: people(s, id, object, params),
-            into_sent: super::kept::into_sent(s, id, params),
             dav,
             pinned,
             encryption,
@@ -408,12 +408,12 @@ impl Shown {
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
             return changed();
         }
-        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
-            return changed();
-        }
         // (A Move isn't described again, below: what it puts into a server's Sent Items is held to
         // the addresses shown: an agent may write to a draft meanwhile.)
         if super::kept::into_sent(s, id, params).iter().any(|now| !self.into_sent.contains(now)) {
+            return changed();
+        }
+        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
             return changed();
         }
         if encryption(&self.keys, s, id, params) != self.encryption {

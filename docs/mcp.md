@@ -44,7 +44,8 @@ new commands choose.
 
 What a command does is checked too: a command run for an agent that would put mail in an Outbox
 (which sends it, or, an IMAP account's, holds it unsent until Send Again) or remove messages for
-good, without that being allowed, is undone and refused, whichever way it got there.
+good, or put mail into Sent Items or change a contact on an account's server (above), without that
+being allowed, is undone and refused, whichever way it got there.
 
 **Files.** An agent never names a file on this computer. A param that does (`path` of
 `file.open`, `file.import`, `file.save`, `file.saveAs`, the `file.export…` commands,
