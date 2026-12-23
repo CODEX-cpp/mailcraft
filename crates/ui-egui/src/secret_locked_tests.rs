@@ -381,6 +381,19 @@ fn a_read_under_way_notes_an_entry_the_shut_store_kept() {
     assert!(a.secret_cache.is_empty(), "remembering is off");
 }
 
+/// A subscribed calendar's address goes with the rest, even when its name isn't noted any more.
+#[test]
+fn a_subscribed_calendars_address_goes_without_its_name_being_noted() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.execute("calendar.subscribe", json!({"address": "https://cal.example.org/private/T0KEN/basic.ics"})).unwrap();
+    store.0.lock().unwrap().entries.retain(|k, _| !NOTED.contains(&k.as_str()));
+    assert_eq!(store.names().len(), 1, "{:?}", store.names());
+    a.ui.remembered_keys.clear();
+    turn(&mut a, false);
+    assert!(store.names().is_empty(), "{:?}", store.names());
+}
+
 /// The names can be given up, once remembering is off.
 #[test]
 fn the_names_of_what_stayed_can_be_given_up() {

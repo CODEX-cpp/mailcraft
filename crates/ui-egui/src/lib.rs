@@ -4662,6 +4662,8 @@ impl MailApp {
             }
             keys.extend(Self::dav_secret_keys(a));
         }
+        // (The subscribed calendars' addresses too: their names may have been given up.)
+        keys.extend(self.session.mailbox.calendars.iter().filter_map(|c| Some(c.subscription.as_ref()?.secret_name(c.id))));
         // (In this order: the names a try before this one failed at are last.)
         let mut seen = std::collections::HashSet::new();
         keys.retain(|key| seen.insert(key.clone()));
