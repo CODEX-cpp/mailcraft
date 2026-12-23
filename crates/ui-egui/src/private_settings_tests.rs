@@ -44,6 +44,29 @@ impl SecretStore for Store {
     }
 }
 
+/// Its owner unlocks it just after it was asked for something for the first time.
+struct UnlockedMeanwhile(Store, Mutex<bool>);
+
+impl SecretStore for UnlockedMeanwhile {
+    fn get(&self, key: &str) -> Option<String> {
+        if std::mem::replace(&mut *self.1.lock().unwrap(), true) { self.0.get(key) } else { None }
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+}
+
+#[test]
+fn a_store_unlocked_between_two_questions_keeps_the_key_it_has() {
+    let store = Store::default();
+    let made = key_from(&store, false).unwrap();
+    let again = key_from(&UnlockedMeanwhile(store.clone(), Mutex::new(false)), true).unwrap();
+    assert!(*made == *again && store.kept.lock().unwrap()[STORE_KEY] == to_hex(&*made));
+}
+
 fn window(store: Option<&Store>) -> MailApp {
     let mut a = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::with_local_account("", "")), Services::default());
     a.autosave = false;

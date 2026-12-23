@@ -65,6 +65,8 @@ pub enum Why {
     MailboxStays,
     /// A key that encrypted copies of the mailbox can't be opened without.
     KeyNeeded,
+    /// The key of a mailbox that stays.
+    MailboxNeedsKey,
 }
 
 impl Why {
@@ -82,6 +84,7 @@ impl Why {
             }
             Why::MailboxStays => tl!("was kept because the mailbox file beside it could not be removed: remove them together").to_string(),
             Why::KeyNeeded => tl!("it was kept, because encrypted copies of the mailbox can't be opened without it").to_string(),
+            Why::MailboxNeedsKey => tl!("it was kept, because the mailbox, which is still there, can't be opened without it").to_string(),
         }
     }
 }
@@ -233,7 +236,7 @@ pub(crate) struct Entries {
     /// The keys of the settings and of the mailbox that may still be there.
     sealing_left: Vec<String>,
     /// The mailbox's keys left there on purpose.
-    kept: Vec<String>,
+    kept: Vec<(String, Why)>,
     /// What the store said of itself while it was asked, taken on the thread that asked it (the
     /// window leaves the store's say to the thread meanwhile).
     trouble: Option<crate::StoreTrouble>,
@@ -366,7 +369,7 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
 pub(crate) struct MailboxKeys {
     going: Vec<String>,
     /// Those that encrypted copies, or a mailbox that stays, still need.
-    kept: Vec<String>,
+    kept: Vec<(String, Why)>,
 }
 
 /// The keys of an encrypted mailbox go with it, and only with it: one that was left (the owner keeps
@@ -388,10 +391,19 @@ fn sort_sealed_keys(mailbox: Option<&std::path::Path>, keys: SealedKeys) -> Mail
     let needed = false;
     // (One can be the mailbox's again: put back from a backup.)
     earlier.retain(|key| Some(key) != current.as_ref());
+    let mut out = MailboxKeys::default();
     if gone {
         earlier.extend(current);
+    } else {
+        // (Said: the owner may go over the store themselves.)
+        out.kept.extend(current.map(|key| (key, Why::MailboxNeedsKey)));
     }
-    if needed { MailboxKeys { going: Vec::new(), kept: earlier } } else { MailboxKeys { going: earlier, kept: Vec::new() } }
+    if needed {
+        out.kept.extend(earlier.into_iter().map(|key| (key, Why::KeyNeeded)));
+    } else {
+        out.going = earlier;
+    }
+    out
 }
 
 /// What a removal whose thread died says.
@@ -564,8 +576,8 @@ impl MailApp {
         // sealed with these by then.)
         left.extend(sealing_left);
         let stayed = !left.is_empty();
-        for key in kept {
-            report.left.push((crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]), Why::KeyNeeded));
+        for (key, why) in kept {
+            report.left.push((crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]), why));
         }
         for key in left {
             report.failed.push((
@@ -577,7 +589,7 @@ impl MailApp {
             report.failed.push((
                 tl!("The system's credential store").to_string(),
                 Why::Io(
-                    tl!("the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft")
+                    tl!("the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them")
                         .to_string(),
                 ),
             ));
@@ -591,7 +603,7 @@ impl MailApp {
             report.failed.push((
                 tl!("The system's credential store").to_string(),
                 Why::Io(
-                    tl!("something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them")
+                    tl!("something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them")
                         .to_string(),
                 ),
             ));

@@ -321,6 +321,7 @@ pub fn keep_sealed(from: &Path, to: &Path) -> Result<(), String> {
     let vault = vault_of(&resolve(from))?;
     let to = resolve(to);
     if vault.is_some() {
+        seal::nameable(&to)?;
         match header_of(&to)? {
             None => seal::set_file(&to, vault),
             Some(None) => return Err(PLAIN_THERE.into()),

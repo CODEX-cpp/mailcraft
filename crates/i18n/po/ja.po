@@ -22125,6 +22125,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "ここではメールボックスの暗号化を変更できません。このコンピューターのファイルに保存されていないためです"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "これらがある間は、メールボックスの暗号化を変更できません。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23639,6 +23645,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "メールボックスの隣にある次のファイルとフォルダーは暗号化されておらず、メールが含まれている可能性があります。不要になったら、ご自身で削除してください:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "メールボックスのこれらのフォルダーは別の場所によけられました。メールの本文や添付ファイルが欠けている場合は、MailCraft を閉じ、「.aside-」とそれに続く部分を除いた元の名前にフォルダーを戻してください。何も欠けていないことを確認したら、ご自身で削除してください:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23713,8 +23725,8 @@ msgstr "選択したファイルに保存されます。これを GitHub の問�
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "現在のメールボックス ファイルと合わず、一部のメールの唯一のコピーが含まれている可能性があるため、別名で取り置くことしかできません。"
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "現在のメールボックス ファイルと一致しないか、一度一致しなかったことがあり、一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28444,6 +28456,12 @@ msgstr "時間がかかりすぎました"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "メールボックスの暗号化されたコピーを開くために必要なので、残されました"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "まだ残っているメールボックスを開くために必要なため、保持されました"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29487,8 +29505,8 @@ msgstr "someone@example.org または @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "MailCraft が保存したものがまだ残っている可能性があります。ロックされている場合は解除し、MailCraft という名前の項目を探して削除してください"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "MailCraft が保存したものがまだ残っている可能性があります。ロックされている場合は解除し、MailCraft という名前の項目を探して削除してください。ただし、名前に「mailbox-key」を含むものは、削除できなかったとこの一覧に示されていない限り残してください。メールボックスがまだ必要としている可能性があります"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30300,6 +30318,18 @@ msgstr "メール サーバーの名前をサインインと一緒に送信で�
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "先にメールボックスを保存できなかったため、開いたままにしています ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "その間にメールボックス ファイルが別のものに置き換えられたため (クラウド ドライブやバックアップが以前のものを戻した可能性があります)、まだ削除されていなかった隣のファイルは残されました。MailCraft を閉じ、使いたいメールボックス ファイルが正しい場所にあることを確認してから、もう一度起動してください。残っているものは [ファイル] › [情報] に表示されます"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "メールボックス ファイルの名前にテキストではない文字が含まれているため、暗号化できません。何も変更されていません。ファイルとそのフォルダーの名前を変更してから、もう一度お試しください"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30417,8 +30447,8 @@ msgstr "名前を検索できませんでした"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "そこに保管されている一部のサインイン情報と秘密鍵の名前を読み取れなかったため、まだ残っている可能性があります。MailCraft という名前の項目を探してください"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "そこに保管されている一部のサインイン情報と秘密鍵の名前を読み取れなかったため、まだ残っている可能性があります。MailCraft という名前の項目を探してください。ただし、名前に「mailbox-key」を含むものは、削除できなかったとこの一覧に示されていない限り残してください。メールボックスがまだ必要としている可能性があります"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

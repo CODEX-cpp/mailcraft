@@ -22201,6 +22201,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "Szyfrowania skrzynki pocztowej nie można tu zmienić: skrzynka nie jest przechowywana w pliku na tym komputerze"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Dopóki tam są, nie można zmienić szyfrowania skrzynki."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23731,6 +23737,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Te pliki i foldery obok skrzynki nie są zaszyfrowane i mogą zawierać Twoją pocztę. Usuń je samodzielnie, gdy nie będą już potrzebne:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Te foldery skrzynki zostały odłożone na bok. Jeśli wiadomościom brakuje tekstu lub załączników, zamknij MailCraft i przywróć folderowi dawną nazwę, bez „.aside-” i tego, co następuje. Usuń je samodzielnie, gdy niczego już nie brakuje:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23805,8 +23817,8 @@ msgstr "Są zapisywane w wybranym przez Ciebie pliku, który dołączasz do zgł
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Nie pasują do obecnego pliku skrzynki i mogą zawierać jedyną kopię części poczty, więc można je tylko odłożyć na bok."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nie pasują do obecnego pliku skrzynki albo kiedyś nie pasowały i mogą zawierać jedyną kopię niektórych wiadomości, więc można je tylko odłożyć na bok."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28584,6 +28596,12 @@ msgstr "trwało to zbyt długo"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "został zachowany, bo bez niego nie można otworzyć zaszyfrowanych kopii skrzynki"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "został zachowany, ponieważ skrzynki, która nadal istnieje, nie można bez niego otworzyć"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29627,8 +29645,8 @@ msgstr "ktos@example.org lub @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "coś, co MailCraft tam zapisał, może nadal tam być: odblokuj magazyn, jeśli jest zablokowany, znajdź wpisy o nazwie MailCraft i usuń je"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "coś, co MailCraft tam zapisał, może nadal tam być: odblokuj magazyn, jeśli jest zablokowany, znajdź wpisy o nazwie MailCraft i usuń je, ale zachowaj te z „mailbox-key” w nazwie, chyba że ta lista mówi, że nie udało się ich usunąć: skrzynka może ich nadal potrzebować"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30440,6 +30458,18 @@ msgstr "nazwy serwera poczty nie można wysłać z logowaniem"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "nie udało się najpierw zapisać skrzynki pocztowej, więc pozostaje otwarta ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "plik skrzynki został w międzyczasie zastąpiony innym (dysk w chmurze lub kopia zapasowa mogły przywrócić wcześniejszy), więc zachowano pliki obok niego, których jeszcze nie usunięto. Zamknij MailCraft, upewnij się, że właściwy plik skrzynki jest na miejscu, i uruchom ponownie: Plik › Informacje pokazuje, co zostało"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "nazwa pliku skrzynki zawiera znaki, które nie są tekstem, więc nie można jej zaszyfrować; nic nie zmieniono: zmień nazwę pliku i jego folderów i spróbuj ponownie"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30557,8 +30587,8 @@ msgstr "nie udało się wyszukać nazwy"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "nie udało się odczytać nazw niektórych przechowywanych tam danych logowania i kluczy prywatnych, więc mogą nadal tam być: poszukaj wpisów o nazwie MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "nie udało się odczytać nazw niektórych przechowywanych tam danych logowania i kluczy prywatnych, więc mogą nadal tam być: poszukaj wpisów o nazwie MailCraft, ale zachowaj te z „mailbox-key” w nazwie, chyba że ta lista mówi, że nie udało się ich usunąć: skrzynka może ich nadal potrzebować"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

@@ -175,7 +175,7 @@ fn an_encrypted_mailbox_whose_file_is_gone_is_not_begun_anew() {
     let arrival = start();
     assert_eq!(arrival.trouble, Some(Trouble::PlainHere(file.clone())));
     assert!(arrival.path.is_none() && !file.exists());
-    mailcraft_engine::store::convert::accept_plain(&file).unwrap();
+    mailcraft_engine::store::convert::accept_plain(&file);
     assert_eq!(start().path.as_deref(), Some(file.as_path()));
 }
 

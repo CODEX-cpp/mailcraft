@@ -22162,6 +22162,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "საფოსტო ყუთის დაშიფვრის შეცვლა აქ შეუძლებელია: ის ამ კომპიუტერის ფაილში არ ინახება"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "სანამ ისინი იქ არის, საფოსტო ყუთის დაშიფვრის შეცვლა შეუძლებელია."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23683,6 +23689,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "საფოსტო ყუთის გვერდით მყოფი ეს ფაილები და საქაღალდეები დაშიფრული არ არის და მათში შეიძლება თქვენი ფოსტა იყოს. წაშალეთ ისინი თავად, როცა აღარ დაგჭირდებათ:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "საფოსტო ყუთის ეს საქაღალდეები გვერდზე გადაიდო. თუ წერილებს ტექსტი ან დანართები აკლია, დახურეთ MailCraft და საქაღალდეს ძველი სახელი დაუბრუნეთ, „.aside-“-ისა და მის შემდეგ მოსული ნაწილის გარეშე. როცა აღარაფერი დააკლდება, თავად წაშალეთ:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23757,8 +23769,8 @@ msgstr "ისინი შეინახება თქვენ მიერ
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "ისინი საფოსტო ყუთის ახლანდელ ფაილს არ შეესაბამება და მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს, ამიტომ მხოლოდ გვერდზე გადადება შეიძლება."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "ისინი საფოსტო ყუთის ახლანდელ ფაილს არ შეესაბამება, ან ერთხელ არ შეესაბამებოდა, და შეიძლება ზოგიერთი წერილის ერთადერთ ასლს შეიცავდეს, ამიტომ მათი მხოლოდ გვერდზე გადადებაა შესაძლებელი."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28516,6 +28528,12 @@ msgstr "ზედმეტად დიდხანს გაგრძელდ�
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "შენარჩუნდა, რადგან მის გარეშე საფოსტო ყუთის დაშიფრული ასლები ვერ გაიხსნება"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "შენარჩუნდა, რადგან საფოსტო ყუთი, რომელიც ჯერ კიდევ იქ არის, მის გარეშე ვერ გაიხსნება"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29559,8 +29577,8 @@ msgstr "someone@example.org ან @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "რაღაც, რაც MailCraft-მა იქ შეინახა, შესაძლოა კვლავ იქ იყოს: თუ ჩაკეტილია, განბლოკეთ, მოძებნეთ ჩანაწერები სახელით MailCraft და წაშალეთ"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "რაღაც, რაც MailCraft-მა იქ შეინახა, შესაძლოა კვლავ იქ იყოს: თუ ჩაკეტილია, განბლოკეთ, მოძებნეთ ჩანაწერები სახელით MailCraft და წაშალეთ, მაგრამ დატოვეთ ისინი, რომელთა სახელშიც „mailbox-key“ წერია, თუ ეს სია არ ამბობს, რომ მათი წაშლა ვერ მოხერხდა: შეიძლება საფოსტო ყუთს ისინი ჯერ კიდევ სჭირდებოდეს"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30372,6 +30390,18 @@ msgstr "საფოსტო სერვერის სახელის გ
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "საფოსტო ყუთის წინასწარ შენახვა ვერ მოხერხდა, ამიტომ ის გახსნილი რჩება ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "საფოსტო ყუთის ფაილი ამასობაში სხვამ ჩაანაცვლა (შესაძლოა, ღრუბლოვანმა დისკმა ან სარეზერვო ასლმა ადრინდელი დააბრუნა), ამიტომ მის გვერდით მდებარე ჯერ წაუშლელი ფაილები შენარჩუნდა. დახურეთ MailCraft, დარწმუნდით, რომ სასურველი საფოსტო ყუთის ფაილი თავის ადგილასაა, და ხელახლა გაუშვით: ფაილი › ინფორმაცია აჩვენებს, რა დარჩა"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "საფოსტო ყუთის ფაილის სახელში ისეთი სიმბოლოებია, რომლებიც ტექსტი არ არის, ამიტომ მისი დაშიფვრა შეუძლებელია; არაფერი შეცვლილა: გადაარქვით სახელი ფაილსა და მის საქაღალდეებს და სცადეთ ხელახლა"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30489,8 +30519,8 @@ msgstr "სახელის მოძიება ვერ მოხერხ
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "იქ შენახული ზოგიერთი შესვლის მონაცემისა და პირადი გასაღების სახელის წაკითხვა ვერ მოხერხდა, ამიტომ ისინი შეიძლება ჯერ კიდევ იქ იყოს: მოძებნეთ ჩანაწერები სახელით MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "იქ შენახული ზოგიერთი შესვლის მონაცემისა და პირადი გასაღების სახელის წაკითხვა ვერ მოხერხდა, ამიტომ ისინი შეიძლება ჯერ კიდევ იქ იყოს: მოძებნეთ ჩანაწერები სახელით MailCraft, მაგრამ დატოვეთ ისინი, რომელთა სახელშიც „mailbox-key“ წერია, თუ ეს სია არ ამბობს, რომ მათი წაშლა ვერ მოხერხდა: შეიძლება საფოსტო ყუთს ისინი ჯერ კიდევ სჭირდებოდეს"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

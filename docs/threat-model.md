@@ -534,7 +534,8 @@ Watches or changes traffic between MailCraft and its servers.
 - The one thing that can be fetched over plain `http` is a picture the owner asked for whose address
   is `http`: it is asked for over `https` first, and over `http` only when no encrypted
   connection to its server can be made and the owner says so for that message; with that yes too, each
-  server a redirect leads to is asked over `https` first; nothing of the owner's travels with it.
+  server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
+  answer there isn't taken to have none; nothing of the owner's travels with it.
 
 ### A hostile mailbox or import file
 

@@ -11,10 +11,10 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::{Cancel, Limits, PictureError, Reach, address, fetch_with, follow, over_https};
+use super::{Cancel, Limits, PictureError, Reach, address, fetch_unencrypted_with, fetch_with, follow, over_https};
 
 fn quick(limits: Limits) -> Limits {
-    Limits { patience: Duration::from_secs(5), connect: Duration::from_secs(3), ..limits }
+    Limits { patience: Duration::from_secs(5), connect: Duration::from_secs(3), fair: Duration::from_millis(600), ..limits }
 }
 
 fn names(_: &str, _: u16, _: Duration, _: &Cancel) -> Vec<SocketAddr> {
@@ -144,7 +144,8 @@ fn a_yes_to_http_still_asks_each_server_over_https_first() {
     let stand_ins = [first, last];
     let reach = Reach { lookup: &names, stand_ins: &stand_ins, dial: None };
     let url = format!("http://{first}/a.gif");
-    assert_eq!(fetch_with(&url, &reach, &quick(Limits::or_plain())).as_deref(), Ok(&b"GIF"[..]));
+    // (By the way the program goes, with its own limits.)
+    assert_eq!(fetch_unencrypted_with(&url, &reach).as_deref(), Ok(&b"GIF"[..]));
     for seen in [seen_first, seen_last] {
         assert_eq!(seen.try_iter().collect::<Vec<_>>(), [true, false]);
     }
@@ -190,4 +191,46 @@ fn a_silent_handshake_leaves_time_for_the_request() {
     let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
     let limits = Limits { patience: Duration::from_secs(1), ..quick(Limits::or_plain()) };
     assert_eq!(fetch_with(&format!("http://{at}/a.gif"), &reach, &limits).as_deref(), Ok(&b"GIF"[..]));
+}
+
+/// The first server has no `https` and is slow to lead on: the next one gets only a rest of the time, and
+/// that it doesn't answer in it is no reason to ask it in the open.
+#[test]
+fn a_server_that_had_no_time_to_answer_is_not_asked_in_the_open() {
+    use std::io::Write;
+    let (next, sent) = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut slow = Vec::new();
+            while let Ok((mut tcp, _)) = listener.accept() {
+                let mut start = [0u8; 16];
+                let n = tcp.read(&mut start).unwrap_or(0);
+                slow.push(tcp);
+                if tx.send(start[..n].starts_with(b"GET ")).is_err() {
+                    return;
+                }
+            }
+        });
+        (at, rx)
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let first = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = listener.accept() {
+            let mut start = [0u8; 2048];
+            let n = tcp.read(&mut start).unwrap_or(0);
+            if start[..n].starts_with(b"GET ") {
+                std::thread::sleep(Duration::from_millis(1_500));
+                let _ = tcp.write_all(format!("HTTP/1.1 302 Found\r\nLocation: http://{next}/b.gif\r\nContent-Length: 0\r\n\r\n").as_bytes());
+            }
+        }
+    });
+    let stand_ins = [first, next];
+    let reach = Reach { lookup: &names, stand_ins: &stand_ins, dial: None };
+    let limits = Limits { patience: Duration::from_secs(2), fair: Duration::from_secs(1), ..quick(Limits::or_plain()) };
+    assert_eq!(fetch_with(&format!("http://{first}/a.gif"), &reach, &limits), Err(PictureError::TimedOut));
+    assert_eq!(sent.recv_timeout(Duration::from_secs(5)), Ok(false));
+    assert!(sent.recv_timeout(Duration::from_millis(300)).is_err());
 }

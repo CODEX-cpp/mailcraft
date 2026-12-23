@@ -47,8 +47,9 @@ send ([Problem reports](#problem-reports)).
   mailbox files you opened lately, your recent searches, the words you added to the dictionary,
   the names of the entries above. In the desktop app this part of the settings file is encrypted,
   with a key kept in the credential store. If the store hasn't got that key any more, the encrypted
-  part is kept for when it has, and MailCraft tells you. Without a credential store it is kept as
-  plain text, in a file only you can read.
+  part is kept for when it has, and MailCraft tells you. Without a credential store, or while you
+  leave it locked, it is kept as plain text, in a file only you can read; that it is so is said only in
+  MailCraft's log. It is encrypted at the first start that finds the store open.
 - **Removing a Microsoft account**: your sign-in is deleted from this computer, but Microsoft has no
   way for a program to take back its own token there. MailCraft offers Microsoft's page for removing
   its access, and for a work or school account Sign out everywhere…, which asks Microsoft to end

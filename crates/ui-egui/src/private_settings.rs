@@ -187,6 +187,15 @@ fn key_from(store: &dyn SecretStore, sealed: bool) -> Option<Key> {
         StoreState::PartlyShut if !sealed => {}
         StoreState::PartlyShut | StoreState::Shut | StoreState::Unreachable => return None,
     }
+    // (Open now, but it may have been unlocked since it was read: what it said then was said shut.)
+    match store.read(STORE_KEY) {
+        Ok(Some(text)) => return key_of(text),
+        Ok(None) => {}
+        Err(_) => return None,
+    }
+    if store.take_trouble().is_some() {
+        return None;
+    }
     let key = cipher::random_key()?;
     let text = Zeroizing::new(to_hex(&*key));
     store.set(STORE_KEY, &text).ok()?;

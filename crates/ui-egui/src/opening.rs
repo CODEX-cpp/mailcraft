@@ -498,14 +498,10 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
                         // (To keep mail in the clear is the owner's own click, as turning it off is.)
                         Some(PlainHere::Use) if !owner => {}
                         Some(with) => {
-                            if matches!(with, PlainHere::Use)
-                                && let Err(why) = mailcraft_engine::store::convert::accept_plain(&path)
-                            {
-                                log::error!("{}: {why}", path.display());
-                                if let Some(held) = &mut o.held {
-                                    held.trouble = Some(Trouble::Unreadable(why));
-                                }
-                            } else if let Some(unlock) = &o.unlock {
+                            if matches!(with, PlainHere::Use) {
+                                mailcraft_engine::store::convert::accept_plain(&path);
+                            }
+                            if let Some(unlock) = &o.unlock {
                                 o.rx = unlock(None);
                                 o.held = None;
                                 o.since = Some(crate::now_ms());

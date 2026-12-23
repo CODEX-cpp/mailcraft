@@ -22166,6 +22166,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "Posta kutusunun şifrelemesi burada değiştirilemez: posta kutusu bu bilgisayardaki bir dosyada tutulmuyor"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Bunlar orada olduğu sürece posta kutusunun şifrelemesi değiştirilemez."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23688,6 +23694,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Posta kutusunun yanındaki bu dosya ve klasörler şifreli değil ve postalarınızı içerebilir. Artık gerek duymadığınızda onları kendiniz kaldırın:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Posta kutusunun bu klasörleri kenara alındı. İletilerin metni veya ekleri eksikse MailCraft'ı kapatın ve klasöre “.aside-” ile ardından gelen kısım olmadan eski adını geri verin. Hiçbir şey eksik kalmadığında bunları kendiniz silin:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23762,8 +23774,8 @@ msgstr "Bunlar seçtiğiniz bir dosyaya kaydedilir; bu dosyayı GitHub'daki soru
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Şimdiki posta kutusu dosyasına uymuyorlar ve bazı postaların tek kopyasını içerebilirler; bu yüzden yalnızca kenara ayrılabilirler."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Şu anki posta kutusu dosyasına uymuyorlar veya bir zamanlar uymadılar ve bazı postaların tek kopyasını içerebilirler, bu yüzden yalnızca kenara alınabilirler."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28517,6 +28529,12 @@ msgstr "çok uzun sürdü"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "tutuldu, çünkü posta kutusunun şifreli kopyaları o olmadan açılamaz"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "korundu, çünkü hâlâ orada olan posta kutusu onsuz açılamaz"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29560,8 +29578,8 @@ msgstr "biri@example.org veya @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "MailCraft'ın orada sakladığı bir şey hâlâ duruyor olabilir: kilitliyse kilidini açın, MailCraft adlı girdileri bulup silin"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "MailCraft'ın orada sakladığı bir şey hâlâ duruyor olabilir: kilitliyse kilidini açın, MailCraft adlı girdileri bulup silin, ancak bu liste kaldırılamadıklarını söylemiyorsa adında “mailbox-key” olanları tutun: bir posta kutusunun bunlara hâlâ ihtiyacı olabilir"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30373,6 +30391,18 @@ msgstr "posta sunucusunun adı bir oturum açmayla gönderilemez"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "posta kutusu önce kaydedilemediği için açık kalıyor ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "posta kutusu dosyası bu arada başka biriyle değiştirildi (bir bulut sürücüsü veya yedek önceki birini geri koymuş olabilir), bu yüzden yanındaki henüz kaldırılmamış dosyalar korundu. MailCraft'ı kapatın, istediğiniz posta kutusu dosyasının yerinde olduğundan emin olun ve yeniden başlatın: Dosya › Bilgi kalanları listeler"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "posta kutusu dosyasının adında metin olmayan karakterler var, bu yüzden şifrelenemez; hiçbir şey değiştirilmedi: dosyayı ve klasörlerini yeniden adlandırıp tekrar deneyin"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30490,8 +30520,8 @@ msgstr "ad çözümlenemedi"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "orada saklanan bazı oturum açma bilgilerinin ve özel anahtarların adları okunamadı, bu yüzden hâlâ orada olabilirler: MailCraft adlı girdileri arayın"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "orada saklanan bazı oturum açma bilgilerinin ve özel anahtarların adları okunamadı, bu yüzden hâlâ orada olabilirler: MailCraft adlı girdileri arayın, ancak bu liste kaldırılamadıklarını söylemiyorsa adında “mailbox-key” olanları tutun: bir posta kutusunun bunlara hâlâ ihtiyacı olabilir"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

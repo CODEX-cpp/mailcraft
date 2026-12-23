@@ -21555,6 +21555,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "Le chiffrement de la boîte aux lettres ne peut pas être modifié ici : elle n'est pas conservée dans un fichier de cet ordinateur"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Le chiffrement de la boîte aux lettres ne peut pas être modifié tant qu'ils sont là."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23074,6 +23080,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Ces fichiers et dossiers à côté de la boîte aux lettres ne sont pas chiffrés et peuvent contenir votre courrier. Supprimez-les vous-même dès que vous n'en avez plus besoin :"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Ces dossiers de la boîte aux lettres ont été mis de côté. S'il manque du texte ou des pièces jointes à des messages, fermez MailCraft et redonnez au dossier son ancien nom, sans « .aside- » ni ce qui suit. Supprimez-les vous-même une fois qu'il ne manque plus rien :"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23148,8 +23160,8 @@ msgstr "Ils sont enregistrés dans un fichier que vous choisissez et que vous jo
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Ils ne correspondent pas au fichier actuel de la boîte aux lettres et peuvent contenir la seule copie de certains messages : ils peuvent seulement être mis de côté."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Ils ne correspondent pas au fichier de boîte aux lettres actuel, ou n'y ont pas correspondu à un moment, et peuvent contenir la seule copie de certains messages : ils peuvent seulement être mis de côté."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27848,6 +27860,12 @@ msgstr "cela a pris trop de temps"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "a été conservée, car les copies chiffrées de la boîte aux lettres ne peuvent pas être ouvertes sans elle"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "elle a été conservée, car la boîte aux lettres, qui est toujours là, ne peut pas être ouverte sans elle"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -28890,8 +28908,8 @@ msgstr "someone@example.org ou @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "quelque chose que MailCraft y a conservé peut encore s'y trouver : déverrouillez-le s'il est verrouillé, recherchez les entrées nommées MailCraft et supprimez-les"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "quelque chose que MailCraft y a conservé peut encore s'y trouver : déverrouillez-le s'il est verrouillé, recherchez les entrées nommées MailCraft et supprimez-les, mais conservez celles dont le nom contient « mailbox-key », sauf si cette liste indique qu'elles n'ont pas pu être supprimées : une boîte aux lettres peut encore en avoir besoin"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29702,6 +29720,18 @@ msgstr "le nom du serveur de messagerie ne peut pas être envoyé avec une conne
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "la boîte aux lettres n'a pas pu être enregistrée au préalable ; elle reste donc ouverte ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "le fichier de la boîte aux lettres a été remplacé entre-temps par un autre (un lecteur cloud ou une sauvegarde a peut-être remis une version antérieure) ; les fichiers à côté qui n'étaient pas encore supprimés ont donc été conservés. Fermez MailCraft, vérifiez que le fichier de boîte aux lettres voulu est en place, puis redémarrez : Fichier › Informations indique ce qui reste"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "le nom du fichier de la boîte aux lettres contient des caractères qui ne sont pas du texte, elle ne peut donc pas être chiffrée ; rien n'a été modifié : renommez le fichier et ses dossiers, puis réessayez"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -29819,8 +29849,8 @@ msgstr "le nom n'a pas pu être résolu"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "les noms de certaines connexions et clés privées qui y sont conservées n'ont pas pu être lus, elles s'y trouvent donc peut-être encore : cherchez les entrées nommées MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "les noms de certaines connexions et clés privées qui y sont conservées n'ont pas pu être lus, elles s'y trouvent donc peut-être encore : cherchez les entrées nommées MailCraft, mais conservez celles dont le nom contient « mailbox-key », sauf si cette liste indique qu'elles n'ont pas pu être supprimées : une boîte aux lettres peut encore en avoir besoin"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

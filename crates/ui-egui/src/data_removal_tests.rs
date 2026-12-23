@@ -672,6 +672,9 @@ fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
             a.execute("ui.removeAllData", json!({})).unwrap();
         }
         assert_eq!(store.get(&entry).is_none(), removes, "{removes} {by_hand}");
+        // One that stays is said to, and why: the owner may look through the store.
+        let told = matches!(&a.dialog, Some(Dialog::Report { lines, .. }) if lines.iter().any(|l| l.contains(&entry) && l.contains("the mailbox, which is still there")));
+        assert_eq!(told, !removes, "{removes} {by_hand}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -740,7 +743,7 @@ fn the_key_of_before_encryption_was_turned_off_goes_or_is_told() {
     let remove = || {
         store.set(&entry, "key").unwrap();
         let sorted = sort_sealed_keys(Some(&file), sealed_keys(Some(&file)));
-        forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted).kept
+        forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted).kept.into_iter().map(|(key, _)| key).collect::<Vec<_>>()
     };
     assert!(remove().is_empty() && store.get(&entry).is_none());
     let copies = dir.join("mailbox.mailcraft.sealed");
@@ -792,13 +795,43 @@ fn a_sealing_key_that_stays_is_told_and_is_no_sign_in() {
     let entries = Entries {
         keys_left: crate::Stayed { names: vec!["password:a".into()], there: vec!["password:a".into()] },
         sealing_left: vec![crate::private_settings::STORE_KEY.into()],
-        kept: vec!["mailbox-key".into()],
+        kept: vec![("mailbox-key:17".into(), Why::KeyNeeded)],
         ..Entries::default()
     };
     let said = a.report_entries(WipeReport::default(), entries, false);
     assert_eq!(a.ui.remembered_keys, ["password:a"]);
     let failed = said["failed"].to_string();
-    assert!(failed.contains("password:a") && failed.contains(crate::private_settings::STORE_KEY) && !failed.contains("mailbox-key"), "{said}");
+    assert!(failed.contains("password:a") && failed.contains(crate::private_settings::STORE_KEY) && !failed.contains("mailbox-key:17"), "{said}");
+    // What is said of the store as a whole doesn't have the owner delete a key that is needed.
+    assert!(failed.contains("delete them, but keep those with “mailbox-key” in the name"), "{said}");
     let left = said["left"].to_string();
     assert!(left.contains("mailbox-key") && left.contains("it was kept"), "{said}");
+}
+
+/// A name that only the sealed settings had was noted when its entry was put there: that the store says
+/// nothing of it, locked as it is, doesn't take it off the list of what may still be there.
+#[test]
+fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
+    /// It gives the settings' key, and is locked for the rest.
+    struct HalfLocked(Store);
+    impl SecretStore for HalfLocked {
+        fn get(&self, key: &str) -> Option<String> {
+            self.0.get(key).filter(|_| key == crate::private_settings::STORE_KEY)
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+            Err(mailcraft_host::SecretError::Refused)
+        }
+        fn delete(&self, _: &str) {}
+        fn remove_found(&self, _: &str) -> Result<bool, mailcraft_host::SecretError> {
+            Err(mailcraft_host::SecretError::Refused)
+        }
+        fn take_trouble(&self) -> Option<crate::StoreTrouble> {
+            Some(crate::StoreTrouble::Locked)
+        }
+    }
+    let store = Store::default();
+    let sealed = sealed_names(&store).sealed;
+    let entries = forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
+    let name = "password:kit@elsewhere.example".to_string();
+    assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
 }

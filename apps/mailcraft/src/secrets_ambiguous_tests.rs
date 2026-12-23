@@ -300,6 +300,8 @@ fn a_duplicate_the_store_wont_read_is_told() {
     entry(&mock, &format!("{KEY}#0")).set_password("token").unwrap();
     assert_eq!(store.get(KEY), None);
     assert_eq!(store.take_trouble(), Some(mailcraft_host::StoreTrouble::Locked));
+    // Whoever would make a new one hears that it isn't known, not that there is none.
+    assert!(SecretStore::read(&store, KEY).is_err());
 }
 
 /// Pieces of a failed write (no count), found twice and holding different things, are still

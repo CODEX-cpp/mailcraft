@@ -22199,6 +22199,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "Šifrování poštovní schránky tady nelze změnit: schránka není uložená v souboru tohoto počítače"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Dokud tam jsou, šifrování schránky nelze změnit."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23729,6 +23735,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Tyto soubory a složky vedle schránky nejsou zašifrované a může v nich být vaše pošta. Až je nebudete potřebovat, odeberte je sami:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Tyto složky schránky byly odsunuty stranou. Pokud zprávám chybí text nebo přílohy, zavřete MailCraft a vraťte složce její původní název, bez „.aside-“ a toho, co následuje. Až nebude nic chybět, smažte je sami:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23803,8 +23815,8 @@ msgstr "Uloží se do souboru, který zvolíte a který připojíte k problému 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Neodpovídají nynějšímu souboru schránky a může v nich být jediná kopie některých zpráv, proto je lze jen odložit stranou."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Neodpovídají nynějšímu souboru schránky, nebo mu dříve neodpovídaly, a mohou obsahovat jedinou kopii některé pošty, proto je lze jen odsunout stranou."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28582,6 +28594,12 @@ msgstr "trvalo to příliš dlouho"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "byl ponechán, protože bez něj nelze otevřít zašifrované kopie schránky"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "byl ponechán, protože schránku, která tu stále je, bez něj nelze otevřít"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29625,8 +29643,8 @@ msgstr "někdo@example.org nebo @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "něco, co tam MailCraft uložil, tam může stále být: pokud je zamčené, odemkněte ho, vyhledejte položky s názvem MailCraft a odstraňte je"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "něco, co tam MailCraft uložil, tam může stále být: pokud je zamčené, odemkněte ho, vyhledejte položky s názvem MailCraft a odstraňte je, ale ponechte ty, které mají v názvu „mailbox-key“, pokud tento seznam neříká, že je nešlo odebrat: některá schránka je možná stále potřebuje"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30438,6 +30456,18 @@ msgstr "název poštovního serveru nelze odeslat s přihlášením"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "poštovní schránku se nejprve nepodařilo uložit, takže zůstává otevřená ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "soubor schránky byl mezitím nahrazen jiným (cloudový disk nebo záloha možná vrátily dřívější), proto byly soubory vedle něj, které ještě nebyly pryč, ponechány. Zavřete MailCraft, ujistěte se, že je na místě ten soubor schránky, který chcete, a spusťte jej znovu: Soubor › Informace vypíše, co zbylo"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "název souboru schránky obsahuje znaky, které nejsou text, proto ji nelze zašifrovat; nic se nezměnilo: přejmenujte soubor a jeho složky a zkuste to znovu"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30555,8 +30585,8 @@ msgstr "název se nepodařilo vyhledat"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "názvy některých přihlášení a soukromých klíčů, které tam jsou uložené, nešlo přečíst, takže tam možná stále jsou: hledejte položky s názvem MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "názvy některých přihlášení a soukromých klíčů, které tam jsou uložené, nešlo přečíst, takže tam možná stále jsou: hledejte položky s názvem MailCraft, ale ponechte ty, které mají v názvu „mailbox-key“, pokud tento seznam neříká, že je nešlo odebrat: některá schránka je možná stále potřebuje"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

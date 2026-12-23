@@ -22197,6 +22197,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "Criptarea cutiei poștale nu poate fi modificată aici: cutia nu este păstrată într-un fișier de pe acest computer"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Criptarea cutiei poștale nu poate fi schimbată cât timp acestea sunt acolo."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23727,6 +23733,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Aceste fișiere și foldere de lângă cutia poștală nu sunt criptate și pot conține e-mailurile dvs. Eliminați-le personal când nu mai aveți nevoie de ele:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Aceste dosare ale cutiei poștale au fost puse deoparte. Dacă unor mesaje le lipsesc textul sau atașările, închideți MailCraft și redați dosarului numele vechi, fără „.aside-” și ce urmează. Ștergeți-le dvs. când nu mai lipsește nimic:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23801,8 +23813,8 @@ msgstr "Sunt salvate într-un fișier ales de dvs., pe care îl atașați la pro
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Nu se potrivesc cu fișierul actual al cutiei poștale și pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nu se potrivesc cu fișierul actual al cutiei poștale, sau cândva nu s-au potrivit, și pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28577,6 +28589,12 @@ msgstr "a durat prea mult"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "a fost păstrată, pentru că fără ea copiile criptate ale cutiei poștale nu pot fi deschise"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "a fost păstrată, deoarece cutia poștală, care este încă acolo, nu poate fi deschisă fără ea"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29620,8 +29638,8 @@ msgstr "cineva@example.org sau @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "ceva ce a păstrat MailCraft acolo poate fi încă acolo: deblocați-l dacă este blocat, căutați intrările cu numele MailCraft și ștergeți-le"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "ceva ce a păstrat MailCraft acolo poate fi încă acolo: deblocați-l dacă este blocat, căutați intrările cu numele MailCraft și ștergeți-le, dar păstrați-le pe cele cu „mailbox-key” în nume, dacă această listă nu spune că nu au putut fi eliminate: o cutie poștală poate avea încă nevoie de ele"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30432,6 +30450,18 @@ msgstr "numele serverului de e-mail nu poate fi trimis cu o conectare"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "cutia poștală nu a putut fi salvată înainte, deci rămâne deschisă ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "fișierul cutiei poștale a fost înlocuit între timp cu altul (o unitate cloud sau o copie de rezervă poate să fi pus la loc unul anterior), așa că fișierele de lângă el care nu fuseseră încă eliminate au fost păstrate. Închideți MailCraft, asigurați-vă că fișierul dorit al cutiei poștale este la locul lui și porniți din nou: Fișier › Informații arată ce a rămas"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "numele fișierului cutiei poștale are caractere care nu sunt text, așa că nu poate fi criptată; nimic nu a fost schimbat: redenumiți fișierul și dosarele lui și încercați din nou"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30549,8 +30579,8 @@ msgstr "numele nu a putut fi căutat"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "numele unor conectări și chei private păstrate acolo nu au putut fi citite, deci este posibil ca acestea să fie încă acolo: căutați intrări cu numele MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "numele unor conectări și chei private păstrate acolo nu au putut fi citite, deci este posibil ca acestea să fie încă acolo: căutați intrări cu numele MailCraft, dar păstrați-le pe cele cu „mailbox-key” în nume, dacă această listă nu spune că nu au putut fi eliminate: o cutie poștală poate avea încă nevoie de ele"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

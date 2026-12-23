@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.encryption", "Mailbox Encryption", "File › Info", encryption).pure().params(
-            r#"{} — whether the mailbox file is encrypted (`encrypted`), how many files in the clear MailCraft kept beside it, older copies of it and reports of imports (`plainCopies`), and whether something of before its encryption changed is still there (`unfinished`), and doesn't fit the mailbox file (`leftAlone`), the paths of what isn't encrypted beside an encrypted one (`inTheClear`), and of what a change of its encryption left (`left`), which stays until the owner removes it or moves it aside. Doing that, turning it on or off, and seeing the recovery key, are the owner's own clicks in the window (File › Info)"#,
+            r#"{} — whether the mailbox file is encrypted (`encrypted`), how many files in the clear MailCraft kept beside it, older copies of it and reports of imports (`plainCopies`), and whether something of before its encryption changed is still there (`unfinished`), and doesn't fit the mailbox file (`leftAlone`), the paths of what isn't encrypted beside an encrypted one (`inTheClear`), and of what a change of its encryption left (`left`), which stays until the owner removes it or moves it aside, and the folders that were moved aside (`aside`), which may hold mail that is missing. Doing that, turning it on or off, and seeing the recovery key, are the owner's own clicks in the window (File › Info)"#,
         ),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
             r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
@@ -350,6 +350,7 @@ fn encryption(s: &mut Session, _: &Value) -> CmdResult {
         let copies = crate::store::convert::plain_copies(path).len();
         let clear: Vec<String> = crate::store::convert::in_the_clear(path).iter().map(|p| p.display().to_string()).collect();
         let left: Vec<String> = crate::store::convert::left_behind(path).iter().map(|p| p.display().to_string()).collect();
+        let aside: Vec<String> = crate::store::convert::folders_aside(path).iter().map(|p| p.display().to_string()).collect();
         return Ok(json!({
             "encrypted": encrypted,
             "plainCopies": copies,
@@ -357,11 +358,12 @@ fn encryption(s: &mut Session, _: &Value) -> CmdResult {
             "leftAlone": crate::store::convert::left_alone(path),
             "inTheClear": clear,
             "left": left,
+            "aside": aside,
         }));
     }
     #[cfg(target_arch = "wasm32")]
     let _ = s;
-    Ok(json!({"encrypted": false, "plainCopies": 0, "unfinished": false, "leftAlone": false, "inTheClear": [], "left": []}))
+    Ok(json!({"encrypted": false, "plainCopies": 0, "unfinished": false, "leftAlone": false, "inTheClear": [], "left": [], "aside": []}))
 }
 
 /// Everything in one self-contained file, to carry somewhere or keep as a copy. A mailbox that

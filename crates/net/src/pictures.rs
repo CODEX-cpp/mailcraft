@@ -60,6 +60,9 @@ pub const MAX_REDIRECTS: usize = 5;
 pub const PATIENCE: Duration = Duration::from_secs(30);
 /// How long connecting to one address may take.
 const CONNECT: Duration = Duration::from_secs(8);
+/// The least time a server is given over `https` before it counts as having none, where a request in the
+/// open may follow. (Connecting and the handshake.)
+const FAIR: Duration = Duration::from_secs(10);
 /// How long an address is given to answer before the next one of the host is tried beside it.
 const HEAD_START: Duration = Duration::from_millis(300);
 /// How long one read or write may take.
@@ -150,7 +153,12 @@ pub fn fetch(url: &str) -> Result<Vec<u8>, PictureError> {
 /// get, once the owner was told that and said yes. Each server on the way to it, the first and any a
 /// redirect leads to, is asked over `https` first: the yes is for those that don't answer there.
 pub fn fetch_unencrypted(url: &str) -> Result<Vec<u8>, PictureError> {
-    fetch_with(url, &Reach::web(), &Limits::or_plain())
+    fetch_unencrypted_with(url, &Reach::web())
+}
+
+/// [`fetch_unencrypted`], with the reach said.
+fn fetch_unencrypted_with(url: &str, reach: &Reach<'_>) -> Result<Vec<u8>, PictureError> {
+    fetch_with(url, reach, &Limits::or_plain())
 }
 
 /// [`fetch`] that stops when `cancel` is signalled, from any thread: no connection is begun, no
@@ -209,6 +217,8 @@ pub(crate) struct Limits {
     /// With `upgrade`: one whose server has no `https` is then asked for as it stands
     /// ([`fetch_unencrypted`]).
     pub(crate) or_plain: bool,
+    /// With `or_plain`: the least time a server is given over `https` ([`FAIR`]).
+    pub(crate) fair: Duration,
 }
 
 impl Limits {
@@ -234,6 +244,7 @@ impl Default for Limits {
             https_only: false,
             upgrade: false,
             or_plain: false,
+            fair: FAIR,
         }
     }
 }
@@ -1017,7 +1028,12 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
     // addresses once more without `https`: the turns are counted.
     loop {
         let begun = Instant::now();
+        // A server that had only a rest of the time says nothing of its `https` by not answering.
+        let had = deadline.saturating_duration_since(begun);
         let answer = match ask_with(&at, reach, limits, left, deadline, None, &Sent { upgraded, ..PICTURE }, cancel) {
+            Err(PictureError::NoHttps) if limits.or_plain && upgraded && had < limits.fair && begun.elapsed() + SLICE >= had => {
+                return Err(PictureError::TimedOut);
+            }
             // (Once for each address: it is asked for as it stands from here on.)
             Err(PictureError::NoHttps) if limits.or_plain && upgraded => {
                 deadline = (deadline + begun.elapsed()).min(latest);

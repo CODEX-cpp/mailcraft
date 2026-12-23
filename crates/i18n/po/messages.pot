@@ -18373,6 +18373,11 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid "The mailbox's encryption is being changed"
 msgstr ""
@@ -19644,6 +19649,11 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr ""
@@ -19705,7 +19715,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
 msgstr ""
 
 #. interface
@@ -23658,6 +23668,11 @@ msgstr ""
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
@@ -24529,7 +24544,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr ""
 
 #. interface
@@ -25207,6 +25222,16 @@ msgstr ""
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/io.rs
 msgid "the mailbox has no folders"
@@ -25304,7 +25329,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr ""
 
 #. why a mail server couldn't be used

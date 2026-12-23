@@ -61,6 +61,7 @@ impl Sealed {
     /// As when the program is started again: nothing is known of the mailbox but what is on disk.
     fn restart(&self, path: &Path) {
         seal::forget(&self.id);
+        convert::restart(path);
         *lock(&shared(path).state) = State::default();
         for end in [PLAIN, seal::FOLDER] {
             pack::forget(&beside(path, end));
@@ -618,7 +619,7 @@ fn a_file_that_cannot_be_read_right_after_the_switch_loses_nothing() {
         };
         UNREADABLE.set(0);
         assert_eq!(done.is_ok(), how == 1, "{on} {how}: {done:?}");
-        assert_eq!(convert::unfinished(&path), how == 2, "{on} {how}");
+        assert!(convert::unfinished(&path), "{on} {how}");
         sealed.restart(&path);
         assert_eq!(sealed_id(&path).unwrap().is_some(), on, "{on} {how}: it was switched");
         if on {

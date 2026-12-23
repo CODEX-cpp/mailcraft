@@ -609,10 +609,19 @@ pub(super) fn of_file(file: &Path) -> Option<Arc<Vault>> {
     unlocked(|u| u.by_file.get(&file).cloned())
 }
 
+/// An error when the name of the mailbox file `file` isn't text: [`of_dir`] couldn't tell its folder.
+pub(super) fn nameable(file: &Path) -> Result<(), String> {
+    if file.file_name().is_some_and(|n| n.to_str().is_none()) { Err(super::convert::UNNAMEABLE.into()) } else { Ok(()) }
+}
+
 /// The vault the content folder `dir` is sealed with, by its name: `None` for a folder of a plain
 /// mailbox. A sealed folder whose key isn't here is an error: nothing goes into it or comes out of
-/// it in the clear, whoever asks.
+/// it in the clear, whoever asks. So is one whose name isn't text: no mailbox is encrypted under
+/// such a name ([`nameable`]).
 pub(super) fn of_dir(dir: &Path) -> std::io::Result<Option<Arc<Vault>>> {
+    if dir.file_name().is_some_and(|n| n.to_str().is_none() && n.as_encoded_bytes().ends_with(FOLDER.as_bytes())) {
+        return Err(std::io::Error::other(LOCKED));
+    }
     let Some(file) = dir.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(FOLDER)).map(|n| dir.with_file_name(n)) else {
         return Ok(None);
     };

@@ -351,6 +351,8 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         convert::LEFT_ALONE,
         convert::UNFIT,
         convert::PLAIN_HERE,
+        convert::REPLACED,
+        convert::UNNAMEABLE,
     ]
     .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
@@ -426,6 +428,7 @@ fn the_pages_fit_in_both_looks() {
             left_alone: true,
             left: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.blobs".into()],
             in_the_clear: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.format1".into()],
+            aside: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.blobs.aside-1766480000".into()],
             until: None,
         };
         w.state_mut().mailbox_encryption.known = Some((file.clone(), w.state().session.openings(), known));
@@ -593,11 +596,11 @@ fn what_a_change_left_is_the_owners_to_see_to() {
     w.state_mut().driven = false;
     press(&mut w, "Remove or Move Them Aside…");
     assert_eq!(step(&w), "leftovers");
-    press(&mut w, "Remove Them");
-    assert_eq!(step(&w), "said");
-    assert!(folder.join("ab").exists(), "it doesn't fit: nothing goes");
-    press(&mut w, "Close");
-    press(&mut w, "Remove or Move Them Aside…");
+    assert!(w.query_by_label("Remove Them").is_none(), "it doesn't fit: removing isn't offered");
+    press(&mut w, "Cancel");
+    // Turning it on leads here first, before any key is written down.
+    press(&mut w, "Encrypt This Mailbox…");
+    assert_eq!(step(&w), "leftovers");
     press(&mut w, "Move Them Aside");
     assert_eq!(step(&w), "said");
     let folder_of = file.parent().unwrap().to_string_lossy().into_owned();
@@ -608,6 +611,32 @@ fn what_a_change_left_is_the_owners_to_see_to() {
         _ => panic!("another page"),
     }
     assert!(!folder.exists() && !store::convert::unfinished(&file));
+    // It is told of from then on, with how to put it back.
+    press(&mut w, "Close");
+    let listed = said(&w);
+    assert!(listed.contains("mailbox.mailcraft.sealed.aside-") && listed.contains("give the folder its old name again"));
+}
+
+/// While the files beside the mailbox are seen to, the window stays open and opens no other.
+#[test]
+fn the_window_waits_for_leftovers_to_be_seen_to() {
+    let (_t, file, _keys, mut w) = window("clearing");
+    let app = w.state_mut();
+    app.mailbox_encryption.step = Some(Step::Clearing);
+    assert!(app.mailbox_encryption.converting() && !app.close_requested());
+    assert!(app.run("file.open", json!({"path": file.to_string_lossy()})).is_err());
+}
+
+/// The mailbox file was replaced meanwhile: that is said, and not that it is encrypted now.
+#[test]
+fn a_mailbox_replaced_meanwhile_is_not_said_to_be_encrypted() {
+    let (_t, _file, _keys, mut w) = window("replaced");
+    let done = Converted { replaced: true, ..Converted::default() };
+    super::converted(w.state_mut(), &done, true);
+    match &w.state().mailbox_encryption.step {
+        Some(Step::Said(lines)) => assert!(lines.len() == 1 && lines[0].contains("replaced by another one"), "{lines:?}"),
+        _ => panic!("another page"),
+    }
 }
 
 /// What the engine and the system say of a file names it, and not where it is.

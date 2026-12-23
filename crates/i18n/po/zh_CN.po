@@ -22112,6 +22112,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "无法在此处更改邮箱的加密：该邮箱未保存在此计算机的文件中"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "只要它们还在，就无法更改邮箱的加密。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23626,6 +23632,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "邮箱旁边的这些文件和文件夹未加密，其中可能含有您的邮件。不再需要时，请自行删除："
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "邮箱的这些文件夹已移到一旁。如果邮件缺少正文或附件，请关闭 MailCraft，并恢复文件夹原来的名称，去掉“.aside-”及其后的内容。确认没有缺失后，请自行删除它们："
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23700,8 +23712,8 @@ msgstr "它们将保存到您选择的文件中，您可以将该文件附加到
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "它们与当前的邮箱文件不符，并且可能含有某些邮件的唯一副本，因此只能移到一旁。"
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "它们与当前的邮箱文件不匹配，或曾经不匹配，可能包含某些邮件的唯一副本，因此只能移到一旁。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28439,6 +28451,12 @@ msgstr "操作超时"
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "已保留，因为没有它就无法打开邮箱的加密副本"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "已保留，因为仍然存在的邮箱没有它就无法打开"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29482,8 +29500,8 @@ msgstr "someone@example.org 或 @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "MailCraft 保存在那里的某些内容可能仍然存在：如果它已锁定，请先解锁，查找名为 MailCraft 的条目并将其删除"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "MailCraft 保存在那里的某些内容可能仍然存在：如果它已锁定，请先解锁，查找名为 MailCraft 的条目并将其删除，但请保留名称中含有“mailbox-key”的条目，除非此列表说明它们无法删除：邮箱可能仍需要它们"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30295,6 +30313,18 @@ msgstr "邮件服务器的名称不能随登录信息一起发送"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "无法先保存邮箱，因此邮箱仍保持打开（{e}）"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "邮箱文件在此期间被另一个文件替换（云盘或备份可能放回了较早的文件），因此其旁边尚未删除的文件已保留。请关闭 MailCraft，确保所需的邮箱文件在原位，然后重新启动：“文件”›“信息”会列出剩余内容"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "邮箱文件的名称包含非文本字符，因此无法加密；未做任何更改：请重命名该文件及其文件夹，然后重试"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30412,8 +30442,8 @@ msgstr "无法查询该名字"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "无法读取保存在那里的某些登录信息和私钥的名称，因此它们可能仍然存在：请查找名为 MailCraft 的条目"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "无法读取保存在那里的某些登录信息和私钥的名称，因此它们可能仍然存在：请查找名为 MailCraft 的条目，但请保留名称中含有“mailbox-key”的条目，除非此列表说明它们无法删除：邮箱可能仍需要它们"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs

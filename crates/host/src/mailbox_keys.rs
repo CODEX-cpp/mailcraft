@@ -121,6 +121,11 @@ pub enum Job {
         path: PathBuf,
         remove: bool,
     },
+    /// What a change of the encryption of the mailbox at `path` left beside it ([`convert::left_behind`]),
+    /// and whether it can be removed ([`convert::removable`], which reads the mailbox file).
+    LookAtLeft {
+        path: PathBuf,
+    },
     /// The recovery key of the encrypted mailbox at `path`, to be shown again.
     Recovery {
         path: PathBuf,
@@ -142,6 +147,11 @@ pub enum Answer {
     Missing {
         lost: Lost,
         prepared: Option<Box<Prepared>>,
+    },
+    /// What was left, and whether it can be removed.
+    Leftovers {
+        files: Vec<PathBuf>,
+        fit: bool,
     },
     /// What was left is gone, but for these.
     Removed(Vec<PathBuf>),
@@ -201,6 +211,7 @@ pub fn run(job: Job, keys: Option<Arc<dyn SecretStore>>) -> Result<Answer, Strin
             Err(Refused::Missing(lost)) => Ok(Answer::Missing { lost, prepared: None }),
             Err(Refused::Why(why)) => Err(why),
         },
+        Job::LookAtLeft { path } => Ok(Answer::Leftovers { files: convert::left_behind(&path), fit: convert::removable(&path) }),
         Job::Left { path, remove: true } => convert::remove_left(&path).map(Answer::Removed),
         Job::Left { path, remove: false } => convert::set_aside(&path).map(Answer::MovedAside),
         Job::Recovery { path } => {

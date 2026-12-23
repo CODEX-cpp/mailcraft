@@ -22129,6 +22129,12 @@ msgid "The mailbox's encryption can't be changed here: it isn't kept in a file o
 msgstr "A postafiók titkosítása itt nem módosítható: a postafiók nem ennek a számítógépnek egy fájljában van"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Amíg ott vannak, a postafiók titkosítása nem módosítható."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The mailbox's encryption is being changed"
@@ -23651,6 +23657,12 @@ msgid "These files and folders beside it aren't encrypted, and may hold your mai
 msgstr "Ezek a postafiók melletti fájlok és mappák nincsenek titkosítva, és a leveleit tartalmazhatják. Távolítsa el őket saját maga, ha már nincs rájuk szüksége:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "A postafióknak ezeket a mappáit félretették. Ha az üzenetekből hiányzik a szöveg vagy a melléklet, zárja be a MailCraftot, és adja vissza a mappa régi nevét, a „.aside-” és az utána álló rész nélkül. Törölje őket saját maga, ha már semmi sem hiányzik:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23725,8 +23737,8 @@ msgstr "A GitHub-on található fájlba mentjük őket, amit a GitHub-on lévő 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
-msgstr "Nem illenek a mostani postafiókfájlhoz, és egyes levelek egyetlen példányát tartalmazhatják, ezért csak félretenni lehet őket."
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nem illenek a jelenlegi postafiókfájlhoz, vagy egyszer nem illettek hozzá, és egyes levelek egyetlen példányát tartalmazhatják, ezért csak félretenni lehet őket."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -28476,6 +28488,12 @@ msgstr "Túl sokáig tartott."
 msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
 msgstr "megmaradt, mert nélküle a postafiók titkosított másolatai nem nyithatók meg"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "megmaradt, mert a postafiók, amely még megvan, nem nyitható meg nélküle"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -29519,8 +29537,8 @@ msgstr "someone@ example.org or @ example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "valami, amit a MailCraft ott tárolt, még ott lehet: ha zárolva van, oldja fel, keresse meg a MailCraft nevű bejegyzéseket, és törölje őket"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "valami, amit a MailCraft ott tárolt, még ott lehet: ha zárolva van, oldja fel, keresse meg a MailCraft nevű bejegyzéseket, és törölje őket, de tartsa meg azokat, amelyek nevében „mailbox-key” szerepel, hacsak ez a lista nem mondja, hogy nem sikerült eltávolítani őket: egy postafióknak még szüksége lehet rájuk"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30332,6 +30350,18 @@ msgstr "a levelezőkiszolgáló neve nem küldhető el bejelentkezéssel"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "A postafiókát nem lehetett először megmenteni, így nyitva maradt ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "a postafiókfájlt időközben egy másik váltotta fel (lehet, hogy egy felhőmeghajtó vagy egy biztonsági mentés visszatett egy korábbit), ezért a mellette lévő, még el nem távolított fájlok megmaradtak. Zárja be a MailCraftot, gondoskodjon róla, hogy a kívánt postafiókfájl legyen a helyén, és indítsa el újra: a Fájl › Információ felsorolja, mi maradt"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "a postafiókfájl nevében olyan karakterek vannak, amelyek nem szövegek, ezért nem titkosítható; semmi sem változott: nevezze át a fájlt és a mappáit, majd próbálja újra"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
@@ -30449,8 +30479,8 @@ msgstr "A nevet nem lehetett felnézni."
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft"
-msgstr "néhány ott tárolt bejelentkezés és magánkulcs nevét nem lehetett elolvasni, ezért lehet, hogy még ott vannak: keressen MailCraft nevű bejegyzéseket"
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "néhány ott tárolt bejelentkezés és magánkulcs nevét nem lehetett elolvasni, ezért lehet, hogy még ott vannak: keressen MailCraft nevű bejegyzéseket, de tartsa meg azokat, amelyek nevében „mailbox-key” szerepel, hacsak ez a lista nem mondja, hogy nem sikerült eltávolítani őket: egy postafióknak még szüksége lehet rájuk"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
