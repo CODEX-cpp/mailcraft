@@ -379,8 +379,8 @@ Every file of a release also gets a build provenance attestation (`actions/attes
 a signed statement, kept by GitHub outside the release, of the workflow run and commit that made
 it. Check a download with `gh attestation verify <file> -R UCSLabs/mailcraft`.
 
-What the build fetches is pinned: every action by full commit SHA (moved by hand, a week
-or more after their release), the shared workflows of `storytold/craft-common-actions` by full commit SHA
+What the build fetches is pinned: every action by full commit SHA (Dependabot moves them, a week
+after their release), the shared workflows of `storytold/craft-common-actions` by full commit SHA
 (moved by hand), and every tool downloaded by URL by exact version and
 sha256, checked before it is used: nfpm (`package.yml`), appimagetool and the AppImage runtime
 (`packaging/linux/package.sh`), the Artifact Signing client (`packaging/windows/sign.ps1`),
@@ -558,7 +558,7 @@ Every cargo command CI and the release run uses `--locked` (`cargo xtask` passes
 commands it runs, and CI starts it with `cargo run --locked --package xtask`), so the lock that is
 tested and audited is the one that is built. `audit.yml` runs cargo-deny every day, on the
 workspace and on `fuzz/`'s own lock, and Dependabot alerts report known
-vulnerabilities. Crate updates are made by hand.
+vulnerabilities in crates. Crate updates are made by hand.
 
 ## Reproducible builds
 
@@ -644,7 +644,7 @@ and in the Flatpak (which is granted `org.freedesktop.secrets` for it).
 
 | Date | Change |
 |---|---|
-| 2026-12-23 | Dependabot opens no pull requests: its alerts report known vulnerabilities, and updates to crates and actions are made by hand |
+| 2026-12-23 | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-14 | patch: the status line names v0.18.0 and the Windows signature |
 | 2026-12-13 | #1525: the browser build, its manifest.json of file hashes and its archive are built twice and compared; the manifest's SHA-256 goes in the release notes; the page has no inline script or style, and the sample headers carry a Content-Security-Policy |
 | 2026-12-10 | #2606: the release gate runs under the macOS runner's Bash 3.2 (`cargo xtask workflows` checks the scripts it runs); notes edited in the earlier draft while a run uploads are kept: that draft stays and the run fails, to be re-run |
