@@ -266,6 +266,25 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
             ui.label(egui::RichText::new(text).monospace().size(11.0).color(t.text_dim));
         });
     }
+    // Older encryption: that the account uses it, or that its server needs it and the owner hasn't
+    // agreed; both lead to the account's settings (#1881).
+    let older = if server.older_encryption {
+        Some((tl!("Uses older encryption, weaker than what current servers offer."), t.text_dim))
+    } else if app.ews_older_offered.contains(&a.id) {
+        Some((tl!("The server offers only older encryption, which this account doesn't use."), t.orange))
+    } else {
+        None
+    };
+    if let Some((text, color)) = older {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(text).font(regular(11.5)).color(color));
+            let tip = tl!("Open this account's settings, where older encryption is allowed or stopped for it alone.");
+            if ui.link(tl!("Account Settings…")).on_hover_text(tip).clicked() {
+                let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
+            }
+        });
+    }
     if app.ews_certificate.contains_key(&a.id) {
         ui.horizontal(|ui| {
             ui.add_space(36.0);

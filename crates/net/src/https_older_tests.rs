@@ -111,3 +111,46 @@ fn over_the_system_s_tls_a_certificate_gets_the_same_check_and_the_same_question
     let trusted = Server::start(authority.server(&["localhost"]));
     trusting(vec![authority.root()], || assert_eq!(agreed(&trusted.url(), "").unwrap().status, 200));
 }
+
+/// The second condition of #2990 on the wire: with one Exchange account agreed to, every other way
+/// to the very same server goes through rustls, without a CBC suite. Which kinds of connection take
+/// which way: `older_kinds_tests`.
+#[test]
+fn no_other_way_to_the_same_server_uses_what_one_account_agreed_to() {
+    use crate::transport::{self, Patience, Service};
+    use mailcraft_model::{Security, Server as MailServer};
+    let authority = Authority::new("MailCraft Test Authority");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = Server::start(noting(authority.server(&["localhost"]), &seen));
+    let port: u16 = server.url().split(':').nth(2).and_then(|rest| rest.split('/').next()).and_then(|port| port.parse().ok()).unwrap();
+    let last = || seen.lock().unwrap().last().map(|(cbc, _)| *cbc);
+    trusting(vec![authority.root()], || {
+        let agreed = || {
+            assert_eq!(get_as(&server.url(), "", OlderEncryption::Agreed).unwrap().status, 200);
+            assert_eq!(last(), Some(true), "the account that agreed");
+        };
+        // Another Exchange account on the same host; JMAP, CalDAV and CardDAV.
+        for older in [OlderEncryption::Ask, OlderEncryption::Never] {
+            agreed();
+            assert_eq!(get_as(&server.url(), "", older).unwrap().status, 200);
+            assert_eq!(last(), Some(false), "{older:?}");
+        }
+        // IMAP, SMTP, and what goes to the web: encrypted from the start, and after STARTTLS.
+        let at = |security| MailServer { host: "localhost".into(), port, security };
+        for service in [Service::Imap, Service::Smtp, Service::Http] {
+            agreed();
+            drop(transport::open(&at(Security::Tls), service, &Patience::default()).unwrap());
+            assert_eq!(last(), Some(false), "{service:?}");
+            agreed();
+            let (plain, host) = transport::open(&at(Security::None), service, &Patience::default()).unwrap();
+            drop(transport::upgrade(plain, &host).unwrap());
+            assert_eq!(last(), Some(false), "{service:?} after STARTTLS");
+        }
+        // Microsoft 365, Gmail, sign-ins and updates: a web request with nobody's settings.
+        agreed();
+        let url = Url::parse(&server.url()).unwrap();
+        let ask = HttpRequest { method: "GET", headers: &[], body: None, patience: PATIENCE, max_body: 4096 };
+        assert_eq!(http::request(&url, &ask).unwrap().status, 200);
+        assert_eq!(last(), Some(false), "a web request");
+    });
+}

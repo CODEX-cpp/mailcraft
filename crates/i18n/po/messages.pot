@@ -1009,6 +1009,11 @@ msgid "Account Settings"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Account Settings…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Account name"
 msgstr ""
@@ -1564,6 +1569,11 @@ msgstr ""
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Allow Sending from Shared Mailboxes"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Allow older encryption"
 msgstr ""
 
 #. android
@@ -3253,6 +3263,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Changes when you choose Save."
 msgstr ""
 
 #. interface
@@ -5524,8 +5539,8 @@ msgid_plural "Encrypted at Send to {n} recipients and you"
 msgstr[0] ""
 msgstr[1] ""
 
-#. command label
-#: crates/engine/src/cmd/encrypting.rs
+#. command label, interface
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs
 msgid "Encryption"
 msgstr ""
 
@@ -11762,6 +11777,11 @@ msgstr ""
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 msgid "Only for this time, and send it"
@@ -12109,6 +12129,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Open the page again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
 msgstr ""
 
 #. android
@@ -16420,6 +16445,11 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Stop using older encryption"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Stop using these servers"
 msgstr ""
@@ -18601,6 +18631,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 msgid "The server or the organisation wouldn't give its calendars or contacts. Ask your administrator."
 msgstr ""
@@ -19268,6 +19303,11 @@ msgstr ""
 msgid "This account doesn't sign in with Microsoft"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "This account has no mail server to send the answer through."
@@ -19316,6 +19356,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr ""
 
 #. interface
@@ -20968,6 +21013,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/credits.rs
 msgid "Username"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Uses older encryption, weaker than what current servers offer."
 msgstr ""
 
 #. interface

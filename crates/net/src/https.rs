@@ -426,3 +426,7 @@ pub fn certificate_problem(error: &NetError) -> Option<&CertificateProblem> {
 #[cfg(test)]
 #[path = "https_tests.rs"]
 mod https_tests;
+
+#[cfg(test)]
+#[path = "older_kinds_tests.rs"]
+mod older_kinds_tests;

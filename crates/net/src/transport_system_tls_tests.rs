@@ -59,9 +59,9 @@ fn an_agreed_handshake_gets_no_more_time_than_it_is_given() {
 
 #[test]
 fn the_look_at_whether_the_system_s_tls_would_do_gets_only_the_time_that_is_left() {
-    // The first connection is closed at once, as an old server that has no suite in common does;
+    // The first two connections are closed at once, as an old server that has no suite in common does;
     // the look's own connection is then held without a word.
-    let (server, _) = serving(|n, peer| if n == 0 { drop(peer) } else { silent(peer) });
+    let (server, _) = serving(|n, peer| if n < 2 { drop(peer) } else { silent(peer) });
     let started = Instant::now();
     assert!(matches!(open_with(&server, Service::Http, &brief(), Some(settings(OlderEncryption::Ask))), Err(NetError::Tls { .. })));
     assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
@@ -74,10 +74,57 @@ fn a_connection_whose_owner_could_not_be_asked_is_never_looked_at_again() {
         assert!(matches!(open_with(&server, Service::Http, &brief(), tls), Err(NetError::Tls { .. })));
         assert_eq!(settled(&connections), 1, "no second connection");
     }
-    // Where the owner could be asked, the system's TLS is tried on a connection of its own (Windows).
+    // Where the owner could be asked, the usual way is tried once more, and then the system's TLS,
+    // each on a connection of its own (Windows).
     let (server, connections) = serving(|_, peer| drop(peer));
     assert!(matches!(open_with(&server, Service::Http, &brief(), Some(settings(OlderEncryption::Ask))), Err(NetError::Tls { .. })));
-    assert_eq!(settled(&connections), if cfg!(windows) { 2 } else { 1 });
+    assert_eq!(settled(&connections), if cfg!(windows) { 3 } else { 1 }, "the usual way once more, then the look");
+}
+
+/// The first record of a TLS 1.2 server that chose `suite`, with a session id of `session` octets.
+fn hello(suite: u16, session: u8) -> Vec<u8> {
+    let mut bytes = vec![22, 3, 3, 0, 80, 2, 0, 0, 76, 3, 3];
+    bytes.extend([7; 32]);
+    bytes.push(session);
+    bytes.extend(vec![9; usize::from(session)]);
+    bytes.extend(suite.to_be_bytes());
+    bytes.push(0);
+    bytes
+}
+
+#[test]
+fn only_a_suite_rustls_leaves_out_is_older_encryption() {
+    // TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA and
+    // TLS_RSA_WITH_AES_256_GCM_SHA384 (no forward secrecy).
+    for older in [0xc028, 0x002f, 0x009d] {
+        for session in [0, 32] {
+            assert_eq!(suite_chosen(&hello(older, session)), Some(older));
+        }
+        assert!(!spoken_by_rustls(older), "{older:04x}");
+    }
+    // TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 and TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256.
+    for newer in [0xc030, 0xc02b] {
+        assert_eq!(suite_chosen(&hello(newer, 32)), Some(newer));
+        assert!(spoken_by_rustls(newer), "{newer:04x}");
+    }
+    // An alert, nothing, and one cut short at any place say nothing.
+    assert_eq!(suite_chosen(&[21, 3, 3, 0, 2, 2, 40]), None);
+    let whole = hello(0xc028, 32);
+    for end in 0..whole.len() - 1 {
+        assert_eq!(suite_chosen(whole.get(..end).unwrap()), None, "{end}");
+    }
+}
+
+/// #2934 review: one closed connection is no evidence. The next one, made the usual way, works, and
+/// the owner is asked nothing; and a server that closes every one is not said to offer older
+/// encryption either.
+#[cfg(windows)]
+#[test]
+fn a_connection_closed_once_or_always_is_not_older_encryption() {
+    let (server, connections) = serving(|_, peer| drop(peer));
+    let ended = open_with(&server, Service::Http, &brief(), Some(settings(OlderEncryption::Ask)));
+    assert!(matches!(ended, Err(NetError::Tls { .. })));
+    assert_eq!(settled(&connections), 3);
 }
 
 /// A watched read of a system TLS connection lets Schannel read the socket once (#1881): a

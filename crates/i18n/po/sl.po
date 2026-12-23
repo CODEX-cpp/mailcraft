@@ -1219,6 +1219,12 @@ msgid "Account Settings"
 msgstr "Nastavitve računa"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Nastavitve računa…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1893,6 +1899,12 @@ msgstr "Dovoli branje koledarjev drugih oseb"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Dovoli pošiljanje iz nabiralnikov v skupni rabi"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Dovoli starejše šifriranje"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3931,6 +3943,12 @@ msgstr "Spremenjeno: shrani se, ko izberete drug podpis ali zapustite to stran."
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Spremembe koledarjev in stikov na strežniku se v tej različici še ne pošiljajo."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Spremeni se, ko izberete Shrani."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6674,8 +6692,8 @@ msgstr[1] "Šifrirano ob Pošlji {n} prejemnikoma in vam"
 msgstr[2] "Šifrirano ob Pošlji {n} prejemnikom in vam"
 msgstr[3] "Šifrirano ob Pošlji {n} prejemnikom in vam"
 
-#. command label
-#: crates/engine/src/cmd/encrypting.rs
+#. command label, interface
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Šifriranje"
@@ -14237,6 +14255,12 @@ msgstr "Potrdite samo, če poznate te strežnike."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Samo za vrstice na zaslonu. Ob vklopljenem varčevanju s podatki so prikazane samo slike, ki so že shranjene na tem telefonu."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Samo za ta račun: pošta in prijava sta v vsakem primeru šifrirani, potrdilo strežnika pa se vedno preveri."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14658,6 +14682,12 @@ msgstr "Odpri stran"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Odpri stran znova"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Odpre nastavitve tega računa, kjer se starejše šifriranje dovoli ali ustavi samo zanj."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -19884,6 +19914,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Ne zaupajte več temu potrdilu za ta račun. Če ga strežnik znova pokaže in mu ta računalnik ne zaupa, boste vprašani."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Prenehaj uporabljati starejše šifriranje"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22373,8 +22409,9 @@ msgstr "Strežnik je odgovoril, vendar ne tako, kot odgovori strežnik Exchange.
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
 msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr ""
+msgstr "Strežnik {host} ponuja samo starejše šifriranje (nabore CBC). MailCraft ga brez vašega soglasja ne uporablja: je šibkejše od tistega, ki ga ponujajo sodobni strežniki."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22519,6 +22556,12 @@ msgstr[0] "Strežnik računa {account} obvesti {n} povabljeno osebo, da ve, da j
 msgstr[1] "Strežnik računa {account} obvesti {n} povabljeni osebi, da vesta, da je preklicano."
 msgstr[2] "Strežnik računa {account} obvesti {n} povabljene osebe, da vedo, da je preklicano."
 msgstr[3] "Strežnik računa {account} obvesti {n} povabljenih oseb, da vedo, da je preklicano."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Strežnik ponuja samo starejše šifriranje, ki ga ta račun ne uporablja."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23328,6 +23371,12 @@ msgstr "Ta račun ne pošilja pošte iz MailCraft, zato se z njim ni mogoče odj
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Ta račun se ne prijavlja z Microsoftom"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Ta račun ne uporablja starejšega šifriranja. Če njegov strežnik ne ponuja ničesar novejšega, se MailCraft ne more povezati z njim."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -23387,6 +23436,12 @@ msgstr "Ta račun ne sme uporabljati svojih opravil prek Microsoft Graph"
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Ta račun lahko samo bere koledar „{name}“ nabiralnika v skupni rabi: lastnik nabiralnika mu ni dal pravic za urejanje (ali pa še niso bile prebrane)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Ta račun sme uporabljati starejše šifriranje, ker njegov strežnik ni ponudil ničesar novejšega. Je šibkejše od tistega, ki ga ponujajo sodobni strežniki."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -25351,13 +25406,15 @@ msgstr "Uporabi svoj delovni čas"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
 msgid "Use older encryption for this account"
-msgstr ""
+msgstr "Uporabi starejše šifriranje za ta račun"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
 msgid "Use older encryption for this server?"
-msgstr ""
+msgstr "Želite za ta strežnik uporabiti starejše šifriranje?"
 
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
@@ -25412,6 +25469,12 @@ msgstr "Uporabniško ime: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Uporabniško ime"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Uses older encryption, weaker than what current servers offer."
+msgstr "Uporablja starejše šifriranje, šibkejše od tistega, ki ga ponujajo sodobni strežniki."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26624,8 +26687,9 @@ msgstr "Vaše lastno ime."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
 msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
-msgstr ""
+msgstr "Prijava in pošta ostaneta šifrirani, potrdilo strežnika pa se še vedno preveri. Soglašajte le, če vaš skrbnik ne more vklopiti novejšega šifriranja."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -31654,8 +31718,9 @@ msgstr "{host} je tisto, kar {domain} objavlja za poštne programe (njen dokumen
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs
+#, fuzzy
 msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
-msgstr ""
+msgstr "{host} ponuja samo starejše šifriranje (nabore CBC), ki ga MailCraft brez vašega soglasja ne uporablja"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

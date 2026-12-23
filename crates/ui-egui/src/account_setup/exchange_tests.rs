@@ -962,3 +962,67 @@ fn a_server_typed_on_a_microsoft_host_is_handed_over_with_nothing_sent() {
         assert!(wizard(&h).is_some_and(|w| w.password.0.is_empty()), "the password is wiped");
     }
 }
+
+/// #1881: Account Settings shows that an account uses older encryption and takes it back, and lets
+/// it be allowed once a run found that its server offers nothing newer; nobody is invited to weaken
+/// an account that doesn't need it, and Cancel changes nothing.
+#[test]
+fn older_encryption_is_seen_taken_back_and_allowed_in_account_settings() {
+    const STOP: &str = "Stop using older encryption";
+    const ALLOW: &str = "Allow older encryption";
+    let host = Host::default();
+    let (a, id) = trusting(&host);
+    let mut h = window(a);
+    let open = |h: &mut Harness<'static, MailApp>| {
+        h.state_mut().execute("ui.dialog", json!({"name": "account", "id": id})).unwrap();
+        h.run_steps(5);
+    };
+    let offered = |h: &Harness<'static, MailApp>, what: &str| h.query_by_role_and_label(Role::Button, what).is_some();
+    let older =
+        |h: &Harness<'static, MailApp>| h.state().session.mailbox.account(id).and_then(|a| a.ews.as_ref()).is_some_and(|e| e.older_encryption);
+    // Not needed: nothing of it.
+    open(&mut h);
+    assert!(!offered(&h, STOP) && !offered(&h, ALLOW));
+    click(&mut h, "Cancel");
+    // A run found that the server offers nothing newer: it can be allowed, once Save is chosen.
+    h.state_mut().ews_older_offered.insert(id);
+    open(&mut h);
+    h.get_by_role_and_label(Role::Button, ALLOW).click();
+    h.run_steps(3);
+    assert!(offered(&h, STOP) && !older(&h));
+    click(&mut h, "Cancel");
+    assert!(!older(&h), "Cancel changes nothing");
+    open(&mut h);
+    h.get_by_role_and_label(Role::Button, ALLOW).click();
+    h.run_steps(3);
+    click(&mut h, "Save");
+    assert!(older(&h));
+    // In use: seen, and taken back.
+    h.state_mut().ews_older_offered.clear();
+    open(&mut h);
+    assert!(says(&h, "This account may use older encryption"));
+    h.get_by_role_and_label(Role::Button, STOP).click();
+    h.run_steps(3);
+    click(&mut h, "Save");
+    assert!(!older(&h));
+    let server = h.state().session.mailbox.account(id).and_then(|a| a.ews.clone()).unwrap();
+    assert_eq!((server.url.as_str(), server.trusted), (URL, "ab".repeat(32)), "where it connects is as it was");
+}
+
+/// File › Info says that an account uses older encryption, or that its server needs it, and leads to
+/// its settings.
+#[test]
+fn file_info_says_what_older_encryption_an_account_uses_or_needs() {
+    let host = Host::default();
+    let (mut a, id) = trusting(&host);
+    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    let mut h = window(a);
+    let (uses, needs) = ("Uses older encryption, weaker", "The server offers only older encryption");
+    assert!(!says(&h, uses) && !says(&h, needs));
+    h.state_mut().ews_older_offered.insert(id);
+    h.run_steps(5);
+    assert!(says(&h, needs) && !says(&h, uses));
+    h.state_mut().execute("account.edit", json!({"id": id, "ews": {"olderEncryption": true}})).unwrap();
+    h.run_steps(5);
+    assert!(says(&h, uses) && !says(&h, needs));
+}

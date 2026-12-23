@@ -988,5 +988,32 @@ impl AccountSetup {
             ui.label(RichText::new(shown(server.username.trim(), 120)).color(t.text));
         }
         note(ui, tl!("To use another server or user name, remove the account and add it again."), t.text_dim);
+        // The owner's yes to older encryption, seen here and taken back; and given, once a
+        // Send/Receive has found that the server offers nothing newer (#1881).
+        let Some((was, on)) = self.older_encryption.as_mut() else { return };
+        caption(ui, tl!("Encryption"), t);
+        let (now, act) = if *on {
+            (
+                tl!("This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."),
+                tl!("Stop using older encryption"),
+            )
+        } else {
+            (
+                tl!("This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."),
+                tl!("Allow older encryption"),
+            )
+        };
+        note(ui, now, if *on { t.orange } else { t.text });
+        if button(ui, act, false, true).clicked() {
+            *on = !*on;
+        }
+        note(
+            ui,
+            tl!("Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."),
+            t.text_dim,
+        );
+        if was != on {
+            note(ui, tl!("Changes when you choose Save."), t.text_dim);
+        }
     }
 }
