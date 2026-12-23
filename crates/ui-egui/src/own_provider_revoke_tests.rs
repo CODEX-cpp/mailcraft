@@ -114,7 +114,7 @@ fn revoked_on_removal(name: &str, add: Value) -> Vec<(String, String)> {
     assert!(opened.signs_in_with_own_provider(), "read from the file as its author wrote it");
     crate::secret_read_tests::settle(&mut a);
     // The read is over and brought the account's own entry, and nothing of the owner's.
-    assert_eq!(a.secret_cache.get(&MailApp::secret_key("refresh", &opened)).map(String::as_str), Some(FILE_REFRESH));
+    assert_eq!(a.secret_cache.get(&MailApp::secret_key("refresh", &opened)).map(|s| s.as_str()), Some(FILE_REFRESH));
     assert!(a.secret_cache.values().all(|s| s != OWNER_REFRESH && s != OLD_REFRESH));
 
     a.execute("account.remove", json!({"id": opened.id})).unwrap();
