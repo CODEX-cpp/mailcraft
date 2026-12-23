@@ -328,9 +328,11 @@ impl MailApp {
         let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
         let request = self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?;
         let mut request: EwsMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
-        // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
+        // A certificate a file trusts, and the older encryption it allows, count once the owner has
+        // confirmed the file (AU3-02, #1881).
         if self.unconfirmed {
             request.trusted.clear();
+            request.older_encryption = false;
         }
         if self.services.ews.is_none() {
             return Err(tl!("This build can't connect to mail servers").to_string());

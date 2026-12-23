@@ -22872,8 +22872,8 @@ msgstr "Sunucu yanıt verdi ancak bir Exchange sunucusu gibi değil. Sunucu ayar
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "{host} sunucusu yalnızca eski şifreleme (CBC paketleri) sunuyor. MailCraft bunu onayınız olmadan kullanmaz: güncel sunucuların sunduğundan daha zayıftır."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "{host} sunucusu yalnızca eski şifreleme (CBC paketleri) sunuyor gibi görünüyor. MailCraft bunu onayınız olmadan kullanmaz: güncel sunucuların sunduğundan daha zayıftır."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23946,7 +23946,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "Bu hesap paylaşılan posta kutusunun \"{name}\" takvimini yalnızca okuyabilir: posta kutusunun sahibi düzenleme izni vermemiş (veya izinler henüz okunmamış)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "Sunucusu daha yeni bir şey sunmadığı için bu hesap eski şifrelemeyi kullanabilir. Güncel sunucuların sunduğundan daha zayıftır."
@@ -25991,12 +25991,6 @@ msgstr "Kullanıcı adı: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Kullanıcı adı"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "Güncel sunucuların sunduğundan daha zayıf olan eski şifrelemeyi kullanıyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34447,6 +34441,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Güncel sunucuların sunduğundan daha zayıf olan eski şifrelemeyi kullanıyor."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

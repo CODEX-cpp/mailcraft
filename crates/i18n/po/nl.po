@@ -22274,8 +22274,8 @@ msgstr "De server antwoordde, maar niet zoals een Exchange-server dat doet. Cont
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "De server {host} biedt alleen oudere versleuteling (CBC-suites) aan. MailCraft gebruikt die niet zonder uw toestemming: ze is zwakker dan wat huidige servers bieden."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "De server {host} biedt blijkbaar alleen oudere versleuteling (CBC-suites) aan. MailCraft gebruikt die niet zonder uw toestemming: ze is zwakker dan wat huidige servers bieden."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23342,7 +23342,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "Dit account mag de agenda „{name}” van het gedeelde postvak alleen lezen: de eigenaar van het postvak heeft dit account geen bewerkrechten gegeven (of die zijn nog niet gelezen)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "Dit account mag oudere versleuteling gebruiken, omdat de server niets nieuwers aanbood. Ze is zwakker dan wat huidige servers bieden."
@@ -25364,12 +25364,6 @@ msgstr "Gebruikersnaam: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Gebruikersnaam"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "Gebruikt oudere versleuteling, zwakker dan wat huidige servers bieden."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -33781,6 +33775,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Gebruikt oudere versleuteling, zwakker dan wat huidige servers bieden."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

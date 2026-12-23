@@ -22830,8 +22830,8 @@ msgstr "サーバーから応答がありましたが、Exchange サーバーの
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "サーバー {host} は古い暗号化 (CBC スイート) しか提供していません。現在のサーバーが提供するものより弱いため、MailCraft は同意なしには使用しません。"
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "サーバー {host} は古い暗号化 (CBC スイート) しか提供していないようです。現在のサーバーが提供するものより弱いため、MailCraft は同意なしには使用しません。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23897,7 +23897,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "このアカウントは、共有メールボックスの予定表「{name}」を読み取ることしかできません。メールボックスの所有者が編集権限を付与していないか、まだ読み取られていません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "サーバーがより新しいものを提供していなかったため、このアカウントは古い暗号化を使用できます。現在のサーバーが提供するものより弱い暗号化です。"
@@ -25926,12 +25926,6 @@ msgstr "ユーザー名: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "ユーザー名"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "現在のサーバーが提供するものより弱い、古い暗号化を使用しています。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34223,6 +34217,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "現在のサーバーが提供するものより弱い、古い暗号化を使用しています。"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

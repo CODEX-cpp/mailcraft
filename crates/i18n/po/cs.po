@@ -22906,8 +22906,8 @@ msgstr "Server odpověděl, ale ne tak, jak odpovídá server Exchange. Zkontrol
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "Server {host} nabízí jen starší šifrování (sady CBC). MailCraft je bez vašeho souhlasu nepoužije: je slabší než to, co nabízejí současné servery."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Server {host} zřejmě nabízí jen starší šifrování (sady CBC). MailCraft je bez vašeho souhlasu nepoužije: je slabší než to, co nabízejí současné servery."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23987,7 +23987,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "Tento účet smí kalendář sdílené poštovní schránky „{name}“ jen číst: vlastník poštovní schránky mu nedal práva k úpravám (nebo se ještě nenačetla)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "Tento účet smí používat starší šifrování, protože jeho server nic novějšího nenabídl. Je slabší než to, co nabízejí současné servery."
@@ -26049,12 +26049,6 @@ msgstr "Uživatelské jméno: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Uživatelské jméno"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "Používá starší šifrování, slabší než to, co nabízejí současné servery."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34665,6 +34659,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Používá starší šifrování, slabší než to, co nabízejí současné servery."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

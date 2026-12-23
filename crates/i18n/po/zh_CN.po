@@ -22817,8 +22817,8 @@ msgstr "服务器已响应，但响应与 Exchange 服务器不符。请在服�
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "服务器 {host} 仅提供较旧的加密（CBC 套件）。未经你同意，MailCraft 不会使用它：它比当前服务器提供的加密弱。"
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "服务器 {host} 似乎仅提供较旧的加密（CBC 套件）。未经你同意，MailCraft 不会使用它：它比当前服务器提供的加密弱。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23884,7 +23884,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "此账户只能查看共享邮箱的日历“{name}”：邮箱所有者尚未授予编辑权限，或权限信息尚未读取。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "此帐户可以使用较旧的加密，因为其服务器没有提供更新的加密。它比当前服务器提供的加密弱。"
@@ -25914,12 +25914,6 @@ msgstr "用户名：{name}"
 #, fuzzy
 msgid "Username"
 msgstr "用户名"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "使用较旧的加密，比当前服务器提供的加密弱。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34218,6 +34212,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "使用较旧的加密，比当前服务器提供的加密弱。"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

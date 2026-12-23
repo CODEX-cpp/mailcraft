@@ -18961,7 +18961,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
 msgstr ""
 
 #. interface
@@ -19859,7 +19859,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr ""
 
@@ -21550,11 +21550,6 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/credits.rs
 msgid "Username"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-msgid "Uses older encryption, weaker than what current servers offer."
 msgstr ""
 
 #. interface

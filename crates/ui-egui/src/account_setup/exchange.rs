@@ -922,7 +922,7 @@ impl AccountSetup {
                 ui,
                 &fmt(
                     tl!(
-                        "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+                        "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
                     ),
                     &[("host", &host)],
                 ),

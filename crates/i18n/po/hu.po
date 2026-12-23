@@ -22835,8 +22835,8 @@ msgstr "A kiszolgáló válaszolt, de nem úgy, mint egy Exchange szerver. Ellen
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "A(z) {host} kiszolgáló csak régebbi titkosítást (CBC-készleteket) kínál. A MailCraft az Ön beleegyezése nélkül nem használja: gyengébb annál, amit a mai kiszolgálók kínálnak."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "A(z) {host} kiszolgáló a jelek szerint csak régebbi titkosítást (CBC-készleteket) kínál. A MailCraft az Ön beleegyezése nélkül nem használja: gyengébb annál, amit a mai kiszolgálók kínálnak."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23909,7 +23909,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "Ez a fiók csak a megosztott postafiók \"{name}\" naptárát olvashatja: a postafiók tulajdonosa nem adta meg a szerkesztési jogokat (vagy még nem olvasták el)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "Ez a fiók használhat régebbi titkosítást, mert a kiszolgálója nem kínált újabbat. Gyengébb annál, amit a mai kiszolgálók kínálnak."
@@ -25953,12 +25953,6 @@ msgstr "Felhasználónév: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Felhasználónév"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "Régebbi titkosítást használ, amely gyengébb annál, amit a mai kiszolgálók kínálnak."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34407,6 +34401,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Régebbi titkosítást használ, amely gyengébb annál, amit a mai kiszolgálók kínálnak."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

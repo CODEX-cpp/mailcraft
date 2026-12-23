@@ -100,12 +100,16 @@ fn only_a_suite_rustls_leaves_out_is_older_encryption() {
         for session in [0, 32] {
             assert_eq!(suite_chosen(&hello(older, session)), Some(older));
         }
-        assert!(!spoken_by_rustls(older), "{older:04x}");
+        assert!(!spoken_by_rustls(older) && older_but_aes(older), "{older:04x}");
     }
     // TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 and TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256.
     for newer in [0xc030, 0xc02b] {
         assert_eq!(suite_chosen(&hello(newer, 32)), Some(newer));
-        assert!(spoken_by_rustls(newer), "{newer:04x}");
+        assert!(spoken_by_rustls(newer) && older_but_aes(newer), "{newer:04x}");
+    }
+    // 3DES, RC4, NULL and TLS 1.3's own numbers are nothing the owner said yes to.
+    for never in [0x000a, 0xc012, 0x0016, 0x0005, 0xc011, 0x003b, 0x0000, 0x1301] {
+        assert!(!older_but_aes(never), "{never:04x}");
     }
     // An alert, nothing, and one cut short at any place say nothing.
     assert_eq!(suite_chosen(&[21, 3, 3, 0, 2, 2, 40]), None);
@@ -149,4 +153,24 @@ fn a_watched_system_read_reads_the_socket_once() {
     within.reads_left = None;
     assert_eq!(within.read(&mut buf).unwrap(), 1);
     assert_eq!(buf[0], b'b');
+}
+
+/// #2934 review: an account that may use older encryption tries the usual way first, and again after
+/// a while, so a server that has learnt better gets it back.
+#[test]
+fn the_usual_way_is_tried_first_and_again_after_a_while() {
+    let refused = Refused(std::sync::Mutex::new(Vec::new()));
+    let at = |port: u16| std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let now = Instant::now();
+    assert!(refused.usual_way_due(&at(1), now));
+    refused.note(at(1), now);
+    assert!(!refused.usual_way_due(&at(1), now) && refused.usual_way_due(&at(2), now), "of that server alone");
+    assert!(refused.usual_way_due(&at(1), now + USUAL_WAY_AGAIN));
+    // Bounded, the oldest gone first; noted again is noted once.
+    for port in 2..=MAX_REFUSED as u16 + 1 {
+        refused.note(at(port), now);
+        refused.note(at(port), now);
+    }
+    assert_eq!(refused.0.lock().unwrap().len(), MAX_REFUSED);
+    assert!(refused.usual_way_due(&at(1), now) && !refused.usual_way_due(&at(2), now));
 }

@@ -22869,8 +22869,8 @@ msgstr "השרת השיב, אך לא כשרת Exchange. יש לבדוק את כ�
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "השרת {host} מציע רק הצפנה ישנה יותר (ערכות CBC). MailCraft לא משתמש בה בלי הסכמתך: היא חלשה ממה ששרתים עדכניים מציעים."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "השרת {host} מציע ככל הנראה רק הצפנה ישנה יותר (ערכות CBC). MailCraft לא משתמש בה בלי הסכמתך: היא חלשה ממה ששרתים עדכניים מציעים."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23943,7 +23943,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "חשבון זה רשאי רק לקרוא את לוח השנה \"{name}\" של תיבת הדואר המשותפת: בעל תיבת הדואר לא נתן לו הרשאות עריכה (או שהן עדיין לא נקראו)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "החשבון הזה רשאי להשתמש בהצפנה ישנה יותר, כי השרת שלו לא הציע משהו חדש יותר. היא חלשה ממה ששרתים עדכניים מציעים."
@@ -25989,12 +25989,6 @@ msgstr "שם משתמש: {name}"
 #, fuzzy
 msgid "Username"
 msgstr "שם משתמש"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "משתמש בהצפנה ישנה יותר, חלשה ממה ששרתים עדכניים מציעים."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34449,6 +34443,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "משתמש בהצפנה ישנה יותר, חלשה ממה ששרתים עדכניים מציעים."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

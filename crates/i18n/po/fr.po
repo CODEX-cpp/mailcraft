@@ -22260,8 +22260,8 @@ msgstr "Le serveur a répondu, mais pas comme le fait un serveur Exchange. Véri
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
-msgstr "Le serveur {host} ne propose qu'un ancien chiffrement (suites CBC). MailCraft ne l'utilise pas sans votre accord : il est plus faible que celui des serveurs actuels."
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Le serveur {host} ne semble proposer qu'un ancien chiffrement (suites CBC). MailCraft ne l'utilise pas sans votre accord : il est plus faible que celui des serveurs actuels."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23331,7 +23331,7 @@ msgid "This account may only read the shared mailbox's calendar \"{name}\": the 
 msgstr "Ce compte peut uniquement lire le calendrier « {name} » de la boîte aux lettres partagée : son propriétaire ne lui a pas donné de droits de modification (ou ils n'ont pas encore été lus)."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr "Ce compte peut utiliser l'ancien chiffrement, car son serveur ne proposait rien de plus récent. Il est plus faible que celui des serveurs actuels."
@@ -25363,12 +25363,6 @@ msgstr "Nom d'utilisateur : {name}"
 #, fuzzy
 msgid "Username"
 msgstr "Nom d'utilisateur"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Uses older encryption, weaker than what current servers offer."
-msgstr "Utilise un ancien chiffrement, plus faible que celui des serveurs actuels."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -33765,6 +33759,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Utilise un ancien chiffrement, plus faible que celui des serveurs actuels."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

@@ -1017,7 +1017,7 @@ fn file_info_says_what_older_encryption_an_account_uses_or_needs() {
     let (mut a, id) = trusting(&host);
     a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
     let mut h = window(a);
-    let (uses, needs) = ("Uses older encryption, weaker", "The server offers only older encryption");
+    let (uses, needs) = ("This account may use older encryption", "The server offers only older encryption");
     assert!(!says(&h, uses) && !says(&h, needs));
     h.state_mut().ews_older_offered.insert(id);
     h.run_steps(5);

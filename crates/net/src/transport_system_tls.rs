@@ -19,7 +19,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use schannel::schannel_cred::{Direction, Protocol, SchannelCred};
 use schannel::tls_stream::{Builder, CertValidationResult, HandshakeError, TlsStream};
 
-use super::{Io, Stream, handshake_problem, spoken_by_rustls, suite_chosen};
+use super::{Io, Stream, handshake_problem, older_but_aes, spoken_by_rustls, suite_chosen};
 use crate::NetError;
 
 /// Most certificates of a chain handed to the check: a server's chain is a few.
@@ -103,8 +103,19 @@ pub(super) fn secure<'a>(
 ) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
-    let mut stream = handshake(Within::new(tcp, Some(deadline), io), host, move |shown| checked(verifier.as_ref(), &name, &shown))?;
+    let answer = Arc::new(Mutex::new(Vec::new()));
+    let mut within = Within::new(tcp, Some(deadline), io);
+    within.answer = Some(answer.clone());
+    let mut stream = handshake(within, host, move |shown| checked(verifier.as_ref(), &name, &shown))?;
+    // Only AES, whatever the system is set to allow; nothing has been sent over it yet.
+    if !suite_chosen(&answer.lock().unwrap_or_else(|e| e.into_inner())).is_some_and(older_but_aes) {
+        return Err(failed(handshake_problem(&std::io::Error::new(
+            ErrorKind::InvalidData,
+            rustls::Error::AlertReceived(rustls::AlertDescription::InsufficientSecurity),
+        ))));
+    }
     let within = stream.get_mut();
+    within.answer = None;
     within.deadline = None;
     let wait = Some(io.max(Duration::from_millis(1)));
     within
@@ -128,7 +139,7 @@ pub(super) fn reconnect(address: &SocketAddr, deadline: Instant) -> Option<TcpSt
 
 /// Whether the server at `address`, which refused rustls twice, offers the system's TLS only older
 /// encryption: it gets as far as the certificate, and the suite it chose, of all the system's, is
-/// one rustls leaves out. A new connection, by `deadline`, stopped at the certificate whatever it
+/// one rustls leaves out (and AES still). A new connection, by `deadline`, stopped at the certificate whatever it
 /// is and dropped; nothing of the owner's goes over it.
 pub(super) fn offers_only_older(address: &SocketAddr, host: &str, deadline: Instant, io: Duration) -> bool {
     let Some(probe) = reconnect(address, deadline) else { return false };
@@ -142,7 +153,7 @@ pub(super) fn offers_only_older(address: &SocketAddr, host: &str, deadline: Inst
         Err(std::io::Error::other("only a look"))
     });
     let answer = answer.lock().unwrap_or_else(|e| e.into_inner());
-    reached.load(Ordering::Relaxed) && suite_chosen(&answer).is_some_and(|suite| !spoken_by_rustls(suite))
+    reached.load(Ordering::Relaxed) && suite_chosen(&answer).is_some_and(|suite| older_but_aes(suite) && !spoken_by_rustls(suite))
 }
 
 /// The handshake itself, the certificate decided by `check` (Schannel's own verdict is not used).
@@ -153,7 +164,8 @@ fn handshake(
 ) -> Result<TlsStream<Within>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     // TLS 1.2 only, whatever the system would allow: never below the floor every connection keeps
-    // (and TLS 1.3 has no CBC suites to come here for). Which of TLS 1.2's suites is the system's choice.
+    // (and TLS 1.3 has no CBC suites to come here for). Which of TLS 1.2's suites is
+    // the system's and the server's choice, held to AES by the callers.
     let cred =
         SchannelCred::builder().enabled_protocols(&[Protocol::Tls12]).acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
     let mut builder = Builder::new();

@@ -269,7 +269,10 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
     // Older encryption: that the account uses it, or that its server needs it and the owner hasn't
     // agreed; both lead to the account's settings (#1881).
     let older = if server.older_encryption {
-        Some((tl!("Uses older encryption, weaker than what current servers offer."), t.text_dim))
+        Some((
+            tl!("This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."),
+            t.text_dim,
+        ))
     } else if app.ews_older_offered.contains(&a.id) {
         Some((tl!("The server offers only older encryption, which this account doesn't use."), t.orange))
     } else {

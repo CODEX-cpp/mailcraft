@@ -504,10 +504,24 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
     // connection waits as it did before (never for ever, whatever it was handed over with).
     let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
     let deadline = Instant::now() + handshake;
-    // An account whose owner agreed to its server's older encryption goes to the system's TLS.
+    // An account whose owner agreed to its server's older encryption goes to the system's TLS, but
+    // not for good: a server that has learnt better since gets the usual way back (#2934 review).
     #[cfg(windows)]
     if let Some(agreed) = tls.as_ref().filter(|own| own.older == OlderEncryption::Agreed) {
-        return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
+        let address = tcp.peer_addr().ok();
+        let Some(address) = address.filter(|address| REFUSED.usual_way_due(address, Instant::now())) else {
+            return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
+        };
+        return match shake(tcp, host, agreed.config.clone(), deadline, io) {
+            Ok(stream) => Ok(stream),
+            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
+                REFUSED.note(address, Instant::now());
+                let again = system_tls::reconnect(&address, deadline).ok_or_else(|| failed(handshake_problem(&e)))?;
+                system_tls::secure(again, host, agreed.verifier.clone(), deadline, io)
+            }
+            Err(Stopped::Handshake(e)) => Err(failed(handshake_problem(&e))),
+            Err(Stopped::Failed(e)) => Err(e),
+        };
     }
     // (Asked only where the owner could be: anything else stays a TLS error, and is not tried again.)
     #[cfg(windows)]
@@ -543,6 +557,46 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
         }
     }
     Err(failed(handshake_problem(&stopped)))
+}
+
+/// The servers that refused the usual way for an account that may use older encryption, and when:
+/// such an account tries the usual way first, and again once [`USUAL_WAY_AGAIN`] has passed. Only
+/// addresses, in memory; nothing here lets a connection use older encryption.
+#[cfg(any(windows, test))]
+struct Refused(std::sync::Mutex<Vec<(std::net::SocketAddr, Instant)>>);
+
+#[cfg(any(windows, test))]
+static REFUSED: Refused = Refused(std::sync::Mutex::new(Vec::new()));
+
+/// How long a server that refused the usual way isn't asked for it again.
+#[cfg(any(windows, test))]
+const USUAL_WAY_AGAIN: Duration = Duration::from_secs(60 * 60);
+
+/// Most servers remembered; the oldest goes first (and is only tried once more).
+#[cfg(any(windows, test))]
+const MAX_REFUSED: usize = 64;
+
+#[cfg(any(windows, test))]
+impl Refused {
+    fn usual_way_due(&self, address: &std::net::SocketAddr, now: Instant) -> bool {
+        let kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        !kept.iter().any(|(refused, at)| refused == address && now.saturating_duration_since(*at) < USUAL_WAY_AGAIN)
+    }
+
+    fn note(&self, address: std::net::SocketAddr, now: Instant) {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|(refused, _)| *refused != address);
+        if kept.len() >= MAX_REFUSED {
+            kept.remove(0);
+        }
+        kept.push((address, now));
+    }
+}
+
+/// For a test that wants the older way at once: the server at `address` has just refused the usual one.
+#[cfg(all(windows, test))]
+pub(crate) fn refused_the_usual_way(address: std::net::SocketAddr) {
+    REFUSED.note(address, Instant::now());
 }
 
 /// Why [`shake`] has no connection.
@@ -600,6 +654,22 @@ fn suite_chosen(answer: &[u8]) -> Option<u16> {
 #[cfg(any(windows, test))]
 fn spoken_by_rustls(suite: u16) -> bool {
     rustls::crypto::ring::ALL_CIPHER_SUITES.iter().any(|known| u16::from(known.suite()) == suite)
+}
+
+/// Whether `suite`, numbered as TLS 1.2 does, encrypts with AES (CBC or GCM): the only ones an
+/// owner's yes is for (#2934 review). The rest that a system may still be set to, 3DES and RC4
+/// among them, is refused whatever the system allows.
+#[cfg(any(windows, test))]
+fn older_but_aes(suite: u16) -> bool {
+    matches!(
+        suite,
+        // RSA, DHE_RSA and ECDHE (ECDSA, RSA) with AES-CBC and SHA-1;
+        0x002f | 0x0035 | 0x0033 | 0x0039 | 0xc009 | 0xc00a | 0xc013 | 0xc014
+        // the same with SHA-256 or SHA-384;
+        | 0x003c | 0x003d | 0x0067 | 0x006b | 0xc023 | 0xc024 | 0xc027 | 0xc028
+        // and AES-GCM.
+        | 0x009c..=0x009f | 0xc02b | 0xc02c | 0xc02f | 0xc030
+    )
 }
 
 /// One write or one read of a handshake, so that the time left is looked at before each: a
