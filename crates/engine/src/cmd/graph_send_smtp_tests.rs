@@ -415,6 +415,50 @@ fn a_message_moved_here_and_then_deleted_for_good_has_its_copy_deleted() {
     assert!(deletes(&s, account, "AAkS1"), "deleted before it was");
 }
 
+/// #2964 review: moved here and back into the account before the copy is listed. The message is put
+/// on the server again, and the copy listed is not deleted: should that upload be refused, it is the
+/// only one there. (It comes down beside the message.)
+#[test]
+fn a_message_moved_here_and_back_before_its_copy_is_listed_keeps_that_copy() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let inbox = local_inbox(&mut s);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    assert_eq!(s.mailbox.sent_copies_unwanted.len(), 1);
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": sent})).unwrap();
+    assert!(s.mailbox.sent_copies_unwanted.is_empty());
+    assert!(s.mailbox.message(id).is_some_and(|m| m.account == account && !m.sent_clear), "it waits for its upload, not for the copy");
+    copy_listed(&mut s, account, FILED);
+    s.note_saved();
+    assert!(!deletes(&s, account, "AAkS1") && !moves_out(&s, account, id, "AAkS1"));
+    assert!(s.mailbox.message(id).is_some_and(|m| m.moving_out.is_none()));
+    let there = |m: &Message| m.server.as_ref().is_some_and(|server| server.id == "AAkS1");
+    assert!(s.mailbox.messages.values().any(|m| there(m)), "the copy is here as the server's");
+}
+
+/// #2964 review: the same answer taken in twice, before the copy is listed or after, leaves the
+/// message and the copy alone.
+#[test]
+fn an_answer_that_a_message_went_taken_in_twice_changes_nothing() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    for listed in [false, true] {
+        answered(&mut s, account, id, SendOutcome::Sent, "");
+        if listed {
+            copy_listed(&mut s, account, FILED);
+        }
+        answered(&mut s, account, id, SendOutcome::Sent, "");
+        let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+        assert!(s.mailbox.message(id).is_some_and(|m| m.folder == sent && m.server.is_some() == listed), "listed: {listed}");
+        assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
+        assert!(!deletes(&s, account, "AAkS1"));
+    }
+}
+
 /// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under
 /// the one Outlook.com gave it, which its copy has: taken for it, not added beside it.
 #[test]

@@ -3372,14 +3372,13 @@ impl Mailbox {
         // Only when the move is done once it is here: not into an account whose server is to be
         // given it, which may refuse it and send it back, its copy then still the one it has
         // (CodeRabbit on #2964). There the copy comes down beside it rather than be lost.
+        let came_from = self.message(id).map(|m| m.account);
         let copy_to_come = self.copy_to_come(id).filter(|(from, _)| *from != account && !self.puts_on_server(account));
         if self.move_between_accounts(id, folder, account, &remote, waits)? {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);
             moved_on(m);
-            if let Some(entry) = copy_to_come {
-                self.sent_copy_unwanted(entry);
-            }
+            self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
         // Moved within its account, a message whose copy of what was sent was given up on stays
@@ -3396,9 +3395,7 @@ impl Mailbox {
         }
         hold_if_put_in_outbox(m, into_outbox);
         moved_on(m);
-        if let Some(entry) = copy_to_come {
-            self.sent_copy_unwanted(entry);
-        }
+        self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
     }
 

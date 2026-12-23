@@ -168,6 +168,30 @@ impl Mailbox {
         self.sent_copies_unwanted.push((account, message_id, 0));
     }
 
+    /// `id` was moved here from the account `came_from`: the server's copy still to be listed of a
+    /// message kept as sent goes with that. Out of its account, `left` says whose copy is to be
+    /// deleted when it is listed. Back into the account it was sent from before then, that copy is
+    /// wanted again: it may be the only one the server has (#2964 review). An Exchange server
+    /// account's message waits for it as before; one put on its server again from here
+    /// ([`Mailbox::puts_on_server`]) doesn't, as it would be two there, and the copy comes down
+    /// beside it.
+    pub(super) fn sent_copy_follows(&mut self, id: Id, came_from: Option<Id>, left: Option<(Id, String)>) {
+        if let Some(entry) = left {
+            self.sent_copy_unwanted(entry);
+        }
+        let Some((account, message_id)) = self.message(id).map(|m| (m.account, m.message_id.clone())) else { return };
+        if came_from == Some(account) {
+            return;
+        }
+        let Some(at) = self.sent_copies_unwanted.iter().position(|(a, id, _)| *a == account && *id == message_id) else { return };
+        self.sent_copies_unwanted.remove(at);
+        if !self.puts_on_server(account)
+            && let Ok(m) = self.message_mut(id)
+        {
+            m.sent_clear = m.server.is_none();
+        }
+    }
+
     /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
     /// done for every message removed at once is left to [`Mailbox::end_removal`].
     pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {

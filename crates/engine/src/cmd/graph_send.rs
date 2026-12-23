@@ -246,6 +246,18 @@ pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft
     changed
 }
 
+/// Whether `message` is kept here as what was sent already, by an earlier answer: the same answer
+/// again changes nothing (a program that drives MailCraft may give it twice). Without this, one
+/// whose server's copy was listed meanwhile would be forgotten here, or that copy deleted (#2964
+/// review).
+fn taken_as_sent(mb: &Mailbox, account: Id, message: Id) -> bool {
+    let keeps = mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange || sends_by_smtp(a));
+    let Some(m) = mb.message(message).filter(|m| keeps && m.account == account) else { return false };
+    let kind = mb.folder(m.folder).map(|f| f.kind);
+    let waits = m.draft || m.sending || m.server_draft.is_some() || matches!(kind, Some(FolderKind::Outbox | FolderKind::Drafts));
+    !waits && (m.sent_here || m.server.is_some() || kind == Some(FolderKind::Sent))
+}
+
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them
 /// from the moment it went (#948), and one whose copy the server files in Sent Items waits for it.
 pub fn send_done_at(
@@ -257,6 +269,9 @@ pub fn send_done_at(
     notices: &mut Vec<String>,
     now: Option<i64>,
 ) -> bool {
+    if done.outcome == SendOutcome::Sent && taken_as_sent(mb, account, done.message) {
+        return false;
+    }
     let mut changed = false;
     // Whether the owner queued it here, as it stood before the answer: `draft_done` may take away
     // the pending change that alone says so of a draft begun elsewhere without a marker (#738).
