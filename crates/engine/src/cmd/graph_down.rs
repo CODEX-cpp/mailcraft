@@ -42,7 +42,11 @@ pub struct ServerIndex {
 
 impl ServerIndex {
     fn rebuild(&mut self, mb: &Mailbox) {
-        self.ids = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id))).collect();
+        // (One being moved out of its account too: moved back, it is that server message again,
+        // with nothing else to say that this is out of date, #2964 review.)
+        let out = mb.messages.values().filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, out.id.clone()), m.id)));
+        let there = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id)));
+        self.ids = out.chain(there).collect();
         self.count = mb.messages.len();
     }
 
@@ -55,6 +59,8 @@ impl ServerIndex {
         let key = (account, id.to_string());
         match self.ids.get(&key).copied() {
             Some(m) if is(m) => Some(m),
+            // Being moved out, it isn't the account's now.
+            Some(m) if mb.message(m).is_some_and(|m| m.moving_out.as_ref().is_some_and(|out| out.account == account && out.id == id)) => None,
             // Out of date (a message was changed by other means): look again, once.
             Some(_) => {
                 self.rebuild(mb);
@@ -352,6 +358,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                                         listing: false,
                                     });
                                     moving_out.insert(there.server.id.clone());
+                                    index.note(mb, account, &there.server.id, moved);
                                     down.changed += 1;
                                     continue;
                                 }

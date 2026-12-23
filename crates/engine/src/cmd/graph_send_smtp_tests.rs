@@ -439,6 +439,46 @@ fn a_message_moved_here_and_back_before_its_copy_is_listed_keeps_that_copy() {
     assert!(s.mailbox.messages.values().any(|m| there(m)), "the copy is here as the server's");
 }
 
+/// The same, its copy listed while the message is on this computer: moved back, it is
+/// Outlook.com's message again, one message, and nothing is deleted.
+#[test]
+fn a_message_moved_back_after_its_copy_is_listed_is_outlook_coms_again() {
+    let (mut s, account, id) = moved_then_listed();
+    // (Listed again while it is here: still that one message.)
+    copy_listed(&mut s, account, FILED);
+    assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": sent})).unwrap();
+    s.note_saved();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.account == account && m.moving_out.is_none(), "{m:?}");
+    assert_eq!(m.server.as_ref().map(|server| server.id.as_str()), Some("AAkS1"));
+    assert!(!deletes(&s, account, "AAkS1") && !moves_out(&s, account, id, "AAkS1"));
+    copy_listed(&mut s, account, FILED);
+    assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
+}
+
+/// CodeRabbit on #2964: put in Sent Items by its owner while it is being sent, a message still
+/// takes the Message-ID Outlook.com gave it, and its copy; filed elsewhere after, the same answer
+/// again doesn't bring it back to Sent Items.
+#[test]
+fn where_the_owner_puts_a_message_does_not_say_whether_its_answer_was_taken_in() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    s.mailbox.message_mut(id).unwrap().sending = true;
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": sent})).unwrap();
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert_eq!(s.mailbox.message(id).unwrap().message_id, FILED, "the first answer is taken in");
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": deleted})).unwrap();
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert_eq!(s.mailbox.message(id).unwrap().folder, deleted, "it stays where its owner put it");
+    copy_listed(&mut s, account, FILED);
+    assert_eq!(s.mailbox.messages.values().filter(|m| m.message_id == FILED).count(), 1);
+}
+
 /// #2964 review: the same answer taken in twice, before the copy is listed or after, leaves the
 /// message and the copy alone.
 #[test]

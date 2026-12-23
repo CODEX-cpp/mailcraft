@@ -3819,7 +3819,9 @@ impl Mailbox {
             m.lies_in(folder, to_account, uid, synced);
             return Ok(true);
         }
-        if self.is_graph(to_account)
+        // (An Exchange server account's too: a message kept as sent, whose copy was listed while it
+        // was elsewhere, CodeRabbit on #2964.)
+        if self.keeps_changes_for_server(to_account)
             && let Some(out) = m.moving_out.clone().filter(|out| out.account == to_account && !out.left)
         {
             // Where the server has it isn't known here when it wasn't said: the next run moves it
@@ -3995,7 +3997,7 @@ impl Mailbox {
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             // (A copy is not the message sent, whose server's copy is to come.)
-            copy.sent_clear = false;
+            (copy.sent_clear, copy.sent_kept) = (false, false);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
@@ -4040,7 +4042,7 @@ impl Mailbox {
         copy.vanished = false;
         copy.left_gmail_inbox();
         // (A copy is not the message sent, whose server's copy is to come.)
-        copy.sent_clear = false;
+        (copy.sent_clear, copy.sent_kept) = (false, false);
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
         if let Some(server) = server {

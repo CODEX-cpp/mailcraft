@@ -179,7 +179,7 @@ impl<E: HttpExchange> Run<'_, E> {
             match change {
                 MessageChange::Move { .. } => moves += 1,
                 MessageChange::Copy { .. } => copies += 1,
-                MessageChange::Delete { .. } => deletes += 1,
+                MessageChange::Delete { .. } | MessageChange::MovedOut { .. } => deletes += 1,
                 MessageChange::Update { .. } => updates += 1,
                 _ => {}
             }
@@ -431,7 +431,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     done(&target, new)
                 })
             }
-            MessageChange::Delete { id } => {
+            // (Moved out of the account, whole and saved where it is now: a message kept as sent
+            // whose copy was listed since, #2964 review.)
+            MessageChange::Delete { id } | MessageChange::MovedOut { id, .. } => {
                 // (A draft only known by its marker is found first; none found is gone.)
                 let target = match marker_of(id) {
                     Some(marker) => {
@@ -447,8 +449,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 let op = DeleteItem::new(&target, DeleteMode::SoftDelete);
                 self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| done("", ""))
             }
-            // (A message moved out of the account is not one of an Exchange server account's.)
-            MessageChange::MovedOut { .. } => return Ok(None),
         };
         match asked {
             Ok(outcome) => Ok(Some(outcome)),

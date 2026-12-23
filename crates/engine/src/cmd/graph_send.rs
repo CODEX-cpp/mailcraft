@@ -208,10 +208,10 @@ pub fn note_sends(s: &mut Session, sends: &[SendUp]) {
         let clear = send.mime.as_ref().is_some_and(|m| m.sign_with.is_none() && m.encrypt_with.is_none() && m.encrypt != Some(true));
         // (Not one a run already carries: its answer is taken in by what that run was sent with,
         // whatever a later request, which the window may yet drop, would decide.)
-        if s.mailbox.message(send.message).is_some_and(|m| !m.sending && m.sent_clear != clear)
+        if s.mailbox.message(send.message).is_some_and(|m| !m.sending && (m.sent_clear != clear || m.sent_kept))
             && let Ok(m) = s.mailbox.message_mut(send.message)
         {
-            m.sent_clear = clear;
+            (m.sent_clear, m.sent_kept) = (clear, false);
             s.dirty = true;
         }
     }
@@ -249,13 +249,11 @@ pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft
 /// Whether `message` is kept here as what was sent already, by an earlier answer: the same answer
 /// again changes nothing (a program that drives MailCraft may give it twice). Without this, one
 /// whose server's copy was listed meanwhile would be forgotten here, or that copy deleted (#2964
-/// review).
+/// review). Said by the message ([`mailcraft_model::Message::sent_kept`]), not by the folder it is
+/// in: its owner may have filed it elsewhere since, or put it in Sent Items while it was being sent.
 fn taken_as_sent(mb: &Mailbox, account: Id, message: Id) -> bool {
-    let keeps = mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange || sends_by_smtp(a));
-    let Some(m) = mb.message(message).filter(|m| keeps && m.account == account) else { return false };
-    let kind = mb.folder(m.folder).map(|f| f.kind);
-    let waits = m.draft || m.sending || m.server_draft.is_some() || matches!(kind, Some(FolderKind::Outbox | FolderKind::Drafts));
-    !waits && (m.sent_here || m.server.is_some() || kind == Some(FolderKind::Sent))
+    mb.message(message).is_some_and(|m| m.account == account && m.sent_kept && !m.sending)
+        && mb.message(message).and_then(|m| mb.folder(m.folder)).is_none_or(|f| f.kind != FolderKind::Outbox)
 }
 
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them
@@ -414,7 +412,7 @@ pub fn send_done_at(
             {
                 m.lies_in(sent_items, account, 0, None);
                 (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
-                m.sent_here = true;
+                (m.sent_here, m.sent_kept) = (true, true);
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
                     m.message_id = id.to_string();

@@ -222,6 +222,20 @@ fn a_delete_for_good_is_a_soft_delete_and_never_a_hard_one() {
     assert!(matches!(done(&again, 0), MessageOutcome::Gone));
 }
 
+/// #2964 review: the copy of a message moved out of the account goes, recoverably.
+#[test]
+fn the_original_of_a_message_moved_out_is_deleted_softly() {
+    let standin = StandIn::new();
+    let id = mail(&standin, "Budget");
+    let out = MessageChange::MovedOut { message: 7, id: id.clone() };
+    let result = run(&standin, &EwsMailRequest { messages: vec![out.clone()], ..base() });
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }));
+    assert_eq!(standin.state().deletes, ["SoftDelete"]);
+    assert!(standin.state().item(&id).is_none());
+    let again = run(&standin, &EwsMailRequest { messages: vec![out], ..base() });
+    assert!(matches!(done(&again, 0), MessageOutcome::Gone));
+}
+
 #[test]
 fn deletes_go_up_in_one_request_and_each_is_answered() {
     let standin = StandIn::new();

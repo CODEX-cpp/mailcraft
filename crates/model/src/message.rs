@@ -724,6 +724,11 @@ pub struct Message {
     /// False when not known: never kept.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_clear: bool,
+    /// Kept here as what was sent ([`Message::sent_clear`]): the answer that it went was taken in,
+    /// and the same answer again changes nothing, wherever the message lies by then (#2964
+    /// review). False again once it is handed to a run to be sent, and for a copy of it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_kept: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
