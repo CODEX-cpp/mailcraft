@@ -237,6 +237,11 @@ fn read(s: &Session, v: &Value) -> Result<Invitation, CmdError> {
     Err(fail("This message carries no invitation."))
 }
 
+/// Whom an answer to the invitation that `v` names goes to: its organizer.
+pub(super) fn organizer(s: &Session, v: &Value) -> Option<mailcraft_model::Address> {
+    read(s, v).ok()?.event.organizer
+}
+
 /// What on the calendar a message is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum About {

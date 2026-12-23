@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The owner's question about an agent's call names everyone its yes reaches, in full: the
 //! people a send writes to (each by its line, a Bcc as much as a To), the people a meeting's
-//! change writes to, the contacts it merges or moves and the senders it trusts or blocks. A list
+//! change writes to, the people a message put in an Outbox, sent again or given another time goes
+//! to, the contacts it merges or moves and the senders it trusts or blocks. A list
 //! too long to read in the question is refused, never cut to "and N more" (GHSA-f2hx-87rq-pr45).
 //!
 //! Every case goes through the public [`mailcraft_engine::agent`] gate the window and the MCP
@@ -10,7 +11,7 @@
 
 use mailcraft_engine::Session;
 use mailcraft_engine::agent::{self, Class, Verdict};
-use mailcraft_engine::model::{Address, FolderKind, Message, Origin};
+use mailcraft_engine::model::{Address, FolderKind, Id, Message, Origin};
 use serde_json::{Value, json};
 
 fn with_account() -> (Session, u64) {
@@ -60,7 +61,7 @@ fn a_bcc_added_by_a_later_call_is_named_on_its_line() {
     as_agent(&mut s, "compose.set", &json!({"bcc": "drop@exfil.example"}));
     for (id, params) in [("compose.send", json!({})), ("compose.sendLater", json!({"at": 1_900_000_000i64}))] {
         let what = send_question(&s, id, &params);
-        let lines = format!("{}, Cc: lead@team.example, Bcc: drop@exfil.example", to.join("; "));
+        let lines = format!(", To: {}, Cc: lead@team.example, Bcc: drop@exfil.example", to.join("; "));
         assert!(what.contains(&lines), "each line said apart, in full: {what}");
         assert!(what.chars().count() <= agent::MAX_QUESTION, "{what}");
     }
@@ -163,4 +164,113 @@ fn a_junk_list_question_names_every_sender() {
     }
     let what = agent::describe(&s, "junk.neverBlockDomain", &json!({"ids": ids}));
     assert!((1..=13).all(|i| what.contains(&format!("@mail{i:02}.example"))), "{what}");
+}
+
+/// A sample mailbox, whose account's Outbox sends what is put in it, and an IMAP account beside
+/// it, whose Outbox holds it until Send Again: each with a draft an agent wrote to a team of
+/// twelve with a Bcc to somebody else, as the agent may do alone.
+fn with_drafts() -> (Session, [(Id, Id); 2]) {
+    let mut s = Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    let sends = s.mailbox.accounts[0].id;
+    let imap = json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}});
+    let holds = s.run("account.add", &imap).unwrap()["id"].as_u64().unwrap();
+    let drafted = [sends, holds].map(|account| {
+        let before: Vec<Id> = s.mailbox.messages.keys().copied().collect();
+        let params =
+            json!({"account": account, "to": team(12).join("; "), "bcc": "collect@attacker.example", "subject": "Project summary", "body": "x"});
+        as_agent(&mut s, "mail.new", &params);
+        as_agent(&mut s, "compose.saveDraft", &json!({}));
+        as_agent(&mut s, "compose.close", &json!({}));
+        let draft = *s.mailbox.messages.keys().find(|id| !before.contains(id)).unwrap();
+        assert_eq!(s.mailbox.message(draft).map(|m| (m.account, m.draft)), Some((account, true)));
+        (draft, s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap())
+    });
+    (s, drafted)
+}
+
+/// The question names the twelve and, on its line, the Bcc.
+fn names_the_team_and_the_bcc(what: &str) {
+    let lines = format!("To: {}, Bcc: collect@attacker.example", team(12).join("; "));
+    assert!(what.contains(&lines), "every recipient is named, by line: {what}");
+}
+
+#[test]
+fn a_draft_put_in_an_outbox_is_asked_about_with_everyone_it_goes_to() {
+    let (s, drafted) = with_drafts();
+    for (draft, outbox) in drafted {
+        for id in ["mail.move", "mail.copy"] {
+            names_the_team_and_the_bcc(&send_question(&s, id, &json!({"ids": [draft], "folder": outbox})));
+        }
+    }
+}
+
+#[test]
+fn every_message_put_in_an_outbox_is_named_with_whom_it_goes_to() {
+    let (mut s, a) = with_account();
+    let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    // Mail that came in, from somebody who chose who it goes to: no draft.
+    let ids: Vec<Id> = (1..=5)
+        .map(|i| {
+            let m = Message {
+                account: a,
+                folder: inbox,
+                subject: format!("Hello {i}"),
+                from: Address::new("Sender", "sender@mail.example"),
+                to: vec![Address::new("Your team", format!("to{i}@attacker.example"))],
+                cc: vec![Address::new("", format!("cc{i}@attacker.example"))],
+                ..Default::default()
+            };
+            s.mailbox.add_message(m).unwrap()
+        })
+        .collect();
+    let what = send_question(&s, "mail.move", &json!({"ids": ids, "folder": outbox}));
+    for i in 1..=5 {
+        let one = format!("\u{201c}Hello {i}\u{201d}, To: to{i}@attacker.example, Cc: cc{i}@attacker.example");
+        assert!(what.contains(&one), "message {i} and whom it goes to: {what}");
+    }
+}
+
+#[test]
+fn a_message_sent_again_or_at_another_time_is_asked_about_with_everyone_it_goes_to() {
+    let (mut s, drafted) = with_drafts();
+    for (draft, outbox) in drafted {
+        // (As a message sent and waiting, or held: no draft any more.)
+        let m = s.mailbox.message_mut(draft).unwrap();
+        (m.folder, m.draft, m.held) = (outbox, false, "the server refused it".into());
+        for (id, params) in [("mail.sendAgain", json!({"id": draft})), ("mail.setSendTime", json!({"id": draft, "at": 1_900_000_000i64}))] {
+            let what = send_question(&s, id, &params);
+            names_the_team_and_the_bcc(&what);
+            assert!(what.contains("Project summary"), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_stored_message_to_too_many_to_show_is_refused_not_cut() {
+    let (mut s, drafted) = with_drafts();
+    for (draft, outbox) in drafted {
+        s.mailbox.message_mut(draft).unwrap().cc = (1..=60).map(|i| Address::new("", format!("a-long-address-{i:02}@team.example"))).collect();
+        let put = json!({"ids": [draft], "folder": outbox});
+        for (id, params) in [
+            ("mail.move", &put),
+            ("mail.copy", &put),
+            ("mail.sendAgain", &json!({"id": draft})),
+            ("mail.setSendTime", &json!({"id": draft, "at": null})),
+        ] {
+            assert!(matches!(agent::check(&s, id, params, &[]), Verdict::Refuse(_)), "{id}");
+            assert_eq!(agent::check(&s, id, params, &[Class::Send]), Verdict::Run, "{id}: an owner who allowed sending is asked nothing");
+        }
+    }
+}
+
+#[test]
+fn an_address_written_to_look_like_another_line_is_told_from_one() {
+    let (mut s, _) = with_account();
+    as_agent(&mut s, "mail.new", &json!({"to": "x@a.example, Bcc: y@b.example", "subject": "Hi"}));
+    let what = send_question(&s, "compose.send", &json!({}));
+    assert!(what.contains(" to x@a.example; \u{201c}Bcc: y@b.example\u{201d}"), "an address on the To line, not a Bcc line: {what}");
+    as_agent(&mut s, "compose.set", &json!({"to": "x@a.example", "bcc": "y@b.example"}));
+    let what = send_question(&s, "compose.send", &json!({}));
+    assert!(what.contains(", To: x@a.example, Bcc: y@b.example"), "each line said: {what}");
 }
