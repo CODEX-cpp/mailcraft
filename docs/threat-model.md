@@ -686,11 +686,20 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
   `apps/mailcraft/src/picture_cache.rs`); a settings, log or picture folder that an earlier version
-  left open to others is closed when MailCraft next uses it. A window screenshot asked for on the
-  control channel without a `path` goes into a new 0700 folder of its own in the temp folder, under
-  a name nobody knows beforehand, the PNG created new and 0600, never through anything already at
-  its name (`control::write_private_screenshot`, `crates/ui-egui/src/control.rs`). On Windows they live in the owner's
+  left open to others is closed when MailCraft next uses it. On Windows they live in the owner's
   profile.
+- **The temporary folder is everyone's** (`/tmp` on Linux and the BSDs: any user of the computer
+  lists it and writes to it), so what MailCraft puts there goes into a new folder that only the
+  owner opens: 0700, under a random name, never through anything already at that name
+  (`own_temp::TempPlace`, `crates/ui-egui/src/own_temp.rs`). That holds for a window screenshot
+  asked for on the control channel without a `path` (the PNG itself is 0600), for an attachment
+  being previewed, and for messages dragged out of the window (on Windows only, where the
+  temporary folder is in the owner's profile and has its access). A screenshot stays for the
+  program that asked for it and is taken away once it is a day old, at the next start or the next
+  such screenshot; the sweep takes only a real folder with a name MailCraft gives, never a link,
+  and on Unix only the owner's own. `cargo xtask temp-folder` fails on code outside the tests that
+  names the temporary folder and is not listed, with the reason, in
+  `xtask/temp-folder-uses.txt`, whatever system the code is for.
 - **Secrets are in the operating system's credential store** (Windows Credential Manager, the macOS
   keychain, the Secret Service: GNOME Keyring, KWallet; `apps/mailcraft/src/secrets.rs`), never in
   the mailbox file, `ui.json`, a command line, a URL or a log line. They are `#[serde(skip)]` and redacted

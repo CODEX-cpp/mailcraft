@@ -22,6 +22,7 @@ mod release_key;
 mod release_notes;
 mod spdx;
 mod stats;
+mod temp_folder;
 mod test_files;
 mod text_part;
 mod version;
@@ -50,6 +51,9 @@ commands:
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
                   says so; what a message says is `Message::shown_text()` (GHSA-xh67-66vf-wmp6)
+  temp-folder     code outside the tests names the system's temporary folder only where
+                  xtask/temp-folder-uses.txt says so; what is the owner's goes through
+                  `own_temp::TempPlace` (GHSA-xfp9-635c-428f)
   layers          enforce the crate dependency layering (docs/architecture.md)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
@@ -63,8 +67,8 @@ commands:
                   browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml), and the advisories
                   of the crates taken from our forks, at the version each starts from (xtask/forks)
-  ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, workflows, layers, wasm-clock,
-                  i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
+  ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, temp-folder, workflows, layers,
+                  wasm-clock, i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
   i18n [--check] [--lenient]
@@ -103,6 +107,7 @@ fn main() -> ExitCode {
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
         Some("text-part") => text_part::run(&root()),
+        Some("temp-folder") => temp_folder::run(&root()),
         Some("layers") => cmd_layers(),
         Some("workflows") => workflows::run(&root()),
         Some("mobile") => mobile::run(&root()),
@@ -346,6 +351,7 @@ fn cmd_ci() -> Result<(), String> {
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
         ("text-part", Box::new(|| text_part::run(&root()))),
+        ("temp-folder", Box::new(|| temp_folder::run(&root()))),
         ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
         ("wasm-clock", Box::new(|| metadata().and_then(|m| wasm_clock::run(&root(), &m)))),

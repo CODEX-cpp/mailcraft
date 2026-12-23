@@ -24,6 +24,8 @@ use std::sync::mpsc::Sender;
 use serde_json::{Value, json};
 
 use crate::MailApp;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::own_temp::TempPlace;
 
 pub struct ControlRequest {
     pub method: String,
@@ -518,83 +520,81 @@ pub fn inline_screenshot(image: &egui::ColorImage) -> Value {
     json!({"ok": true, "result": {"data": mailcraft_engine::cmd::base64_encode(png.get_ref()), "width": w, "height": h}})
 }
 
+/// The window as a PNG file at `path`, or, with none given, in a private folder of its own in the
+/// temporary folder ([`write_private_screenshot`]).
 pub fn save_screenshot(image: &egui::ColorImage, path: Option<&str>) -> Value {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (image, path);
+        json!({"ok": false, "error": "screenshots can't be saved from the browser"})
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    save_screenshot_in(&TempPlace::system(), image, path)
+}
+
+/// [`save_screenshot`], with `temp` for the temporary folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn save_screenshot_in(temp: &TempPlace, image: &egui::ColorImage, path: Option<&str>) -> Value {
     let [w, h] = image.size;
     let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
     let Some(buffer) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) else {
         return json!({"ok": false, "error": "the screenshot had no pixels"});
     };
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (buffer, path);
-        json!({"ok": false, "error": "screenshots can't be saved from the browser"})
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = match path {
-            Some(p) => std::path::PathBuf::from(p),
-            None => {
-                // The window is the owner's mail: never at a name of its own in a folder everyone
-                // writes to (`/tmp`), never readable by others, never through a link left there.
-                let mut png = std::io::Cursor::new(Vec::new());
-                if let Err(e) = buffer.write_to(&mut png, image::ImageFormat::Png) {
-                    return json!({"ok": false, "error": e.to_string()});
-                }
-                return match write_private_screenshot(&std::env::temp_dir(), png.get_ref()) {
-                    Ok(path) => json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}}),
-                    Err(e) => json!({"ok": false, "error": format!("the screenshot couldn't be saved in the temp folder: {e}")}),
-                };
+    let path = match path {
+        Some(p) => std::path::PathBuf::from(p),
+        None => {
+            // The window is the owner's mail: never at a name of its own in a folder everyone
+            // writes to (`/tmp`), never readable by others, never through a link left there.
+            let mut png = std::io::Cursor::new(Vec::new());
+            if let Err(e) = buffer.write_to(&mut png, image::ImageFormat::Png) {
+                return json!({"ok": false, "error": e.to_string()});
             }
-        };
-        if let Err(e) = buffer.save_with_format(&path, image::ImageFormat::Png) {
-            return json!({"ok": false, "error": format!("{}: {e}", path.display())});
+            return match write_private_screenshot(temp, png.get_ref()) {
+                Ok(path) => json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}}),
+                Err(e) => json!({"ok": false, "error": format!("the screenshot couldn't be saved in the temp folder: {e}")}),
+            };
         }
-        json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}})
+    };
+    if let Err(e) = buffer.save_with_format(&path, image::ImageFormat::Png) {
+        return json!({"ok": false, "error": format!("{}: {e}", path.display())});
     }
+    json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}})
 }
 
-/// A screenshot no `path` was given for: `mailcraft-screenshot.png` in a new folder of its own in
-/// `temp`, made for its owner alone (0700, under a name nobody can know beforehand) and the file
-/// in it created new (0600). Neither is ever made through something already at its name: a
-/// folder by that name, or a link, makes another name be tried.
+/// The start of the name of a folder made for one screenshot, in the temporary folder.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn write_private_screenshot(temp: &std::path::Path, png: &[u8]) -> std::io::Result<std::path::PathBuf> {
-    use std::hash::{BuildHasher as _, Hasher as _};
+const SCREENSHOT: &str = "mailcraft-screenshot-";
+
+/// A screenshot no `path` was given for: `mailcraft-screenshot.png` in a new folder of its own in
+/// the temporary folder, made for its owner alone ([`TempPlace::folder`]), the file in it created
+/// new (0600 on Unix). It stays for whoever asked to read it, and goes with a sweep once a day
+/// old ([`sweep_screenshots`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write_private_screenshot(temp: &TempPlace, png: &[u8]) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write as _;
-    let mut last = std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free name");
-    for attempt in 0u64..16 {
-        // Random keys the standard library takes from the operating system.
-        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-        hasher.write_u64(attempt);
-        hasher.write_u32(std::process::id());
-        let dir = temp.join(format!("mailcraft-screenshot-{:016x}", hasher.finish()));
-        #[cfg_attr(not(unix), allow(unused_mut))]
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        match builder.create(&dir) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                last = e;
-                continue;
-            }
-            Err(e) => return Err(e),
-        }
-        let path = dir.join("mailcraft-screenshot.png");
-        let mut open = std::fs::OpenOptions::new();
-        open.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        let written = open.open(&path).and_then(|mut file| {
-            file.write_all(png)?;
-            file.sync_all()
-        });
-        if let Err(e) = written {
-            let _ = std::fs::remove_file(&path);
-            let _ = std::fs::remove_dir(&dir);
-            return Err(e);
-        }
-        return Ok(path);
-    }
-    Err(last)
+    temp.sweep(is_screenshot_folder);
+    // (Taken away again when it goes out of scope, unless the picture was written whole.)
+    let dir = temp.folder(SCREENSHOT)?;
+    let path = dir.path().join("mailcraft-screenshot.png");
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let mut file = open.open(&path)?;
+    file.write_all(png)?;
+    file.sync_all()?;
+    let _ = dir.keep();
+    Ok(path)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn is_screenshot_folder(name: &str) -> bool {
+    crate::own_temp::is_made(name, SCREENSHOT)
+}
+
+/// Takes away the screenshots of a day ago and more that were given no `path`: this program's own
+/// folders in the temporary folder, and nothing that only looks like one ([`TempPlace::sweep`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sweep_screenshots() {
+    TempPlace::system().sweep(is_screenshot_folder);
 }

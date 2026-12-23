@@ -3,7 +3,8 @@
 //! A screenshot asked for without a `path` is the owner's alone: never at a fixed name in the
 //! shared temp folder, never readable by others, never written through a link left there.
 
-use mailcraft_ui_egui::control::{save_screenshot, write_private_screenshot};
+use mailcraft_ui_egui::control::{save_screenshot_in, write_private_screenshot};
+use mailcraft_ui_egui::own_temp::TempPlace;
 
 fn image() -> egui::ColorImage {
     egui::ColorImage::new([3, 2], vec![egui::Color32::from_rgb(10, 20, 30); 6])
@@ -13,15 +14,17 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[test]
 fn a_screenshot_without_a_path_is_a_private_png_in_a_folder_of_its_own() {
-    let v = save_screenshot(&image(), None);
+    // (A temporary folder of the test's own, in place of the system's.)
+    let temp = tempfile::tempdir().unwrap();
+    let place = TempPlace::at(temp.path());
+    let v = save_screenshot_in(&place, &image(), None);
     assert_eq!(v["ok"], serde_json::json!(true), "{v}");
     assert_eq!((v["result"]["width"].as_u64(), v["result"]["height"].as_u64()), (Some(3), Some(2)));
     let path = std::path::PathBuf::from(v["result"]["path"].as_str().unwrap());
-    let temp = std::env::temp_dir();
     // Not the old fixed name, and not straight in the shared folder.
-    assert_ne!(path, temp.join("mailcraft-screenshot.png"));
+    assert_ne!(path, temp.path().join("mailcraft-screenshot.png"));
     let dir = path.parent().unwrap().to_path_buf();
-    assert_eq!(dir.parent(), Some(temp.as_path()));
+    assert_eq!(dir.parent(), Some(temp.path()));
     assert!(dir.file_name().unwrap().to_str().unwrap().starts_with("mailcraft-screenshot-"));
     // The owner still gets a readable PNG at the path the answer gives.
     let bytes = std::fs::read(&path).unwrap();
@@ -35,13 +38,10 @@ fn a_screenshot_without_a_path_is_a_private_png_in_a_folder_of_its_own() {
         assert!(std::fs::symlink_metadata(&dir).unwrap().file_type().is_dir());
     }
     // A second one never reuses the first's place.
-    let w = save_screenshot(&image(), None);
+    let w = save_screenshot_in(&place, &image(), None);
     let second = std::path::PathBuf::from(w["result"]["path"].as_str().unwrap());
     assert_ne!(second.parent(), path.parent());
-    for p in [&path, &second] {
-        let _ = std::fs::remove_file(p);
-        let _ = std::fs::remove_dir(p.parent().unwrap());
-    }
+    assert!(path.exists(), "the first stays for whoever asked for it");
 }
 
 #[cfg(unix)]
@@ -54,7 +54,7 @@ fn a_link_left_at_the_old_name_is_never_written_through() {
     let planted = temp.path().join("mailcraft-screenshot.png");
     std::os::unix::fs::symlink(&target, &planted).unwrap();
 
-    let path = write_private_screenshot(temp.path(), PNG).unwrap();
+    let path = write_private_screenshot(&TempPlace::at(temp.path()), PNG).unwrap();
     assert_ne!(path, planted);
     assert_eq!(std::fs::read(&target).unwrap(), b"owner data");
     assert!(std::fs::symlink_metadata(&planted).unwrap().file_type().is_symlink());
@@ -69,7 +69,7 @@ fn the_screenshot_is_private_whatever_the_umask_lets_others_read() {
     // A shared folder everyone writes to, as `/tmp` is.
     let temp = tempfile::tempdir().unwrap();
     std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o1777)).unwrap();
-    let path = write_private_screenshot(temp.path(), PNG).unwrap();
+    let path = write_private_screenshot(&TempPlace::at(temp.path()), PNG).unwrap();
     let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode();
     assert_eq!(mode(&path) & 0o077, 0, "nobody else reads the picture");
     assert_eq!(mode(path.parent().unwrap()) & 0o077, 0, "nobody else opens its folder");
@@ -78,7 +78,7 @@ fn the_screenshot_is_private_whatever_the_umask_lets_others_read() {
 #[test]
 fn a_temp_folder_that_cant_be_written_is_an_error_not_a_crash() {
     let missing = tempfile::tempdir().unwrap().path().join("gone");
-    let e = write_private_screenshot(&missing, PNG).unwrap_err();
+    let e = write_private_screenshot(&TempPlace::at(&missing), PNG).unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
 }
 
@@ -86,8 +86,39 @@ fn a_temp_folder_that_cant_be_written_is_an_error_not_a_crash() {
 fn a_screenshot_given_a_path_still_goes_there() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("shot.png");
-    let v = save_screenshot(&image(), path.to_str());
+    let v = save_screenshot_in(&TempPlace::at(&dir.path().join("gone")), &image(), path.to_str());
     assert_eq!(v["ok"], serde_json::json!(true), "{v}");
     assert_eq!(v["result"]["path"].as_str(), path.to_str());
     assert!(std::fs::read(&path).unwrap().starts_with(PNG));
+}
+
+/// One a day old goes when the next is taken; a newer one, a link and what only looks like one stay.
+#[cfg(unix)]
+#[test]
+fn a_screenshot_of_a_day_ago_goes_when_the_next_is_taken() {
+    let temp = tempfile::tempdir().unwrap();
+    let place = TempPlace::at(temp.path());
+    let day_old = |folder: &std::path::Path| {
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 60 * 60);
+        std::fs::File::open(folder).unwrap().set_modified(then).unwrap();
+    };
+    let old = write_private_screenshot(&place, PNG).unwrap();
+    day_old(old.parent().unwrap());
+    let recent = write_private_screenshot(&place, PNG).unwrap();
+    assert!(!old.parent().unwrap().exists());
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::write(elsewhere.path().join("letter.txt"), b"owner data").unwrap();
+    day_old(elsewhere.path());
+    let link = temp.path().join("mailcraft-screenshot-aaaaaaaaaaaaaaaa");
+    std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
+    let look_alike = temp.path().join("mailcraft-screenshot-for-the-manual");
+    std::fs::create_dir(&look_alike).unwrap();
+    day_old(&look_alike);
+
+    write_private_screenshot(&place, PNG).unwrap();
+    assert!(recent.exists());
+    assert!(look_alike.is_dir());
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read(elsewhere.path().join("letter.txt")).unwrap(), b"owner data");
 }

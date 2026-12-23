@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::attachment_preview::{Error, Format, Host, MAX_PAGES, MAX_SIDE, Page, Request};
+use mailcraft_ui_egui::own_temp::TempPlace;
 
 const DEADLINE: Duration = Duration::from_secs(12);
 const MAX_PNG_BYTES: u64 = 16 * 1024 * 1024;
@@ -130,6 +131,12 @@ fn absolute_file(path: PathBuf) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// The folder of one preview, which only the owner opens: the attachment, and what its helper
+/// writes. Taken away with it.
+fn workspace() -> Result<tempfile::TempDir, Error> {
+    TempPlace::system().folder("mailcraft-preview-").map_err(|_| Error::Failed)
+}
+
 /// Stage one attachment and render the requested page under the shared deadline.
 fn render(program: &Path, request: Request) -> Result<Page, Error> {
     if request.page == 0
@@ -145,7 +152,7 @@ fn render(program: &Path, request: Request) -> Result<Page, Error> {
         return Err(Error::TimedOut);
     }
     let bytes = request.load()?;
-    let dir = tempfile::Builder::new().prefix("mailcraft-preview-").tempdir().map_err(|_| Error::Failed)?;
+    let dir = workspace()?;
     let input = dir.path().join(format!("attachment.{}", request.format.extension()));
     let output = dir.path().join("preview.png");
     mailcraft_engine::mark::write_new_from_mail(&input, &bytes).map_err(|_| Error::Failed)?;
