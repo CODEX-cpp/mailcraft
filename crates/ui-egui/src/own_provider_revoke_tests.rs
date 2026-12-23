@@ -20,7 +20,7 @@ use crate::{SecretStore, Services};
 const NOW: i64 = 1_791_993_600;
 const OWNER: &str = "ada@example.org";
 const OWNER_REFRESH: &str = "synthetic-owner-microsoft-refresh";
-/// The same, as a version from before names were bound to servers kept it.
+/// The same, as a version from before names were bound to servers kept it: `refresh:<address>`.
 const OLD_REFRESH: &str = "synthetic-owner-refresh-under-the-old-name";
 /// What the store holds under the file's account's own name.
 const FILE_REFRESH: &str = "synthetic-refresh-of-the-files-account";
@@ -119,6 +119,7 @@ fn revoked_on_removal(name: &str, add: Value) -> Vec<(String, String)> {
 
     a.execute("account.remove", json!({"id": opened.id})).unwrap();
     assert_eq!(store.get(&owner_key).as_deref(), Some(OWNER_REFRESH), "the owner's remembered sign-in stays");
+    assert_eq!(store.get(&MailApp::legacy_secret_key("refresh", OWNER)).as_deref(), Some(OLD_REFRESH), "so does the one under the old name");
     assert_eq!(store.get(&file_key), None, "the removed account's own is forgotten");
     revoked.lock().unwrap().clone()
 }
@@ -151,5 +152,48 @@ fn only_an_imap_account_gives_a_refresh_token_back_to_an_own_provider() {
         a.secret_cache.insert(MailApp::secret_key("refresh", &gone), FILE_REFRESH.into());
         a.revoke_own_sign_in(&gone);
         assert_eq!(revoked.lock().unwrap().len(), usize::from(kind == AccountKind::Imap), "{kind:?}");
+    }
+}
+
+/// Who the entry under the old name belongs to: the owner's own account in their own mailbox takes
+/// it along; one with an own provider, or one in a mailbox from a file, leaves it. Forgetting
+/// everything still takes it, whichever mailbox is open.
+#[test]
+fn the_old_name_goes_only_with_the_owners_own_account() {
+    let microsoft = Account { id: 7001, kind: AccountKind::Microsoft, email: OWNER.into(), ..Default::default() };
+    let own_idp = Account { oauth: Some(own_provider()), ..microsoft.clone() };
+    let imap = Account { kind: AccountKind::Imap, ..own_idp.clone() };
+    for (account, from_file, stays) in [
+        (&microsoft, false, false),
+        (&own_idp, false, true),
+        (&imap, false, true),
+        (&microsoft, true, true),
+        (&own_idp, true, true),
+        (&imap, true, true),
+    ] {
+        for everything in [false, true] {
+            let case = format!("{:?}, own provider: {}, from a file: {from_file}, everything: {everything}", account.kind, account.oauth.is_some());
+            let mut mailbox = Mailbox::with_local_account("", "");
+            mailbox.accounts.push(account.clone());
+            let mut a = if from_file {
+                let mut a = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+                a.session.replace_mailbox(mailbox, None);
+                a.drop_secrets_if_replaced();
+                a
+            } else {
+                MailApp::new(Session::at(mailbox, NOW, 0), Services::default())
+            };
+            a.autosave = false;
+            let store = Store::default();
+            let old = MailApp::legacy_secret_key("refresh", OWNER);
+            store.set(&old, OLD_REFRESH).unwrap();
+            a.services.secrets = Some(Arc::new(store.clone()));
+            if everything {
+                a.forget_every_secret();
+            } else {
+                a.execute("account.remove", json!({"id": account.id})).unwrap();
+            }
+            assert_eq!(store.get(&old).is_some(), stays && !everything, "{case}");
+        }
     }
 }
