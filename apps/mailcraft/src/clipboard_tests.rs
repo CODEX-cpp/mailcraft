@@ -167,10 +167,19 @@ fn copied_rows_go_into_the_table_open_around_them_without_the_rest_of_it() {
         copied("<table><caption>Not copied</caption><colgroup><col width=5></colgroup>"),
         format!("<table><colgroup><col width=5></colgroup>{rows}")
     );
+    // The text of a script or a style sheet holds no tags.
+    let script = "<table><script>const sample = '<table bgcolor=red></b>';</SCRIPT ><style>/*<tr>*/</style><col width=5>";
+    assert_eq!(copied(script), format!("<table><col width=5>{rows}"));
+    assert!(!copied("<table bgcolor=red><script><table>").contains("script"));
     // One that never ends: the rows in a table of their own.
     for broken in ["<table", "<table title=\"x>", "<!-- <table>", "a < b"] {
         assert!(!copied(broken).contains("Version"), "{broken}");
     }
+    // A name that only begins like a row's is no row.
+    for other in ["<track src=x>", "<tr-x>a</tr-x>", "<thing>a</thing>", "<colour>a</colour>"] {
+        assert_eq!(html_of(other).as_deref(), Some(other));
+    }
+    assert_eq!(html_of("<TR\n><td>a</td></TR>").as_deref(), Some("<table><TR\n><td>a</td></TR></table>"));
     // Rows as large as is taken aren't lost for want of room for the table around them.
     let most = format!("<td>{}", "x".repeat(MAX_HTML - 4));
     assert_eq!(html_of(&most).as_deref(), Some(most.as_str()));

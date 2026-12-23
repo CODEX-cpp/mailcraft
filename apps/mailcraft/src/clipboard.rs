@@ -304,10 +304,29 @@ fn html_of(html: &str) -> Option<String> {
 
 /// Rows or cells of a table, first thing (a table inside a cell is still a cell's).
 fn loose_rows(html: &str) -> bool {
-    let inside = html.trim_start();
-    ["<tr", "<td", "<th", "<col", "<tbody", "<thead", "<tfoot"]
-        .iter()
-        .any(|tag| inside.get(..tag.len()).is_some_and(|head| head.eq_ignore_ascii_case(tag)))
+    let name = tag_name(html.trim_start());
+    ["tr", "td", "th", "col", "colgroup", "tbody", "thead", "tfoot"].iter().any(|tag| name.eq_ignore_ascii_case(tag))
+}
+
+/// The whole name of the tag `tag` starts with (`/table` for an end tag): `tr-x` is not `tr`.
+/// Empty when it starts with no tag.
+fn tag_name(tag: &str) -> &str {
+    let Some(inside) = tag.strip_prefix('<') else { return "" };
+    let slash = usize::from(inside.starts_with('/'));
+    let end = inside.get(slash..).and_then(|name| name.find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>'));
+    end.and_then(|end| inside.get(..slash.saturating_add(end))).unwrap_or(inside)
+}
+
+/// What follows the text of `name`, an element whose text holds no tags (a script, a style sheet):
+/// from its end tag on. Nothing when it never ends. None for any other element.
+fn after_raw_text<'a>(name: &str, rest: &'a str) -> Option<&'a str> {
+    const RAW: [&str; 8] = ["script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"];
+    let raw = RAW.iter().find(|raw| raw.eq_ignore_ascii_case(name))?;
+    let end = rest.match_indices("</").find_map(|(i, _)| {
+        let from = rest.get(i..)?;
+        tag_name(from).strip_prefix('/').is_some_and(|end| end.eq_ignore_ascii_case(raw)).then_some(from)
+    });
+    Some(end.unwrap_or_default())
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
@@ -355,9 +374,7 @@ fn open_table(html: &str) -> Option<String> {
     let mut open: Vec<Open> = Vec::new();
     let mut rest = html;
     while let Some(tag) = next_tag(&mut rest) {
-        let name: String =
-            tag.chars().skip(1).take_while(|c| *c == '/' || c.is_ascii_alphanumeric()).take(12).collect::<String>().to_ascii_lowercase();
-        match name.as_str() {
+        match tag_name(tag).to_ascii_lowercase().as_str() {
             "table" => open.push(Open { head: tag.to_owned(), rows: false }),
             "/table" => {
                 open.pop();
@@ -378,8 +395,8 @@ fn open_table(html: &str) -> Option<String> {
     open.pop().map(|table| table.head)
 }
 
-/// The next tag in `rest`, whole, which then goes on after it. Comments are passed over, and a `>`
-/// in a quoted attribute doesn't end a tag. None at the end, or when a tag or a comment never ends.
+/// The next tag in `rest`, whole, which then goes on after it. Comments and the text of a script or
+/// a style sheet are passed over, and a `>` in a quoted attribute doesn't end a tag. None at the end, or when a tag or a comment never ends.
 fn next_tag<'a>(rest: &mut &'a str) -> Option<&'a str> {
     loop {
         let from = rest.get(rest.find('<')?..)?;
@@ -404,7 +421,7 @@ fn next_tag<'a>(rest: &mut &'a str) -> Option<&'a str> {
             None
         })?;
         let (tag, after) = from.split_at_checked(end)?;
-        *rest = after;
+        *rest = after_raw_text(tag_name(tag), after).unwrap_or(after);
         return Some(tag);
     }
 }
