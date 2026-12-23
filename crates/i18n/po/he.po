@@ -650,6 +650,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "נבחרה תעודה או מפתח לחתימה"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "שינוי בהצפנה של תיבת הדואר הזו השאיר לצדה את הקבצים והתיקיות האלה:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2088,12 +2094,6 @@ msgstr "פעילות שפעולה זו הייתה מעבירה נערכת בחל
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "רשות תעודות בשרשרת אל רשות מהימנה אינה מתירה שימוש בתעודה באופן זה."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "כאן נשמרה תיבת דואר מוצפנת, והתוכן המוצפן שלה עדיין לצידה. אבל הקובץ שלה איננו, או שבמקומו נמצא קובץ אחר שאינו מוצפן. ייתכן שכונן ענן עדיין לא הביא אותו לכאן, או שמישהו החליף אותו."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6740,6 +6740,12 @@ msgstr[1] "מוצפן בשליחה אל {n} נמענים ואל כתובת הח�
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "לצד תיבת הדואר הזו יש תוכן מוצפן, אך קובץ תיבת הדואר אינו מוצפן או שאינו קיים. ייתכן ששינוי ההצפנה לא הסתיים כשהמחשב נעצר או כשהתיקייה הועתקה, שכונן ענן עדיין לא הביא לכאן את הקובץ, או שמישהו החליף אותו."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "תיבת הדואר מוצפנת כעת…"
 
@@ -7239,17 +7245,35 @@ msgstr "חתימה מקובץ"
 msgid "File:"
 msgstr "קובץ:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר ואינם מתאימים לקובץ הנוכחי שלה: ייתכן שהקובץ הוחלף או השתנה במחשב אחר. MailCraft לא נוגע בהם, משום שייתכן שהם מכילים את העותק היחיד של חלק מהדואר."
+msgid "Files Left by a Change of Encryption"
+msgstr "קבצים שנותרו משינוי הצפנה"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "קבצים משינוי ההצפנה של תיבת הדואר עדיין נמצאים לצידה, וייתכן שהם מכילים דואר לא מוצפן. MailCraft ינסה להסיר אותם שוב בפעם הבאה שתיבת הדואר תיפתח."
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר ואינם מתאימים לקובץ הנוכחי שלה: ייתכן שהקובץ הוחלף או השתנה במחשב אחר. ייתכן שהם מכילים את העותק היחיד של חלק מהדואר:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר, וייתכן שהם מכילים דואר לא מוצפן:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר: ראו קובץ › מידע."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7266,8 +7290,8 @@ msgstr "קבצים מסוג זה עלולים להכיל פקודות מאקרו
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "לא ניתן היה להסיר את הקבצים שנכתבו לצורך השינוי, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שאולי משתמש בהם (גיבוי, תוכנת אנטי-וירוס): MailCraft ינסה שוב בפעם הבאה שתיבת הדואר תיפתח."
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "לא ניתן היה להסיר שוב קבצים שנכתבו לצורך השינוי, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שעשוי להשתמש בהם (גיבוי, תוכנת אנטי-וירוס), ואז להסיר אותם בקובץ › מידע."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8866,6 +8890,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "אם הדף של Google אומר שההגדרה אינה זמינה, האימות הדו-שלבי כבוי או שהחשבון אינו מאפשר סיסמאות לאפליקציות (חלק מחשבונות העבודה או בית הספר, חשבונות עם הגנה מתקדמת, וחשבונות שהאימות הדו-שלבי שלהם משתמש במפתחות אבטחה בלבד)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "אם מחשב אחר משתף את התיקייה הזו, יש לאפשר לו קודם לסיים ולתיקייה להתעדכן. אם שוחזר קובץ מגיבוי, או במקרה של ספק, כדאי להניח אותם בצד: שמם משתנה במקומם, ודבר אינו אובד."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8960,6 +8990,12 @@ msgstr "אם קיים חשבון מנהל מערכת, האפשרות הראשו�
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "אם קיים מזהה יישום (לקוח), יש להדביק אותו כאן. הוא מתקבל מרישום יישום ב־Microsoft Entra: לקוח ציבורי עם כתובת ההפניה (redirect URI) http://localhost, עבור חשבונות בכל ספרייה וחשבונות אישיים."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "אם הם יוסרו, מה שנמצא רק בהם יאבד לתמיד."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12163,6 +12199,12 @@ msgid "Move Rule"
 msgstr "העברת כלל"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "הנחה בצד"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13809,6 +13851,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "אין דבר נוסף בלוח השנה בשעה זו."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "לא היה צורך להעביר דבר. אפשר לשנות שוב את ההצפנה של תיבת הדואר."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13963,6 +14011,12 @@ msgstr "לא בוצעה פעולה: הפריט שהסוכן שאל לגביו ה
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "דבר לא נעשה: הפריט שלגביו הוצגה השאלה השתנה מאז. יש לנסות שוב."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "דבר לא הוסר. התיקיות נמצאות לצד תיבת הדואר בשמות האלה. יש למחוק אותן ידנית כשברור שאין בהן צורך:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16490,6 +16544,12 @@ msgstr "הסרת לוח שנה משותף"
 msgid "Remove Shared Mailbox"
 msgstr "הסרת תיבת דואר משותפת"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "הסרה"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16571,6 +16631,12 @@ msgstr "הסרת קישור"
 #, fuzzy
 msgid "Remove local data"
 msgstr "מחיקת נתונים מקומיים"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "הסרה או הנחה בצד…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17843,6 +17909,12 @@ msgstr "אזור זמן שני"
 #, fuzzy
 msgid "Security"
 msgstr "אבטחה"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "מתבצע טיפול בקבצים שלצד תיבת הדואר…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21701,6 +21773,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "הקבצים הלא מוצפנים מוסרים לאחר מכן. ייתכן שכונן SSD, תמונת מצב או גיבוי עדיין מכילים את מה שהיה בהם."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "הקבצים שהשאיר שינוי ההצפנה של תיבת הדואר הוסרו."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23473,6 +23551,12 @@ msgstr "אלה פגישות שמישהו אחר מארגן ושמתקבלת אל
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "הפריטים האלה עדיין קיימים, משום שהם בשימוש או מכילים משהו שלא ניתן היה לקרוא או שעותק מוצפן זקוק לו. אפשר להניח את התיקיות בצד בקובץ › מידע:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "הפריטים האלה עדיין קיימים, משום שלא ניתן היה להסיר אותם או שהם מכילים משהו שלא ניתן היה לקרוא או שאינו של MailCraft. יש להסיר אותם ידנית כשלא יהיה בהם עוד צורך:"
 
@@ -23589,6 +23673,12 @@ msgstr "הם מוסרים גם משרת הדואר."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "הם נשמרים לקובץ לבחירה, שאותו ניתן לצרף לדיווח (Issue) ב־GitHub. הם לעולם אינם נכללים בקישור."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "הם אינם מתאימים לקובץ הנוכחי של תיבת הדואר וייתכן שהם מכילים את העותק היחיד של חלק מהדואר, ולכן אפשר רק להניח אותם בצד."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27586,12 +27676,6 @@ msgstr "לא ניתן למקם חשבון לפני עצמו"
 msgid "an account has {max} sender addresses at most"
 msgstr "לחשבון יש לכל היותר {max} כתובות שולח"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "כאן נשמרה תיבת דואר מוצפנת, והקובץ שבמקומה אינו מוצפן; התוכן המוצפן שלה עדיין לצידו: יש לפתוח אותה בחלון של MailCraft ולקבוע מה לעשות"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27830,6 +27914,11 @@ msgid "delete it"
 msgstr "מחיקה"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27840,6 +27929,12 @@ msgstr "מועד יעד"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "כל נמען בעותק מוסתר מקבל הודעה משלו"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "לצד קובץ תיבת הדואר הזה יש תוכן מוצפן, אך הקובץ עצמו אינו מוצפן או שאינו קיים; ייתכן שהוחלף, או ששינוי בהצפנה שלו לא הסתיים: יש לפתוח אותו בחלון של MailCraft כדי לקבוע מה לעשות"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -27880,8 +27975,8 @@ msgstr "הטקסט המצופה וההחלפה חייבים להיות בשור�
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "לצד תיבת הדואר נמצאים קבצים משינוי קודם של ההצפנה שאינם מתאימים לקובץ הנוכחי שלה; דבר לא השתנה, והם נשארים כפי שהם"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "קבצים משינוי קודם בהצפנה עדיין נמצאים לצד תיבת הדואר; דבר לא השתנה: קובץ › מידע מציג אותם ויכול להסיר אותם או להניח אותם בצד"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29145,6 +29240,11 @@ msgstr "ביטול"
 msgid "safe"
 msgstr "בטוח"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29198,6 +29298,11 @@ msgstr "יש לבחור תחילה משימה"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "יש לבחור תחילה פעילות"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29874,6 +29979,12 @@ msgstr "הקובץ ריק"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "הקובץ גדול מהמותר עבור קובץ מפתחות ציבוריים (1 מ״ב)"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "הקבצים מהשינוי הקודם אינם מתאימים לקובץ הנוכחי של תיבת הדואר וייתכן שהם מכילים את העותק היחיד של חלק מהדואר; דבר לא הוסר: יש להניח אותם בצד במקום זאת"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -34096,6 +34207,30 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "כאן נשמרה תיבת דואר מוצפנת, והתוכן המוצפן שלה עדיין לצידה. אבל הקובץ שלה איננו, או שבמקומו נמצא קובץ אחר שאינו מוצפן. ייתכן שכונן ענן עדיין לא הביא אותו לכאן, או שמישהו החליף אותו."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "קבצים משינוי ההצפנה עדיין נמצאים לצד תיבת הדואר ואינם מתאימים לקובץ הנוכחי שלה: ייתכן שהקובץ הוחלף או השתנה במחשב אחר. MailCraft לא נוגע בהם, משום שייתכן שהם מכילים את העותק היחיד של חלק מהדואר."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "קבצים משינוי ההצפנה של תיבת הדואר עדיין נמצאים לצידה, וייתכן שהם מכילים דואר לא מוצפן. MailCraft ינסה להסיר אותם שוב בפעם הבאה שתיבת הדואר תיפתח."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "לא ניתן היה להסיר את הקבצים שנכתבו לצורך השינוי, וייתכן שהם מכילים דואר לא מוצפן. יש לסגור את מה שאולי משתמש בהם (גיבוי, תוכנת אנטי-וירוס): MailCraft ינסה שוב בפעם הבאה שתיבת הדואר תיפתח."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "כאן נשמרה תיבת דואר מוצפנת, והקובץ שבמקומה אינו מוצפן; התוכן המוצפן שלה עדיין לצידו: יש לפתוח אותה בחלון של MailCraft ולקבוע מה לעשות"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "לצד תיבת הדואר נמצאים קבצים משינוי קודם של ההצפנה שאינם מתאימים לקובץ הנוכחי שלה; דבר לא השתנה, והם נשארים כפי שהם"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

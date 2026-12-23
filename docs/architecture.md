@@ -204,11 +204,14 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   - **Turned on or off by writing the mailbox again** (`store_convert.rs`): all of it in the other
     form beside itself, flushed, read back and compared, and then one rename; `<file>.converting`
     says that a conversion began: which files it is between (an encrypted one by its id, one in the
-    clear by its length and hash), on which computer, and, once the rename is made, that it was. The
-    next opening takes away what is left of the other form **only when that and the mailbox file agree
-    on which form is the mailbox's**, and all that the file names is in its own folder. Otherwise (a
-    file put back or begun anew at that path, a folder kept in step with a computer that is still
-    converting) nothing is touched, and File › Info says so. `<file>.encryption` remembers that, that a
+    clear by its length and hash), on which computer, and, once the rename is made, that it was. **Only the run that has just
+    written and checked the new form removes the old one by itself**, and of it only what it copied.
+    What a later opening finds stays where it is: a file put back or begun anew at that path, or a
+    folder kept in step with another computer, can make any guess at what is spare wrong. File › Info
+    lists it, and its owner has it removed (still only when the marker and the mailbox file agree on
+    which form is the mailbox's, and all that the file names is in its own folder) or moved aside,
+    which renames the folders to `….aside-<time>`; until then the encryption isn't changed again. The
+    marker is read a line at a time, within limits. `<file>.encryption` remembers what doesn't fit, that a
     mailbox is in the clear by its owner's choice, and the ids it was encrypted by. A file in the clear,
     or none, where an encrypted mailbox's content is isn't opened or begun anew until its owner says so.
     Turning it on also removes the older plain copies MailCraft kept beside it
@@ -223,8 +226,8 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     gone for good; it goes on without missing or damaged parts only on the owner's say-so, for the
     very parts they were told of; and what wasn't copied, a part that comes back later, a stand-in,
     and what isn't MailCraft's stay where they are when the old form is removed. When it fails and
-    what it wrote can't be removed, the owner is told and `<file>.converting` stays, for the next
-    opening to try again. What stays when the old form goes includes
+    what it wrote can't be removed, the owner is told and `<file>.converting` stays, for them to see
+    to in File › Info. What stays when the old form goes includes
     the encrypted `.damaged-*` and `.changed-*` files when it is turned off, with the content they
     name. (A sweep of an encrypted mailbox removes nothing while such a file can't be read through;
     one that only ends in a save cut short can.)

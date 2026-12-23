@@ -72,7 +72,8 @@ fn a_file_put_in_an_encrypted_mailboxs_place_costs_it_nothing() {
         unlock_with(&path, &sealed).unwrap();
         open_for_window(&path, &OpenProgress::default()).unwrap();
         assert_is(&path, &mb);
-        assert!(!convert::unfinished(&path));
+        assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
+        assert_is(&path, &mb);
     }
 }
 
@@ -141,10 +142,11 @@ fn the_old_form_stays_while_the_new_one_is_not_whole() {
         let content = snapshot(&old_form);
         open_for_window(&path, &OpenProgress::default()).unwrap();
         assert_eq!(snapshot(&old_form), content, "{on}");
-        assert!(convert::left_alone(&path), "{on}");
+        assert_eq!(convert::remove_left(&path).unwrap_err(), convert::UNFIT, "{on}");
+        assert_eq!(snapshot(&old_form), content, "{on}");
         fs::write(&piece, bytes).unwrap();
         clear_cache();
-        open_for_window(&path, &OpenProgress::default()).unwrap();
+        convert::remove_left(&path).unwrap();
         assert!(!old_form.exists() && !convert::unfinished(&path), "{on}");
         assert_is(&path, &mb);
     }
@@ -224,7 +226,13 @@ fn a_mailbox_whose_encryption_was_turned_off_opens_without_a_question() {
         }
         sealed.restart(&path);
         open_for_window(&path, &OpenProgress::default()).unwrap();
-        assert!(!convert::unfinished(&path) && convert::has_sealed_content(&path), "{step}: the copy's content stays");
+        assert_is(&path, &mb);
+        assert_eq!(convert::earlier_ids(&path), [sealed.id], "{step}");
+        if step != 0 {
+            convert::remove_left(&path).unwrap();
+        }
+        assert!(!convert::unfinished(&path) && beside(&path, seal::FOLDER).exists(), "{step}: the copy's content stays");
+        open_for_window(&path, &OpenProgress::default()).unwrap();
         assert_is(&path, &mb);
         assert_eq!(convert::earlier_ids(&path), [sealed.id], "{step}");
     }
@@ -247,7 +255,8 @@ fn what_stayed_after_turning_it_off_goes_after_more_saves() {
     assert!(save(&path, &mb).unwrap().compacted);
     sealed.restart(&path);
     open_for_window(&path, &OpenProgress::default()).unwrap();
-    assert!(!convert::unfinished(&path) && !convert::has_sealed_content(&path));
+    assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
+    assert!(!convert::unfinished(&path) && !convert::sealed_remains(&path));
     assert_is(&path, &mb);
 }
 
@@ -339,6 +348,7 @@ fn whatever_is_written_beside_a_mailbox_is_encrypted_removed_or_told() {
             } else {
                 stopped_at(step, || turn_on(&sealed, &path));
                 open_for_window(&path, &OpenProgress::default()).unwrap();
+                convert::remove_left(&path).unwrap();
             }
             assert_nothing_in_the_clear(&t.0, &mb);
             assert_eq!(convert::in_the_clear(&path), Vec::<PathBuf>::new());
@@ -361,7 +371,7 @@ fn what_a_tidying_after_a_crash_could_not_remove_is_told() {
     let sealed = Sealed::new();
     stopped_at(7, || turn_on(&sealed, &path));
     UNREMOVABLE.set(true);
-    open_for_window(&path, &OpenProgress::default()).unwrap();
+    assert!(!convert::remove_left(&path).unwrap().is_empty());
     UNREMOVABLE.set(false);
     let told = convert::in_the_clear(&path);
     assert!(told.contains(&copy) && told.contains(&beside(&path, PLAIN)), "{told:?}");
@@ -369,7 +379,7 @@ fn what_a_tidying_after_a_crash_could_not_remove_is_told() {
     s.path = Some(path.clone());
     let said = s.run("file.encryption", &json!({})).unwrap();
     assert_eq!(said["inTheClear"].as_array().map(Vec::len), Some(told.len()), "{said}");
-    open_for_window(&path, &OpenProgress::default()).unwrap();
+    assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
     assert!(convert::in_the_clear(&path).is_empty() && !convert::unfinished(&path));
 }
 
@@ -392,4 +402,184 @@ fn a_missing_body_is_no_reason_to_have_no_copy() {
     clear_cache();
     let copied = open(&copy).unwrap();
     assert_eq!((copied.unavailable, copied.mailbox.messages.len()), (1, 4));
+}
+
+/// Turned off with something that couldn't be removed; the encrypted file comes back, gets new mail,
+/// and then the file in the clear is put back: what only the encrypted folder has stays.
+#[test]
+fn mail_that_came_to_the_encrypted_file_after_turning_it_off_is_not_removed() {
+    let t = Temp::new("tidy-off-back");
+    let path = t.file();
+    let mut mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let (encrypted, folder) = (fs::read(&path).unwrap(), beside(&path, seal::FOLDER));
+    let content = snapshot(&folder);
+    UNREMOVABLE.set(true);
+    turn_off(&path).unwrap();
+    UNREMOVABLE.set(false);
+    let plain = fs::read(&path).unwrap();
+    // It is back with its content, and gets mail.
+    for (file, bytes) in &content {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, bytes).unwrap();
+    }
+    fs::write(&path, encrypted).unwrap();
+    sealed.restart(&path);
+    unlock_with(&path, &sealed).unwrap();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    let mut new: Message = (**mb.messages.values().next().unwrap()).clone();
+    new.id = 0;
+    new.body.html = Some(format!("<p>{}</p>", "only here ".repeat(4_000)));
+    mb.add_message(new).unwrap();
+    save(&path, &mb).unwrap();
+    let there = snapshot(&folder);
+    assert!(there.len() > content.len());
+    fs::write(&path, plain).unwrap();
+    sealed.restart(&path);
+    for _ in 0..2 {
+        let _ = open_for_window(&path, &OpenProgress::default());
+        assert!(turn_on(&Sealed::new(), &path).is_err());
+        assert_eq!(snapshot(&folder), there);
+    }
+    // Moved aside, it is all there still.
+    let moved = convert::set_aside(&path).unwrap();
+    assert_eq!(snapshot(&moved[0]).len(), there.len());
+    assert!(!convert::unfinished(&path) && convert::sealed_remains(&path));
+}
+
+/// One computer stopped before the switch; the other's encrypted content reaches it before the other's
+/// mailbox file does. (What it removed would go from both.)
+#[test]
+fn content_another_computer_wrote_is_not_taken_for_ones_own() {
+    let t = Temp::new("tidy-two-computers");
+    let path = t.file();
+    save(&path, &secret_mailbox(4)).unwrap();
+    stopped_at(3, || turn_on(&Sealed::new(), &path));
+    let theirs = beside(&path, seal::FOLDER).join("ab").join("ab".repeat(32));
+    fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    fs::write(&theirs, "theirs").unwrap();
+    Sealed::new().restart(&path);
+    for _ in 0..2 {
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert_eq!(turn_on(&Sealed::new(), &path).unwrap_err().to_string(), convert::LEFT_ALONE);
+        assert!(theirs.exists());
+    }
+}
+
+/// A folder copied after a crash: the marker is no longer this computer's. The owner is told what is in
+/// the way, and gets out of it.
+#[test]
+fn a_marker_that_does_not_fit_is_no_dead_end() {
+    for on in [true, false] {
+        let t = Temp::new(&format!("tidy-dead-end-{on}"));
+        let path = t.file();
+        let mb = secret_mailbox(4);
+        save(&path, &mb).unwrap();
+        let sealed = Sealed::new();
+        if !on {
+            sealed.encrypt(&path);
+        }
+        stopped_at(3, || if on { turn_on(&sealed, &path) } else { turn_off(&path) });
+        // (As a copy of it is: another file, of another number.)
+        let bytes = fs::read(marker(&path)).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        let text: String = text.lines().map(|l| if l.starts_with("here ") { "here 0-0\n".into() } else { format!("{l}\n") }).collect();
+        fs::write(marker(&path), text).unwrap();
+        sealed.restart(&path);
+        if on {
+            assert!(convert::in_sealed_place(&path));
+            convert::accept_plain(&path).unwrap();
+        } else {
+            unlock_with(&path, &sealed).unwrap();
+        }
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(convert::left_alone(&path) && convert::left_behind(&path).contains(&marker(&path)), "{on}");
+        assert_eq!(convert::remove_left(&path).unwrap_err(), convert::UNFIT, "{on}");
+        let folder = beside(&path, if on { seal::FOLDER } else { PLAIN });
+        let there = snapshot(&folder);
+        let moved = convert::set_aside(&path).unwrap();
+        assert_eq!(snapshot(&moved[0]).len(), there.len(), "{on}");
+        assert!(convert::left_behind(&path).is_empty() && !convert::in_sealed_place(&path), "{on}");
+        assert_is(&path, &mb);
+        if on { turn_on(&sealed, &path) } else { turn_off(&path) }.unwrap();
+        assert_is(&path, &mb);
+        assert!(moved[0].exists());
+    }
+}
+
+/// A marker may be as long as somebody likes, in one line or in many: what is kept of it is not.
+#[test]
+fn a_huge_marker_is_not_taken_in() {
+    let t = Temp::new("tidy-huge");
+    let path = t.file();
+    save(&path, &secret_mailbox(2)).unwrap();
+    let run = "sealed\nrun 1\n";
+    for text in [
+        format!("{run}copy {}\n", "x".repeat(20 << 10)),
+        format!("{run}{}", "copy a\n".repeat(10_000)),
+        format!("{run}{}", (0..5_000).map(|n| format!("without {n:064x}\n")).collect::<String>()),
+        format!("{run}{}", (0..5_000).map(|n| format!("keep {n:064x}\n")).collect::<String>()),
+        format!("{run}{}", "x y\n".repeat(400_000)),
+    ] {
+        fs::write(marker(&path), text).unwrap();
+        assert!(convert::is_marker_broken(&path));
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert_eq!(convert::remove_left(&path).unwrap_err(), convert::UNFIT);
+        convert::set_aside(&path).unwrap();
+        assert!(!convert::unfinished(&path));
+    }
+}
+
+/// The switch was made, and what is remembered beside the mailbox can't be written: that is no reason
+/// to say that nothing was changed, nor to forget the key.
+#[test]
+fn a_note_that_cannot_be_written_does_not_undo_what_was_done() {
+    for on in [true, false] {
+        let t = Temp::new(&format!("tidy-no-note-{on}"));
+        let path = t.file();
+        let mb = secret_mailbox(4);
+        save(&path, &mb).unwrap();
+        let sealed = Sealed::new();
+        if !on {
+            sealed.encrypt(&path);
+        }
+        // (A folder is in its place.)
+        let note = beside(&path, convert::NOTE);
+        let _ = fs::remove_file(&note);
+        fs::create_dir_all(note.join("x")).unwrap();
+        let done = if on { turn_on(&sealed, &path) } else { turn_off(&path) };
+        assert!(done.is_ok(), "{on}: {done:?}");
+        assert_eq!(sealed_id(&path).unwrap().is_some(), on);
+        if !on {
+            assert_eq!(convert::earlier_ids(&path), [sealed.id]);
+        }
+        assert_is(&path, &mb);
+        fs::remove_dir_all(&note).unwrap();
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(!convert::unfinished(&path), "{on}");
+        if !on {
+            assert_eq!(convert::earlier_ids(&path), [sealed.id]);
+        }
+    }
+}
+
+/// An encrypted copy that arrives just before the old folder goes keeps what it names.
+#[test]
+fn an_encrypted_copy_that_arrives_as_encryption_is_turned_off_keeps_its_content() {
+    let t = Temp::new("tidy-off-late-copy");
+    let path = t.file();
+    let mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let late = t.0.join("mailbox.mailcraft.damaged-18");
+    let (from, to) = (path.clone(), late.clone());
+    convert::BEFORE_SWITCH.set(Some(Box::new(move || assert!(fs::copy(from, to).is_ok()))));
+    let done = turn_off(&path).unwrap();
+    assert_eq!(done.aside, [late]);
+    let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
+    assert!(!snapshot(&beside(&path, seal::FOLDER)).is_empty() && html.len > 0);
+    assert_is(&path, &mb);
 }

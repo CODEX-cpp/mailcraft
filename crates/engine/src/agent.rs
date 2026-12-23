@@ -724,6 +724,7 @@ const NEVER: &[&str] = &[
     // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
     "ui.encryptMailbox",
     "ui.decryptMailbox",
+    "ui.encryptionLeftovers",
     "ui.showRecoveryKey",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.

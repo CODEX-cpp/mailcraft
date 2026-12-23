@@ -651,6 +651,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "არჩეულია სერტიფიკატი ან გასაღები ხელმოსაწერად"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "ამ საფოსტო ყუთის დაშიფვრის ცვლილებამ მის გვერდით ეს ფაილები და საქაღალდეები დატოვა:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2089,12 +2095,6 @@ msgstr "ჩანაწერი, რომელსაც ეს გადა�
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "სანდოსკენ მიმავალ ჯაჭვში ერთ-ერთი ცენტრი სერტიფიკატის ასე გამოყენებას არ უშვებს."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "აქ დაშიფრული საფოსტო ყუთი ინახებოდა და მისი დაშიფრული შიგთავსი ჯერ კიდევ გვერდითაა. მაგრამ მისი ფაილი აღარ არის, ან მის ადგილას სხვა, დაუშიფრავი ფაილია. შესაძლოა ღრუბლოვან დისკს ის ჯერ არ მოუტანია, ან ვიღაცამ შეცვალა."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6740,6 +6740,12 @@ msgstr[1] "გაგზავნისას დაშიფრულია {n} 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "ამ საფოსტო ყუთის გვერდით დაშიფრული შიგთავსია, მაგრამ მისი ფაილი დაშიფრული არ არის ან აღარ არსებობს. შესაძლოა დაშიფვრის ცვლილება არ იყო დასრულებული, როცა კომპიუტერი გაჩერდა ან საქაღალდე დაკოპირდა, ღრუბლოვანმა დისკმა ფაილი ჯერ არ მოიტანა, ან ვიღაცამ ის ჩაანაცვლა."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "საფოსტო ყუთი იშიფრება…"
 
@@ -7239,17 +7245,35 @@ msgstr "ხელმოწერა ფაილიდან"
 msgid "File:"
 msgstr "ფაილი:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები, რომლებიც მის ახლანდელ ფაილს არ შეესაბამება: შესაძლოა ფაილი ჩაანაცვლეს ან სხვა კომპიუტერზე შეიცვალა. MailCraft მათ არ ეხება, რადგან მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს."
+msgid "Files Left by a Change of Encryption"
+msgstr "დაშიფვრის ცვლილების შემდეგ დარჩენილი ფაილები"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის შეცვლისას დარჩენილი ფაილები, რომლებიც შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები, რომლებიც მის ახლანდელ ფაილს არ შეესაბამება: შესაძლოა ფაილი ჩაანაცვლეს ან სხვა კომპიუტერზე შეიცვალა. მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები და მათში შეიძლება დაუშიფრავი წერილები იყოს:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები: იხილეთ ფაილი › ინფორმაცია."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7266,8 +7290,8 @@ msgstr "ასეთ ფაილებს შეიძლება მაკრ
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "ცვლილებისთვის ჩაწერილი ფაილების წაშლა ვერ მოხერხდა და ისინი შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლის შექმნა, ანტივირუსი): MailCraft კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "ცვლილებისთვის ჩაწერილი ფაილების წაშლა ვერ მოხერხდა და მათში შეიძლება დაუშიფრავი წერილები იყოს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლი, ანტივირუსი), შემდეგ კი წაშალეთ ისინი აქ: ფაილი › ინფორმაცია."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8866,6 +8890,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "თუ Google-ის გვერდი ამბობს, რომ პარამეტრი მიუწვდომელია, ან ორსაფეხურიანი ვერიფიკაცია გამორთულია, ან ანგარიში არ იძლევა აპლიკაციის პაროლების უფლებას (ზოგი სამსახურეობრივი ან სასკოლო ანგარიში, გაფართოებული დაცვის მქონე ანგარიშები და ანგარიშები, რომელთა ორსაფეხურიანი ვერიფიკაცია მხოლოდ უსაფრთხოების გასაღებებს იყენებს)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "თუ ამ საქაღალდეს სხვა კომპიუტერიც იყენებს, ჯერ აცადეთ დასრულება და საქაღალდის განახლება. თუ ფაილი სარეზერვო ასლიდან დააბრუნეთ ან დარწმუნებული არ ხართ, გადადეთ ისინი: სახელი ადგილზევე შეეცვლებათ და არაფერი დაიკარგება."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8960,6 +8990,12 @@ msgstr "თუ თქვენი საკუთარი ადმინის
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "თუ გაქვთ, აქ ჩასვით მისი აპლიკაციის (კლიენტის) ID. ის Microsoft Entra-ს აპლიკაციის რეგისტრაციიდან მოდის: საჯარო კლიენტი გადამისამართების URI-ით http://localhost, ნებისმიერი დირექტორიის ანგარიშებისა და პირადი ანგარიშებისთვის."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "თუ მათ წაშლით, რაც მხოლოდ მათშია, სამუდამოდ დაიკარგება."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12163,6 +12199,12 @@ msgid "Move Rule"
 msgstr "წესის გადატანა"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "გვერდზე გადადება"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13809,6 +13851,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "ამ დროს თქვენს კალენდარში სხვა არაფერია."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "გადასატანი არაფერი იყო. საფოსტო ყუთის დაშიფვრის შეცვლა კვლავ შეიძლება."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13963,6 +14011,12 @@ msgstr "არაფერი გაკეთებულა: ის, რას�
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "არაფერი გაკეთებულა: ის, რაზეც გკითხეთ, მას შემდეგ შეიცვალა. სცადეთ თავიდან."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "არაფერი წაშლილა. საქაღალდეები საფოსტო ყუთის გვერდითაა ამ სახელებით. წაშალეთ ისინი თავად, როცა დარწმუნდებით, რომ არ გჭირდებათ:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16490,6 +16544,12 @@ msgstr "გაზიარებული კალენდრის წაშ�
 msgid "Remove Shared Mailbox"
 msgstr "საერთო საფოსტო ყუთის წაშლა"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "წაშლა"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16571,6 +16631,12 @@ msgstr "ბმულის წაშლა"
 #, fuzzy
 msgid "Remove local data"
 msgstr "ლოკალური მონაცემების წაშლა"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "წაშლა ან გვერდზე გადადება…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17842,6 +17908,12 @@ msgstr "მეორე სასაათო სარტყელი"
 #, fuzzy
 msgid "Security"
 msgstr "უსაფრთხოება"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "მუშავდება საფოსტო ყუთის გვერდით მდებარე ფაილები…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21700,6 +21772,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "დაუშიფრავი ფაილები ამის შემდეგ წაიშლება. SSD დისკზე, სისტემის მყისიერ ასლში ან სარეზერვო ასლში მათი შიგთავსი შეიძლება მაინც დარჩეს."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "საფოსტო ყუთის დაშიფვრის ცვლილების შემდეგ დარჩენილი ფაილები აღარ არის."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23471,6 +23549,12 @@ msgstr "ეს შეხვედრებია, რომლებსაც �
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "ესენი ჯერ კიდევ დარჩა, რადგან გამოიყენება ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა ან რაც დაშიფრულ ასლს სჭირდება. საქაღალდეების გვერდზე გადადება შეგიძლიათ აქ: ფაილი › ინფორმაცია:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "ესენი ჯერ კიდევ დარჩა, რადგან მათი წაშლა ვერ მოხერხდა ან შეიცავს რამეს, რისი წაკითხვაც ვერ მოხერხდა ან რაც MailCraft-ისა არ არის. წაშალეთ ისინი თავად, როცა აღარ დაგჭირდებათ:"
 
@@ -23587,6 +23671,12 @@ msgstr "ისინი საფოსტო სერვერიდანა�
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "ისინი შეინახება თქვენ მიერ არჩეულ ფაილში, რომელსაც GitHub-ზე საკითხს მიამაგრებთ. ბმულში ისინი არასოდეს ჩაიწერება."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "ისინი საფოსტო ყუთის ახლანდელ ფაილს არ შეესაბამება და მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს, ამიტომ მხოლოდ გვერდზე გადადება შეიძლება."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27584,12 +27674,6 @@ msgstr "ანგარიშს საკუთარი თავის წი
 msgid "an account has {max} sender addresses at most"
 msgstr "ანგარიშს მაქსიმუმ {max} გამგზავნის მისამართი შეიძლება ჰქონდეს"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "აქ დაშიფრული საფოსტო ყუთი ინახებოდა, ხოლო მის ადგილას მყოფი ფაილი დაშიფრული არ არის; მისი დაშიფრული შიგთავსი ჯერ კიდევ გვერდითაა: გახსენით ის MailCraft-ის ფანჯარაში და თქვით, რა უნდა მოხდეს"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27828,6 +27912,11 @@ msgid "delete it"
 msgstr "წაშლა"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27838,6 +27927,12 @@ msgstr "ვადა"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "ფარული ასლის თითოეული მიმღები საკუთარ წერილს იღებს"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "საფოსტო ყუთის ამ ფაილის გვერდით დაშიფრული შიგთავსია, თავად ფაილი კი დაშიფრული არ არის ან აღარ არსებობს; შესაძლოა ის ჩაანაცვლეს ან მისი დაშიფვრის ცვლილება არ დასრულდა: გახსენით MailCraft-ის ფანჯარაში და თქვით, რა უნდა გაკეთდეს"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -27878,8 +27973,8 @@ msgstr "მოსალოდნელი და ჩამნაცვლებ�
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "საფოსტო ყუთის გვერდით არის მისი დაშიფვრის ადრინდელი ცვლილების ფაილები, რომლებიც მის ახლანდელ ფაილს არ შეესაბამება; არაფერი შეცვლილა და ისინი ხელუხლებლად რჩება"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის წინა ცვლილების ფაილები; არაფერი შეცვლილა: ფაილი › ინფორმაცია აჩვენებს მათ და შეუძლია მათი წაშლა ან გვერდზე გადადება"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29143,6 +29238,11 @@ msgstr "გაუქმების"
 msgid "safe"
 msgstr "უსაფრთხო"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29196,6 +29296,11 @@ msgstr "ჯერ მონიშნეთ დავალება"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "ჯერ მონიშნეთ ჩანაწერი"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29872,6 +29977,12 @@ msgstr "ფაილი ცარიელია"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ფაილი იმაზე დიდია, რისი ზომაც საჯარო გასაღებების ფაილს შეიძლება ჰქონდეს (1 მბ)"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "წინა ცვლილების ფაილები საფოსტო ყუთის ახლანდელ ფაილს არ შეესაბამება და მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს; არაფერი წაშლილა: სანაცვლოდ გადადეთ ისინი გვერდზე"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -34094,6 +34205,30 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "აქ დაშიფრული საფოსტო ყუთი ინახებოდა და მისი დაშიფრული შიგთავსი ჯერ კიდევ გვერდითაა. მაგრამ მისი ფაილი აღარ არის, ან მის ადგილას სხვა, დაუშიფრავი ფაილია. შესაძლოა ღრუბლოვან დისკს ის ჯერ არ მოუტანია, ან ვიღაცამ შეცვალა."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები, რომლებიც მის ახლანდელ ფაილს არ შეესაბამება: შესაძლოა ფაილი ჩაანაცვლეს ან სხვა კომპიუტერზე შეიცვალა. MailCraft მათ არ ეხება, რადგან მათში შეიძლება ზოგიერთი წერილის ერთადერთი ასლი იყოს."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის შეცვლისას დარჩენილი ფაილები, რომლებიც შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. MailCraft მათ წაშლას კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "ცვლილებისთვის ჩაწერილი ფაილების წაშლა ვერ მოხერხდა და ისინი შეიძლება დაუშიფრავ ფოსტას შეიცავდეს. დახურეთ ის, რაც შეიძლება მათ იყენებდეს (სარეზერვო ასლის შექმნა, ანტივირუსი): MailCraft კიდევ შეეცდება, როცა საფოსტო ყუთი შემდეგ ჯერზე გაიხსნება."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "აქ დაშიფრული საფოსტო ყუთი ინახებოდა, ხოლო მის ადგილას მყოფი ფაილი დაშიფრული არ არის; მისი დაშიფრული შიგთავსი ჯერ კიდევ გვერდითაა: გახსენით ის MailCraft-ის ფანჯარაში და თქვით, რა უნდა მოხდეს"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "საფოსტო ყუთის გვერდით არის მისი დაშიფვრის ადრინდელი ცვლილების ფაილები, რომლებიც მის ახლანდელ ფაილს არ შეესაბამება; არაფერი შეცვლილა და ისინი ხელუხლებლად რჩება"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

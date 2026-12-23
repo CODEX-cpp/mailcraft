@@ -1698,6 +1698,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "{} — asks the owner whether the mailbox is to be kept in the clear again. Only the owner's own click: refused for a script, the control channel and an agent",
     ),
     (
+        "ui.encryptionLeftovers",
+        "Files Left by a Change of Encryption",
+        "File › Info",
+        "{} — asks the owner whether what a change of the mailbox's encryption left beside it is to be removed or moved aside. Only the owner's own click: refused for a script or an agent",
+    ),
+    (
         "ui.showRecoveryKey",
         "Show Recovery Key",
         "File › Info",
@@ -3148,7 +3154,9 @@ impl MailApp {
             // Paste needs the same calendar in front, a clipboard of this mailbox whose events are
             // still the ones it took, and a time picked to put them at. A hint only, as above.
             None if id == "ui.calendarPaste" => calendar_view::paste_ready(self),
-            None if matches!(id, "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey") => mailbox_encryption::enabled(self),
+            None if matches!(id, "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.encryptionLeftovers" | "ui.showRecoveryKey") => {
+                mailbox_encryption::enabled(self)
+            }
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,
             None if id == "ui.replaceStoredMailbox" => opening::replace_refused(self).is_none(),
             None if id == "ui.downloadStoredMailbox" => opening::download_refused(self).is_none(),
@@ -3390,7 +3398,7 @@ impl MailApp {
             // other one, and never asks.
             "ui.calendarPaste" => calendar_view::paste_owner(self, &params),
             // The owner's click alone; `execute` refuses.
-            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey" => mailbox_encryption::asked(self, id),
+            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.encryptionLeftovers" | "ui.showRecoveryKey" => mailbox_encryption::asked(self, id),
             // By hand the files and the sign-ins go on a thread of their own, the window showing
             // what is going (#1876); a script's `execute` waits for the report. (Its refusals are
             // said below like any other.)
@@ -3813,7 +3821,7 @@ impl MailApp {
             return Some(r);
         }
         Some(match id {
-            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.showRecoveryKey" => mailbox_encryption::refuse(),
+            "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.encryptionLeftovers" | "ui.showRecoveryKey" => mailbox_encryption::refuse(),
             "ui.removeAllData" => self.remove_all_data(),
             "ui.openDataFolder" => self.open_data_folder(),
             "ui.replaceStoredMailbox" => opening::replace_stored(self, p),

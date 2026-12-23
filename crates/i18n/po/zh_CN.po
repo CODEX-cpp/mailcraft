@@ -649,6 +649,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "已选择用于签名的证书或密钥"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "更改此邮箱的加密时，在它旁边留下了以下文件和文件夹："
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2083,12 +2089,6 @@ msgstr "此操作要移动的约会正在其自己的窗口中修改且尚未保
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "通往受信任证书颁发机构的证书链中，有颁发机构不允许以此方式使用该证书。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "这里曾保存一个加密邮箱，其加密内容仍在旁边。但它的文件不见了，或者原位置上是另一个未加密的文件。可能是云盘尚未将其同步到此处，也可能是有人替换了它。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6729,6 +6729,12 @@ msgstr[0] "发送时已加密给 {n} 位收件人和你"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "此邮箱旁边有加密内容，但邮箱文件未加密或已不存在。可能是计算机停止或复制文件夹时加密更改尚未完成，云盘尚未将文件带到这里，或者有人替换了它。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "正在加密邮箱…"
 
@@ -7221,17 +7227,35 @@ msgstr "文件签名"
 msgid "File:"
 msgstr "文件："
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "邮箱旁边仍有更改加密时留下的文件，它们与当前的邮箱文件不符：该文件可能已被替换，或在另一台计算机上被更改。MailCraft 不会改动它们，因为其中可能含有某些邮件的唯一副本。"
+msgid "Files Left by a Change of Encryption"
+msgstr "更改加密时留下的文件"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "更改加密时产生的文件仍留在邮箱旁边，其中可能包含未加密的邮件。下次打开邮箱时，MailCraft 会再次尝试删除它们。"
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "邮箱旁边仍有更改加密时留下的文件，它们与当前的邮箱文件不符：该文件可能已被替换，或在另一台计算机上被更改。其中可能含有某些邮件的唯一副本："
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "邮箱旁边仍有更改加密时留下的文件，其中可能含有未加密的邮件："
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "邮箱旁边仍有更改加密时留下的文件："
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "邮箱旁边仍有更改加密时留下的文件：请参阅“文件 › 信息”。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7248,8 +7272,8 @@ msgstr "此类文件可能包含能像程序一样运行的宏。只有在确认
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "无法删除为此次更改写入的文件，其中可能包含未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序）：下次打开邮箱时，MailCraft 会再次尝试。"
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "为更改而写入的文件无法删除，其中可能含有未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序），然后在“文件 › 信息”中删除它们。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8842,6 +8866,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "如果 Google 页面提示该设置不可用，则要么两步验证已关闭，要么该账号不允许使用应用专用密码（某些工作或学校账号、启用了高级保护的账号，以及两步验证仅使用安全密钥的账号）。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "如果另一台计算机共享此文件夹，请先让它完成操作并等待文件夹更新。如果您从备份中恢复了文件，或者不确定，请将它们移到一旁：它们会在原处重命名，不会丢失任何内容。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8936,6 +8966,12 @@ msgstr "如果您有管理员账户，可选择第一项，在 Microsoft 页面�
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "如果您有应用程序（客户端）ID，请粘贴在此处。它来自 Microsoft Entra 应用注册：公共客户端，重定向 URI 为 http://localhost，支持任意目录中的账户和个人账户。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "如果删除它们，仅存在于其中的内容将永久丢失。"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12135,6 +12171,12 @@ msgid "Move Rule"
 msgstr "移动规则"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "移到一旁"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13778,6 +13820,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "那个时间您的日历上没有其他事项。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "没有需要移动的内容。可以再次更改邮箱的加密。"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13932,6 +13980,12 @@ msgstr "未执行任何操作：在征求您的确认后，智能体询问的内
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "未执行任何操作：询问您的内容此后已发生变化。请重试。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "未删除任何内容。这些文件夹以下列名称位于邮箱旁边。确定不再需要时，请自行删除："
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16455,6 +16509,12 @@ msgstr "移除共享日历"
 msgid "Remove Shared Mailbox"
 msgstr "移除共享邮箱"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "删除它们"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16536,6 +16596,12 @@ msgstr "删除链接"
 #, fuzzy
 msgid "Remove local data"
 msgstr "移除本地数据"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "删除或移到一旁…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17804,6 +17870,12 @@ msgstr "第二时区"
 #, fuzzy
 msgid "Security"
 msgstr "安全性"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "正在处理邮箱旁边的文件…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21651,6 +21723,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "之后会删除未加密的文件。固态硬盘、快照或备份中可能仍保留着其中的内容。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "更改邮箱加密时留下的文件已不存在。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23414,6 +23492,12 @@ msgstr "这些是他人组织的会议；您受邀参加。删除它们只会将
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "以下内容仍然存在，因为它们正在使用中，或者含有无法读取或加密副本所需的内容。您可以在“文件 › 信息”中将这些文件夹移到一旁："
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "以下内容仍然存在，因为它们无法删除，或者其中含有无法读取或不属于 MailCraft 的内容。不再需要时，请自行删除："
 
@@ -23530,6 +23614,12 @@ msgstr "它们也会从邮件服务器中删除。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "它们将保存到您选择的文件中，您可以将该文件附加到 GitHub 的 issue。它们不会被放入链接。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "它们与当前的邮箱文件不符，并且可能含有某些邮件的唯一副本，因此只能移到一旁。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27511,12 +27601,6 @@ msgstr "账户不能排在自身之前"
 msgid "an account has {max} sender addresses at most"
 msgstr "一个账户最多有 {max} 个发件人地址"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "这里曾保存一个加密邮箱，而其位置上的文件未加密；其加密内容仍在旁边：请在 MailCraft 窗口中打开它并选择如何处理"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27751,6 +27835,11 @@ msgid "delete it"
 msgstr "删除"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27761,6 +27850,12 @@ msgstr "到期"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "每位密送收件人都会收到各自的邮件"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "此邮箱文件旁边有加密内容，但文件本身未加密或已不存在；它可能已被替换，或者其加密更改可能尚未完成：请在 MailCraft 窗口中打开它，以决定如何处理"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -27801,8 +27896,8 @@ msgstr "要查找的文本和替换文本都必须各占一行"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "邮箱旁边有以前更改加密时留下的文件，它们与当前的邮箱文件不符；未做任何更改，它们保持原样"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "邮箱旁边仍有之前更改加密时留下的文件；未做任何更改：“文件 › 信息”列出了它们，并可将其删除或移到一旁"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29066,6 +29161,11 @@ msgstr "吊销"
 msgid "safe"
 msgstr "安全"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29119,6 +29219,11 @@ msgstr "首先选择一个任务"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "请先选择一项约会"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29795,6 +29900,12 @@ msgstr "文件为空"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "此文件超过公钥文件的大小上限（1 MB）"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "之前更改时留下的文件与当前的邮箱文件不符，并且可能含有某些邮件的唯一副本；未删除任何内容：请改为将它们移到一旁"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -33864,6 +33975,30 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "这里曾保存一个加密邮箱，其加密内容仍在旁边。但它的文件不见了，或者原位置上是另一个未加密的文件。可能是云盘尚未将其同步到此处，也可能是有人替换了它。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "邮箱旁边仍有更改加密时留下的文件，它们与当前的邮箱文件不符：该文件可能已被替换，或在另一台计算机上被更改。MailCraft 不会改动它们，因为其中可能含有某些邮件的唯一副本。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "更改加密时产生的文件仍留在邮箱旁边，其中可能包含未加密的邮件。下次打开邮箱时，MailCraft 会再次尝试删除它们。"
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "无法删除为此次更改写入的文件，其中可能包含未加密的邮件。请关闭可能正在使用它们的程序（备份、病毒扫描程序）：下次打开邮箱时，MailCraft 会再次尝试。"
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "这里曾保存一个加密邮箱，而其位置上的文件未加密；其加密内容仍在旁边：请在 MailCraft 窗口中打开它并选择如何处理"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "邮箱旁边有以前更改加密时留下的文件，它们与当前的邮箱文件不符；未做任何更改，它们保持原样"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

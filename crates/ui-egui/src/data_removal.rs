@@ -304,6 +304,8 @@ fn with<T: PartialEq>(mut list: Vec<T>, more: Vec<T>) -> Vec<T> {
 /// those of before its encryption was turned off.
 #[derive(Default)]
 struct SealedKeys {
+    /// The mailbox file itself, where the window opened it through a link.
+    file: Option<std::path::PathBuf>,
     current: Option<String>,
     earlier: Vec<String>,
 }
@@ -314,6 +316,7 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
         let entry = mailcraft_host::mailbox_keys::entry;
         let Some(mailbox) = mailbox else { return SealedKeys::default() };
         SealedKeys {
+            file: Some(mailcraft_engine::store::convert::file_of(mailbox)),
             current: mailcraft_engine::store::sealed_id(mailbox).ok().flatten().map(|id| entry(&id)),
             earlier: mailcraft_engine::store::convert::earlier_ids(mailbox).iter().map(entry).collect(),
         }
@@ -325,28 +328,37 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
     }
 }
 
-/// The key of an encrypted mailbox goes with it, and only with it: one that was left (the owner
-/// keeps it elsewhere, or it couldn't be removed) couldn't be opened without. An earlier key goes too,
-/// unless encrypted copies of the mailbox are still beside it. What is still there of them; an earlier
-/// key that stays is among it.
+/// The keys of an encrypted mailbox go with it, and only with it: one that was left (the owner keeps
+/// it elsewhere, only the link to it went, or it couldn't be removed) couldn't be opened without. So
+/// do they all stay while encrypted copies of the mailbox are still there, and the earlier ones while
+/// a mailbox that stays has encrypted content beside it.
+/// What is still there of them; one that stays for a copy's sake is among it.
 fn forget_sealed_keys(store: Option<&dyn crate::SecretStore>, mailbox: Option<&std::path::Path>, keys: SealedKeys) -> Vec<String> {
     let (Some(store), Some(mailbox)) = (store, mailbox) else { return Vec::new() };
-    let gone = matches!(mailbox.try_exists(), Ok(false));
+    let SealedKeys { file, current, mut earlier } = keys;
+    let places = [Some(mailbox), file.as_deref()];
+    let gone = places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
     #[cfg(not(target_arch = "wasm32"))]
-    let needed = mailcraft_engine::store::convert::has_sealed_content(mailbox);
+    let needed = {
+        use mailcraft_engine::store::convert::{sealed_copy_remains, sealed_remains};
+        // (Content alone, with the file that names it gone, is of no use to anybody.)
+        places.iter().flatten().any(|place| if gone { sealed_copy_remains(place) } else { sealed_remains(place) })
+    };
     #[cfg(target_arch = "wasm32")]
     let needed = false;
-    let SealedKeys { current, mut earlier } = keys;
     let (mut going, mut left) = (Vec::new(), Vec::new());
-    if gone {
-        going.extend(current);
-    }
     // (One can be the mailbox's again: put back from a backup.)
-    earlier.retain(|key| !going.contains(key));
+    earlier.retain(|key| Some(key) != current.as_ref());
     if needed {
-        left = earlier
+        left = earlier;
+        if gone {
+            left.extend(current);
+        }
     } else {
-        going.extend(earlier)
+        going.extend(earlier);
+        if gone {
+            going.extend(current);
+        }
     }
     if !going.is_empty() {
         left.extend(crate::delete_and_check(store, going));

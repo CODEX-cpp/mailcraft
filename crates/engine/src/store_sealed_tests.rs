@@ -272,7 +272,8 @@ fn without_the_key_nothing_is_opened_written_swept_or_begun_anew() {
         forget_when_saved(&path, 1, content_names(1, mb.messages.values().next().unwrap()));
         assert_eq!(forget_due(&path, 1), Swept::default());
         assert_eq!(remove_unwritten(&path), 0);
-        convert::clean_up(&path);
+        convert::look_beside(&path);
+        assert!(convert::remove_left(&path).is_err() && convert::set_aside(&path).is_err());
         let mut docs = crate::dav_raw::Store::open(&path, 7);
         docs.keep("/cal/one.ics", "\"1\"", "x", 0, &HashMap::new);
         drop(docs);
@@ -564,7 +565,14 @@ fn stopped_anywhere_a_change_of_form_leaves_one_whole_mailbox() {
                 assert_eq!(snapshot(&t.0), there);
                 unlock_with(&path, &sealed).unwrap();
             }
+            // Opening it takes nothing away; its owner does.
+            let there = snapshot(&t.0);
             open_for_window(&path, &OpenProgress::default()).unwrap();
+            let after = snapshot(&t.0);
+            let marker = beside(&path, convert::CONVERTING);
+            assert!(there.keys().all(|f| *f == marker || after.contains_key(f)), "{on} {step}");
+            assert_is(&path, &mb);
+            assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new(), "{on} {step}");
             assert!(!convert::unfinished(&path), "{on} {step}");
             assert_is(&path, &mb);
             assert_eq!(beside(&path, PLAIN).exists(), !is_sealed);
@@ -617,6 +625,7 @@ fn a_file_that_cannot_be_read_right_after_the_switch_loses_nothing() {
             unlock_with(&path, &sealed).unwrap();
         }
         open_for_window(&path, &OpenProgress::default()).unwrap();
+        convert::remove_left(&path).unwrap();
         assert!(!convert::unfinished(&path), "{on} {how}");
         assert_is(&path, &mb);
         assert_eq!((beside(&path, PLAIN).exists(), beside(&path, seal::FOLDER).exists()), (!on, on), "{on} {how}");
@@ -640,7 +649,7 @@ fn encryption_that_cannot_be_turned_on_changes_nothing() {
     // Something of its folder's name that isn't ours is neither written into nor removed.
     fs::create_dir(beside(&path, seal::FOLDER)).unwrap();
     fs::write(beside(&path, seal::FOLDER).join("note.txt"), b"mine").unwrap();
-    assert!(encrypt().unwrap_err().to_string().contains("in the way"));
+    assert!(encrypt().unwrap_err().to_string() == convert::LEFT_ALONE);
     assert_eq!(fs::read(beside(&path, seal::FOLDER).join("note.txt")).unwrap(), b"mine");
     fs::remove_dir_all(beside(&path, seal::FOLDER)).unwrap();
     assert!(convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).is_err(), "it isn't encrypted");
@@ -814,8 +823,12 @@ fn a_stand_in_and_a_strangers_file_stay_and_a_file_managers_litter_goes() {
         assert!(!convert::unfinished(&path), "nothing of ours is left to remove");
         // It is in the way of turning it off, which says so, and goes once it isn't.
         let why = convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap_err().to_string();
-        assert!(why.contains("in the way"), "{why}");
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(why, convert::LEFT_ALONE);
+        assert_eq!(convert::left_behind(&path), std::slice::from_ref(&dir));
+        let moved = convert::set_aside(&path).unwrap();
+        assert!(matches!(moved.as_slice(), [to] if files(to).len() == 1) && !dir.exists());
+        assert!(convert::in_the_clear(&path).contains(&moved[0]), "it is still told");
+        fs::remove_dir_all(&moved[0]).unwrap();
         convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
         assert_is(&path, &mb);
     }
@@ -856,6 +869,7 @@ fn what_an_encrypted_file_kept_aside_names_outlives_turning_encryption_off() {
                 assert_eq!(done.unwrap_err().to_string(), STOPPED);
                 sealed.restart(&path);
                 open_for_window(&path, &OpenProgress::default()).unwrap();
+                convert::remove_left(&path).unwrap();
             }
             assert!(!convert::unfinished(&path), "{step} {spoil}");
             assert!(aside.exists() && named.exists(), "{step} {spoil}");
@@ -891,7 +905,7 @@ fn a_damaged_length_in_a_file_kept_aside_keeps_all_that_it_may_name() {
 }
 
 #[test]
-fn a_change_cut_short_is_tidied_when_the_mailbox_is_opened_from_the_file_menu() {
+fn a_change_cut_short_is_told_when_the_mailbox_is_opened_from_the_file_menu() {
     let t = Temp::new("sealed-file-open");
     let path = t.file();
     let mb = secret_mailbox(4);
@@ -903,11 +917,11 @@ fn a_change_cut_short_is_tidied_when_the_mailbox_is_opened_from_the_file_menu() 
     assert!(convert::unfinished(&path) && beside(&path, PLAIN).exists());
     let mut s = Session::new(Mailbox::with_local_account("Nobody", "nobody@example.org"));
     s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
-    // (On a thread of its own.)
-    let began = Instant::now();
-    while convert::unfinished(&path) && began.elapsed() < Duration::from_secs(30) {
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let said = s.run("file.encryption", &json!({})).unwrap();
+    let left = said["left"].as_array().unwrap();
+    assert!(left.contains(&json!(beside(&path, PLAIN).to_string_lossy())), "{said}");
+    // (What is noted is on a thread of its own, which has the mailbox's state meanwhile.)
+    assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
     assert!(!convert::unfinished(&path) && !beside(&path, PLAIN).exists());
     assert_nothing_in_the_clear(&t.0, &mb);
 }
@@ -1099,9 +1113,12 @@ fn nothing_is_tidied_up_or_converted_while_another_program_holds_the_mailbox() {
         };
         assert_eq!(again.unwrap_err().to_string(), convert::ELSEWHERE, "{on} {step}");
         assert_eq!(snapshot(&t.0), before, "{on} {step}");
-        // Let go of, it is tidied up by the next who opens it.
+        // Let go of, its owner can see to it.
+        assert_eq!(convert::remove_left(&path).unwrap_err(), convert::ELSEWHERE);
+        assert_eq!(convert::set_aside(&path).unwrap_err(), convert::ELSEWHERE);
         drop(other);
         open_for_window(&path, &OpenProgress::default()).unwrap();
+        convert::remove_left(&path).unwrap();
         assert!(!convert::unfinished(&path), "{on} {step}");
         assert_is(&path, &mb);
     }
@@ -1144,6 +1161,7 @@ fn a_missing_piece_that_comes_back_after_the_switch_is_not_removed() {
                 unlock_with(&path, &sealed).unwrap();
             }
             open_for_window(&path, &OpenProgress::default()).unwrap();
+            convert::remove_left(&path).unwrap();
             assert_eq!(fs::read(&piece).unwrap(), bytes, "{on} {step}");
             assert!(!convert::unfinished(&path), "{on} {step}");
         }
@@ -1183,7 +1201,7 @@ fn what_a_failed_conversion_could_not_remove_is_told_and_goes_later() {
         open_for_window(&path, &OpenProgress::default()).unwrap();
         assert!(convert::unfinished(&path), "{on}");
         UNREMOVABLE.set(false);
-        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
         assert!(!convert::unfinished(&path) && !other.exists(), "{on}");
         fs::rename(&elsewhere, &piece).unwrap();
         clear_cache();

@@ -17,11 +17,15 @@
 //! 5. The old form's folder, documents and word index go; when encryption was turned on, so do the
 //!    plain copies MailCraft kept beside the mailbox ([`plain_copies`]). Then `<file>.converting`.
 //!
-//! **Stopped at any point, one form is complete, and it is the one the mailbox file has.** The next
-//! opening for a window reads that, and then takes away what is left of the other ([`clean_up`]),
-//! which only `<file>.converting` allows: a folder MailCraft didn't leave there itself is never
-//! touched for its name alone. Before step 4 the old form is as it was, to the byte; after it the
-//! new one has been read back already.
+//! **Stopped at any point, one form is complete, and it is the one the mailbox file has.** Before
+//! step 4 the old form is as it was, to the byte; after it the new one has been read back already.
+//!
+//! **Only the run that has just written the new form, and read it back, removes the old one by
+//! itself.** What a later start finds beside the mailbox it leaves where it is ([`look`]): a file put
+//! back from a backup, another computer that shares the folder, or a mailbox begun anew at that path
+//! can make a guess at which form is spare wrong, and that would cost mail. It is listed in File ›
+//! Info ([`left_behind`]) and goes when the owner says so ([`remove_left`]), or is moved aside by
+//! renaming ([`set_aside`]). Until then the encryption isn't changed again.
 //!
 //! **Only who holds the mailbox's lock** ([`crate::mailbox_lock`]) converts it or tidies up beside
 //! it: to another program the folder being written looks like one left over.
@@ -37,8 +41,8 @@
 //! `<file>.converting` lists them before the switch ([`Keep`]), and the plain copies the owner agreed
 //! to lose ([`Agreed`]), so that a tidying after a crash keeps to the same.
 //!
-//! **A folder goes only when `<file>.converting` and the mailbox file agree on which form is the
-//! mailbox's** ([`Marker::standing`]): the marker says what both files are, whether the switch was
+//! **Even then a folder goes only when `<file>.converting` and the mailbox file agree on which form is
+//! the mailbox's** ([`Marker::standing`]): the marker says what both files are, whether the switch was
 //! made, and on which computer; a file put back at that path, a new mailbox begun there, and a
 //! folder kept in step between computers, of which one is still converting, look the same by their
 //! form alone. And only when all that the mailbox file names is in its own folder
@@ -181,18 +185,20 @@ pub const ELSEWHERE: &str = "the mailbox is open in another MailCraft: close it 
 
 /// What is said, beside why a mailbox wasn't converted, when what was written of its other form
 /// couldn't be removed again.
-pub const REMAINS: &str = "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened.";
+pub const REMAINS: &str = "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info.";
 
 /// Why nothing is converted when there is a copy in the clear that its owner wasn't shown.
 pub const UNSHOWN: &str =
     "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it";
 
-/// Why nothing is converted, or tidied up, beside a mailbox file that what an earlier conversion left
-/// doesn't fit.
-pub const LEFT_ALONE: &str = "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone";
+/// Why nothing is converted while what an earlier conversion left is still there ([`left_behind`]).
+pub const LEFT_ALONE: &str = "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside";
+
+/// Why what a conversion left isn't removed, though the owner asked for it ([`remove_left`]).
+pub const UNFIT: &str = "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead";
 
 /// Why a file in the clear isn't opened where an encrypted mailbox was ([`in_sealed_place`]).
-pub const PLAIN_HERE: &str = "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do";
+pub const PLAIN_HERE: &str = "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do";
 
 /// What a line of [`CONVERTING`] that names a plain copy to be removed begins with.
 const COPY: &str = "copy ";
@@ -301,6 +307,7 @@ pub fn in_the_clear(path: &Path) -> Vec<PathBuf> {
         // (A backup that was opened since has a folder of its own beside it, and may be gone itself.)
         parts.extend(crate::cmd::graph_switch::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
     }
+    parts.extend(moved_aside(&file, &[PLAIN, PLAIN_DAV]));
     out.extend(parts.into_iter().filter(|p| fs::symlink_metadata(p).is_ok()));
     // (What a save of it is writing at this moment begins as it does; one just made is empty.)
     out.extend(temporaries(&file, true).into_iter().filter(|p| !begins_sealed(p) && fs::symlink_metadata(p).is_ok_and(|m| m.len() > 0)));
@@ -395,18 +402,25 @@ fn stopped(_why: &str) -> bool {
 
 /// What of the old form's folder outlives the conversion, by the names on disk; written into
 /// `<file>.converting` before the switch.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Keep {
     /// Everything: what an encrypted copy kept aside names couldn't be told.
     all: bool,
     files: HashSet<Digest>,
     packs: HashSet<u32>,
+    /// All that this run knows to be in the new form, files and packs: anything else in the folder
+    /// came there meanwhile, and stays. (Not in the marker.)
+    known: Option<(HashSet<Digest>, HashSet<u32>)>,
 }
 
 impl Keep {
-    /// The most of `<file>.converting` that is read: a line of a name for as many files as a folder
-    /// may hold.
-    const MAX: u64 = 160 * MAX_ENTRIES as u64;
+    fn stays(&self, name: &Digest) -> bool {
+        self.all || self.files.contains(name) || self.known.as_ref().is_some_and(|(files, _)| !files.contains(name))
+    }
+
+    fn pack_stays(&self, n: u32) -> bool {
+        self.all || self.packs.contains(&n) || self.known.as_ref().is_some_and(|(_, packs)| !packs.contains(&n))
+    }
 
     fn lines(&self) -> String {
         let mut out = String::new();
@@ -422,19 +436,16 @@ impl Keep {
         out
     }
 
-    fn read(lines: &str) -> Keep {
-        let mut keep = Keep::default();
-        for line in lines.lines().filter_map(|line| line.strip_prefix("keep ")) {
-            if let Some(name) = Digest::parse(line) {
-                keep.files.insert(name);
-            } else if let Some(n) = line.strip_prefix("pack ").and_then(|n| n.parse().ok()) {
-                keep.packs.insert(n);
-            } else {
-                // (A line that can't be read may name anything.)
-                keep.all = true;
-            }
+    /// Take in the rest of a line that begins with `keep `.
+    fn line(&mut self, said: &str) {
+        if let Some(name) = Digest::parse(said) {
+            self.files.insert(name);
+        } else if let Some(n) = said.strip_prefix("pack ").and_then(|n| n.parse().ok()) {
+            self.packs.insert(n);
+        } else {
+            // (A line that can't be read may name anything.)
+            self.all = true;
         }
-        keep
     }
 }
 
@@ -534,30 +545,58 @@ struct Marker {
     /// Content the mailbox names that wasn't there, by the names the mailbox has for it.
     without: HashSet<Digest>,
     keep: Keep,
+    /// It says more than MailCraft writes: nothing is taken from it.
+    broken: bool,
 }
+
+/// The most of `<file>.converting` that is read, in bytes, the longest line, the most names of
+/// content and the most plain copies: it may come from anywhere, and must not fill the memory.
+const MARKER_MAX: u64 = if cfg!(test) { 1 << 20 } else { 128 << 20 };
+const MARKER_LINE: u64 = 16 << 10;
+const MARKER_NAMES: usize = if cfg!(test) { 4_000 } else { 1_000_000 };
+const MARKER_COPIES: usize = 4_096;
 
 impl Marker {
     fn read(file: &Path) -> Option<Marker> {
-        let mut bytes = Vec::new();
-        crate::io::regular_file(&beside(file, CONVERTING)).ok()?.take(Keep::MAX).read_to_end(&mut bytes).ok()?;
-        let text = String::from_utf8_lossy(&bytes);
-        let mut out = Marker { sealed: text.starts_with("sealed\n"), keep: Keep::read(&text), ..Marker::default() };
-        // (A line the computer stopped in the middle of says nothing.)
-        for line in text.split_inclusive('\n').filter_map(|line| line.strip_suffix('\n')) {
-            match line.split_once(' ') {
-                None => {
-                    out.switched |= line == "switched";
-                    out.undone |= line == "undone";
-                }
-                Some(("run", id)) => out.run = Some(id.into()),
-                Some(("here", id)) => out.here = Some(id.into()),
-                Some(("from", is)) => out.from = Is::parse(is),
-                Some(("to", is)) => out.to = Is::parse(is),
-                Some(("without", name)) => out.without.extend(Digest::parse(name)),
-                Some(_) => out.copies.extend(line.strip_prefix(COPY).map(str::to_string)),
+        let from = crate::io::regular_file(&beside(file, CONVERTING)).ok()?;
+        let mut input = std::io::BufReader::new(from.take(MARKER_MAX));
+        let mut out = Marker::default();
+        let (mut bytes, mut seen, mut first) = (Vec::new(), 0u64, true);
+        loop {
+            bytes.clear();
+            let n = std::io::BufRead::read_until(&mut (&mut input).take(MARKER_LINE), b'\n', &mut bytes).ok()?;
+            seen = seen.saturating_add(n as u64);
+            if bytes.pop() != Some(b'\n') {
+                // (A line the computer stopped in the middle of says nothing.)
+                out.broken |= n as u64 >= MARKER_LINE || seen >= MARKER_MAX;
+                break;
             }
+            out.line(&String::from_utf8_lossy(&bytes), first);
+            first = false;
         }
         Some(out)
+    }
+
+    fn line(&mut self, line: &str, first: bool) {
+        match line.split_once(' ') {
+            None => {
+                self.sealed |= first && line == "sealed";
+                self.switched |= line == "switched";
+                self.undone |= line == "undone";
+            }
+            Some(("run", id)) => self.run = Some(id.into()),
+            Some(("here", id)) => self.here = Some(id.into()),
+            Some(("from", is)) => self.from = Is::parse(is),
+            Some(("to", is)) => self.to = Is::parse(is),
+            Some(("without" | "keep", _)) if self.without.len().saturating_add(self.keep.files.len()) >= MARKER_NAMES => self.broken = true,
+            Some(("without", name)) => self.without.extend(Digest::parse(name)),
+            Some(("keep", said)) => self.keep.line(said),
+            Some(_) => {
+                if let Some(copy) = line.strip_prefix(COPY) {
+                    if self.copies.len() < MARKER_COPIES { self.copies.push(copy.into()) } else { self.broken = true }
+                }
+            }
+        }
     }
 
     /// Add `lines`, on the disk before this returns.
@@ -571,6 +610,9 @@ impl Marker {
     /// of a conversion that never got to the switch (`false`). `None`: neither, or it can't be told,
     /// and nothing beside it is anybody's to remove.
     fn standing(&self, file: &Path) -> Option<bool> {
+        if self.broken || self.run.is_none() {
+            return None;
+        }
         let head = header_of(file).ok()??;
         let head = head.as_ref();
         let (from, to) = (self.from.as_ref()?, self.to.as_ref());
@@ -661,15 +703,38 @@ impl Note {
     }
 }
 
-/// Whether a folder of encrypted content is beside the mailbox file at `path`, there or gone.
-pub fn has_sealed_content(path: &Path) -> bool {
-    fs::symlink_metadata(beside(&resolve(path), seal::FOLDER)).is_ok()
-}
-
 /// The ids the mailbox at `path` was encrypted by before it was written in the clear again: a host
 /// may still have their keys.
 pub fn earlier_ids(path: &Path) -> Vec<MailboxId> {
-    Note::read(&resolve(path)).ids.iter().filter_map(|id| MailboxId::parse(id)).collect()
+    let file = resolve(path);
+    let mut ids = Note::read(&file).ids;
+    // (Where that couldn't be noted, `<file>.converting` stayed, and says it: `finish`.)
+    if let Some(Is::Sealed(id)) = Marker::read(&file).and_then(|marker| marker.from) {
+        ids.insert(id);
+    }
+    ids.iter().filter_map(|id| MailboxId::parse(id)).collect()
+}
+
+/// The mailbox file itself, where `path` may be a link to it.
+pub fn file_of(path: &Path) -> PathBuf {
+    resolve(path)
+}
+
+/// Whether something that needs a key of the mailbox at `path` is there, whatever became of its
+/// file: an encrypted copy of it, or a folder of encrypted content, in its place or moved aside. One
+/// that can't be looked at is.
+pub fn sealed_remains(path: &Path) -> bool {
+    places(path).iter().any(|place| {
+        fs::symlink_metadata(beside(place, seal::FOLDER)).is_ok()
+            || !moved_aside(place, &[seal::FOLDER, SEALED_DAV]).is_empty()
+            || !crate::cmd::graph_switch::parts_of_backups(place, &[seal::FOLDER]).is_empty()
+    }) || sealed_copy_remains(path)
+}
+
+/// Whether an encrypted copy of the mailbox at `path` is beside where it is, or was. One that can't be
+/// looked at is.
+pub fn sealed_copy_remains(path: &Path) -> bool {
+    copies_beside(path).iter().any(|copy| is_stand_in(copy) || begins_sealed(copy))
 }
 
 /// Whether the mailbox file at `path` is in the clear, or gone, where an encrypted mailbox's content
@@ -693,19 +758,25 @@ pub fn accept_plain(path: &Path) -> Result<(), String> {
     Note::change(&resolve(path), |note| note.plain = true)
 }
 
-/// The encrypted copies kept aside beside the encrypted mailbox `file` ([`plain_copies`]'s other
-/// kind), and what of its folder they name, which must outlive it.
-fn sealed_aside(file: &Path, content: &Path) -> (Vec<PathBuf>, Keep) {
+/// The encrypted copies kept aside beside the mailbox `file`.
+fn sealed_beside(file: &Path) -> Vec<PathBuf> {
     let mut aside = kept_aside(file, &FAMILIES);
     // (One that can't be looked at may be such a copy.)
     aside.retain(|p| !matches!(header_of(p), Ok(None | Some(None))));
     aside.sort();
+    aside
+}
+
+/// [`sealed_beside`] the encrypted mailbox `file` ([`plain_copies`]'s other
+/// kind), and what of its folder they name, which must outlive it.
+fn sealed_aside(file: &Path, content: &Path) -> (Vec<PathBuf>, Keep) {
+    let aside = sealed_beside(file);
     if aside.is_empty() {
         return (aside, Keep::default());
     }
     let keep = named_by_kept_aside(file).and_then(|(named, packs)| {
         let files: HashSet<Digest> = named.iter().map(|hash| disk_name(content, hash)).collect::<Option<_>>()?;
-        Some(Keep { all: false, files, packs })
+        Some(Keep { files, packs, ..Keep::default() })
     });
     (aside, keep.unwrap_or(Keep { all: true, ..Keep::default() }))
 }
@@ -723,13 +794,10 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     if header_of(&file)?.is_none() {
         return Err("save the mailbox to a file first".into());
     }
-    // What an earlier one that was cut short left goes first: the two must never mix.
-    clean_up_now(path, ours.is_some());
+    // What an earlier one that was cut short left is seen to first, by the owner: the two must never mix.
+    look(path, ours.is_some());
     if fs::symlink_metadata(beside(&file, CONVERTING)).is_ok() {
-        if Note::read(&file).unsure {
-            return Err(LEFT_ALONE.into());
-        }
-        return Err("what an earlier change of the mailbox's encryption left beside it couldn't be removed; restart MailCraft and try again".into());
+        return Err(LEFT_ALONE.into());
     }
     // (What a copy that is away names, or whether it is encrypted, can't be told.)
     if to.is_some() {
@@ -754,7 +822,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     // With no conversion begun, nothing of the other form is ours to write into or remove.
     for dir in [&to.content, &to.documents] {
         if fs::symlink_metadata(dir).is_ok() {
-            return Err(format!("{} is in the way: move it somewhere else, and try again", dir.display()).into());
+            return Err(LEFT_ALONE.into());
         }
     }
     let held = lock(&shared.held).kept_blocks();
@@ -764,11 +832,11 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     }
     let run: String = seal::random::<16>().map_err(io_error)?.iter().map(|b| format!("{b:02x}")).collect();
     let made = write_other(path, &file, &run, &from, &to, &held, agreed, progress);
-    let (done, keep, new_len, new_sum) = match made {
+    let (done, mut keep, new_len, new_sum) = match made {
         Ok(made) => made,
         Err(mut why) => {
             // As it was: the mailbox file is the old one still. (Where that can't be seen, both
-            // forms stay, for the next opening to tell which is the mailbox's: `clean_up`.)
+            // forms stay, and the next opening tells which is the mailbox's: `look`.)
             if !matches!(&why, Refused::Why(why) if stopped(why))
                 && header_now(&file).is_ok_and(|head| head.is_some_and(|head| head.is_some()) == from.vault.is_some())
                 // (One that isn't this conversion's any more came from another computer, with what
@@ -785,7 +853,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                     if !said {
                         log::warn!("{}: that the change of its encryption was given up couldn't be noted", file.display());
                     }
-                    // (The marker stays, for the next opening to try again.)
+                    // (The marker stays: the owner sees to them, `left_behind`.)
                     log::warn!("{}: what was written of its other form couldn't be removed again", file.display());
                     why = Refused::Why(match why {
                         // (Asked about once this is out of the way.)
@@ -817,6 +885,15 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     let mut done = done;
     passed(7)?;
     let is_agreed = |copy: &Path| agreed.copies.iter().any(|p| p == copy);
+    // (An encrypted copy may have come since they were looked for: what it names stays as well.)
+    if to.vault.is_none() {
+        let aside = sealed_beside(&file);
+        if aside != done.aside {
+            done.aside = aside;
+            // (What it names can't be told any more: the mailbox's file, and so its key, is the other form's.)
+            keep.all = true;
+        }
+    }
     done.left = finish(path, &from, to.vault.is_some().then_some(&is_agreed), &keep)?;
     Ok(done)
 }
@@ -1036,11 +1113,13 @@ fn write_other(
         return Err(NOT_READ_BACK.into());
     }
     copied.extend(more.into_keys());
+    let packs_now: HashSet<u32> = pack::on_disk(&from.content).into_iter().map(|(n, _)| n).collect();
     sync_dir_of(&to.content.join("any"));
     // What wasn't copied, damaged as it is, is the only one there is: it isn't removed.
     let there_now: HashSet<Digest> = copied.iter().filter_map(|hash| disk_name(&from.content, hash)).collect();
     keep.files.extend(files.iter().chain(&late).map(|(name, _)| *name).filter(|name| !there_now.contains(name)));
     let mut lines = keep.lines();
+    keep.known = Some((there_now, packs_now));
     lost.names.iter().for_each(|name| lines.push_str(&format!("without {}\n", name.hex())));
     if to.vault.is_none() {
         lines.push_str(&format!("to {}\n", Is::Plain(new_len, hex_of(sum.clone())).line()));
@@ -1335,31 +1414,50 @@ fn gone(file: &Path) -> bool {
     fs::remove_file(file).is_ok() || fs::symlink_metadata(file).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
-/// Step 5: what is left of the old form `from` goes, but for `keep`, and, when the mailbox was
-/// `encrypted`, those of the plain copies beside it that its owner agreed to lose; then the file that
-/// says a conversion began, unless the computer refused to remove something of ours (then the next
-/// opening tries again). What is still there: that, and what was left on purpose (`keep`, a cloud
-/// drive's stand-ins, files that aren't ours, reports that may be another mailbox's).
-fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, keep: &Keep) -> Result<Vec<PathBuf>, String> {
-    let file = &resolve(path);
-    // (First: with `<file>.converting` gone, a mailbox in the clear with encrypted content beside it
-    // is one put in another's place, unless this says otherwise.)
+/// What is remembered of a mailbox file whose encryption was changed, to `encrypted` or not.
+fn note_change(file: &Path, encrypted: bool) -> Result<(), String> {
     let in_clear = matches!(header_of(file), Ok(Some(None)));
     let before = Marker::read(file).filter(|marker| !marker.sealed && in_clear).and_then(|marker| marker.from);
     Note::change(file, |note| {
         note.unsure = false;
-        note.plain = in_clear && (note.plain || encrypted.is_none());
+        note.plain = in_clear && (note.plain || !encrypted);
         if let Some(Is::Sealed(id)) = before {
             note.ids.insert(id);
         }
-    })?;
+    })
+}
+
+/// With nothing encrypted beside it, that a mailbox is in the clear needs no saying.
+fn forget_plain(file: &Path) {
+    if fs::symlink_metadata(beside(file, seal::FOLDER)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        && let Err(e) = Note::change(file, |note| note.plain = false)
+    {
+        log::warn!("{}: what is remembered of its encryption couldn't be changed ({e})", file.display());
+    }
+}
+
+/// Step 5: what is left of the old form `from` goes, but for `keep`, and, when the mailbox was
+/// `encrypted`, those of the plain copies beside it that its owner agreed to lose; then the file that
+/// says a conversion began, unless the computer refused to remove something of ours (then the owner
+/// sees to it: [`left_behind`]). What is still there: that, and what was left on purpose (`keep`, a
+/// cloud drive's stand-ins, files that aren't ours, reports that may be another mailbox's).
+///
+/// The mailbox has its new form already: nothing here says that it hasn't. (An error is a test's.)
+fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, keep: &Keep) -> Result<Vec<PathBuf>, String> {
+    let file = &resolve(path);
+    // (First: with `<file>.converting` gone, a mailbox in the clear with encrypted content beside it
+    // is one put in another's place, unless this says otherwise. So that file stays without it.)
+    let noted = note_change(file, encrypted.is_some());
+    if let Err(e) = &noted {
+        log::warn!("{}: what is remembered of its encryption couldn't be written ({e})", file.display());
+    }
     pack::forget(&from.content);
     let Left { mut left, again } = remove_form(from, keep);
     passed(8)?;
     // (What the mailbox file, its index and the other form's were being written as: a save's, and
     // this conversion's own if it was cut short, which may be the clear form.)
     let temps = temporaries(file, encrypted.is_some());
-    let mut refused = again;
+    let mut refused = again || noted.is_err();
     if let Some(is_agreed) = encrypted {
         refused |= !gone(&beside(file, WORDS));
         for copy in plain_copies(path).iter().filter(|copy| is_agreed(copy)) {
@@ -1378,10 +1476,7 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
         let _ = fs::remove_file(beside(file, CONVERTING));
         sync_dir_of(file);
     }
-    // (With nothing encrypted beside it, that it is in the clear needs no saying.)
-    if in_clear && fs::symlink_metadata(beside(file, seal::FOLDER)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-        Note::change(file, |note| note.plain = false)?;
-    }
+    forget_plain(file);
     Ok(left)
 }
 
@@ -1451,7 +1546,7 @@ fn remove_form(form: &Form, keep: &Keep) -> Left {
                 let name = entry.file_name();
                 let ours = entry.file_type().is_ok_and(|t| t.is_file())
                     && name.to_str().is_some_and(|n| match Digest::parse(n) {
-                        Some(name) => n.starts_with(folder) && !keep.files.contains(&name),
+                        Some(name) => n.starts_with(folder) && !keep.stays(&name),
                         None => n.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(n, stem)),
                     });
                 if ours && !remove_content(&entry.path()) {
@@ -1461,7 +1556,7 @@ fn remove_form(form: &Form, keep: &Keep) -> Left {
             remove_emptied(&sub.path());
         }
         for (n, _) in pack::on_disk(&form.content) {
-            if !keep.all && !keep.packs.contains(&n) && !pack::remove(&form.content, n) {
+            if !keep.pack_stays(n) && !pack::remove(&form.content, n) {
                 out.again = true;
             }
         }
@@ -1477,10 +1572,21 @@ fn remove_form(form: &Form, keep: &Keep) -> Left {
     out
 }
 
-/// Take away what a conversion of the mailbox at `path` that was cut short, or that the computer
-/// refused part of, left beside it: whichever form its file, just opened, does not have. Not while
-/// another program holds the mailbox: that one may be converting it at this moment.
-pub(super) fn clean_up(path: &Path) {
+/// The other form of the mailbox `file` than the one it has: by its folders' names alone.
+fn other_form(file: &Path, sealed: bool) -> Form {
+    Form {
+        vault: None,
+        content: beside(file, if sealed { PLAIN } else { seal::FOLDER }),
+        documents: beside(file, if sealed { PLAIN_DAV } else { SEALED_DAV }),
+    }
+}
+
+/// Look at what a conversion of the mailbox at `path` that was cut short, or that the computer refused
+/// part of, left beside it: which form is the mailbox's is noted while that can still be told (from
+/// here on the file changes), and `<file>.converting` goes once nothing else of it is there. **No
+/// content, document or copy is removed.** Not while another program holds the mailbox: that one may
+/// be converting it at this moment.
+pub(super) fn look_beside(path: &Path) {
     if !unfinished(path) {
         return;
     }
@@ -1490,12 +1596,12 @@ pub(super) fn clean_up(path: &Path) {
     };
     let shared = shared(path);
     let _held = lock(&shared.state);
-    clean_up_now(path, ours.is_some());
+    look(path, ours.is_some());
 }
 
-/// [`clean_up`], for who has its state and, when it is `locked`, the mailbox's lock (there may be no
-/// locks to be had: then only what a switch left is tidied up, not what may still be being written).
-fn clean_up_now(path: &Path, locked: bool) {
+/// [`look_beside`], for who has its state and, when it is `locked`, the mailbox's lock (there may be
+/// no locks to be had: then what may still be being written isn't noted as given up).
+fn look(path: &Path, locked: bool) {
     let file = &resolve(path);
     let Some(marker) = Marker::read(file) else { return };
     // Only beside a mailbox that opens: one whose key isn't here is left as it is.
@@ -1503,60 +1609,158 @@ fn clean_up_now(path: &Path, locked: bool) {
     if !matches!(header_of(file), Ok(Some(_))) {
         return;
     }
-    let sealed = vault.is_some();
-    // The other form of what it is now: by its folders' names alone.
-    let other = Form {
-        vault: None,
-        content: beside(file, if sealed { PLAIN } else { seal::FOLDER }),
-        documents: beside(file, if sealed { PLAIN_DAV } else { SEALED_DAV }),
-    };
+    let other = other_form(file, vault.is_some());
+    let no_folders = [&other.content, &other.documents].iter().all(|dir| fs::symlink_metadata(dir).is_err());
     // Cut short as it was written, before anything else was made.
-    if marker.run.is_none() && [&other.content, &other.documents].iter().all(|dir| fs::symlink_metadata(dir).is_err()) {
+    if marker.run.is_none() && !marker.broken && no_folders {
         let _ = fs::remove_file(beside(file, CONVERTING));
         return;
     }
-    let standing =
-        marker.standing(file).filter(|switched| marker.run.is_some() && (*switched || marker.undone || locked) && is_complete(file, &marker.without));
-    let Some(switched) = standing else {
+    let Some(switched) = marker.standing(file).filter(|switched| *switched || marker.undone || locked) else {
         log::warn!("{}: what a change of its encryption left beside it doesn't fit it, and is left alone", file.display());
         if let Err(e) = Note::change(file, |note| note.unsure = true) {
             log::warn!("{}: that couldn't be noted ({e})", file.display());
         }
         return;
     };
-    // (Said before anything goes: from here on the mailbox file may change.)
+    // (Said while it can be told: from here on the mailbox file may change.)
     let said = if switched { marker.switched } else { marker.undone };
-    if !said && let Err(e) = Marker::add(file, if switched { "switched\n" } else { "undone\n" }) {
-        log::warn!("{}: what a change of its encryption left beside it can't be tidied up yet ({e})", file.display());
+    let noted = if said { Ok(()) } else { Marker::add(file, if switched { "switched\n" } else { "undone\n" }).map_err(io_error) };
+    if let Err(e) = noted.and_then(|()| note_change(file, vault.is_some())) {
+        log::warn!("{}: what a change of its encryption left beside it couldn't be noted yet ({e})", file.display());
         return;
     }
-    // Turned on, and past the switch: the plain copies its owner agreed to lose go too.
-    let is_agreed = |copy: &Path| copy_line(file, copy).is_some_and(|line| marker.copies.contains(&line));
-    let encrypted: Option<&dyn Fn(&Path) -> bool> = if sealed && switched { Some(&is_agreed) } else { None };
-    // (Before the switch, what is there of the other form is a copy, and nothing of it is kept.)
-    let keep = if switched { marker.keep } else { Keep::default() };
-    match finish(path, &other, encrypted, &keep) {
-        Ok(left) if left.is_empty() => log::info!("{}: what a change of its encryption left beside it is gone", file.display()),
-        Ok(left) => log::warn!("{}: {} files or folders of before its encryption changed couldn't be removed", file.display(), left.len()),
-        Err(e) => log::warn!("{}: {e}", file.display()),
+    if no_folders && parts_left(file, &marker, vault.is_some()).is_empty() {
+        let _ = fs::remove_file(beside(file, CONVERTING));
+        sync_dir_of(file);
+        forget_plain(file);
+        return;
     }
+    log::warn!("{}: files from a change of its encryption are beside it, for its owner to see to (File › Info)", file.display());
 }
 
-/// [`clean_up`] on a thread of its own, if there is anything to do: for whoever just opened the
-/// mailbox and mustn't wait for the disk (File › Open). Its saves wait for it meanwhile. Not without
-/// the mailbox's lock, which not every program that opens a mailbox takes (`mailcraft-cli run`, for
-/// one it only reads), nor where there are no locks to be had: a window's start does it there.
-pub(crate) fn clean_up_later(path: &Path) {
+/// [`look_beside`] on a thread of its own, if there is anything to look at: for whoever just opened
+/// the mailbox and mustn't wait for the disk (File › Open). Its saves wait for it meanwhile. Not
+/// without the mailbox's lock, which not every program that opens a mailbox takes (`mailcraft-cli
+/// run`, for one it only reads), nor where there are no locks to be had: a window's start does it
+/// there.
+pub(crate) fn look_later(path: &Path) {
     if unfinished(path)
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {
         let path = path.to_path_buf();
         // (With no thread to be had, the next opening does it.)
-        let _ = std::thread::Builder::new().name("mailbox tidying".into()).spawn(move || {
-            clean_up(&path);
+        let _ = std::thread::Builder::new().name("mailbox look".into()).spawn(move || {
+            look_beside(&path);
             drop(ours);
         });
     }
+}
+
+/// What `marker` left beside the mailbox `file` other than folders: files saves and the conversion were
+/// writing, and, beside one that is `sealed`, its word index and the plain copies that were to go.
+fn parts_left(file: &Path, marker: &Marker, sealed: bool) -> Vec<PathBuf> {
+    let mut out = temporaries(file, sealed);
+    if sealed {
+        out.push(beside(file, WORDS));
+        if marker.sealed && !marker.broken {
+            out.extend(plain_copies(file).into_iter().filter(|copy| is_named(file, marker, copy)));
+        }
+    }
+    out.retain(|p| fs::symlink_metadata(p).is_ok());
+    out
+}
+
+/// Whether `marker` says that the owner agreed to lose the plain copy `copy`.
+fn is_named(file: &Path, marker: &Marker, copy: &Path) -> bool {
+    copy_line(file, copy).is_some_and(|line| marker.copies.contains(&line))
+}
+
+/// What a change of the encryption of the mailbox at `path` left beside it, for its owner to remove
+/// ([`remove_left`]) or move aside ([`set_aside`]): the folders of the form it doesn't have, there
+/// whatever the reason, and what else that change left. While there is any, its encryption can't be
+/// changed. Nothing when the mailbox file can't be looked at.
+pub fn left_behind(path: &Path) -> Vec<PathBuf> {
+    let file = resolve(path);
+    let Ok(Some(head)) = header_of(&file) else { return Vec::new() };
+    let other = other_form(&file, head.is_some());
+    let mut out: Vec<PathBuf> = [other.content, other.documents].into_iter().filter(|dir| fs::symlink_metadata(dir).is_ok()).collect();
+    if let Some(marker) = Marker::read(&file) {
+        out.extend(parts_left(&file, &marker, head.is_some()));
+        out.push(beside(&file, CONVERTING));
+    }
+    out
+}
+
+/// The owner said that what is left beside the mailbox at `path` ([`left_behind`]) is to go. It does as
+/// far as `<file>.converting` and the mailbox file agree that it is spare, and all that the mailbox
+/// names is in its own folder: else an error, and nothing is removed. What is still there.
+pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
+    let file = &resolve(path);
+    let ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
+    let shared = shared(path);
+    let _held = lock(&shared.state);
+    let sealed = vault_of(file)?.is_some();
+    look(path, ours.is_some());
+    let Some(marker) = Marker::read(file) else {
+        return if left_behind(path).is_empty() { Ok(Vec::new()) } else { Err(UNFIT.into()) };
+    };
+    let Some(switched) = marker.standing(file).filter(|_| is_complete(file, &marker.without)) else {
+        return Err(UNFIT.into());
+    };
+    let is_agreed = |copy: &Path| is_named(file, &marker, copy);
+    // Turned on, and past the switch: the plain copies its owner agreed to lose go too.
+    let encrypted: Option<&dyn Fn(&Path) -> bool> = if sealed && switched { Some(&is_agreed) } else { None };
+    // (Before the switch, what is there of the other form is a copy, and nothing of it is kept.)
+    let mut keep = if switched { marker.keep.clone() } else { Keep::default() };
+    let other = other_form(file, sealed);
+    // (What an encrypted copy names can't be told without its key: with one there, all of it stays.)
+    keep.all |= !sealed && !sealed_beside(file).is_empty();
+    finish(path, &other, encrypted, &keep)?;
+    Ok(left_behind(path))
+}
+
+/// The end of the name of a folder moved aside, before the time it was.
+const ASIDE: &str = ".aside-";
+
+/// The owner said that the folders left beside the mailbox at `path` ([`left_behind`]) are to be moved
+/// aside: each is renamed where it is, and nothing is removed but `<file>.converting`. Their new names.
+pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
+    let file = &resolve(path);
+    let _ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
+    let shared = shared(path);
+    let _held = lock(&shared.state);
+    let sealed = vault_of(file)?.is_some();
+    if header_of(file)?.is_none() {
+        return Err(PLAIN_HERE.into());
+    }
+    note_change(file, sealed)?;
+    let other = other_form(file, sealed);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_secs());
+    let mut out = Vec::new();
+    for dir in [&other.content, &other.documents] {
+        if fs::symlink_metadata(dir).is_err() {
+            continue;
+        }
+        let to = (0..100u32)
+            .map(|n| beside(dir, &if n == 0 { format!("{ASIDE}{now}") } else { format!("{ASIDE}{now}-{n}") }))
+            .find(|to| fs::symlink_metadata(to).is_err())
+            .ok_or("no name is free to move it to")?;
+        pack::forget(dir);
+        fs::rename(dir, &to).map_err(|e| format!("{}: {e}", dir.display()))?;
+        out.push(to);
+    }
+    if unfinished(path) {
+        fs::remove_file(beside(file, CONVERTING)).map_err(io_error)?;
+    }
+    sync_dir_of(file);
+    forget_plain(file);
+    Ok(out)
+}
+
+/// The folders of the forms `ends` beside the mailbox `file` that were moved aside ([`set_aside`]).
+pub(super) fn moved_aside(file: &Path, ends: &[&str]) -> Vec<PathBuf> {
+    ends.iter().flat_map(|end| kept_aside(file, &[&format!("{}{ASIDE}", end.trim_start_matches('.'))])).collect()
 }
 
 /// Whether part of what the mailbox at `path` was before its encryption changed is still beside it:
@@ -1565,7 +1769,12 @@ pub fn unfinished(path: &Path) -> bool {
     fs::symlink_metadata(beside(&resolve(path), CONVERTING)).is_ok()
 }
 
-/// Whether that doesn't fit the mailbox file there is now, and is left alone ([`LEFT_ALONE`]).
+#[cfg(test)]
+pub(super) fn is_marker_broken(path: &Path) -> bool {
+    Marker::read(&resolve(path)).is_some_and(|marker| marker.broken)
+}
+
+/// Whether that doesn't fit the mailbox file there is now, so that it is only moved aside.
 pub fn left_alone(path: &Path) -> bool {
     unfinished(path) && Note::read(&resolve(path)).unsure
 }

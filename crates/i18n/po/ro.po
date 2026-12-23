@@ -653,6 +653,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "Este ales un certificat sau o cheie pentru semnare"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "O modificare a criptării acestei cutii poștale a lăsat lângă ea aceste fișiere și foldere:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2091,12 +2097,6 @@ msgstr "O programare pe care aceasta ar muta-o este modificată în propria fere
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "O autoritate de pe drumul spre una de încredere nu permite folosirea certificatului în acest fel."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "Aici era păstrată o cutie poștală criptată, iar conținutul ei criptat este încă alături. Dar fișierul ei lipsește sau în locul lui se află altul, necriptat. Poate că o unitate cloud nu l-a adus încă aici sau cineva l-a înlocuit."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6748,6 +6748,12 @@ msgstr[2] "Criptat la Trimitere către {n} de destinatari și dumneavoastră"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Lângă această cutie poștală se află conținut criptat, dar fișierul ei nu este criptat sau lipsește. Poate că modificarea criptării nu se terminase când computerul s-a oprit sau folderul a fost copiat, o unitate cloud nu a adus încă fișierul aici sau cineva l-a înlocuit."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Se criptează cutia poștală…"
 
@@ -7254,17 +7260,35 @@ msgstr "Semnătură din fișier"
 msgid "File:"
 msgstr "Fișier:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării care nu se potrivesc cu fișierul ei actual: poate că acesta a fost înlocuit sau modificat pe alt computer. MailCraft nu se atinge de ele, pentru că pot conține singura copie a unor mesaje."
+msgid "Files Left by a Change of Encryption"
+msgstr "Fișiere rămase după o modificare a criptării"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării ei, care pot conține e-mailuri necriptate. MailCraft încearcă din nou să le elimine la următoarea deschidere a cutiei poștale."
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării care nu se potrivesc cu fișierul ei actual: poate că acesta a fost înlocuit sau modificat pe alt computer. Pot conține singura copie a unor mesaje:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării, care pot conține mesaje necriptate:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării: consultați Fișier › Informații."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7281,8 +7305,8 @@ msgstr "Fișierele de acest tip pot conține macrocomenzi, care rulează ca prog
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "Fișierele scrise pentru modificare nu au putut fi eliminate și pot conține e-mailuri necriptate. Închideți ce le-ar putea folosi (o copiere de rezervă, un antivirus): MailCraft încearcă din nou la următoarea deschidere a cutiei poștale."
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "Fișierele scrise pentru modificare nu au putut fi eliminate și pot conține mesaje necriptate. Închideți ce le-ar putea folosi (o copie de rezervă, un antivirus), apoi eliminați-le în Fișier › Informații."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8883,6 +8907,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Dacă pagina Google spune că setarea nu este disponibilă, fie verificarea în doi pași este dezactivată, fie contul nu permite parole pentru aplicații (unele conturi de serviciu sau de școală, conturile cu Protecție avansată și conturile a căror verificare în doi pași folosește doar chei de securitate)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "Dacă alt computer partajează acest folder, lăsați-l mai întâi să termine și lăsați folderul să se actualizeze. Dacă ați pus la loc un fișier dintr-o copie de rezervă sau nu sunteți sigur, puneți-le deoparte: sunt redenumite pe loc și nu se pierde nimic."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8977,6 +9007,12 @@ msgstr "Dacă aveți propriul cont de administrator, prima opțiune vă permite 
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Dacă aveți unul, lipiți aici ID-ul aplicației (client). Provine dintr-o înregistrare de aplicație Microsoft Entra: un client public cu URI-ul de redirecționare http://localhost, pentru conturi din orice director și conturi personale."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "Dacă le eliminați, ceea ce conțin doar ele se pierde definitiv."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12184,6 +12220,12 @@ msgid "Move Rule"
 msgstr "Mutare regulă"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "Pune deoparte"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13831,6 +13873,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "Nu mai aveți nimic altceva în calendar la acea oră."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "Nu a fost nimic de mutat. Criptarea cutiei poștale poate fi modificată din nou."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13985,6 +14033,12 @@ msgstr "Nu s-a făcut nimic: ce a cerut agentul s-a schimbat după ce ați fost 
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Nu s-a făcut nimic: ceea ce vi s-a cerut s-a schimbat între timp. Încercați din nou."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "Nu a fost eliminat nimic. Folderele se află lângă cutia poștală sub aceste nume. Ștergeți-le personal când sunteți sigur că nu aveți nevoie de ele:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16514,6 +16568,12 @@ msgstr "Eliminare calendar partajat"
 msgid "Remove Shared Mailbox"
 msgstr "Eliminare cutie poștală partajată"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "Elimină"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16595,6 +16655,12 @@ msgstr "Eliminați linkul"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Elimină datele locale"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "Elimină sau pune deoparte…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17869,6 +17935,12 @@ msgstr "Al doilea fus orar"
 #, fuzzy
 msgid "Security"
 msgstr "Securitate"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "Se lucrează la fișierele de lângă cutia poștală…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21734,6 +21806,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "Fișierele necriptate sunt eliminate după aceea. O unitate SSD, un instantaneu sau o copie de rezervă poate păstra în continuare ce era în ele."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "Fișierele rămase după modificarea criptării cutiei poștale au fost eliminate."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23515,6 +23593,12 @@ msgstr "Acestea sunt întâlniri organizate de altcineva; sunteți invitat la el
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "Acestea se află încă acolo, pentru că sunt în uz sau conțin ceva ce nu a putut fi citit ori de care are nevoie o copie criptată. Puteți pune folderele deoparte în Fișier › Informații:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "Acestea se află încă acolo, pentru că nu au putut fi eliminate sau conțin ceva ce nu a putut fi citit ori nu aparține MailCraft. Eliminați-le personal când nu mai aveți nevoie de ele:"
 
@@ -23631,6 +23715,12 @@ msgstr "Sunt eliminate și de pe serverul de e-mail."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Sunt salvate într-un fișier ales de dvs., pe care îl atașați la problema de pe GitHub. Nu sunt puse niciodată în link."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Nu se potrivesc cu fișierul actual al cutiei poștale și pot conține singura copie a unor mesaje, așa că pot fi doar puse deoparte."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27642,12 +27732,6 @@ msgstr "un cont nu poate fi pus înaintea lui însuși"
 msgid "an account has {max} sender addresses at most"
 msgstr "un cont are cel mult {max} adrese de expeditor"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "aici era păstrată o cutie poștală criptată, iar fișierul din locul ei nu este criptat; conținutul ei criptat este încă alături: deschideți-o în fereastra MailCraft ca să spuneți ce este de făcut"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27890,6 +27974,11 @@ msgid "delete it"
 msgstr "șterge"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27900,6 +27989,12 @@ msgstr "termen"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "fiecare destinatar Cci primește un mesaj separat"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "lângă acest fișier de cutie poștală se află conținut criptat, dar fișierul însuși nu este criptat sau lipsește; poate că a fost înlocuit sau o modificare a criptării lui nu s-a terminat: deschideți-l în fereastra MailCraft pentru a spune ce este de făcut"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -27940,8 +28035,8 @@ msgstr "textul căutat și cel înlocuitor trebuie să fie pe o singură linie"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "lângă cutia poștală se află fișiere de la o modificare anterioară a criptării care nu se potrivesc cu fișierul ei actual; nu s-a modificat nimic, iar ele rămân neatinse"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "lângă cutia poștală se află încă fișiere de la o modificare anterioară a criptării; nu s-a schimbat nimic: Fișier › Informații le afișează și le poate elimina sau pune deoparte"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29204,6 +29299,11 @@ msgstr "revocare"
 msgid "safe"
 msgstr "safe"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29257,6 +29357,11 @@ msgstr "selectați întâi o sarcină"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "selectați întâi o programare"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29933,6 +30038,12 @@ msgstr "fișierul este gol"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "fișierul este mai mare decât poate fi un fișier de chei publice (1 MB)"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "fișierele de la modificarea anterioară nu se potrivesc cu fișierul actual al cutiei poștale și pot conține singura copie a unor mesaje; nu a fost eliminat nimic: puneți-le în schimb deoparte"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -34307,6 +34418,30 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "Aici era păstrată o cutie poștală criptată, iar conținutul ei criptat este încă alături. Dar fișierul ei lipsește sau în locul lui se află altul, necriptat. Poate că o unitate cloud nu l-a adus încă aici sau cineva l-a înlocuit."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării care nu se potrivesc cu fișierul ei actual: poate că acesta a fost înlocuit sau modificat pe alt computer. MailCraft nu se atinge de ele, pentru că pot conține singura copie a unor mesaje."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Lângă cutia poștală se află încă fișiere de la o modificare a criptării ei, care pot conține e-mailuri necriptate. MailCraft încearcă din nou să le elimine la următoarea deschidere a cutiei poștale."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "Fișierele scrise pentru modificare nu au putut fi eliminate și pot conține e-mailuri necriptate. Închideți ce le-ar putea folosi (o copiere de rezervă, un antivirus): MailCraft încearcă din nou la următoarea deschidere a cutiei poștale."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "aici era păstrată o cutie poștală criptată, iar fișierul din locul ei nu este criptat; conținutul ei criptat este încă alături: deschideți-o în fereastra MailCraft ca să spuneți ce este de făcut"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "lângă cutia poștală se află fișiere de la o modificare anterioară a criptării care nu se potrivesc cu fișierul ei actual; nu s-a modificat nimic, iar ele rămân neatinse"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

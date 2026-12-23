@@ -6,8 +6,8 @@
 //! in the clear in an encrypted mailbox's place is to be opened. (At launch the opening screen asks
 //! both: [`crate::opening`].)
 //!
-//! - **The owner's own clicks alone.** `ui.encryptMailbox`, `ui.decryptMailbox` and
-//!   `ui.showRecoveryKey` only open the question, and only for the owner: the control channel, a
+//! - **The owner's own clicks alone.** `ui.encryptMailbox`, `ui.decryptMailbox`,
+//!   `ui.encryptionLeftovers` and `ui.showRecoveryKey` only open the question, and only for the owner: the control channel, a
 //!   script and an agent are refused ([`refuse`]), an agent may never run them (`NEVER` in the
 //!   engine's `agent.rs`), and every button here does nothing for input the control channel
 //!   injected ([`by_owner`]).
@@ -19,6 +19,10 @@
 //!   made and already in the system's credential store; one group of it typed back. Only then is
 //!   the mailbox converted ([`mailcraft_host::mailbox_keys`]), on the host's thread, with the window
 //!   showing how far it is and taking nothing else meanwhile.
+//! - **What an interrupted change left is the owner's to see to.** It is listed in File › Info, and
+//!   goes, or is moved aside, when they say so (`ui.encryptionLeftovers`); a start removes nothing.
+//! - **Files are named, not where they are** ([`crate::file_names`]), but for what the owner is to
+//!   remove by hand, once it is all in the mailbox's own folder.
 //! - **Only the mailbox it was asked for.** Another can take its place while a page is up (one that
 //!   was still being read, a file the system hands over): the question is then called off
 //!   ([`call_off_if_moved`]), and nothing is converted.
@@ -29,7 +33,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Margin, TextEdit, Ui};
 use mailcraft_engine::store::convert::{
-    ConvertProgress, Converted, Lost, accept_plain, in_sealed_place, leans_on_folder, plain_copies, unsure_reports,
+    ConvertProgress, Converted, Lost, accept_plain, in_sealed_place, leans_on_folder, left_alone, left_behind, plain_copies, unfinished,
+    unsure_reports,
 };
 use mailcraft_host::mailbox_keys::{Answer, Job, Prepared};
 use serde_json::{Value, json};
@@ -52,7 +57,7 @@ pub(crate) const MAX_TYPED: usize = 200;
 /// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
 /// shown through `tl!`.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const SAID_ELSEWHERE: [&str; 12] = [
+pub(crate) const SAID_ELSEWHERE: [&str; 13] = [
     tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
     tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
     tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
@@ -68,16 +73,19 @@ pub(crate) const SAID_ELSEWHERE: [&str; 12] = [
     ),
     tl_later!("the mailbox is open in another MailCraft: close it there, and try again"),
     tl_later!(
-        "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+        "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
     ),
     tl_later!(
         "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
     ),
     tl_later!(
-        "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+        "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
     ),
     tl_later!(
-        "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+        "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+    ),
+    tl_later!(
+        "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
     ),
 ];
 
@@ -102,6 +110,13 @@ enum Step {
         wrong: bool,
     },
     TurnOff,
+    /// What a change of its encryption left: to be removed, unless it doesn't `fit`, or moved aside.
+    Left {
+        files: Vec<PathBuf>,
+        fit: bool,
+    },
+    /// That is being done.
+    Clearing,
     /// Under way: to the encrypted form, or back.
     Converting {
         progress: Arc<ConvertProgress>,
@@ -145,13 +160,16 @@ pub(crate) struct State {
     opening: Option<PathBuf>,
     /// What `file.encryption` said, of which mailbox and opening.
     known: Option<(PathBuf, u64, Known)>,
+    /// The opening whose leftovers were looked for, to tell the owner of them once.
+    told_of: Option<u64>,
 }
 
 #[derive(Clone, Default)]
 struct Known {
     encrypted: bool,
-    unfinished: bool,
     left_alone: bool,
+    /// What a change of its encryption left.
+    left: Vec<String>,
     /// What is in the clear beside it, encrypted as it is.
     in_the_clear: Vec<String>,
     /// When it is asked again (milliseconds): the owner may be removing what is told here.
@@ -173,6 +191,8 @@ impl State {
             Some(Step::Show(_)) => json!("recoveryKey"),
             Some(Step::TypeBack { .. }) => json!("typeBack"),
             Some(Step::TurnOff) => json!("turnOff"),
+            Some(Step::Left { .. }) => json!("leftovers"),
+            Some(Step::Clearing) => json!("clearing"),
             Some(Step::Converting { .. }) => json!("converting"),
             Some(Step::Missing { gone: false, .. }) => json!("away"),
             Some(Step::Missing { .. }) => json!("missing"),
@@ -199,7 +219,8 @@ pub(crate) fn enabled(app: &MailApp) -> bool {
     app.services.mailbox_keys.is_some() && app.session.path.is_some() && app.autosave && !app.data_removed && app.mailbox_encryption.step.is_none()
 }
 
-/// The owner asked for `id` (`ui.encryptMailbox`, `ui.decryptMailbox`, `ui.showRecoveryKey`).
+/// The owner asked for `id` (`ui.encryptMailbox`, `ui.decryptMailbox`, `ui.encryptionLeftovers`,
+/// `ui.showRecoveryKey`).
 pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
     if !by_owner(app) {
         return refuse();
@@ -219,6 +240,7 @@ pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
             app.mailbox_encryption.step = Some(Step::TurnOn { copies, leaning, unsure: unsure_reports(&path) });
         }
         "ui.decryptMailbox" => app.mailbox_encryption.step = Some(Step::TurnOff),
+        "ui.encryptionLeftovers" => app.mailbox_encryption.step = Some(Step::Left { files: left_behind(&path), fit: !left_alone(&path) }),
         _ => ask(app, Job::Recovery { path }, Step::Asking),
     }
     Ok(json!({"pending": "encryption"}))
@@ -280,8 +302,28 @@ fn begin_queued(app: &mut MailApp) {
     }
 }
 
+/// Once an opening: that a change of the mailbox's encryption left something beside it.
+fn tell_of_left(app: &mut MailApp) {
+    let opening = app.session.openings();
+    if app.mailbox_encryption.told_of == Some(opening) || app.services.mailbox_keys.is_none() || !app.autosave {
+        return;
+    }
+    let Some(path) = &app.session.path else { return };
+    let left = unfinished(path);
+    app.mailbox_encryption.told_of = Some(opening);
+    if left {
+        app.status(tl!("Files from a change of the mailbox's encryption are still beside it: see File › Info."));
+    }
+}
+
+/// `text`, which the engine or the host said, in the owner's language and with files' names alone.
+fn said(text: &str) -> String {
+    crate::file_names::names_only(tl!(text))
+}
+
 /// Once a frame: what the host answered.
 pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
+    tell_of_left(app);
     begin_queued(app);
     if app.mailbox_encryption.queued.is_some() {
         crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
@@ -304,6 +346,21 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
         Ok(Answer::Prepared(prepared)) => state.step = Some(Step::Show(prepared)),
         Ok(Answer::Recovery(text)) => state.step = Some(Step::ShowAgain(text)),
         Ok(Answer::Forgotten) => {}
+        Ok(Answer::Removed(left)) if left.is_empty() => app.status(tl!("The files the change of the mailbox's encryption left are gone.")),
+        Ok(Answer::Removed(left)) => {
+            let mut lines = vec![tl!("These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:").to_string()];
+            lines.extend(left.iter().map(|p| name_of(p)));
+            state.step = Some(Step::Said(lines));
+        }
+        Ok(Answer::MovedAside(now)) => {
+            let mut lines = vec![tl!("Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:").to_string()];
+            lines.extend(now.iter().map(|p| name_of(p)));
+            state.step = Some(Step::Said(if now.is_empty() {
+                vec![tl!("Nothing had to be moved. The mailbox's encryption can be changed again.").to_string()]
+            } else {
+                lines
+            }));
+        }
         Ok(Answer::Converted(done)) => converted(app, &done, matches!(was, Some(Step::Converting { on: true, .. }))),
         Ok(Answer::Missing { lost, prepared }) => state.step = Some(Step::Missing { gone: !lost.looks_away(), lost, prepared }),
         Ok(Answer::Unlocked { kept }) => {
@@ -316,18 +373,29 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
         }
         Err(why) => match app.mailbox_encryption.opening.take() {
             Some(path) => {
-                app.mailbox_encryption.step =
-                    Some(Step::Unlock { path, typed: Zeroizing::new(String::new()), shown: false, why: tl!(&why).to_string() })
+                app.mailbox_encryption.step = Some(Step::Unlock { path, typed: Zeroizing::new(String::new()), shown: false, why: said(&why) })
             }
             None => {
-                let mut lines: Vec<String> = why.lines().map(|line| tl!(line).to_string()).collect();
-                if let Some(Step::Converting { .. }) = was {
+                let mut lines: Vec<String> = why.lines().map(said).collect();
+                // (Its file says whether it was: only what is so is said.)
+                if let Some(Step::Converting { on, .. }) = was
+                    && app
+                        .mailbox_encryption
+                        .of
+                        .as_ref()
+                        .is_some_and(|(path, _)| matches!(mailcraft_engine::store::sealed_id(path), Ok(id) if id.is_some() != on))
+                {
                     lines.insert(0, tl!("The mailbox's encryption wasn't changed.").to_string());
                 }
                 app.mailbox_encryption.step = Some(Step::Said(lines));
             }
         },
     }
+}
+
+/// The name of `file`, without where it is.
+fn name_of(file: &std::path::Path) -> String {
+    file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 fn converted(app: &mut MailApp, done: &Converted, on: bool) {
@@ -345,7 +413,7 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
             tl!("These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:")
                 .to_string(),
         );
-        lines.extend(done.aside.iter().map(|p| p.display().to_string()));
+        lines.extend(done.aside.iter().map(|p| name_of(p)));
     }
     if done.left.is_empty() {
         if done.missing == 0 && done.aside.is_empty() {
@@ -358,7 +426,7 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         } else {
             tl!("These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:").to_string()
         });
-        lines.extend(done.left.iter().map(|p| p.display().to_string()));
+        lines.extend(done.left.iter().map(|p| name_of(p)));
     }
     app.mailbox_encryption.step = Some(Step::Said(lines));
 }
@@ -368,6 +436,7 @@ enum Pressed {
     Close,
     Next,
     Copy,
+    MoveAside,
 }
 
 /// Another mailbox is open than the one the question is about: it is called off, the key made for it
@@ -375,7 +444,15 @@ enum Pressed {
 fn call_off_if_moved(app: &mut MailApp) {
     let asks = matches!(
         app.mailbox_encryption.step,
-        Some(Step::TurnOn { .. } | Step::Show(_) | Step::TypeBack { .. } | Step::TurnOff | Step::Missing { .. } | Step::ShowAgain(_))
+        Some(
+            Step::TurnOn { .. }
+                | Step::Show(_)
+                | Step::TypeBack { .. }
+                | Step::TurnOff
+                | Step::Left { .. }
+                | Step::Missing { .. }
+                | Step::ShowAgain(_)
+        )
     );
     let same = app
         .mailbox_encryption
@@ -412,7 +489,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let layer = egui::LayerId::new(egui::Order::Middle, id);
     ctx.memory_mut(|m| m.set_modal_layer(layer));
     ctx.move_to_top(layer);
-    if pressed.is_none() && !matches!(step, Step::Asking | Step::Converting { .. }) && crate::keys::escape(ctx, layer) {
+    if pressed.is_none() && !matches!(step, Step::Asking | Step::Clearing | Step::Converting { .. }) && crate::keys::escape(ctx, layer) {
         pressed = Some(Pressed::Close);
     }
     // The owner's press only: nothing the control channel injected goes on, or closes, any of this.
@@ -421,6 +498,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     match pressed {
         Some(Pressed::Close) => close(app),
         Some(Pressed::Next) => next(app),
+        Some(Pressed::MoveAside) => clear_left(app, false),
         Some(Pressed::Copy) => {
             let text = match &app.mailbox_encryption.step {
                 Some(Step::Show(prepared)) => prepared.recovery(),
@@ -442,8 +520,15 @@ fn close(app: &mut MailApp) {
                 drop(host(Job::Forget { prepared }));
             }
         }
-        step @ Some(Step::Asking | Step::Converting { .. }) => app.mailbox_encryption.step = step,
+        step @ Some(Step::Asking | Step::Clearing | Step::Converting { .. }) => app.mailbox_encryption.step = step,
         _ => {}
+    }
+}
+
+/// Remove what a change of the encryption of the mailbox asked about left, or move it aside.
+fn clear_left(app: &mut MailApp, remove: bool) {
+    if let Some((path, _)) = app.mailbox_encryption.of.clone() {
+        ask(app, Job::Left { path, remove }, Step::Clearing);
     }
 }
 
@@ -452,6 +537,7 @@ fn next(app: &mut MailApp) {
     let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path.clone());
     match (app.mailbox_encryption.step.take(), path) {
         (Some(Step::TurnOn { copies, .. }), Some(path)) => ask(app, Job::Prepare { path, copies }, Step::Asking),
+        (Some(Step::Left { .. }), Some(_)) => clear_left(app, true),
         (Some(Step::Show(prepared)), _) => app.mailbox_encryption.step = Some(Step::TypeBack { prepared, typed: String::new(), wrong: false }),
         (Some(Step::TypeBack { prepared, typed, .. }), Some(path)) => {
             if prepared.has_group(prepared.asked_group(), &typed) {
@@ -481,7 +567,7 @@ fn next(app: &mut MailApp) {
         }
         (Some(Step::PlainHere(path)), _) => match accept_plain(&path) {
             Ok(()) => drop(app.run("file.open", json!({"path": path.to_string_lossy()}))),
-            Err(why) => app.mailbox_encryption.step = Some(Step::Said(vec![why])),
+            Err(why) => app.mailbox_encryption.step = Some(Step::Said(vec![said(&why)])),
         },
         (step, _) => app.mailbox_encryption.step = step,
     }
@@ -568,6 +654,38 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             ));
             pressed = buttons(ui, tl!("Stop Encrypting"), true, true);
         }
+        Step::Left { files, fit } => {
+            ui.label(tl!("A change of this mailbox's encryption left these files and folders beside it:"));
+            named(ui, files);
+            ui.label(tl!(
+                "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+            ));
+            if *fit {
+                ui.label(tl!("If you remove them, what only they hold is gone for good."));
+            } else {
+                ui.label(tl!(
+                    "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+                ));
+            }
+            ui.add_space(6.0);
+            button_row(ui, |ui| {
+                if primary_button(ui, tl!("Move Them Aside"), true).clicked() {
+                    pressed = Some(Pressed::MoveAside);
+                }
+                if *fit && plain_button(ui, tl!("Remove Them")).clicked() {
+                    pressed = Some(Pressed::Next);
+                }
+                if plain_button(ui, tl!("Cancel")).clicked() {
+                    pressed = Some(Pressed::Close);
+                }
+            });
+        }
+        Step::Clearing => {
+            ui.horizontal(|ui| {
+                crate::software::spinner(ui, ui.spacing().interact_size.y, None);
+                ui.label(tl!("Seeing to the files beside the mailbox…"));
+            });
+        }
         Step::Converting { progress, on } => {
             crate::software::repaint_after(ui.ctx(), std::time::Duration::from_millis(100));
             ui.label(if *on { tl!("Encrypting the mailbox…") } else { tl!("Writing the mailbox in the clear…") });
@@ -631,7 +749,7 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
 
 /// What a file in the clear in an encrypted mailbox's place may be; and what going on with it means.
 pub(crate) const PLAIN_WHY: &str = tl_later!(
-    "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+    "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
 );
 pub(crate) const PLAIN_THEN: &str =
     tl_later!("If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is.");
@@ -648,7 +766,7 @@ pub(crate) fn typed_key(ui: &mut Ui, typed: &mut Zeroizing<String>, shown: &mut 
 fn named(ui: &mut Ui, files: &[PathBuf]) {
     // (Every one: what is agreed to is what is shown. The page scrolls.)
     for file in files {
-        ui.label(file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        ui.label(name_of(file));
     }
 }
 
@@ -697,15 +815,15 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         _ => {
             let said = app.session.run("file.encryption", &json!({})).unwrap_or_default();
             let is = |k: &str| said.get(k).and_then(Value::as_bool) == Some(true);
-            let listed = said.get("inTheClear").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-            let mut known = Known {
-                encrypted: is("encrypted"),
-                unfinished: is("unfinished"),
-                left_alone: is("leftAlone"),
-                in_the_clear: listed.iter().filter_map(Value::as_str).map(str::to_string).collect(),
-                until: None,
+            let list = |k: &str| -> Vec<String> {
+                let listed = said.get(k).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+                listed.iter().filter_map(Value::as_str).map(str::to_string).collect()
             };
-            known.until = (known.unfinished || !known.in_the_clear.is_empty()).then(|| crate::now_ms() + 15_000.0);
+            let mut known =
+                Known { encrypted: is("encrypted"), left_alone: is("leftAlone"), left: list("left"), in_the_clear: list("inTheClear"), until: None };
+            // (What the change left is said once, by itself.)
+            known.in_the_clear.retain(|file| !known.left.contains(file));
+            known.until = (!known.left.is_empty() || !known.in_the_clear.is_empty()).then(|| crate::now_ms() + 15_000.0);
             app.mailbox_encryption.known = Some((path, opening, known.clone()));
             known
         }
@@ -718,36 +836,40 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         tl!("The mailbox isn't encrypted on this computer: whoever can read its files can read your mail.")
     };
     ui.label(egui::RichText::new(said).color(t.text_dim));
-    if known.left_alone {
-        ui.label(
-            egui::RichText::new(tl!(
-                "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-            ))
-            .color(t.red),
-        );
-    } else if known.unfinished {
-        ui.label(
-            egui::RichText::new(tl!(
-                "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-            ))
-            .color(t.red),
-        );
+    const SHOWN: usize = 12;
+    let listed = |ui: &mut Ui, files: &[String]| {
+        for file in files.iter().take(SHOWN) {
+            ui.label(file);
+        }
+        let more = files.len().saturating_sub(SHOWN);
+        if more > 0 {
+            ui.label(tln!(more, "and {n} more", "and {n} more"));
+        }
+    };
+    if !known.left.is_empty() {
+        let why = if known.left_alone {
+            tl!(
+                "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+            )
+        } else if known.encrypted {
+            tl!("Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:")
+        } else {
+            tl!("Files from a change of its encryption are still beside it:")
+        };
+        ui.label(egui::RichText::new(why).color(t.red));
+        listed(ui, &known.left);
+        if ui.button(tl!("Remove or Move Them Aside…")).clicked() {
+            let _ = app.run("ui.encryptionLeftovers", json!({}));
+        }
     }
     if !known.in_the_clear.is_empty() {
-        const SHOWN: usize = 12;
         ui.label(
             egui::RichText::new(tl!(
                 "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
             ))
             .color(t.red),
         );
-        for file in known.in_the_clear.iter().take(SHOWN) {
-            ui.label(file);
-        }
-        let more = known.in_the_clear.len().saturating_sub(SHOWN);
-        if more > 0 {
-            ui.label(tln!(more, "and {n} more", "and {n} more"));
-        }
+        listed(ui, &known.in_the_clear);
     }
     ui.horizontal_wrapped(|ui| {
         if known.encrypted {

@@ -25,8 +25,13 @@ send ([Problem reports](#problem-reports)).
   mailbox, us included. Files MailCraft made beside the mailbox before that, older copies of it and
   reports of imports, are deleted, after you are shown them. What can't be deleted, or may belong to
   another mailbox in the same folder, stays readable, and File › Info lists it for as long as it is there.
+  If the computer stops in the middle, what is left of the unencrypted files stays readable too, until
+  you remove it in File › Info: MailCraft doesn't delete it by itself, because it can't be sure that it
+  isn't the only copy of some mail.
   If you stop encrypting, the key stays in the credential store until you remove MailCraft's data, and
-  after that too if encrypted copies are still beside a mailbox you keep; the removal then names it. Settings, downloaded pictures, attachments you opened and what you export
+  after that too if encrypted copies of the mailbox, or encrypted files beside one you keep, are still
+  there; the removal then names it. If only a link to an encrypted mailbox was in MailCraft's folder, the
+  mailbox and its key both stay. Settings, downloaded pictures, attachments you opened and what you export
   aren't covered by it.
 - **Passwords and sign-in tokens** are kept in memory while the program runs. When you let the
   program remember a sign-in, the password or the refresh token goes to your operating system's

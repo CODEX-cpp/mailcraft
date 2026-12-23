@@ -111,6 +111,12 @@ pub enum Job {
         without: Lost,
         progress: Arc<ConvertProgress>,
     },
+    /// What a change of the encryption of the mailbox at `path` left beside it: remove it
+    /// ([`convert::remove_left`]), or move its folders aside ([`convert::set_aside`]).
+    Left {
+        path: PathBuf,
+        remove: bool,
+    },
     /// The recovery key of the encrypted mailbox at `path`, to be shown again.
     Recovery {
         path: PathBuf,
@@ -133,6 +139,10 @@ pub enum Answer {
         lost: Lost,
         prepared: Option<Box<Prepared>>,
     },
+    /// What was left is gone, but for these.
+    Removed(Vec<PathBuf>),
+    /// What was left is moved aside, as these.
+    MovedAside(Vec<PathBuf>),
     Recovery(Zeroizing<String>),
     /// Unlocked; whether the store has the key again.
     Unlocked {
@@ -187,6 +197,8 @@ pub fn run(job: Job, keys: Option<Arc<dyn SecretStore>>) -> Result<Answer, Strin
             Err(Refused::Missing(lost)) => Ok(Answer::Missing { lost, prepared: None }),
             Err(Refused::Why(why)) => Err(why),
         },
+        Job::Left { path, remove: true } => convert::remove_left(&path).map(Answer::Removed),
+        Job::Left { path, remove: false } => convert::set_aside(&path).map(Answer::MovedAside),
         Job::Recovery { path } => {
             let id = store::sealed_id(&path)?.ok_or("this mailbox isn't encrypted")?;
             let key = match keys {

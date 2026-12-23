@@ -651,6 +651,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "署名に使う証明書または鍵が選択されています"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "このメールボックスの暗号化の変更で、次のファイルとフォルダーが隣に残りました:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2085,12 +2091,6 @@ msgstr "これで移動する予定が、別のウィンドウで変更中で保
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "信頼された認証局までの途中にある認証局が、この証明書をこの用途で使うことを許可していません。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "ここには暗号化されたメールボックスが保管されており、暗号化された内容はまだ隣にあります。しかし、そのファイルがないか、暗号化されていない別のファイルに置き換わっています。クラウド ドライブがまだここに届けていないか、誰かが置き換えた可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6731,6 +6731,12 @@ msgstr[0] "送信時に受信者 {n} 人とあなた宛てに暗号化"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "このメールボックスの隣に暗号化されたコンテンツがありますが、メールボックス ファイルは暗号化されていないか、存在しません。コンピューターが停止したときやフォルダーがコピーされたときに暗号化の変更が終わっていなかったか、クラウド ドライブがまだファイルをここに用意していないか、誰かが置き換えた可能性があります。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "メールボックスを暗号化しています…"
 
@@ -7223,17 +7229,35 @@ msgstr "ファイルから読み込んだ署名"
 msgid "File:"
 msgstr "ファイル:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、現在のメールボックス ファイルと合いません。ファイルが置き換えられたか、別のコンピューターで変更された可能性があります。一部のメールの唯一のコピーが含まれている可能性があるため、MailCraft はそのまま残します。"
+msgid "Files Left by a Change of Encryption"
+msgstr "暗号化の変更で残ったファイル"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "暗号化の変更時のファイルがまだメールボックスの隣に残っており、暗号化されていないメールが含まれている可能性があります。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、現在のメールボックス ファイルと合いません。ファイルが置き換えられたか、別のコンピューターで変更された可能性があります。一部のメールの唯一のコピーが含まれている可能性があります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、暗号化されていないメールが含まれている可能性があります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあります。ファイル › 情報をご覧ください。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7250,8 +7274,8 @@ msgstr "この種のファイルにはマクロが含まれることがあり、
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を終了してください。次回メールボックスを開くときに、MailCraft がもう一度試みます。"
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で削除してください。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8846,6 +8870,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Google のページにこの設定は使用できないと表示される場合は、2 段階認証プロセスがオフになっているか、アプリ パスワードを使えないアカウントです (一部の職場や学校のアカウント、高度な保護機能プログラムを使っているアカウント、2 段階認証プロセスにセキュリティ キーだけを使っているアカウント)。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "別のコンピューターがこのフォルダーを共有している場合は、先にその処理を終わらせ、フォルダーが最新になるのを待ってください。バックアップからファイルを戻した場合や、よくわからない場合は、別名で取り置いてください。その場で名前が変わるだけで、何も失われません。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8940,6 +8970,12 @@ msgstr "自分の管理者アカウントがある場合は、最初の選択肢
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "お持ちの場合は、アプリケーション (クライアント) ID をここに貼り付けてください。これは Microsoft Entra アプリの登録から取得します。リダイレクト URI を http://localhost にしたパブリック クライアントで、任意のディレクトリのアカウントと個人用アカウントに対応します。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "削除すると、それらにしか含まれていないものは完全に失われます。"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12139,6 +12175,12 @@ msgid "Move Rule"
 msgstr "ルールの移動"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "別名で取り置く"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13784,6 +13826,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "その時間帯に、予定表にほかの予定はありません。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "移動するものはありませんでした。メールボックスの暗号化は再び変更できます。"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13938,6 +13986,12 @@ msgstr "何も実行されませんでした: エージェントが尋ねた内�
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "何も実行されませんでした: 確認を求めた内容がその後に変更されました。もう一度確認してください。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "何も削除されていません。フォルダーは次の名前でメールボックスの隣にあります。不要だと確信できたら、ご自身で削除してください:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16463,6 +16517,12 @@ msgstr "共有予定表の削除"
 msgid "Remove Shared Mailbox"
 msgstr "共有メールボックスの削除"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "削除する"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16544,6 +16604,12 @@ msgstr "リンクの削除"
 #, fuzzy
 msgid "Remove local data"
 msgstr "ローカル データを削除"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "削除または別名で取り置く…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17813,6 +17879,12 @@ msgstr "第 2 タイム ゾーン"
 #, fuzzy
 msgid "Security"
 msgstr "セキュリティ"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "メールボックスの隣のファイルを処理しています…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21664,6 +21736,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "暗号化されていないファイルは、その後削除されます。ソリッド ステート ドライブ、スナップショット、バックアップには、その内容がまだ残っている可能性があります。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "メールボックスの暗号化の変更で残ったファイルはなくなりました。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23427,6 +23505,12 @@ msgstr "これらは他のユーザーが開催する会議で、自分は招待
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "次のものがまだ残っています。使用中か、読み取れないものや暗号化されたコピーに必要なものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "次のものがまだ残っています。削除できなかったか、読み取れないものや MailCraft のものではないものが含まれているためです。不要になったら、ご自身で削除してください:"
 
@@ -23543,6 +23627,12 @@ msgstr "これらはメール サーバーからも削除されます。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "選択したファイルに保存されます。これを GitHub の問題に添付してください。リンクには含まれません。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "現在のメールボックス ファイルと合わず、一部のメールの唯一のコピーが含まれている可能性があるため、別名で取り置くことしかできません。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27517,12 +27607,6 @@ msgstr "アカウントを自分自身の前に置くことはできません"
 msgid "an account has {max} sender addresses at most"
 msgstr "1 つのアカウントに設定できる差出人アドレスは最大 {max} 件です"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "ここには暗号化されたメールボックスが保管されていましたが、その場所にあるファイルは暗号化されていません。暗号化された内容はまだ隣にあります。MailCraft のウィンドウで開いて、どうするかを選んでください"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27756,6 +27840,11 @@ msgid "delete it"
 msgstr "削除する"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27766,6 +27855,12 @@ msgstr "期限"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "BCC の受信者にはそれぞれ個別のメッセージが送られます"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "このメールボックス ファイルの隣に暗号化されたコンテンツがありますが、ファイル自体は暗号化されていないか、存在しません。置き換えられたか、暗号化の変更が終わっていない可能性があります。MailCraft のウィンドウで開いて、どうするかを指定してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -27806,8 +27901,8 @@ msgstr "期待する内容と置換後の内容は、それぞれ 1 行にして
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "以前の暗号化の変更で作られたファイルがメールボックスの隣にあり、現在のメールボックス ファイルと合いません。何も変更されておらず、そのまま残されます"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "以前の暗号化の変更で作られたファイルがまだメールボックスの隣にあります。何も変更されていません。ファイル › 情報に一覧があり、削除または別名で取り置くことができます"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29071,6 +29166,11 @@ msgstr "失効"
 msgid "safe"
 msgstr "安全"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29124,6 +29224,11 @@ msgstr "先にタスクを選択してください"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "先に予定を選択してください"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29800,6 +29905,12 @@ msgstr "ファイルが空です"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ファイルが公開鍵ファイルとして扱える大きさ (1 MB) を超えています"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "以前の変更で作られたファイルは現在のメールボックス ファイルと合わず、一部のメールの唯一のコピーが含まれている可能性があります。何も削除されていません。代わりに別名で取り置いてください"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -33869,6 +33980,30 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "ここには暗号化されたメールボックスが保管されており、暗号化された内容はまだ隣にあります。しかし、そのファイルがないか、暗号化されていない別のファイルに置き換わっています。クラウド ドライブがまだここに届けていないか、誰かが置き換えた可能性があります。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、現在のメールボックス ファイルと合いません。ファイルが置き換えられたか、別のコンピューターで変更された可能性があります。一部のメールの唯一のコピーが含まれている可能性があるため、MailCraft はそのまま残します。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "暗号化の変更時のファイルがまだメールボックスの隣に残っており、暗号化されていないメールが含まれている可能性があります。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を終了してください。次回メールボックスを開くときに、MailCraft がもう一度試みます。"
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "ここには暗号化されたメールボックスが保管されていましたが、その場所にあるファイルは暗号化されていません。暗号化された内容はまだ隣にあります。MailCraft のウィンドウで開いて、どうするかを選んでください"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "以前の暗号化の変更で作られたファイルがメールボックスの隣にあり、現在のメールボックス ファイルと合いません。何も変更されておらず、そのまま残されます"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

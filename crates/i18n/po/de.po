@@ -614,6 +614,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "Ein Zertifikat oder Schlüssel zum Signieren ist ausgewählt"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "Eine Änderung der Verschlüsselung dieses Postfachs hat diese Dateien und Ordner daneben zurückgelassen:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
@@ -2001,12 +2007,6 @@ msgstr "Ein Termin, der verschoben würde, wird gerade in seinem eigenen Fenster
 #: crates/ui-egui/src/reading/signature.rs
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "Eine Zertifizierungsstelle auf dem Weg zu einer vertrauenswürdigen Stelle erlaubt nicht, das Zertifikat auf diese Weise zu verwenden."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "Hier wurde ein verschlüsseltes Postfach aufbewahrt, und sein verschlüsselter Inhalt liegt noch daneben. Seine Datei fehlt jedoch, oder an ihrer Stelle liegt eine andere, die nicht verschlüsselt ist. Vielleicht hat ein Cloudlaufwerk sie noch nicht hierher gebracht, oder jemand hat sie ersetzt."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6440,6 +6440,12 @@ msgstr[1] "Beim Senden an {n} Empfänger und Sie verschlüsselt"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Neben diesem Postfach liegt verschlüsselter Inhalt, aber die Postfachdatei ist nicht verschlüsselt oder fehlt. Vielleicht war die Änderung der Verschlüsselung noch nicht fertig, als der Computer anhielt oder der Ordner kopiert wurde, ein Cloudlaufwerk hat die Datei noch nicht hierher gebracht, oder jemand hat sie ersetzt."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Das Postfach wird verschlüsselt…"
 
@@ -6906,17 +6912,35 @@ msgstr "Dateisignatur"
 msgid "File:"
 msgstr "Datei:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und passen nicht zu seiner jetzigen Datei: Sie wurde vielleicht ersetzt oder auf einem anderen Computer geändert. MailCraft lässt sie unberührt, weil sie die einzige Kopie mancher E-Mails enthalten können."
+msgid "Files Left by a Change of Encryption"
+msgstr "Reste einer Verschlüsselungsänderung"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und können unverschlüsselte E-Mails enthalten. MailCraft versucht beim nächsten Öffnen des Postfachs erneut, sie zu entfernen."
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und passen nicht zu seiner jetzigen Datei: Sie wurde vielleicht ersetzt oder auf einem anderen Computer geändert. Sie können die einzige Kopie mancher E-Mails enthalten:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und können unverschlüsselte E-Mails enthalten:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach: siehe Datei › Informationen."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -6932,8 +6956,8 @@ msgstr "Dateien wie diese können Makros enthalten, die wie Programme ausgeführ
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "Für die Änderung geschriebene Dateien konnten nicht wieder entfernt werden und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner): MailCraft versucht es beim nächsten Öffnen des Postfachs erneut."
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "Für die Änderung geschriebene Dateien konnten nicht wieder entfernt werden und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner), und entfernen Sie sie dann unter Datei › Informationen."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8439,6 +8463,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Wenn Googles Seite meldet, dass die Einstellung nicht verfügbar ist, ist die Bestätigung in zwei Schritten aus oder das Konto erlaubt keine App-Passwörter (manche Arbeits- oder Schulkonten und Konten mit dem Erweiterten Sicherheitsprogramm)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "Wenn ein anderer Computer diesen Ordner mitbenutzt, lassen Sie ihn zuerst fertig werden und den Ordner aktualisieren. Wenn Sie eine Datei aus einer Sicherung zurückgeholt haben oder unsicher sind, legen Sie sie beiseite: Sie werden an Ort und Stelle umbenannt, und nichts geht verloren."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
 msgstr "Wenn sich kein Browser geöffnet hat, überprüfen Sie, ob auf diesem Computer ein Standardbrowser festgelegt ist (unter Windows: Einstellungen, Apps, Standard-Apps). Klicken Sie anschließend erneut auf „Seite öffnen“."
@@ -8528,6 +8558,12 @@ msgstr "Wenn Sie selbst ein Administratorkonto haben, können Sie sich mit der e
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Falls vorhanden, fügen Sie hier deren Anwendungs-ID (Client-ID) ein. Sie stammt aus einer App-Registrierung in Microsoft Entra: ein öffentlicher Client mit dem Umleitungs-URI http://localhost, für Konten in beliebigen Verzeichnissen und persönliche Konten."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "Wenn Sie sie entfernen, ist endgültig weg, was nur sie enthalten."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -11562,6 +11598,12 @@ msgid "Move Rule"
 msgstr "Regel verschieben"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "Beiseitelegen"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13123,6 +13165,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "Zu dieser Zeit steht sonst nichts in Ihrem Kalender."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "Es musste nichts verschoben werden. Die Verschlüsselung des Postfachs kann wieder geändert werden."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13270,6 +13318,12 @@ msgstr "Es wurde nichts ausgeführt: Das, wonach der Agent gefragt hat, hat sich
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Es wurde nichts getan: Das, wonach Sie gefragt wurden, hat sich inzwischen geändert. Versuchen Sie es erneut."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "Es wurde nichts entfernt. Die Ordner liegen unter diesen Namen neben dem Postfach. Löschen Sie sie selbst, sobald Sie sicher sind, dass Sie sie nicht brauchen:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -15648,6 +15702,12 @@ msgstr "Freigegebenen Kalender entfernen"
 msgid "Remove Shared Mailbox"
 msgstr "Freigegebenes Postfach entfernen"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "Entfernen"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
@@ -15724,6 +15784,12 @@ msgstr "Link entfernen"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Lokale Daten entfernen"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "Entfernen oder beiseitelegen…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -16942,6 +17008,12 @@ msgstr "Zweite Zeitzone"
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 msgid "Security"
 msgstr "Sicherheit"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "Die Dateien neben dem Postfach werden bearbeitet…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -20625,6 +20697,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "Die unverschlüsselten Dateien werden danach entfernt. Ein SSD-Laufwerk, ein Snapshot oder eine Sicherung kann ihren Inhalt trotzdem noch enthalten."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "Die Dateien, die die Änderung der Verschlüsselung zurückgelassen hat, sind weg."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -22311,6 +22389,12 @@ msgstr "Dies sind Besprechungen, die jemand anderes organisiert; Sie sind dazu e
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "Folgendes ist noch vorhanden, weil es verwendet wird oder etwas enthält, das nicht gelesen werden konnte oder das eine verschlüsselte Kopie braucht. Die Ordner können Sie unter Datei › Informationen beiseitelegen:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "Folgendes ist noch vorhanden, weil es nicht entfernt werden konnte oder etwas enthält, das nicht gelesen werden konnte oder nicht von MailCraft stammt. Entfernen Sie es selbst, sobald Sie es nicht mehr brauchen:"
 
@@ -22422,6 +22506,12 @@ msgstr "Sie werden auch vom Mailserver entfernt."
 #: crates/ui-egui/src/report_problem.rs
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Sie werden in einer Datei Ihrer Wahl gespeichert, die Sie dem Issue auf GitHub anhängen. Sie werden niemals in den Link aufgenommen."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Sie passen nicht zur jetzigen Postfachdatei und können die einzige Kopie mancher E-Mails enthalten. Deshalb können sie nur beiseitegelegt werden."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26248,12 +26338,6 @@ msgstr "ein Konto kann nicht vor sich selbst gestellt werden"
 msgid "an account has {max} sender addresses at most"
 msgstr "ein Konto hat höchstens {max} Absenderadressen"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "hier wurde ein verschlüsseltes Postfach aufbewahrt, und die Datei an seiner Stelle ist nicht verschlüsselt; sein verschlüsselter Inhalt liegt noch daneben: Öffnen Sie es im Fenster von MailCraft, um zu sagen, was geschehen soll"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -26485,6 +26569,11 @@ msgid "delete it"
 msgstr "löschen"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -26495,6 +26584,12 @@ msgstr "fällig"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "jeder Bcc-Empfänger erhält eine eigene Nachricht"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "neben dieser Postfachdatei liegt verschlüsselter Inhalt, sie selbst ist aber nicht verschlüsselt oder fehlt; vielleicht wurde sie ersetzt, oder eine Änderung ihrer Verschlüsselung wurde nicht fertig: Öffnen Sie sie im Fenster von MailCraft, um zu sagen, was geschehen soll"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -26535,8 +26630,8 @@ msgstr "Suchtext und Ersatztext müssen auf einer Zeile stehen"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "neben dem Postfach liegen Dateien von einer früheren Änderung der Verschlüsselung, die nicht zu seiner jetzigen Datei passen; es wurde nichts geändert, und sie bleiben unberührt"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "Dateien von einer früheren Änderung der Verschlüsselung liegen noch neben dem Postfach; es wurde nichts geändert: Datei › Informationen listet sie auf und kann sie entfernen oder beiseitelegen"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -27742,6 +27837,11 @@ msgstr "Widerrufs"
 msgid "safe"
 msgstr "sicher"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -27795,6 +27895,11 @@ msgstr "wählen Sie zuerst eine Aufgabe aus"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "wählen Sie zuerst einen Termin aus"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28444,6 +28549,12 @@ msgstr "die Datei ist leer"
 #: crates/engine/src/cmd/keys.rs
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "die Datei ist größer als eine Datei mit öffentlichen Schlüsseln sein darf (1 MB)"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "die Dateien der früheren Änderung passen nicht zur jetzigen Postfachdatei und können die einzige Kopie mancher E-Mails enthalten; es wurde nichts entfernt: Legen Sie sie stattdessen beiseite"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -32502,6 +32613,30 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "Hier wurde ein verschlüsseltes Postfach aufbewahrt, und sein verschlüsselter Inhalt liegt noch daneben. Seine Datei fehlt jedoch, oder an ihrer Stelle liegt eine andere, die nicht verschlüsselt ist. Vielleicht hat ein Cloudlaufwerk sie noch nicht hierher gebracht, oder jemand hat sie ersetzt."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und passen nicht zu seiner jetzigen Datei: Sie wurde vielleicht ersetzt oder auf einem anderen Computer geändert. MailCraft lässt sie unberührt, weil sie die einzige Kopie mancher E-Mails enthalten können."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach und können unverschlüsselte E-Mails enthalten. MailCraft versucht beim nächsten Öffnen des Postfachs erneut, sie zu entfernen."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "Für die Änderung geschriebene Dateien konnten nicht wieder entfernt werden und können unverschlüsselte E-Mails enthalten. Schließen Sie, was sie möglicherweise verwendet (eine Sicherung, ein Virenscanner): MailCraft versucht es beim nächsten Öffnen des Postfachs erneut."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "hier wurde ein verschlüsseltes Postfach aufbewahrt, und die Datei an seiner Stelle ist nicht verschlüsselt; sein verschlüsselter Inhalt liegt noch daneben: Öffnen Sie es im Fenster von MailCraft, um zu sagen, was geschehen soll"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "neben dem Postfach liegen Dateien von einer früheren Änderung der Verschlüsselung, die nicht zu seiner jetzigen Datei passen; es wurde nichts geändert, und sie bleiben unberührt"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"

@@ -745,5 +745,38 @@ fn the_key_of_before_encryption_was_turned_off_goes_or_is_told() {
     std::fs::create_dir_all(&copies).unwrap();
     assert_eq!(remove(), std::slice::from_ref(&entry));
     assert!(store.get(&entry).is_some());
+    // Moved aside, or an encrypted copy of it alone.
+    std::fs::rename(&copies, dir.join("mailbox.mailcraft.sealed.aside-17")).unwrap();
+    assert_eq!(remove(), std::slice::from_ref(&entry));
+    std::fs::remove_dir(dir.join("mailbox.mailcraft.sealed.aside-17")).unwrap();
+    assert!(remove().is_empty());
+    let backup = dir.join("mailbox (backup 2026-10-16).mailcraft");
+    std::fs::write(&backup, [&seal::MAGIC[..], &[0; 40]].concat()).unwrap();
+    assert_eq!(remove(), std::slice::from_ref(&entry));
+    assert!(store.get(&entry).is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The settings folder has a link to an encrypted mailbox kept elsewhere: the link goes, the mailbox
+/// stays, and so does its key.
+#[cfg(unix)]
+#[test]
+fn the_key_of_a_mailbox_whose_link_alone_went_stays() {
+    use mailcraft_engine::store::{self, convert, seal};
+    let dir = std::env::temp_dir().join(format!("mailcraft-removal-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (file, link) = (dir.join("post.mailcraft"), dir.join("mailbox.mailcraft"));
+    store::save(&file, &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    let id = seal::MailboxId::random().unwrap();
+    convert::encrypt(&link, id, &seal::MailboxKey::random().unwrap(), &Default::default(), &Default::default()).unwrap();
+    let entry = mailcraft_host::mailbox_keys::entry(&id);
+    let store = Store::default();
+    store.set(&entry, "key").unwrap();
+    let keys = sealed_keys(Some(&link));
+    std::fs::remove_file(&link).unwrap();
+    forget_sealed_keys(Some(&store), Some(&link), keys);
+    assert!(file.exists() && store.get(&entry).is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }

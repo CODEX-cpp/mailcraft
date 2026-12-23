@@ -335,9 +335,14 @@ const PLAIN_THERE: &str =
     "this mailbox is encrypted, and the file there isn't; nothing was written: save it under another name, or remove that file first";
 
 /// Where whatever MailCraft keeps beside the mailbox file `path` is, in either form, there or not:
-/// its content, its documents, its word index, and what is noted of its encryption.
+/// its content, its documents, its word index, what is noted of its encryption, and the folders moved
+/// aside ([`convert::set_aside`]).
 pub fn parts_beside(path: &Path) -> Vec<PathBuf> {
-    [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS, convert::CONVERTING, convert::NOTE].iter().map(|end| beside(&resolve(path), end)).collect()
+    let file = resolve(path);
+    let mut out: Vec<PathBuf> =
+        [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS, convert::CONVERTING, convert::NOTE].iter().map(|end| beside(&file, end)).collect();
+    out.extend(convert::moved_aside(&file, &[PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV]));
+    out
 }
 
 /// Whether a content folder of either form is beside `path`.
@@ -2087,8 +2092,8 @@ pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, S
     if old && let Err(e) = save(path, &opened.mailbox) {
         log::warn!("{}: couldn't be written in this version's format yet ({e}); it opens as it is", path.display());
     }
-    // (What a change of its encryption, cut short, left beside it goes once it is open.)
-    convert::clean_up(path);
+    // (What a change of its encryption, cut short, left beside it is told, and stays.)
+    convert::look_beside(path);
     Ok(opened)
 }
 

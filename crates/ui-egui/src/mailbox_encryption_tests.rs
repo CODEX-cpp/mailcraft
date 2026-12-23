@@ -188,7 +188,7 @@ fn calling_it_off_lets_go_of_the_key_and_changes_nothing() {
 #[test]
 fn nobody_but_the_owner_turns_it_on_or_off_or_sees_the_key() {
     let (_t, file, keys, mut w) = window("agent");
-    for id in ["ui.encryptMailbox", "ui.decryptMailbox", "ui.showRecoveryKey"] {
+    for id in ["ui.encryptMailbox", "ui.decryptMailbox", "ui.encryptionLeftovers", "ui.showRecoveryKey"] {
         assert!(w.state_mut().execute(id, json!({})).is_err(), "{id}");
         w.state_mut().driven = true;
         assert!(w.state_mut().run(id, json!({})).is_err(), "{id}");
@@ -349,6 +349,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         convert::REMAINS,
         convert::UNSHOWN,
         convert::LEFT_ALONE,
+        convert::UNFIT,
         convert::PLAIN_HERE,
     ]
     .map(str::to_string);
@@ -422,14 +423,22 @@ fn the_pages_fit_in_both_looks() {
         press(&mut w, "Cancel");
         let known = Known {
             encrypted: true,
-            unfinished: true,
             left_alone: true,
-            in_the_clear: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.blobs".into()],
+            left: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.blobs".into()],
+            in_the_clear: vec!["/home/you/.config/mailcraft/mailbox.mailcraft.format1".into()],
             until: None,
         };
         w.state_mut().mailbox_encryption.known = Some((file.clone(), w.state().session.openings(), known));
         w.run_steps(4);
         look(&mut w, "Show Recovery Key…");
+        let files = ["mailbox.mailcraft.blobs", "mailbox.mailcraft.converting"].map(PathBuf::from).to_vec();
+        for fit in [true, false] {
+            w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
+            w.state_mut().mailbox_encryption.step = Some(Step::Left { files: files.clone(), fit });
+            w.run_steps(4);
+            look(&mut w, "Move Them Aside");
+            press(&mut w, "Cancel");
+        }
         w.state_mut().mailbox_encryption.step = Some(Step::Unlock { path: file, typed: Zeroizing::default(), shown: false, why: String::new() });
         w.run_steps(4);
         look(&mut w, "Open");
@@ -563,4 +572,66 @@ fn encrypted_away(w: &mut Window) {
     w.run_steps(2);
     press(w, "Encrypt");
     w.run_steps(4);
+}
+
+/// Something of another form beside the mailbox, as an interrupted change leaves it: told, listed, and
+/// moved aside or kept as the owner says, and for nobody else.
+#[test]
+fn what_a_change_left_is_the_owners_to_see_to() {
+    let (_t, file, _keys, mut w) = window("left");
+    let folder = file.with_file_name("mailbox.mailcraft.sealed");
+    std::fs::create_dir_all(folder.join("ab")).unwrap();
+    std::fs::write(folder.join("ab").join("ab".repeat(32)), "mail").unwrap();
+    std::fs::write(file.with_file_name("mailbox.mailcraft.converting"), "sealed\nrun 1\n").unwrap();
+    w.state_mut().mailbox_encryption = State::default();
+    w.run_steps(4);
+    assert!(w.state().status_msg.as_ref().is_some_and(|(said, _)| said.contains("File › Info")));
+    // Turning it on says why not, and names no folder.
+    w.state_mut().driven = true;
+    press(&mut w, "Remove or Move Them Aside…");
+    assert_eq!(step(&w), Value::Null, "not for the control channel");
+    w.state_mut().driven = false;
+    press(&mut w, "Remove or Move Them Aside…");
+    assert_eq!(step(&w), "leftovers");
+    press(&mut w, "Remove Them");
+    assert_eq!(step(&w), "said");
+    assert!(folder.join("ab").exists(), "it doesn't fit: nothing goes");
+    press(&mut w, "Close");
+    press(&mut w, "Remove or Move Them Aside…");
+    press(&mut w, "Move Them Aside");
+    assert_eq!(step(&w), "said");
+    let folder_of = file.parent().unwrap().to_string_lossy().into_owned();
+    match &w.state().mailbox_encryption.step {
+        Some(Step::Said(lines)) => {
+            assert!(lines.iter().any(|l| l.starts_with("mailbox.mailcraft.sealed.aside-")) && !lines.iter().any(|l| l.contains(&folder_of)))
+        }
+        _ => panic!("another page"),
+    }
+    assert!(!folder.exists() && !store::convert::unfinished(&file));
+}
+
+/// What the engine and the system say of a file names it, and not where it is.
+#[test]
+fn an_error_of_a_change_names_no_folder() {
+    let (_t, file, _keys, mut w) = window("paths");
+    let why = format!("{}: the disk is full", file.display());
+    let answer = move |_| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Err(why.clone())).unwrap();
+        rx
+    };
+    w.state_mut().services.mailbox_keys = Some(Box::new(answer));
+    for (sealed, changed) in [(false, false), (true, true)] {
+        if sealed {
+            encrypted(&file);
+        }
+        w.state_mut().mailbox_encryption.of = Some((file.clone(), w.state().session.openings()));
+        let progress = Arc::new(ConvertProgress::default());
+        convert(w.state_mut(), Job::Recovery { path: file.clone() }, progress, true);
+        w.run_steps(4);
+        let Some(Step::Said(lines)) = &w.state().mailbox_encryption.step else { panic!("another page") };
+        assert_eq!(lines.last().unwrap(), "mailbox.mailcraft: the disk is full");
+        assert_eq!(lines.iter().any(|l| l.contains("wasn't changed")), !changed, "only what is so is said");
+        press(&mut w, "Close");
+    }
 }

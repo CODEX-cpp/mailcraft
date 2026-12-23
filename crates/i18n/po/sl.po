@@ -655,6 +655,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "Izbrano je potrdilo ali ključ za podpisovanje"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "Sprememba šifriranja tega poštnega predala je ob njem pustila te datoteke in mape:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -2097,12 +2103,6 @@ msgstr "Sestanek, ki bi ga to premaknilo, se spreminja v svojem oknu in ni shran
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "Overitelj na poti do zaupanja vrednega overitelja ne dovoli, da se potrdilo uporabi na ta način."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
-msgstr "Tu je bil shranjen šifriran poštni predal in njegova šifrirana vsebina je še vedno ob njem. Njegove datoteke pa ni ali pa je na njenem mestu druga, ki ni šifrirana. Morda je pogon v oblaku še ni prenesel sem ali pa jo je kdo zamenjal."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -6761,6 +6761,12 @@ msgstr[3] "Šifrirano ob Pošlji {n} prejemnikom in vam"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Ob tem poštnem predalu je šifrirana vsebina, njegova datoteka pa ni šifrirana ali je ni. Sprememba šifriranja se morda ni končala, ko se je računalnik ustavil ali je bila mapa kopirana, pogon v oblaku datoteke morda še ni prinesel sem ali pa jo je kdo zamenjal."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Šifriranje poštnega predala…"
 
@@ -7274,17 +7280,35 @@ msgstr "Podpis iz datoteke"
 msgid "File:"
 msgstr "Datoteka:"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
-msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja, ki se ne ujemajo z njegovo sedanjo datoteko: morda je bila zamenjana ali spremenjena v drugem računalniku. MailCraft jih pusti pri miru, ker morda vsebujejo edino kopijo neke pošte."
+msgid "Files Left by a Change of Encryption"
+msgstr "Datoteke, ostale po spremembi šifriranja"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
-msgstr "Ob poštnem predalu so še vedno datoteke, nastale pri spremembi njegovega šifriranja, in morda vsebujejo nešifrirano pošto. MailCraft jih bo znova poskusil odstraniti ob naslednjem odprtju poštnega predala."
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja, ki se ne ujemajo z njegovo sedanjo datoteko: morda je bila zamenjana ali spremenjena v drugem računalniku. Morda vsebujejo edino kopijo neke pošte:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja, ki morda vsebujejo nešifrirano pošto:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja: glejte Datoteka › Informacije."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -7301,8 +7325,8 @@ msgstr "Takšne datoteke lahko vsebujejo makre, ki se izvajajo kot programi. Odp
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
-msgstr "Datotek, zapisanih zaradi spremembe, ni bilo mogoče odstraniti in morda vsebujejo nešifrirano pošto. Zaprite, kar jih morda uporablja (varnostno kopiranje, protivirusni program): MailCraft bo znova poskusil ob naslednjem odprtju poštnega predala."
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "Datotek, zapisanih za spremembo, ni bilo mogoče spet odstraniti in morda vsebujejo nešifrirano pošto. Zaprite, kar jih morda uporablja (varnostno kopiranje, protivirusni program), nato jih odstranite v Datoteka › Informacije."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8909,6 +8933,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Če Googlova stran pravi, da nastavitev ni na voljo, je dvostopenjsko preverjanje izklopljeno ali pa račun gesel za aplikacije ne dovoljuje (nekateri delovni ali šolski računi, računi z Napredno zaščito in računi, katerih dvostopenjsko preverjanje uporablja samo varnostne ključe)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "Če to mapo uporablja tudi drug računalnik, naj najprej konča in naj se mapa posodobi. Če ste datoteko vrnili iz varnostne kopije ali niste prepričani, jih dajte na stran: preimenujejo se na svojem mestu in nič se ne izgubi."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -9003,6 +9033,12 @@ msgstr "Če imate lasten skrbniški račun, vam prva izbira omogoča, da se z nj
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Če ga imate, sem prilepite njegov ID aplikacije (odjemalca). Izhaja iz registracije aplikacije v Microsoft Entra: javni odjemalec z URI preusmeritve http://localhost, za račune v katerem koli imeniku in osebne račune."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "Če jih odstranite, je to, kar je samo v njih, za vedno izgubljeno."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -12214,6 +12250,12 @@ msgid "Move Rule"
 msgstr "Premakni pravilo"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "Daj na stran"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Move These Appointments?"
@@ -13862,6 +13904,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "Takrat v vašem koledarju ni ničesar drugega."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "Ničesar ni bilo treba premakniti. Šifriranje poštnega predala je spet mogoče spremeniti."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -14016,6 +14064,12 @@ msgstr "Nič ni bilo storjeno: to, o čemer je spraševal agent, se je spremenil
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Nič ni bilo storjeno: to, o čemer ste bili vprašani, se je medtem spremenilo. Vprašajte znova."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "Nič ni bilo odstranjeno. Mape so ob poštnem predalu pod temi imeni. Ko boste prepričani, da jih ne potrebujete, jih izbrišite sami:"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -16547,6 +16601,12 @@ msgstr "Odstrani koledar v skupni rabi"
 msgid "Remove Shared Mailbox"
 msgstr "Odstrani skupni nabiralnik"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "Odstrani"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16628,6 +16688,12 @@ msgstr "Odstrani povezavo"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Odstrani lokalne podatke"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "Odstrani ali daj na stran…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17906,6 +17972,12 @@ msgstr "Drugi časovni pas"
 #, fuzzy
 msgid "Security"
 msgstr "Varnost"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "Urejanje datotek ob poštnem predalu…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -21778,6 +21850,12 @@ msgid "The files in the clear are removed afterwards. A solid-state drive, a sna
 msgstr "Nešifrirane datoteke se nato odstranijo. Pogon SSD, posnetek diska ali varnostna kopija lahko še vedno hrani njihovo vsebino."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "Datotek, ostalih po spremembi šifriranja poštnega predala, ni več."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -23568,6 +23646,12 @@ msgstr "To so sestanki, ki jih organizira nekdo drug; vi ste povabljeni nanje. Z
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "To je še vedno tu, ker je v uporabi ali pa vsebuje nekaj, česar ni bilo mogoče prebrati ali kar potrebuje šifrirana kopija. Mape lahko daste na stran v Datoteka › Informacije:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
 msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
 msgstr "To je še vedno tu, ker ni bilo mogoče odstraniti ali pa vsebuje nekaj, česar ni bilo mogoče prebrati ali kar ne pripada programu MailCraft. Ko tega ne boste več potrebovali, odstranite sami:"
 
@@ -23684,6 +23768,12 @@ msgstr "Odstrani se jih tudi s poštnega strežnika."
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "Shranijo se v datoteko, ki jo izberete in jo priložite prijavi na GitHubu. V povezavo nikoli ne gredo."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Ne ujemajo se s sedanjo datoteko poštnega predala in morda vsebujejo edino kopijo neke pošte, zato jih je mogoče le dati na stran."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27712,12 +27802,6 @@ msgstr "računa ni mogoče postaviti pred samega sebe"
 msgid "an account has {max} sender addresses at most"
 msgstr "račun ima največ {max} naslovov pošiljatelja"
 
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
-msgstr "tu je bil shranjen šifriran poštni predal, datoteka na njegovem mestu pa ni šifrirana; njegova šifrirana vsebina je še vedno ob njej: odprite ga v oknu programa MailCraft in povejte, kaj storiti"
-
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27963,6 +28047,11 @@ msgid "delete it"
 msgstr "izbriši jo"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27973,6 +28062,12 @@ msgstr "rok"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "vsak prejemnik Skp dobi svoje sporočilo"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "ob tej datoteki poštnega predala je šifrirana vsebina, sama datoteka pa ni šifrirana ali je ni; morda je bila zamenjana ali se sprememba njenega šifriranja ni končala: odprite jo v oknu programa MailCraft in povejte, kaj storiti"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -28013,8 +28108,8 @@ msgstr "iskano in nadomestno besedilo morata biti v eni vrstici"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
-msgstr "ob poštnem predalu so datoteke iz prejšnje spremembe šifriranja, ki se ne ujemajo z njegovo sedanjo datoteko; nič ni bilo spremenjeno in ostanejo, kot so"
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "ob poštnem predalu so še vedno datoteke iz prejšnje spremembe šifriranja; nič ni bilo spremenjeno: Datoteka › Informacije jih navaja ter jih lahko odstrani ali da na stran"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -29278,6 +29373,11 @@ msgstr "preklic"
 msgid "safe"
 msgstr "varno"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -29331,6 +29431,11 @@ msgstr "najprej izberite opravilo"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "najprej izberite sestanek"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30007,6 +30112,12 @@ msgstr "datoteka je prazna"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "datoteka je večja, kot sme biti datoteka javnih ključev (1 MB)"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "datoteke iz prejšnje spremembe se ne ujemajo s sedanjo datoteko poštnega predala in morda vsebujejo edino kopijo neke pošte; nič ni bilo odstranjeno: raje jih dajte na stran"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -34535,6 +34646,30 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "Tu je bil shranjen šifriran poštni predal in njegova šifrirana vsebina je še vedno ob njem. Njegove datoteke pa ni ali pa je na njenem mestu druga, ki ni šifrirana. Morda je pogon v oblaku še ni prenesel sem ali pa jo je kdo zamenjal."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "Ob poštnem predalu so še vedno datoteke iz spremembe šifriranja, ki se ne ujemajo z njegovo sedanjo datoteko: morda je bila zamenjana ali spremenjena v drugem računalniku. MailCraft jih pusti pri miru, ker morda vsebujejo edino kopijo neke pošte."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Ob poštnem predalu so še vedno datoteke, nastale pri spremembi njegovega šifriranja, in morda vsebujejo nešifrirano pošto. MailCraft jih bo znova poskusil odstraniti ob naslednjem odprtju poštnega predala."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "Datotek, zapisanih zaradi spremembe, ni bilo mogoče odstraniti in morda vsebujejo nešifrirano pošto. Zaprite, kar jih morda uporablja (varnostno kopiranje, protivirusni program): MailCraft bo znova poskusil ob naslednjem odprtju poštnega predala."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "tu je bil shranjen šifriran poštni predal, datoteka na njegovem mestu pa ni šifrirana; njegova šifrirana vsebina je še vedno ob njej: odprite ga v oknu programa MailCraft in povejte, kaj storiti"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "ob poštnem predalu so datoteke iz prejšnje spremembe šifriranja, ki se ne ujemajo z njegovo sedanjo datoteko; nič ni bilo spremenjeno in ostanejo, kot so"
 
 #, fuzzy
 #~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
