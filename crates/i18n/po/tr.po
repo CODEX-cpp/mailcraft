@@ -15368,6 +15368,12 @@ msgid "Plain Text"
 msgstr "Düz Metin"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Bu GIF'i oynat"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -19806,6 +19812,12 @@ msgstr "Açmayı durdur; açık olan posta kutusu kalır"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Daha fazla kural işlemeyi durdur"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Bu GIF'i durdur"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
