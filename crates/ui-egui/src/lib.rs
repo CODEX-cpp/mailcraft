@@ -292,6 +292,9 @@ pub mod out_of_sight;
 mod out_of_sight_tests;
 pub mod own_keys;
 #[cfg(test)]
+#[path = "own_provider_revoke_tests.rs"]
+mod own_provider_revoke_tests;
+#[cfg(test)]
 mod password_kept_tests;
 pub mod paste_keys;
 pub mod people_view;
@@ -4503,9 +4506,14 @@ impl MailApp {
 
     /// Every name the account's secret of this kind may be kept under: its own, the one from
     /// before a pin was part of an Exchange server account's name, and the one from before
-    /// secrets were bound to servers. For forgetting, never for reading.
-    pub(crate) fn secret_keys_of(kind: &str, a: &mailcraft_model::Account) -> Vec<String> {
-        let mut keys = vec![Self::secret_key(kind, a), Self::legacy_secret_key(kind, &a.email)];
+    /// secrets were bound to servers. That last one holds the address alone, so it may be the
+    /// owner's own sign-in: it isn't this account's when it signs in with an own provider, or is
+    /// in a mailbox that isn't the owner's (GHSA-pcvw-p8q8-7gc3). For forgetting, never for reading.
+    pub(crate) fn secret_keys_of(&self, kind: &str, a: &mailcraft_model::Account) -> Vec<String> {
+        let mut keys = vec![Self::secret_key(kind, a)];
+        if self.opened_own_mailbox() && !a.signs_in_with_own_provider() {
+            keys.push(Self::legacy_secret_key(kind, &a.email));
+        }
         if let Some(e) = a.ews.as_ref().filter(|e| !e.trusted.trim().is_empty()) {
             let unpinned = mailcraft_model::Account { ews: Some(mailcraft_model::EwsServer { trusted: String::new(), ..e.clone() }), ..a.clone() };
             keys.push(Self::secret_key(kind, &unpinned));
@@ -4823,7 +4831,8 @@ impl MailApp {
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
             for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
-                keys.extend(Self::secret_keys_of(kind, a));
+                keys.extend(self.secret_keys_of(kind, a));
+                keys.push(Self::legacy_secret_key(kind, &a.email));
             }
             keys.extend(Self::dav_secret_keys(a));
         }
@@ -4929,7 +4938,7 @@ impl MailApp {
         }
         let named = ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT]
             .into_iter()
-            .flat_map(|kind| Self::secret_keys_of(kind, a))
+            .flat_map(|kind| self.secret_keys_of(kind, a))
             .chain(dav)
             .collect::<Vec<_>>();
         for key in &named {
@@ -4964,7 +4973,7 @@ impl MailApp {
 
     /// Forget only this account's rejected refresh grant, including the in-memory cache.
     fn forget_account_refresh(&mut self, account: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("refresh", account);
+        let keys = self.secret_keys_of("refresh", account);
         for key in &keys {
             self.secret_cache.remove(key);
         }
@@ -4975,7 +4984,7 @@ impl MailApp {
     /// the server names a different sign-in of its own (#1089). The account's own password is
     /// left alone.
     fn forget_outgoing_secret(&mut self, a: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("smtp", a);
+        let keys = self.secret_keys_of("smtp", a);
         for key in &keys {
             self.secret_cache.remove(key);
         }
@@ -5047,7 +5056,7 @@ impl MailApp {
         if secret.is_empty() {
             self.client_secrets.remove(&account);
             if let Some(a) = self.session.mailbox.account(account).cloned() {
-                let keys = Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
+                let keys = self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
                 for key in &keys {
                     self.secret_cache.remove(key);
                 }
@@ -5074,9 +5083,9 @@ impl MailApp {
         if !before.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Custom && o.has_secret) {
             return;
         }
-        let now = self.session.mailbox.account(before.id).map(|a| Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, a)).unwrap_or_default();
+        let now = self.session.mailbox.account(before.id).map(|a| self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, a)).unwrap_or_default();
         let stale: Vec<String> =
-            Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, before).into_iter().filter(|k| !now.contains(k)).collect();
+            self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, before).into_iter().filter(|k| !now.contains(k)).collect();
         for key in &stale {
             self.secret_cache.remove(key);
         }
@@ -5089,8 +5098,13 @@ impl MailApp {
 
     /// Hand an own identity provider's refresh token for `gone`, an account being removed, to the
     /// host to give back (`Services::revoke_sign_in`), with its client secret. Nothing when it
-    /// names nowhere to give it back, or there is none.
+    /// names nowhere to give it back, or there is none; nor for an account of a kind that never
+    /// signs in with an own provider, whatever a mailbox file says of it: no such provider gave
+    /// it a token, so none of its secrets is the provider's to have.
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
+        if !gone.kind.may_sign_in_with_own_provider() {
+            return;
+        }
         let Some(oauth) = gone.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom && !o.revoke.trim().is_empty()) else {
             return;
         };
