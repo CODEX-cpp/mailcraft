@@ -238,7 +238,7 @@ fn the_save_before_sending_says_whether_the_mailbox_is_held_back() {
     assert!(a.is_unconfirmed() && a.session.path.is_none());
     let account = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().clone();
     let outbox = a.session.mailbox.folder_of_kind(account.id, FolderKind::Outbox).unwrap();
-    let mut send = |a: &mut MailApp| {
+    let send = |a: &mut MailApp| {
         let m = Message { account: account.id, folder: outbox, to: vec![Address::new("", "kit@example.net")], ..Default::default() };
         let id = a.session.mailbox.add_message(m).unwrap();
         let message = a.session.mailbox.message(id).unwrap().clone();
