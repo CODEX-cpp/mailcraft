@@ -363,7 +363,8 @@ fn in_its_table(html: &str, at: usize, from: usize, to: usize) -> Option<String>
 }
 
 /// The start of the innermost table `html` leaves open: its tag and the columns before its first
-/// row. A table in one of its cells that is closed again is not it.
+/// row. A table in one of its cells that is closed again is not it, nor is anything inside a
+/// `<template>`, which is not part of the page.
 fn open_table(html: &str) -> Option<String> {
     /// A table left open so far.
     struct Open {
@@ -372,9 +373,13 @@ fn open_table(html: &str) -> Option<String> {
         rows: bool,
     }
     let mut open: Vec<Open> = Vec::new();
+    let mut templates = 0usize;
     let mut rest = html;
     while let Some(tag) = next_tag(&mut rest) {
         match tag_name(tag).to_ascii_lowercase().as_str() {
+            "template" => templates = templates.saturating_add(1),
+            "/template" => templates = templates.saturating_sub(1),
+            _ if templates > 0 => {}
             "table" => open.push(Open { head: tag.to_owned(), rows: false }),
             "/table" => {
                 open.pop();

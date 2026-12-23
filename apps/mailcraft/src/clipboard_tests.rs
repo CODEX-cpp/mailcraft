@@ -171,6 +171,9 @@ fn copied_rows_go_into_the_table_open_around_them_without_the_rest_of_it() {
     let script = "<table><script>const sample = '<table bgcolor=red></b>';</SCRIPT ><style>/*<tr>*/</style><col width=5>";
     assert_eq!(copied(script), format!("<table><col width=5>{rows}"));
     assert!(!copied("<table bgcolor=red><script><table>").contains("script"));
+    // Nor is what a template holds part of the page, however deep.
+    let template = "<table bgcolor=blue><template><table bgcolor=red><template><col width=9></template><tr></template><col width=5>";
+    assert_eq!(copied(template), format!("<table bgcolor=blue><col width=5>{rows}"));
     // One that never ends: the rows in a table of their own.
     for broken in ["<table", "<table title=\"x>", "<!-- <table>", "a < b"] {
         assert!(!copied(broken).contains("Version"), "{broken}");
