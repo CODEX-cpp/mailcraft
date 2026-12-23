@@ -153,10 +153,13 @@ pub(super) fn contact_said(s: &Session, id: &str, params: &Value) -> Option<Stri
     let ContactAsked { account, was, becomes } = contact_asked(s, id, params)?;
     let server = s.mailbox.account(account).map_or_else(|| "an account".to_string(), |a| clip(&a.email, 80));
     let there = format!("on the server of {server}, and so on the owner's other devices");
-    let trusted = |what: &str| format!("; MailCraft there would take {what} for the owner's own, and warn less about mail from it");
     let Some(was) = was else {
         let to = emails(&becomes);
-        let (to, known) = if to.is_empty() { (String::new(), String::new()) } else { (format!(" ({})", all(&to)), trusted("the contact")) };
+        let (to, known) = if to.is_empty() {
+            (String::new(), String::new())
+        } else {
+            (format!(" ({})", all(&to)), "; MailCraft there would take it for a contact the owner made, and warn less about mail from it".to_string())
+        };
         return Some(format!("add the contact {}{to} {there}{known}", whole(&becomes.name())));
     };
     if id == "people.categorize" {
@@ -188,7 +191,11 @@ pub(super) fn contact_said(s: &Session, id: &str, params: &Value) -> Option<Stri
             said.push(line);
         }
     }
-    let known = if renamed || readdressed { trusted("the change") } else { String::new() };
+    let known = if renamed || readdressed {
+        "; MailCraft there would take the change for the owner's own, and go by it when it warns about senders"
+    } else {
+        ""
+    };
     Some(format!("change the contact {} {there}: {}{known}", whole(&was.name()), said.join(", ")))
 }
 
@@ -234,7 +241,7 @@ impl Reached {
         }
         if !self.contacts.is_empty() {
             out.push(format!(
-                "changes contacts on the server of {servers}, and so on the owner's other devices, where MailCraft would take them for the owner's own, and warn less about mail from them: {}",
+                "changes contacts on the server of {servers}, and so on the owner's other devices, where MailCraft would take them for the owner's own, and go by them when it warns about senders: {}",
                 all(&self.contacts)
             ));
         }
