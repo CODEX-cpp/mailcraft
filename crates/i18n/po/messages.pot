@@ -885,6 +885,11 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "A time zone of its own"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr ""
@@ -1445,7 +1450,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
 msgstr ""
 
 #. android, interface
@@ -2766,6 +2771,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "By Importance"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
 msgstr ""
 
 #. interface
@@ -6298,6 +6308,11 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Forget"
 msgstr ""
@@ -7122,6 +7137,18 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/signatures.rs
 msgid "Highlight"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+msgid "Highlight Unread Messages"
 msgstr ""
 
 #. command label
@@ -8898,6 +8925,11 @@ msgstr ""
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr ""
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 msgid "MailCraft can't keep this account's rules on its server"
@@ -9608,6 +9640,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Microsoft doesn't offer this for this kind of account."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
 msgstr ""
 
 #. name
@@ -10753,7 +10790,7 @@ msgid "No file manager could be started to show the folder."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 msgid "No folders match"
 msgstr ""
 
@@ -11013,7 +11050,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr ""
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 msgid "None"
 msgstr ""
 
@@ -13062,8 +13099,8 @@ msgstr ""
 msgid "React"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 msgid "Read"
 msgstr ""
 
@@ -13080,6 +13117,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/signatures.rs
 msgid "Read again for each new message. If unavailable, the usual signature is used."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
 msgstr ""
 
 #. interface
@@ -14525,7 +14567,7 @@ msgid "Search contacts"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 msgid "Search folders"
 msgstr ""
 
@@ -14570,7 +14612,7 @@ msgid "Searching the server…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 msgid "Searching…"
 msgstr ""
 
@@ -18992,6 +19034,11 @@ msgid "Theme"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Then run it over the mail already in {folder}"
 msgstr ""
@@ -20193,7 +20240,7 @@ msgid "Time scale"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 msgid "Time zone"
 msgstr ""
 
@@ -20596,6 +20643,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
 msgid "Unread messages in the folder itself"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
 msgstr ""
 
 #. ribbon
@@ -23126,8 +23178,8 @@ msgstr ""
 msgid "needs a Gmail account"
 msgstr ""
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr ""
 
@@ -24578,6 +24630,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 msgid "the message isn't Encrypted"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr ""
 
 #. what a command says
@@ -26979,6 +27036,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
 msgstr[0] ""
 msgstr[1] ""
 

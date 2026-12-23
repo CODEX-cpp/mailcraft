@@ -1064,6 +1064,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Un fișier de semnătură text are cel mult 10.000 de caractere."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Un fus orar propriu"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -1444,7 +1450,7 @@ msgstr "Adăugați alt cont"
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Add another address"
-msgstr ""
+msgstr "Adăugați altă adresă"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1744,8 +1750,8 @@ msgstr "Toate conturile în panoul de foldere"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
-msgstr "Toate conturile este ascuns în panoul de foldere. Afișați-l din nou cu Vizualizare › Aspect › Toate conturile"
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+msgstr "Toate conturile este ascuns în panoul de foldere, iar această listă nu este în Favorite. Afișați-l din nou cu Vizualizare › Aspect › Toate conturile"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
@@ -3335,6 +3341,12 @@ msgstr "După expeditor"
 #, fuzzy
 msgid "By Importance"
 msgstr "După importanță"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "După citire"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -7602,6 +7614,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Deocamdată, răspunsurile automate nu sunt modificate: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Pentru orele e-mailurilor acestui cont în listă și în panoul de citire. Fără el, urmează Fișier › Opțiuni."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8614,6 +8632,22 @@ msgstr "Ridicată deasupra"
 #, fuzzy
 msgid "Highlight"
 msgstr "Evidențiere"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Evidențiere\n"
+"necitite"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Evidențiază mesajele necitite"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -10744,6 +10778,12 @@ msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, P
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft poate acum să sincronizeze {account} cu Microsoft prin Microsoft Graph, așa cum face Outlook pe web, în loc de IMAP. Dosarele, marcajele, categoriile și ciornele se vor potrivi cu ce vedeți în Outlook, iar e-mailurile vor continua să vină chiar și acolo unde organizația a dezactivat IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft nu poate întreba serverul care păstrează acest calendar când sunt ocupate alte persoane: se afișează doar calendarul dvs."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11605,6 +11645,12 @@ msgstr "Microsoft nu permite MailCraft să sincronizeze această cutie poștală
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft nu oferă aceasta pentru acest tip de cont."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft nu comunică unui cont personal (Outlook.com) când sunt ocupate alte persoane: se afișează doar calendarul dvs."
 
 #. name
 #: crates/model/src/sync.rs
@@ -12994,7 +13040,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Nu a putut fi pornit niciun manager de fișiere pentru afișarea dosarului."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Niciun dosar nu se potrivește"
@@ -13306,7 +13352,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Nu se potrivește niciunul sau se potrivesc mai multe contacte: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Niciunul"
@@ -15771,8 +15817,8 @@ msgstr "Interval"
 msgid "React"
 msgstr "Reacționează"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Citit"
@@ -15794,6 +15840,12 @@ msgstr "Citire invitație"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Se citește din nou pentru fiecare mesaj nou. Dacă nu este disponibil, se folosește semnătura obișnuită."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Citite sus"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -17556,7 +17608,7 @@ msgid "Search contacts"
 msgstr "Căutare contacte"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Căutare dosare"
@@ -17610,7 +17662,7 @@ msgid "Searching the server…"
 msgstr "Se caută pe server…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Se caută…"
@@ -22909,7 +22961,7 @@ msgstr "Sarcinile trimise nu au putut fi înregistrate: {error}"
 #. interface
 #: crates/ui-egui/src/task_sync.rs
 msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
-msgstr ""
+msgstr "Sarcinile nu au fost sincronizate: autentificarea contului s-a schimbat cât timp erau interogate. Vor fi interogate din nou după ce contul este autentificat."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22940,6 +22992,12 @@ msgstr "Detaliile lor sunt aceleași; contactul păstrat nu pierde nimic."
 #, fuzzy
 msgid "Theme"
 msgstr "Temă"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Apoi după"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24393,7 +24451,7 @@ msgid "Time scale"
 msgstr "Scară timp"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Fus orar"
@@ -24895,6 +24953,12 @@ msgstr "Necitit"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Mesaje necitite în dosarul propriu-zis"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Necitite sus"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27937,8 +28001,8 @@ msgstr "necesită conectare Google"
 msgid "needs a Gmail account"
 msgstr "necesită un cont Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "necesită cel puțin două cutii poștale (o cutie partajată se pune la socoteală)"
@@ -29679,6 +29743,12 @@ msgstr "mesajul este text simplu; treceți-l întâi la HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "mesajul nu este criptat"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "mesajul așteaptă să fie descărcat din nou de pe serverul său; un atașament poate fi eliminat după ce sosește"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32605,6 +32675,15 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} mesaj este deja aici și este omis"
 msgstr[1] "{n} mesaje sunt deja aici și sunt omise"
 msgstr[2] "{n} de mesaje sunt deja aici și sunt omise"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} mesaj este descărcat din nou de pe server."
+msgstr[1] "{n} mesaje sunt descărcate din nou de pe server."
+msgstr[2] "{n} de mesaje sunt descărcate din nou de pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

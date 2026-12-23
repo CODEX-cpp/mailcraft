@@ -1064,6 +1064,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "A szöveges aláírásfájl legfeljebb 10 000 karakter lehet."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Saját időzóna"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -1444,7 +1450,7 @@ msgstr "Újabb fiók hozzáadása"
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Add another address"
-msgstr ""
+msgstr "Másik cím hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1743,8 +1749,8 @@ msgstr "Minden fiók a mappaablakban"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts"
-msgstr "A Minden fiók rejtve van a mappaablakban. Újra megjelenítheti a Nézet › Elrendezés › Minden fiók paranccsal"
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+msgstr "A Minden fiók rejtve van a mappaablakban, és ez a lista nincs a Kedvencek között. Újra megjelenítheti a Nézet › Elrendezés › Minden fiók paranccsal"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
@@ -3329,6 +3335,12 @@ msgstr "Feladó szerint"
 #, fuzzy
 msgid "By Importance"
 msgstr "Fontosság szerint"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "Olvasottság szerint"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -7572,6 +7584,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Egyelőre az automatikus válaszok nem módosulnak: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "A fiók leveleinek időpontjaihoz a listában és az olvasóablakban. Nélküle a Fájl › Beállítások szerintiek."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8578,6 +8596,22 @@ msgstr "A legfontosabb elöl"
 #, fuzzy
 msgid "Highlight"
 msgstr "Kiemelés"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Olvasatlanok\n"
+"kiemelése"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Olvasatlan üzenetek kiemelése"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -10706,6 +10740,12 @@ msgstr "Levelezés, vagy a modul, amely a MailCraft bezárásakor nyitva volt: L
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft most tartsa {account} lépést Microsoft keresztül Microsoft Graph, ahogy az Outlook az interneten csinál, ahelyett, hogy IMAP. A mappák, zászlók, kategóriák és vázlatok majd egyezni, amit látsz az Outlook, és a posta folyamatosan jön, még ott is, ahol a szervezet kikapcsolta IMAP ki."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "A MailCraft nem tudja megkérdezni a naptárat tároló kiszolgálótól, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11565,6 +11605,12 @@ msgstr "A Microsoft nem engedi, hogy a MailCraft szinkronban tartsa ezt a postaf
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "A Microsoft ezt nem kínálja ilyen típusú fiókhoz."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "A Microsoft személyes fióknak (Outlook.com) nem mondja meg, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
 
 #. name
 #: crates/model/src/sync.rs
@@ -12949,7 +12995,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "A fájlkezelő nem mutathatja meg a mappát."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Nincs megfelelő mappa"
@@ -13261,7 +13307,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Senki, vagy több, mint egy kapcsolatod, egyezik: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Nincs"
@@ -15724,8 +15770,8 @@ msgstr "Távolság"
 msgid "React"
 msgstr "Reagálás"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Olvasott"
@@ -15747,6 +15793,12 @@ msgstr "Meghívó elolvasása"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Minden új üzenetnél újra beolvassa. Ha nem érhető el, a szokásos aláírás lesz használatban."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Olvasottak elöl"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -17500,7 +17552,7 @@ msgid "Search contacts"
 msgstr "Kereső kapcsolatok"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Keresés a mappákban"
@@ -17554,7 +17606,7 @@ msgid "Searching the server…"
 msgstr "A szerver keresése…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Keresés…"
@@ -22834,7 +22886,7 @@ msgstr "A küldött feladatok nem voltak megjegyezve: {error}"
 #. interface
 #: crates/ui-egui/src/task_sync.rs
 msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
-msgstr ""
+msgstr "A feladatok nem lettek szinkronizálva: a fiók bejelentkezése megváltozott, amíg lekérdezték őket. Újra lekérdezi őket, amint a fiók be van jelentkezve."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22865,6 +22917,12 @@ msgstr "A részletek ugyanazok; a folyamatos kapcsolat semmit sem veszít."
 #, fuzzy
 msgid "Theme"
 msgstr "Téma"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Majd"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24305,7 +24363,7 @@ msgid "Time scale"
 msgstr "Időskála"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Időzóna"
@@ -24807,6 +24865,12 @@ msgstr "Olvasatlan"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Az üzenetek olvasása a mappában"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Olvasatlanok elöl"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27837,8 +27901,8 @@ msgstr "szüksége van a Google-bejelentkezésre"
 msgid "needs a Gmail account"
 msgstr "Gmail-fiókra van szüksége"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "legalább két postafiók szükséges (a megosztott postafiók is számít)"
@@ -29580,6 +29644,12 @@ msgstr "az üzenet egyszerű szöveg. Előbb váltson HTML-formátumra."
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "a levél nincs titkosítva"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "az üzenet arra vár, hogy újra letöltődjön a kiszolgálójáról; a melléklet eltávolítható, amint megérkezett"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32430,6 +32500,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} üzenet már itt van, ezért kimaradt"
 msgstr[1] "{n} üzenet már itt van, ezért kimaradt"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} üzenet újra letöltődik a kiszolgálójáról."
+msgstr[1] "{n} üzenet újra letöltődik a kiszolgálójáról."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

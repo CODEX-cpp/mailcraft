@@ -189,6 +189,9 @@ mod find_replace;
 mod folder_properties;
 #[cfg(test)]
 mod folder_search_tests;
+mod folder_tree;
+#[cfg(test)]
+mod folder_tree_tests;
 mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
@@ -1517,7 +1520,7 @@ const SYNC_BATCH_MESSAGES: usize = 500;
 const PIN_FAVORITES_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether All Accounts and the Favorites stay in view at the top of the folder pane while the folders under them scroll (off unless turned on; the pin on the Favorites heading, or on the All Accounts heading without Favorites). Answers the switch"#;
 
 /// What `ui.showAllAccounts` takes and answers.
-const SHOW_ALL_ACCOUNTS_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. Turned off while All Accounts is in view, the list goes back to that folder of the default account"#;
+const SHOW_ALL_ACCOUNTS_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. A row of it put among the Favorites stays there and opens. Turned off while a list of All Accounts that is no favourite is in view, the list goes back to that folder of the default account"#;
 
 /// UI-level commands (`ui.*`): id, label, location, params. They change the window, not the
 /// mailbox, and are listed with the engine's commands in command search and `engine.commands`.
@@ -2980,6 +2983,7 @@ impl MailApp {
         }
         (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
             (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
+        v.then_by = mailcraft_engine::clean_then_by(v.sort, saved.then_by);
         // How People and Tasks are arranged, likewise.
         v.people_sort = saved.people_sort;
         v.task_sort = saved.task_sort;
@@ -2999,11 +3003,18 @@ impl MailApp {
         // to put together and a folder of that kind; else the usual folder.
         if let Some(kind) = saved.unified.filter(|k| mailcraft_engine::unified::KINDS.contains(k))
             && mailcraft_engine::unified::offered(mailbox)
-            && self.ui.show_all_accounts
+            && (self.ui.show_all_accounts || mailcraft_engine::unified::favorites(mailbox).contains(&kind))
             && let Some(anchor) = mailcraft_engine::unified::anchor(mailbox, kind)
         {
             (v.folder, v.unified) = (anchor, Some(kind));
         }
+    }
+
+    /// Whether every account's folders of `kind` can be put in view (#625): while the folder pane
+    /// lists All Accounts, or that row of it is among the Favorites (#2904), which stays there
+    /// with the section hidden (#2359).
+    fn all_accounts_opens(&self, kind: mailcraft_model::FolderKind) -> bool {
+        self.ui.show_all_accounts || mailcraft_engine::unified::favorites(&self.session.mailbox).contains(&kind)
     }
 
     /// Whether a command exists and is enabled.
@@ -3016,6 +3027,8 @@ impl MailApp {
         match self.session.registry.get(id) {
             // Cancel All, while the window has a Send/Receive under way.
             Some(_) if id == "sync.cancel" => self.stoppable(),
+            // All Accounts, which opens All Inboxes when nothing is said, while it is hidden (#2359).
+            Some(_) if id == "view.allAccounts" && !self.all_accounts_opens(mailcraft_model::FolderKind::Inbox) => false,
             // Run Rules Now over the folder in view: greyed where the rules leave the mail alone (a
             // shared mailbox's), as in the folder's menu and the Rules dialog.
             // Empty Folder over every account's Deleted Items (#625): which account's, the window
@@ -3784,9 +3797,17 @@ impl MailApp {
                 Ok(json!({"value": self.ui.light_messages}))
             }
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
-            // search, the CLI, an agent): the refusal says why.
-            "view.allAccounts" if !self.ui.show_all_accounts => {
-                Err(tl!("All Accounts is hidden in the Folder Pane. Show it again with View › Layout › All Accounts").to_string())
+            // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
+            // why. (A `kind` that is none is refused by the command itself.)
+            "view.allAccounts"
+                if s("kind")
+                    .map_or(Some(mailcraft_model::FolderKind::Inbox), mailcraft_model::FolderKind::parse)
+                    .is_some_and(|kind| mailcraft_engine::unified::KINDS.contains(&kind) && !self.all_accounts_opens(kind)) =>
+            {
+                Err(tl!(
+                    "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+                )
+                .to_string())
             }
             "ui.pinFavorites" => match flip(&mut self.ui.pin_favorites, p) {
                 Ok(value) => Ok(value),
@@ -3798,13 +3819,17 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 };
                 self.ui.show_all_accounts = value;
-                // Not in the pane, not in view: the folder the list stood for, on its own.
-                // (In another module, that module stays in front: Mail opens on that folder.)
-                if !value && mailcraft_engine::unified::of(&self.session).is_some() {
+                // Not in the pane, not in view: the folder the list stood for, on its own. (One among
+                // the Favorites is still in the pane, and stays.)
+                // (In another module, that module stays in front: Mail opens on that folder, without
+                // the search typed in the list.)
+                if mailcraft_engine::unified::of(&self.session).is_some_and(|kind| !self.all_accounts_opens(kind)) {
                     if self.session.view.module == mailcraft_engine::Module::Mail {
                         let _ = self.execute("folder.select", json!({"id": self.session.view.folder}));
                     } else {
                         self.session.view.unified = None;
+                        self.session.view.search.clear();
+                        self.session.sel.messages.clear();
                     }
                 }
                 Ok(json!({"value": value}))
