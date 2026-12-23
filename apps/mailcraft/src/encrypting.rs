@@ -143,7 +143,7 @@ pub(crate) fn own_key(format: SignatureFormat, address: &str, signing: Option<&s
         SignatureFormat::OpenPgp => own_openpgp(address, signing, now),
     };
     found.ok_or_else(|| {
-        "none of your own keys for this account could be found to encrypt to as well, so Sent Items couldn't be read: import your certificate or key as a Public key (File › Options › Security), or turn Encrypt off".to_string()
+        "none of your own keys for this account could be found to encrypt to as well, so Sent Items couldn't be read: import your certificate or key as a Public key and choose Confirm address beside it (File › Options › Security), or turn Encrypt off".to_string()
     })
 }
 

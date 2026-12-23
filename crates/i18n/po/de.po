@@ -717,11 +717,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "Ein Schlüssel wird nur von Ihnen in dem Dialog als verifiziert gekennzeichnet, der seinen Fingerabdruck anzeigt"
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -4462,9 +4457,21 @@ msgid "Confirm Servers"
 msgstr "Server bestätigen"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adresse bestätigen"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm servers"
 msgstr "Server bestätigen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Bestätigt: Der Schlüssel wird für {address} verwendet."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -13012,6 +13019,12 @@ msgid "Not completed"
 msgstr "Nicht erledigt"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Von Ihnen nicht bestätigt, da die Datei mehrere Adressen oder Ihre eigene nennt: ein Schlüssel für {addresses}. Er wird wie ein Schlüssel verwendet, der mit einer E-Mail kam: nie anstelle eines von Ihnen importierten oder gewählten und nie für Ihre eigene Adresse. Wenn ein Schlüssel wirklich zu dieser Adresse gehört, wählen Sie daneben in der Liste der öffentlichen Schlüssel „Adresse bestätigen“."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 msgid "Not connected"
 msgstr "Nicht verbunden"
@@ -16857,6 +16870,12 @@ msgstr "Postfach wird gespeichert… {done} von {total} Nachrichten"
 #: crates/ui-egui/src/lib.rs
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Angeben, dass dies mit \"confirmed\": true gemeint ist."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Angeben, dass dieser Schlüssel zu dieser Adresse gehört: Verschlüsselte E-Mails an sie gehen dann an diesen Schlüssel und, wenn es Ihre eigene Adresse ist, auch Ihre Kopien"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -26949,8 +26968,9 @@ msgstr "importiert"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "imported, its address not confirmed"
-msgstr ""
+msgstr "importiert, Adresse nicht bestätigt"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31296,10 +31316,11 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "{n} Public key was imported, for {addresses}."
 msgid_plural "{n} Public keys were imported, for {addresses}."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} öffentlicher Schlüssel wurde für {addresses} importiert."
+msgstr[1] "{n} öffentliche Schlüssel wurden für {addresses} importiert."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

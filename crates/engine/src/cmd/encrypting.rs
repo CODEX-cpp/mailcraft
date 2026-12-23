@@ -291,7 +291,7 @@ enum Pick<'a> {
 /// - one the owner imported, chose or marked Verified, when there is one (a key that only arrived
 ///   with mail never takes the place of one the owner vouched for, and when there is one that
 ///   can't be encrypted to now, there is no key); a key from a file that named several addresses,
-///   none of them given by the owner, is only that file's word, and counts as one that arrived with
+///   or the owner's own, none given by the owner, is only that file's word, and counts as one that arrived with
 ///   mail, and is used only when no key that did is kept ([`KeySource::Unconfirmed`],
 ///   GHSA-mm4v-vcpc-w9r8);
 /// - never one that only arrived with mail for one of the owner's own addresses: whoever writes

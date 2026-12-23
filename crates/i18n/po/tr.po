@@ -763,11 +763,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "Bir anahtar yalnızca parmak izini gösteren iletişim kutusunda sizin tarafınızdan Doğrulandı olarak işaretlenir"
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -4662,10 +4657,22 @@ msgid "Confirm Servers"
 msgstr "Sunucuları Onayla"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adresi onayla"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Sunucuları onayla"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Onaylandı: anahtar {address} için kullanılıyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -13695,6 +13702,12 @@ msgid "Not completed"
 msgstr "Tamamlanmadı"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. E-postayla gelen bir anahtar gibi kullanılır: içe aktardığınız veya seçtiğiniz bir anahtarın yerine ve kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -17745,6 +17758,12 @@ msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Bunun istendiğini \"confirmed\": true ile belirtin."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Bu anahtarın bu adrese ait olduğunu belirtin: bu adrese gönderilen şifreli e-postalar bu anahtarla şifrelenir ve adres sizinse kopyalarınız da öyle"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28302,8 +28321,9 @@ msgstr "içe aktarıldı"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "imported, its address not confirmed"
-msgstr ""
+msgstr "içe aktarıldı, adresi onaylanmadı"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -32821,10 +32841,11 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "{n} Public key was imported, for {addresses}."
 msgid_plural "{n} Public keys were imported, for {addresses}."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{addresses} için {n} ortak anahtar içe aktarıldı."
+msgstr[1] "{addresses} için {n} ortak anahtar içe aktarıldı."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

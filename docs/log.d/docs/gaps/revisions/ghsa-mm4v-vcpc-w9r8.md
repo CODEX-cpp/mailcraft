@@ -1,1 +1,1 @@
-| 2026-12-19 | patch | GHSA-mm4v-vcpc-w9r8: gap 16: a key from a file naming several addresses, imported with none chosen, is the owner's for none of them |
+| 2026-12-23 | patch | GHSA-mm4v-vcpc-w9r8: gap 16: the keys of a file naming several addresses, or the owner's own, imported with none chosen, are the owner's word for none of them until confirmed on the Security page |

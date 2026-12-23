@@ -24,7 +24,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Color32, RichText, Ui, vec2};
 use mailcraft_model::digital_signature::SignatureFormat;
-use mailcraft_model::public_keys::KeySource;
+use mailcraft_model::public_keys::{KeySource, PublicKey};
 use mailcraft_model::{ContactKey, KeyKind};
 use mailcraft_time::{DateTime, Timestamp};
 use serde_json::{Value, json};
@@ -294,8 +294,8 @@ fn imported(app: &mut MailApp, result: Result<Imported, String>) {
 const MAX_SAID_ADDRESSES: usize = 8;
 
 /// What `keys.import` answered, in words: the addresses each key was kept for (from the file:
-/// data), those it is the owner's key for, and apart, those of a key that named several, which
-/// the owner didn't confirm (GHSA-mm4v-vcpc-w9r8).
+/// data), those it is the owner's key for, and apart, those of a file that named several, or the
+/// owner's own, which the owner didn't confirm (GHSA-mm4v-vcpc-w9r8).
 pub(crate) fn imported_said(answer: &Value) -> String {
     let entries = answer.get("imported").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     let mut confirmed: Vec<String> = Vec::new();
@@ -332,11 +332,27 @@ pub(crate) fn imported_said(answer: &Value) -> String {
     }
     if !unconfirmed.is_empty() {
         said.push(crate::i18n::fmt(
-            tl!("A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."),
+            tl!("Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
             &[("addresses", &named(&unconfirmed))],
         ));
     }
     said.join(" ")
+}
+
+/// Confirm address: the owner's word, by a click here, that the key kept for `address` is that
+/// address's (their own too, which no file says for them: GHSA-mm4v-vcpc-w9r8). It is that very key
+/// imported for that address alone, a step of the history as any import is. Never input the control
+/// channel injected into the window.
+fn confirm_address(app: &mut MailApp, address: &str, key: &PublicKey) {
+    if app.driven {
+        return;
+    }
+    let said = match app.run("keys.import", json!({"name": "confirmed key", "data": encode(&key.data), "address": address})) {
+        Ok(_) => (true, crate::i18n::fmt(tl!("Confirmed: the key is used for {address}."), &[("address", &crate::own_keys::clip(address))])),
+        Err(e) => (false, e),
+    };
+    app.status(said.1.clone());
+    app.security.said = Some(said);
 }
 
 /// What an import is told when the page lists as many imported keys as it keeps.
@@ -895,7 +911,7 @@ fn public_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.button(tl!("Import a Public key…")).on_hover_text(tl!("An X.509 certificate (.cer, .pem) or an OpenPGP Public key (.asc)")).clicked() {
         let _ = app.run("ui.importPublicKey", json!({}));
     }
-    let rows: Vec<(String, mailcraft_model::public_keys::PublicKey)> =
+    let rows: Vec<(String, PublicKey)> =
         app.session.mailbox.public_keys.iter().flat_map(|(a, keys)| keys.iter().map(move |k| (a.to_string(), k.clone()))).take(4_000).collect();
     if rows.is_empty() {
         dim(ui, tl!("No Public keys are kept yet."), t);
@@ -935,7 +951,7 @@ fn verified_said(format: SignatureFormat, verified: bool, t: &Tokens) -> (&'stat
     }
 }
 
-fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: &mailcraft_model::public_keys::PublicKey, t: &Tokens) {
+fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: &PublicKey, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
         ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(address)).font(semibold(12.0)).color(t.text)).truncate());
@@ -946,6 +962,8 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
         ui.label(RichText::new(said).color(hue).size(11.5));
         let source = match key.source {
             KeySource::Imported => tl!("imported"),
+            // (Marked Verified, it is the owner's word for it all the same.)
+            KeySource::Unconfirmed if key.is_owners() => tl!("imported"),
             KeySource::Unconfirmed => tl!("imported, its address not confirmed"),
             KeySource::Chosen => tl!("chosen by you"),
             _ => tl!("collected from mail"),
@@ -963,6 +981,15 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
             // (Not for a click the control channel injected: the dialog is the owner's.)
             if r.clicked() && !app.driven {
                 let _ = app.run("ui.verifyKey", json!({"address": address, "fingerprint": key.fingerprint}));
+            }
+        }
+        if key.source == KeySource::Unconfirmed && !key.is_owners() {
+            let r = ui.small_button(tl!("Confirm address")).on_hover_text(tl!(
+                "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+            ));
+            app.hit.add("confirmAddress", i as u64, r.rect);
+            if r.clicked() {
+                confirm_address(app, address, key);
             }
         }
         let r = ui.small_button(tl!("Remove")).on_hover_text(tl!("Stop keeping this Public key"));

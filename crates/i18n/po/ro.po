@@ -764,11 +764,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "O cheie e marcată Verificată doar în fereastra care îi arată amprenta, de către dvs."
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -4664,10 +4659,22 @@ msgid "Confirm Servers"
 msgstr "Confirmare servere"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Confirmare adresă"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Confirmați serverele"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Confirmat: cheia este folosită pentru {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -13714,6 +13721,12 @@ msgid "Not completed"
 msgstr "Neterminată"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită ca o cheie sosită cu poșta: niciodată în locul uneia importate sau alese de dumneavoastră și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -17768,6 +17781,12 @@ msgstr "Se salvează cutia poștală… {done} din {total} mesaje"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Confirmați că așa doriți cu „confirmed”: true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Indicați că această cheie este a acestei adrese: e-mailul criptat trimis către ea folosește apoi această cheie și, dacă adresa este a dumneavoastră, la fel și copiile dumneavoastră"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28362,8 +28381,9 @@ msgstr "importat"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "imported, its address not confirmed"
-msgstr ""
+msgstr "importat, adresa nu este confirmată"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -32884,11 +32904,12 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "{n} Public key was imported, for {addresses}."
 msgid_plural "{n} Public keys were imported, for {addresses}."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "S-a importat {n} cheie publică pentru {addresses}."
+msgstr[1] "S-au importat {n} chei publice pentru {addresses}."
+msgstr[2] "S-au importat {n} de chei publice pentru {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

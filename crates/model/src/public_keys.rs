@@ -33,11 +33,11 @@ const MAX_FINGERPRINT: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// Imported by the owner from a file (`keys.import`), for the one address the file names or the
-    /// one the owner gave: the owner's word that it is that address's key.
+    /// Imported by the owner from a file (`keys.import`), for the one address the file names (never
+    /// the owner's own) or the one the owner gave: the owner's word that it is that address's key.
     Imported,
-    /// From a file the owner imported that names several addresses, none of which the owner gave
-    /// (GHSA-mm4v-vcpc-w9r8): the file's word for each, never the owner's, so trusted as one that
+    /// From a file the owner imported that names several addresses, in one key or in many, or the
+    /// owner's own, with none given (GHSA-mm4v-vcpc-w9r8): the file's word for each, never the owner's, so trusted as one that
     /// arrived with mail is (never over a key the owner vouched for, never for one of the owner's
     /// own addresses for encrypting, and said not to be checked by the owner).
     Unconfirmed,

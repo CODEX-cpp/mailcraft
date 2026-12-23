@@ -767,11 +767,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "Ključ je označen kot Preverjeno samo v pogovornem oknu, ki pokaže njegov prstni odtis, in sicer to storite vi"
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -4674,10 +4669,22 @@ msgid "Confirm Servers"
 msgstr "Potrdi strežnike"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Potrdi naslov"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Potrdi strežnike"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Potrjeno: ključ se uporablja za {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -13745,6 +13752,12 @@ msgid "Not completed"
 msgstr "Ni dokončano"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se kot ključ, ki je prišel s pošto: nikoli namesto ključa, ki ste ga uvozili ali izbrali, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -17805,6 +17818,12 @@ msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Povejte, da je to namerno, z „confirmed“: true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Povejte, da ta ključ pripada temu naslovu: šifrirana pošta zanj se nato šifrira s tem ključem, in če je naslov vaš, tudi vaše kopije"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28436,8 +28455,9 @@ msgstr "uvoženo"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "imported, its address not confirmed"
-msgstr ""
+msgstr "uvoženo, naslov ni potrjen"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -32963,12 +32983,13 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "{n} Public key was imported, for {addresses}."
 msgid_plural "{n} Public keys were imported, for {addresses}."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "{n} javni ključ je bil uvožen za {addresses}."
+msgstr[1] "{n} javna ključa sta bila uvožena za {addresses}."
+msgstr[2] "{n} javni ključi so bili uvoženi za {addresses}."
+msgstr[3] "{n} javnih ključev je bilo uvoženih za {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

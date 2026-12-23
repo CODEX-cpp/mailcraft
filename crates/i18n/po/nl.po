@@ -758,11 +758,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr "Een sleutel wordt alleen door uzelf als Geverifieerd gemarkeerd, in het venster dat de vingerafdruk toont"
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
@@ -4531,10 +4526,22 @@ msgid "Confirm Servers"
 msgstr "Servers bevestigen"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adres bevestigen"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Servers bevestigen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Bevestigd: de sleutel wordt gebruikt voor {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -13293,6 +13300,12 @@ msgid "Not completed"
 msgstr "Niet voltooid"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Niet door u bevestigd, omdat het bestand meerdere adressen of uw eigen adres noemt: een sleutel voor {addresses}. Deze wordt gebruikt als een sleutel die met e-mail is meegekomen: nooit in plaats van een sleutel die u hebt geïmporteerd of gekozen, en nooit voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -17229,6 +17242,12 @@ msgstr "Bezig met opslaan van het postvak… {done} van {total} berichten"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Zeg dat dit wordt bedoeld met \"confirmed\": true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Aangeven dat deze sleutel bij dit adres hoort: versleutelde e-mail naar dit adres gaat dan naar deze sleutel en, als het uw eigen adres is, ook uw kopieën"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -27648,8 +27667,9 @@ msgstr "geïmporteerd"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "imported, its address not confirmed"
-msgstr ""
+msgstr "geïmporteerd, adres niet bevestigd"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -32155,10 +32175,11 @@ msgstr "{n} MB"
 
 #. interface
 #: crates/ui-egui/src/security.rs
+#, fuzzy
 msgid "{n} Public key was imported, for {addresses}."
 msgid_plural "{n} Public keys were imported, for {addresses}."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} openbare sleutel is geïmporteerd voor {addresses}."
+msgstr[1] "{n} openbare sleutels zijn geïmporteerd voor {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

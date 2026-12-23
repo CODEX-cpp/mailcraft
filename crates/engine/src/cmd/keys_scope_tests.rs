@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! GHSA-mm4v-vcpc-w9r8: a Public key file the owner imports is the owner's word for the address
-//! they gave, or the one address it names, and for no other. A file naming several addresses, a
+//! they gave, or the one address it names when that isn't the owner's own, and for no other. A file naming several addresses, a
 //! correspondent's and the owner's own among them, never becomes the key mail to them is
 //! encrypted to over their own, nor the owner's own copy, and the composer says it wasn't checked.
 //! Every key and address is synthetic, made for these tests alone.
@@ -51,6 +51,78 @@ dJlsX2IrnwE=
 -----END PGP PUBLIC KEY BLOCK-----
 ";
 
+/// Three self-signed certificates of one maker (CN=Cy; P-256, for mail), each naming one address:
+/// cy@example.net, maya@lumen.example and ada@mail.example. Their private keys were never kept.
+const THREE_PEM: &str = "-----BEGIN CERTIFICATE-----
+MIIBiDCCAS6gAwIBAgIUPcwtkWv/KoXDOwb0IIPLwmSm6kkwCgYIKoZIzj0EAwIw
+DTELMAkGA1UEAwwCQ3kwHhcNMjYxMjIzMjAyMzM0WhcNMzYxMjIwMjAyMzM0WjAN
+MQswCQYDVQQDDAJDeTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABNPxFsMpoHlH
+HtcdzML0gZ87PQ9Tn4yV1mo8hglMJvXJo2zp7gBGwgyEuBT/fXd18x+mATtofVea
++6FHgxhaFDCjbDBqMB0GA1UdDgQWBBTbhX0nTMhSGIClBCo8rOi/pefBSzAMBgNV
+HRMBAf8EAjAAMAsGA1UdDwQEAwIDiDATBgNVHSUEDDAKBggrBgEFBQcDBDAZBgNV
+HREEEjAQgQ5jeUBleGFtcGxlLm5ldDAKBggqhkjOPQQDAgNIADBFAiEAsXlAtn5U
+ILiBF+QktmDqkb9i6yXBwMgMSEmmU+Sn0l8CIChqvpyTI4mf/is5VDVDsEw0XGHU
+gK7pFH1zFdS4ka7q
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBizCCATKgAwIBAgIUAwcmk3RiIr5bc1BKGSyvSgcLXj0wCgYIKoZIzj0EAwIw
+DTELMAkGA1UEAwwCQ3kwHhcNMjYxMjIzMjAyMzM0WhcNMzYxMjIwMjAyMzM0WjAN
+MQswCQYDVQQDDAJDeTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABPJTjRILIDWF
+8kGaERbDkLj0yngI6jb5pZaiQ6PzsL4OrE9taHQZJl6U28w1aY0QHq/Ra4quLtQt
+r8KfvRDiIyujcDBuMB0GA1UdDgQWBBTM0Il/zWwvT0ZPgMzQSInII77OHDAMBgNV
+HRMBAf8EAjAAMAsGA1UdDwQEAwIDiDATBgNVHSUEDDAKBggrBgEFBQcDBDAdBgNV
+HREEFjAUgRJtYXlhQGx1bWVuLmV4YW1wbGUwCgYIKoZIzj0EAwIDRwAwRAIgAsFF
+7c4Ft88ae4f3SP3A745pKhV1dyoMvhETGGpHLZMCIFHQ0xHWUj4UnVLzeJiWRglp
+BLLt8H9JtGDTdVCgFk9C
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBijCCATCgAwIBAgIUD11SUnurLYFv/uKJp7F3ySegZMQwCgYIKoZIzj0EAwIw
+DTELMAkGA1UEAwwCQ3kwHhcNMjYxMjIzMjAyMzM0WhcNMzYxMjIwMjAyMzM0WjAN
+MQswCQYDVQQDDAJDeTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABOgz9+8TYA+c
+upBPVwd/9dezvfcGv6LEY1IAp9JWQ4R8AbCdnSspmZeClHNNU0pWZqOZOnF/Y9if
+1XLiaDHlhOKjbjBsMB0GA1UdDgQWBBRO90GsxZJ6Mm2uKLx82YTR4/zcfzAMBgNV
+HRMBAf8EAjAAMAsGA1UdDwQEAwIDiDATBgNVHSUEDDAKBggrBgEFBQcDBDAbBgNV
+HREEFDASgRBhZGFAbWFpbC5leGFtcGxlMAoGCCqGSM49BAMCA0gAMEUCIFcOdebN
+NrIUUS7Hkx5rh1QbSMl7DSnzoYfJauQjFy4JAiEAwIeZ3tE4wrwYLFCpchCtKsBY
+aHLIJyBAtot6MLvt/Zc=
+-----END CERTIFICATE-----
+";
+/// Three OpenPGP keys of one maker (Ed25519 with an X25519 subkey for encrypting), each with one
+/// User ID: Cy <cy@example.net>, Maya <maya@lumen.example> and Ada <ada@mail.example>. Made with
+/// GnuPG for these tests; their secret keys were never kept.
+const THREE_ASC: &str = "-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEaywtxhYJKwYBBAHaRw8BAQdACaDdlpypf62mPdxJNQSokgQWz0fihAF8NPHX
+/XZJhmm0E0N5IDxjeUBleGFtcGxlLm5ldD6ImQQTFgoAQRYhBIRibyYTQEJl7pU3
+VRbMC691n4yzBQJrLC3GAhsDBQkSzAMABQsJCAcCAiICBhUKCQgLAgQWAgMBAh4H
+AheAAAoJEBbMC691n4yzQmsA/ios/rvc0mQ8HZnBkfEe/ksnk6LP84LwGtUigC13
+j4dgAQDB6B8K9qjxV3/+4Xg2UzexMd8fSnU+9GkxGa9ahFioCbg4BGssLcYSCisG
+AQQBl1UBBQEBB0B2Re2gpAEM6FctemEIF4nvMHaC/KP8CfpZM9TzHTIkUQMBCAeI
+fgQYFgoAJhYhBIRibyYTQEJl7pU3VRbMC691n4yzBQJrLC3GAhsMBQkSzAMAAAoJ
+EBbMC691n4yzNUgA/iXpWOMlhBsC7I3a7UyX6mq1ngBiv/atz5uBSz/0miF3AQDj
+ah454XE6TaFgYYfwJmuvll+1hsQhD+ehCwOWzcRIDpgzBGssLcYWCSsGAQQB2kcP
+AQEHQDdLuQUCWl4Lx05yAzwaynL2D8DoXow6f5YEKDZToP0gtBlNYXlhIDxtYXlh
+QGx1bWVuLmV4YW1wbGU+iJkEExYKAEEWIQR3tKUjFXiZrFG1+qwj+ChG54M+cwUC
+aywtxgIbAwUJEswDAAULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRAj+ChG
+54M+czGeAPwKArDT4hzDnXyCIAhn+H9FmTkgPK1a57skZqHwN83uAwEA5q8TmFDO
+x9AlwZM8DBDxhdz2A3Dmva6nKf86mQU1/wO4OARrLC3GEgorBgEEAZdVAQUBAQdA
+paclk7v7G6mqxxKGOCGREYXpTxYMRNwZ/rZHgS+dlRcDAQgHiH4EGBYKACYWIQR3
+tKUjFXiZrFG1+qwj+ChG54M+cwUCaywtxgIbDAUJEswDAAAKCRAj+ChG54M+c7/n
+AQChmmyYm4Zy2pAzTSx5rX3nj5KK0DWxD1IIrBHYSdAl+AD/aKPf/IyG8cYlDM4T
+yf3BKbRA2KiQfaOotF0riVGd/AiYMwRrLC3GFgkrBgEEAdpHDwEBB0CwYPUayDYt
+eALsvc5vipNSCb0sa8EgqzmJBOO+ag0ZzrQWQWRhIDxhZGFAbWFpbC5leGFtcGxl
+PoiZBBMWCgBBFiEEnm1rc2lwy4o61xWLBXKNuPTrHEsFAmssLcYCGwMFCRLMAwAF
+CwkIBwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQBXKNuPTrHEvO9gEAuJNrn6u9
+tFWeQj16ZjVM5ywsHjbOzLs7BNL8YAd5FNEBAMtkb9sNWzXrKzGTKdHGeQvazmbj
+LsFZXRxHWT8GlH0CuDgEaywtxhIKKwYBBAGXVQEFAQEHQHJWm4129pyrm+Tk/rAu
+skXdcWI7TbEwejDq9wEbDeIEAwEIB4h+BBgWCgAmFiEEnm1rc2lwy4o61xWLBXKN
+uPTrHEsFAmssLcYCGwwFCRLMAwAACgkQBXKNuPTrHEu9KgEA+QAaJW6HGat0iFTn
+D6GCtYGc7l+g3NuYtf74ZUHLHa8A/jtiU/nfEOEz/RO5hKLqssFwoBnPecOlLz0o
+8juKR/QD
+=Oovy
+-----END PGP PUBLIC KEY BLOCK-----
+";
+
 fn cy_cert() -> Vec<u8> {
     STANDARD.decode(CY_CERT_B64).unwrap()
 }
@@ -69,6 +141,13 @@ fn session() -> (Session, u64) {
 
 fn import(s: &mut Session, bytes: &[u8]) -> Value {
     s.run("keys.import", &json!({"name": "key", "data": STANDARD.encode(bytes)})).unwrap()
+}
+
+/// The owner's own key, imported with their word for whose it is.
+fn import_own(s: &mut Session, bytes: &[u8]) {
+    let v = s.run("keys.import", &json!({"name": "key", "data": STANDARD.encode(bytes), "address": OWNER})).unwrap();
+    assert_eq!(v["imported"].as_array().unwrap().len(), 1);
+    assert_eq!((&v["imported"][0]["address"], &v["imported"][0]["confirmed"]), (&json!(OWNER), &json!(true)));
 }
 
 /// Maya's certificate, as one collected from her Digitally signed mail is kept.
@@ -124,10 +203,7 @@ fn unverified(will: &Will) -> &[String] {
 #[test]
 fn a_certificate_naming_several_addresses_takes_none_of_them_over() {
     let (mut s, a) = session();
-    // The owner's own certificate, imported by them: one address, so their word for it.
-    let own = import(&mut s, OWNER_CERT);
-    assert_eq!(own["imported"][0]["address"], OWNER);
-    assert_eq!(own["imported"][0]["confirmed"], true);
+    import_own(&mut s, OWNER_CERT);
     collect_maya_cert(&mut s);
 
     let answer = import(&mut s, &cy_cert());
@@ -171,8 +247,7 @@ fn an_unconfirmed_key_is_never_the_owners_own_and_is_said_unchecked() {
 #[test]
 fn an_openpgp_key_with_several_user_ids_takes_none_of_them_over() {
     let (mut s, a) = session();
-    let own = import(&mut s, OWNER_ASC);
-    assert_eq!(own["imported"][0]["confirmed"], true);
+    import_own(&mut s, OWNER_ASC);
     collect_maya_pgp(&mut s);
     let own_fp = s.mailbox.public_keys.of(OWNER)[0].fingerprint.clone();
     let maya_fp = s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone();
@@ -266,4 +341,148 @@ fn two_unconfirmed_keys_for_one_address_are_the_owners_to_choose_between() {
     assert!(s.mailbox.public_keys.add(MAYA, other));
     let will = encrypted_to(&mut s, a, MAYA);
     assert!(matches!(will, Will::Conflict { .. }), "{will:?}");
+}
+
+/// A file of several keys, each naming one address, is no more the owner's word than one key naming
+/// them all: what is decided is decided for the file. In both formats.
+#[test]
+fn a_file_of_keys_for_one_address_each_takes_none_of_them_over() {
+    for (format, file, own) in [(SignatureFormat::Smime, THREE_PEM, OWNER_CERT), (SignatureFormat::OpenPgp, THREE_ASC, OWNER_ASC)] {
+        let (mut s, a) = session();
+        import_own(&mut s, own);
+        match format {
+            SignatureFormat::Smime => collect_maya_cert(&mut s),
+            SignatureFormat::OpenPgp => collect_maya_pgp(&mut s),
+        }
+        let (own_fp, maya_fp) = (s.mailbox.public_keys.of(OWNER)[0].fingerprint.clone(), s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone());
+
+        let answer = import(&mut s, file.as_bytes());
+        let entries = answer["imported"].as_array().unwrap();
+        assert_eq!(entries.len(), 3, "{answer}");
+        assert!(entries.iter().all(|e| e["confirmed"] == false), "{answer}");
+        for e in entries {
+            let (address, fingerprint) = (e["address"].as_str().unwrap(), e["fingerprint"].as_str().unwrap());
+            let k = s.mailbox.public_keys.of(address).iter().find(|k| k.fingerprint == fingerprint).unwrap();
+            assert_eq!(k.source, KeySource::Unconfirmed, "{format:?} {address}");
+        }
+
+        let will = encrypted_to(&mut s, a, MAYA);
+        let Will::Encrypted { to, .. } = &will else { panic!("not encrypted: {will:?}") };
+        assert_eq!(to.format, format);
+        let used: Vec<(&str, &str, bool)> = to.recipients.iter().map(|r| (r.address.as_str(), r.fingerprint.as_str(), r.own)).collect();
+        assert_eq!(used, vec![(MAYA, maya_fp.as_str(), false), (OWNER, own_fp.as_str(), true)], "{format:?}: the keys kept before the file");
+        assert_eq!(unverified(&will), [MAYA.to_string()], "{format:?}");
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        let plan = s.mailbox.message(id).unwrap().encrypt_with.clone().unwrap();
+        assert!(
+            plan.recipients.iter().all(|r| entries.iter().all(|e| e["fingerprint"] != r.fingerprint.as_str())),
+            "{format:?}: no key of the file is in a queued plan"
+        );
+    }
+}
+
+/// A key that names the owner's own address alone waits for their word: nothing but the owner makes
+/// a key the one their own copies go to. The word given (`address`), it is, and over the one before.
+#[test]
+fn a_key_for_the_owners_own_address_alone_waits_for_their_word() {
+    for (theirs, strangers) in [(OWNER_CERT, last_of(THREE_PEM, "CERTIFICATE")), (OWNER_ASC, Vec::new())] {
+        let (mut s, a) = session();
+        let answer = import(&mut s, theirs);
+        assert_eq!(answer["imported"][0]["address"], OWNER);
+        assert_eq!(answer["imported"][0]["confirmed"], false, "{answer}");
+        assert_eq!(s.mailbox.public_keys.of(OWNER)[0].source, KeySource::Unconfirmed);
+        import(&mut s, if theirs == OWNER_CERT { MAYA_CERT } else { MAYA_ASC });
+        let will = encrypted_to(&mut s, a, MAYA);
+        let Will::Encrypted { to, .. } = &will else { panic!("not encrypted: {will:?}") };
+        assert!(to.own_wanted() && !to.recipients.iter().any(|r| r.own), "the host finds the owner's own key");
+
+        import_own(&mut s, theirs);
+        let own_fp = s.mailbox.public_keys.of(OWNER)[0].fingerprint.clone();
+        let own_copy = |s: &Session| {
+            let will = will_encrypt(s, s.compose.as_ref().unwrap());
+            let Will::Encrypted { to, .. } = will else { panic!("not encrypted: {will:?}") };
+            to.recipients.into_iter().filter(|r| r.own).map(|r| r.fingerprint).collect::<Vec<_>>()
+        };
+        assert_eq!(own_copy(&s), vec![own_fp.clone()]);
+        // A stranger's certificate for the owner's address, imported later: theirs stays.
+        if !strangers.is_empty() {
+            s.clock.now = Some(NOW + 60);
+            assert_eq!(import(&mut s, &strangers)["imported"][0]["confirmed"], false);
+            assert_eq!(s.mailbox.public_keys.of(OWNER).len(), 2);
+            assert_eq!(own_copy(&s), vec![own_fp]);
+        }
+    }
+}
+
+/// What the owner is asked about an agent's import says of every key and address what the import
+/// then does: whether it is trusted, and which becomes the owner's own encryption key. Every kind of
+/// file, with each address given and with none, on an empty store and on one where the owner has
+/// vouched for some of the keys.
+#[test]
+fn the_question_says_of_every_key_what_the_import_does() {
+    let files: [&[u8]; 8] = [MAYA_CERT, OWNER_CERT, &cy_cert(), THREE_PEM.as_bytes(), MAYA_ASC, OWNER_ASC, CY_ASC.as_bytes(), THREE_ASC.as_bytes()];
+    let (mut trusted, mut own, mut not) = (0, 0, 0);
+    for (n, file) in files.iter().enumerate() {
+        for only in [None, Some(CY), Some(MAYA), Some(OWNER)] {
+            for vouched in [None, Some(MAYA), Some(OWNER)] {
+                let (mut s, _) = session();
+                let mut params = json!({"data": STANDARD.encode(file)});
+                if let Some(a) = vouched {
+                    let mut earlier = params.clone();
+                    earlier["address"] = json!(a);
+                    if s.run("keys.import", &earlier).is_err() {
+                        continue;
+                    }
+                }
+                if let Some(a) = only {
+                    params["address"] = json!(a);
+                }
+                let asked = crate::agent::describe(&s, "keys.import", &params);
+                let Ok(answer) = s.run("keys.import", &params) else {
+                    assert!(asked.contains("none of its keys is for an address"), "file {n}: {asked}");
+                    continue;
+                };
+                let entries = answer["imported"].as_array().unwrap();
+                for e in entries {
+                    let address = e["address"].as_str().unwrap();
+                    let digits = crate::digital_signature::fingerprint_digits(e["fingerprint"].as_str().unwrap());
+                    let trust = match (e["confirmed"].as_bool().unwrap(), address == OWNER) {
+                        (true, true) => "trusted, and becomes your own encryption key",
+                        (true, false) => "trusted",
+                        (false, _) => "not trusted",
+                    };
+                    let said =
+                        format!("\u{201c}{address}\u{201d} ({} key …{}, {trust})", e["format"].as_str().unwrap(), &digits[digits.len() - 16..]);
+                    assert!(asked.contains(&said), "file {n}, {only:?}, {vouched:?}: {said:?} isn't in {asked:?}");
+                    match trust {
+                        "trusted" => trusted += 1,
+                        "not trusted" => not += 1,
+                        _ => own += 1,
+                    }
+                }
+                assert_eq!(asked.matches(" key …").count(), entries.len(), "every key and address, each once: {asked}");
+            }
+        }
+    }
+    assert!(trusted > 0 && own > 0 && not > 0, "{trusted} {own} {not}");
+}
+
+/// The certificates of one address in a file (a renewed one with the one before), not the owner's,
+/// are still the owner's word: the file names nobody else.
+#[test]
+fn a_file_of_keys_for_one_address_alone_is_the_owners_word() {
+    let (mut s, _) = session();
+    let pem = |der: &[u8]| format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", STANDARD.encode(der));
+    let start = THREE_PEM.match_indices("-----BEGIN").nth(1).unwrap().0;
+    let end = THREE_PEM.match_indices("-----BEGIN").nth(2).unwrap().0;
+    let v = import(&mut s, format!("{}{}", pem(MAYA_CERT), &THREE_PEM[start..end]).as_bytes());
+    let entries = v["imported"].as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{v}");
+    assert!(entries.iter().all(|e| e["address"] == MAYA && e["confirmed"] == true), "{v}");
+}
+
+/// The last PEM block of `file`, whose label is `label`.
+fn last_of(file: &str, label: &str) -> Vec<u8> {
+    let begin = format!("-----BEGIN {label}-----");
+    file.as_bytes()[file.rfind(&begin).unwrap()..].to_vec()
 }

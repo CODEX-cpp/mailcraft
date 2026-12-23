@@ -635,11 +635,6 @@ msgid "A key is marked Verified only in the dialog that shows its fingerprint, b
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/security.rs
-msgid "A key that names several addresses was kept for {addresses} as not confirmed by you: it is used as a key that came with mail is, never over one you imported or chose, and never for your own address."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 msgid "A large mailbox takes a while. {account} switches to Microsoft Graph as soon as the copy is saved; nothing has changed yet."
 msgstr ""
@@ -3873,8 +3868,18 @@ msgid "Confirm Servers"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "Confirm address"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm servers"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Confirmed: the key is used for {address}."
 msgstr ""
 
 #. interface
@@ -11353,6 +11358,11 @@ msgid "Not completed"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 msgid "Not connected"
 msgstr ""
@@ -14703,6 +14713,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Say that this is meant with \"confirmed\": true."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
 msgstr ""
 
 #. interface
