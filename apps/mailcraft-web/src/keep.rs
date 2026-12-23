@@ -19,10 +19,13 @@
 //!   what this page last saw there before each write. A tab that is behind writes nothing, then
 //!   or later, until the owner reloads the page or chooses to replace it.
 //! - **I3** A mailbox stored by an older version opens and saves as it always did (nothing new is
-//!   stored beside it but the mark of I5, and only while the window holds it back); a look around (`?sample`, `?empty`) never writes; a storage that refuses a
+//!   stored beside it but the mark of I6, and only while the window holds it back); a look around (`?sample`, `?empty`) never writes; a storage that refuses a
 //!   write (full) is said as before, leaves everything as it was, and the next save tries again.
 //! - **I4** Nothing here panics.
-//! - **I5** A mailbox the window holds back until the owner confirms its servers (one opened from
+//! - **I5** Once the owner removed MailCraft's data ([`wipe`]), nothing of it is left in the storage
+//!   and this page writes none again, neither the mailbox nor the settings; nor does another tab that
+//!   was open ([`Keeper::heard`], [`settings_gone`]).
+//! - **I6** A mailbox the window holds back until the owner confirms its servers (one opened from
 //!   a file) is never trusted because it was stored here. Every write of one puts a mark beside it
 //!   first ([`UNCONFIRMED_KEY`]: a fingerprint of the text it marks, [`mark`]), so a later start
 //!   of the page that finds the mark naming what is stored holds the window back as well
@@ -38,9 +41,13 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 /// Where the mailbox lives in the browser's storage.
 pub const MAILBOX_KEY: &str = "mailcraft.mailbox.v1";
+/// Where the interface settings live there.
+pub const UI_KEY: &str = "mailcraft.ui.v1";
+/// What every key of MailCraft's begins with, those of older versions too.
+const OURS: &str = "mailcraft.";
 
 /// Beside the mailbox while the window holds it back until its servers are confirmed: the
-/// [`mark`] of the text that waits (I5).
+/// [`mark`] of the text that waits (I6).
 pub const UNCONFIRMED_KEY: &str = "mailcraft.mailbox.v1.unconfirmed";
 
 /// The browser's storage, as the keeper uses it. An error is what to tell the owner.
@@ -48,6 +55,43 @@ pub trait Store {
     fn get(&self, key: &str) -> Result<Option<String>, String>;
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
     fn remove(&self, key: &str) -> Result<(), String>;
+    /// Every key there is, of whoever's.
+    fn keys(&self) -> Result<Vec<String>, String>;
+}
+
+/// What a removal of everything came to.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Wiped {
+    pub removed: usize,
+    /// The keys still there, and why.
+    pub failed: Vec<(String, String)>,
+}
+
+/// Remove every key of MailCraft's (I5), and look again that each is gone. The keeper writes nothing
+/// from here on, whatever comes of it; keys of other programs on the same address are left.
+pub fn wipe(keeper: &mut Keeper, store: &impl Store) -> Wiped {
+    keeper.mode = Mode::Removed;
+    let mut wiped = Wiped::default();
+    let ours = |keys: Vec<String>| keys.into_iter().filter(|key| key.starts_with(OURS)).collect::<Vec<_>>();
+    let keys = match store.keys() {
+        Ok(keys) => ours(keys),
+        // (What is there isn't known: the ones this version writes, at least.)
+        Err(_) => vec![MAILBOX_KEY.to_string(), UI_KEY.to_string()],
+    };
+    for key in keys {
+        match store.remove(&key).and_then(|()| store.get(&key)) {
+            Ok(None) => wiped.removed += 1,
+            Ok(Some(_)) => wiped.failed.push((key, "it is still there".to_string())),
+            Err(why) => wiped.failed.push((key, why)),
+        }
+    }
+    wiped
+}
+
+/// Whether what another tab did to `key` (`None`: the whole storage was cleared), now `value`, is the
+/// owner having removed MailCraft's data there: this one keeps no settings from then on either (I5).
+pub fn settings_gone(key: Option<&str>, value: Option<&str>) -> bool {
+    key.is_none_or(|key| key == UI_KEY) && value.is_none()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63,6 +107,8 @@ enum Mode {
     Kept(Option<u64>),
     /// Another tab saved since (I2).
     Behind,
+    /// The owner removed MailCraft's data: never writes again (I5).
+    Removed,
 }
 
 /// Where the page stands with the stored mailbox.
@@ -155,7 +201,7 @@ pub fn mark(text: &str) -> String {
 }
 
 /// Whether `text`, read from the storage at the start of the page, was stored while the window
-/// held it back until its servers were confirmed (I5). A mark that can't be read holds it back.
+/// held it back until its servers were confirmed (I6). A mark that can't be read holds it back.
 pub fn marked(store: &impl Store, text: &str) -> bool {
     match store.get(UNCONFIRMED_KEY) {
         Ok(Some(found)) => found.trim() == mark(text),
@@ -307,7 +353,7 @@ impl Keeper {
 
     pub fn state(&self) -> State {
         match self.mode {
-            Mode::LookAround => State::LookAround,
+            Mode::LookAround | Mode::Removed => State::LookAround,
             Mode::Held(None) => State::Unreadable,
             _ if self.hold == Hold::Waiting => State::Waiting,
             _ if self.hold == Hold::Elsewhere => State::Elsewhere,
@@ -330,10 +376,10 @@ impl Keeper {
     }
 
     /// [`Keeper::save`], for a mailbox the window holds back until its servers are confirmed when
-    /// `unconfirmed` (I5).
+    /// `unconfirmed` (I6).
     pub fn save_as(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
         let seen = match &self.mode {
-            Mode::LookAround => return Err(Unkept::LookAround),
+            Mode::LookAround | Mode::Removed => return Err(Unkept::LookAround),
             Mode::Read(_) | Mode::Held(_) => return Err(Unkept::Held),
             Mode::Behind => return Err(Unkept::Behind),
             Mode::Kept(_) if self.hold == Hold::Waiting => return Err(Unkept::Waiting),
@@ -356,7 +402,7 @@ impl Keeper {
     }
 
     /// `text` stored, with its mark first when it waits for Confirm Servers, or any mark removed
-    /// after it when it doesn't (I5).
+    /// after it when it doesn't (I6).
     fn write(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
         if unconfirmed {
             store.set(UNCONFIRMED_KEY, &mark(text)).map_err(Unkept::Failed)?;
@@ -379,10 +425,10 @@ impl Keeper {
     }
 
     /// [`Keeper::replace`], for a mailbox the window holds back until its servers are confirmed
-    /// when `unconfirmed` (I5).
+    /// when `unconfirmed` (I6).
     pub fn replace_as(&mut self, store: &impl Store, text: &str, expected: Option<u64>, unconfirmed: bool) -> Result<(), Unkept> {
         match self.mode {
-            Mode::LookAround => return Err(Unkept::LookAround),
+            Mode::LookAround | Mode::Removed => return Err(Unkept::LookAround),
             Mode::Held(None) => return Err(Unkept::Unreadable),
             _ if self.hold == Hold::Waiting => return Err(Unkept::Waiting),
             _ if self.hold == Hold::Elsewhere => return Err(Unkept::Elsewhere),
