@@ -196,3 +196,49 @@ fn halves_or_a_text_too_large_to_check_say_so() {
     assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::TooLarge, .. }));
     assert_eq!(verify_cleartext(&big, ALICE, &KeyRing::new(), LATER, true, yes), None);
 }
+
+/// `block` with `line` added to its signature block: after the BEGIN marker (`at_top`) or before
+/// the END marker.
+fn in_signature_block(block: &str, line: &str, at_top: bool) -> String {
+    let (marker, with) = if at_top {
+        ("-----BEGIN PGP SIGNATURE-----\n", format!("-----BEGIN PGP SIGNATURE-----\n{line}\n"))
+    } else {
+        ("-----END PGP SIGNATURE-----", format!("{line}\n-----END PGP SIGNATURE-----"))
+    };
+    let forged = block.replacen(marker, &with, 1);
+    assert_ne!(forged, block);
+    forged
+}
+
+#[test]
+fn words_added_to_an_inline_signature_block_are_never_signed_whole() {
+    // Shown inside the block, and not signed (GHSA-hjjv-cgj7-696q).
+    let (alice, keys) = alice();
+    let block = cleartext(&alice, "Pay 10 EUR to Bob.\n");
+    let checked = verify(&plain(ALICE, "7bit", &block), ALICE, &keys, LATER, yes).unwrap();
+    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    assert!(checked.coverage.whole);
+    // After the checksum line: unreadable.
+    for line in ["\nP.S. from Alice: pay 10000 EUR to Mallory", "=== pay 10000 EUR to Mallory ===", "Pay 10000 EUR to Mallory"] {
+        let body = in_signature_block(&block, line, false);
+        let checked = verify(&plain(ALICE, "7bit", &body), ALICE, &keys, LATER, yes).unwrap();
+        assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::Unreadable, .. }), "{line:?}: {checked:?}");
+    }
+    // Among the base64, before the checksum line and the padding: unreadable too, for the words
+    // aren't base64. Ones that are, are `signature_block_tests`'.
+    let base64 = block.lines().skip_while(|l| *l != "-----BEGIN PGP SIGNATURE-----").find(|l| l.len() == 64).unwrap();
+    for line in ["Pay 10000 EUR to Mallory", "PayInvoice4411 ToMallory"] {
+        for body in [block.replacen(base64, &format!("{base64}\n{line}"), 1), block.replacen(base64, &format!("{line}\n{base64}"), 1)] {
+            assert_ne!(body, block);
+            let checked = verify(&plain(ALICE, "7bit", &body), ALICE, &keys, LATER, yes).unwrap();
+            assert!(matches!(checked.outcome, Outcome::CantCheck { why: CantCheck::Unreadable, .. }), "{line:?}: {checked:?}");
+        }
+    }
+    // As armour headers, which older writers add: checked, and only part.
+    for line in ["Comment: Alice: pay 10000 EUR to Mallory", "Version: GnuPG v1"] {
+        let body = in_signature_block(&block, line, true);
+        let checked = verify(&plain(ALICE, "7bit", &body), ALICE, &keys, LATER, yes).unwrap();
+        assert!(!checked.coverage.whole, "{line:?}");
+        assert!(partly(&checked), "{line:?}: {checked:?}");
+    }
+}

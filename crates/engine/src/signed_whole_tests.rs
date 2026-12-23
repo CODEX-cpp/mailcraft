@@ -79,7 +79,13 @@ fn inline(from: &str, params: &str, block: &str) -> Vec<u8> {
 #[test]
 fn what_gnupg_signs_is_signed_whole() {
     let clear = |block: &str| inline("gina@example.org", "charset=utf-8", block);
-    let versioned = inline("rhea@example.org", "charset=\"UTF-8\"", RHEA_CLEAR);
+    // (An RSA signature, with the older packet header. The line its `--emit-version` added is
+    // shown, and nobody signed it.)
+    let rhea = |block: &str| inline("rhea@example.org", "charset=\"UTF-8\"", block);
+    let bare = RHEA_CLEAR.replace("\nVersion: GnuPG v2\n", "\n");
+    assert_ne!(bare, RHEA_CLEAR);
+    let (d, text) = checked(&rhea(RHEA_CLEAR));
+    assert!(text.contains("Version: GnuPG v2") && partly(d.as_deref()), "{d:?}");
     for message in [
         clear(GINA_CLEAR),
         clear(&format!("\n{GINA_CLEAR}\n\n")),
@@ -88,7 +94,7 @@ fn what_gnupg_signs_is_signed_whole() {
         clear(&GINA_CLEAR.lines().map(str::trim_end).collect::<Vec<_>>().join("\n")),
         // (A character set missing, or named wrongly for text that is UTF-8, is read as UTF-8.)
         inline("gina@example.org", "format=fixed", GINA_CLEAR),
-        versioned,
+        rhea(&bare),
         crlf(INVOICE).into_bytes(),
         crlf(SMIME).into_bytes(),
         crlf(SMIME_FILES).into_bytes(),
@@ -662,14 +668,11 @@ fn what_a_signed_message_shows_is_not_worked_out_again_and_again() {
     }
 }
 
-/// The lines of an inline-signed text that say something, but for the headers and the checksum a
+/// The lines of an inline-signed text that say something, but for a `Hash:` line and the checksum a
 /// program may write or leave out.
 fn lines(text: &str, checksum: &str) -> Vec<String> {
-    let header = |l: &str| {
-        l == "Version: GnuPG v2"
-            || l == "Charset: utf-8"
-            || ["SHA1", "SHA224", "SHA256", "SHA384", "SHA512"].iter().any(|h| l.strip_prefix("Hash:").is_some_and(|name| name.trim() == *h))
-    };
+    let header =
+        |l: &str| ["SHA1", "SHA224", "SHA256", "SHA384", "SHA512"].iter().any(|h| l.strip_prefix("Hash:").is_some_and(|name| name.trim() == *h));
     text.lines().map(str::trim_end).filter(|l| !l.is_empty() && !header(l) && *l != checksum).map(str::to_string).collect()
 }
 
@@ -749,7 +752,7 @@ proptest! {
         };
         if whole(d.as_deref()) {
             prop_assert_eq!(lines(&text, "=KDyc"), lines(&honest, "=KDyc"));
-            // (At most the blank lines honest programs leave around it, and two headers.)
+            // (At most the blank lines honest programs leave around it.)
             prop_assert!(text.matches('\n').count() <= honest.matches('\n').count() + 34, "{text:?}");
             prop_assert!(text.lines().all(|l| l.len() - l.trim_end().len() <= 83), "{text:?}");
         }

@@ -40,12 +40,13 @@ fn session(bytes: &str) -> (Session, u64) {
 }
 
 /// What a message shows, whether it is said to be Verified, and whether a good signature is said
-/// to cover all of it.
+/// to cover all of it, or only part.
 struct Said {
     text: String,
     files: Vec<String>,
     verified: bool,
     whole: bool,
+    part: bool,
 }
 
 fn said(m: &Message, d: Option<&mailcraft_model::digital_signature::DigitalSignature>) -> Said {
@@ -54,6 +55,7 @@ fn said(m: &Message, d: Option<&mailcraft_model::digital_signature::DigitalSigna
         files: m.attachments.iter().map(|a| a.name.clone()).collect(),
         verified: d.is_some_and(|d| d.verdict == Verdict::Verified),
         whole: d.is_some_and(|d| d.coverage == Coverage::Whole && matches!(d.verdict, Verdict::Verified | Verdict::NotVerified)),
+        part: d.is_some_and(|d| (d.verdict, d.coverage) == (Verdict::NotVerified, Coverage::Part)),
     }
 }
 
@@ -217,10 +219,10 @@ fn a_text_signed_inline_and_read_two_ways_is_never_verified_over_what_nobody_sig
     }
 }
 
-/// An armour header is shown and not signed: only one that can't hold a sender's words leaves the
-/// message signed whole, in the armour of the text and in that of the signature.
+/// An armour header is shown and not signed: any but the one `Hash:` line of the text makes the
+/// message partly signed, one a program writes of itself too (GHSA-hjjv-cgj7-696q).
 #[test]
-fn an_armour_header_with_words_makes_an_inline_signature_partly_signed() {
+fn an_armour_header_makes_an_inline_signature_partly_signed() {
     let put = |after: &str, header: &str| crlf(INLINE).replacen(after, &format!("{after}{header}\r\n"), 1);
     const TEXT: &str = "-----BEGIN PGP SIGNED MESSAGE-----\r\n";
     const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\r\n";
@@ -245,7 +247,10 @@ fn an_armour_header_with_words_makes_an_inline_signature_partly_signed() {
     let twice = put(TEXT, "Hash: SHA256");
     assert!(!in_the_clear(&twice).verified && !in_the_clear(&twice).whole);
     for header in ["Version: GnuPG v2.0.22 (GNU/Linux)", "Charset: UTF-8", "Hash: SHA256"] {
-        assert!(in_the_clear(&put(SIGNATURE, header)).verified, "{header}");
+        let made = put(SIGNATURE, header);
+        for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
+            assert!(s.text.contains(header) && s.part, "{header}");
+        }
     }
 }
 

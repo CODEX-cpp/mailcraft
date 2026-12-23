@@ -114,7 +114,8 @@ struct Body {
     /// Every line is armour's: a header (`Name: value`), base64, the checksum. Words anywhere
     /// else in the block would be shown and are nobody's.
     clean: bool,
-    headers: Headers,
+    /// It has armour headers.
+    headers: bool,
     /// How long the first line of the base64 is, and how long the last one so far.
     width: usize,
     last: usize,
@@ -134,7 +135,7 @@ impl Body {
             too_large: false,
             done: false,
             clean: true,
-            headers: Headers::default(),
+            headers: false,
             width: 0,
             last: 0,
             even: true,
@@ -155,7 +156,7 @@ impl Body {
             }
             // Armour without headers or the empty line after them: data from the first line.
             if line.contains(&b':') {
-                self.headers.add(line);
+                self.headers = true;
                 return;
             }
             self.in_headers = false;
@@ -249,61 +250,15 @@ fn hash_header(line: &[u8]) -> bool {
     })
 }
 
-/// The character sets a `Charset:` armour header may name.
-const CHARSETS: [&[u8]; 6] = [b"UTF-8", b"US-ASCII", b"ISO-8859-1", b"ISO-8859-15", b"WINDOWS-1252", b"KOI8-R"];
-
-/// The programs a `Version:` armour header may name, and the platforms after their version.
-const PROGRAMS: [&[u8]; 6] = [b"GnuPG", b"GnuPG/MacGPG2", b"OpenPGP.js", b"BCPG", b"PGP", b"PGP Desktop"];
-const PLATFORMS: [&[u8]; 9] = [b"GNU/Linux", b"Darwin", b"MingW32", b"MingW64", b"Cygwin", b"FreeBSD", b"OpenBSD", b"NetBSD", b"Android"];
-
-/// Whether `value` is what a program writes of itself, `GnuPG v2.0.22 (GNU/Linux)`: a known name,
-/// a version of up to three numbers of one or two digits, and perhaps a known platform. Nothing
-/// longer: a telephone number or an amount would be a sender's words.
-fn version(value: &[u8]) -> bool {
-    let value = match value.strip_suffix(b")") {
-        None => value,
-        Some(open) => {
-            let Some(at) = open.windows(2).position(|w| w == b" (") else { return false };
-            if !PLATFORMS.contains(&open.get(at.saturating_add(2)..).unwrap_or_default()) {
-                return false;
-            }
-            open.get(..at).unwrap_or_default()
-        }
-    };
-    let Some(space) = value.iter().rposition(|b| *b == b' ') else { return false };
-    let number = value.get(space.saturating_add(1)..).unwrap_or_default();
-    let mut numbers = number.strip_prefix(b"v").unwrap_or(number).split(|b| *b == b'.');
-    PROGRAMS.contains(&value.get(..space).unwrap_or_default())
-        && numbers.by_ref().take(3).all(|n| matches!(n.len(), 1 | 2) && n.iter().all(u8::is_ascii_digit))
-        && numbers.next().is_none()
+/// Whether a `Hash:` line, which is shown and which no signature covers, is no more than a program
+/// writes: longer, or with other white space than spaces, it could put the signed words out of sight
+/// or show lines of its own (GHSA-hjjv-cgj7-696q).
+fn short(line: &[u8]) -> bool {
+    line.len() <= MAX_HASH && line.iter().all(|b| b.is_ascii_graphic() || *b == b' ')
 }
 
-/// The armour headers of one block, which are shown and which no signature covers (RFC 9580
-/// §6.2.2): whether one of them could be a sender's words (GHSA-fq73-px8r-vrp4).
-#[derive(Default)]
-struct Headers {
-    hash: bool,
-    charset: bool,
-    version: bool,
-    /// One isn't `Hash:`, `Charset:` or `Version:` with a value known here, or comes twice.
-    words: bool,
-}
-
-impl Headers {
-    fn add(&mut self, line: &[u8]) {
-        let seen = if hash_header(line) {
-            &mut self.hash
-        } else if line.strip_prefix(b"Charset: ").is_some_and(|v| CHARSETS.iter().any(|known| v.eq_ignore_ascii_case(known))) {
-            &mut self.charset
-        } else if line.strip_prefix(b"Version: ").is_some_and(version) {
-            &mut self.version
-        } else {
-            &mut self.words
-        };
-        let twice = std::mem::replace(seen, true);
-        self.words |= twice;
-    }
-}
+/// How long a `Hash:` line may be: every name of [`HASH_NAMES`] fits in it.
+const MAX_HASH: usize = 80;
 
 /// A cleartext-signed text (RFC 9580 §7): the bytes that were signed and the decoded
 /// signature block after them.
@@ -324,8 +279,8 @@ pub(crate) struct Cleartext {
     /// aren't signed, so it can't be checked.
     pub(crate) well_formed: bool,
     /// Something else shown in the block could be a sender's words, and isn't signed, so that the
-    /// signature is of only part of the text: an armour header of either block ([`Headers`]), a
-    /// signature block spelled otherwise than a program writes it ([`Body::as_written`]), a `- `
+    /// signature is of only part of the text: a `Hash:` line that is no program's ([`short`]), any
+    /// armour header in the signature block (`Version:`, `Comment:`, RFC 9580 §6.2.2), a signature block spelled otherwise than a program writes it ([`Body::as_written`]), a `- `
     /// before a line that needed none, or more white space at a line's end than programs leave
     /// ([`padded`]).
     pub(crate) unsigned: bool,
@@ -363,7 +318,7 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
     let mut signed: Vec<u8> = Vec::new();
     let mut first_line = true;
     let mut body = Body::new(limit);
-    let mut headers = Headers::default();
+    let mut hash = false;
     let (mut start, mut alone, mut well_formed, mut unsigned) = (0usize, true, true, false);
     for line in lines(text) {
         let line_text = line.text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line.text);
@@ -379,8 +334,11 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
             // Anything else there would be shown and isn't signed.
             At::Headers if line_text.is_empty() => at = At::Text,
             At::Headers => {
-                well_formed &= hash_header(line_text);
-                headers.add(line_text);
+                let names = hash_header(line_text);
+                well_formed &= names;
+                // (Given twice, it is more than a program has to say.)
+                unsigned |= hash || !names || !short(line_text);
+                hash = true;
             }
             At::Text if line_text == sig_begin.as_slice() => at = At::Signature,
             At::Text => {
@@ -406,7 +364,7 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
                 well_formed &= body.clean;
                 let after = text.get(line.next..).unwrap_or_default();
                 alone &= after.len() <= MAX_BLANK && after.iter().all(u8::is_ascii_whitespace);
-                unsigned |= headers.words || body.headers.words || !body.as_written(&signature);
+                unsigned |= body.headers || !body.as_written(&signature);
                 return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, unsigned });
             }
             At::Signature => body.line(line_text),

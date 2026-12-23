@@ -244,6 +244,11 @@ mod inbox_pass;
 pub mod jmap_mail;
 #[cfg(test)]
 mod job_replacement_tests;
+mod job_sign_in;
+#[cfg(test)]
+mod job_sign_in_store_tests;
+#[cfg(test)]
+mod job_sign_in_tests;
 mod jobs;
 mod keep_offline;
 #[cfg(test)]
@@ -2448,6 +2453,9 @@ pub struct MailApp {
     /// nobody asked, whether the calendar and contacts were asked for, and the answer to come.
     /// And the mailbox opening it was started under ([`Session::openings`]).
     graph_rx: Option<(Id, bool, bool, u64, Receiver<GraphResult>)>,
+    /// The sign-in each job under way was started with: what its answer brings is kept only for
+    /// that one ([`job_sign_in`]).
+    job_sign_ins: job_sign_in::JobSignIns,
     /// The pieces of a Graph mail run as they come (R3.2), and what they had to say.
     graph_pieces: Option<Receiver<mailcraft_model::sync::GraphMailResult>>,
     graph_problems: Vec<String>,
@@ -2927,6 +2935,7 @@ impl MailApp {
             tokens: Default::default(),
             graph_tokens: Default::default(),
             graph_rx: None,
+            job_sign_ins: Default::default(),
             graph_pieces: None,
             graph_problems: Vec::new(),
             graph_pieces_taken: 0,
@@ -3861,13 +3870,15 @@ impl MailApp {
         // (#1089): a new name for it forgets that password only, never the account's. Moving it
         // to another server forgets both: the account's password is kept for its two servers
         // together (the outgoing one would be sent it again the moment its own sign-in is off).
+        let oauth_changed = |before: &mailcraft_model::Account, after: &mailcraft_model::Account| {
+            before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+        };
         if let (Ok(_), Some(before)) = (&r, edited)
             && let Some(after) = self.session.mailbox.account(before.id).cloned()
         {
-            let oauth_changed = before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
-                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()));
-            let mail_key_changed =
-                oauth_changed || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
+            let mail_key_changed = oauth_changed(&before, &after)
+                || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
             if mail_key_changed {
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
@@ -3897,8 +3908,17 @@ impl MailApp {
                 // (The outgoing server's own sign-in is compared apart, as on an edit: undoing a
                 // change of it alone forgets that password only, never the account's.)
                 let [was_password, was_refresh, was_smtp] = was;
-                let now = self.session.mailbox.account(account).map(keys);
-                if now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                let after = self.session.mailbox.account(account).cloned();
+                let now = after.as_ref().map(keys);
+                // (Another client id or directory leaves a Microsoft account's names as they are.)
+                let same = after.as_ref().is_some_and(|after| Self::same_sign_in_identity(&was_account, after));
+                if !same || now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                    // Under the one name the store would give the other client's token back.
+                    if after.as_ref().is_some_and(|after| oauth_changed(&was_account, after))
+                        && now.as_ref().is_some_and(|[_, refresh, _]| *refresh == was_refresh)
+                    {
+                        self.forget_account_refresh(&was_account);
+                    }
                     self.passwords.remove(&account);
                     self.outgoing_passwords.remove(&account);
                     self.tokens.remove(&account);
@@ -5502,6 +5522,7 @@ impl MailApp {
                 let opening = self.session.openings();
                 let rx = self.hand_graph(account, ask)?;
                 self.graph_rx = Some((account, quiet, false, opening, rx));
+                self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
                 return Ok(json!({"pending": "graph", "account": account}));
             }
             // What Graph sent, or couldn't say whether it sent, is not sent again by SMTP.
@@ -5659,6 +5680,7 @@ impl MailApp {
         self.graph_pieces_taken = 0;
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true}))
     }
@@ -6058,6 +6080,15 @@ impl MailApp {
             }
         };
         self.graph_rx = None;
+        // The owner changed how the account signs in while the job ran (another identity
+        // provider, say): what it renewed is the old sign-in's, never kept under the new one,
+        // whose provider it would be handed to (GHSA-m8gv-9w82-whgj). (Before the Inbox pass and
+        // the shared mailbox take theirs.) A token refused was the old sign-in's too. The rest of
+        // the answer is taken in: it says what was sent, which can't be let go of.
+        if !self.job_sign_in_held(crate::jobs::JobKind::Graph, account) {
+            result.tokens = None;
+            result.token_refused = false;
+        }
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {
             self.graph_pieces_taken = 0;
