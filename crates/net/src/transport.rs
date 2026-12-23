@@ -565,7 +565,7 @@ fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration)
 #[cfg(any(windows, test))]
 struct Refused(std::sync::Mutex<Vec<(std::net::SocketAddr, Instant)>>);
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 static REFUSED: Refused = Refused(std::sync::Mutex::new(Vec::new()));
 
 /// How long a server that refused the usual way isn't asked for it again.
