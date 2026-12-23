@@ -319,7 +319,7 @@ impl MailApp {
 
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one
     /// address), not one opened from a file.
-    fn opened_own_mailbox(&self) -> bool {
+    pub(crate) fn opened_own_mailbox(&self) -> bool {
         // (The one the window started with, unless the browser kept it from a file, or the file
         // that is.)
         (self.session.openings() == 0 && !self.kept_unconfirmed)
