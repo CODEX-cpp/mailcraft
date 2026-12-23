@@ -50,7 +50,15 @@ WordCraft does.
    them. Pull requests don't touch status lines, so this is the only place they change.
    Before the release run, a maintainer reads every row of
    [`casa-requirements.md`](casa-requirements.md) against the commit to be released. A requirement
-   that no longer holds stops the release, as a failing check would.
+   that no longer holds stops the release, as a failing check would. Once the release is
+   published, the Release artifact checks workflow (`.github/workflows/release-artifacts.yml`)
+   looks at the published files' hardening and signatures and holds them against that document: a
+   red run there is a release blocker for the next one, at least. A failure that is known is in
+   `xtask/artifact-failures.txt`, check by check; take a line out when it is fixed. On a pull
+   request the files are those of the last release, so what that release was known to fail is only
+   a warning there, and the change that fixes a gap can make its row a PASS. A run started by
+   hand uses the baseline of the branch it is started on and says so: it doesn't clear a red run
+   made at publication.
 2. Bump the version in a pull request of its own: `cargo xtask version set 0.2.0` (the one source
    of truth is `[workspace.package] version`; the app shows it in `--version` and About, with the
    commit from `MAILCRAFT_BUILD_SHA`) and `Cargo.lock`, nothing else, so it says nothing about the
@@ -205,8 +213,8 @@ account may have merged); only an admin's account could then publish it. Run art
 while they exist: a release run's are kept a day and deleted as soon as the draft holds the
 files, so they are there for about as long as the run takes; when the Android run failed, or the
 run failed before the draft, they stay their day, and `android-signed-aab` always does. Without the secrets the builds are unsigned
-(ad-hoc on macOS) and the scripts say so, so forks still build. None is set yet, so every
-release so far is unsigned. There is no riscv64 Linux build, and no Flathub manifest is published.
+(ad-hoc on macOS) and the scripts say so, so forks still build. The Windows files are
+signed since v0.17.0; the Apple secrets aren't set yet, so the macOS builds are signed ad hoc. There is no riscv64 Linux build, and no Flathub manifest is published.
 
 ### Repository settings
 
@@ -248,7 +256,9 @@ match, in the same sitting. The Azure federated credential keeps its subject
 
 Desktop Google sign-in (#232) uses IMAP/SMTP XOAUTH2; it does not ship browser Gmail (#233).
 The [account guide](google-accounts.md) is the user-facing reference. Before advertising Google
-sign-in for general use, the maintainer should:
+sign-in for general use, the maintainer should (done for MailCraft's registration in December
+2026: verified by Google after a CASA assessment at AL1; repeat the checks for each
+re-verification and the yearly CASA revalidation):
 
 1. Supply and own the official **Desktop app** registration and its matching ID/registration
    value through the approved build configuration. Development accounts and personal test-client
@@ -258,9 +268,9 @@ sign-in for general use, the maintainer should:
    or mismatched registration must explain why Google sign-in is unavailable and retain
    app-password setup.
 2. Confirm the requested scopes (`https://mail.google.com/ openid email`), audience, support and
-   privacy information. MailCraft meets every applicable CASA requirement
-   ([`casa-requirements.md`](casa-requirements.md)) whether or not Google asks for an assessment:
-   it is the project's own minimum and the evidence for one. Complete the applicable [restricted-scope verification][google-verification]
+   privacy information. MailCraft holds itself to every applicable CASA requirement
+   ([`casa-requirements.md`](casa-requirements.md), which says which are open) whether or not
+   Google asks for an assessment: it is the project's own minimum and the evidence for one. Complete the applicable [restricted-scope verification][google-verification]
    before unrestricted public rollout; review Google's assessment requirements for the actual
    data flow rather than assuming either that a server assessment is always required or that a
    native client is exempt from all verification. Changing publishing status alone is not proof
@@ -388,8 +398,8 @@ builds everything on `main`, unsigned, and keeps the files as workflow artifacts
 (FreeBSD only when asked for, `-f freebsd=true`: it is slow), and their `SHA256SUMS.txt` as
 `dry-run-sums` (the signing step says "unsigned"). Any maintainer may start one. It goes through
 the same jobs as a release run (build, then package, then check), checks every file against the
-digest of the job that made it, and checks that OpenSSL and xtask sign alike with a throwaway
-key. A test build names no environment, is given no secrets and publishes nothing; the Android
+digest of the job that made it, checks that OpenSSL and xtask sign alike with a throwaway key, and
+rehearses the GPG signing with another (`packaging/ci/rehearse-gpg.sh`). A test build names no environment, is given no secrets and publishes nothing; the Android
 emulator run happens on test builds, not on release runs.
 
 
@@ -397,6 +407,32 @@ Each release also carries `mailcraft-<version>.intoto.jsonl`: the build provenan
 (which workflow run, at which commit, made each file), as a file, so it can be checked without
 GitHub's command line (`gh attestation verify <file> -R UCSLabs/mailcraft` does the same
 online).
+## The GPG key
+
+Linux package managers check GPG signatures, not the ed25519 one above. `packaging/sign-gpg.sh`
+signs each .deb inside itself (`_gpgorigin`, as `debsigs` does) and `SHA256SUMS.txt` beside itself
+(`SHA256SUMS.txt.asc`), and checks every signature with the public key alone before it is published.
+Until there is a key it says so and the release goes on without. The dry run rehearses it on copies of
+its own files with a throwaway key (`packaging/ci/rehearse-gpg.sh <folder>`, which runs on any computer
+with `gpg` and `ar`): each signature must verify, and one by another key must not.
+
+- **Making the key (once, by the owner, offline):** an ed25519 signing key of the project's own, with
+  no passphrase and an expiry date: `gpg --quick-generate-key "MailCraft releases" ed25519 sign 2y`.
+- **Why ed25519, which a quantum computer would break:** what checks these signatures can check nothing
+  stronger yet. RFC 9980 gives OpenPGP post-quantum signatures (ML-DSA, SLH-DSA), but GnuPG, up to
+  2.5.25 (December 2026), neither makes nor checks them, and `gpg` is what people check
+  `SHA256SUMS.txt.asc` with and what `debsig-verify` runs by default. A signature is of no use to
+  somebody who records it today: the risk is a forged one later, which the key's two years bound.
+  Look again each time the key is renewed, and when a stable GnuPG checks RFC 9980 signatures: then
+  the new key is one of those (ML-DSA-87 with Ed448, or SLH-DSA-SHAKE-256s, as mailbox keys have).
+- **The public key** goes into the repository as `packaging/release-gpg.asc`
+  (`gpg --armor --export <fingerprint>`), and its fingerprint on the website.
+- **The secret** goes into the `release` environment as `MAILCRAFT_GPG_KEY`
+  (`gpg --armor --export-secret-keys <fingerprint>`), and nowhere else. The script holds it in a folder
+  of its own, removed when it ends.
+- **Checking by hand:** `gpg --import packaging/release-gpg.asc`, then
+  `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`.
+
 ## The Android release
 
 **On again from 0.17.0:** `release.yml`'s `android` and `android-e2e` jobs run only when the
@@ -624,7 +660,8 @@ the x86 and arm64 Windows builds, the Flatpak bundles and the FreeBSD tarball ar
 Not checked yet: the x86 and arm64 Windows installers, the Flatpak and the FreeBSD tarball
 installed and run on a machine of their own; macOS on a real Mac (and it has no DMG artwork yet:
 `packaging/macos/dmg/README.md`); signing. On
-macOS, `mailto:` links are not handed to the program yet (no `CFBundleURLTypes`). On Linux a
+macOS, `mailto:` links are handed to the program (`CFBundleURLTypes`, #514), not yet tried with
+a release build. On Linux a
 sign-in remembered in the Secret Service across a restart is still to be seen on GNOME and KDE,
 and in the Flatpak (which is granted `org.freedesktop.secrets` for it).
 
