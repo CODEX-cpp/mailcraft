@@ -19,7 +19,9 @@
 //! ([`Found::Stale`]), nor does one after which `DeleteFolder` had to wait: it is made again (`up.rs`).
 //!
 //! Every list is capped and every walk bounded; a check that can't be finished is no check, and
-//! the folder isn't deleted. Nothing read here is kept: the states the server gives are let go.
+//! the folder isn't deleted. A page that brings something and doesn't say whether it is the last is
+//! no end either: the list is read on until the server says so, or a page brings nothing (#3141).
+//! Nothing read here is kept: the states the server gives are let go.
 
 use std::collections::{HashMap, HashSet};
 
@@ -103,7 +105,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 unchecked.insert(parent);
             }
             state = page.state;
-            if page.last {
+            if page.last && !page.unsaid {
                 ended = true;
                 break;
             }
@@ -186,7 +188,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 state = page.state;
-                if page.last {
+                if page.last && !page.unsaid {
                     break;
                 }
             }

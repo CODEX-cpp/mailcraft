@@ -44,6 +44,11 @@ pub struct HierarchyPage {
     pub state: String,
     /// The answer reaches the last folder (`IncludesLastFolderInRange`).
     pub last: bool,
+    /// The answer brings changes and doesn't say whether it reaches the last folder. `last` is true
+    /// then, and what may follow comes in the next run; but it is no proof that the list was read to
+    /// its end (AU3-H7, #3141). By [MS-OXWSSYNC] the flag, where there is one, is `true`: so an answer
+    /// without it may be one that more follow.
+    pub unsaid: bool,
     /// Folders created or updated, as the server says them. `kind` is `Custom` and `parent` is the
     /// server's id of the folder above (the root's, for a folder at the top): the caller knows
     /// which are which.
@@ -115,7 +120,7 @@ impl SyncFolderHierarchy {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
-        // (Absent, the server has no more to say.)
+        // (Absent, the server is taken to have no more to say, but see `HierarchyPage::unsaid`.)
         // (Present, it is an `xs:boolean`, #3001, whose white space collapses, so spaces around it
         // are trimmed; its letter case is ignored, as a leniency. Only `true` or `1` ends the list:
         // `false`, `0` and any other text say more pages follow. A list cut short would let a read
@@ -127,6 +132,7 @@ impl SyncFolderHierarchy {
         });
         let mut page = HierarchyPage { state, last, ..HierarchyPage::default() };
         let Some(changes) = node.child_in(MESSAGES, "Changes") else { return Ok(page) };
+        page.unsaid = node.child_in(MESSAGES, "IncludesLastFolderInRange").is_none() && !changes.children.is_empty();
         for change in changes.children.iter().filter(|c| *c.namespace == *TYPES) {
             if page.changed.len().saturating_add(page.deleted.len()).saturating_add(page.skipped) >= MAX_FOLDERS {
                 return Err(Error::Unexpected);

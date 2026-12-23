@@ -9,7 +9,8 @@ use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FolderChange, GraphFolder, Shown};
 
-use crate::hierarchy::hierarchy_tests::Flagged;
+use crate::hierarchy::hierarchy_tests::{Flagged, UNSAID};
+use crate::items_tests::{ItemFlags, StartsOver};
 use crate::standin::{AUTHORIZATION, StandIn, State, block_on};
 use crate::*;
 
@@ -238,10 +239,11 @@ fn a_folder_whose_pages_are_too_heavy_is_checked_in_smaller_ones() {
 /// false (#3001), so a folder made elsewhere under the one to delete, which only the next page
 /// has, keeps it. Before, the list ended at that page, the folder went unseen, and the deletion
 /// took it on the server. In the online archive too, whose every page is asked of the archive's
-/// list (#3141).
+/// list (#3141). And past a page that doesn't say the flag at all: a run's read takes that one for
+/// the last, but it is no proof that the whole list was seen.
 #[test]
 fn a_folder_under_it_that_only_the_lists_next_page_has_keeps_it() {
-    for (archive, first) in [(false, "0"), (false, "yes"), (true, "0"), (true, "yes")] {
+    for (archive, first) in [false, true].into_iter().flat_map(|archive| ["0", "yes", UNSAID].map(|first| (archive, first))) {
         let case = format!("archive {archive}, {first:?}");
         let (standin, top, sub, messages) = standin_in(archive);
         let flags = [first, "1"];
@@ -653,5 +655,90 @@ fn a_folder_is_checked_four_times_at_most() {
             assert_eq!((waited, requests), (vec![WAIT], at + 1), "archive {archive}, request {at}");
             assert!(still_there(&made.0, &made.1), "archive {archive}, request {at}");
         }
+    }
+}
+
+/// How many requests of the operation `op` the stand-in was asked.
+fn asked(standin: &StandIn, op: &str) -> usize {
+    standin.state().requests.iter().filter(|r| r.operation == op).count()
+}
+
+/// The check reads a folder's items on past a page that says `0`, or anything but `true` or `1`, and
+/// past one that brings changes and doesn't say the flag at all, so mail the owner wasn't shown that
+/// only the next page has keeps the folder (CodeRabbit on #3188). Before, the check ended at the
+/// first page, and the deletion took that mail on the server. With all of it shown, the folder goes.
+#[test]
+fn mail_that_only_the_next_page_of_a_folder_has_keeps_it() {
+    let page = crate::run::PAGE as usize;
+    let mut wrong = Vec::new();
+    for archive in [false, true] {
+        for (more, last) in [
+            (Some("0"), Some("1")),
+            (Some(" 0 "), Some(" 1 ")),
+            (Some("FALSE"), Some("TRUE")),
+            (Some("yes"), Some("1")),
+            (Some(""), Some("1")),
+            (None, Some("true")),
+            (None, None),
+        ] {
+            for all_shown in [false, true] {
+                let (standin, top, sub, mut messages) = standin_in(archive);
+                // (The folder has two already.)
+                messages.extend((2..page).map(|n| standin.state().deliver(&top, &format!("Plan {n}"), true)));
+                let on_page_two = standin.state().deliver(&top, "On the second page", false);
+                if all_shown {
+                    messages.push(on_page_two);
+                }
+                let changes = vec![delete(&top, &[&top, &sub], &messages)];
+                let result = run_of(&ItemFlags(&standin, more, last), &EwsMailRequest { archive, push_only: true, ..request(changes) });
+                let outcome = if all_shown { ChangeOutcome::Done { folder: GraphFolder::default() } } else { ChangeOutcome::NotShown { items: 1 } };
+                let got = (&result.changes[0].outcome, still_there(&standin, &top), standin.state().deletes.len());
+                if got != (&outcome, !all_shown, usize::from(all_shown)) {
+                    wrong.push(format!("archive {archive}, {more:?} then {last:?}, all shown {all_shown}: {got:?}, not {outcome:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// On a server that never says which page is the last, of the folder list or of a folder's items, a
+/// folder as it was shown is still deleted (#3141): the check asks once more after a page that brings
+/// something, and takes the empty one that comes for the end.
+#[test]
+fn a_folder_is_deleted_on_a_server_that_never_says_which_page_is_the_last() {
+    for archive in [false, true] {
+        let (standin, top, sub, messages) = standin_in(archive);
+        let empty = add(&mut standin.state(), "Empty", "IPF.Note", &top);
+        let changes = vec![delete(&top, &[&top, &sub, &empty], &messages)];
+        let silent = Flagged::new(&standin, &[UNSAID]);
+        let result = run_of(&ItemFlags(&silent, None, None), &EwsMailRequest { archive, push_only: true, ..request(changes) });
+        assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "archive {archive}: {:?}", result.changes);
+        assert!(!still_there(&standin, &top), "archive {archive}");
+        // The list and the two folders with mail in them twice, the empty one once.
+        assert_eq!((asked(&standin, "SyncFolderHierarchy"), asked(&standin, "SyncFolderItems")), (2, 5), "archive {archive}");
+    }
+}
+
+/// A list that never ends doesn't keep the check going for ever, and the folder stays (#3141). A
+/// folder's items on a server that says `0` on every page are read until an empty page has the state
+/// it was asked from. The items, or the folder list, of a server that never says the flag and never
+/// comes to an empty page are read up to the cap.
+#[test]
+fn a_check_of_a_list_that_never_ends_stops_and_keeps_the_folder() {
+    let most = mailcraft_model::sync::MAX_SHOWN_MESSAGES / crate::run::PAGE as usize + 1;
+    for archive in [false, true] {
+        let made = standin_in(archive);
+        let deletion = EwsMailRequest { archive, push_only: true, ..request(vec![delete(&made.1, &[&made.1, &made.2], &made.3)]) };
+        let kept = |result: EwsMailResult, pages: (usize, usize), case: &str| {
+            assert_eq!(result.changes[0].outcome, unchecked(), "archive {archive}, {case}");
+            assert!(still_there(&made.0, &made.1) && made.0.state().deletes.is_empty(), "archive {archive}, {case}");
+            assert_eq!((asked(&made.0, "SyncFolderHierarchy"), asked(&made.0, "SyncFolderItems")), pages, "archive {archive}, {case}");
+            made.0.state().requests.clear();
+        };
+        kept(run_of(&ItemFlags(&made.0, Some("0"), Some("0")), &deletion), (1, 2), "items that always say 0");
+        kept(run_of(&StartsOver(&ItemFlags(&made.0, None, None)), &deletion), (1, most), "items that start over");
+        let list = Flagged::new(&made.0, &[UNSAID]);
+        kept(run_of(&StartsOver(&list), &deletion), (crate::run::MAX_HIERARCHY_PAGES, 0), "a folder list that starts over");
     }
 }
