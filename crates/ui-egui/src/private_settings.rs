@@ -12,6 +12,11 @@
 //!   (`secret_read.rs` says why), and only when there is something to seal or to open. Until it has
 //!   answered the file's sealed field is written back as it is, with what was added meanwhile beside
 //!   it: nothing is lost, and the next answer brings the two together.
+//! - **Asked once, not at every start.** An owner who leaves the store locked when it is asked, with
+//!   nothing sealed yet, isn't asked again while it is ([`crate::UiState::settings_key_declined`]):
+//!   the settings are sealed at the first start that finds it open. What is sealed already can't be
+//!   read without the key, so then it is asked for; and so it is for one who has MailCraft remember
+//!   sign-ins, which are read from the same store.
 //! - **No store, or one that fails**: the settings are kept as they always were, in plain text. The
 //!   owner's settings aren't dropped for the want of a store.
 //! - **A store that hasn't got the key of what is sealed** (another desktop's keyring with the same
@@ -134,13 +139,21 @@ impl Private {
     }
 }
 
+/// What the store came to.
+#[derive(Default)]
+pub(crate) struct Answer {
+    key: Option<Key>,
+    /// It is locked still.
+    shut: bool,
+}
+
 /// Where the key is.
 #[derive(Default)]
 pub(crate) enum Seal {
     /// Not asked for: nothing to seal yet, or a host that keeps no settings file.
     #[default]
     Unasked,
-    Asked(mpsc::Receiver<Option<Key>>),
+    Asked(mpsc::Receiver<Answer>),
     Open(Key),
     /// No store, or it didn't give the key nor take a new one: plain text for this run, and
     /// whatever was sealed is left as it is.
@@ -314,11 +327,12 @@ impl MailApp {
             return;
         }
         if let Seal::Asked(answer) = &self.settings_seal {
-            let key = match answer.try_recv() {
-                Ok(key) => key,
+            let Answer { key, shut } = match answer.try_recv() {
+                Ok(answer) => answer,
                 Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Answer::default(),
             };
+            self.ui.settings_key_declined = key.is_none() && (shut || self.ui.settings_key_declined);
             self.settings_seal = Seal::Without;
             if self.data_removed {
                 // The settings are gone, and a key made meanwhile goes too.
@@ -343,10 +357,14 @@ impl MailApp {
             return;
         };
         let sealed = !self.ui.sealed.is_empty() || !self.ui.sealed_aside.is_empty();
+        let may_ask = sealed || self.ui.remember_sign_in || !self.ui.settings_key_declined;
         let (send, answer) = mpsc::channel();
         let wake = self.ctx.clone();
         let asked = std::thread::Builder::new().name("settings-key".into()).spawn(move || {
-            let _ = send.send(key_from(&*store, sealed));
+            // (Looking at its state asks nobody anything.)
+            let key = if may_ask || store.state() != StoreState::Shut { key_from(&*store, sealed) } else { None };
+            let shut = key.is_none() && store.state() == StoreState::Shut;
+            let _ = send.send(Answer { key, shut });
             if let Some(ctx) = wake {
                 ctx.request_repaint();
             }

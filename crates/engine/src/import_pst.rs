@@ -1614,13 +1614,14 @@ const MAILBOX: &str = "Mailbox file: ";
 pub(crate) struct Reports {
     /// This mailbox's; and any that a cloud drive put away, by its stand-in: whose it is can't be seen.
     pub(crate) ours: Vec<std::path::PathBuf>,
-    /// Those that may be another mailbox's.
+    /// Those that may be another mailbox's, or this one's by a name it had before.
     pub(crate) unsure: Vec<std::path::PathBuf>,
 }
 
 /// The reports [`write_report`] left beside the mailbox file `file`: called as it calls them, and
 /// beginning as it begins them. With another mailbox in the folder, one that doesn't say whose it is
-/// (those of released versions don't) may be the other's, and one that says it is another's is.
+/// (those of released versions don't) may be the other's. One that names another mailbox is that
+/// one's while it is there; with none of that name, either may have been renamed since.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn reports_beside(file: &std::path::Path) -> Reports {
     use std::io::{Read as _, Seek as _};
@@ -1630,7 +1631,7 @@ pub(crate) fn reports_beside(file: &std::path::Path) -> Reports {
         crate::io::regular_file(path).is_ok_and(|mut f| f.read_exact(&mut head).is_ok()) && head == *report::BEGINS.as_bytes()
     };
     let named = |name: &str| name.contains(" import report ") && name.ends_with(".txt");
-    // (Whether it is this mailbox's; `None` where it doesn't say.)
+    // (Whether it is this mailbox's; `None` where it doesn't say, or names one that isn't there.)
     let its_own = |path: &std::path::Path| -> Option<bool> {
         let mut end = Vec::new();
         let read = crate::io::regular_file(path).ok().and_then(|mut f| {
@@ -1641,7 +1642,13 @@ pub(crate) fn reports_beside(file: &std::path::Path) -> Reports {
         let end = String::from_utf8_lossy(&end);
         read?;
         let name = end.lines().last().and_then(|l| l.strip_prefix(MAILBOX))?;
-        Some(file.file_name().is_some_and(|f| f == name))
+        if file.file_name().is_some_and(|f| f == name) {
+            return Some(true);
+        }
+        // (A name alone: the report may say anything.)
+        let there = std::path::Path::new(name).file_name().is_some_and(|f| f == name)
+            && [name.to_string(), format!(".{name}.icloud")].iter().any(|n| std::fs::symlink_metadata(parent.join(n)).is_ok());
+        there.then_some(false)
     };
     let backups = crate::cmd::graph_switch::backups_of(file);
     let is_other = |name: &std::ffi::OsStr| {

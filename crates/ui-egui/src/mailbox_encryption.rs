@@ -85,7 +85,7 @@ pub(crate) const SAID_ELSEWHERE: [&str; 13] = [
         "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
     ),
     tl_later!(
-        "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+        "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
     ),
 ];
 
@@ -749,10 +749,11 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
 
 /// What a file in the clear in an encrypted mailbox's place may be; and what going on with it means.
 pub(crate) const PLAIN_WHY: &str = tl_later!(
-    "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+    "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
 );
-pub(crate) const PLAIN_THEN: &str =
-    tl_later!("If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is.");
+pub(crate) const PLAIN_THEN: &str = tl_later!(
+    "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+);
 
 /// A recovery key's field: a password's, with the eye.
 pub(crate) fn typed_key(ui: &mut Ui, typed: &mut Zeroizing<String>, shown: &mut bool, watch: crate::secret_field::Watch) -> egui::Response {

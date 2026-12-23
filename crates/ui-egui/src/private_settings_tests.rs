@@ -17,10 +17,13 @@ struct Store {
     locked: bool,
     /// What it finds nothing in, with no word of it, is this shut.
     silent: Option<StoreState>,
+    /// How often it was asked for something, which has its owner asked to unlock it.
+    asked: Arc<Mutex<u32>>,
 }
 
 impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
+        *self.asked.lock().unwrap() += 1;
         if self.locked || self.silent.is_some() { None } else { self.kept.lock().unwrap().get(key).cloned() }
     }
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
@@ -142,6 +145,36 @@ fn a_store_that_is_shut_without_a_word_keeps_the_key_it_has() {
         assert!(!a.settings_sealed() && !a.ui.sealed.is_empty(), "{state:?}");
         assert_eq!(store.get(STORE_KEY), key, "{state:?}");
     }
+}
+
+/// An owner who leaves the store locked is asked once, not at every start, while nothing is sealed
+/// and nothing else wants the store; once it is open the settings are sealed.
+#[test]
+fn a_store_left_locked_is_not_asked_at_every_start() {
+    let store = Store::default();
+    let shut = Store { silent: Some(StoreState::Shut), ..store.clone() };
+    let start = |store: &Store, text: &str, remember: bool| {
+        let mut a = window(Some(store));
+        if text.is_empty() {
+            names(&mut a.ui)
+        } else {
+            a.apply_prefs(serde_json::from_str(text).unwrap())
+        }
+        a.ui.remember_sign_in = remember;
+        *store.asked.lock().unwrap() = 0;
+        settle(&mut a);
+        let asked = *store.asked.lock().unwrap() > 0;
+        (asked, a.settings_sealed(), serde_json::to_string(&a.prefs_to_keep()).unwrap())
+    };
+    let (asked, sealed, text) = start(&shut, "", false);
+    assert!(asked && !sealed);
+    let (asked, sealed, text) = start(&shut, &text, false);
+    assert!(!asked && !sealed && text.contains("news@shop.example"));
+    assert!(start(&shut, &text, true).0, "its sign-ins are read from there all the same");
+    let (asked, sealed, text) = start(&store, &text, false);
+    assert!(asked && sealed && !text.contains("news@shop.example"));
+    // What is sealed can't be read without it.
+    assert!(start(&shut, &text, false).0);
 }
 
 #[test]

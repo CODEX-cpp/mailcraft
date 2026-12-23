@@ -6760,12 +6760,6 @@ msgstr[2] "Zašifrováno při odeslání {n} příjemcům a vám"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "Vedle této schránky je zašifrovaný obsah, ale její soubor zašifrovaný není nebo chybí. Změna šifrování možná neskončila, když se počítač zastavil nebo když se složka kopírovala, cloudový disk sem soubor možná ještě nepřinesl, nebo ho někdo nahradil."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Šifruji poštovní schránku…"
 
@@ -9053,8 +9047,8 @@ msgstr "Pokud je odeberete, to, co je jen v nich, bude nenávratně pryč."
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Použijete-li to, co je tu teď, pošta, kterou tu MailCraft od této chvíle uchovává, nebude zašifrovaná. Zašifrovaný obsah zůstane, kde je."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Použijete-li to, co je tu teď, pošta, kterou tu MailCraft od této chvíle uchovává, nebude zašifrovaná. Zašifrovaný obsah vedle ní zůstane, kde je."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22163,6 +22157,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "Poštovní schránka není v tomto počítači zašifrovaná: kdo může číst její soubory, může číst vaši poštu."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Schránka, která tu byla uložena, byla zašifrovaná, ale její soubor zašifrovaný není nebo chybí. Změna šifrování možná neskončila, když se počítač zastavil nebo když se složka kopírovala, cloudový disk sem soubor možná ještě nepřinesl, nebo ho někdo nahradil."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27842,6 +27842,12 @@ msgstr "účet nelze zařadit před sebe sama"
 msgid "an account has {max} sender addresses at most"
 msgstr "účet může mít nejvýše {max} adres odesílatele"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "byla tu uložena zašifrovaná schránka, její soubor však zašifrovaný není nebo chybí; mohl být nahrazen nebo změna jeho šifrování nemusela skončit: otevřete ho v okně MailCraftu a rozhodněte, co dál"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -28099,12 +28105,6 @@ msgstr "termín"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "každý příjemce ve skryté kopii dostane vlastní zprávu"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "vedle tohoto souboru schránky je zašifrovaný obsah, soubor sám však zašifrovaný není nebo chybí; mohl být nahrazen nebo změna jeho šifrování nemusela skončit: otevřete ho v okně MailCraftu a rozhodněte, co dál"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

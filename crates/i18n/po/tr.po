@@ -6755,12 +6755,6 @@ msgstr[1] "Gönderirken {n} alıcıya ve size şifrelenir"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "Bu posta kutusunun yanında şifreli içerik var, ancak posta kutusu dosyası şifreli değil ya da yok. Bilgisayar durduğunda veya klasör kopyalandığında şifreleme değişikliği bitmemiş, bir bulut sürücüsü dosyayı henüz buraya getirmemiş ya da biri onu değiştirmiş olabilir."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Posta kutusu şifreleniyor…"
 
@@ -9037,8 +9031,8 @@ msgstr "Onları kaldırırsanız yalnızca onlarda bulunan içerik kalıcı olar
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Şu anda orada olanı kullanırsanız MailCraft'ın bundan sonra burada tuttuğu postalar şifreli olmaz. Şifreli içerik olduğu yerde bırakılır."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Şu anda orada olanı kullanırsanız MailCraft'ın bundan sonra burada tuttuğu postalar şifreli olmaz. Yanındaki şifreli içerik olduğu yerde bırakılır."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22130,6 +22124,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "Posta kutusu bu bilgisayarda şifreli değil: dosyalarını okuyabilen herkes postalarınızı okuyabilir."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Burada tutulan posta kutusu şifreliydi, ancak posta kutusu dosyası şifreli değil ya da yok. Bilgisayar durduğunda veya klasör kopyalandığında şifreleme değişikliği bitmemiş, bir bulut sürücüsü dosyayı henüz buraya getirmemiş ya da biri onu değiştirmiş olabilir."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27782,6 +27782,12 @@ msgstr "bir hesap kendi önüne konulamaz"
 msgid "an account has {max} sender addresses at most"
 msgstr "bir hesapta en fazla {max} gönderen adresi bulunabilir"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "burada şifreli bir posta kutusu tutuluyordu, ancak posta kutusu dosyası şifreli değil ya da yok; değiştirilmiş ya da şifreleme değişikliği bitmemiş olabilir: ne yapılacağını belirtmek için onu MailCraft penceresinde açın"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -28034,12 +28040,6 @@ msgstr "süresi doldu"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "her Gizli alıcı kendine ait bir ileti alır"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "bu posta kutusu dosyasının yanında şifreli içerik var, ancak dosyanın kendisi şifreli değil ya da yok; değiştirilmiş ya da şifreleme değişikliği bitmemiş olabilir: ne yapılacağını belirtmek için onu MailCraft penceresinde açın"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

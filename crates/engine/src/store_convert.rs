@@ -198,7 +198,7 @@ pub const LEFT_ALONE: &str = "files from an earlier change of the mailbox's encr
 pub const UNFIT: &str = "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead";
 
 /// Why a file in the clear isn't opened where an encrypted mailbox was ([`in_sealed_place`]).
-pub const PLAIN_HERE: &str = "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do";
+pub const PLAIN_HERE: &str = "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do";
 
 /// What a line of [`CONVERTING`] that names a plain copy to be removed begins with.
 const COPY: &str = "copy ";
@@ -233,9 +233,48 @@ pub fn copies_here(path: &Path) -> Result<(), String> {
 
 /// Where the mailbox opened at `path` has files beside it: its file, and the link it is opened
 /// through, beside which earlier versions wrote its backups and reports.
+///
+/// A link it was opened through before counts too ([`Note::links`]), however it is opened now.
 fn places(path: &Path) -> Vec<PathBuf> {
     let file = resolve(path);
-    if file == path { vec![file] } else { vec![file, path.to_path_buf()] }
+    let mut out = vec![file.clone()];
+    if file != path {
+        out.push(path.to_path_buf());
+    }
+    for link in Note::read(&file).links {
+        if !out.contains(&link) && leads_here(&link, &file) {
+            out.push(link);
+        }
+    }
+    out
+}
+
+/// Whether `link`, which [`Note`] names, is a link to the mailbox file `file`. The note may come from
+/// anywhere: nothing on another computer is asked for, and no place that isn't this mailbox's counts.
+fn leads_here(link: &Path, file: &Path) -> bool {
+    is_local(link)
+        && fs::symlink_metadata(link).is_ok_and(|m| m.file_type().is_symlink())
+        && match (fs::canonicalize(link), fs::canonicalize(file)) {
+            (Ok(to), Ok(file)) => to == file,
+            _ => false,
+        }
+}
+
+/// Whether `path` is a whole one, on a disk of this computer by its form.
+fn is_local(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    path.is_absolute()
+        && match path.components().next() {
+            Some(Component::Prefix(p)) => matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)),
+            _ => true,
+        }
+}
+
+/// The link `path` as [`Note`] names it, when it is one to the mailbox file `file`.
+fn link_line(path: &Path, file: &Path) -> Option<PathBuf> {
+    let whole = std::path::absolute(path).ok()?;
+    let is_line = whole.to_str().is_some_and(|name| !name.contains(char::is_control));
+    (path != file && is_line && leads_here(&whole, file)).then_some(whole)
 }
 
 /// Every copy MailCraft kept beside the mailbox at `path`, in either form, a cloud drive's stand-ins
@@ -646,17 +685,30 @@ fn copy_line(file: &Path, copy: &Path) -> Option<String> {
 }
 
 /// `<file>.encryption`: what is remembered beside a mailbox of its encryption, once it changed.
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 struct Note {
     /// It is in the clear by its owner's choice, whatever encrypted content is still beside it.
     plain: bool,
+    /// It was encrypted when it was last opened or changed: one in the clear in its place is another.
+    sealed: bool,
     /// What a conversion left doesn't fit the mailbox file, and was left alone.
     unsure: bool,
     /// The ids it was encrypted by before, whose keys the credential store may still have.
     ids: BTreeSet<String>,
+    /// Links it was opened through, beside which earlier versions wrote its backups and reports.
+    links: BTreeSet<PathBuf>,
 }
 
+/// How many links [`Note`] names at most.
+const NOTE_LINKS: usize = 16;
+
 impl Note {
+    fn link(&mut self, link: Option<PathBuf>) {
+        if self.links.len() < NOTE_LINKS {
+            self.links.extend(link);
+        }
+    }
+
     fn read(file: &Path) -> Note {
         let mut bytes = Vec::new();
         let read = crate::io::regular_file(&beside(file, NOTE)).ok().and_then(|f| f.take(1 << 20).read_to_end(&mut bytes).ok());
@@ -668,9 +720,11 @@ impl Note {
             match line.split_once(' ') {
                 None => {
                     out.plain |= line == "plain";
+                    out.sealed |= line == "sealed";
                     out.unsure |= line == "unsure";
                 }
                 Some(("key", id)) if id.len() == 32 && is_hex(id) => drop(out.ids.insert(id.into())),
+                Some(("link", link)) => out.link(Some(PathBuf::from(link))),
                 Some(_) => {}
             }
         }
@@ -680,7 +734,7 @@ impl Note {
     /// Change what is remembered beside `file`; with nothing left to remember, the note goes.
     fn change(file: &Path, change: impl FnOnce(&mut Note)) -> Result<(), String> {
         let was = Note::read(file);
-        let mut note = Note { plain: was.plain, unsure: was.unsure, ids: was.ids.clone() };
+        let mut note = was.clone();
         change(&mut note);
         if note == was {
             return Ok(());
@@ -690,10 +744,14 @@ impl Note {
         if note.plain {
             text.push_str("plain\n");
         }
+        if note.sealed {
+            text.push_str("sealed\n");
+        }
         if note.unsure {
             text.push_str("unsure\n");
         }
         note.ids.iter().for_each(|id| text.push_str(&format!("key {id}\n")));
+        note.links.iter().filter_map(|link| link.to_str()).for_each(|link| text.push_str(&format!("link {link}\n")));
         if text.is_empty() {
             return fs::remove_file(&at).map_err(io_error);
         }
@@ -737,25 +795,57 @@ pub fn sealed_copy_remains(path: &Path) -> bool {
     copies_beside(path).iter().any(|copy| is_stand_in(copy) || begins_sealed(copy))
 }
 
-/// Whether the mailbox file at `path` is in the clear, or gone, where an encrypted mailbox's content
-/// is still beside it, and nothing says that it was turned off here: another file was put in its
-/// place, or it hasn't arrived yet. It isn't opened, nor a new one begun, until its owner says so
-/// ([`accept_plain`]).
+/// Whether the mailbox file at `path` is in the clear, or gone, where an encrypted mailbox was: its
+/// content is still beside it, or [`Note`] says so (one with little mail has none), and nothing says
+/// that it was turned off here. Another file was put in its place, or it hasn't arrived yet. It isn't
+/// opened, nor a new one begun, until its owner says so ([`accept_plain`]).
 pub fn in_sealed_place(path: &Path) -> bool {
     let file = resolve(path);
     let sealed = beside(&file, seal::FOLDER);
-    if !matches!(header_of(&file), Ok(None | Some(None))) || !fs::symlink_metadata(&sealed).is_ok_and(|m| m.file_type().is_dir()) {
+    if !matches!(header_of(&file), Ok(None | Some(None))) {
         return false;
     }
+    let note = Note::read(&file);
     // (A folder that can't be listed has something in it for all that is known.)
-    let holds = !pack::on_disk(&sealed).is_empty() || content_files(&sealed).map_or(true, |files| !files.is_empty());
-    holds && !Note::read(&file).plain && Marker::read(&file).is_none_or(|marker| marker.standing(&file).is_none())
+    let holds = || {
+        fs::symlink_metadata(&sealed).is_ok_and(|m| m.file_type().is_dir())
+            && (!pack::on_disk(&sealed).is_empty() || content_files(&sealed).map_or(true, |files| !files.is_empty()))
+    };
+    !note.plain && (note.sealed || holds()) && Marker::read(&file).is_none_or(|marker| marker.standing(&file).is_none())
 }
 
 /// The owner said that the mailbox at `path` is to be in the clear, though an encrypted one's content
-/// is beside it ([`in_sealed_place`]). That content stays.
+/// is beside it ([`in_sealed_place`]). That content stays. It holds until an encrypted mailbox is
+/// opened there again ([`remember`]).
 pub fn accept_plain(path: &Path) -> Result<(), String> {
-    Note::change(&resolve(path), |note| note.plain = true)
+    Note::change(&resolve(path), |note| {
+        note.plain = true;
+        note.sealed = false;
+    })
+}
+
+/// Have [`Note`] say what the encrypted mailbox opened at `path` leaves nothing else to tell by: that
+/// it is encrypted, which ends an earlier yes to one in the clear, and the link it was opened through.
+/// With `write` false, only whether there is something to write.
+fn remember(path: &Path, write: bool) -> bool {
+    let file = resolve(path);
+    // (Not of one whose key isn't here: nothing about it changes.)
+    if !matches!(header_of(&file), Ok(Some(Some(_)))) || vault_of(&file).is_err() {
+        return false;
+    }
+    let (note, link) = (Note::read(&file), link_line(path, &file));
+    let due = note.plain || !note.sealed || link.as_ref().is_some_and(|link| !note.links.contains(link) && note.links.len() < NOTE_LINKS);
+    if due && write {
+        let noted = Note::change(&file, |note| {
+            note.plain = false;
+            note.sealed = true;
+            note.link(link);
+        });
+        if let Err(e) = noted {
+            log::warn!("{}: that it is encrypted couldn't be noted ({e})", file.display());
+        }
+    }
+    due
 }
 
 /// The encrypted copies kept aside beside the mailbox `file`.
@@ -829,6 +919,12 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     let held = pinned_blocks(&mut st, &held);
     if let Some(vault) = &to.vault {
         seal::set_folder(&file, Some(vault.clone()));
+    }
+    // (Before anything is written: after a crash the mailbox may be opened by its own name.)
+    if let Some(link) = link_line(path, &file)
+        && let Err(e) = Note::change(&file, |note| note.link(Some(link)))
+    {
+        log::warn!("{}: the link it is opened through couldn't be noted ({e})", file.display());
     }
     let run: String = seal::random::<16>().map_err(io_error)?.iter().map(|b| format!("{b:02x}")).collect();
     let made = write_other(path, &file, &run, &from, &to, &held, agreed, progress);
@@ -1421,6 +1517,7 @@ fn note_change(file: &Path, encrypted: bool) -> Result<(), String> {
     Note::change(file, |note| {
         note.unsure = false;
         note.plain = in_clear && (note.plain || !encrypted);
+        note.sealed = encrypted;
         if let Some(Is::Sealed(id)) = before {
             note.ids.insert(id);
         }
@@ -1585,9 +1682,9 @@ fn other_form(file: &Path, sealed: bool) -> Form {
 /// part of, left beside it: which form is the mailbox's is noted while that can still be told (from
 /// here on the file changes), and `<file>.converting` goes once nothing else of it is there. **No
 /// content, document or copy is removed.** Not while another program holds the mailbox: that one may
-/// be converting it at this moment.
+/// be converting it at this moment. And have it remembered that the mailbox is encrypted ([`remember`]).
 pub(super) fn look_beside(path: &Path) {
-    if !unfinished(path) {
+    if !unfinished(path) && !remember(path, false) {
         return;
     }
     let Ok(ours) = crate::mailbox_lock::share(path) else {
@@ -1597,6 +1694,10 @@ pub(super) fn look_beside(path: &Path) {
     let shared = shared(path);
     let _held = lock(&shared.state);
     look(path, ours.is_some());
+    // (Where there are no locks to be had, another program may be changing the note.)
+    if ours.is_some() {
+        remember(path, true);
+    }
 }
 
 /// [`look_beside`], for who has its state and, when it is `locked`, the mailbox's lock (there may be
@@ -1645,7 +1746,7 @@ fn look(path: &Path, locked: bool) {
 /// run`, for one it only reads), nor where there are no locks to be had: a window's start does it
 /// there.
 pub(crate) fn look_later(path: &Path) {
-    if unfinished(path)
+    if (unfinished(path) || remember(path, false))
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {
         let path = path.to_path_buf();

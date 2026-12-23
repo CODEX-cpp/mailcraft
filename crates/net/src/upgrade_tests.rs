@@ -110,3 +110,84 @@ fn an_address_and_a_redirect_become_the_https_one_of_the_same_place() {
     let mut led = follow(&from, "http://other.example/b.gif").unwrap();
     assert!(over_https(&mut led) && led.secure);
 }
+
+/// A server with no `https`, which answers a request in the open with `answer`; what each connection
+/// began with, a handshake (`true`) or a request.
+fn plain_only(answer: String) -> (SocketAddr, mpsc::Receiver<bool>) {
+    use std::io::Write;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = listener.accept() {
+            let _ = tcp.set_read_timeout(Some(Duration::from_secs(3)));
+            let mut start = [0u8; 2048];
+            let n = tcp.read(&mut start).unwrap_or(0);
+            let handshake = !start[..n].starts_with(b"GET ");
+            if !handshake {
+                let _ = tcp.write_all(answer.as_bytes());
+            }
+            if tx.send(handshake).is_err() {
+                return;
+            }
+        }
+    });
+    (at, rx)
+}
+
+/// The owner's yes to plain `http` is for the servers that have no `https`: each one on the way is
+/// asked over `https` first, the first and the one it leads to.
+#[test]
+fn a_yes_to_http_still_asks_each_server_over_https_first() {
+    let (last, seen_last) = plain_only("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nGIF".into());
+    let (first, seen_first) = plain_only(format!("HTTP/1.1 302 Found\r\nLocation: http://{last}/b.gif\r\nContent-Length: 0\r\n\r\n"));
+    let stand_ins = [first, last];
+    let reach = Reach { lookup: &names, stand_ins: &stand_ins, dial: None };
+    let url = format!("http://{first}/a.gif");
+    assert_eq!(fetch_with(&url, &reach, &quick(Limits::or_plain())).as_deref(), Ok(&b"GIF"[..]));
+    for seen in [seen_first, seen_last] {
+        assert_eq!(seen.try_iter().collect::<Vec<_>>(), [true, false]);
+    }
+}
+
+/// One found to have no `https` isn't tried again when it leads to itself, and going round ends.
+#[test]
+fn a_server_without_https_is_found_out_once() {
+    let (at, seen) = plain_only("HTTP/1.1 302 Found\r\nLocation: /again.gif\r\nContent-Length: 0\r\n\r\n".into());
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    assert_eq!(fetch_with(&format!("http://{at}/a.gif"), &reach, &quick(Limits::or_plain())), Err(PictureError::TooManyRedirects));
+    assert_eq!(seen.try_iter().filter(|handshake| *handshake).count(), 1);
+}
+
+/// An `https://` address is never asked for in the open, whatever was said.
+#[test]
+fn a_yes_to_http_is_not_for_an_https_address() {
+    let (at, seen) = plain_only(String::new());
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    assert!(fetch_with(&format!("https://{at}/a.gif"), &reach, &quick(Limits::or_plain())).is_err());
+    assert_eq!(seen.recv_timeout(Duration::from_secs(5)), Ok(true));
+    assert!(seen.recv_timeout(Duration::from_millis(300)).is_err());
+}
+
+/// A server that says nothing to a handshake doesn't use up the time for the request in the open.
+#[test]
+fn a_silent_handshake_leaves_time_for_the_request() {
+    use std::io::Write;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let mut silent = Vec::new();
+        while let Ok((mut tcp, _)) = listener.accept() {
+            let mut start = [0u8; 2048];
+            let n = tcp.read(&mut start).unwrap_or(0);
+            if start[..n].starts_with(b"GET ") {
+                let _ = tcp.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nGIF");
+            } else {
+                silent.push(tcp);
+            }
+        }
+    });
+    let reach = Reach { lookup: &names, stand_ins: &[at], dial: None };
+    let limits = Limits { patience: Duration::from_secs(1), ..quick(Limits::or_plain()) };
+    assert_eq!(fetch_with(&format!("http://{at}/a.gif"), &reach, &limits).as_deref(), Ok(&b"GIF"[..]));
+}

@@ -6741,12 +6741,6 @@ msgstr[0] "发送时已加密给 {n} 位收件人和你"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "此邮箱旁边有加密内容，但邮箱文件未加密或已不存在。可能是计算机停止或复制文件夹时加密更改尚未完成，云盘尚未将文件带到这里，或者有人替换了它。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "正在加密邮箱…"
 
@@ -9010,8 +9004,8 @@ msgstr "如果删除它们，仅存在于其中的内容将永久丢失。"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "如果使用当前的内容，MailCraft 此后保存在这里的邮件将不会加密。加密内容会留在原处。"
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "如果使用当前的内容，MailCraft 此后保存在这里的邮件将不会加密。其旁边的加密内容会留在原处。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22076,6 +22070,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "此计算机上的邮箱未加密：任何能读取其文件的人都能阅读您的邮件。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "保存在这里的邮箱曾是加密的，但邮箱文件未加密或已不存在。可能是计算机停止或复制文件夹时加密更改尚未完成，云盘尚未将文件带到这里，或者有人替换了它。"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27707,6 +27707,12 @@ msgstr "账户不能排在自身之前"
 msgid "an account has {max} sender addresses at most"
 msgstr "一个账户最多有 {max} 个发件人地址"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "这里曾保存一个加密邮箱，但邮箱文件未加密或已不存在；它可能已被替换，或者其加密更改可能尚未完成：请在 MailCraft 窗口中打开它，以决定如何处理"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27956,12 +27962,6 @@ msgstr "到期"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "每位密送收件人都会收到各自的邮件"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "此邮箱文件旁边有加密内容，但文件本身未加密或已不存在；它可能已被替换，或者其加密更改可能尚未完成：请在 MailCraft 窗口中打开它，以决定如何处理"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

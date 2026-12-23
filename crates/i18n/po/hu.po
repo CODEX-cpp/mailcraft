@@ -6741,12 +6741,6 @@ msgstr[1] "Küldéskor titkosítva {n} címzettnek és Önnek"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "A postafiók mellett titkosított tartalom van, de maga a postafiókfájl nincs titkosítva, vagy hiányzik. Lehet, hogy a titkosítás módosítása nem fejeződött be, amikor a számítógép leállt vagy a mappát másolták, egy felhőmeghajtó még nem hozta ide a fájlt, vagy valaki kicserélte."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "A postafiók titkosítása folyamatban…"
 
@@ -9015,8 +9009,8 @@ msgstr "Ha eltávolítja őket, végleg elvész, ami csak bennük van meg."
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Ha azt használja, ami most itt van, a MailCraft által ezután itt őrzött levelek nem lesznek titkosítva. A titkosított tartalom ott marad, ahol van."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Ha azt használja, ami most itt van, a MailCraft által ezután itt őrzött levelek nem lesznek titkosítva. A mellette lévő titkosított tartalom ott marad, ahol van."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22093,6 +22087,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "A postafiók nincs titkosítva ezen a számítógépen: aki el tudja olvasni a fájljait, el tudja olvasni az Ön leveleit."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Az itt őrzött postafiók titkosítva volt, de a postafiókfájl nincs titkosítva, vagy hiányzik. Lehet, hogy a titkosítás módosítása nem fejeződött be, amikor a számítógép leállt vagy a mappát másolták, egy felhőmeghajtó még nem hozta ide a fájlt, vagy valaki kicserélte."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27740,6 +27740,12 @@ msgstr "a fiók nem helyezhető saját maga elé"
 msgid "an account has {max} sender addresses at most"
 msgstr "egy fióknak legfeljebb {max} feladócíme lehet"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "itt egy titkosított postafiók volt, de a postafiókfájl nincs titkosítva, vagy hiányzik; lehet, hogy kicserélték, vagy a titkosításának módosítása nem fejeződött be: nyissa meg a MailCraft ablakában, és döntse el, mi legyen"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27993,12 +27999,6 @@ msgstr "esedékes"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "minden Titkos másolat címzett saját üzenetet kap"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "e mellett a postafiókfájl mellett titkosított tartalom van, de maga a fájl nincs titkosítva, vagy hiányzik; lehet, hogy kicserélték, vagy a titkosításának módosítása nem fejeződött be: nyissa meg a MailCraft ablakában, és döntse el, mi legyen"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

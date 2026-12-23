@@ -1465,6 +1465,11 @@ pub struct UiState {
     /// are for when it has it again ([`private_settings`]); the latest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sealed_aside: Vec<String>,
+    /// The credential store was asked for the key of these settings, and its owner left it locked:
+    /// it isn't asked again while it is, unless something is sealed by that key
+    /// ([`private_settings`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub settings_key_declined: bool,
     /// Remembering was turned off while these sealed parts of the settings (the beginning of each),
     /// which name entries of the credential store, couldn't be read: the entries they name go once
     /// they can, even if remembering is on again by then ([`private_settings`]). No other part's do.
@@ -1593,6 +1598,7 @@ impl Default for UiState {
             download_pictures_from_contacts: false,
             sealed: String::new(),
             sealed_aside: Vec::new(),
+            settings_key_declined: false,
             forget_sign_ins_in: Vec::new(),
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),

@@ -174,7 +174,7 @@ fn a_marker_made_up_by_somebody_removes_nothing() {
             fs::write(beside(&path, form).join("kept"), "kept").unwrap();
         }
         fs::write(marker(&path), format!("{text}copy {}\ncopy ../mine.txt\ncopy mine.txt\n", mine.display())).unwrap();
-        let before: Vec<_> = snapshot(&t.0).into_iter().filter(|(f, _)| *f != marker(&path)).collect();
+        let before: Vec<_> = snapshot(&t.0).into_iter().filter(|(f, _)| *f != marker(&path) && *f != beside(&path, convert::NOTE)).collect();
         open_for_window(&path, &OpenProgress::default()).unwrap();
         let after = snapshot(&t.0);
         assert!(before.iter().all(|(f, bytes)| after.get(f) == Some(bytes)), "{text}");
@@ -582,4 +582,137 @@ fn an_encrypted_copy_that_arrives_as_encryption_is_turned_off_keeps_its_content(
     let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
     assert!(!snapshot(&beside(&path, seal::FOLDER)).is_empty() && html.len > 0);
     assert_is(&path, &mb);
+}
+
+/// The owner's yes to a file in the clear is for as long as no encrypted one is opened there again.
+#[test]
+fn a_yes_to_a_file_in_the_clear_ends_with_the_next_encrypted_one() {
+    let t = Temp::new("tidy-yes-ends");
+    let path = t.file();
+    save(&path, &secret_mailbox(4)).unwrap();
+    let plain = fs::read(&path).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let encrypted = fs::read(&path).unwrap();
+    let put = |bytes: &[u8]| {
+        fs::write(&path, bytes).unwrap();
+        sealed.restart(&path);
+    };
+    put(&plain);
+    assert!(convert::in_sealed_place(&path));
+    convert::accept_plain(&path).unwrap();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    assert!(!convert::in_sealed_place(&path), "for as long as it is that one");
+    put(&encrypted);
+    unlock_with(&path, &sealed).unwrap();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    put(&plain);
+    assert!(convert::in_sealed_place(&path), "and another is asked about");
+}
+
+/// A mailbox so small that all of it is in its file has no folder to tell by.
+#[test]
+fn a_file_in_the_place_of_a_small_encrypted_mailbox_is_asked_about_too() {
+    let t = Temp::new("tidy-small");
+    let path = t.file();
+    save(&path, &Mailbox::with_local_account("Nobody", "nobody@example.org")).unwrap();
+    let plain = fs::read(&path).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    let folder = beside(&path, seal::FOLDER);
+    assert!(files(&folder).is_empty() && !convert::in_sealed_place(&path));
+    // (One encrypted before this was noted is noted when it is opened.)
+    fs::remove_file(beside(&path, convert::NOTE)).unwrap();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    fs::write(&path, &plain).unwrap();
+    sealed.restart(&path);
+    assert_eq!(open(&path).unwrap_err(), convert::PLAIN_HERE);
+    convert::accept_plain(&path).unwrap();
+    assert!(open(&path).is_ok());
+}
+
+/// Turned off by its owner, a small one opens without a question as well.
+#[test]
+fn a_small_mailbox_whose_encryption_was_turned_off_opens() {
+    let t = Temp::new("tidy-small-off");
+    let path = t.file();
+    save(&path, &Mailbox::with_local_account("Nobody", "nobody@example.org")).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    turn_off(&path).unwrap();
+    sealed.restart(&path);
+    assert!(!convert::in_sealed_place(&path) && open(&path).is_ok());
+}
+
+/// Encrypted through a link and stopped past the switch, then opened by its own name: the backup
+/// beside the link is still told, and still goes.
+#[test]
+fn a_backup_beside_a_link_is_not_forgotten_when_the_file_is_opened_itself() {
+    let t = Temp::new("tidy-link-direct");
+    let real = t.file();
+    let mb = secret_mailbox(4);
+    save(&real, &mb).unwrap();
+    fs::create_dir_all(t.0.join("links")).unwrap();
+    let link = t.0.join("links/post.mailcraft");
+    if !super::super::link(&real, &link) {
+        return;
+    }
+    let backup = t.0.join("links/post (backup 2026-10-16).mailcraft");
+    save_single(&backup, &mb).unwrap();
+    let sealed = Sealed::new();
+    stopped_at(7, || turn_on(&sealed, &link));
+    open_for_window(&real, &OpenProgress::default()).unwrap();
+    assert!(convert::in_the_clear(&real).contains(&backup));
+    assert!(convert::left_behind(&real).contains(&backup));
+    convert::remove_left(&real).unwrap();
+    assert!(!backup.exists());
+    assert_nothing_in_the_clear(&t.0, &mb);
+}
+
+/// The note may come from anywhere: a place it names counts only when it is a link to this mailbox.
+#[test]
+fn a_note_that_names_another_place_leads_nowhere() {
+    let t = Temp::new("tidy-note-places");
+    let path = t.file();
+    let mb = secret_mailbox(2);
+    save(&path, &mb).unwrap();
+    Sealed::new().encrypt(&path);
+    let dir = t.0.join("elsewhere");
+    fs::create_dir_all(&dir).unwrap();
+    let other = dir.join("other.mailcraft");
+    save(&other, &mb).unwrap();
+    save_single(&dir.join("other (backup 2026-10-16).mailcraft"), &mb).unwrap();
+    let link = dir.join("away.mailcraft");
+    let _ = super::super::link(&other, &link);
+    save_single(&dir.join("away (backup 2026-10-16).mailcraft"), &mb).unwrap();
+    let lines: String = [other.as_path(), link.as_path(), Path::new("elsewhere/other.mailcraft"), Path::new(r"\\server.example\share\a.mailcraft")]
+        .iter()
+        .map(|p| format!("link {}\n", p.display()))
+        .collect();
+    fs::write(beside(&path, convert::NOTE), format!("sealed\n{lines}")).unwrap();
+    assert_eq!(convert::in_the_clear(&path), Vec::<PathBuf>::new());
+}
+
+/// A report that names a mailbox which isn't there may be this one's, from before it was renamed: it
+/// is told, and stays.
+#[test]
+fn a_report_that_names_a_mailbox_renamed_since_is_told() {
+    let t = Temp::new("tidy-renamed");
+    let path = t.file();
+    save(&path, &secret_mailbox(2)).unwrap();
+    save(&t.0.join("other.mailcraft"), &Mailbox::with_local_account("Nobody", "nobody@example.org")).unwrap();
+    let report = |name: &str, of: &str| {
+        let file = t.0.join(format!("{name} import report 2026-10-16T09-00-00Z.txt"));
+        fs::write(&file, format!("MailCraft: import of the .pst file {name}.pst \n{}\nMailbox file: {of}\n", SECRETS[0])).unwrap();
+        file
+    };
+    let renamed = report("a", "before.mailcraft");
+    let theirs = report("b", "other.mailcraft");
+    let made_up = report("c", "../mailbox.mailcraft");
+    let told = [renamed.clone(), made_up.clone()];
+    assert_eq!(convert::unsure_reports(&path), told);
+    let done = Sealed::new().encrypt(&path);
+    assert_eq!(done.left, told);
+    assert!(renamed.exists() && theirs.exists() && made_up.exists());
+    assert_eq!(convert::in_the_clear(&path), told);
 }

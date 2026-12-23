@@ -6548,12 +6548,6 @@ msgstr[1] "Bij Verzenden versleuteld voor {n} ontvangers en u"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "Naast dit postvak staat versleutelde inhoud, maar het postvakbestand is niet versleuteld of is weg. Misschien was de wijziging van de versleuteling niet klaar toen de computer stopte of de map werd gekopieerd, heeft een cloudstation het bestand nog niet hierheen gebracht, of heeft iemand het vervangen."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Het postvak wordt versleuteld…"
 
@@ -8749,8 +8743,8 @@ msgstr "Als u ze verwijdert, is wat alleen zij bevatten voorgoed weg."
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Als u gebruikt wat er nu staat, is de e-mail die MailCraft hier voortaan bewaart niet versleuteld. De versleutelde inhoud blijft waar die is."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Als u gebruikt wat er nu staat, is de e-mail die MailCraft hier voortaan bewaart niet versleuteld. Versleutelde inhoud ernaast blijft waar die is."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -21532,6 +21526,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "Het postvak is niet versleuteld op deze computer: wie de bestanden ervan kan lezen, kan uw e-mail lezen."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Het postvak dat hier werd bewaard was versleuteld, maar het postvakbestand is dat niet of is weg. Misschien was de wijziging van de versleuteling niet klaar toen de computer stopte of de map werd gekopieerd, heeft een cloudstation het bestand nog niet hierheen gebracht, of heeft iemand het vervangen."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27128,6 +27128,12 @@ msgstr "een account kan niet vóór zichzelf worden gezet"
 msgid "an account has {max} sender addresses at most"
 msgstr "een account heeft hoogstens {max} afzenderadressen"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "hier werd een versleuteld postvak bewaard, maar het postvakbestand is niet versleuteld of is weg; misschien is het vervangen, of is een wijziging van de versleuteling niet afgerond: open het in het venster van MailCraft om te zeggen wat er moet gebeuren"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27381,12 +27387,6 @@ msgstr "vervaldatum"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "elke BCC-ontvanger krijgt een eigen bericht"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "naast dit postvakbestand staat versleutelde inhoud, maar het bestand zelf is niet versleuteld of is weg; misschien is het vervangen, of is een wijziging van de versleuteling niet afgerond: open het in het venster van MailCraft om te zeggen wat er moet gebeuren"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

@@ -145,11 +145,12 @@ pub fn fetch(url: &str) -> Result<Vec<u8>, PictureError> {
     fetch_with(url, &Reach::web(), &Limits::encrypted())
 }
 
-/// [`fetch`], but by the address as it stands, so over plain `http` for an `http://` one: whoever
-/// is on the way sees which picture is asked for, and may change what comes. Only for a picture
-/// that [`fetch`] couldn't get, once the owner was told that and said yes.
+/// [`fetch`], but over plain `http` from a server that has no `https`: whoever is on the way sees
+/// which picture is asked for, and may change what comes. Only for a picture that [`fetch`] couldn't
+/// get, once the owner was told that and said yes. Each server on the way to it, the first and any a
+/// redirect leads to, is asked over `https` first: the yes is for those that don't answer there.
 pub fn fetch_unencrypted(url: &str) -> Result<Vec<u8>, PictureError> {
-    fetch_with(url, &Reach::web(), &Limits::default())
+    fetch_with(url, &Reach::web(), &Limits::or_plain())
 }
 
 /// [`fetch`] that stops when `cancel` is signalled, from any thread: no connection is begun, no
@@ -205,12 +206,20 @@ pub(crate) struct Limits {
     /// An `http://` address, the first or one a redirect leads to, is asked for over `https`
     /// ([`over_https`]): a message's pictures, but for the ones the owner said yes to otherwise.
     pub(crate) upgrade: bool,
+    /// With `upgrade`: one whose server has no `https` is then asked for as it stands
+    /// ([`fetch_unencrypted`]).
+    pub(crate) or_plain: bool,
 }
 
 impl Limits {
     /// What a message's pictures are fetched with: nothing goes unencrypted.
     pub(crate) fn encrypted() -> Self {
         Limits { upgrade: true, ..Limits::default() }
+    }
+
+    /// The same once the owner said yes to plain `http`, where a server has nothing else.
+    pub(crate) fn or_plain() -> Self {
+        Limits { or_plain: true, ..Limits::encrypted() }
     }
 }
 
@@ -224,6 +233,7 @@ impl Default for Limits {
             retry_wait: RETRY_WAIT,
             https_only: false,
             upgrade: false,
+            or_plain: false,
         }
     }
 }
@@ -992,16 +1002,32 @@ fn fetch_with_cancel(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Can
 }
 
 fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) -> Result<Vec<u8>, PictureError> {
-    let deadline = Instant::now() + limits.patience;
+    let mut deadline = Instant::now() + limits.patience;
+    // (What servers without `https` cost in waiting is given back, to this at most.)
+    let latest = deadline + limits.patience;
     let mut at = address(url)?;
     scheme_allowed(limits, &at)?;
+    // The servers found to have no `https`, which aren't tried again.
+    let mut without: Vec<(String, u16)> = Vec::new();
+    let mut given = at.clone();
     let mut upgraded = limits.upgrade && over_https(&mut at);
     let mut left = limits.max_bytes;
     let (mut redirects, mut asked_again) = (0, false);
-    // The address itself, then as many redirects as are followed, and one asking again: every
-    // turn but the last of these is one or the other, so the turns are counted.
+    // The address itself, then as many redirects as are followed, and one asking again; each of the
+    // addresses once more without `https`: the turns are counted.
     loop {
-        let answer = ask_with(&at, reach, limits, left, deadline, None, &Sent { upgraded, ..PICTURE }, cancel)?;
+        let begun = Instant::now();
+        let answer = match ask_with(&at, reach, limits, left, deadline, None, &Sent { upgraded, ..PICTURE }, cancel) {
+            // (Once for each address: it is asked for as it stands from here on.)
+            Err(PictureError::NoHttps) if limits.or_plain && upgraded => {
+                deadline = (deadline + begun.elapsed()).min(latest);
+                without.push((given.host.clone(), given.port));
+                at = given.clone();
+                upgraded = false;
+                continue;
+            }
+            answer => answer?,
+        };
         match answer.status {
             // What came packed (nobody asked for that) is unpacked, to no more than may be taken.
             200 => {
@@ -1019,7 +1045,9 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
                 at = follow(&at, &location)?;
                 // (Before anything is asked of it: a downgrade to `http://` is refused unsent.)
                 scheme_allowed(limits, &at)?;
-                upgraded = limits.upgrade && over_https(&mut at);
+                given = at.clone();
+                let has_none = without.iter().any(|(host, port)| *host == at.host && *port == at.port);
+                upgraded = limits.upgrade && !has_none && over_https(&mut at);
                 left = left.saturating_sub(answer.body.len());
             }
             // "Not now": once more, after as long as it says or a moment, if there is the time.

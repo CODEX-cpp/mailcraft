@@ -6760,12 +6760,6 @@ msgstr[2] "Criptat la Trimitere către {n} de destinatari și dumneavoastră"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "Lângă această cutie poștală se află conținut criptat, dar fișierul ei nu este criptat sau lipsește. Poate că modificarea criptării nu se terminase când computerul s-a oprit sau folderul a fost copiat, o unitate cloud nu a adus încă fișierul aici sau cineva l-a înlocuit."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "Se criptează cutia poștală…"
 
@@ -9051,8 +9045,8 @@ msgstr "Dacă le eliminați, ceea ce conțin doar ele se pierde definitiv."
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Dacă folosiți ce se află acum aici, e-mailurile pe care MailCraft le păstrează aici de acum înainte nu vor fi criptate. Conținutul criptat rămâne unde este."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Dacă folosiți ce se află acum aici, e-mailurile pe care MailCraft le păstrează aici de acum înainte nu vor fi criptate. Conținutul criptat de lângă ea rămâne unde este."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22161,6 +22155,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "Cutia poștală nu este criptată pe acest computer: cine îi poate citi fișierele vă poate citi e-mailurile."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Cutia poștală păstrată aici era criptată, dar fișierul ei nu este criptat sau lipsește. Poate că modificarea criptării nu se terminase când computerul s-a oprit sau folderul a fost copiat, o unitate cloud nu a adus încă fișierul aici sau cineva l-a înlocuit."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27838,6 +27838,12 @@ msgstr "un cont nu poate fi pus înaintea lui însuși"
 msgid "an account has {max} sender addresses at most"
 msgstr "un cont are cel mult {max} adrese de expeditor"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "aici era păstrată o cutie poștală criptată, dar fișierul ei nu este criptat sau lipsește; poate că a fost înlocuit sau o modificare a criptării lui nu s-a terminat: deschideți-l în fereastra MailCraft pentru a spune ce este de făcut"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -28095,12 +28101,6 @@ msgstr "termen"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "fiecare destinatar Cci primește un mesaj separat"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "lângă acest fișier de cutie poștală se află conținut criptat, dar fișierul însuși nu este criptat sau lipsește; poate că a fost înlocuit sau o modificare a criptării lui nu s-a terminat: deschideți-l în fereastra MailCraft pentru a spune ce este de făcut"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

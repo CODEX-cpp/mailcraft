@@ -6753,12 +6753,6 @@ msgstr[1] "Encriptada ao Enviar para {n} destinatários e para si"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "Há conteúdo encriptado ao lado desta caixa de correio, mas o ficheiro da caixa não está encriptado ou já não existe. A alteração da encriptação pode não ter terminado quando o computador parou ou a pasta foi copiada, uma unidade na nuvem pode ainda não ter trazido o ficheiro, ou alguém o substituiu."
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "A encriptar a caixa de correio…"
 
@@ -9033,8 +9027,8 @@ msgstr "Se os remover, o que só eles contêm perde-se para sempre."
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "Se utilizar o que lá está agora, o correio que o MailCraft guardar aqui daqui em diante não será encriptado. O conteúdo encriptado fica onde está."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Se utilizar o que lá está agora, o correio que o MailCraft guardar aqui daqui em diante não será encriptado. O conteúdo encriptado ao lado dela fica onde está."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22126,6 +22120,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "A caixa de correio não está encriptada neste computador: quem puder ler os ficheiros dela pode ler o seu e-mail."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "A caixa de correio guardada aqui estava encriptada, mas o ficheiro da caixa não está ou já não existe. A alteração da encriptação pode não ter terminado quando o computador parou ou a pasta foi copiada, uma unidade na nuvem pode ainda não ter trazido o ficheiro, ou alguém o substituiu."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27778,6 +27778,12 @@ msgstr "uma conta não pode ser colocada antes de si"
 msgid "an account has {max} sender addresses at most"
 msgstr "uma conta tem no máximo {max} endereços de remetente"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "uma caixa de correio encriptada estava guardada aqui, mas o ficheiro da caixa não está encriptado ou já não existe; pode ter sido substituído, ou uma alteração da encriptação pode não ter terminado: abra-o na janela do MailCraft para dizer o que fazer"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -28030,12 +28036,6 @@ msgstr "vence"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "cada destinatário Cco recebe uma mensagem própria"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "há conteúdo encriptado ao lado deste ficheiro de caixa de correio, mas o próprio ficheiro não está encriptado ou já não existe; pode ter sido substituído, ou uma alteração da encriptação pode não ter terminado: abra-o na janela do MailCraft para dizer o que fazer"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs

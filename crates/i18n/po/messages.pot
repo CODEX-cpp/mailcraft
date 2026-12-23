@@ -5606,11 +5606,6 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
 msgid "Encrypting the mailbox…"
 msgstr ""
 
@@ -7486,7 +7481,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
 msgstr ""
 
 #. interface
@@ -18343,6 +18338,11 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
 msgstr ""
@@ -23041,6 +23041,11 @@ msgstr ""
 msgid "an account has {max} sender addresses at most"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 msgid "an event needs a title"
@@ -23253,11 +23258,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "each Bcc recipient gets a message of their own"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
 msgstr ""
 
 #. why a mail server couldn't be used

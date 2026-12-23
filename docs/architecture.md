@@ -212,14 +212,17 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
     which form is the mailbox's, and all that the file names is in its own folder) or moved aside,
     which renames the folders to `….aside-<time>`; until then the encryption isn't changed again. The
     marker is read a line at a time, within limits. `<file>.encryption` remembers what doesn't fit, that a
-    mailbox is in the clear by its owner's choice, and the ids it was encrypted by. A file in the clear,
-    or none, where an encrypted mailbox's content is isn't opened or begun anew until its owner says so.
+    mailbox is encrypted (one with little mail has no folder to tell by) or in the clear by its owner's
+    choice, the ids it was encrypted by, and the links it was opened through. A file in the clear, or
+    none, where an encrypted mailbox was isn't opened or begun anew until its owner says so; that yes
+    ends when an encrypted one is opened there again.
     Turning it on also removes the older plain copies MailCraft kept beside it
     (`.format*`, `.before-*`, `.damaged-*`, `(backup …)`) and the reports of imports, which its owner
     is shown first, looked for again just before the rename: one that they weren't shown stops it. With
     another mailbox in the folder only the reports that name this one go, and File › Info lists those
-    that don't say. Documents, backups and reports are kept beside the file itself, whatever link it is
-    opened through; those that earlier versions left beside the link are found too. File › Info lists
+    that don't say, or name a mailbox that isn't there (it may have been renamed). Documents, backups and reports are kept beside the file itself, whatever link it is
+    opened through; those that earlier versions left beside the link are found too, also
+    when the file is opened by its own name later. File › Info lists
     whatever is in the clear beside an encrypted mailbox, looked for anew, for as long as it is there. **Mail is never lost to it**: only who holds the mailbox's lock converts it
     or tidies up beside it; it doesn't begin while a cloud drive has content, or a copy kept beside
     the mailbox, put away; a folder or pack that isn't there is asked about twice, first whether it is

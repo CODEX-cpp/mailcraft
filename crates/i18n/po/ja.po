@@ -6743,12 +6743,6 @@ msgstr[0] "送信時に受信者 {n} 人とあなた宛てに暗号化"
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "Encrypted content is beside this mailbox, but the mailbox file isn't encrypted, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
-msgstr "このメールボックスの隣に暗号化されたコンテンツがありますが、メールボックス ファイルは暗号化されていないか、存在しません。コンピューターが停止したときやフォルダーがコピーされたときに暗号化の変更が終わっていなかったか、クラウド ドライブがまだファイルをここに用意していないか、誰かが置き換えた可能性があります。"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
 msgid "Encrypting the mailbox…"
 msgstr "メールボックスを暗号化しています…"
 
@@ -9014,8 +9008,8 @@ msgstr "削除すると、それらにしか含まれていないものは完全
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
-msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. The encrypted content is left where it is."
-msgstr "今あるものを使うと、これ以降 MailCraft がここに保管するメールは暗号化されません。暗号化された内容は元の場所に残ります。"
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "今あるものを使うと、これ以降 MailCraft がここに保管するメールは暗号化されません。隣にある暗号化された内容は元の場所に残ります。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -22089,6 +22083,12 @@ msgid "The mailbox isn't encrypted on this computer: whoever can read its files 
 msgstr "このコンピューター上のメールボックスは暗号化されていません。ファイルを読み取れる人は誰でも、あなたのメールを読めます。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "ここに保管されていたメールボックスは暗号化されていましたが、メールボックス ファイルは暗号化されていないか、存在しません。コンピューターが停止したときやフォルダーがコピーされたときに暗号化の変更が終わっていなかったか、クラウド ドライブがまだファイルをここに用意していないか、誰かが置き換えた可能性があります。"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
@@ -27713,6 +27713,12 @@ msgstr "アカウントを自分自身の前に置くことはできません"
 msgid "an account has {max} sender addresses at most"
 msgstr "1 つのアカウントに設定できる差出人アドレスは最大 {max} 件です"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "ここには暗号化されたメールボックスが保管されていましたが、メールボックス ファイルは暗号化されていないか、存在しません。置き換えられたか、暗号化の変更が終わっていない可能性があります。MailCraft のウィンドウで開いて、どうするかを指定してください"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27961,12 +27967,6 @@ msgstr "期限"
 #, fuzzy
 msgid "each Bcc recipient gets a message of their own"
 msgstr "BCC の受信者にはそれぞれ個別のメッセージが送られます"
-
-#. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
-#, fuzzy
-msgid "encrypted content is beside this mailbox file, which isn't encrypted itself, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
-msgstr "このメールボックス ファイルの隣に暗号化されたコンテンツがありますが、ファイル自体は暗号化されていないか、存在しません。置き換えられたか、暗号化の変更が終わっていない可能性があります。MailCraft のウィンドウで開いて、どうするかを指定してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
