@@ -29,6 +29,10 @@ mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
 
+mod others;
+use others::drafts_said;
+pub(crate) use others::{others_read, shared_drafts, undo_puts};
+
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
 
@@ -942,8 +946,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     }
     // So do the people who read a contacts folder or a calendar that isn't the account's own
     // (GHSA-6g63-6m8f-fvgm): a shared mailbox's, or one a person shared or that was opened by
-    // address.
-    if shared_place(s, id, params) {
+    // address; and those who read a folder that mail goes into, by whatever command.
+    if others::asks(s, id, params) {
         return Access::Owner(Class::Send);
     }
     // A to-do put in another account's To Do than the owner's own would go to is on that server
@@ -1025,7 +1029,7 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
         // A draft saved for a shared mailbox goes up to its Drafts, which its members read
         // (GHSA-6g63-6m8f-fvgm): put where others may read it, as a send.
-        "compose.saveDraft" if s.compose_named(params).is_some_and(|c| shared_drafts(s, c)) => Access::Owner(Class::Send),
+        "compose.saveDraft" if s.compose_named(params).is_some_and(|c| drafts_said(s, c).is_some()) => Access::Owner(Class::Send),
         "mail.unsubscribe" if sends => Access::Owner(Class::Send),
         // A command that closes the message being written, or puts another in its place, saves
         // what isn't saved of it first (#442). Letting that go instead (`discard`) is throwing it
@@ -1039,7 +1043,7 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
                 (true, false) => Access::Asked(Class::Leave),
                 (false, true) => Access::Owner(Class::Delete),
                 // Saved first into a shared mailbox's Drafts (GHSA-6g63-6m8f-fvgm).
-                (false, false) if s.compose_named(params).is_some_and(|c| shared_drafts(s, c)) => Access::Owner(Class::Send),
+                (false, false) if s.compose_named(params).is_some_and(|c| drafts_said(s, c).is_some()) => Access::Owner(Class::Send),
                 (false, false) => Access::Safe,
             }
         }
@@ -1064,22 +1068,6 @@ fn leaves(id: &str) -> bool {
 /// takes out again (#286).
 fn unsaved_message(s: &Session, c: &crate::Compose) -> bool {
     c.dirty || c.autosaved || draft_gone(s, c)
-}
-
-/// Whether a draft of the message being written `c` would go up to the Drafts of a shared
-/// mailbox, which its members read (GHSA-6g63-6m8f-fvgm): one kept on its server, and not kept on
-/// this computer alone as an Encrypted one is.
-pub(crate) fn shared_drafts(s: &Session, c: &crate::Compose) -> bool {
-    s.mailbox.account(c.account).is_some_and(mailcraft_model::Account::is_shared)
-        && s.mailbox.keeps_drafts_on_server(c.account)
-        && !crate::cmd::encrypting::keeps_draft_here(s, c)
-}
-
-/// The shared mailbox whose Drafts a save of `c` goes up to ([`shared_drafts`]), as a question
-/// names it.
-fn shared_drafts_said(s: &Session, c: &crate::Compose) -> String {
-    let who = s.mailbox.account(c.account).map_or_else(|| "a shared mailbox".to_string(), |a| clip(&a.email, 80));
-    format!("the Drafts of the shared mailbox {who}, which its members read")
 }
 
 /// Whether the owner wrote in the message being written that a call acts on (`compose`, else the
@@ -1125,56 +1113,6 @@ fn shared_task<'a>(s: &'a Session, id: &str, params: &Value) -> Option<&'a mailc
         return None;
     }
     p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t)).filter(|t| s.mailbox.in_shared_task_list(t))
-}
-
-/// Whether a contacts folder is one other people read (GHSA-6g63-6m8f-fvgm): a shared mailbox's
-/// or a person's that the account opens, or any of a shared mailbox's own.
-fn contacts_others_read(mb: &Mailbox, folder: Id) -> bool {
-    mb.contact_folder(folder).is_some_and(|f| !f.owner.is_own() || mb.account(f.account).is_some_and(mailcraft_model::Account::is_shared))
-}
-
-/// Whether a calendar is one other people read (GHSA-6g63-6m8f-fvgm): somebody else's, shared with
-/// its account or opened by address (#70), or a shared mailbox's.
-fn calendar_others_read(mb: &Mailbox, calendar: Id) -> bool {
-    let Some(c) = mb.calendar(calendar) else { return false };
-    let Some(a) = mb.account(c.origin.account) else { return false };
-    a.is_shared() || crate::cmd::calendar_settings::is_shared_with(mb, a, c)
-}
-
-/// Whether `id` writes a contact or an event, read as the command reads its params, into a
-/// contacts folder or a calendar other people read ([`contacts_others_read`],
-/// [`calendar_others_read`]). What else reaches one is caught by [`overstep`].
-fn shared_place(s: &Session, id: &str, params: &Value) -> bool {
-    let mb = &s.mailbox;
-    let named = |k: &str| p::id(params, k);
-    let event = || named_event(s, params);
-    match id {
-        "people.new" => match params.get("folder").filter(|f| !f.is_null()) {
-            Some(_) => named("folder").is_some_and(|f| contacts_others_read(mb, f)),
-            None => crate::cmd::contacts_remote::default_contact_folder(s).is_ok_and(|f| contacts_others_read(mb, f)),
-        },
-        "people.edit" | "people.categorize" => {
-            let contact = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| mb.contacts.get(&c));
-            contact.is_some_and(|c| contacts_others_read(mb, c.folder)) || named("folder").is_some_and(|f| contacts_others_read(mb, f))
-        }
-        "calendar.new" | "calendar.newMeeting" => {
-            calendar_others_read(mb, named("calendar").unwrap_or_else(|| crate::cmd::calendar::current_calendar(s)))
-        }
-        // A copy goes into the calendar named, else the original's.
-        "calendar.copy" => named("calendar").or_else(|| event().map(|e| e.calendar)).is_some_and(|c| calendar_others_read(mb, c)),
-        "calendar.edit"
-        | "calendar.move"
-        | "calendar.showAs"
-        | "calendar.reminder"
-        | "calendar.private"
-        | "calendar.categorize"
-        | "calendar.importance"
-        | "calendar.responseOptions"
-        | "calendar.teamsMeeting" => {
-            event().is_some_and(|e| calendar_others_read(mb, e.calendar)) || named("calendar").is_some_and(|c| calendar_others_read(mb, c))
-        }
-        _ => false,
-    }
 }
 
 /// Whether `category.rename` with these params would rename a category in Outlook (#661): one
@@ -1736,28 +1674,6 @@ fn onto_another_server(s: &Session, params: &Value, folder: Id) -> bool {
     ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| s.mailbox.placed_into(m.account, to))
 }
 
-/// Whether `folder` is one that other people read, in its own account (GHSA-6g63-6m8f-fvgm): an
-/// IMAP account's folder that its server's listing gave as another user's or a shared one
-/// (RFC 2342, [`mailcraft_model::Folder::theirs`]), or that no listing has yet said is the
-/// account's own. Mail put there is put where others may read it, as onto another account's
-/// server (#451). A folder made here and not yet on the server is made where its parent is.
-pub(crate) fn others_read(mb: &Mailbox, folder: Id) -> bool {
-    let imap = |account: Id| mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Imap);
-    let mut at = Some(folder);
-    // (Bounded: a parent chain that loops, in a hostile file, stops.)
-    for _ in 0..=mailcraft_model::MAX_FOLDER_DEPTH {
-        let Some(f) = at.and_then(|id| mb.folder(id)) else { return false };
-        if !imap(f.account) {
-            return false;
-        }
-        if !f.remote.is_empty() {
-            return f.theirs != Some(false);
-        }
-        at = f.parent;
-    }
-    false
-}
-
 /// The account on whose server mail moved into `folder` from the account it came to (`from`;
 /// any, for new mail) is put (#451), or where others read it in the same account
 /// ([`others_read`]).
@@ -1777,6 +1693,8 @@ fn folder_onto_server(s: &Session, folder: Id, from: Option<Id>) -> Option<Id> {
 fn rule_onto_server(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>) -> Option<Id> {
     r.actions.iter().find_map(|a| match a {
         mailcraft_model::Action::MoveTo(f) | mailcraft_model::Action::CopyTo(f) => folder_onto_server(s, *f, from),
+        // Into Deleted Items, which others may read too (GHSA-6g63-6m8f-fvgm).
+        mailcraft_model::Action::Delete => others::rule_bin(s, from),
         _ => None,
     })
 }
@@ -1784,8 +1702,12 @@ fn rule_onto_server(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>) ->
 /// [`folder_onto_server`] of a rule's moves and copies, every account once, added to `onto`.
 fn rule_onto_servers(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>, onto: &mut Vec<Id>) {
     for a in &r.actions {
-        if let mailcraft_model::Action::MoveTo(f) | mailcraft_model::Action::CopyTo(f) = a
-            && let Some(to) = folder_onto_server(s, *f, from)
+        let to = match a {
+            mailcraft_model::Action::MoveTo(f) | mailcraft_model::Action::CopyTo(f) => folder_onto_server(s, *f, from),
+            mailcraft_model::Action::Delete => others::rule_bin(s, from),
+            _ => None,
+        };
+        if let Some(to) = to
             && !onto.contains(&to)
         {
             onto.push(to);
@@ -2339,6 +2261,11 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 /// asked the Settings. Asked about as one question, so that the owner's yes lets it
 /// run.
 pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
+    others::with_send(s, id, params, class, also_besides(s, id, params, class))
+}
+
+/// [`also`], but for what the call puts where other people read it within one account.
+fn also_besides(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
     match id {
         // A change of an account's address asked as a send for a rule beside it that reads the
         // address ([`me_changes`]) is still a change to the account (#566).
@@ -2351,6 +2278,7 @@ pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
             // #566, or has a category go to Outlook, #661.)
             let sends = || {
                 s.undo_sends(redo)
+                    || undo_puts(s, redo)
                     || !s.undo_sends_categories(redo).is_empty()
                     || !s.undo_makes_categories(redo).is_empty()
                     || !s.undo_renames_on_server(redo).is_empty()
@@ -2821,7 +2749,7 @@ fn paste_access(s: &Session, params: &Value) -> Access {
     let (Ok(items), Ok((cut, sends))) = (batch(s, "calendar.paste", params), batch_flags("calendar.paste", params)) else {
         return Access::Never;
     };
-    let access = if sends || pastes_onto_server(s, &items, params) {
+    let access = if sends || pastes_onto_server(s, &items, params) || others::clause(s, "calendar.paste", params).is_some() {
         Access::Owner(Class::Send)
     } else if cut {
         Access::Owner(Class::Delete)
@@ -2843,8 +2771,7 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
         let Some(event) = s.mailbox.event(item.id) else { return false };
         let destination = target.unwrap_or(event.calendar);
         let Some(calendar) = s.mailbox.calendar(destination) else { return false };
-        (calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination))
-            || calendar_others_read(&s.mailbox, destination)
+        calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination)
     })
 }
 
@@ -3234,14 +3161,10 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     if !form && let Some(fields) = bare.as_object_mut() {
         fields.remove("unsaved");
     }
-    let mut what = what_it_does(s, id, &bare);
-    // What isn't saved of an agent's message goes first to a shared mailbox's Drafts
-    // (GHSA-6g63-6m8f-fvgm).
-    if leaves(id)
-        && p::bool(params, "discard") != Some(true)
-        && let Some(c) = s.compose_named(params).filter(|c| !c.owner_changed && unsaved_message(s, c) && shared_drafts(s, c))
-    {
-        what.push_str(&format!("; what isn't saved of {} goes first to {}", quoted(&c.subject), shared_drafts_said(s, c)));
+    let mut what = others::verb_said(s, id, &bare).unwrap_or_else(|| what_it_does(s, id, &bare));
+    // What it puts where other people read it, and where that is (GHSA-6g63-6m8f-fvgm).
+    if let Some(clause) = others::clause(s, id, &bare) {
+        what.push_str(&format!("; {clause}"));
     }
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule
     // gives mail, is made there too (#661).
@@ -3275,8 +3198,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
     let label = s.registry.get(id).map(|c| c.label).unwrap_or(id);
     let st = |k: &str| p::str(params, k).unwrap_or("");
     match id {
-        "compose.saveDraft" if let Some(c) = s.compose_named(params).filter(|c| shared_drafts(s, c)) => {
-            format!("save {} as a draft in {}", quoted(&c.subject), shared_drafts_said(s, c))
+        "compose.saveDraft" if let Some((c, drafts)) = s.compose_named(params).and_then(|c| Some((c, drafts_said(s, c)?))) => {
+            format!("save {} as a draft in {drafts}", quoted(&c.subject))
         }
         "keys.import" => {
             let to = match p::str(params, "address") {
@@ -3701,6 +3624,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     last.push_str(&rules_made);
                 }
             }
+            // What it puts where other people read it within one account (GHSA-6g63-6m8f-fvgm).
+            does.extend(others::undo_said(s, redo));
             // The categories it deletes in Outlook are named below, and not said twice (#661).
             if s.undo_removes_more_than_outlooks(redo) {
                 // Gone for good: they don't go to Deleted Items.
@@ -3776,7 +3701,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // (One kept here says whose mail it is for, as the question about any rule made does.)
                 let here = r.keep != mailcraft_model::Keep::Server;
                 let whose = if here { whose(s, r.account) } else { String::new() };
+                let theirs = folder.filter(|f| others_read(&s.mailbox, *f)).map(|f| others::folder_said(s, f));
                 let made = match onto {
+                    Some(_) if let Some(theirs) = theirs => format!("make a rule{whose} that always moves mail from {from} into {theirs}"),
                     Some(a) => format!("make a rule{whose} that always moves mail from {from} onto the server of {}, into {to}", clip(&a.email, 80)),
                     None => format!("make a rule{whose} that always moves mail from {from} to {to}"),
                 };
@@ -4330,6 +4257,9 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
                 let verb = if matches!(a, mailcraft_model::Action::CopyTo(_)) { "copy" } else { "move" };
                 // From the rule's account, as the gate reads it: a rule of one account filing into
                 // its own folders puts nothing on another server.
+                if let Some(filed) = others::filed_said(s, verb, *f) {
+                    return filed;
+                }
                 let to = format!("{}{}", plain(&s.mailbox.folder_path(*f)), in_archive(s, *f));
                 match folder_onto_server(s, *f, one_account(r)).and_then(|a| s.mailbox.account(a)) {
                     Some(a) => format!("{verb} it onto the server of {}, into {to}", clip(&a.email, 80)),
@@ -4338,7 +4268,7 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
             }
             mailcraft_model::Action::MoveTo(_) => "move it to a folder that is gone".to_string(),
             mailcraft_model::Action::CopyTo(_) => "copy it to a folder that is gone".to_string(),
-            other => plain(&other.describe()),
+            other => others::rule_delete_said(s, other, one_account(r)).unwrap_or_else(|| plain(&other.describe())),
         })
         .collect();
     if r.alert {
@@ -4419,61 +4349,13 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         if changes_shared_tasks(before, after) {
             return Some(Class::Send);
         }
-        // Mail put, by whatever path, in a folder others read in its own account
+        // Something put, by whatever path, where others read it within its own account
         // (GHSA-6g63-6m8f-fvgm).
-        if puts_where_others_read(before, after) || drafts_for_others(before, after) || writes_where_others_read(before, after) {
+        if others::puts(before, after) {
             return Some(Class::Send);
         }
     }
     None
-}
-
-/// Whether `after` has a contact in a contacts folder others read whose fields a server keeps are
-/// new or changed since `before`, or an event in a calendar others read that is new or changed and
-/// waits to go up to its server (GHSA-6g63-6m8f-fvgm).
-fn writes_where_others_read(before: &Mailbox, after: &Mailbox) -> bool {
-    use mailcraft_model::remote::RemoteContact;
-    let folders: std::collections::HashSet<Id> = after.contact_folders.iter().filter(|f| contacts_others_read(after, f.id)).map(|f| f.id).collect();
-    let contacts = !folders.is_empty()
-        && after.contacts.iter().any(|(id, c)| {
-            folders.contains(&c.folder)
-                && !before
-                    .contacts
-                    .get(id)
-                    .is_some_and(|b| std::sync::Arc::ptr_eq(b, c) || (b.folder == c.folder && RemoteContact::of(b) == RemoteContact::of(c)))
-        });
-    if contacts {
-        return true;
-    }
-    let calendars: std::collections::HashSet<Id> = after.calendars.iter().filter(|c| calendar_others_read(after, c.id)).map(|c| c.id).collect();
-    !calendars.is_empty()
-        && after.events.iter().any(|(id, e)| {
-            calendars.contains(&e.calendar)
-                && !before.events.get(id).is_some_and(|b| std::sync::Arc::ptr_eq(b, e))
-                && after.event_changes.iter().any(|c| c.event == *id)
-        })
-}
-
-/// Whether `after` has a draft of a shared mailbox's, going up to its server, with what is
-/// written in it new or changed since `before` (GHSA-6g63-6m8f-fvgm): its members read it there.
-fn drafts_for_others(before: &Mailbox, after: &Mailbox) -> bool {
-    let shared: std::collections::HashSet<Id> =
-        after.accounts.iter().filter(|a| a.is_shared() && after.keeps_drafts_on_server(a.id)).map(|a| a.id).collect();
-    let same = |b: &mailcraft_model::Message, m: &mailcraft_model::Message| {
-        (&b.subject, &b.body, &b.to, &b.cc, &b.bcc, &b.attachments) == (&m.subject, &m.body, &m.to, &m.cc, &m.bcc, &m.attachments)
-    };
-    !shared.is_empty()
-        && after.messages.iter().any(|(id, m)| {
-            m.draft && !m.local_only && shared.contains(&m.account) && !before.messages.get(id).is_some_and(|b| b.account == m.account && same(b, m))
-        })
-}
-
-/// Whether `after` has a message in a folder others read ([`others_read`]) that wasn't in that
-/// folder in `before`: moved or copied there, or put back by an undo.
-fn puts_where_others_read(before: &Mailbox, after: &Mailbox) -> bool {
-    let theirs: std::collections::HashSet<Id> = after.folders.iter().filter(|f| others_read(after, f.id)).map(|f| f.id).collect();
-    !theirs.is_empty()
-        && after.messages.iter().any(|(id, m)| theirs.contains(&m.folder) && !before.messages.get(id).is_some_and(|b| b.folder == m.folder))
 }
 
 /// Marks the contacts an agent's command made, or gave an address the contact didn't have

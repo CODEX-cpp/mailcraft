@@ -84,6 +84,10 @@ pub(crate) fn settle_pane(app: &mut MailApp) {
 /// draft alone (a click on its row). Every one is saved before any is closed: a draft that can't
 /// be saved leaves them all open, the selection as it was, and the error says why. A selection
 /// that would be refused (a message that isn't there) lets go of nothing.
+///
+/// One with changes that isn't saved behind the owner's back (an agent's for a shared mailbox,
+/// [`mailcraft_engine::Session::kept_from_drafts`]) stays open, unsaved, in a window of its own
+/// behind this one: it neither goes where others read it nor holds the message list.
 pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
     let moving = crate::keys::MOVES_IN_LIST.contains(&id) || id == "mail.selectAll";
     // (A move that can't be made, or that goes nowhere, moves nothing.)
@@ -101,6 +105,10 @@ pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -
         .filter(|c| app.windows.of_compose(c.id).is_none() && (c.dirty || mailcraft_engine::cmd::compose::draft_gone(s, c)))
         .map(|c| c.id)
         .collect();
+    let (kept, unsaved): (Vec<u64>, Vec<u64>) = unsaved.into_iter().partition(|c| app.session.kept_from_drafts(*c));
+    for c in kept {
+        put_in_window(app, c, true)?;
+    }
     for c in unsaved {
         app.session.save_in_background(c).map_err(|e| e.to_string())?;
     }

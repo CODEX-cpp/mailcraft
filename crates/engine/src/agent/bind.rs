@@ -100,6 +100,11 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.retryPictures"
         | "ui.alwaysDownloadPictures"
         | "mail.categorize" => Messages,
+        // (Filing that puts the mail where other people read it within one account, and a category
+        // put on a shared mailbox's mail: GHSA-6g63-6m8f-fvgm.)
+        "mail.archive" | "mail.junk" | "mail.notJunk" | "mail.snooze" | "mail.unsnooze" | "mail.returnDue" => Messages,
+        "mail.replyAndDelete" | "mail.cancelSend" | "compose.undoSend" | "mail.clearCategories" => Messages,
+        "folder.new" | "folder.rename" | "folder.move" => Folder,
         "folder.empty" | "folder.delete" | "rules.run" => FolderContent,
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
