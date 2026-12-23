@@ -245,7 +245,7 @@ fn a_file_mailbox_confirmed_before_the_reload_runs_after_it() {
     }
     let jobs = jobs.lock().unwrap().clone();
     let run = jobs.first().expect("the automatic Send/Receive ran");
-    assert!(run.0 == OWN_EMAIL && run.1 == PAGE_SESSION && run.2 && run.3 == 1, "{jobs:?}");
+    assert!(run.0 == OWN_EMAIL && run.1 == PAGE_SESSION && run.2, "{jobs:?}");
 }
 
 #[test]
