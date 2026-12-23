@@ -509,6 +509,9 @@ impl Pictures {
         if self.entries.get_mut(index).is_some_and(|e| e.player.take().is_some()) {
             return;
         }
+        // (As large as it is drawn still. One that can't begin leaves the others as they are.)
+        let begun = self.entries.get(index).and_then(|e| gif::Player::start(&e.data, e.texture.as_ref()?.size(), now));
+        let Some(player) = begun else { return };
         let playing = self.entries.iter().filter(|e| e.player.is_some()).count();
         if playing >= gif::MAX_PLAYING
             && let Some(first) = self
@@ -519,11 +522,8 @@ impl Pictures {
         {
             first.player = None;
         }
-        // (As large as it is drawn still.)
-        if let Some(entry) = self.entries.get_mut(index)
-            && let Some(size) = entry.texture.as_ref().map(|t| t.size())
-        {
-            entry.player = gif::Player::start(&entry.data, size, now);
+        if let Some(entry) = self.entries.get_mut(index) {
+            entry.player = Some(player);
         }
     }
 

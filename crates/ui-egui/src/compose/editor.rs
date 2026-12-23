@@ -1881,6 +1881,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         for b in &p.pictures {
             let r = b.rect.translate(at.to_vec2());
+            // (One of a long paragraph that is out of view isn't asked for: a GIF there would play on.)
+            if !r.intersects(clip) {
+                continue;
+            }
             let picture = shown.iter().find(|x| x.id == b.id);
             let cache = crate::reading::images::Pictures::of(&ctx);
             let texture = picture.and_then(|x| cache.lock().ok().map(|mut c| c.texture(&ctx, &x.data, r.size())));

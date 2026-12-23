@@ -60,6 +60,8 @@ fn the_circle_takes_the_click_and_a_playing_gif_all_of_it() {
     assert!(takes(rect, false, centre) && !takes(rect, false, centre + vec2(radius + 2.0, 0.0)));
     assert!(takes(rect, true, rect.min + vec2(2.0, 2.0)) && !takes(rect, true, rect.min - vec2(2.0, 2.0)));
     assert!(circle(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 16.0))).is_none(), "none on a small picture");
+    let small = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 16.0));
+    assert!(!takes(small, false, small.center()) && takes(small, true, small.center()), "made small while it plays, it can be stopped");
 }
 
 /// Draws `data` until `done` says so of its texture, or fails after a while.
@@ -117,6 +119,13 @@ fn no_more_than_a_few_play_at_once() {
     let playing: Vec<bool> = all.iter().map(|d| store.lock().unwrap().plays(d) == Some(true)).collect();
     assert_eq!(playing.iter().filter(|p| **p).count(), crate::reading::gif::MAX_PLAYING, "{playing:?}");
     assert_eq!(playing.last(), Some(&true), "the one just asked for plays");
+    // One not drawn yet can't begin, and stops none of the others.
+    let late = Arc::new(moving(40, 60, 2, 50));
+    store.lock().unwrap().size(&late, 1);
+    assert_eq!(store.lock().unwrap().plays(&late), Some(false));
+    store.lock().unwrap().play_or_stop(&ctx, &late);
+    let after: Vec<bool> = all.iter().map(|d| store.lock().unwrap().plays(d) == Some(true)).collect();
+    assert_eq!((store.lock().unwrap().plays(&late), after), (Some(false), playing));
 }
 
 /// Where the first picture of message `id` is, and its bytes.

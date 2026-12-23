@@ -189,7 +189,11 @@ pub fn circle(rect: Rect) -> Option<(Pos2, f32)> {
 /// Whether a click at `at` is for the GIF drawn in `rect`: on its circle, and while it plays
 /// anywhere on it.
 pub fn takes(rect: Rect, playing: bool, at: Pos2) -> bool {
-    circle(rect).is_some_and(|(centre, radius)| if playing { rect.contains(at) } else { centre.distance(at) <= radius })
+    if playing {
+        // (Whatever its size: one made small while it plays can still be stopped.)
+        return rect.contains(at);
+    }
+    circle(rect).is_some_and(|(centre, radius)| centre.distance(at) <= radius)
 }
 
 /// Paint the circle of a GIF that is still: dark and see-through, its word and edge a soft white,
