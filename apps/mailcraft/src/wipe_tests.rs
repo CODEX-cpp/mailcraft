@@ -348,5 +348,8 @@ fn a_mailbox_a_link_led_to_is_left_and_told() {
     let report = erase(&roots(&scratch), Some(&link));
     assert!(real.exists() && content.exists() && fs::symlink_metadata(&link).is_err());
     let told: Vec<_> = report.left.iter().map(|(file, _)| file.clone()).collect();
-    assert_eq!(told, [real.display().to_string(), scratch.join("Documents/post.mailcraft.sealed").display().to_string()]);
+    // (Told by where it really is: macOS's temporary folder is itself reached through a link.)
+    let documents = fs::canonicalize(scratch.join("Documents")).unwrap();
+    let there = |name: &str| documents.join(name).display().to_string();
+    assert_eq!(told, [there("post.mailcraft"), there("post.mailcraft.sealed")]);
 }
