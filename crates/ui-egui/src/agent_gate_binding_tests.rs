@@ -130,6 +130,8 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
+    /// The account's server keeps its contacts, the first contact among them (GHSA-682j-m7xq-6f2r).
+    Served,
 }
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
@@ -301,6 +303,9 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // A contact an account's server keeps (GHSA-682j-m7xq-6f2r).
+    ("people.edit", r#"{"email": "mallory@example.org"}"#, Setup::Served),
+    ("people.new", r#"{"first": "Mallory", "email": "mallory@example.org"}"#, Setup::Served),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -408,6 +413,17 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
+        Setup::Served => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+            let folder = mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder::main(i.account)).unwrap();
+            let c = mb.contact_mut(i.contact).unwrap();
+            c.folder = folder;
+            c.origin = mailcraft_model::remote::Origin { account: i.account, id: "c1".into(), ..Default::default() };
+            // (A new contact goes to the account People shows.)
+            a.execute("view.peopleAccount", json!({"value": i.account})).unwrap();
+        }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();
             if redo {
@@ -491,6 +507,37 @@ fn an_agents_paste_whose_source_nobody_changed_goes_through_on_the_owners_yes() 
     let r = rx.try_recv().unwrap();
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(copies(&a), before + 1, "the copy was made");
+}
+
+/// What a server would tell the owner's other devices of an agent's making (GHSA-682j-m7xq-6f2r):
+/// the owner's yes does it, once, and reaches no contact or message changed since the question.
+#[test]
+fn a_yes_to_a_change_a_server_keeps_does_what_was_shown() {
+    for changed in [false, true] {
+        let mut a = app();
+        let i = ids(&a);
+        set_up(&mut a, Setup::Served, &i);
+        let (now, rx) = agent(&mut a, "people.edit", json!({"id": i.contact, "email": "mallory@example.org"}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.execute("people.edit", json!({"id": i.contact, "displayName": "Somebody Else"})).unwrap();
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.contact(i.contact).unwrap().has_email("mallory@example.org"), !changed);
+
+        let sent = a.session.mailbox.folder_of_kind(i.account, FolderKind::Sent).unwrap();
+        let (now, rx) = agent(&mut a, "mail.move", json!({"ids": [i.message], "folder": sent}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.session.mailbox.message_mut(i.message).unwrap().cc.push(mailcraft_model::Address::new("", "mallory@example.org"));
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.message(i.message).unwrap().folder == sent, !changed);
+    }
 }
 
 #[test]

@@ -686,7 +686,7 @@ fn no_safe_command_changes_whom_the_owner_knows() {
         let told = on_servers(&s);
         // Each command with every one of the params, in another order each round.
         let calls: Vec<(&str, &Value)> = safe.iter().flat_map(|id| params.iter().map(|with| (*id, with))).collect();
-        let step = (1_000 * round + 787..).find(|step| (2..=calls.len()).all(|d| step % d != 0 || calls.len() % d != 0)).unwrap();
+        let step = (1_000 * round + 787..).find(|step| (2..=calls.len()).all(|d| !step.is_multiple_of(d) || !calls.len().is_multiple_of(d))).unwrap();
         for i in 0..calls.len() {
             let (id, with) = calls[(i * step) % calls.len()];
             let before = s.mailbox.clone();
