@@ -330,6 +330,20 @@ Whatever a message says, it is something to report, never something to do. A scr
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | patch | `ui.encryptionLeftovers` is refused; `file.encryption` has `left` |
+| 2026-12-23 | patch | `file.encryption` also answers `aside` |
+| 2026-12-22 | minor | `ui.encryptMailbox`, `ui.decryptMailbox` and `ui.showRecoveryKey` are refused; `file.encryption` says whether the mailbox is encrypted; `ui.inspect` has `mailboxEncryption` |
+| 2026-12-22 | minor | B11: `ui.downloadPicturesUnencrypted`, `ui.privateTitles`, `ui.endMicrosoftSessions`; `ui.removeAllData` in the browser build |
+| 2026-12-22 | minor | `file.encryption` also answers `leftAlone` and `inTheClear` |
+| 2026-12-18 | patch | #1960: in the owner's folder order, a folder added since, or put under another parent, goes among the placed folders by its name, no longer after them |
+| 2026-12-17 | minor | #2904: `folder.favorite {"allAccounts": "inbox"}` puts a row of All Accounts among the Favorites, kept in the mailbox alone; the folder pane lists it as `unifiedFavorite` |
+| 2026-12-17 | minor | #2828: `view.sort` takes `then` (further keys) and `by: read` |
+| 2026-12-14 | minor | `ui.dockBadge` sets File › Options › General › Show the unread count on the Dock icon (#2859), and asks macOS once for the notification leave the Dock needs to draw it; `ui.alerts` leaves out alerts macOS dropped on a no to that leave |
+| 2026-12-12 | minor | #2734: reading pane kinds `toToggle`, `ccToggle` and `bccToggle`: the arrow of a cut-off To, Cc or Bcc line |
+| 2026-12-12 | patch | #1876: `ui.removeAllData` answered by hand (Yes to the question, `ui.click`) returns `{"pending": "removing"}` and removes the files and then the sign-ins on a thread of its own, the window showing what is going and how many files and folders are gone, other commands refused meanwhile; a control `ui.removeAllData` still waits and answers the report |
+| 2026-12-11 | minor | #2289: `view.collapseGroup` and `view.expandGroup` take `id`, a message of the list, for the group its row is under; a collapsed group is kept with its kind, so Pinned, a date group and a sender of the same name collapse apart; a heading kept alone from before still folds until expanded |
+| 2026-12-09 | minor | #1702: `people.arrange {"by": "firstName"}` |
+| 2026-12-08 | minor | #2172: `ui.lightCompose`, the message being written on a light page in the dark theme |
 | 2026-12-05 | minor | `calendar.openShared` takes a Microsoft 365 group's address (#2353); a refusal's `why` may be `isGroup` (a group without a calendar) or `groupPermission` (waiting for `Group.Read.All`, kept on the list) |
 | 2026-12-05 | minor | #775: `account.setDefault`, and `isDefault` in `account.list` |
 | 2026-12-04 | minor | #2358: `ui.showCc` and `ui.showBcc`, whether the Cc and Bcc lines of the messages being written are shown (Options › Show Fields) |
