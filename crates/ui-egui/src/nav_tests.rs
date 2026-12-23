@@ -949,6 +949,16 @@ fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
     assert!(harness.state().hit.rect("folderHeadingDrop", account).is_some(), "the heading shows it takes it");
     let_go(&mut harness, to);
     assert_eq!(harness.state().session.mailbox.folder(two).unwrap().parent, None);
+    // One into the gap after the last folder of the top level: last, whatever its name.
+    let one = sub(&mut harness, "A first name");
+    harness.run_steps(3);
+    let last = *harness.state().session.mailbox.reorder_siblings(beta).last().unwrap();
+    let from = row(&harness, one).center();
+    let to = pos2(from.x, row(&harness, last).max.y - 4.0);
+    press_and_move(&mut harness, from, to);
+    let_go(&mut harness, to);
+    let mb = &harness.state().session.mailbox;
+    assert_eq!((mb.folder(one).unwrap().parent, mb.reorder_siblings(beta).last()), (None, Some(&one)));
     // Inbox doesn't drag onto the heading.
     let inbox = harness.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
     assert!(!moves_to(&harness.state().session.mailbox, harness.state().session.mailbox.folder(inbox).unwrap(), account, None));
@@ -961,4 +971,30 @@ fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
         harness.state().dialog,
         Some(crate::dialogs::Dialog::Folder { mode: crate::dialogs::FolderMode::New { parent: None, account: Some(a) }, .. }) if a == account
     ));
+}
+
+/// #3173: a subfolder an IMAP server has isn't dragged to the top level, where the next listing
+/// would undo it (#2664); one that is only here is.
+#[test]
+fn an_imap_servers_subfolder_isnt_dragged_to_the_top_level() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let mb = &mut harness.state_mut().session.mailbox;
+    mb.accounts.iter_mut().find(|a| a.id == account).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    let sub = harness.state_mut().session.run("folder.new", &serde_json::json!({"name": "Sub", "parent": alpha})).unwrap()["id"].as_u64().unwrap();
+    let to = |h: &egui_kittest::Harness<'static, MailApp>, parent: Option<Id>| {
+        let mb = &h.state().session.mailbox;
+        moves_to(mb, mb.folder(sub).unwrap(), account, parent)
+    };
+    assert!(to(&harness, None) && to(&harness, Some(beta)));
+    harness.state_mut().session.mailbox.folder_mut(sub).unwrap().remote = "Zz Alpha/Sub".into();
+    assert!(!to(&harness, None) && to(&harness, Some(beta)));
+    // Nor by letting go of it on the account's heading.
+    harness.run_steps(3);
+    let from = harness.state().hit.rect("folder", sub).unwrap().center();
+    let heading = harness.state().hit.rect("folderHeading", account).unwrap().center();
+    press_and_move(&mut harness, from, heading);
+    assert!(harness.state().hit.rect("folderHeadingDrop", account).is_none());
+    let_go(&mut harness, heading);
+    assert_eq!(harness.state().session.mailbox.folder(sub).unwrap().parent, Some(alpha));
 }

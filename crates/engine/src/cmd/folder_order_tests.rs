@@ -188,6 +188,10 @@ fn a_subfolder_moves_out_into_a_place_among_the_top_level() {
     s.run("edit.undo", &json!({})).unwrap();
     assert_eq!(s.mailbox.folder(inner).unwrap().parent, Some(projects));
     assert_eq!(top_custom(&mut s, account), [clients, notes, projects]);
+    // Null: last, whatever its name.
+    run(&mut s, "folder.move", json!({"id": inner, "parent": null, "before": null})).unwrap();
+    assert_eq!(top_custom(&mut s, account), [clients, notes, projects, inner]);
+    s.run("edit.undo", &json!({})).unwrap();
     // Without `before`, as before: where its name sorts.
     run(&mut s, "folder.move", json!({"id": inner, "parent": null})).unwrap();
     assert_eq!(s.mailbox.folder(inner).unwrap().parent, None);

@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use egui::{Align2, Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::Module;
 use mailcraft_engine::cmd::folder::sort_as_listed;
-use mailcraft_model::{Account, Folder, FolderKind, GmailCategory, Id, Mailbox, SearchFavorite};
+use mailcraft_model::{Account, AccountKind, Folder, FolderKind, GmailCategory, Id, Mailbox, SearchFavorite};
 use serde_json::json;
 
 use crate::favorites_sync::Note;
@@ -706,6 +706,9 @@ fn moves_to(mb: &Mailbox, f: &Folder, account: Id, parent: Option<Id>) -> bool {
         && f.kind == FolderKind::Custom
         && !f.server_owned()
         && !mb.folder_stays_on_server(f.id)
+        // (An IMAP server isn't told of the move yet, #2664: its next listing would put the
+        // folder back under the parent it has there.)
+        && !(parent.is_none() && !f.remote.is_empty() && mb.account(account).is_some_and(|a| a.kind == AccountKind::Imap))
         && parent.is_none_or(|p| !mb.subtree(f.id).contains(&p))
 }
 
