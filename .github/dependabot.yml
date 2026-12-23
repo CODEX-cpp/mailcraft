@@ -3,9 +3,6 @@
 #
 # Dependabot keeps the pinned GitHub Actions current: every third-party `uses:` in
 # .github/workflows is a full commit SHA with its tag as a comment, and Dependabot moves both.
-# It also proposes updates to the Rust crates (the workspace lock and the fuzz targets' own lock),
-# so a fix for an advisory arrives as a pull request that CI (cargo-deny included) and a reviewer
-# see; CODEOWNERS asks the owners to review every Cargo.lock change.
 version: 2
 updates:
   - package-ecosystem: github-actions
