@@ -70,9 +70,10 @@ fn a_wait_says_when_the_lock_is_somebody_elses_now() {
     let note = note_beside(&path);
     let first = hold(&path, true, |_| panic!("waited for nobody")).unwrap();
     // As left by a run that was killed, until whoever has the lock now has noted itself.
-    std::fs::write(&note, "4242\n").unwrap();
+    let before = std::process::id().wrapping_add(1);
+    std::fs::write(&note, format!("{before}\n")).unwrap();
     let (heard, second) = waiter(&path);
-    assert_eq!(heard.recv_timeout(SOON), Ok(Some(Some(4242))));
+    assert_eq!(heard.recv_timeout(SOON), Ok(Some(Some(before))));
     write_note(&note);
     assert_eq!(heard.recv_timeout(SOON), Ok(Some(Some(std::process::id()))));
     // A note that went is nobody else's.
@@ -108,6 +109,19 @@ fn a_note_that_cant_be_read_or_written_stops_nobody() {
     assert_eq!(heard.recv_timeout(SOON), Ok(None));
     second.join().unwrap();
     let _ = std::fs::remove_dir(&note);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// A named pipe where the lock goes, which opening would wait on for good, is an error at once.
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_the_locks_place_holds_nobody_up() {
+    let path = lock_named("pipe");
+    assert!(std::process::Command::new("mkfifo").arg(&path).status().unwrap().success());
+    let (said, heard) = mpsc::channel();
+    let at = path.clone();
+    std::thread::spawn(move || said.send(hold(&at, true, |_| {}).is_err()));
+    assert_eq!(heard.recv_timeout(SOON), Ok(true));
     let _ = std::fs::remove_file(&path);
 }
 

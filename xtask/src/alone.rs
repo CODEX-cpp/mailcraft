@@ -51,6 +51,11 @@ impl Drop for Held {
 /// to read, and again when another id is noted (the lock passed to somebody else meanwhile).
 pub fn hold(path: &Path, wait: bool, mut waiting: impl FnMut(Option<u32>)) -> Result<Option<Held>, String> {
     let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    // Anything but a plain file there (a pipe, say, in a folder others write to) could hold the
+    // opening up for good.
+    if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
+        return Err(format!("{}: not a plain file", path.display()));
+    }
     let lock = OpenOptions::new().create(true).truncate(false).write(true).open(path).map_err(failed)?;
     let note = note_beside(path);
     let mut said: Option<Option<u32>> = None;
