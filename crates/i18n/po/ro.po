@@ -10940,6 +10940,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft are nevoie de browserul sistemului pentru conectare. Puteți folosi și o parolă de aplicație Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft nu mai urmărește aceste conectări. Ele pot fi încă în depozitul de acreditări al sistemului, în intrări cu numele MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19744,6 +19750,12 @@ msgstr "Indexarea continuă: unele e-mailuri mai vechi se caută mai încet"
 msgid "Stop"
 msgstr "Oprire"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Nu mai urmări"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24727,6 +24739,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Activați previzualizarea atașamentelor din Fișier › Opțiuni."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Dezactivați mai întâi memorarea"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25560,6 +25578,12 @@ msgstr "Ce s-a decupat s-a schimbat între timp; decupați din nou pentru a lipi
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Ce era deschis la închidere"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Ceea ce a fost memorat poate fi încă în depozitul de acreditări al sistemului, în intrări cu numele MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

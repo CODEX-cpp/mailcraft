@@ -102,32 +102,80 @@ fn a_locked_store_is_asked_once_and_never_says_an_entry_is_gone() {
     assert_eq!(store.take_trouble(), None);
 }
 
-/// A service may leave what is locked out of a search and answer with success (KeePassXC): finding
-/// nothing then doesn't show that an entry is gone, while deleting what was found does (#3186).
+/// Counts the questions put to keyring's mock store: each entry built is asked about once.
+#[derive(Debug)]
+struct Counting(Arc<CredentialStore>, Arc<std::sync::atomic::AtomicUsize>);
+
+impl keyring_core::api::CredentialStoreApi for Counting {
+    fn vendor(&self) -> String {
+        "counting".into()
+    }
+    fn id(&self) -> String {
+        "counting".into()
+    }
+    fn build(
+        &self,
+        service: &str,
+        user: &str,
+        modifiers: Option<&std::collections::HashMap<&str, &str>>,
+    ) -> keyring_core::Result<keyring_core::Entry> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.build(service, user, modifiers)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Looking up a name nothing is found under is one search: all a store that is shut is asked,
+/// since each may open a dialog (#3186).
 #[test]
-fn nothing_found_while_the_store_is_shut_is_not_gone() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let mock: Arc<CredentialStore> = mock::Store::new().unwrap();
-    let shut = Arc::new(AtomicBool::new(true));
-    let store = {
-        let (mock, shut) = (mock.clone(), shut.clone());
-        OsStore::with_shut(Box::new(move || Ok(mock.clone())), Box::new(move || shut.load(Ordering::SeqCst)))
-    };
+fn a_name_not_found_is_one_search() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let store: Arc<CredentialStore> = Arc::new(Counting(mock::Store::new().unwrap(), asked.clone()));
+    let store = OsStore::with(Box::new(move || Ok(store.clone())));
+    assert_eq!(store.get("password:one@example.org"), None);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+/// Whether anything was there is told apart, for a store of which only a part is open (#3186).
+#[test]
+fn an_entry_deleted_is_told_from_nothing_found() {
+    let (store, mock) = backend();
     let key = "password:one@example.org";
-    assert!(store.shut() && store.remove(key).is_err());
-    assert_eq!(store.take_trouble(), None, "no prompt was dismissed: the others are still tried");
+    assert_eq!(store.remove_found(key), Ok(false));
     store.set(key, "invented").unwrap();
-    assert_eq!(store.remove(key), Ok(()), "found and deleted, whatever else is locked");
-    shut.store(false, Ordering::SeqCst);
-    assert_eq!(store.remove(key), Ok(()));
+    assert_eq!(store.remove_found(key), Ok(true));
+    assert_eq!(store.remove_found(key), Ok(false));
+    // Pieces of a write that was never finished are something too.
+    entry(&mock, &format!("{key}#0")).set_password("invented").unwrap();
+    assert_eq!(store.remove_found(key), Ok(true));
 }
 
 #[test]
-fn a_locked_or_missing_collection_or_one_that_cant_be_asked_is_never_open() {
-    let ask = |collections: Vec<Result<bool, ()>>| os::any_locked(collections, |c| c);
-    assert_eq!(ask(vec![Ok(false), Ok(false)]), Ok(false));
-    assert_eq!(ask(vec![Ok(false), Ok(true)]), Ok(true));
-    assert_eq!(ask(vec![Ok(false), Err(())]), Err(()));
-    assert_eq!(ask(Vec::new()), Ok(true), "no database open");
-    assert_eq!(ask(vec![Ok(false); 65]), Ok(true), "bounded");
+fn what_can_be_seen_of_the_collections() {
+    use mailcraft_host::StoreState;
+    let seen =
+        |paths: &[&str]| os::seen(paths.iter().map(|p| format!("/org/freedesktop/secrets/collection/{p}")).collect(), |p| p.contains("locked"));
+    assert_eq!(seen(&["login", "other"]), StoreState::Open);
+    assert_eq!(seen(&["login", "locked"]), StoreState::PartlyShut);
+    assert_eq!(seen(&["locked1", "locked2"]), StoreState::Shut);
+    assert_eq!(seen(&[]), StoreState::Shut, "no database open");
+    assert_eq!(seen(&["session", "locked"]), StoreState::Shut, "the session's own holds nothing of ours");
+}
+
+/// A service that doesn't answer is given up in time, however it hangs.
+#[test]
+fn a_store_that_never_answers_is_not_waited_for() {
+    use std::time::Duration;
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    let started = std::time::Instant::now();
+    let state = os::within(Duration::from_millis(20), move || {
+        let _ = held.recv();
+        mailcraft_host::StoreState::Open
+    });
+    assert_eq!(state, mailcraft_host::StoreState::Unreachable);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    drop(hold);
+    assert_eq!(os::within(Duration::from_secs(5), || mailcraft_host::StoreState::Shut), mailcraft_host::StoreState::Shut);
 }

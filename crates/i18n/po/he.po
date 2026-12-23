@@ -10921,6 +10921,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft זקוק לדפדפן המערכת כדי לבצע כניסה. אפשר גם להשתמש בסיסמת אפליקציה של Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft אינו עוקב עוד אחר פרטי ההתחברות האלה. ייתכן שהם עדיין נמצאים במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19716,6 +19722,12 @@ msgstr "יצירת האינדקס נמשכת: החיפוש בהודעות ישנ
 msgid "Stop"
 msgstr "עצירה"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "הפסקת מעקב"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24675,6 +24687,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "יש להפעיל תצוגה מקדימה של קבצים מצורפים דרך קובץ › אפשרויות."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "יש לכבות תחילה את השמירה"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25503,6 +25521,12 @@ msgstr "מה שנגזר השתנה מאז; יש לגזור אותו שוב כד�
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "מה שהיה פתוח בעת הסגירה"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "ייתכן שמה שנשמר עדיין נמצא במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

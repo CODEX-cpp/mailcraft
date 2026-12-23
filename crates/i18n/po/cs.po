@@ -10942,6 +10942,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft k přihlášení potřebuje systémový prohlížeč. Můžete také použít heslo aplikace Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft už tato přihlášení nesleduje. Mohou být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19746,6 +19752,12 @@ msgstr "Stále indexuji: některá starší pošta se prohledává pomaleji"
 msgid "Stop"
 msgstr "Zastavit"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Přestat sledovat"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24729,6 +24741,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Náhledy příloh zapněte v Soubor › Možnosti."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Nejprve vypněte pamatování"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25562,6 +25580,12 @@ msgstr "To, co bylo vyjmuto, se mezitím změnilo; vyjměte to znovu, abyste to 
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Co bylo otevřené při zavření"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "To, co bylo zapamatováno, může být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

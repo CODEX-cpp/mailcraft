@@ -10895,6 +10895,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft 需要使用系统浏览器登录。您也可以使用 Google 应用密码。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft 不再跟踪这些登录信息。它们可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19671,6 +19677,12 @@ msgstr "仍在建立索引：某些较旧的邮件搜索速度较慢"
 msgid "Stop"
 msgstr "停止"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "停止跟踪"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24606,6 +24618,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "请在“文件”→“选项”中启用附件预览。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "请先关闭记住功能"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25429,6 +25447,12 @@ msgstr "剪切的内容此后已更改；请重新剪切后再粘贴"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "关闭时打开的内容"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "记住的内容可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

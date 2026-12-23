@@ -45,7 +45,7 @@ mod os {
     use std::sync::{Arc, Mutex};
 
     use keyring_core::{CredentialStore, Entry, Error};
-    use mailcraft_host::{SecretError, SecretStore, StoreTrouble};
+    use mailcraft_host::{SecretError, SecretStore, StoreState, StoreTrouble};
 
     use super::{MAX_PIECES, pieces};
 
@@ -71,20 +71,19 @@ mod os {
         Ok(store)
     }
 
-    /// Whether the store is shut now, asked without a prompt.
-    type Shut = Box<dyn Fn() -> bool + Send + Sync>;
+    /// What can be seen of the store now, asked without a prompt.
+    type State = Box<dyn Fn() -> StoreState + Send + Sync>;
 
-    /// Whether a collection of the Secret Service is locked, or it can't be asked: then finding
-    /// nothing says nothing, since a service may leave what is locked out of a search (KeePassXC
-    /// answers with success and no items) (#3186).
+    /// What can be seen of the Secret Service: a service may leave what is locked out of a search
+    /// (KeePassXC answers with success and no items), so finding nothing has to be told apart (#3186).
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn collection_locked() -> bool {
+    fn secret_service_state() -> StoreState {
         use zbus::blocking::{Proxy, connection, proxy};
         use zbus::zvariant::OwnedObjectPath;
-        /// Longest a question waits for its answer; the first that fails is the last.
+        /// Longest all of it may take, connecting included.
         const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
         const BUS_NAME: &str = "org.freedesktop.secrets";
-        let asked = || -> zbus::Result<bool> {
+        let ask = || -> zbus::Result<StoreState> {
             let bus = connection::Builder::session()?.method_timeout(WAIT).build()?;
             let at = |path: OwnedObjectPath, interface: &'static str| -> zbus::Result<Proxy<'_>> {
                 proxy::Builder::new(&bus)
@@ -96,25 +95,36 @@ mod os {
             };
             let root = OwnedObjectPath::try_from("/org/freedesktop/secrets")?;
             let collections: Vec<OwnedObjectPath> = at(root, "org.freedesktop.Secret.Service")?.get_property("Collections")?;
-            any_locked(collections, |path| at(path, "org.freedesktop.Secret.Collection")?.get_property("Locked"))
+            let paths = collections.iter().map(|path| path.as_str().to_string()).collect();
+            Ok(seen(paths, |path| {
+                let locked = || at(OwnedObjectPath::try_from(path)?, "org.freedesktop.Secret.Collection")?.get_property("Locked");
+                locked().unwrap_or(true)
+            }))
         };
-        asked().unwrap_or(true)
+        within(WAIT, move || ask().unwrap_or(StoreState::Unreachable))
     }
 
-    /// Whether one of `collections` is locked by what `locked` says of each. None at all counts as
-    /// locked (KeePassXC with its database closed), as do more than anybody has.
+    /// What `ask` says, on a thread of its own; a store that doesn't answer in `wait` is not reached.
     #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
-    pub(super) fn any_locked<C, E>(collections: Vec<C>, locked: impl Fn(C) -> Result<bool, E>) -> Result<bool, E> {
-        const MOST: usize = 64;
-        if collections.is_empty() || collections.len() > MOST {
-            return Ok(true);
+    pub(super) fn within(wait: std::time::Duration, ask: impl FnOnce() -> StoreState + Send + 'static) -> StoreState {
+        let (send, answer) = std::sync::mpsc::channel();
+        // (Without a thread the sender is dropped, and nothing is waited for.)
+        let _ = std::thread::Builder::new().name("secret-state".into()).spawn(move || send.send(ask()));
+        answer.recv_timeout(wait).unwrap_or(StoreState::Unreachable)
+    }
+
+    /// What can be seen of these collections, by whether each is locked. None is shut: KeePassXC
+    /// with its database closed.
+    #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+    pub(super) fn seen(mut collections: Vec<String>, locked: impl Fn(&str) -> bool) -> StoreState {
+        // (GNOME Keyring's own for the session is in memory, always open, and nothing of ours.)
+        collections.retain(|path| !path.ends_with("/collection/session"));
+        let shut = collections.iter().filter(|path| locked(path)).count();
+        match shut {
+            _ if shut == collections.len() => StoreState::Shut,
+            0 => StoreState::Open,
+            _ => StoreState::PartlyShut,
         }
-        for collection in collections {
-            if locked(collection)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Whether an error says the store itself can't be used, and how, rather than that nothing is
@@ -161,17 +171,17 @@ mod os {
         /// couldn't be reached (a Secret Service started, or started again, after the window).
         store: Mutex<Option<Arc<CredentialStore>>>,
         connect: Connect,
-        shut: Shut,
+        state: State,
     }
 
     impl Default for OsStore {
         fn default() -> Self {
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            let shut: Shut = Box::new(collection_locked);
+            let state: State = Box::new(secret_service_state);
             // (Windows and macOS say so themselves, with an error.)
             #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
-            let shut: Shut = Box::new(|| false);
-            Self::with_shut(Box::new(connect), shut)
+            let state: State = Box::new(|| StoreState::Open);
+            Self::with_state(Box::new(connect), state)
         }
     }
 
@@ -179,12 +189,12 @@ mod os {
         /// A store that opens what `connect` gives, a mock that is never shut.
         #[cfg(test)]
         pub(super) fn with(connect: Connect) -> Self {
-            Self::with_shut(connect, Box::new(|| false))
+            Self::with_state(connect, Box::new(|| StoreState::Open))
         }
 
-        /// A store that opens what `connect` gives, and is shut when `shut` says so.
-        pub(super) fn with_shut(connect: Connect, shut: Shut) -> Self {
-            Self { trouble: Mutex::new(None), store: Mutex::new(None), connect, shut }
+        /// A store that opens what `connect` gives, and of which `state` says what can be seen.
+        pub(super) fn with_state(connect: Connect, state: State) -> Self {
+            Self { trouble: Mutex::new(None), store: Mutex::new(None), connect, state }
         }
 
         /// Remember why the store couldn't be used, when that is what `e` says.
@@ -267,10 +277,10 @@ mod os {
             Ok(self.piece(key, "n")?.and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=MAX_PIECES).contains(n)))
         }
 
-        /// Delete all that is kept under `key`, and say whether it is gone. The first time the
-        /// store can't be used is the last it is asked: every question could prompt again (#3186).
-        /// Finding nothing shows it is gone only while no part of the store is shut.
-        fn sweep(&self, key: &str) -> Result<bool, StoreTrouble> {
+        /// Delete all that is kept under `key`: whether anything was, or nothing when some of it
+        /// couldn't be. The first time the store can't be used is the last it is asked: every
+        /// question could prompt again (#3186).
+        fn sweep(&self, key: &str) -> Result<Option<bool>, StoreTrouble> {
             // A failed older write may have stored #0, #1... without ever committing #n.
             // A damaged or stale #n can also underestimate the parts. Probe #0 or the
             // first uncounted piece, then sweep the bounded number of parts only if needed.
@@ -311,7 +321,7 @@ mod os {
                     }
                 }
             }
-            Ok(gone && (found || !(self.shut)()))
+            Ok(gone.then_some(found))
         }
     }
 
@@ -357,11 +367,15 @@ mod os {
         }
 
         fn remove(&self, key: &str) -> Result<(), SecretError> {
-            if self.sweep(key) == Ok(true) { Ok(()) } else { Err(SecretError::Refused) }
+            self.remove_found(key).map(|_| ())
         }
 
-        fn shut(&self) -> bool {
-            (self.shut)()
+        fn remove_found(&self, key: &str) -> Result<bool, SecretError> {
+            self.sweep(key).ok().flatten().ok_or(SecretError::Refused)
+        }
+
+        fn state(&self) -> StoreState {
+            (self.state)()
         }
 
         fn take_trouble(&self) -> Option<StoreTrouble> {

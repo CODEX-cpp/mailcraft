@@ -10902,6 +10902,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "A MailCraft-nak szüksége van a rendszerböngészőjére, hogy bejelentkezzen. A Google alkalmazás jelszót is használhatja."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "A MailCraft már nem követi ezeket a bejelentkezéseket. Még a rendszer hitelesítőadat-tárolójában lehetnek, MailCraft nevű bejegyzésekben."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19682,6 +19688,12 @@ msgstr "Még mindig indexel: néhány régebbi levelet lassabban keresnek"
 msgid "Stop"
 msgstr "Állj!"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Követés leállítása"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24639,6 +24651,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Kapcsolja be a melléklet előnézetét a File-ban › Beállítások."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Először kapcsolja ki a megjegyzést"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25467,6 +25485,12 @@ msgstr "Ami ki lett vágva, azóta megváltozott; vágja ki újra a beillesztés
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Ami bezáráskor nyitva volt"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Amit a program megjegyzett, még a rendszer hitelesítőadat-tárolójában lehet, MailCraft nevű bejegyzésekben."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

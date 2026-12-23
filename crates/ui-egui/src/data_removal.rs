@@ -213,6 +213,9 @@ pub(crate) struct Finished {
     imported_left: Vec<crate::own_keys::ImportedKey>,
     /// The other entries still there.
     keys_left: Vec<String>,
+    /// What the store said of itself while it was asked, taken on the thread that asked it (the
+    /// window leaves the store's say to the thread meanwhile).
+    trouble: Option<crate::StoreTrouble>,
 }
 
 /// A thread started and waiting for its work, so that whether a thread can be had is known before
@@ -254,18 +257,21 @@ impl<T: Send + 'static> Parked<T> {
     }
 }
 
-/// The sign-ins and imported keys taken out of the credential store, in one go: what may still be
-/// there of each.
+/// The sign-ins and imported keys taken out of the credential store: what may still be there of
+/// each, and why the store couldn't be used. Its state is asked once for both (one prompt, not
+/// two), and keys that fail leave the sign-ins their turn.
 pub(crate) fn forget_in_store(
     store: Option<&dyn crate::SecretStore>,
     mut imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
-) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>) {
-    let Some(store) = store else { return (Vec::new(), Vec::new()) };
-    let mut left = crate::delete_and_check(store, imported.iter().map(|k| k.store_key.clone()).chain(keys).collect());
-    imported.retain(|k| left.contains(&k.store_key));
-    left.retain(|name| !imported.iter().any(|k| k.store_key == *name));
-    (imported, left)
+) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>, Option<crate::StoreTrouble>) {
+    let Some(store) = store else { return (Vec::new(), Vec::new(), None) };
+    let names: Vec<String> = imported.iter().map(|k| k.store_key.clone()).collect();
+    let run = crate::Forgetting::start(store, names.first().or(keys.first()));
+    let (names_left, earlier) = run.forget(names);
+    let (keys_left, trouble) = run.forget(keys);
+    imported.retain(|k| names_left.contains(&k.store_key));
+    (imported, keys_left, trouble.or(earlier))
 }
 
 /// What a removal whose thread died says.
@@ -338,9 +344,9 @@ impl MailApp {
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
         let (imported, keys) = (crate::security::take_imported(self), self.secret_keys_to_forget());
-        let (imported_left, keys_left) = forget_in_store(self.services.secrets.as_deref(), imported, keys);
+        let (imported_left, keys_left, trouble) = forget_in_store(self.services.secrets.as_deref(), imported, keys);
         let left = self.sign_ins_left(imported_left, keys_left);
-        Ok(self.report_removal(report, left, false))
+        Ok(self.report_removal(report, left, trouble, false))
     }
 
     /// By hand, once the owner said yes: the same removal, with the same refusals and with
@@ -364,13 +370,13 @@ impl MailApp {
         let done = parked.start(move || {
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
-            let (imported_left, keys_left) = forget_in_store(store.as_deref(), imported, keys);
+            let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
             if let Some(ctx) = &ctx {
                 ctx.request_repaint();
             }
-            Finished { report, host: Some(host), imported_left, keys_left }
+            Finished { report, host: Some(host), imported_left, keys_left, trouble }
         });
         self.data_removal = Some(Removal { progress, done, imported: kept_imported, keys: kept_keys, recovering: false });
         Ok(json!({"pending": "removing"}))
@@ -417,8 +423,9 @@ impl MailApp {
     }
 
     /// The files and the entries are gone: what could not be removed, in the report the owner
-    /// reads, and the answer. `left` names the credential-store entries that may still be there, and says whether any may.
-    fn report_removal(&mut self, mut report: WipeReport, (left, stayed): (Vec<String>, bool), bring_forward: bool) -> Value {
+    /// reads, and the answer. `left` names the credential-store entries that may still be there.
+    fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, trouble: Option<crate::StoreTrouble>, bring_forward: bool) -> Value {
+        let stayed = !left.is_empty();
         for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
@@ -438,6 +445,8 @@ impl MailApp {
                         .to_string(),
                 ),
             ));
+        } else if let Some(trouble) = trouble {
+            report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
             self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report) }));
@@ -478,23 +487,23 @@ impl MailApp {
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
                     let left = self.sign_ins_left(imported, keys);
-                    self.report_removal(died(), left, true);
+                    self.report_removal(died(), left, None, true);
                     return;
                 }
                 let Some(parked) = parked else {
                     // No thread to be had: the window takes them out itself, the last resort.
-                    let (imported_left, keys_left) = forget_in_store(store.as_deref(), imported, keys);
-                    self.finish_removal(Finished { report: died(), host: None, imported_left, keys_left });
+                    let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
+                    self.finish_removal(Finished { report: died(), host: None, imported_left, keys_left, trouble });
                     return;
                 };
                 let (ctx, shared) = (self.ctx.clone(), removal.progress.clone());
                 let done = parked.start(move || {
                     shared.enter(Area::SignIns);
-                    let (imported_left, keys_left) = forget_in_store(store.as_deref(), imported, keys);
+                    let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
                     if let Some(ctx) = &ctx {
                         ctx.request_repaint();
                     }
-                    Finished { report: died(), host: None, imported_left, keys_left }
+                    Finished { report: died(), host: None, imported_left, keys_left, trouble }
                 });
                 self.data_removal = Some(Removal { done, recovering: true, ..removal });
             }
@@ -508,17 +517,15 @@ impl MailApp {
             self.services.data_wipe = Some(host);
         }
         let left = self.sign_ins_left(finished.imported_left, finished.keys_left);
-        self.report_removal(finished.report, left, true);
+        self.report_removal(finished.report, left, finished.trouble, true);
     }
 
-    /// Note which entries of the credential store stayed, and name those it had noted for the report; and
-    /// whether anything may have stayed at all.
-    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> (Vec<String>, bool) {
-        let stayed = !imported_left.is_empty() || !keys_left.is_empty();
+    /// Note which entries of the credential store stayed, and name them for the report.
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
         let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
         self.ui.imported_keys = imported_left;
         left.extend(self.secrets_forgotten(keys_left));
-        (left, stayed)
+        left
     }
 
     /// While the files are being removed: what is going and how many are gone, over everything,

@@ -15,7 +15,7 @@ use mailcraft_host::SecretError;
 use serde_json::json;
 
 use crate::dialogs::Dialog;
-use crate::{MailApp, SecretStore, Services, StoreTrouble};
+use crate::{MailApp, SecretStore, Services, StoreState, StoreTrouble};
 
 const NOW: i64 = 1_791_993_600;
 /// Noted for a mailbox that isn't the open one, for a calendar, and for an account here.
@@ -31,6 +31,14 @@ struct Inner {
     bad: Vec<&'static str>,
     /// Whether the store can say it is shut (macOS can't).
     tells: bool,
+    /// What it says of itself whatever else, and then answers with success and nothing.
+    state: Option<StoreState>,
+    /// These entries sit in a part that is locked: never found, with no word of it.
+    hidden: Vec<String>,
+    /// The first question's prompt is answered, and the store opens.
+    unlocks: bool,
+    /// How many questions it was asked.
+    searches: usize,
     /// This entry can't be deleted, nor read back, and the store has no trouble to tell.
     refuses: Option<&'static str>,
     trouble: Option<StoreTrouble>,
@@ -41,6 +49,12 @@ struct Inner {
     prompt: Option<(ThreadId, Arc<Mutex<()>>)>,
 }
 
+impl Inner {
+    fn unseen(&self, key: &str) -> bool {
+        self.state == Some(StoreState::Shut) || self.hidden.iter().any(|k| k == key)
+    }
+}
+
 /// A store in memory, as the system's own answers.
 #[derive(Clone, Default)]
 struct Store(Arc<Mutex<Inner>>);
@@ -49,6 +63,10 @@ impl Store {
     fn asked<T>(&self, key: &str, answer: impl FnOnce(&mut Inner) -> T) -> Result<T, SecretError> {
         let mut inner = self.0.lock().unwrap();
         inner.threads.push(std::thread::current().id());
+        inner.searches += 1;
+        if inner.unlocks {
+            inner.broken = None;
+        }
         if let Some(trouble) = inner.broken {
             inner.trouble = Some(trouble);
             inner.prompts.push(key.to_string());
@@ -75,7 +93,7 @@ impl Store {
 
 impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
-        self.asked(key, |s| if s.refuses == Some(key) { None } else { s.entries.get(key).cloned() }).ok().flatten()
+        self.asked(key, |s| if s.refuses == Some(key) || s.unseen(key) { None } else { s.entries.get(key).cloned() }).ok().flatten()
     }
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
         self.asked(key, |s| s.entries.insert(key.into(), secret.into())).map(|_| ())
@@ -94,13 +112,20 @@ impl SecretStore for Store {
             if s.refuses == Some(key) {
                 return Err(SecretError::Refused);
             }
-            s.entries.remove(key);
+            if !s.unseen(key) {
+                s.entries.remove(key);
+            }
             Ok(())
         })?
     }
-    fn shut(&self) -> bool {
+    fn state(&self) -> StoreState {
         let inner = self.0.lock().unwrap();
-        inner.tells && inner.broken.is_some()
+        match (inner.state, inner.broken) {
+            (Some(state), _) => state,
+            (None, Some(StoreTrouble::Locked)) if inner.tells => StoreState::Shut,
+            (None, Some(StoreTrouble::Unavailable)) if inner.tells => StoreState::Unreachable,
+            _ => StoreState::Open,
+        }
     }
     fn take_trouble(&self) -> Option<StoreTrouble> {
         self.0.lock().unwrap().trouble.take()
@@ -172,7 +197,7 @@ fn turning_remembering_off_with_the_store_locked_keeps_the_names_and_says_so() {
         turn(&mut a, false);
         assert!(NOTED.iter().all(|k| noted(&a, k)), "{trouble:?}: {:?}", a.ui.remembered_keys);
         assert!(said(&a).contains("may still be in the system's credential store"), "{trouble:?}: {}", said(&a));
-        assert_eq!(store.prompted(), 1, "one prompt dismissed is one");
+        assert_eq!(store.prompted(), usize::from(trouble == StoreTrouble::Locked), "one prompt dismissed is one");
         // Not asked again by itself, and what was said isn't talked over by another line.
         let told = said(&a);
         for _ in 0..5 {
@@ -202,6 +227,160 @@ fn a_store_that_cant_say_it_is_shut_is_given_up_at_the_second_failure() {
     turn(&mut a, false);
     assert_eq!(store.prompted(), 2);
     assert!(NOTED.iter().all(|k| noted(&a, k)));
+}
+
+fn add_kit(a: &mut MailApp) -> (u64, String) {
+    let account =
+        a.execute("account.add", json!({"email": "kit@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    (account, MailApp::secret_key("password", a.session.mailbox.account(account).unwrap()))
+}
+
+/// A prompt that is answered: everything goes at once, as it always did.
+#[test]
+fn unlocking_the_store_when_it_asks_lets_everything_go() {
+    let store = Store::default();
+    let mut a = app(&store);
+    store.breaks(Some(StoreTrouble::Locked));
+    store.0.lock().unwrap().unlocks = true;
+    turn(&mut a, false);
+    assert!(store.names().is_empty() && a.ui.remembered_keys.is_empty() && a.kept_notice().is_none());
+}
+
+/// No Secret Service at all: nothing is searched for, and nothing guessed is noted.
+#[test]
+fn without_a_store_only_noted_names_stay() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.ui.remembered_keys.clear();
+    add_kit(&mut a);
+    store.0.lock().unwrap().state = Some(StoreState::Unreachable);
+    store.0.lock().unwrap().searches = 0;
+    turn(&mut a, false);
+    assert!(a.ui.remembered_keys.is_empty() && a.kept_notice().is_none(), "{:?}", a.ui.remembered_keys);
+    assert_eq!(said(&a), crate::store_trouble_notice(StoreTrouble::Unavailable));
+    a.status("Something else");
+    turn(&mut a, false);
+    assert_eq!(said(&a), "Something else", "said once");
+    a.ui.remembered_keys = vec![NOTED[1].to_string()];
+    turn(&mut a, false);
+    assert_eq!(a.ui.remembered_keys, [NOTED[1]]);
+    assert!(a.kept_notice().is_some());
+    assert_eq!(store.0.lock().unwrap().searches, 0);
+}
+
+/// The login keyring open and a second one locked: what is found goes and doesn't come back, what
+/// was noted and isn't found stays, and nothing guessed is noted; nor is the account named once
+/// it is removed (#325).
+#[test]
+fn with_a_second_keyring_locked_only_what_was_noted_and_not_found_stays() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (account, key) = add_kit(&mut a);
+    a.remember("password", account, SECRET);
+    store.0.lock().unwrap().state = Some(StoreState::PartlyShut);
+    store.0.lock().unwrap().hidden = vec![NOTED[1].to_string()];
+    for _ in 0..3 {
+        turn(&mut a, false);
+        assert_eq!(a.ui.remembered_keys, [NOTED[1]]);
+        assert_eq!(store.names(), [NOTED[1]]);
+        assert!(a.kept_notice().is_some());
+    }
+    a.ui.remembered_keys.clear();
+    a.execute("account.remove", json!({"id": account})).unwrap();
+    let settings = serde_json::to_string(&a.ui).unwrap();
+    assert!(!settings.contains("kit@mail.example") && !noted(&a, &key), "{settings}");
+    assert!(a.kept_notice().is_none());
+}
+
+/// Everything shut, and every question a dialog that is cancelled with success and nothing
+/// (KeePassXC with no database open): one question a time, however many names there are.
+#[test]
+fn a_store_that_is_shut_is_searched_once() {
+    let store = Store::default();
+    let mut a = app(&store);
+    add_kit(&mut a);
+    a.execute("account.add", json!({"email": "lee@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    store.0.lock().unwrap().state = Some(StoreState::Shut);
+    for _ in 0..2 {
+        store.0.lock().unwrap().searches = 0;
+        turn(&mut a, false);
+        assert_eq!(store.0.lock().unwrap().searches, 1);
+        assert_eq!(a.ui.remembered_keys.len(), NOTED.len(), "{:?}", a.ui.remembered_keys);
+        assert!(NOTED.iter().all(|k| noted(&a, k)) && a.kept_notice().is_some());
+    }
+    store.0.lock().unwrap().state = None;
+    turn(&mut a, false);
+    assert!(store.names().is_empty() && a.ui.remembered_keys.is_empty());
+}
+
+/// Removing an account or a subscribed calendar says when what was noted for it may have stayed.
+#[test]
+fn removing_one_thing_says_what_may_have_stayed() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let (account, key) = add_kit(&mut a);
+    a.remember("password", account, SECRET);
+    store.0.lock().unwrap().state = Some(StoreState::Shut);
+    a.execute("account.remove", json!({"id": account})).unwrap();
+    assert!(said(&a).starts_with("What was remembered may still be"), "{}", said(&a));
+    assert!(noted(&a, &key));
+    a.status("Something else");
+    a.forget_entries(vec![NOTED[0].to_string()]);
+    assert!(said(&a).starts_with("What was remembered may still be"), "{}", said(&a));
+    a.status("Something else");
+    a.forget_entries(vec!["password:never@mail.example".to_string()]);
+    assert_eq!(said(&a), "Something else", "nothing noted, nothing to say");
+}
+
+/// A read of the store that began before a forget brings answers from before it.
+#[test]
+fn a_read_overtaken_by_a_forget_brings_nothing_back() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.ui.remembered_keys = vec![NOTED[1].to_string(), NOTED[2].to_string()];
+    store.0.lock().unwrap().refuses = Some(NOTED[2]);
+    let (send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    turn(&mut a, false);
+    let answers = [NOTED[1], NOTED[2]].map(|k| (k.to_string(), Some(SECRET.to_string()))).to_vec();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    a.poll_secret_read();
+    assert_eq!(a.ui.remembered_keys, [NOTED[2]], "gone stays gone, and what stayed is noted");
+    assert!(a.secret_cache.is_empty());
+    assert!(a.read_forgotten.is_empty());
+}
+
+/// The names can be given up, once remembering is off.
+#[test]
+fn the_names_of_what_stayed_can_be_given_up() {
+    let store = Store::default();
+    let mut a = app(&store);
+    assert!(a.execute("ui.rememberSignIn", json!({"forgetNames": true})).is_err());
+    assert_eq!(a.ui.remembered_keys, NOTED);
+    store.breaks(Some(StoreTrouble::Locked));
+    turn(&mut a, false);
+    a.execute("ui.rememberSignIn", json!({"forgetNames": true})).unwrap();
+    assert!(a.ui.remembered_keys.is_empty() && a.kept_notice().is_none() && !a.ui.remember_sign_in);
+    assert!(said(&a).contains("may still be in the system's credential store"), "{}", said(&a));
+    assert_eq!(store.names(), NOTED);
+}
+
+/// Two imported keys that fail leave the sign-ins their turn.
+#[test]
+fn failing_private_keys_dont_keep_the_sign_ins() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.services.data_wipe = Some(Box::new(Host));
+    let keys = ["a", "b"].map(|end| {
+        let mut key = imported_key();
+        key.store_key = format!("{}{end}", &key.store_key[..key.store_key.len() - 1]);
+        key
+    });
+    store.0.lock().unwrap().bad = keys.iter().map(|k| &*k.store_key.clone().leak()).collect();
+    a.ui.imported_keys = keys.to_vec();
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(store.names().is_empty(), "{:?}", store.names());
+    assert_eq!(a.ui.imported_keys, keys);
 }
 
 /// What stayed is said at the next start too, and nothing is deleted by itself: a sign-in the
@@ -259,26 +438,6 @@ fn an_entry_that_always_fails_doesnt_keep_the_others() {
     assert_eq!(store.names(), NOTED, "given up at the second");
     turn(&mut a, false);
     assert_eq!(store.names(), [NOTED[0], NOTED[1]]);
-}
-
-/// Names tried and never noted (written by an old version, read by none) are kept and told of.
-#[test]
-fn an_entry_never_noted_is_kept_track_of_when_the_store_couldnt_say() {
-    let store = Store::default();
-    let mut a = app(&store);
-    a.ui.remembered_keys.clear();
-    let account =
-        a.execute("account.add", json!({"email": "kit@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
-    let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
-    store.set(&key, SECRET).unwrap();
-    store.breaks(Some(StoreTrouble::Locked));
-    turn(&mut a, false);
-    assert!(noted(&a, &key) && a.kept_notice().is_some());
-    // With another mailbox open, and the store working.
-    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
-    store.breaks(None);
-    turn(&mut a, false);
-    assert!(store.get(&key).is_none() && a.ui.remembered_keys.is_empty());
 }
 
 /// What the store said of itself is over once it works.
@@ -429,6 +588,7 @@ fn the_button_beside_the_notice_removes_what_stayed() {
             w.render().unwrap().save(std::path::Path::new(&dir).join(format!("kept-sign-ins-{theme}.png"))).unwrap();
         }
         store.breaks(None);
+        assert!(w.query_by_label("Stop Tracking").is_some());
         w.get_by_label("Remove Sign-ins").click();
         w.run_steps(4);
         assert!(store.names().is_empty() && w.state().ui.remembered_keys.is_empty());

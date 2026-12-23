@@ -10907,6 +10907,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft necesita el navegador de su sistema para iniciar sesión. También puede usar una contraseña de aplicación de Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft ya no hace seguimiento de estos inicios de sesión. Puede que sigan en el almacén de credenciales del sistema, en entradas con el nombre MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19690,6 +19696,12 @@ msgstr "Todavía indexando: parte del correo antiguo se busca más despacio"
 msgid "Stop"
 msgstr "Detener"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Dejar de seguir"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24647,6 +24659,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Active las vistas previas de archivos adjuntos en Archivo › Opciones."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Desactive primero la opción de recordar"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25470,6 +25488,12 @@ msgstr "Lo cortado ha cambiado desde entonces; córtelo de nuevo para pegarlo"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Lo que estaba abierto al cerrarlo"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Puede que lo recordado siga en el almacén de credenciales del sistema, en entradas con el nombre MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

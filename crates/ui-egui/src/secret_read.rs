@@ -174,6 +174,7 @@ impl MailApp {
             Err(mpsc::TryRecvError::Disconnected) => None,
         };
         self.secret_read = None;
+        let forgotten = std::mem::take(&mut self.read_forgotten);
         // A mailbox took the place of the one it was started for: its accounts are not these.
         if opening == self.session.openings()
             && let Some(brought) = brought
@@ -188,8 +189,14 @@ impl MailApp {
                 if let Some(secret) = secret.filter(|_| !stale) {
                     // Noted, as one written here is, so that Remove all data finds it whichever
                     // mailbox is open then (AU3-18).
-                    self.index_secret_key(key.clone());
-                    self.secret_cache.insert(key, secret);
+                    // (Forgotten since: gone, or kept by the store and then noted alone.)
+                    let overtaken = forgotten.get(&key);
+                    if overtaken != Some(&true) {
+                        self.index_secret_key(key.clone());
+                    }
+                    if overtaken.is_none() {
+                        self.secret_cache.insert(key, secret);
+                    }
                 }
             }
             for key in brought.moved {

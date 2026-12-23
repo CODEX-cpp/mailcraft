@@ -10968,6 +10968,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft za prijavo potrebuje vaš sistemski brskalnik. Uporabite lahko tudi geslo aplikacije Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft tem prijavam ne sledi več. Morda so še vedno v sistemski shrambi poverilnic, v vnosih z imenom MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19783,6 +19789,12 @@ msgstr "Indeksiranje še poteka: nekatera starejša pošta se išče počasneje"
 msgid "Stop"
 msgstr "Ustavi"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Prenehaj slediti"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24790,6 +24802,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Vklopite predoglede prilog v Datoteka › Možnosti."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Najprej izklopite pomnjenje"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25627,6 +25645,12 @@ msgstr "Izrezano se je medtem spremenilo; izrežite znova, da prilepite"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Kar je bilo odprto ob zaprtju"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Kar je bilo zapomnjeno, je morda še vedno v sistemski shrambi poverilnic, v vnosih z imenom MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

@@ -10924,6 +10924,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft'ın oturum açmak için sistem tarayıcınıza ihtiyacı var. Ayrıca bir Google uygulama şifresi de kullanabilirsiniz."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft bu oturum açma bilgilerini artık izlemiyor. Hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde olabilirler."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19719,6 +19725,12 @@ msgstr "Hâlâ dizinleniyor: bazı eski postalar daha yavaş aranır"
 msgid "Stop"
 msgstr "Durdur"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "İzlemeyi Bırak"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24678,6 +24690,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Dosya › Seçenekler bölümünden ek önizlemelerini açın."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Önce hatırlamayı kapatın"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25505,6 +25523,12 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Kapatıldığında açık olan"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Hatırlananlar hâlâ sistemin kimlik bilgisi deposunda, MailCraft adlı girdilerde olabilir."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

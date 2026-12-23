@@ -10899,6 +10899,12 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "サインインには、システムのブラウザーが必要です。Google のアプリ パスワードを使用することもできます。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft はこれらのサインインを追跡しなくなりました。システムの資格情報ストアの MailCraft という名前の項目にまだ残っている可能性があります。"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -19684,6 +19690,12 @@ msgstr "インデックス作成中: 古いメールの一部は検索に時間�
 msgid "Stop"
 msgstr "停止"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "追跡をやめる"
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -24619,6 +24631,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "添付ファイルのプレビューは、ファイル › オプションで有効にできます。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "先に記憶をオフにしてください"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -25441,6 +25459,12 @@ msgstr "切り取った内容がその後変更されました。貼り付ける
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "閉じたときに開いていた画面"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "記憶された内容が、システムの資格情報ストアの MailCraft という名前の項目にまだ残っている可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs

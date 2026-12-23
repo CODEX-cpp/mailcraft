@@ -9062,6 +9062,11 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr ""
@@ -16337,6 +16342,11 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Stop Tracking"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
 msgid "Stop Using Calendar and Contacts Server"
@@ -20457,6 +20467,11 @@ msgid "Turn on attachment previews in File › Options."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Turn remembering off first"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 msgid "Turned off by your organisation"
 msgstr ""
@@ -21146,6 +21161,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/start_view.rs
 msgid "What was open when it was closed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
 msgstr ""
 
 #. interface
