@@ -41,6 +41,7 @@ mod table;
 use crate::MailApp;
 use crate::clicks::{Anchor, Unit};
 use crate::fonts::{Chooser, Pick};
+use crate::reading::gif;
 use crate::spelling;
 use crate::theme::{Tokens, regular, semibold};
 
@@ -1886,6 +1887,26 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             match texture {
                 Some(crate::reading::images::Picture::Ready(tex)) => {
                     painter.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    // A GIF that moves has a circle saying so; a click there plays it, and one on it
+                    // while it plays stops it (#3227). The message keeps the GIF as it is either way.
+                    if let Some(x) = picture
+                        && let Some(playing) = cache.lock().ok().and_then(|c| c.plays(&x.data))
+                    {
+                        let on = resp.hover_pos().is_some_and(|p| gif::takes(r, playing, p));
+                        if !playing {
+                            gif::paint_circle(painter, r, on);
+                        }
+                        if on && editable && st.resizing.is_none() {
+                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                            if resp.clicked()
+                                && !resp.double_clicked()
+                                && !resp.triple_clicked()
+                                && let Ok(mut c) = cache.lock()
+                            {
+                                c.play_or_stop(&ctx, &x.data);
+                            }
+                        }
+                    }
                 }
                 Some(crate::reading::images::Picture::Pending) => {
                     painter.rect_filled(r, 2.0, t.panel);

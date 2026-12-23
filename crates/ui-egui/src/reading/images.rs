@@ -9,14 +9,15 @@
 //! Either way the bytes are hostile, so everything is capped: how large a file is looked at, how
 //! large a picture is decoded, how much memory decoding may take, how large a texture is made,
 //! how many are kept. A picture that is too large, damaged or of a kind that isn't decoded (PNG,
-//! JPEG, GIF and WebP are; one that moves shows its first frame; an SVG drawing is drawn, by
+//! JPEG, GIF and WebP are; one that moves shows its first frame, a GIF until it is played,
+//! [`super::gif`]; an SVG drawing is drawn, by
 //! [`super::svg`], with nothing it refers to loaded, on a thread of its own) is a placeholder,
 //! not an error.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::svg;
+use super::{gif, svg};
 
 /// Largest attached picture that is looked at, in bytes.
 pub const MAX_PICTURE_BYTES: usize = mailcraft_model::shown::MAX_PICTURE_BYTES;
@@ -214,11 +215,15 @@ struct Entry {
     failed: bool,
     /// The frame it was last asked for.
     used: u64,
+    /// It is a GIF that moves, and while it plays, what plays it.
+    moves: bool,
+    player: Option<gif::Player>,
 }
 
 impl Entry {
     fn bytes(&self) -> usize {
-        self.texture.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4))
+        let still = self.texture.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4));
+        still.saturating_add(self.player.as_ref().map_or(0, gif::Player::bytes))
     }
 }
 
@@ -368,7 +373,18 @@ impl Pictures {
                     // picture's header.
                     let unread = svg::is_svg(data);
                     let size = if unread { None } else { probe(data) };
-                    self.entries.push(Entry { data: data.clone(), size, drawing: None, unread, texture: None, failed: false, used: frame });
+                    let moves = size.is_some_and(|size| gif::moves(data, size));
+                    self.entries.push(Entry {
+                        data: data.clone(),
+                        size,
+                        drawing: None,
+                        unread,
+                        texture: None,
+                        failed: false,
+                        used: frame,
+                        moves,
+                        player: None,
+                    });
                     self.entries.len() - 1
                 }
             },
@@ -466,7 +482,53 @@ impl Pictures {
     /// [`WIDTH_STEP`] pixels), and again only when a larger one is asked for. One that would take
     /// the cache over [`CACHE_BYTES`] or [`CACHE_PICTURES`], once what is not on screen is let go,
     /// is not made: the picture is a stand-in.
+    /// While a GIF plays, it is the frame of now.
     pub fn texture(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>, shown: egui::Vec2) -> Picture {
+        let still = self.still(ctx, data, shown);
+        let now = ctx.input(|i| i.time);
+        let Some(entry) = self.entries.iter_mut().find(|e| Arc::ptr_eq(&e.data, data)) else { return still };
+        let Some(player) = entry.player.as_mut() else { return still };
+        let Some((frame, wait)) = player.frame(ctx, now) else {
+            entry.player = None;
+            return still;
+        };
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        frame.map_or(still, Picture::Ready)
+    }
+
+    /// Whether a picture is a GIF that moves, and then whether it plays now.
+    pub fn plays(&self, data: &Arc<Vec<u8>>) -> Option<bool> {
+        self.entries.iter().find(|e| Arc::ptr_eq(&e.data, data)).filter(|e| e.moves && !e.failed).map(|e| e.player.is_some())
+    }
+
+    /// Play a GIF that is still, or stop one that plays: the owner clicked it.
+    pub fn play_or_stop(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>) {
+        let now = ctx.input(|i| i.time);
+        let Some(index) = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, data) && e.moves) else { return };
+        ctx.request_repaint();
+        if self.entries.get_mut(index).is_some_and(|e| e.player.take().is_some()) {
+            return;
+        }
+        let playing = self.entries.iter().filter(|e| e.player.is_some()).count();
+        if playing >= gif::MAX_PLAYING
+            && let Some(first) = self
+                .entries
+                .iter_mut()
+                .filter(|e| e.player.is_some())
+                .min_by(|a, b| a.player.as_ref().map(|p| p.began).unwrap_or(now).total_cmp(&b.player.as_ref().map(|p| p.began).unwrap_or(now)))
+        {
+            first.player = None;
+        }
+        // (As large as it is drawn still.)
+        if let Some(entry) = self.entries.get_mut(index)
+            && let Some(size) = entry.texture.as_ref().map(|t| t.size())
+        {
+            entry.player = gif::Player::start(&entry.data, size, now);
+        }
+    }
+
+    /// [`Pictures::texture`], as it is drawn while it doesn't play.
+    fn still(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>, shown: egui::Vec2) -> Picture {
         let frame = frame(ctx);
         self.asked_at = Some(ctx.input(|i| i.time));
         self.settle(ctx);
@@ -679,6 +741,10 @@ impl Pictures {
     /// [`Pictures::release_unseen`] at the time `now`; whether textures are still held.
     fn release_at(&mut self, now: f64) -> bool {
         self.forget_unheld();
+        // A GIF that is not in view any more doesn't go on.
+        for entry in &mut self.entries {
+            entry.player.take_if(|p| p.unseen(now));
+        }
         let idle = self.asked_at.is_none_or(|at| now - at > IDLE_SECONDS);
         if idle {
             for entry in &mut self.entries {
