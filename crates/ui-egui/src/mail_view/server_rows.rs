@@ -195,7 +195,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let rule = t.rule;
     p.line_segment([pos2(body.min.x, rect.max.y - 0.5), pos2(rect.max.x, rect.max.y - 0.5)], Stroke::new(1.0, rule));
     if in_columns {
-        super::columns::paint(app, ui, &m, rect, unread, 1, false, true);
+        super::columns::paint(app, ui, &m, rect, unread, 1, false, true, under);
     } else {
         let left = rect.min.x + TEXT_LEFT;
         // The time ends where a message row's does, in from a floating scroll bar as that is, so
