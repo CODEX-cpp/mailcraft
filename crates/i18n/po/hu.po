@@ -218,7 +218,7 @@ msgid "(as the signer says)"
 msgstr "(Ahogy a jeladó mondja)"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "(no name)"
 msgstr "(nincs név)"
@@ -1053,8 +1053,9 @@ msgstr "Rövid üzenet az oldal hivatkozásával, e-mailbe vagy csevegésbe ille
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
-msgid "A sign-in remembered for one of these addresses and servers is used for it."
-msgstr ""
+#, fuzzy
+msgid "A sign-in for one of these addresses and servers would be used, if one is remembered."
+msgstr "Ha van megjegyzett bejelentkezés e címek és kiszolgálók valamelyikéhez, a program azt használja."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -4656,7 +4657,7 @@ msgid "Connecting to the mail server"
 msgstr "Csatlakozás a levelező szerverhez"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Contact"
 msgstr "Névjegy"
@@ -6721,8 +6722,8 @@ msgstr "Adjon meg dátumot és időpontot."
 msgid "Equation"
 msgstr "Egyenlet"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "Esemény"
@@ -9410,13 +9411,15 @@ msgstr "Kibocsátva"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"
-msgstr ""
+msgstr "Fájlból megnyitott postafiókkal érkezett, ezért nem lett elküldve. Nyissa meg a piszkozatot, és küldje el"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
-msgstr ""
+msgstr "Fájlból megnyitott postafiókkal érkezett, ezért nem lett elküldve. Az Újraküldés elküldi"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -14243,6 +14246,12 @@ msgid "Only send during this time range:"
 msgstr "Csak ebben az időben küldjön:"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only send them if you made them."
+msgstr "Csak akkor küldje el őket, ha Öntől származnak."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
@@ -16903,6 +16912,12 @@ msgstr "Jobbra"
 msgid "Right before or after: {items}"
 msgstr "Közvetlenül a következő előtt vagy után: {items}"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rule"
+msgstr "Szabály"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -17750,7 +17765,7 @@ msgid "Send & Receive"
 msgstr "Küldés/fogadás"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/from_file.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Küldés/fogadás"
@@ -17772,6 +17787,12 @@ msgstr "Küldés mindenképp"
 #, fuzzy
 msgid "Send Cancellation"
 msgstr "Törlés küldése"
+
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send Changes From This Mailbox File"
+msgstr "A postafiókfájl módosításainak küldése"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -17864,6 +17885,18 @@ msgstr "Automatikus küldés és fogadás"
 #, fuzzy
 msgid "Send automatic replies"
 msgstr "Automatikus válaszok küldése"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send changes"
+msgstr "Módosítások küldése"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send changes…"
+msgstr "Módosítások küldése…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -20134,7 +20167,7 @@ msgid "Take this key off the card"
 msgstr "Kulcs eltávolítása a névjegykártyáról"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Task"
 msgstr "Feladat"
@@ -23076,6 +23109,12 @@ msgstr "Ezek azok a válaszok, amelyekről a számítógépnek szóltak."
 #, fuzzy
 msgid "These calendar items can't be shown to you as one batch, so nothing was asked or done."
 msgstr "Ezek a naptárelemek nem mutathatók meg egyetlen csoportként, ezért semmi sem lett kérdezve vagy végrehajtva."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"
+msgstr "Ezek a módosítások a postafiókfájllal érkeztek. Elküldve megváltoztatják a kiszolgálókon tárolt adatokat, és a megnevezett személyek levelet kaphatnak az Ön nevében:"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27088,7 +27127,7 @@ msgid "and"
 msgstr "valamint"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -28075,6 +28114,12 @@ msgstr "cím szerint nem nyitottak meg naptárt"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "nincs ilyen azonosítójú naptár: {id}"
+
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no change from a mailbox file waits"
+msgstr "nem vár postafiókfájlból származó módosítás"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -31481,6 +31526,12 @@ msgid "{h} h {m} min"
 msgstr "{h} óra {m} perc"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item} (deleted)"
+msgstr "{item} (törölve)"
+
+#. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
 msgid "{key}+click to open the link"
@@ -32093,6 +32144,14 @@ msgstr[0] "{n} kategóriát nem sikerült visszaállítani: a kategórialista me
 msgstr[1] "{n} kategóriát nem sikerült visszaállítani: a kategórialista megtelt."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change came with this mailbox file and isn't sent."
+msgid_plural "{n} changes came with this mailbox file and aren't sent."
+msgstr[0] "{n} módosítás érkezett ezzel a postafiókfájllal, és nincs elküldve."
+msgstr[1] "{n} módosítás érkezett ezzel a postafiókfájllal, és nincsenek elküldve."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} change made here hasn't reached the server and will be lost."
@@ -32107,6 +32166,14 @@ msgid "{n} change to contacts isn't on the server yet: it is tried again later"
 msgid_plural "{n} changes to contacts aren't on the server yet: they are tried again later"
 msgstr[0] "{n} névjegymódosítás még nincs a kiszolgálón: később újra próbálkozik"
 msgstr[1] "{n} névjegymódosítás még nincs a kiszolgálón: később újra próbálkozik"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so."
+msgid_plural "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
+msgstr[0] "A naptár, a névjegyek, a feladatok vagy a szabályok {n} módosítása sem lesz elküldve, amíg Ön nem engedélyezi."
+msgstr[1] "A naptár, a névjegyek, a feladatok vagy a szabályok {n} módosítása sem lesz elküldve, amíg Ön nem engedélyezi."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -32516,10 +32583,11 @@ msgstr[1] "{n} üzenet törölve"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "{n} message in its Outbox isn't sent: it waits there until you choose Send Again for it."
 msgid_plural "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "A Postázandó üzenetek mappájában {n} üzenet nem lesz elküldve: ott vár, amíg az Újraküldést nem választja."
+msgstr[1] "A Postázandó üzenetek mappájában {n} üzenet nem lesz elküldve: ott várnak, amíg mindegyiknél az Újraküldést nem választja."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt

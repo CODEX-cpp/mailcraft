@@ -627,6 +627,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // The changes that came with it: what goes, and to whom.
+        "sync.sendHeldChanges" => Some(app.send_held_changes_question()),
         // Pictures in all mail, switched on from the bar above a message or File › Options (#910):
         // what it tells every sender. Turning it off asks nothing.
         "ui.downloadPicturesAutomatically" if !app.ui.download_pictures && params.get("value").and_then(Value::as_bool) != Some(false) => {

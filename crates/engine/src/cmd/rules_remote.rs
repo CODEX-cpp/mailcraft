@@ -127,11 +127,13 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
         return Err(bad("that account doesn't keep its rules on its server"));
     }
     let mut ops: Vec<RuleOp> = Vec::new();
-    for gone in mailbox.rule_gone.iter().filter(|gone| gone.account == account && !gone.id.is_empty()) {
+    for gone in mailbox.rule_gone.iter().filter(|gone| gone.account == account && !gone.id.is_empty() && !gone.held) {
         ops.push(RuleOp { kind: RuleOpKind::Delete, id: gone.id.clone(), ..Default::default() });
     }
     let mine = || mailbox.rules.iter().filter(move |r| r.account == account);
-    for rule in mine().filter(|r| r.changed_here() && !r.read_only()) {
+    // (What came with a mailbox file waits for the owner's say-so.)
+    let held = |r: &Rule| mailbox.from_file.rules.contains(&r.id);
+    for rule in mine().filter(|r| r.changed_here() && !r.read_only() && !held(r)) {
         let Some(server) = rule.server.as_ref() else { continue };
         // The parts changed here, and only they (one with parts not known here is never rewritten,
         // only switched and moved): what was changed elsewhere and not read yet stays as it is
@@ -154,7 +156,7 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
     // After every rule the server has.
     let last = mine().filter_map(|r| r.server.as_ref()).filter(|s| !s.id.is_empty()).map(|s| s.sequence.max(s.synced_sequence)).max().unwrap_or(0);
     let mut next = last.saturating_add(1);
-    for rule in mine().filter(|r| r.waiting() && !r.unanswered && server_cannot(mailbox, r, account).is_none()) {
+    for rule in mine().filter(|r| r.waiting() && !r.unanswered && !held(r) && server_cannot(mailbox, r, account).is_none()) {
         let (remote, whole) = remote_of(mailbox, account, rule, next);
         if !whole {
             continue;
@@ -572,7 +574,7 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
                     // Deleted here while it was being made: the server is told to delete it.
                     forget_made(mailbox, account, outcome.rule);
                     if mailbox.rule_gone.len() < MAX_RULE_GONE {
-                        mailbox.rule_gone.push(RuleGone { account, id: outcome.id.clone(), made: None });
+                        mailbox.rule_gone.push(RuleGone { account, id: outcome.id.clone(), ..Default::default() });
                     }
                 }
             }

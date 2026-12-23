@@ -1,0 +1,1 @@
+| 2026-12-23 | minor | GHSA-fc8q-2ch4-j8xp: `sync.sendHeldChanges {}`, the owner's yes to the changes that came with a mailbox file and wait; `ui.confirmServers` holds them, and the file's queued mail |

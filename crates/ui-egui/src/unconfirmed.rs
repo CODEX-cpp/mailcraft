@@ -17,12 +17,17 @@
 //! under a yes kept before: it goes only when the owner chooses Send Again for it
 //! ([`CAME_WITH_FILE`]). A file that names the owner's own address and servers would otherwise
 //! send its author's mail from the owner's account, with the owner's remembered sign-in.
+//!
+//! Its waiting changes to events, contacts, to-dos and rules are held likewise
+//! ([`mailcraft_model::FromFile`]): a meeting's write to the people invited, and any of them may
+//! change what others share. A line across the window says how many wait, and
+//! `sync.sendHeldChanges` is the owner's yes, once they have seen what goes.
 
 use std::sync::mpsc::Receiver;
 
 use egui::Ui;
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
-use mailcraft_model::{Account, FolderKind, Id, Mailbox};
+use mailcraft_model::{Account, FolderKind, HeldChange, HeldKind, Id, Mailbox};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -32,6 +37,11 @@ use crate::{GraphRequest, GraphResult, MailApp, SignInRequest};
 /// The most files a confirmation is kept for.
 const MAX_CONFIRMED: usize = 200;
 
+/// The most held changes the question about sending them names (the rest are counted), and the most
+/// people it names for one.
+const MAX_NAMED: usize = 12;
+const MAX_PEOPLE: usize = 5;
+
 /// What a message waiting in an Outbox of a mailbox from a file is held with: it goes only when
 /// the owner says so, whoever queued it.
 pub(crate) const CAME_WITH_FILE: &str = tl_later!("It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it");
@@ -40,8 +50,21 @@ pub(crate) const CAME_WITH_FILE: &str = tl_later!("It came with a mailbox opened
 /// questions, never with Send Again (#1747).
 pub(crate) const DRAFT_CAME_WITH_FILE: &str = tl_later!("It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it");
 
-/// The messages of `mailbox` that wait to go from an Outbox, or a folder in one, and would go at
-/// the next Send/Receive: none held already, none the server keeps there itself.
+/// Why a message is held, as it is shown: the two reasons above are kept in the message as they
+/// are written here, as [`mailcraft_model::MOVED_INTO_OUTBOX`] is, and put into the interface
+/// language when drawn.
+pub(crate) fn held_reason(held: &str) -> &str {
+    match held {
+        CAME_WITH_FILE => tl!(CAME_WITH_FILE),
+        DRAFT_CAME_WITH_FILE => tl!(DRAFT_CAME_WITH_FILE),
+        other => other,
+    }
+}
+
+/// The messages of `mailbox` that wait to go from an Outbox, or a folder in one: every one not held
+/// already, whether the next run would send it or a later one. One the file marks as the server's
+/// own (`Message::server`) is among them: an IMAP run sends it all the same, and another account's
+/// takes the mark off when its server doesn't have the message, which then goes at the run after.
 pub(crate) fn waiting_to_go(mailbox: &Mailbox) -> Vec<Id> {
     // Each Outbox and every folder under one, found once each (a file's folders may be many, and
     // nested deep).
@@ -61,12 +84,7 @@ pub(crate) fn waiting_to_go(mailbox: &Mailbox) -> Vec<Id> {
     if queues.is_empty() {
         return Vec::new();
     }
-    mailbox
-        .messages
-        .values()
-        .filter(|m| queues.contains(&m.folder) && m.held.is_empty() && !mailcraft_engine::cmd::graph_send::from_server(m))
-        .map(|m| m.id)
-        .collect()
+    mailbox.messages.values().filter(|m| queues.contains(&m.folder) && m.held.is_empty()).map(|m| m.id).collect()
 }
 
 /// A file whose accounts' servers the owner confirmed (kept in `ui.json`).
@@ -221,6 +239,39 @@ pub(crate) fn kept_path(path: &str) -> String {
     std::fs::canonicalize(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string())
 }
 
+/// Hold every message [`waiting_to_go`]. How many.
+fn hold_waiting(session: &mut mailcraft_engine::Session) -> usize {
+    let waiting = waiting_to_go(&session.mailbox);
+    for id in &waiting {
+        let Ok(m) = session.mailbox.message_mut(*id) else { continue };
+        m.held = if m.draft { DRAFT_CAME_WITH_FILE } else { CAME_WITH_FILE }.to_string();
+    }
+    waiting.len()
+}
+
+/// A held change in a line: what it is about, whether it deletes that, and who may be written to.
+fn change_line(change: &HeldChange) -> String {
+    let kind = match change.kind {
+        HeldKind::Event => tl!("Event"),
+        HeldKind::Contact => tl!("Contact"),
+        HeldKind::Task => tl!("Task"),
+        HeldKind::Rule => tl!("Rule"),
+    };
+    let name = mailcraft_names::shown(change.name.trim(), 60);
+    let name = if name.is_empty() { tl!("(no name)").to_string() } else { name };
+    let mut line = format!("{kind}: {name}");
+    if change.deletes {
+        line = crate::i18n::fmt(tl!("{item} (deleted)"), &[("item", &line)]);
+    }
+    if !change.to.is_empty() {
+        let people: Vec<String> = change.to.iter().take(MAX_PEOPLE).map(|a| mailcraft_names::shown(&a.email, 60)).collect();
+        let more = change.to.len().saturating_sub(MAX_PEOPLE);
+        let more = if more > 0 { format!(" +{more}") } else { String::new() };
+        line = format!("{line} ({}{more})", people.join(", "));
+    }
+    line
+}
+
 /// What an account connects to, in a line.
 fn line(a: &Account) -> String {
     format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::connects_text(a))
@@ -256,8 +307,11 @@ impl MailApp {
             let print = fingerprint(&self.session.mailbox);
             if self.ui.confirmed_mailboxes.iter().any(|c| c.path == path && c.fingerprint == print) {
                 // The yes was for its servers: what it has queued now may be another's, written
-                // into the file since.
-                self.hold_what_came_with_the_file();
+                // into the file since. (Not in the owner's own mailbox, here only because two
+                // accounts have one address, as in `confirm_servers`.)
+                if !self.opened_own_mailbox() {
+                    self.hold_what_came_with_the_file();
+                }
                 return;
             }
         }
@@ -336,8 +390,9 @@ impl MailApp {
     }
 
     /// Hold every message waiting to go in the open mailbox's Outboxes, each until the owner's
-    /// Send Again (a draft: until it is opened and sent). How many were held.
-    fn hold_what_came_with_the_file(&mut self) -> usize {
+    /// Send Again (a draft: until it is opened and sent), and every change to events, contacts,
+    /// to-dos and rules that waits for a server, until `sync.sendHeldChanges`.
+    fn hold_what_came_with_the_file(&mut self) {
         // One an earlier run handed to a server and heard nothing back about may have gone: it is
         // held as that (AU3-26), which says more than that it came with the file.
         let marked: std::collections::BTreeSet<Id> = self.session.mailbox.messages.values().filter(|m| m.sending).map(|m| m.account).collect();
@@ -346,17 +401,47 @@ impl MailApp {
                 self.status(first);
             }
         }
-        let waiting = waiting_to_go(&self.session.mailbox);
-        let mut held = 0;
-        for id in &waiting {
-            let Ok(m) = self.session.mailbox.message_mut(*id) else { continue };
-            m.held = if m.draft { tl!(DRAFT_CAME_WITH_FILE) } else { tl!(CAME_WITH_FILE) }.to_string();
-            held += 1;
-        }
-        if held > 0 {
+        let held = hold_waiting(&mut self.session) + self.session.mailbox.hold_changes_from_file();
+        if held > 0 || !self.session.mailbox.from_file.is_empty() {
+            // (Undoing a step from before the yes would bring the mailbox back with nothing held.)
+            self.session.forget_history();
             self.session.mailbox_changed();
         }
-        held
+    }
+
+    /// How many changes that came with the mailbox file wait for the owner's yes; none are said
+    /// while its servers aren't confirmed, as nothing of it goes then.
+    fn changes_held(&mut self) -> usize {
+        if self.unconfirmed {
+            return 0;
+        }
+        let rev = self.session.rev();
+        match self.held_changes {
+            Some((at, n)) if at == rev => n,
+            _ => {
+                let n = self.session.mailbox.held_from_file().len();
+                self.held_changes = Some((rev, n));
+                n
+            }
+        }
+    }
+
+    /// What the owner is asked before the changes that came with a mailbox file go: what each is
+    /// about, and who may be written to. Everything named is the file's own text.
+    pub(crate) fn send_held_changes_question(&self) -> Question {
+        let held = self.session.mailbox.held_from_file();
+        let mut lines: Vec<String> = held.iter().take(MAX_NAMED).map(change_line).collect();
+        let more = held.len().saturating_sub(MAX_NAMED);
+        if more > 0 {
+            lines.push(tln!(more, "and {n} more", "and {n} more").to_string());
+        }
+        let text = format!(
+            "{}\n\n{}\n\n{}",
+            tl!("These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"),
+            lines.join("\n"),
+            tl!("Only send them if you made them.")
+        );
+        Question::new(tl!("Send Changes From This Mailbox File"), text, tl!("Send changes"), Value::Null)
     }
 
     /// What the owner is asked before the servers are confirmed.
@@ -372,7 +457,7 @@ impl MailApp {
         let mut then = String::new();
         if !self.opened_own_mailbox() {
             then.push_str("\n\n");
-            then.push_str(tl!("A sign-in remembered for one of these addresses and servers is used for it."));
+            then.push_str(tl!("A sign-in for one of these addresses and servers would be used, if one is remembered."));
             let waiting = waiting_to_go(&self.session.mailbox).len();
             if waiting > 0 {
                 then.push(' ');
@@ -380,6 +465,16 @@ impl MailApp {
                     waiting,
                     "{n} message in its Outbox isn't sent: it waits there until you choose Send Again for it.",
                     "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
+                ));
+            }
+            let mut held = self.session.mailbox.clone();
+            let changes = held.hold_changes_from_file();
+            if changes > 0 {
+                then.push(' ');
+                then.push_str(&tln!(
+                    changes,
+                    "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so.",
+                    "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
                 ));
             }
         }
@@ -419,6 +514,7 @@ impl MailApp {
 /// connect to, with the button that confirms.
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     if !app.unconfirmed {
+        changes_bar(app, ui);
         return;
     }
     let servers: String = app.account_servers().join("; ");
@@ -426,6 +522,20 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     let said = format!("{} {servers}", app.held_back_because());
     crate::updates::bar(app, ui, "unconfirmed_servers", &said, &[("confirmServers", tl!("Confirm servers"), true)], |app, _| {
         let _ = app.run("ui.confirmServers", json!({}));
+    });
+}
+
+/// The line that says changes came with the mailbox file and wait, with the button that shows
+/// them and asks whether they go.
+fn changes_bar(app: &mut MailApp, ui: &mut Ui) {
+    let held = app.changes_held();
+    if held == 0 {
+        return;
+    }
+    let said =
+        tln!(held, "{n} change came with this mailbox file and isn't sent.", "{n} changes came with this mailbox file and aren't sent.").to_string();
+    crate::updates::bar(app, ui, "held_changes", &said, &[("sendHeldChanges", tl!("Send changes…"), false)], |app, _| {
+        let _ = app.run("sync.sendHeldChanges", json!({}));
     });
 }
 

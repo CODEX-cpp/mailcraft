@@ -122,6 +122,7 @@ mod forward_attachment_headers_tests;
 mod forward_attachment_tests;
 #[cfg(test)]
 mod forward_several_tests;
+mod from_file;
 #[cfg(test)]
 mod full_count_tests;
 pub mod gmail_move;
@@ -372,6 +373,7 @@ pub fn registry() -> Registry {
     v.extend(graph_switch::specs());
     v.extend(graph_send::specs());
     v.extend(remote::specs());
+    v.extend(from_file::specs());
     v.extend(tasks_remote::specs());
     v.extend(contacts_remote::specs());
     v.extend(contacts_move::specs());
