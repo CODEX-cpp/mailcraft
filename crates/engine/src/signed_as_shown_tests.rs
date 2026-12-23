@@ -217,10 +217,10 @@ fn a_text_signed_inline_and_read_two_ways_is_never_verified_over_what_nobody_sig
     }
 }
 
-/// An armour header is shown and not signed: only one that can't hold a sender's words leaves the
-/// message signed whole, in the armour of the text and in that of the signature.
+/// An armour header is shown and not signed: any but the one `Hash:` line of the text makes the
+/// message partly signed, one a program writes of itself too (GHSA-hjjv-cgj7-696q).
 #[test]
-fn an_armour_header_with_words_makes_an_inline_signature_partly_signed() {
+fn an_armour_header_makes_an_inline_signature_partly_signed() {
     let put = |after: &str, header: &str| crlf(INLINE).replacen(after, &format!("{after}{header}\r\n"), 1);
     const TEXT: &str = "-----BEGIN PGP SIGNED MESSAGE-----\r\n";
     const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\r\n";
@@ -245,7 +245,10 @@ fn an_armour_header_with_words_makes_an_inline_signature_partly_signed() {
     let twice = put(TEXT, "Hash: SHA256");
     assert!(!in_the_clear(&twice).verified && !in_the_clear(&twice).whole);
     for header in ["Version: GnuPG v2.0.22 (GNU/Linux)", "Charset: UTF-8", "Hash: SHA256"] {
-        assert!(in_the_clear(&put(SIGNATURE, header)).verified, "{header}");
+        let made = put(SIGNATURE, header);
+        for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
+            assert!(s.text.contains(header) && !s.verified && !s.whole, "{header}");
+        }
     }
 }
 
