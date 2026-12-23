@@ -406,7 +406,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-1.9.1 | APP | One local user can't read another's data | UNKNOWN | **Linux, macOS PASS:** folders 0700 and files 0600 (`crates/engine/src/store.rs`: `create_private_dir_all`); tests `the_logs_are_the_owners_alone`, `the_folder_and_its_files_are_the_owners_alone`. **Windows UNKNOWN:** relies on the ACL of the user's profile. In v0.18.0 the data folder, its logs, settings, lock and key files had only the inherited entries for SYSTEM, administrators and their owner, and a second standard user was refused all of them (V15, a contributor's run). No account was set up, so there was no mailbox file; one kept outside the profile takes that place's ACL. **Missing:** the same with a mailbox and its content folder there, by the project. | `cargo test -p mailcraft -p mailcraft-engine --locked`; `icacls` on Windows | `store.rs`, `logging.rs`, picture cache, any shared folder |
+| DASA-1.9.1 | APP | One local user can't read another's data | UNKNOWN | **Linux, macOS PASS:** folders 0700 and files 0600 (`crates/engine/src/store.rs`: `create_private_dir_all`); tests `the_logs_are_the_owners_alone`, `the_folder_and_its_files_are_the_owners_alone`. **Windows UNKNOWN:** relies on the ACL of the user's profile. In v0.18.0 the data folder, its logs, settings, lock and key files, and the mailbox file, had only the inherited entries for SYSTEM, administrators and their owner, and a second standard user was refused all of them (V15, a contributor's run). The mailbox had no mail in it, so its content folder wasn't looked at; one kept outside the profile takes that place's ACL. **Missing:** V15 repeated by the project, with mail in the mailbox. | `cargo test -p mailcraft -p mailcraft-engine --locked`; `icacls` on Windows | `store.rs`, `logging.rs`, picture cache, any shared folder |
 
 **1.10 User interface**
 
@@ -436,7 +436,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| DASA-2.3.1 | PORT, APP | Windows IPC has proper access control | UNKNOWN | Our code makes no named pipe; its IPC is loopback TCP guarded by a key file with no explicit DACL (`apps/mailcraft/src/control_server.rs`: `write_key_file`). In v0.18.0 the key files had only the inherited entries for SYSTEM, administrators and their owner, and no pipe that appeared as it started had its process ID in its name (V15, a contributor's run: told apart by name alone). **Missing:** which process owns each pipe, and the other objects the running program makes on Windows (libraries included), with their access lists. | On Windows: Sysinternals `pipelist` and `accesschk`; `icacls` | As DASA-1.7.1; Windows-only crates |
+| DASA-2.3.1 | PORT, APP | Windows IPC has proper access control | UNKNOWN | Our code makes no named pipe; its IPC is loopback TCP guarded by a key file with no explicit DACL (`apps/mailcraft/src/control_server.rs`: `write_key_file`). In v0.18.0 the key files had only the inherited entries for SYSTEM, administrators and their owner, and the program held no end of any pipe. The named objects of its own were Windows' libraries': mutexes, semaphores and a section for SYSTEM, its owner and that sign-in's session, and COM's ALPC port (`\RPC Control\OLE…`), which Everyone and Anonymous may connect to (V15, a contributor's run, a few seconds after the start). That port comes with OLE, which `winit` starts for drag and drop; COM checks callers after they connect, and as nothing in our build sets its security (`CoInitializeSecurity`: only `sysinfo`'s `component` feature would, which is off), Windows' default applies, by [Microsoft's documentation](https://learn.microsoft.com/windows/win32/com/defaultaccesspermission): the program's own user and the system. **Missing:** a call to that port from a second user shown to be refused; the objects made later (a file dialog, an alert, printing); V15 repeated by the project. | On Windows: Sysinternals `pipelist` and `accesschk`; `icacls` | As DASA-1.7.1; Windows-only crates; features of `sysinfo` |
 
 #### DASA 3 macOS annex
 
@@ -497,7 +497,7 @@ inspected, never run, except in V15.
 | V12 | `curl -I` and `openssl s_client` on `mailcraft.work` | TLS 1.2 and 1.3; 1.0 and 1.1 refused with a protocol alert; HSTS; no cookie; the relay's address answers a `HEAD` with 404 |
 | V13 | Open code-scanning and Dependabot alerts | Two CodeQL `rust/cleartext-logging` (a count and a local account number); Dependabot: medium only |
 | V14 | Repository settings | `ci-ok` and `cla` required, a CodeQL rule and a merge queue on `main`; secret scanning and push protection on |
-| V15 | A contributor's run, reported on [#3159](https://github.com/UCSLabs/mailcraft/pull/3159#issuecomment-7971961526) and not repeated by the project: v0.18.0's portable x64 zip on Windows 11 Pro 26300, started with `--control 7991`; `icacls` on `%APPDATA%\MailCraft` and the files in it; reads and a request to the control port from a second, standard account; the pipes there before and after the start. No account was set up | The reported SHA-256 is the release's. Only inherited entries, for SYSTEM, administrators and the first user; the second user could read a control file and was refused the folder, its logs and all five files; the port listened on `127.0.0.1` only and answered `unauthorized` without the key; no new pipe named after MailCraft's process |
+| V15 | A contributor's runs, reported on #3159 ([the first](https://github.com/UCSLabs/mailcraft/pull/3159#issuecomment-7971961526), [the second](https://github.com/UCSLabs/mailcraft/pull/3159#issuecomment-7972578531)) and not repeated by the project: v0.18.0's portable x64 zip on Windows 11 Pro 26300, started with `--control 7991`, without an account and then with one that had no mail; `icacls` on `%APPDATA%\MailCraft` and the files in it; reads and a request to the control port from a second, standard account; the pipes and named objects in the process's handle table | The reported SHA-256 is the release's. Only inherited entries, for SYSTEM, administrators and the first user; the second user could read a control file and was refused the folder, its logs and every file, the mailbox included; the port listened on `127.0.0.1` only and answered `unauthorized` without the key. No pipe; the named objects as DASA-2.3.1 says. 159 of the 375 handles, all event-tracing registrations, couldn't be looked at, nor could the access lists of seven objects Windows shares between programs |
 
 **Changed on 2026-12-22.** The statuses of the earlier CASA list, checked again against the pinned
 version. CASA's text is the same as in the version used before. What changed is the scope (the
@@ -597,9 +597,9 @@ What each UNKNOWN row waits for is in the row. By who can supply it:
   evidence.
 - **A release's SBOM:** a software bill of materials in CycloneDX or SPDX form, made with the release
   (DASA-1.5.1).
-- **A Windows computer with two accounts:** V15 repeated by the project, with an account set up so
-  that there is a mailbox (CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1), and the pipes and other
-  objects by the process that owns them, with `pipelist` and `accesschk` (DASA-2.3.1).
+- **A Windows computer with two accounts:** V15 repeated by the project, with mail in the mailbox
+  (CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1), a call to the program's COM port from the second
+  account, and the objects made after the start (DASA-2.3.1).
 
 ## Exceptions
 
