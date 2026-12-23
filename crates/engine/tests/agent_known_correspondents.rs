@@ -7,9 +7,13 @@
 //! here is invented.
 
 use mailcraft_engine::Session;
-use mailcraft_engine::agent::{self, Verdict};
+use std::collections::BTreeSet;
+
+use mailcraft_engine::agent::{self, Access, Class, Verdict, bind};
 use mailcraft_engine::cmd::base64_encode;
-use mailcraft_model::{AccountKind, Address, Contact, FolderKind, Labeled, Message};
+use mailcraft_model::contact_sync::ContactFolder;
+use mailcraft_model::remote::Origin;
+use mailcraft_model::{AccountKind, Address, Contact, FolderKind, Id, Labeled, Message};
 use serde_json::{Value, json};
 
 const REAL: &str = "jane@lumen.example";
@@ -66,6 +70,11 @@ fn as_agent(s: &mut Session, id: &str, params: &Value) -> (Verdict, Result<Value
     let ran = s.run(id, params).map_err(|e| e.to_string());
     s.agent = None;
     (verdict, ran)
+}
+
+/// The first address suggested for "jane".
+fn top(s: &mut Session) -> String {
+    s.run("compose.suggest", &json!({"query": "jane"})).unwrap()["suggestions"][0]["email"].as_str().unwrap_or("").to_string()
 }
 
 fn contact_id(s: &Session, email: &str) -> u64 {
@@ -167,10 +176,19 @@ fn agent_contact_from_message_quiets_no_warning() {
     still_warned(&mut s, &m, "people.fromMessage");
 }
 
+/// On this computer's Sent Items, made as the first import makes it.
+fn local_sent(s: &mut Session, inbox: u64) -> (Id, Id) {
+    let warm = "From: A <a@mail.example>\r\nTo: avery@mail.example\r\nSubject: hi\r\nMessage-ID: <w1@mail.example>\r\nDate: Mon, 1 Jun 2026 10:00:00 +0000\r\n\r\nhi\r\n";
+    s.run("file.import", &json!({"name": "w.eml", "data": base64_encode(warm.as_bytes()), "folder": inbox})).unwrap();
+    let local = s.mailbox.accounts.iter().find(|x| x.kind == AccountKind::Local).map(|x| x.id).unwrap();
+    (local, s.mailbox.folder_of_kind(local, FolderKind::Sent).unwrap())
+}
+
 #[test]
-fn agent_move_or_copy_into_sent_quiets_no_warning() {
+fn agent_move_or_copy_into_this_computers_sent_quiets_no_warning() {
     for command in ["mail.move", "mail.copy"] {
         let (mut s, a, inbox, sent) = owner();
+        let (_, here) = local_sent(&mut s, inbox);
         // The owner once wrote to the real Jane.
         let lunch = Message {
             account: a,
@@ -184,15 +202,12 @@ fn agent_move_or_copy_into_sent_quiets_no_warning() {
         s.mailbox.add_message(lunch).unwrap();
         let ids: Vec<u64> = (0..3).map(|_| s.mailbox.add_message(phish(a, inbox, 0)).unwrap()).collect();
         let m = phish(a, inbox, 999_007);
-        let top = |s: &mut Session| {
-            s.run("compose.suggest", &json!({"query": "jane"})).unwrap()["suggestions"][0]["email"].as_str().unwrap_or("").to_string()
-        };
         warned(&mut s, &m);
         assert_eq!(top(&mut s), REAL);
-        let (verdict, ran) = as_agent(&mut s, command, &json!({"ids": ids, "folder": sent}));
-        assert_eq!(verdict, Verdict::Run, "{command}");
+        let (verdict, ran) = as_agent(&mut s, command, &json!({"ids": ids, "folder": here}));
+        assert_eq!(verdict, Verdict::Run, "{command}: on this computer it stays the agent's to do");
         assert!(ran.is_ok(), "{command}: {ran:?}");
-        let in_sent: Vec<&Message> = s.mailbox.messages.values().filter(|x| x.folder == sent && x.from.email == LOOKALIKE).map(|x| &**x).collect();
+        let in_sent: Vec<&Message> = s.mailbox.messages.values().filter(|x| x.folder == here && x.from.email == LOOKALIKE).map(|x| &**x).collect();
         assert_eq!(in_sent.len(), 3, "{command}");
         assert!(in_sent.iter().all(|x| x.by_agent), "{command}: marked as the agent's");
         still_warned(&mut s, &m, command);
@@ -242,20 +257,30 @@ fn agent_opened_mailbox_file_quiets_no_warning() {
         to: vec![Address::new("Jane Doe", LOOKALIKE)],
         ..Default::default()
     };
-    s.mailbox.add_message(to_lookalike).unwrap();
+    s.mailbox.add_message(to_lookalike.clone()).unwrap();
+    // Nor is its word on mail elsewhere, snoozed out of Sent Items or the owner's own.
+    let snoozed = mailcraft_model::Snooze { until: i64::MAX, from: sent, ..Default::default() };
+    s.mailbox.add_message(Message { folder: inbox, snooze: Some(snoozed), ..to_lookalike.clone() }).unwrap();
+    s.mailbox.add_message(Message { folder: inbox, sent_by_owner: true, ..to_lookalike }).unwrap();
     let forged = s.run("file.save", &json!({})).unwrap()["data"].as_str().unwrap().to_string();
 
     let mut s = Session::empty();
     s.run("file.open", &json!({"name": "mailbox.mailcraft", "data": clean})).unwrap();
     let m = phish(a, inbox, 999_009);
     warned(&mut s, &m);
-    let (_, ran) = as_agent(&mut s, "file.open", &json!({"name": "mailbox.mailcraft", "data": forged}));
+    // (An agent opens a mailbox with the owner's yes to that, which covers what it holds.)
+    s.agent = Some(vec![Class::Mailbox]);
+    let ran = s.run("file.open", &json!({"name": "mailbox.mailcraft", "data": forged}));
+    s.agent = None;
     assert!(ran.is_ok(), "{ran:?}");
     let c = s.mailbox.contact(contact_id(&s, LOOKALIKE)).unwrap();
     assert!(c.by_agent && c.owner_addresses.is_empty(), "the file's word isn't taken: {c:?}");
     still_warned(&mut s, &m, "file.open");
     // The owner's own contact in it is still theirs.
     assert!(s.knows(REAL));
+    let back: Vec<Id> = s.mailbox.messages.values().filter(|x| x.folder == inbox).map(|x| x.id).collect();
+    let _ = as_agent(&mut s, "mail.unsnooze", &json!({"ids": back}));
+    still_warned(&mut s, &m, "mail.unsnooze after file.open");
 }
 
 /// The owner's own new contact, and their edit confirming the agent's, make the address known.
@@ -297,4 +322,402 @@ fn owners_sent_mail_makes_address_known() {
     assert!(as_agent(&mut s, "mail.flag", &json!({"id": id})).1.is_ok());
     assert!(!s.mailbox.message(id).unwrap().by_agent);
     assert!(s.knows(LOOKALIKE));
+}
+
+/// Taking a name or an address off the owner's contact is no way round either: what the owner had
+/// given it still counts, so the warnings that lean on it still fire.
+#[test]
+fn agent_rename_or_removal_on_owners_contact_quiets_no_warning() {
+    let rename = json!({"first": "Zed", "last": "Quill", "displayName": "Zed Quill"});
+    let removal = json!({"emails": []});
+    let both = json!({"first": "Zed", "last": "Quill", "displayName": "Zed Quill", "email": "zed@quill.example"});
+    for (what, edit) in [("rename", rename), ("removal", removal), ("both", both)] {
+        let (mut s, a, inbox, _) = owner();
+        let m = phish(a, inbox, 999_020);
+        warned(&mut s, &m);
+        let jane = contact_id(&s, REAL);
+        let mut params = edit.clone();
+        params["id"] = json!(jane);
+        let (verdict, ran) = as_agent(&mut s, "people.edit", &params);
+        assert_eq!(verdict, Verdict::Run, "{what}");
+        assert!(ran.is_ok(), "{what}: {ran:?}");
+        let c = s.mailbox.contact(jane).unwrap();
+        assert!(c.by_agent, "{what}: {c:?}");
+        assert_eq!(c.owner_addresses, vec![(REAL.to_string(), "Jane Doe".to_string())], "{what}");
+        still_warned(&mut s, &m, what);
+        assert!(s.knows(REAL), "{what}");
+        // The owner's own edit is their word on it as it is now.
+        s.run("people.edit", &json!({"id": jane, "notes": "yes"})).unwrap();
+        assert!(!s.mailbox.contact(jane).unwrap().by_agent, "{what}");
+    }
+    // An edit that leaves the name and the addresses alone marks nothing.
+    let (mut s, ..) = owner();
+    let jane = contact_id(&s, REAL);
+    assert!(as_agent(&mut s, "people.edit", &json!({"id": jane, "phone": "555 0100"})).1.is_ok());
+    assert!(!s.mailbox.contact(jane).unwrap().by_agent);
+}
+
+/// The owner's account keeps its contacts on its server, Jane among them.
+fn served(s: &mut Session, a: Id) -> (Id, Id) {
+    let folder = s.mailbox.add_contact_folder(ContactFolder::main(a)).unwrap();
+    let jane = contact_id(s, REAL);
+    let c = s.mailbox.contact_mut(jane).unwrap();
+    c.folder = folder;
+    c.origin = Origin { account: a, id: "jane-1".into(), ..Default::default() };
+    (folder, jane)
+}
+
+/// Refused an agent allowed nothing, whatever runs it, and asked about in these words.
+fn asks(s: &mut Session, id: &str, params: &Value, says: &[&str]) {
+    let Verdict::Ask(Class::Send, what) = agent::check(s, id, params, &[]) else {
+        panic!("{id} {params} isn't asked about: {:?}", agent::check(s, id, params, &[]))
+    };
+    for word in says {
+        assert!(what.contains(word), "{id}: {word:?} isn't in {what}");
+    }
+    // The window can hold the owner's yes to what it showed.
+    let shown = bind::Shown::new(s, id, params, &what).unwrap_or_else(|| panic!("{id}"));
+    assert!(shown.check(s, id, params).is_ok(), "{id} {params}");
+    // The engine itself holds an agent to it, on whatever path the command got there.
+    let before = s.mailbox.clone();
+    s.agent = Some(Vec::new());
+    let ran = s.run(id, params);
+    s.agent = None;
+    assert!(ran.is_err(), "{id} {params} ran: {ran:?}");
+    assert!(s.mailbox == before, "{id}: nothing changed");
+    assert_eq!(agent::check(s, id, params, &[Class::Send]), Verdict::Run, "{id}: the owner's yes covers it");
+}
+
+/// The mark is this computer's alone, so what would count on the owner's other devices without it
+/// waits for the owner: mail into a server account's Sent Items.
+#[test]
+fn agent_mail_into_a_servers_sent_items_needs_the_owner() {
+    for kind in [AccountKind::Imap, AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Jmap, AccountKind::Zimbra] {
+        for command in ["mail.move", "mail.copy"] {
+            let (mut s, a, inbox, sent) = owner();
+            s.mailbox.accounts.iter_mut().find(|x| x.id == a).unwrap().kind = kind;
+            let id = s.mailbox.add_message(phish(a, inbox, 0)).unwrap();
+            let into = json!({"ids": [id], "folder": sent});
+            assert_eq!(agent::classify(&s, command, &into), Access::Owner(Class::Send), "{kind:?} {command}");
+            // Another folder of the account is filing, as before.
+            let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).or_else(|| s.mailbox.folder_of_kind(a, FolderKind::Junk)).unwrap();
+            assert_eq!(agent::classify(&s, command, &json!({"ids": [id], "folder": archive})), Access::Safe, "{kind:?} {command}");
+            if kind == AccountKind::Imap {
+                asks(&mut s, command, &into, &["Updated bank details", "avery@mail.example", "Sent Items", LOOKALIKE, "other devices", "warn"]);
+            }
+        }
+    }
+}
+
+/// An import never lands among a server's mail, so it stays the agent's to do; what is meant for
+/// the server's Sent Items goes to the Imported folder on this computer.
+#[test]
+fn agent_import_never_reaches_a_servers_sent_items() {
+    let (mut s, a, inbox, sent) = owner();
+    let m = phish(a, inbox, 999_021);
+    let eml = format!(
+        "From: Avery <avery@mail.example>\r\nTo: Jane Doe <{LOOKALIKE}>\r\nSubject: Re: x\r\nMessage-ID: <s2@mail.example>\r\nDate: Mon, 1 Jun 2026 10:05:00 +0000\r\n\r\nok\r\n"
+    );
+    for (name, bytes) in [("s.eml", eml.clone()), ("s.mbox", format!("From avery@mail.example Mon Jun  1 10:05:00 2026\r\n{eml}\r\n"))] {
+        let (verdict, ran) = as_agent(&mut s, "file.import", &json!({"name": name, "data": base64_encode(bytes.as_bytes()), "folder": sent}));
+        assert_eq!(verdict, Verdict::Run, "{name}");
+        assert!(ran.is_ok(), "{name}: {ran:?}");
+        assert!(!s.mailbox.messages.values().any(|x| x.folder == sent), "{name}");
+        still_warned(&mut s, &m, name);
+    }
+}
+
+/// A contact an account's server keeps, or a new one in its contacts, goes up without the mark.
+#[test]
+fn agent_change_to_a_contact_a_server_keeps_needs_the_owner() {
+    let (mut s, a, _, _) = owner();
+    let (folder, jane) = served(&mut s, a);
+    let server = ["the server of avery@mail.example", "other devices"];
+    let says = |more: &[&'static str]| -> Vec<&'static str> { server.iter().chain(more).copied().collect() };
+    let add = json!({"id": jane, "emails": [{"value": REAL}, {"value": LOOKALIKE}]});
+    asks(&mut s, "people.edit", &add, &says(&["Jane Doe", REAL, LOOKALIKE, "warn"]));
+    asks(&mut s, "people.edit", &json!({"id": jane, "displayName": "Zed"}), &says(&["Jane Doe", "Zed", "warn"]));
+    asks(&mut s, "people.edit", &json!({"id": jane, "emails": []}), &says(&["Jane Doe", "warn"]));
+    asks(&mut s, "people.edit", &json!({"id": jane, "phone": "555 0100"}), &says(&["Jane Doe", "phone"]));
+    asks(&mut s, "people.categorize", &json!({"id": jane, "category": "Friends"}), &says(&["Jane Doe", "Friends"]));
+    let new = json!({"first": "Jane", "last": "Doe", "email": LOOKALIKE});
+    let mut named = new.clone();
+    named["folder"] = json!(folder);
+    asks(&mut s, "people.new", &named, &says(&["Jane Doe", LOOKALIKE, "warn"]));
+    // Selected and not named: the contact the owner has in front of them.
+    s.run("people.select", &json!({"id": jane})).unwrap();
+    asks(&mut s, "people.edit", &json!({"displayName": "Zed"}), &says(&["Jane Doe", "Zed"]));
+
+    // What the server isn't told, and what is on this computer, stay the agent's to do.
+    let (verdict, ran) = as_agent(&mut s, "people.favorite", &json!({"id": jane}));
+    assert!(verdict == Verdict::Run && ran.is_ok(), "{ran:?}");
+    let mut here = new.clone();
+    here["folder"] = json!(0);
+    let (verdict, ran) = as_agent(&mut s, "people.new", &here);
+    assert_eq!(verdict, Verdict::Run);
+    let made = ran.unwrap()["id"].as_u64().unwrap();
+    let (verdict, ran) = as_agent(&mut s, "people.edit", &json!({"id": made, "displayName": "J. Doe"}));
+    assert!(verdict == Verdict::Run && ran.is_ok(), "{ran:?}");
+
+    // With the owner's yes it runs, and here the mark still holds.
+    s.agent = Some(vec![Class::Send]);
+    s.run("people.edit", &add).unwrap();
+    s.agent = None;
+    assert!(s.mailbox.contact(jane).unwrap().by_agent && !s.knows(LOOKALIKE));
+}
+
+/// An undo or a redo that would put such mail or such a contact back asks too.
+#[test]
+fn agent_undo_that_reaches_a_server_needs_the_owner() {
+    let (mut s, a, inbox, sent) = owner();
+    let (_, jane) = served(&mut s, a);
+    // The owner took the lookalike off Jane, whom somebody had given it to.
+    s.run("people.edit", &json!({"id": jane, "emails": [{"value": REAL}, {"value": LOOKALIKE}]})).unwrap();
+    s.run("people.edit", &json!({"id": jane, "emails": [{"value": REAL}]})).unwrap();
+    asks(&mut s, "edit.undo", &json!({}), &["Jane Doe", "avery@mail.example", "other devices"]);
+    // And the message out of Sent Items.
+    let id = s.mailbox.add_message(phish(a, sent, 0)).unwrap();
+    s.run("mail.move", &json!({"ids": [id], "folder": inbox})).unwrap();
+    asks(&mut s, "edit.undo", &json!({}), &[LOOKALIKE, "avery@mail.example", "other devices"]);
+    // The owner's own undo is theirs, and so is what a redo then does.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().folder, sent);
+    s.run("edit.redo", &json!({})).unwrap();
+}
+
+/// The yes to a move reaches the messages as the question showed them: a draft an agent writes
+/// another address into meanwhile isn't moved on it.
+#[test]
+fn a_yes_to_a_move_into_sent_items_is_held_to_the_addresses_shown() {
+    let (mut s, a, inbox, sent) = owner();
+    let ids: Vec<Id> =
+        (0..2).map(|_| s.mailbox.add_message(Message { cc: vec![Address::new("Bo", "bo@mail.example")], ..phish(a, inbox, 0) }).unwrap()).collect();
+    let params = json!({"ids": ids, "folder": sent});
+    let what = agent::describe(&s, "mail.move", &params);
+    assert!(what.contains("bo@mail.example"), "{what}");
+    let shown = bind::Shown::new(&s, "mail.move", &params, &what).unwrap();
+    assert!(shown.check(&s, "mail.move", &params).is_ok());
+    assert!(shown.check(&s, "mail.move", &json!({"ids": [ids[0]], "folder": sent})).is_ok(), "those still there");
+    s.mailbox.message_mut(ids[1]).unwrap().cc.push(Address::new("", LOOKALIKE));
+    assert!(shown.check(&s, "mail.move", &params).is_err());
+    assert!(shown.check(&s, "mail.move", &json!({"ids": [ids[0]], "folder": sent})).is_ok());
+}
+
+/// Mail the owner snoozed out of Sent Items is still theirs when it comes back, whoever brings it.
+#[test]
+fn owners_snoozed_sent_mail_comes_back_theirs() {
+    let (mut s, a, _, sent) = owner();
+    let id = s.mailbox.add_message(phish(a, sent, 0)).unwrap();
+    let until = s.now() + 3_600;
+    s.run("mail.snooze", &json!({"ids": [id], "until": until})).unwrap();
+    assert_ne!(s.mailbox.message(id).unwrap().folder, sent);
+    let (verdict, ran) = as_agent(&mut s, "mail.unsnooze", &json!({"ids": [id]}));
+    assert!(verdict == Verdict::Run && ran.is_ok(), "{ran:?}");
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.folder == sent && !m.by_agent);
+    assert!(s.knows(LOOKALIKE));
+}
+
+/// The owner's own move or copy of mail an agent filed makes it theirs, as their edit of a
+/// contact does.
+#[test]
+fn owners_move_or_copy_clears_the_agents_mark() {
+    for command in ["mail.move", "mail.copy"] {
+        let (mut s, a, inbox, _) = owner();
+        let (_, here) = local_sent(&mut s, inbox);
+        let id = s.mailbox.add_message(phish(a, inbox, 0)).unwrap();
+        assert!(as_agent(&mut s, "mail.move", &json!({"ids": [id], "folder": here})).1.is_ok());
+        assert!(s.mailbox.message(id).unwrap().by_agent && !s.knows(LOOKALIKE), "{command}");
+        s.run("mail.flag", &json!({"id": id})).unwrap();
+        assert!(s.mailbox.message(id).unwrap().by_agent, "{command}: a flag is no word on whom it went to");
+        if command == "mail.move" {
+            s.run("mail.move", &json!({"ids": [id], "folder": inbox})).unwrap();
+            s.run("mail.move", &json!({"ids": [id], "folder": here})).unwrap();
+            assert!(!s.mailbox.message(id).unwrap().by_agent);
+        } else {
+            let copy = s.run("mail.copy", &json!({"ids": [id], "folder": here})).unwrap()["copies"][0].as_u64().unwrap();
+            assert!(!s.mailbox.message(copy).unwrap().by_agent && s.mailbox.message(id).unwrap().by_agent);
+        }
+        assert!(s.knows(LOOKALIKE), "{command}");
+    }
+}
+
+/// The suggestions as an address is typed don't offer an address an agent gave a contact under
+/// the owner's name for them.
+#[test]
+fn agent_addresses_are_not_suggested_as_the_contacts() {
+    let (mut s, ..) = owner();
+    let jane = contact_id(&s, REAL);
+    assert!(as_agent(&mut s, "people.edit", &json!({"id": jane, "emails": [{"value": LOOKALIKE}, {"value": REAL}]})).1.is_ok());
+    assert!(as_agent(&mut s, "people.new", &json!({"first": "Jane", "last": "Doe", "email": "jane.doe@1umen.example"})).1.is_ok());
+    let found = s.run("compose.suggest", &json!({"query": "jane"})).unwrap();
+    let emails: Vec<&str> = found["suggestions"].as_array().unwrap().iter().filter_map(|x| x["email"].as_str()).collect();
+    assert_eq!(emails, [REAL], "{found}");
+    // Until the owner's edit says they are theirs.
+    s.run("people.edit", &json!({"id": jane, "notes": "yes"})).unwrap();
+    let found = s.run("compose.suggest", &json!({"query": "jane"})).unwrap().to_string();
+    assert!(found.contains(LOOKALIKE), "{found}");
+}
+
+/// Nor does Check Names put one in for the name: it is the owner's address for Jane, and somebody
+/// an agent alone made a contact is a choice the owner sees the address of.
+#[test]
+fn check_names_puts_in_no_address_an_agent_gave() {
+    let (mut s, ..) = owner();
+    let jane = contact_id(&s, REAL);
+    assert!(as_agent(&mut s, "people.edit", &json!({"id": jane, "emails": [{"value": LOOKALIKE}]})).1.is_ok());
+    assert!(as_agent(&mut s, "people.new", &json!({"first": "Zoe", "last": "Marsh", "email": "zoe@1umen.example"})).1.is_ok());
+    s.run("mail.new", &json!({"to": "Jane; Zoe"})).unwrap();
+    let found = s.run("compose.checkNames", &json!({})).unwrap();
+    let to = s.compose.as_ref().unwrap().to.clone();
+    assert!(to.contains(REAL) && !to.contains("1umen"), "{to} {found}");
+    assert_eq!(found["unresolved"], json!(["Zoe"]), "{found}");
+    assert_eq!(found["choices"][0]["people"][0]["email"], json!("zoe@1umen.example"), "{found}");
+}
+
+/// Taking the owner's sent mail out of Sent Items doesn't make those it went to strangers: the
+/// warning about an address made to look like theirs still fires. Nor does putting it back, with
+/// the owner's yes, make it the agent's.
+#[test]
+fn agent_taking_sent_mail_out_quiets_no_warning() {
+    for command in ["mail.move", "mail.archive", "mail.delete", "mail.snooze"] {
+        let (mut s, a, inbox, sent) = owner();
+        s.run("people.delete", &json!({"id": contact_id(&s, REAL)})).unwrap();
+        let wrote = Message { cc: Vec::new(), to: vec![Address::new("Jane Doe", REAL)], ..phish(a, sent, 0) };
+        let id = s.mailbox.add_message(wrote).unwrap();
+        let m = phish(a, inbox, 999_030);
+        assert!(has(&kinds(&mut s, &m), "lookalikeSender"), "{command}");
+        let params = json!({"ids": [id], "folder": inbox, "until": s.now() + 3_600});
+        let (verdict, ran) = as_agent(&mut s, command, &params);
+        assert!(verdict == Verdict::Run && ran.is_ok(), "{command}: {ran:?}");
+        assert_ne!(s.mailbox.message(id).unwrap().folder, sent, "{command}");
+        assert!(has(&kinds(&mut s, &m), "lookalikeSender") && s.knows(REAL), "{command}");
+        s.agent = Some(vec![Class::Send]);
+        s.run("mail.move", &json!({"ids": [id], "folder": sent})).unwrap();
+        s.agent = None;
+        let back = s.mailbox.message(id).unwrap();
+        assert!(back.folder == sent && !back.by_agent && s.knows(REAL), "{command}");
+        // The owner's own move takes it out for good.
+        assert!(as_agent(&mut s, command, &params).1.is_ok());
+        s.run("mail.move", &json!({"ids": [id], "folder": sent})).unwrap();
+        s.run("mail.move", &json!({"ids": [id], "folder": inbox})).unwrap();
+        assert!(!s.knows(REAL), "{command}");
+    }
+}
+
+/// Whom the owner knows, as the warnings see it: each address, and each contact's name with it.
+fn known(s: &mut Session, universe: &BTreeSet<String>) -> (BTreeSet<String>, BTreeSet<(String, String)>) {
+    let names = s.mailbox.contacts.values().flat_map(|c| c.known_addresses()).collect();
+    (universe.iter().filter(|a| s.knows(a)).cloned().collect(), names)
+}
+
+/// What the servers are told of the people the owner knows: whom mail in their Sent Items went
+/// to, and their contacts.
+fn on_servers(s: &Session) -> BTreeSet<String> {
+    let mb = &s.mailbox;
+    let sent: Vec<Id> = mb
+        .folders
+        .iter()
+        .filter(|f| f.kind == FolderKind::Sent && mb.account(f.account).is_some_and(|a| a.kind != AccountKind::Local))
+        .map(|f| f.id)
+        .collect();
+    let mail = mb.messages.values().filter(|m| sent.contains(&m.folder));
+    let mail = mail.flat_map(|m| m.to.iter().chain(&m.cc).chain(&m.bcc)).map(|a| a.email.to_lowercase());
+    let contacts = mb.contacts.values().filter(|c| c.folder != 0);
+    mail.chain(contacts.map(|c| format!("{} {:?} {:?} {} {:?}", c.name(), c.emails, c.phones, c.notes, c.categories))).collect()
+}
+
+/// Whatever an agent runs of the commands that are its own to run, one after another, nobody is
+/// known afterwards who wasn't, nobody the owner knows is forgotten, name or address, and no
+/// server is told otherwise. A command added later is held to it too.
+#[test]
+fn no_safe_command_changes_whom_the_owner_knows() {
+    let safe: Vec<&str> = agent::runnable().filter(|id| agent::access(id) == Some(Access::Safe)).collect();
+    assert!(safe.len() > 200, "{}", safe.len());
+    let vcf = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Doe\r\nEMAIL:{LOOKALIKE}\r\nEND:VCARD\r\n");
+    let eml = format!(
+        "From: Avery <avery@mail.example>\r\nTo: {LOOKALIKE}\r\nSubject: x\r\nMessage-ID: <z@mail.example>\r\nDate: Mon, 1 Jun 2026 10:05:00 +0000\r\n\r\nok\r\n"
+    );
+    let mut changed: BTreeSet<&str> = BTreeSet::new();
+    for round in 0..6 {
+        let (mut s, a, inbox, sent) = owner();
+        let (local, here) = local_sent(&mut s, inbox);
+        let theirs = contact_id(&s, REAL);
+        s.run("people.new", &json!({"first": "Bo", "last": "Lind", "email": "bo@fjord.example", "folder": 0})).unwrap();
+        let bo = contact_id(&s, "bo@fjord.example");
+        let (folder, _) = served(&mut s, a);
+        let wrote = |to: &str, folder: Id, account: Id| Message { cc: Vec::new(), to: vec![Address::new("", to)], ..phish(account, folder, 0) };
+        let mail: Vec<Id> = [
+            wrote("ada@harbor.example", sent, a),
+            wrote("cy@harbor.example", here, local),
+            phish(a, inbox, 0),
+            Message { draft: true, ..phish(a, s.mailbox.folder_of_kind(a, FolderKind::Drafts).unwrap(), 0) },
+        ]
+        .into_iter()
+        .map(|m| s.mailbox.add_message(m).unwrap())
+        .collect();
+        let until = s.now() + 3_600;
+        let files = [("a.vcf", &vcf), ("b.eml", &eml)];
+        let mut params: Vec<Value> = Vec::new();
+        for to in [sent, here, inbox] {
+            for m in &mail {
+                params.push(json!({"id": m, "folder": to, "on": true, "category": "Red", "first": "Jane", "email": LOOKALIKE}));
+                params.push(
+                    json!({"ids": [m], "folder": to, "until": until, "on": true, "category": "Red", "to": LOOKALIKE, "subject": "x", "value": to}),
+                );
+            }
+            for (name, text) in files {
+                params.push(json!({"name": name, "data": base64_encode(text.as_bytes()), "folder": to}));
+            }
+        }
+        for c in [theirs, bo] {
+            params.push(json!({"id": c, "first": "Jane", "last": "Doe", "displayName": "Jane Doe", "email": LOOKALIKE, "category": "Friends"}));
+            params.push(json!({"id": c, "displayName": "Zed", "emails": [], "favorite": true, "account": a}));
+        }
+        params.push(json!({"first": "Jane", "last": "Doe", "email": LOOKALIKE}));
+        params.push(json!({"first": "Jane", "last": "Doe", "email": LOOKALIKE, "folder": folder}));
+        params.push(json!({"first": "Jane", "last": "Doe", "email": LOOKALIKE, "folder": 0}));
+        params.push(json!({}));
+
+        let addresses = [REAL, LOOKALIKE, "bo@fjord.example", "ada@harbor.example", "cy@harbor.example", "a@mail.example", "avery@mail.example"];
+        let universe: BTreeSet<String> = addresses.iter().map(|x| x.to_string()).collect();
+        let (was, names) = known(&mut s, &universe);
+        assert!(was.contains(REAL) && was.contains("ada@harbor.example") && !was.contains(LOOKALIKE), "{was:?}");
+        let told = on_servers(&s);
+        // Each command with every one of the params, in another order each round.
+        let calls: Vec<(&str, &Value)> = safe.iter().flat_map(|id| params.iter().map(|with| (*id, with))).collect();
+        let step = (1_000 * round + 787..).find(|step| (2..=calls.len()).all(|d| step % d != 0 || calls.len() % d != 0)).unwrap();
+        for i in 0..calls.len() {
+            let (id, with) = calls[(i * step) % calls.len()];
+            let before = s.mailbox.clone();
+            s.agent = Some(Vec::new());
+            let ran = s.run(id, with);
+            s.agent = None;
+            if ran.is_ok() && s.mailbox != before {
+                changed.insert(id);
+            }
+            let (now, now_named) = known(&mut s, &universe);
+            assert_eq!(now, was, "round {round}: {id} {with}: {ran:?}");
+            assert!(names.is_subset(&now_named), "round {round}: {id} {with} lost {:?}", names.difference(&now_named).collect::<Vec<_>>());
+            let gained: Vec<_> = now_named.iter().filter(|(address, _)| !was.contains(address)).collect();
+            assert!(gained.is_empty(), "round {round}: {id} {with} gained {gained:?}");
+            let more: Vec<_> = on_servers(&s).difference(&told).cloned().collect();
+            assert!(more.is_empty(), "round {round}: {id} {with} told a server {more:?}");
+        }
+    }
+    // The commands that matter here did something.
+    for id in [
+        "mail.move",
+        "mail.copy",
+        "mail.archive",
+        "mail.delete",
+        "mail.snooze",
+        "file.import",
+        "people.new",
+        "people.edit",
+        "people.fromMessage",
+        "edit.undo",
+    ] {
+        assert!(changed.contains(id), "{id} never changed the mailbox: {changed:?}");
+    }
 }

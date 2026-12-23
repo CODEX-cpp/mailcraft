@@ -122,8 +122,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
   mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
   address, and File › Options says the switch trusts no more than that; and not a contact an
-  agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
-  or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
+  agent made, renamed, or gave or took an address: `people.new`, `people.edit`, `people.fromMessage` and a vCard
+  or .pst import are safe for agents, so the engine marks what they add or change (`Contact::by_agent`,
   `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
   server's update of a contact keeps it. Command parameters cannot set it). A merge keeps the
   mark if any input contact has it.
@@ -281,13 +281,26 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   of its own); the owner's contacts and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
   is not the correspondent's word). What an agent put there counts for nothing: a contact an agent
-  made or gave an address (`Contact::by_agent`) gives only what the owner had given it before
-  (`Contact::owner_addresses`, set again by the engine after each agent's command, never taken
-  from a file), and mail an agent's command put into Sent Items or the Outbox, by whatever path
-  (a move, a copy, an import, a mailbox file opened, a change of whom it went to), is marked
-  (`Message::by_agent`, `sender_warnings::mark_agent_mail`) and its recipients are not known, so an
-  agent can't quiet a warning that way either. An agent's move into a
-  server's Sent Items is still the server's, and another program reading it there may count it;
+  made, renamed, or gave or took an address (`Contact::by_agent`) gives only what the owner had
+  given it before (`Contact::owner_addresses`, set again by the engine after each agent's command,
+  never taken from a file), so the owner's name and address for somebody still count, and mail an
+  agent's command put into Sent Items or the Outbox, by whatever path (a move, a copy, an import, a
+  mailbox file opened, a change of whom it went to), is marked (`Message::by_agent`,
+  `sender_warnings::mark_agent_mail`) and its recipients are not known, so an agent can't quiet a
+  warning that way either. The owner's sent mail an agent takes out of there (archived, deleted,
+  snoozed) still says whom the owner wrote to (`Message::sent_by_owner`), until it is deleted for
+  good, which the owner is asked about. The owner's own word clears a mark: their edit of the
+  contact, their own move of the message (a copy they make is without it). Suggestions as an
+  address is typed and Check Names use the same: an address only an agent gave a contact is never
+  offered or put in as that person's. The marks are in this computer's mailbox alone, and
+  MailCraft on another device, this computer after its mailbox is made anew, or another program
+  takes what a server holds for the owner's own. So an agent's move or copy into Sent Items of an
+  account on a server, and its making or changing a contact a server keeps, need the owner's yes
+  (`agent::kept`: asked from the call, and checked again on what the command did, whatever path it
+  took, an undo too); the question names the server, every address and why it is asked. After a
+  yes the owner's other devices do count them. Mail an agent takes **out** of a server's Sent
+  Items needs no yes, and on another device those it went to are then no longer known unless they
+  are contacts;
   a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail
   provider's domain is nobody's lookalike; a name of one word ("Maya") is never compared with
