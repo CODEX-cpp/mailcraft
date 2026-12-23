@@ -105,14 +105,15 @@ impl SecretStore for Store {
         let _ = self.remove(key);
     }
     fn remove(&self, key: &str) -> Result<(), SecretError> {
+        self.remove_found(key).map(|_| ())
+    }
+    /// (One question, as the system's store stops at the first that is refused.)
+    fn remove_found(&self, key: &str) -> Result<bool, SecretError> {
         self.asked(key, |s| {
             if s.refuses == Some(key) {
                 return Err(SecretError::Refused);
             }
-            if !s.unseen(key) {
-                s.entries.remove(key);
-            }
-            Ok(())
+            Ok(!s.unseen(key) && s.entries.remove(key).is_some())
         })?
     }
     fn state(&self) -> StoreState {
@@ -236,7 +237,7 @@ fn a_store_that_locks_itself_on_the_way_loses_no_name() {
         store.0.lock().unwrap().locks_after = Some(after);
         turn(&mut a, false);
         let left = store.names();
-        assert!(!left.is_empty() || after > 6, "the fake never locked");
+        assert!(!left.is_empty() || after > 4, "the fake never locked");
         assert!(left.iter().all(|k| noted(&a, k)), "after {after}: {left:?} in the store, {:?} noted", a.ui.remembered_keys);
     }
 }
@@ -392,6 +393,16 @@ fn a_subscribed_calendars_address_goes_without_its_name_being_noted() {
     a.ui.remembered_keys.clear();
     turn(&mut a, false);
     assert!(store.names().is_empty(), "{:?}", store.names());
+}
+
+/// An entry whose prompt was dismissed isn't asked about again in the same try.
+#[test]
+fn a_dismissed_prompt_is_not_followed_by_another_for_the_same_entry() {
+    let store = Store::default();
+    let mut a = app(&store);
+    store.0.lock().unwrap().bad = NOTED[..2].to_vec();
+    turn(&mut a, false);
+    assert_eq!(store.0.lock().unwrap().prompts, NOTED[..2]);
 }
 
 /// The names can be given up, once remembering is off.

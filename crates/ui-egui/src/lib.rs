@@ -1102,10 +1102,12 @@ impl<'a> Forgetting<'a> {
             // (Found and deleted is gone. An older copy may still sit in a locked keyring: nothing
             // tells of it, and a name kept for that would never go.)
             let found = self.store.remove_found(&key);
-            let back = self.store.read(&key);
-            let gone = found.is_ok() && matches!(back, Ok(None));
-            let said = self.store.take_trouble();
-            if matches!(back, Ok(Some(_))) || (!gone && said.is_none()) {
+            let mut said = self.store.take_trouble();
+            // (Looked for again only without trouble: it may have been a prompt, dismissed.)
+            let back = said.is_none().then(|| self.store.read(&key));
+            said = said.or_else(|| self.store.take_trouble());
+            let gone = found.is_ok() && matches!(back, Some(Ok(None)));
+            if matches!(back, Some(Ok(Some(_)))) || (!gone && said.is_none()) {
                 there.push(key.clone());
             }
             if !gone || said.is_some() {
@@ -4663,7 +4665,8 @@ impl MailApp {
             keys.extend(Self::dav_secret_keys(a));
         }
         // (The subscribed calendars' addresses too: their names may have been given up.)
-        keys.extend(self.session.mailbox.calendars.iter().filter_map(|c| Some(c.subscription.as_ref()?.secret_name(c.id))));
+        let subscribed = self.session.mailbox.calendars.iter().filter_map(|c| Some(c.subscription.as_ref()?.secret_name(c.id)));
+        keys.extend(subscribed.take(mailcraft_model::subscription::MAX_SUBSCRIBED));
         // (In this order: the names a try before this one failed at are last.)
         let mut seen = std::collections::HashSet::new();
         keys.retain(|key| seen.insert(key.clone()));
