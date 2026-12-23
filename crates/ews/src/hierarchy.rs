@@ -52,6 +52,9 @@ pub struct HierarchyPage {
     pub deleted: Vec<String>,
     /// How many folders were passed over for not being mail folders, or for not being readable.
     pub skipped: usize,
+    /// The id of each of those, empty when it couldn't be read: the server still has the folder,
+    /// so one to be deleted isn't taken for gone (AU3-H7, #3141).
+    pub skipped_ids: Vec<String>,
     /// Where the mail folders that couldn't be read lie: the server's id of the folder above
     /// each, empty when that couldn't be read either (AU3-H7: a folder above one isn't deleted
     /// unseen with it).
@@ -131,12 +134,14 @@ impl SyncFolderHierarchy {
             match change.name.as_str() {
                 "Create" | "Update" => match read_folder(change) {
                     Read::Folder(folder) => page.changed.push(folder),
-                    Read::Other { parent } => {
+                    Read::Other { id, parent } => {
                         page.skipped = page.skipped.saturating_add(1);
+                        page.skipped_ids.push(id.unwrap_or_default());
                         page.not_mail.push(parent.unwrap_or_default());
                     }
-                    Read::Unreadable { parent } => {
+                    Read::Unreadable { id, parent } => {
                         page.skipped = page.skipped.saturating_add(1);
+                        page.skipped_ids.push(id.unwrap_or_default());
                         page.unreadable.push(parent.unwrap_or_default());
                     }
                 },
@@ -156,30 +161,31 @@ impl SyncFolderHierarchy {
 enum Read {
     /// A mail folder that can be taken in.
     Folder(GraphFolder),
-    /// No folder of mail (a calendar, contacts, tasks or search folder), in the folder `parent`
-    /// when that could be read, or nothing at all.
-    Other { parent: Option<String> },
-    /// A folder of mail that can't be taken in (no usable id or name), in the folder `parent`
-    /// when that could be read.
-    Unreadable { parent: Option<String> },
+    /// No folder of mail (a calendar, contacts, tasks or search folder), with its `id` and in the
+    /// folder `parent` when those could be read, or nothing at all.
+    Other { id: Option<String>, parent: Option<String> },
+    /// A folder of mail that can't be taken in (no usable id or name), with its `id` and in the
+    /// folder `parent` when those could be read.
+    Unreadable { id: Option<String>, parent: Option<String> },
 }
 
 /// The folder in a `Create` or `Update`, when it is a mail folder that can be taken in.
 fn read_folder(change: &Node) -> Read {
-    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other { parent: None } };
-    let parent = folder.child_in(TYPES, "ParentFolderId").and_then(|p| p.attribute("Id")).and_then(FolderId::new).map(|p| p.as_str().to_owned());
+    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other { id: None, parent: None } };
+    let id_of = |name: &str| folder.child_in(TYPES, name).and_then(|n| n.attribute("Id")).and_then(FolderId::new).map(|id| id.as_str().to_owned());
+    let (id, parent) = (id_of("FolderId"), id_of("ParentFolderId"));
     // A calendar, contacts, tasks or search folder is no folder of mail, whatever class it says
     // (or doesn't: Grommunio's listing gave none without being asked).
     if ["CalendarFolder", "ContactsFolder", "TasksFolder", "SearchFolder"].contains(&&*folder.name) {
-        return Read::Other { parent };
+        return Read::Other { id, parent };
     }
     let class = folder.child_in(TYPES, "FolderClass").map_or("", |c| c.text.trim());
     // (A folder without a class is a plain folder of mail; `IPF.Note.*` are its kinds.)
     if !(class.is_empty() || class == "IPF.Note" || class.starts_with("IPF.Note.")) {
-        return Read::Other { parent };
+        return Read::Other { id, parent };
     }
-    let unreadable = || Read::Unreadable { parent: parent.clone() };
-    let Some(id) = folder.child_in(TYPES, "FolderId").and_then(|id| id.attribute("Id")).and_then(FolderId::new) else {
+    let unreadable = || Read::Unreadable { id: id.clone(), parent: parent.clone() };
+    let Some(own_id) = id.clone() else {
         return unreadable();
     };
     // (As every server's folder name is kept, #454: a line break or a tab parts words, another
@@ -194,7 +200,7 @@ fn read_folder(change: &Node) -> Read {
     let count = |name: &str| folder.child_in(TYPES, name).and_then(|n| n.text.trim().parse::<u32>().ok());
     let (total, unread) = (count("TotalCount"), count("UnreadCount"));
     Read::Folder(GraphFolder {
-        id: id.as_str().to_owned(),
+        id: own_id,
         parent: parent.unwrap_or_default(),
         name,
         kind: FolderKind::Custom,

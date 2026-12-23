@@ -28,8 +28,13 @@ fn run_with<E: HttpExchange>(exchange: &E, changes: Vec<FolderChange>) -> EwsMai
 }
 
 fn run_of<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) -> EwsMailResult {
+    run_waiting(exchange, request, &mut |_| true)
+}
+
+/// [`run_of`], where `wait` is what a busy server's wait is.
+fn run_waiting<E: HttpExchange>(exchange: &E, request: &EwsMailRequest, wait: &mut dyn FnMut(u32) -> bool) -> EwsMailResult {
     let mut all = EwsMailResult::default();
-    block_on(sync_mail(&client(), exchange, request, &AtomicBool::new(false), &mut |_| true, &mut |piece| all.absorb(piece))).unwrap();
+    block_on(sync_mail(&client(), exchange, request, &AtomicBool::new(false), wait, &mut |piece| all.absorb(piece))).unwrap();
     all
 }
 
@@ -362,6 +367,15 @@ fn a_folder_is_checked_against_the_folder_list_of_its_own_store() {
             },
             ChangeOutcome::Gone,
         ),
+        (
+            "gone already, with a calendar where it was",
+            |s, top, _| {
+                let deleted = s.folders.iter().find(|f| f.id == top).map(|f| f.parent.clone()).unwrap();
+                add(s, "Team calendar", "IPF.Appointment", &deleted);
+                s.delete_folder(top);
+            },
+            ChangeOutcome::Gone,
+        ),
     ]);
 }
 
@@ -411,16 +425,24 @@ fn a_folder_under_it_that_isnt_a_mail_folder_keeps_it() {
     ]);
 }
 
-/// A server that doesn't say where its calendar lies.
-struct Placeless<'a>(&'a StandIn);
+/// A server whose folder list says one folder otherwise: after `.1`, the first `.2` is `.3`.
+struct Said<'a>(&'a StandIn, String, &'a str, &'a str);
 
-impl HttpExchange for Placeless<'_> {
+/// A folder's entry in the list, from its id on.
+fn entry(id: &str) -> String {
+    format!("<t:FolderId Id=\"{id}\"")
+}
+
+/// The folder above, left out of an entry (another element is in its place).
+const NO_PLACE: (&str, &str) = ("<t:ParentFolderId ", "<t:Elsewhere ");
+
+impl HttpExchange for Said<'_> {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let reply = self.0.exchange(request).await?;
         let text = String::from_utf8_lossy(reply.body()).into_owned();
-        let Some((before, calendar)) = text.split_once("<t:CalendarFolder>") else { return Ok(reply) };
-        let calendar = calendar.replacen("<t:ParentFolderId ", "<t:Elsewhere ", 1);
-        Ok(HttpResponse::new(reply.status(), format!("{before}<t:CalendarFolder>{calendar}").into_bytes()))
+        let Some(at) = text.find(&self.1).filter(|_| text.contains("<m:SyncFolderHierarchyResponse")) else { return Ok(reply) };
+        let (before, after) = text.split_at(at);
+        Ok(HttpResponse::new(reply.status(), format!("{before}{}", after.replacen(self.2, self.3, 1)).into_bytes()))
     }
 }
 
@@ -429,8 +451,207 @@ impl HttpExchange for Placeless<'_> {
 #[test]
 fn a_folder_that_isnt_a_mail_folder_and_has_no_place_keeps_it() {
     let (standin, top, sub, messages) = standin();
-    let result = run_with(&Placeless(&standin), vec![delete(&top, &[&top, &sub], &messages)]);
+    let server = Said(&standin, "<t:CalendarFolder>".into(), NO_PLACE.0, NO_PLACE.1);
+    let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
     assert_eq!(result.changes[0].outcome, unchecked());
     assert!(standin.state().deletes.is_empty());
     assert!(still_there(&standin, &top));
+}
+
+/// So may a mail folder the list can read but doesn't place (#3141): the walk down from the folder
+/// never came to it, and it was deleted unseen. The folder to delete may have no place itself.
+#[test]
+fn a_mail_folder_that_has_no_place_keeps_it() {
+    let unusable = ("<t:ParentFolderId Id=\"", "<t:ParentFolderId Id=\"\" Was=\"");
+    for archive in [false, true] {
+        for (from, to) in [NO_PLACE, unusable] {
+            let (standin, top, sub, messages) = standin_in(archive);
+            let made = add(&mut standin.state(), "Made on the phone", "IPF.Note", &sub);
+            let deletion = EwsMailRequest { archive, ..request(vec![delete(&top, &[&top, &sub], &messages)]) };
+            let result = run_of(&Said(&standin, entry(&made), from, to), &deletion);
+            assert_eq!(result.changes[0].outcome, unchecked(), "archive {archive}, {to}");
+            assert!(standin.state().deletes.is_empty(), "archive {archive}, {to}");
+            // The same of the folder itself, with that one gone.
+            standin.state().delete_folder(&made);
+            let result = run_of(&Said(&standin, entry(&top), from, to), &deletion);
+            assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "archive {archive}, {to}: {:?}", result.changes);
+        }
+    }
+}
+
+/// The folder to delete isn't gone when the list names it and only can't take it in, nor when an
+/// entry says no id, as that one may be it (#3141). It was taken for gone, and the deletion for done,
+/// with the folder still on the server.
+#[test]
+fn a_folder_the_list_passes_over_isnt_gone() {
+    type Now = fn(&mut State, &str);
+    let cases: [(&str, Now, (&str, &str)); 3] = [
+        ("no name to read", |s, top| assert!(s.rename_folder(top, "   ")), ("", "")),
+        ("another class", |s, top| s.folders.iter_mut().filter(|f| f.id == top).for_each(|f| f.class = "IPF.Imap".into()), ("", "")),
+        ("no id", |_, _| {}, ("<t:FolderId ", "<t:Elsewhere ")),
+    ];
+    for archive in [false, true] {
+        for (case, now, (from, to)) in cases {
+            let (standin, top, sub, messages) = standin_in(archive);
+            now(&mut standin.state(), &top);
+            let changes = vec![delete(&top, &[&top, &sub], &messages)];
+            let result = run_of(&Said(&standin, entry(&top), from, to), &EwsMailRequest { archive, ..request(changes) });
+            assert_eq!(result.changes[0].outcome, unchecked(), "archive {archive}, {case}");
+            assert!(standin.state().deletes.is_empty(), "archive {archive}, {case}");
+            assert!(still_there(&standin, &top), "archive {archive}, {case}");
+        }
+    }
+}
+
+/// A server on which the folder `.1` is moved into the folder `.2` once the first page of a folder
+/// list read from the start has gone: that page says that more follow, and the next one has it moved.
+struct MovedMeanwhile<'a>(&'a StandIn, &'a str, &'a str);
+
+impl HttpExchange for MovedMeanwhile<'_> {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let reply = self.0.exchange(request).await?;
+        let asked = String::from_utf8_lossy(request.body()).into_owned();
+        if !asked.contains("<m:SyncFolderHierarchy") || asked.contains("<m:SyncState") {
+            return Ok(reply);
+        }
+        let mut s = self.0.state();
+        put(&mut s, self.1, self.2);
+        assert!(s.rename_folder(self.1, "Contracts"), "an `Update` in the list");
+        let text = String::from_utf8_lossy(reply.body()).replace("<m:IncludesLastFolderInRange>true<", "<m:IncludesLastFolderInRange>false<");
+        Ok(HttpResponse::new(reply.status(), text.into_bytes()))
+    }
+}
+
+/// A folder moved under the one to delete while its list is read comes twice, where it was and where
+/// it is now, and keeps it (#3141). Only its first place was taken in, and it was deleted unseen.
+#[test]
+fn a_folder_moved_under_it_while_the_list_is_read_keeps_it() {
+    for archive in [false, true] {
+        let (standin, top, sub, messages) = standin_in(archive);
+        let moved = {
+            let mut s = standin.state();
+            let deleted = s.folders.iter().find(|f| f.id == top).map(|f| f.parent.clone()).unwrap();
+            let moved = add(&mut s, "Contracts", "IPF.Note", &deleted);
+            s.deliver(&moved, "Never shown there", false);
+            moved
+        };
+        let changes = vec![delete(&top, &[&top, &sub], &messages)];
+        let result = run_of(&MovedMeanwhile(&standin, &moved, &sub), &EwsMailRequest { archive, ..request(changes) });
+        assert_eq!(result.changes[0].outcome, ChangeOutcome::NotShown { items: 2 }, "archive {archive}");
+        assert!(standin.state().deletes.is_empty(), "archive {archive}");
+        assert!(still_there(&standin, &top) && still_there(&standin, &moved), "archive {archive}");
+    }
+}
+
+/// The wait a busy server asks for: five minutes, the most a run gives it.
+const WAIT: u32 = 300_000;
+
+/// A server too busy for some of the requests a deletion is, by their place among them (from 0): the
+/// check's, `SyncFolderHierarchy` and a `SyncFolderItems` for each of the two folders, and then
+/// `DeleteFolder`.
+struct Busy<'a>(&'a StandIn, &'a [usize], std::cell::Cell<usize>);
+
+impl HttpExchange for Busy<'_> {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let asked = String::from_utf8_lossy(request.body()).into_owned();
+        if ["SyncFolderHierarchy", "SyncFolderItems", "DeleteFolder"].iter().any(|op| asked.contains(&format!("<m:{op}"))) {
+            let at = self.2.replace(self.2.get() + 1);
+            if self.1.contains(&at) {
+                self.0.state().busy = (1, u64::from(WAIT));
+            }
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// Deletes the folder in a run that only goes up, on a server too busy for the requests `busy`;
+/// `wait` is what each wait is. The run's result, the waits asked for, and how many requests the
+/// deletion took.
+fn delete_when_busy(
+    (standin, top, sub, messages): &(StandIn, String, String, Vec<String>),
+    archive: bool,
+    busy: &[usize],
+    wait: &mut dyn FnMut() -> bool,
+) -> (EwsMailResult, Vec<u32>, usize) {
+    let server = Busy(standin, busy, std::cell::Cell::new(0));
+    let deletion = EwsMailRequest { archive, push_only: true, ..request(vec![delete(top, &[top, sub], messages)]) };
+    let mut waited = Vec::new();
+    let result = run_waiting(&server, &deletion, &mut |ms| {
+        waited.push(ms);
+        wait()
+    });
+    (result, waited, server.2.get())
+}
+
+/// A busy server is waited for, up to five minutes a time, and what came into the folder in a wait
+/// keeps it, whichever request of the deletion the wait was for (#3141): after one that came later
+/// than the check's first answer, the check is made again. The folder was deleted on what was read
+/// before the wait.
+#[test]
+fn a_folder_is_checked_again_after_a_wait_before_it_is_deleted() {
+    // What happens in the wait, and what then becomes of the deletion.
+    let cases: [(&str, Since, ChangeOutcome); 5] = [
+        ("nothing", |_, _, _| {}, ChangeOutcome::Done { folder: GraphFolder::default() }),
+        ("mail in it", |s, top, _| drop(s.deliver(top, "Arrived in the wait", false)), ChangeOutcome::NotShown { items: 1 }),
+        ("mail under it", |s, _, sub| drop(s.deliver(sub, "Arrived in the wait", false)), ChangeOutcome::NotShown { items: 1 }),
+        ("a folder", |s, top, _| drop(add(s, "Made on the phone", "IPF.Note", top)), ChangeOutcome::NotShown { items: 1 }),
+        ("deleted elsewhere", |s, top, _| assert!(s.delete_folder(top)), ChangeOutcome::Gone),
+    ];
+    // The request the server is too busy for, and how many the deletion takes when nothing happens:
+    // nothing was read before a wait for the first, so the check isn't made again.
+    for (at, asked) in [(0, 5), (1, 7), (2, 8), (3, 8)] {
+        for archive in [false, true] {
+            for (case, since, outcome) in &cases {
+                let case = format!("request {at}, archive {archive}, {case}");
+                let made = standin_in(archive);
+                let (result, waited, requests) = delete_when_busy(&made, archive, &[at], &mut || {
+                    since(&mut made.0.state(), &made.1, &made.2);
+                    true
+                });
+                assert_eq!((&result.changes[0].outcome, waited), (outcome, vec![WAIT]), "{case}");
+                let deleted = matches!(outcome, ChangeOutcome::Done { .. });
+                assert_eq!(made.0.state().deletes.len(), usize::from(deleted), "{case}");
+                assert!(!deleted || requests == asked, "{case}: {requests} requests");
+            }
+        }
+    }
+}
+
+/// The check is made again three times at most (#3141). Then a server too busy for the deletion
+/// itself has it wait for the next run, as before, and one that had to be waited for in every check
+/// keeps the folder: none of them says what it holds now. So does one stopped in the wait.
+#[test]
+fn a_folder_is_checked_four_times_at_most() {
+    let refused = Some(unchecked());
+    let done = Some(ChangeOutcome::Done { folder: GraphFolder::default() });
+    // The requests the server is too busy for, what becomes of the deletion, and how many requests
+    // it takes. (A check that waited for its second request ends with that folder: three requests.)
+    let cases: [(&[usize], Option<ChangeOutcome>, usize); 6] = [
+        (&[3, 7, 11], done.clone(), 16),
+        (&[3, 7, 11, 15], None, 16),
+        (&[1, 4, 7], done, 13),
+        (&[1, 4, 7, 10], refused, 12),
+        (&[1, 4, 7, 12], None, 13),
+        (&[1, 6, 8, 13], None, 14),
+    ];
+    for archive in [false, true] {
+        for (busy, outcome, asked) in &cases {
+            let case = format!("archive {archive}, busy for {busy:?}");
+            let made = standin_in(archive);
+            let (result, waited, requests) = delete_when_busy(&made, archive, busy, &mut || true);
+            assert_eq!(result.changes.first().map(|c| &c.outcome), outcome.as_ref(), "{case}");
+            // (The wait after the last try is the next run's.)
+            let waits = if outcome.is_none() { busy.len() - 1 } else { busy.len() };
+            assert_eq!((waited, requests), (vec![WAIT; waits], *asked), "{case}");
+            assert_eq!(result.busy_for, outcome.is_none().then_some(WAIT / 1000), "{case}");
+            assert_eq!(still_there(&made.0, &made.1), !matches!(outcome, Some(ChangeOutcome::Done { .. })), "{case}");
+        }
+        for at in 0..4 {
+            let made = standin_in(archive);
+            let (result, waited, requests) = delete_when_busy(&made, archive, &[at], &mut || false);
+            assert!(result.stopped && result.changes.is_empty(), "archive {archive}, request {at}: {:?}", result.changes);
+            assert_eq!((waited, requests), (vec![WAIT], at + 1), "archive {archive}, request {at}");
+            assert!(still_there(&made.0, &made.1), "archive {archive}, request {at}");
+        }
+    }
 }

@@ -10,7 +10,13 @@
 //! items are read from their start (`SyncFolderItems` with no state), and set against what the
 //! owner had of them when he deleted it ([`Shown`]). Anything more keeps the folder on the server,
 //! and so does a folder under it that isn't a mail folder, or can't be read: the owner isn't shown
-//! it, and it may hold mail, or a mail folder (#3141).
+//! it, and it may hold mail, or a mail folder (#3141). One whose place the list doesn't say may be
+//! under it. The folder itself is gone only when no entry of the list is it, or may be it.
+//!
+//! `DeleteFolder` takes no condition on what the folder holds: what comes into a folder after it was
+//! read here, and before that request, goes with it. In between, a busy server may ask to be waited
+//! for, minutes at a time. So a check that had to wait after its first answer allows no deletion
+//! ([`Found::Stale`]), nor does one after which `DeleteFolder` had to wait: it is made again (`up.rs`).
 //!
 //! Every list is capped and every walk bounded; a check that can't be finished is no check, and
 //! the folder isn't deleted. Nothing read here is kept: the states the server gives are let go.
@@ -37,6 +43,9 @@ pub(crate) enum Found {
     Gone,
     /// How many folders and messages the server holds in it and under it that weren't shown.
     Unshown(u32),
+    /// Nothing that wasn't shown, but the server was too busy and was waited for after the first of
+    /// it was read: it may hold more by now, so the check is made again.
+    Stale,
     /// The check couldn't be finished: the folder isn't deleted.
     Unknown,
 }
@@ -47,11 +56,18 @@ impl<E: HttpExchange> Run<'_, E> {
     /// waits, unsent.
     pub(crate) async fn unshown(&mut self, id: &str, shown: &Shown) -> Result<Found, Asked> {
         let (shown_folders, shown_messages) = shown.sets();
-        // Every mail folder the server has, by the folder it lies in.
+        // Every mail folder the server has, by the folder it lies in (one moved while the list was
+        // read comes again in a later page: by both).
         let mut under: HashMap<String, Vec<String>> = HashMap::new();
         let mut known: HashSet<String> = HashSet::new();
         // The folders that can't be looked into, by the folder each lies in.
         let mut unchecked: HashSet<String> = HashSet::new();
+        // An entry the list passed over is the folder itself, or may be (its id couldn't be read).
+        let mut passed_over = false;
+        // The mail folders the list named, one named again counted again.
+        let mut listed = 0usize;
+        // The run's waits for a busy server when the first page of the list was in.
+        let mut waits = None;
         let mut state = String::new();
         let mut ended = false;
         // (No more pages than a run's read follows: a folder kept comes back only in that read.)
@@ -63,14 +79,21 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(stop @ Asked::Stop(_)) => return Err(stop),
                 Err(_) => return Ok(Found::Unknown),
             };
+            waits.get_or_insert(self.waits);
             for folder in page.changed {
-                if known.len() >= MAX_SHOWN_FOLDERS.saturating_mul(4) {
+                listed = listed.saturating_add(1);
+                if listed > MAX_SHOWN_FOLDERS.saturating_mul(4) {
                     return Ok(Found::Unknown);
                 }
-                if known.insert(folder.id.clone()) {
-                    under.entry(folder.parent).or_default().push(folder.id);
+                // (One whose place the list doesn't say may lie under the folder, #3141. Where the
+                // folder itself lies doesn't matter.)
+                if folder.parent.is_empty() && folder.id != id {
+                    unchecked.insert(String::new());
                 }
+                known.insert(folder.id.clone());
+                under.entry(folder.parent).or_default().push(folder.id);
             }
+            passed_over |= page.skipped_ids.iter().any(|skipped| skipped.is_empty() || skipped == id);
             // Mail folders the list couldn't read (no usable id or name), and those that aren't mail
             // folders.
             for parent in page.unreadable.into_iter().chain(page.not_mail) {
@@ -89,7 +112,7 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok(Found::Unknown);
         }
         if !known.contains(id) {
-            return Ok(Found::Gone);
+            return Ok(if passed_over { Found::Unknown } else { Found::Gone });
         }
         // The folder and those under it.
         let mut unshown = 0u32;
@@ -166,6 +189,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 if page.last {
                     break;
                 }
+            }
+            // (Enough to know: the folders after it are read when the check is made again.)
+            if unshown == 0 && waits != Some(self.waits) {
+                return Ok(Found::Stale);
             }
         }
         Ok(Found::Unshown(unshown))
