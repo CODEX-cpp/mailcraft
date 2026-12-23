@@ -3870,13 +3870,15 @@ impl MailApp {
         // (#1089): a new name for it forgets that password only, never the account's. Moving it
         // to another server forgets both: the account's password is kept for its two servers
         // together (the outgoing one would be sent it again the moment its own sign-in is off).
+        let oauth_changed = |before: &mailcraft_model::Account, after: &mailcraft_model::Account| {
+            before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+        };
         if let (Ok(_), Some(before)) = (&r, edited)
             && let Some(after) = self.session.mailbox.account(before.id).cloned()
         {
-            let oauth_changed = before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
-                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()));
-            let mail_key_changed =
-                oauth_changed || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
+            let mail_key_changed = oauth_changed(&before, &after)
+                || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
             if mail_key_changed {
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
@@ -3906,8 +3908,17 @@ impl MailApp {
                 // (The outgoing server's own sign-in is compared apart, as on an edit: undoing a
                 // change of it alone forgets that password only, never the account's.)
                 let [was_password, was_refresh, was_smtp] = was;
-                let now = self.session.mailbox.account(account).map(keys);
-                if now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                let after = self.session.mailbox.account(account).cloned();
+                let now = after.as_ref().map(keys);
+                // (Another client id or directory leaves a Microsoft account's names as they are.)
+                let same = after.as_ref().is_some_and(|after| Self::same_sign_in_identity(&was_account, after));
+                if !same || now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                    // Under the one name the store would give the other client's token back.
+                    if after.as_ref().is_some_and(|after| oauth_changed(&was_account, after))
+                        && now.as_ref().is_some_and(|[_, refresh, _]| *refresh == was_refresh)
+                    {
+                        self.forget_account_refresh(&was_account);
+                    }
                     self.passwords.remove(&account);
                     self.outgoing_passwords.remove(&account);
                     self.tokens.remove(&account);

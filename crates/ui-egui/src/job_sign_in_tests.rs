@@ -403,6 +403,35 @@ fn a_refusal_of_the_old_sign_in_leaves_the_new_ones_token() {
     assert_eq!(app.graph_tokens.get(&owner).map(|t| t.access.as_str()), Some("new-access"));
 }
 
+/// Undo and Redo of another client id or directory let go of the sign-in held for the one it had,
+/// in memory and in the credential store, where both have one name; of a change that is no part of
+/// the sign-in, they don't.
+#[test]
+fn undo_and_redo_of_another_client_or_directory_let_go_of_the_sign_in() {
+    let sign_in = |app: &mut MailApp, owner: Id, refresh: &str| {
+        app.tokens.insert(owner, tokens("an-access", refresh));
+        app.graph_tokens.insert(owner, tokens("an-access", refresh));
+        app.remember("refresh", owner, refresh);
+    };
+    for change in [Change::Client, Change::Tenant] {
+        let (mut app, owner, _, _, store) = window();
+        change.make(&mut app, owner);
+        for (command, refresh) in [("edit.undo", "of-the-changed"), ("edit.redo", "of-the-first")] {
+            sign_in(&mut app, owner, refresh);
+            assert!(store.holds(refresh) && app.secret_cache.values().any(|s| s == refresh));
+            app.execute(command, json!({})).unwrap();
+            assert!(!app.tokens.contains_key(&owner), "{change:?}, {command}");
+            assert!(!app.graph_tokens.contains_key(&owner), "{change:?}, {command}");
+            assert!(!store.holds(refresh) && !app.secret_cache.values().any(|s| s == refresh), "{change:?}, {command}");
+        }
+    }
+    let (mut app, owner, _, _, store) = window();
+    app.execute("account.edit", json!({"id": owner, "displayName": "Noor"})).unwrap();
+    sign_in(&mut app, owner, "kept");
+    app.execute("edit.undo", json!({})).unwrap();
+    assert!(app.tokens.contains_key(&owner) && app.graph_tokens.contains_key(&owner) && store.holds("kept"));
+}
+
 /// A job whose start noted nothing (none does that) keeps nothing.
 #[test]
 fn an_answer_without_a_note_keeps_nothing() {
@@ -413,28 +442,76 @@ fn an_answer_without_a_note_keeps_nothing() {
     assert!(!app.job_sign_in_held(JobKind::Rules, owner), "a note is good for one answer");
 }
 
-/// What keeps a token, in the credential store or for the session.
-const KEEPS: &[&str] = &["remember(\"refresh\"", "graph_tokens.insert(", "shared_calendar_tokens.insert(", "self.tokens.insert(", ".tokens.entry("];
+/// What keeps a token, in the credential store or for the session, or hands one to what does; as
+/// it reads with its white space taken out.
+const KEEPS: &[&str] = &[
+    "remember(\"refresh\"",
+    "okens.insert(",
+    "okens.entry(",
+    "secret_cache.insert(",
+    "store.set(",
+    ".adopt_tokens(",
+    ".adopt_tokens_covering(",
+    ".adopt_refresh(",
+    ".take_renewed(",
+    "signin::keep_refresh(",
+];
+
+/// Why the phones' core and what it uses of the host compare no sign-ins: an account's client,
+/// directory, provider and servers can't be changed there (its `account.edit` is what is kept
+/// offline alone), so a job's answer finds the sign-in it started with, or no account.
+const PHONE: &str = "nothing on a phone changes how an account signs in";
 
 /// Every function that keeps a token, with what makes sure it is the sign-in's the account has now.
 /// A new one is added here once it has such a check, and a row above when a job's answer reaches it.
 const KEEPERS: &[(&str, &str, &str)] = &[
+    ("account_setup.rs", "add_confirmed_signed_in", "the account was made with this sign-in just now"),
+    ("account_setup.rs", "convert_existing_google", "the account is compared with what the window opened on, and the edit is made with this sign-in"),
+    ("account_setup.rs", "reconnect_existing_google", "the account is compared with what the window opened on"),
     ("auto_replies.rs", "poll_auto_replies", "job_sign_in_held"),
     ("calendar_sync.rs", "keep_graph_tokens", "its callers: poll_calendar and poll_calendar_check (#2328), finish_search_renewal (search_identity)"),
     ("calendar_sync.rs", "seed_graph_token", "tests alone call it"),
     ("category_sync.rs", "poll_categories", "job_sign_in_held"),
+    ("dav_job.rs", "take_in_dav", "no sign-in token: a calendar server's password, let go of when the settings changed"),
+    ("dav_secret_read.rs", "remember_dav_password", "no sign-in token: a calendar server's password"),
+    ("dav_secret_read.rs", "take_in_dav_secrets", "no sign-in token: a calendar server's password"),
+    ("host/signin.rs", "keep", "in place of the token the check began with alone"),
+    ("host/signin.rs", "keep_refresh", "its callers: the phone's sign-in pages (mobile/accounts.rs)"),
+    ("host/signin.rs", "restore_refresh", "puts back what was kept before a sign-in that was refused"),
+    ("host/sync.rs", "adopt_refresh", PHONE),
+    ("host/sync.rs", "adopt_tokens", PHONE),
+    ("host/sync.rs", "adopt_tokens_covering", PHONE),
+    ("host/sync.rs", "finish", PHONE),
+    ("host/sync.rs", "remember", "its callers: adopt_tokens_covering and adopt_refresh"),
+    ("host/sync.rs", "take_renewed", "in place of the token the check began with alone"),
     ("inbox_pass.rs", "keep_inbox_tokens", "its callers: poll_graph (job_sign_in_held), take_in_given_way (sign_in_still)"),
-    ("lib.rs", "adopt_tokens", "the account was made with this sign-in just now"),
+    ("lib.rs", "adopt_tokens", "its callers, in account_setup.rs"),
     ("lib.rs", "poll_graph", "job_sign_in_held"),
     ("lib.rs", "poll_sign_in", "its own snapshot, same_sign_in_identity"),
     ("lib.rs", "remember", "its callers, all listed here: it keeps in memory what the store wouldn't take"),
+    ("mobile/accounts.rs", "grant_permission", PHONE),
+    ("mobile/accounts.rs", "permission_state", "take_renewed and keep: in place of the token the check began with alone"),
+    ("mobile/accounts.rs", "sign_in_microsoft", PHONE),
+    ("mobile/fetch.rs", "took_job", PHONE),
+    ("mobile/jobs.rs", "keep_refresh", PHONE),
+    ("mobile/sync.rs", "adopt", PHONE),
+    ("mobile/sync.rs", "adopt_refresh", PHONE),
+    ("mobile/sync.rs", "forget_sign_ins", "no token: the names of the entries"),
+    ("mobile/sync.rs", "note_keys", "no token: the names of the entries"),
+    ("mobile/sync.rs", "set_aside_index", "no token: the names of the entries"),
+    ("mobile/sync.rs", "take_renewed", "in place of the token the check began with alone"),
+    ("mobile/sync_api.rs", "sign_in", PHONE),
+    ("private_settings.rs", "key_from", "no token: the settings' key"),
     ("rule_sync.rs", "poll_rules", "job_sign_in_held"),
     ("scheduling.rs", "poll_free_busy", "job_sign_in_held"),
+    ("secret_read.rs", "poll_secret_read", "under the name it was read by; what was forgotten meanwhile is let go of"),
+    ("secret_read.rs", "read", "moves an entry from its old name to the account's"),
     ("server_search.rs", "finish_search_renewal", "search_identity"),
     ("server_sync.rs", "sync_signed_in", "its caller: poll_sign_in"),
     ("shared_calendars.rs", "keep_shared_calendar_tokens", "its caller: poll_calendar (#2328)"),
     ("shared_calendars.rs", "seed_shared_calendar_token", "tests alone call it"),
     ("shared_mailboxes.rs", "finish_shared_mail", "its caller: poll_graph (job_sign_in_held)"),
+    ("subscribed.rs", "keep_subscription_address", "no sign-in token: a subscribed calendar's address"),
     ("task_sync.rs", "poll_tasks", "the host's TasksJobs::poll (#2525)"),
 ];
 
@@ -453,10 +530,10 @@ fn sources(dir: &std::path::Path, from: &str, found: &mut Vec<(String, String)>)
     }
 }
 
-/// The functions of `text` that keep a token, up to its inline test modules.
+/// The functions of `text` that keep a token, up to its inline test modules, however their calls
+/// are laid out.
 fn keepers(text: &str) -> std::collections::BTreeSet<String> {
-    let mut within = String::new();
-    let mut found = std::collections::BTreeSet::new();
+    let mut functions = vec![(String::new(), String::new())];
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
         if line == "#[cfg(test)]" && lines.peek().is_some_and(|next| next.contains("mod ") && next.ends_with('{')) {
@@ -469,19 +546,43 @@ fn keepers(text: &str) -> std::collections::BTreeSet<String> {
         if let Some((before, after)) = code.split_once("fn ")
             && before.split_whitespace().all(|word| word.starts_with("pub") || ["async", "const", "crate)", "super)"].contains(&word))
         {
-            within = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            functions.push((after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect(), String::new()));
         }
-        if KEEPS.iter().any(|keeps| code.contains(keeps)) {
-            found.insert(within.clone());
+        if let Some((_, body)) = functions.last_mut() {
+            body.extend(code.chars().filter(|c| !c.is_whitespace()));
         }
     }
-    found
+    // A refresh token written over in the one that is held.
+    let written_over = |body: &str| {
+        body.contains("okens.get_mut(") && (body.replace(".refresh==", "").contains(".refresh=") || body.contains(".refresh.clone_from("))
+    };
+    functions.into_iter().filter(|(_, body)| KEEPS.iter().any(|keeps| body.contains(keeps)) || written_over(body)).map(|(name, _)| name).collect()
+}
+
+#[test]
+fn a_token_kept_is_seen_however_it_is_written() {
+    for keeps in [
+        "if let Some(kept) = self.tokens.get_mut(&account) {\n        kept.refresh = tokens.refresh;\n    }",
+        "self.graph_tokens\n        .get_mut(&account)\n        .map(|kept| kept.refresh.clone_from(&refresh));",
+        "self.secret_cache.insert(key, refresh);",
+        "self.remember(\n        \"refresh\",\n        account,\n        &refresh,\n    );",
+        "self.tokens\n        .insert(account, tokens);",
+    ] {
+        assert_eq!(keepers(&format!("fn it() {{\n    {keeps}\n}}\n")), ["it".to_string()].into(), "{keeps}");
+    }
+    for leaves in ["self.tokens.get(&account).map(|kept| kept.refresh.clone())", "self.tokens.get_mut(&account).filter(|kept| kept.refresh == old)"] {
+        assert!(keepers(&format!("fn it() {{\n    {leaves}\n}}\n")).is_empty(), "{leaves}");
+    }
 }
 
 #[test]
 fn every_place_that_keeps_a_token_is_known() {
     let mut files = Vec::new();
-    sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "", &mut files);
+    // (The phones' core and what both share keep them too.)
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for (dir, from) in [("ui-egui", ""), ("host", "host/"), ("mobile", "mobile/")] {
+        sources(&crates.join(dir).join("src"), from, &mut files);
+    }
     let mut found: Vec<(String, String)> =
         files.iter().flat_map(|(file, text)| keepers(text).into_iter().map(|function| (file.clone(), function))).collect();
     found.sort();
