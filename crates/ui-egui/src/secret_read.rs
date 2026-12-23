@@ -152,7 +152,6 @@ impl MailApp {
     pub(crate) fn secrets_tick(&mut self) {
         self.poll_dav_forgetting();
         self.poll_secret_read();
-        self.retry_kept_sign_ins();
         if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
         }
@@ -162,60 +161,6 @@ impl MailApp {
         if (remember || migrate) && self.secrets_asked != Some((opening, remember)) {
             self.secrets_asked = Some((opening, remember));
             self.start_secret_read(migrate);
-        }
-    }
-
-    /// Remembering is off and names of the credential store are still noted: once a session, on a
-    /// thread of its own (the store may be locked), their entries are deleted, and a name goes
-    /// once the store has shown its entry is gone (#3186).
-    fn retry_kept_sign_ins(&mut self) {
-        // (Remembering is on again: the names stay, and the thread stops at its next one, since
-        // nobody listens.)
-        if self.ui.remember_sign_in {
-            self.kept_retry = None;
-            return;
-        }
-        if let Some(answers) = self.kept_retry.take() {
-            loop {
-                match answers.try_recv() {
-                    Ok((key, true, _)) => self.ui.remembered_keys.retain(|k| *k != key),
-                    Ok((_, false, trouble)) => self.secrets_trouble = trouble.or(self.secrets_trouble),
-                    Err(mpsc::TryRecvError::Empty) => {
-                        self.kept_retry = Some(answers);
-                        return;
-                    }
-                    Err(mpsc::TryRecvError::Disconnected) => break,
-                }
-            }
-            if let Some(said) = self.kept_notice() {
-                self.status(said);
-            }
-            return;
-        }
-        if self.kept_tried || self.data_removed || self.secret_read.is_some() {
-            return;
-        }
-        let Some(store) = self.services.secrets.clone() else { return };
-        self.kept_tried = true;
-        let keys = self.ui.remembered_keys.clone();
-        if keys.is_empty() {
-            return;
-        }
-        let (send, receive) = mpsc::channel();
-        let job = std::thread::Builder::new().name("secret-forget".into()).spawn(move || {
-            for key in keys {
-                let (left, trouble) = crate::delete_and_check(&*store, vec![key.clone()]);
-                let gone = left.is_empty();
-                // (Said after each, so that none is deleted once nobody listens; and a store that
-                // can't be used is not asked again: it could prompt for every name.)
-                if send.send((key, gone, trouble)).is_err() || (!gone && trouble.is_some()) {
-                    return;
-                }
-            }
-        });
-        match job {
-            Ok(_) => self.kept_retry = Some(receive),
-            Err(e) => log::warn!("couldn't start removing kept sign-ins from the credential store: {e}"),
         }
     }
 
@@ -237,6 +182,7 @@ impl MailApp {
             // brings anyway, started before its settings changed, is let go if no account's
             // settings give that name, as a password of the servers' own, any more.)
             let dav_now = self.dav_own_secret_keys();
+            let asked = !brought.answers.is_empty();
             for (key, secret) in brought.answers {
                 let stale = key.starts_with(mailcraft_host::secrets::DAV_PASSWORD) && !dav_now.contains(&key);
                 if let Some(secret) = secret.filter(|_| !stale) {
@@ -254,6 +200,9 @@ impl MailApp {
             }
             if let Some(trouble) = brought.trouble {
                 self.note_secret_trouble(trouble);
+            } else if asked {
+                // (The store answers: what it said before is over.)
+                self.secrets_trouble = None;
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.

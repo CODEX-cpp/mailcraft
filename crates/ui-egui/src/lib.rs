@@ -1033,50 +1033,39 @@ impl Delivered {
 
 pub use mailcraft_host::{SecretError, SecretStore, StoreTrouble};
 
-/// Delete each of `keys` from the credential store: those it has not shown to be gone, and why it
-/// couldn't be used, when it said. A store that is locked or doesn't answer isn't asked about the
-/// rest (each could prompt the owner once more): they count as left (#3186).
-pub(crate) fn delete_and_check(store: &dyn SecretStore, keys: Vec<String>) -> (Vec<String>, Option<StoreTrouble>) {
-    // (Trouble from before says nothing of these; it is handed on when they all went.)
-    let earlier = store.take_trouble();
-    let mut left = Vec::new();
+/// Delete each of `keys` from the credential store: those it has not shown to be gone, the ones it
+/// was not asked about first and the ones that failed last, so that a later try begins with those
+/// that didn't stop this one. An entry can fail for its own sake (one another program made, on
+/// macOS), so one that fails is passed over; but each failure may be a prompt dismissed, so a store
+/// that is shut, or fails a second time, isn't asked about the rest (#3186).
+pub(crate) fn delete_and_check(store: &dyn SecretStore, keys: Vec<String>) -> Vec<String> {
+    // (Trouble from before says nothing of these.)
+    let _ = store.take_trouble();
+    let mut failed = Vec::new();
+    let mut troubled = false;
     let mut keys = keys.into_iter();
-    while let Some(key) = keys.next() {
+    for key in keys.by_ref() {
         let gone = store.remove(&key).is_ok() && matches!(store.read(&key), Ok(None));
-        let trouble = store.take_trouble();
-        if !gone || trouble.is_some() {
-            left.push(key);
+        let trouble = store.take_trouble().is_some();
+        if !gone || trouble {
+            failed.push(key);
         }
-        if trouble.is_some() {
-            left.extend(keys);
-            return (left, trouble);
+        if trouble && (troubled || store.shut()) {
+            break;
         }
+        troubled |= trouble;
     }
-    let earlier = earlier.filter(|_| left.is_empty());
-    (left, earlier)
-}
-
-fn store_trouble_why(trouble: StoreTrouble) -> &'static str {
-    match trouble {
-        StoreTrouble::Unavailable => tl!("No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"),
-        StoreTrouble::Locked => tl!("The system's credential store is locked, or unlocking it was refused"),
-    }
+    keys.chain(failed).collect()
 }
 
 /// What the owner is told when the system's credential store couldn't keep or give back a
 /// sign-in: in the status bar once, and under the switch in File › Options.
 pub fn store_trouble_notice(trouble: StoreTrouble) -> String {
-    let why = store_trouble_why(trouble);
+    let why = match trouble {
+        StoreTrouble::Unavailable => tl!("No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"),
+        StoreTrouble::Locked => tl!("The system's credential store is locked, or unlocking it was refused"),
+    };
     i18n::fmt(tl!("{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."), &[("why", why)])
-}
-
-/// The same in the report of Remove MailCraft's data; `stayed`: entries may still be in the store.
-pub(crate) fn store_removal_notice(trouble: StoreTrouble, stayed: bool) -> String {
-    if !stayed {
-        return store_trouble_notice(trouble);
-    }
-    let why = store_trouble_why(trouble);
-    i18n::fmt(tl!("{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."), &[("why", why)])
 }
 
 /// Whether bytes are an SVG drawing by how they begin, as the reading pane tells one that it
@@ -2235,11 +2224,6 @@ pub struct MailApp {
     secrets_asked: Option<(u64, bool)>,
     /// The names of the entries noted when a forget of them all began ([`MailApp::secrets_forgotten`]).
     secrets_noted: Vec<String>,
-    /// Whether the entries that stayed when remembering was turned off were tried again, or
-    /// needn't be, this session; and what the thread at it finds: each name, whether its entry is
-    /// gone, and the store's trouble ([`secret_read`], #3186).
-    kept_tried: bool,
-    kept_retry: Option<Receiver<(String, bool, Option<StoreTrouble>)>>,
     /// Send/Receive the owner asked for, held until the store has answered.
     sync_after_secrets: Vec<Value>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
@@ -2731,8 +2715,6 @@ impl MailApp {
             secret_read: None,
             secrets_asked: None,
             secrets_noted: Vec::new(),
-            kept_tried: false,
-            kept_retry: None,
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             shared_address_judged: None,
@@ -4535,25 +4517,24 @@ impl MailApp {
 
     /// Delete every entry MailCraft put in the credential store: those noted in `remembered_keys`
     /// (whichever mailbox they were for), those of this mailbox's accounts, and the old names.
-    /// Gives the names of the ones that may still be there afterwards, and the store's trouble.
-    pub(crate) fn forget_every_secret(&mut self) -> (Vec<String>, Option<StoreTrouble>) {
-        // (Without a store nothing was asked, so no name goes.)
-        let Some(store) = self.services.secrets.clone() else { return (Vec::new(), None) };
-        let (left, trouble) = delete_and_check(store.as_ref(), self.secret_keys_to_forget());
-        (self.secrets_forgotten(left, trouble.is_some()), trouble)
+    /// Gives the names of the ones that may still be there afterwards.
+    pub(crate) fn forget_every_secret(&mut self) -> Vec<String> {
+        // (Without a store nothing is asked, so no name goes.)
+        let Some(store) = self.services.secrets.clone() else { return Vec::new() };
+        self.check_secret_store();
+        let left = delete_and_check(store.as_ref(), self.secret_keys_to_forget());
+        self.secrets_forgotten(left.clone());
+        left
     }
 
-    /// Remembering is off: every entry goes, and the owner is told when some may have stayed.
-    fn stop_remembering(&mut self) {
-        let (left, trouble) = self.forget_every_secret();
-        match trouble {
-            Some(trouble) if left.is_empty() => self.note_secret_trouble(trouble),
-            Some(trouble) => self.secrets_trouble = Some(trouble),
-            None => {}
+    /// Remembering is off: every entry goes, and the owner is told when some may have stayed. Run
+    /// again by the button beside that notice; never by itself, since a sign-in the owner has
+    /// remembered again meanwhile would go too (#3186).
+    pub(crate) fn stop_remembering(&mut self) {
+        if self.forget_every_secret().is_empty() {
+            // (The store works: what it said before is over.)
+            self.secrets_trouble = None;
         }
-        // (Tried again at the next start, not in the next frame. But a read under way may still
-        // note entries: those are tried once it is done, unless the store just said no.)
-        self.kept_tried = trouble.is_some() || self.secret_read.is_none();
         if let Some(said) = self.kept_notice() {
             self.status(said);
         }
@@ -4561,30 +4542,17 @@ impl MailApp {
 
     /// What the owner is told, in the status bar and File › Options, while remembering is off and
     /// entries of the credential store aren't known to be gone.
-    pub(crate) fn kept_notice(&self) -> Option<String> {
-        if self.ui.remember_sign_in || self.ui.remembered_keys.is_empty() {
-            return None;
-        }
-        Some(match self.secrets_trouble {
-            Some(trouble) => i18n::fmt(
-                tl!(
-                    "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-                ),
-                &[("why", store_trouble_why(trouble))],
-            ),
-            None => tln!(
-                self.ui.remembered_keys.len(),
-                "{n} remembered sign-in could not be removed from the credential store",
-                "{n} remembered sign-ins could not be removed from the credential store"
-            ),
+    pub(crate) fn kept_notice(&self) -> Option<&'static str> {
+        (!self.ui.remember_sign_in && !self.ui.remembered_keys.is_empty()).then(|| {
+            tl!(
+                "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+            )
         })
     }
 
     /// The names [`Self::forget_every_secret`] deletes, with what the window keeps about them
     /// taken (the work on the store itself is [`delete_and_check`], which may go on another thread).
     pub(crate) fn secret_keys_to_forget(&mut self) -> Vec<String> {
-        // (A retry under way stops: what it finds is of before this.)
-        self.kept_retry = None;
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
@@ -4593,8 +4561,9 @@ impl MailApp {
             }
             keys.extend(Self::dav_secret_keys(a));
         }
-        keys.sort();
-        keys.dedup();
+        // (In this order: the names a try before this one failed at are last.)
+        let mut seen = std::collections::HashSet::new();
+        keys.retain(|key| seen.insert(key.clone()));
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it.
         if self.dav.secrets.is_reading() {
@@ -4603,20 +4572,16 @@ impl MailApp {
         keys
     }
 
-    /// What is left to note once the entries were deleted: the names in `left`, given back. When
-    /// the store couldn't be used (`troubled`) only those noted before: the others are names an
-    /// entry could have, and the store said nothing of them.
-    pub(crate) fn secrets_forgotten(&mut self, mut left: Vec<String>, troubled: bool) -> Vec<String> {
+    /// What is left to note once the entries were deleted: the names that may still be there, also
+    /// of entries never noted, which the store couldn't say are not. Gives those noted before.
+    pub(crate) fn secrets_forgotten(&mut self, left: Vec<String>) -> Vec<String> {
         let noted = std::mem::take(&mut self.secrets_noted);
-        if troubled {
-            left.retain(|key| noted.contains(key));
-        }
         self.ui.remembered_keys = left.clone();
         // The addresses of subscribed calendars already read stay in memory for the session (the
         // owner turned remembering off, not the calendars): they are off the store, not off the window.
         self.keep_read_subscription_addresses();
         self.secret_cache.clear();
-        left
+        left.into_iter().filter(|key| noted.contains(key)).collect()
     }
 
     /// Tell the owner, once a session, when the system's credential store can't be used, so that
@@ -4632,7 +4597,7 @@ impl MailApp {
         }
     }
 
-    pub(crate) fn note_secret_trouble(&mut self, trouble: StoreTrouble) {
+    fn note_secret_trouble(&mut self, trouble: StoreTrouble) {
         if self.secrets_trouble.is_none() {
             self.secrets_trouble = Some(trouble);
             self.status(store_trouble_notice(trouble));
@@ -4668,8 +4633,7 @@ impl MailApp {
             .flat_map(|kind| Self::secret_keys_of(kind, a))
             .chain(dav);
         for key in named {
-            store.delete(&key);
-            if store.get(&key).is_none() {
+            if store.remove(&key).is_ok() && store.get(&key).is_none() {
                 gone.push(key);
             }
         }
@@ -4692,8 +4656,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return };
         let mut gone = Vec::new();
         for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
+            if store.remove(&key).is_ok() && store.get(&key).is_none() {
                 gone.push(key);
             }
         }
@@ -4714,8 +4677,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return };
         let mut gone = Vec::new();
         for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
+            if store.remove(&key).is_ok() && store.get(&key).is_none() {
                 gone.push(key);
             }
         }

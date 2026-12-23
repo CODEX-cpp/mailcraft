@@ -16242,6 +16242,12 @@ msgstr "Usuń kalendarz udostępniony"
 msgid "Remove Shared Mailbox"
 msgstr "Usuń udostępnioną skrzynkę pocztową"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Usuń logowania"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19501,6 +19507,12 @@ msgstr "Część z nich jest w kalendarzach pokazanych tam, gdzie wybrano godzin
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Część z nich zaprasza osoby na nowe spotkanie, a część informuje je o zmianie: wytnij je po jednym, aby o każdy zapytano osobno. Nic nie zostało zmienione."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Niektóre zapamiętane logowania mogą nadal znajdować się w magazynie poświadczeń systemu. Odblokuj go, jeśli jest zablokowany, a następnie naciśnij Usuń logowania w Plik › Opcje."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28769,6 +28781,12 @@ msgid "someone@example.org or @example.org"
 msgstr "ktos@example.org lub @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "coś, co MailCraft tam zapisał, może nadal tam być: odblokuj magazyn, jeśli jest zablokowany, znajdź wpisy o nazwie MailCraft i usuń je"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -33021,15 +33039,6 @@ msgstr[1] "{n} problemy"
 msgstr[2] "{n} problemów"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
-msgstr[1] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
-msgstr[2] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33488,20 +33497,8 @@ msgstr "{why} To, co zostało już zaimportowane, pozostaje; zaimportuj plik pon
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, więc zapamiętane logowania mogą się w nim nadal znajdować. MailCraft spróbuje ponownie przy następnym uruchomieniu; aby spróbować teraz, włącz i ponownie wyłącz zapamiętywanie."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, więc logowania nie są zapamiętywane: MailCraft pyta ponownie przy każdym uruchomieniu."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, więc to, co MailCraft w nim zapisał, może nadal tam być: znajdź wpisy o nazwie MailCraft i usuń je."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33613,6 +33610,13 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
+#~ msgstr[1] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
+#~ msgstr[2] "Zapamiętane logowania, których nie można było usunąć z magazynu poświadczeń: {n}"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -15372,6 +15372,12 @@ msgstr "Freigegebenen Kalender entfernen"
 msgid "Remove Shared Mailbox"
 msgstr "Freigegebenes Postfach entfernen"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Anmeldungen entfernen"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
@@ -18500,6 +18506,12 @@ msgstr "Einige davon sind in den Kalendern, die dort angezeigt werden, wo die Ze
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Einige davon laden die Teilnehmer zu einer neuen Besprechung ein, andere teilen ihnen eine Änderung mit: Schneiden Sie sie einzeln aus, damit zu jedem einzeln gefragt wird. Es wurde nichts geändert."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Einige gespeicherte Anmeldungen sind möglicherweise noch im Anmeldeinformationsspeicher des Systems. Entsperren Sie ihn, falls er gesperrt ist, und klicken Sie dann unter Datei › Optionen auf „Anmeldungen entfernen“."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -27300,6 +27312,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org oder @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "etwas, das MailCraft dort gespeichert hat, ist möglicherweise noch vorhanden: Entsperren Sie ihn, falls er gesperrt ist, suchen Sie nach Einträgen mit dem Namen MailCraft und löschen Sie sie"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -31263,13 +31281,6 @@ msgstr[0] "{n} Problem"
 msgstr[1] "{n} Probleme"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} gespeicherte Anmeldung konnte nicht aus dem Anmeldeinformationsspeicher entfernt werden"
-msgstr[1] "{n} gespeicherte Anmeldungen konnten nicht aus dem Anmeldeinformationsspeicher entfernt werden"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -31680,20 +31691,8 @@ msgstr "{why} Was bereits importiert wurde, bleibt erhalten; importieren Sie die
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, daher können gespeicherte Anmeldungen noch darin sein. MailCraft versucht es beim nächsten Start erneut; um es jetzt zu versuchen, schalten Sie das Speichern ein und wieder aus."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, daher werden Anmeldungen nicht gespeichert: MailCraft fragt bei jedem Start erneut."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, daher kann noch vorhanden sein, was MailCraft darin gespeichert hat: Suchen Sie nach Einträgen mit dem Namen MailCraft und löschen Sie sie."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -31804,6 +31803,11 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} gespeicherte Anmeldung konnte nicht aus dem Anmeldeinformationsspeicher entfernt werden"
+#~ msgstr[1] "{n} gespeicherte Anmeldungen konnten nicht aus dem Anmeldeinformationsspeicher entfernt werden"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

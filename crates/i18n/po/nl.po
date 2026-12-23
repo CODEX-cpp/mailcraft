@@ -15748,6 +15748,12 @@ msgstr "Gedeelde agenda verwijderen"
 msgid "Remove Shared Mailbox"
 msgstr "Gedeeld postvak verwijderen"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Aanmeldingen verwijderen"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18898,6 +18904,12 @@ msgstr "Sommige staan in de agenda's die getoond worden waar de tijd gekozen is 
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Sommige nodigen de mensen uit voor een nieuwe vergadering en andere melden hun een wijziging: knip ze een voor een, zodat over elk apart wordt gevraagd. Er is niets gewijzigd."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Sommige onthouden aanmeldingen staan mogelijk nog in de referentieopslag van het systeem. Ontgrendel deze als die vergrendeld is en druk dan op Aanmeldingen verwijderen bij Bestand › Opties."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28048,6 +28060,12 @@ msgid "someone@example.org or @example.org"
 msgstr "naam@example.org of @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "iets wat MailCraft daar bewaarde, staat er mogelijk nog: ontgrendel de opslag als die vergrendeld is, zoek naar vermeldingen met de naam MailCraft en verwijder ze"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32166,14 +32184,6 @@ msgstr[0] "{n} probleem"
 msgstr[1] "{n} problemen"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} onthouden aanmelding kon niet uit de referentieopslag worden verwijderd"
-msgstr[1] "{n} onthouden aanmeldingen konden niet uit de referentieopslag worden verwijderd"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -32606,20 +32616,8 @@ msgstr "{why} Wat er eerder binnenkwam, blijft; importeer het bestand opnieuw vo
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, waardoor onthouden aanmeldingen er nog in kunnen staan. MailCraft probeert het opnieuw bij de volgende start; om het nu te proberen, zet u het onthouden aan en weer uit."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, waardoor aanmeldingen niet worden onthouden: MailCraft vraagt het opnieuw telkens wanneer het start."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, waardoor wat MailCraft erin bewaarde er nog kan staan: zoek naar vermeldingen met de naam MailCraft en verwijder ze."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32730,6 +32728,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} onthouden aanmelding kon niet uit de referentieopslag worden verwijderd"
+#~ msgstr[1] "{n} onthouden aanmeldingen konden niet uit de referentieopslag worden verwijderd"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

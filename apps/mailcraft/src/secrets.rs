@@ -71,6 +71,52 @@ mod os {
         Ok(store)
     }
 
+    /// Whether the store is shut now, asked without a prompt.
+    type Shut = Box<dyn Fn() -> bool + Send + Sync>;
+
+    /// Whether a collection of the Secret Service is locked, or it can't be asked: then finding
+    /// nothing says nothing, since a service may leave what is locked out of a search (KeePassXC
+    /// answers with success and no items) (#3186).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn collection_locked() -> bool {
+        use zbus::blocking::{Proxy, connection, proxy};
+        use zbus::zvariant::OwnedObjectPath;
+        /// Longest a question waits for its answer; the first that fails is the last.
+        const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+        const BUS_NAME: &str = "org.freedesktop.secrets";
+        let asked = || -> zbus::Result<bool> {
+            let bus = connection::Builder::session()?.method_timeout(WAIT).build()?;
+            let at = |path: OwnedObjectPath, interface: &'static str| -> zbus::Result<Proxy<'_>> {
+                proxy::Builder::new(&bus)
+                    .destination(BUS_NAME)?
+                    .path(path)?
+                    .interface(interface)?
+                    .cache_properties(zbus::proxy::CacheProperties::No)
+                    .build()
+            };
+            let root = OwnedObjectPath::try_from("/org/freedesktop/secrets")?;
+            let collections: Vec<OwnedObjectPath> = at(root, "org.freedesktop.Secret.Service")?.get_property("Collections")?;
+            any_locked(collections, |path| at(path, "org.freedesktop.Secret.Collection")?.get_property("Locked"))
+        };
+        asked().unwrap_or(true)
+    }
+
+    /// Whether one of `collections` is locked by what `locked` says of each. None at all counts as
+    /// locked (KeePassXC with its database closed), as do more than anybody has.
+    #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+    pub(super) fn any_locked<C, E>(collections: Vec<C>, locked: impl Fn(C) -> Result<bool, E>) -> Result<bool, E> {
+        const MOST: usize = 64;
+        if collections.is_empty() || collections.len() > MOST {
+            return Ok(true);
+        }
+        for collection in collections {
+            if locked(collection)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether an error says the store itself can't be used, and how, rather than that nothing is
     /// kept under a key or that one entry is unreadable. Decided from the error's kind alone,
     /// never from its text.
@@ -115,18 +161,30 @@ mod os {
         /// couldn't be reached (a Secret Service started, or started again, after the window).
         store: Mutex<Option<Arc<CredentialStore>>>,
         connect: Connect,
+        shut: Shut,
     }
 
     impl Default for OsStore {
         fn default() -> Self {
-            Self::with(Box::new(connect))
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            let shut: Shut = Box::new(collection_locked);
+            // (Windows and macOS say so themselves, with an error.)
+            #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+            let shut: Shut = Box::new(|| false);
+            Self::with_shut(Box::new(connect), shut)
         }
     }
 
     impl OsStore {
-        /// A store that opens what `connect` gives: the system's, or in tests a mock.
+        /// A store that opens what `connect` gives, a mock that is never shut.
+        #[cfg(test)]
         pub(super) fn with(connect: Connect) -> Self {
-            Self { trouble: Mutex::new(None), store: Mutex::new(None), connect }
+            Self::with_shut(connect, Box::new(|| false))
+        }
+
+        /// A store that opens what `connect` gives, and is shut when `shut` says so.
+        pub(super) fn with_shut(connect: Connect, shut: Shut) -> Self {
+            Self { trouble: Mutex::new(None), store: Mutex::new(None), connect, shut }
         }
 
         /// Remember why the store couldn't be used, when that is what `e` says.
@@ -211,6 +269,7 @@ mod os {
 
         /// Delete all that is kept under `key`, and say whether it is gone. The first time the
         /// store can't be used is the last it is asked: every question could prompt again (#3186).
+        /// Finding nothing shows it is gone only while no part of the store is shut.
         fn sweep(&self, key: &str) -> Result<bool, StoreTrouble> {
             // A failed older write may have stored #0, #1... without ever committing #n.
             // A damaged or stale #n can also underestimate the parts. Probe #0 or the
@@ -222,33 +281,37 @@ mod os {
                 None if self.present(key, "0")? || self.present(key, "n")? => MAX_PIECES,
                 None => 0,
             };
-            let mut gone = true;
+            let (mut gone, mut found) = (true, false);
             for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
                 let Some(e) = self.entry(key, &part)? else { continue };
                 // Nothing kept under the key is what deleting wants anyway; an entry the
                 // store finds more than once goes in each place it is found.
                 match e.delete_credential() {
-                    Err(Error::Ambiguous(found)) => {
+                    Err(Error::Ambiguous(items)) => {
+                        found = true;
                         // (One item listed twice is gone after the first: the second's
                         // complaint says nothing about the store. So a complaint counts only
                         // while something is still kept under the name: then a sign-in the
                         // owner let go of is still readable, and they are told, #2622 review.)
-                        let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
+                        let done: Vec<_> = items.iter().map(Entry::delete_credential).collect();
                         if done.iter().any(Result::is_err) && self.present(key, &part)? {
                             if let Some(t) = done.iter().find_map(|d| d.as_ref().err().and_then(trouble)) {
                                 self.note_trouble(t);
                                 return Err(t);
                             }
-                            log::warn!("credential store: an entry found {} times couldn't all be deleted", found.len());
+                            log::warn!("credential store: an entry found {} times couldn't all be deleted", items.len());
                             gone = false;
                         }
                     }
                     Err(Error::NoEntry) => {}
                     // (An error that isn't the store's trouble still leaves the entry there.)
-                    done => gone &= self.told(done)?.is_some(),
+                    done => {
+                        found = true;
+                        gone &= self.told(done)?.is_some();
+                    }
                 }
             }
-            Ok(gone)
+            Ok(gone && (found || !(self.shut)()))
         }
     }
 
@@ -295,6 +358,10 @@ mod os {
 
         fn remove(&self, key: &str) -> Result<(), SecretError> {
             if self.sweep(key) == Ok(true) { Ok(()) } else { Err(SecretError::Refused) }
+        }
+
+        fn shut(&self) -> bool {
+            (self.shut)()
         }
 
         fn take_trouble(&self) -> Option<StoreTrouble> {

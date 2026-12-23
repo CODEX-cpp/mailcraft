@@ -16187,6 +16187,12 @@ msgstr "共有予定表の削除"
 msgid "Remove Shared Mailbox"
 msgstr "共有メールボックスの削除"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "サインインを削除"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19437,6 +19443,12 @@ msgstr "これらの一部は時刻を選んだ場所に表示されている予
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "これらの一部は出席者を新しい会議に招待し、一部は変更を通知します: それぞれについて個別に確認が出るよう、1 件ずつ切り取ってください。変更は行われていません。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "記憶されたサインインの一部が、システムの資格情報ストアにまだ残っている可能性があります。ロックされている場合は解除し、[ファイル] › [オプション] で [サインインを削除] を押してください。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28631,6 +28643,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org または @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "MailCraft が保存したものがまだ残っている可能性があります。ロックされている場合は解除し、MailCraft という名前の項目を探して削除してください"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32639,13 +32657,6 @@ msgid_plural "{n} problems"
 msgstr[0] "問題 {n} 件"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "記憶されたサインイン {n} 件を資格情報ストアから削除できませんでした"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33052,20 +33063,8 @@ msgstr "{why} 取り込まれたものは残ります。残りは、もう一度
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}。そのため、記憶されたサインインがまだ残っている可能性があります。MailCraft は次回の起動時にもう一度試します。今すぐ試すには、記憶をオンにしてから再度オフにしてください。"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}。そのため、サインインは記憶されません。MailCraft は起動のたびにもう一度確認します。"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}。そのため、MailCraft が保存した内容がまだ残っている可能性があります。MailCraft という名前の項目を探して削除してください。"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33175,6 +33174,11 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "記憶されたサインイン {n} 件を資格情報ストアから削除できませんでした"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

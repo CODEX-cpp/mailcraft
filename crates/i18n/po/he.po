@@ -16214,6 +16214,12 @@ msgstr "הסרת לוח שנה משותף"
 msgid "Remove Shared Mailbox"
 msgstr "הסרת תיבת דואר משותפת"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "הסרת פרטי התחברות"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19469,6 +19475,12 @@ msgstr "חלק מאלה נמצאים בלוחות השנה שהוצגו במקו
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "חלק מאלה מזמינים את האנשים לפגישה חדשה וחלק מודיעים להם על שינוי: יש לגזור אותם אחד אחד, כך שכל אחד ייבדק בנפרד. דבר לא שונה."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "ייתכן שחלק מפרטי ההתחברות שנשמרו עדיין נמצאים במאגר פרטי ההתחברות של המערכת. יש לפתוח אותו אם הוא נעול, ואז ללחוץ על הסרת פרטי התחברות תחת קובץ › אפשרויות."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28704,6 +28716,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org או @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "ייתכן שמשהו ש-MailCraft שמר שם עדיין נמצא שם: יש לפתוח אותו אם הוא נעול, לחפש רשומות בשם MailCraft ולמחוק אותן"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32834,14 +32852,6 @@ msgstr[0] "{n} בעיה"
 msgstr[1] "{n} בעיות"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "לא ניתן היה להסיר {n} התחברות שמורה ממאגר פרטי ההתחברות"
-msgstr[1] "לא ניתן היה להסיר {n} התחברויות שמורות ממאגר פרטי ההתחברות"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33274,20 +33284,8 @@ msgstr "{why} מה שכבר יובא יישמר; יש לייבא שוב את ה�
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, ולכן ייתכן שפרטי התחברות שנשמרו עדיין נמצאים בו. MailCraft ינסה שוב בהפעלה הבאה; כדי לנסות עכשיו, יש להפעיל את השמירה ולכבות אותה שוב."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCraft ישאל שוב בכל הפעלה."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, ולכן ייתכן שמה ש-MailCraft שמר בו עדיין נמצא שם: יש לחפש רשומות בשם MailCraft ולמחוק אותן."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33398,6 +33396,12 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "לא ניתן היה להסיר {n} התחברות שמורה ממאגר פרטי ההתחברות"
+#~ msgstr[1] "לא ניתן היה להסיר {n} התחברויות שמורות ממאגר פרטי ההתחברות"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

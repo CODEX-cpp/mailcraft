@@ -16238,6 +16238,12 @@ msgstr "Eliminare calendar partajat"
 msgid "Remove Shared Mailbox"
 msgstr "Eliminare cutie poștală partajată"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Elimină conectările"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19497,6 +19503,12 @@ msgstr "Unele sunt în calendarele afișate acolo unde s-a ales ora, iar altele 
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Unele invită oamenii la o întâlnire nouă, iar altele îi anunță de o schimbare: decupați-le pe rând, ca fiecare să fie întrebată separat. Nu s-a schimbat nimic."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Unele conectări memorate pot fi încă în depozitul de acreditări al sistemului. Deblocați-l dacă este blocat, apoi apăsați Elimină conectările în Fișier › Opțiuni."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28762,6 +28774,12 @@ msgid "someone@example.org or @example.org"
 msgstr "cineva@example.org sau @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "ceva ce a păstrat MailCraft acolo poate fi încă acolo: deblocați-l dacă este blocat, căutați intrările cu numele MailCraft și ștergeți-le"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -33013,15 +33031,6 @@ msgstr[1] "{n} probleme"
 msgstr[2] "{n} de probleme"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} conectare memorată nu a putut fi eliminată din depozitul de acreditări"
-msgstr[1] "{n} conectări memorate nu au putut fi eliminate din depozitul de acreditări"
-msgstr[2] "{n} de conectări memorate nu au putut fi eliminate din depozitul de acreditări"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33480,20 +33489,8 @@ msgstr "{why} Ce a intrat înainte rămâne; importați din nou fișierul pentru
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, deci conectările memorate pot fi încă în el. MailCraft încearcă din nou la următoarea pornire; pentru a încerca acum, activați și dezactivați din nou memorarea."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, deci conectările nu sunt memorate: MailCraft întreabă din nou la fiecare pornire."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, deci ceea ce a păstrat MailCraft în el poate fi încă acolo: căutați intrările cu numele MailCraft și ștergeți-le."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33605,6 +33602,13 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} conectare memorată nu a putut fi eliminată din depozitul de acreditări"
+#~ msgstr[1] "{n} conectări memorate nu au putut fi eliminate din depozitul de acreditări"
+#~ msgstr[2] "{n} de conectări memorate nu au putut fi eliminate din depozitul de acreditări"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -156,8 +156,7 @@ impl MailApp {
         }
         self.secret_cache.remove(name);
         let Some(store) = &self.services.secrets else { return };
-        store.delete(name);
-        let gone = store.get(name).is_none();
+        let gone = store.remove(name).is_ok() && store.get(name).is_none();
         // (As `forget_account_secrets` does: a name whose delete failed stays listed, and the owner is told.)
         match store.take_trouble() {
             Some(trouble) => self.note_secret_trouble(trouble),

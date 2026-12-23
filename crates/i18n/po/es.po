@@ -16196,6 +16196,12 @@ msgstr "Quitar calendario compartido"
 msgid "Remove Shared Mailbox"
 msgstr "Quitar buzón compartido"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Quitar inicios de sesión"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19443,6 +19449,12 @@ msgstr "Algunos están en los calendarios que se muestran donde se eligió la ho
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Algunos invitan a las personas a una reunión nueva y otros les avisan de un cambio: córtelos de uno en uno, para que se pregunte por cada uno por separado. No se ha cambiado nada."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Puede que algunos inicios de sesión recordados sigan en el almacén de credenciales del sistema. Desbloquéelo si está bloqueado y pulse Quitar inicios de sesión en Archivo › Opciones."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28667,6 +28679,12 @@ msgid "someone@example.org or @example.org"
 msgstr "alguien@example.org o @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "puede que algo que MailCraft guardó siga ahí: desbloquéelo si está bloqueado, busque las entradas con el nombre MailCraft y elimínelas"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32795,14 +32813,6 @@ msgstr[0] "{n} problema"
 msgstr[1] "{n} problemas"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "No se pudo quitar {n} inicio de sesión recordado del almacén de credenciales"
-msgstr[1] "No se pudieron quitar {n} inicios de sesión recordados del almacén de credenciales"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33232,20 +33242,8 @@ msgstr "{why} Lo que llegó antes se conserva; importe el archivo de nuevo para 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, así que puede que aún contenga inicios de sesión recordados. MailCraft lo intentará de nuevo la próxima vez que se inicie; para intentarlo ahora, active y vuelva a desactivar la opción de recordar."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, así que no se recuerdan los inicios de sesión: MailCraft vuelve a preguntar cada vez que se inicia."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, así que puede que aún siga ahí lo que MailCraft guardó: busque las entradas con el nombre MailCraft y elimínelas."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33356,6 +33354,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "No se pudo quitar {n} inicio de sesión recordado del almacén de credenciales"
+#~ msgstr[1] "No se pudieron quitar {n} inicios de sesión recordados del almacén de credenciales"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

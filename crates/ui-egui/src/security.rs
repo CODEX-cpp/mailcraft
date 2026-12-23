@@ -411,15 +411,12 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if app.driven {
         return Err(tl!("Your own key is removed only by you, in the window").to_string());
     }
-    let (left, trouble) = match (&app.services.secrets, crate::own_keys::is_store_name(&key.store_key)) {
-        (Some(store), true) => crate::delete_and_check(store.as_ref(), vec![key.store_key.clone()]),
+    let gone = match (&app.services.secrets, crate::own_keys::is_store_name(&key.store_key)) {
+        (Some(store), true) => crate::delete_and_check(store.as_ref(), vec![key.store_key.clone()]).is_empty(),
         // (Nothing of the store's but a key's own name is ever deleted.)
-        (None, _) | (_, false) => (Vec::new(), None),
+        (None, _) | (_, false) => true,
     };
-    if let Some(trouble) = trouble {
-        app.note_secret_trouble(trouble);
-    }
-    if !left.is_empty() {
+    if !gone {
         let said = tl!("The key couldn't be removed from the system's credential store.").to_string();
         app.security.said = Some((false, said.clone()));
         return Err(said);
@@ -431,29 +428,9 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     Ok(json!({"removed": key.fingerprint}))
 }
 
-/// Take every imported key out of the credential store (Remove MailCraft's data from this
-/// computer): the names of those that may still be there afterwards, and the store's trouble.
-pub(crate) fn forget_imported(app: &mut MailApp) -> (Vec<String>, Option<crate::StoreTrouble>) {
-    let keys = take_imported(app);
-    let Some(store) = &app.services.secrets else { return (Vec::new(), None) };
-    let (left, trouble) = forget_imported_keys(store.as_ref(), keys);
-    let names = left.iter().map(|k| k.store_key.clone()).collect();
-    app.ui.imported_keys = left;
-    (names, trouble)
-}
-
 /// The imported keys with an entry in the store, taken from the settings.
 pub(crate) fn take_imported(app: &mut MailApp) -> Vec<crate::own_keys::ImportedKey> {
     std::mem::take(&mut app.ui.imported_keys).into_iter().filter(|k| crate::own_keys::is_store_name(&k.store_key)).collect()
-}
-
-/// Delete the entries of `keys` and give the keys whose entry may still be there, and the store's trouble.
-pub(crate) fn forget_imported_keys(
-    store: &dyn crate::SecretStore,
-    keys: Vec<crate::own_keys::ImportedKey>,
-) -> (Vec<crate::own_keys::ImportedKey>, Option<crate::StoreTrouble>) {
-    let (left, trouble) = crate::delete_and_check(store, keys.iter().map(|k| k.store_key.clone()).collect());
-    (keys.into_iter().filter(|k| left.contains(&k.store_key)).collect(), trouble)
 }
 
 /// `ui.verifyKey`: the dialog for the OpenPGP key kept for `address` with `fingerprint`.

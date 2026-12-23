@@ -13445,6 +13445,11 @@ msgstr ""
 msgid "Remove Shared Mailbox"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Remove Sign-ins"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
@@ -16130,6 +16135,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
 msgstr ""
 
 #. interface
@@ -23814,6 +23824,11 @@ msgid "someone@example.org or @example.org"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "subject contains {words}"
 msgstr ""
@@ -27298,13 +27313,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] ""
-msgstr[1] ""
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 msgid "{n} reminder is due"
 msgid_plural "{n} reminders are due"
@@ -27673,17 +27681,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/lib.rs
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
 msgstr ""
 
 #. interface

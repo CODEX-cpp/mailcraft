@@ -276,7 +276,7 @@ fn an_entry_read_for_one_mailbox_is_removed_with_all_data_after_another_is_opene
     // Another mailbox takes its place; then everything is removed.
     a.execute("file.new", json!({})).unwrap();
     a.drop_secrets_if_replaced();
-    let (left, _) = a.forget_every_secret();
+    let left = a.forget_every_secret();
     assert!(left.is_empty(), "{left:?}");
     assert!(store.keys().is_empty(), "{:?}", store.keys());
 }

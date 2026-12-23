@@ -1300,6 +1300,9 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
     } else if let Some(said) = app.kept_notice() {
         ui.label(egui::RichText::new(said).color(t.text_dim));
+        if ui.button(tl!("Remove Sign-ins")).clicked() {
+            let _ = app.run("ui.rememberSignIn", json!({"value": false}));
+        }
     }
     row(ui, tl!("Microsoft application ID"), |ui| {
         // What Microsoft knows this installation by when an account signs in on its page; an

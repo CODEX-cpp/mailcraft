@@ -16271,6 +16271,12 @@ msgstr "Odstrani koledar v skupni rabi"
 msgid "Remove Shared Mailbox"
 msgstr "Odstrani skupni nabiralnik"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Odstrani prijave"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19536,6 +19542,12 @@ msgstr "Nekateri od teh so v koledarjih, prikazanih tam, kjer je bil izbran čas
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Nekateri od teh vabijo ljudi na nov sestanek, nekateri pa jih obveščajo o spremembi: izrežite jih enega za drugim, da je vsak vprašan posebej. Nič ni bilo spremenjeno."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Nekatere zapomnjene prijave so morda še vedno v sistemski shrambi poverilnic. Če je zaklenjena, jo odklenite, nato pritisnite Odstrani prijave v Datoteka › Možnosti."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28835,6 +28847,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ali @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "nekaj, kar je MailCraft tam shranil, je morda še vedno tam: če je zaklenjena, jo odklenite, poiščite vnose z imenom MailCraft in jih izbrišite"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -33209,16 +33227,6 @@ msgstr[2] "{n} problemi"
 msgstr[3] "{n} problemov"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} zapomnjena prijava se ni dala odstraniti iz shrambe poverilnic"
-msgstr[1] "{n} zapomljeni prijavi se nista dali odstraniti iz shrambe poverilnic"
-msgstr[2] "{n} zapomnjene prijave se niso dale odstraniti iz shrambe poverilnic"
-msgstr[3] "{n} zapomnjenih prijav se ni dalo odstraniti iz shrambe poverilnic"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33703,20 +33711,8 @@ msgstr "{why} Kar je prišlo prej, ostane; za preostanek datoteko uvozite znova.
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, zato so zapomnjene prijave morda še vedno v njej. MailCraft poskusi znova ob naslednjem zagonu; če želite poskusiti zdaj, vklopite in znova izklopite pomnjenje."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, zato se prijave ne zapomnijo: MailCraft vpraša znova ob vsakem zagonu."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, zato je to, kar je MailCraft shranil v njej, morda še vedno tam: poiščite vnose z imenom MailCraft in jih izbrišite."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33829,6 +33825,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} zapomnjena prijava se ni dala odstraniti iz shrambe poverilnic"
+#~ msgstr[1] "{n} zapomljeni prijavi se nista dali odstraniti iz shrambe poverilnic"
+#~ msgstr[2] "{n} zapomnjene prijave se niso dale odstraniti iz shrambe poverilnic"
+#~ msgstr[3] "{n} zapomnjenih prijav se ni dalo odstraniti iz shrambe poverilnic"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -15674,6 +15674,12 @@ msgstr "Supprimer le calendrier partagé"
 msgid "Remove Shared Mailbox"
 msgstr "Supprimer la boîte aux lettres partagée"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Supprimer les connexions"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18875,6 +18881,12 @@ msgstr "Certains se trouvent dans les calendriers affichés là où l'heure a é
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Certains invitent les participants à une nouvelle réunion et d'autres les informent d'une modification : coupez-les un par un, pour que la question soit posée pour chacun. Rien n'a été modifié."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Certaines connexions mémorisées peuvent encore se trouver dans le magasin d'identifiants du système. Déverrouillez-le s'il est verrouillé, puis appuyez sur Supprimer les connexions dans Fichier › Options."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28033,6 +28045,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ou @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "quelque chose que MailCraft y a conservé peut encore s'y trouver : déverrouillez-le s'il est verrouillé, recherchez les entrées nommées MailCraft et supprimez-les"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32154,14 +32172,6 @@ msgstr[0] "{n} problème"
 msgstr[1] "{n} problèmes"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} connexion mémorisée n'a pas pu être supprimée du magasin d'identifiants"
-msgstr[1] "{n} connexions mémorisées n'ont pas pu être supprimées du magasin d'identifiants"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -32591,20 +32601,8 @@ msgstr "{why} Ce qui est arrivé avant est conservé ; importez de nouveau le fi
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why} ; des connexions mémorisées peuvent donc encore s'y trouver. MailCraft réessaiera au prochain démarrage ; pour réessayer maintenant, activez puis désactivez à nouveau la mémorisation."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why} ; les connexions ne sont donc pas mémorisées : MailCraft les redemande à chaque démarrage."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why} ; ce que MailCraft y a conservé peut donc encore s'y trouver : recherchez les entrées nommées MailCraft et supprimez-les."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32714,6 +32712,12 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} connexion mémorisée n'a pas pu être supprimée du magasin d'identifiants"
+#~ msgstr[1] "{n} connexions mémorisées n'ont pas pu être supprimées du magasin d'identifiants"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

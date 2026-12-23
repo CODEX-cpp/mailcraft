@@ -27,6 +27,11 @@ pub trait SecretStore: Send + Sync {
     fn take_trouble(&self) -> Option<StoreTrouble> {
         None
     }
+    /// Whether the store, or a part of it, is locked or can't be reached now: asked without ever
+    /// prompting the owner. A store that can't tell says no.
+    fn shut(&self) -> bool {
+        false
+    }
 }
 
 /// Why a secret could not be kept. The text is ours and never carries the secret, a key or

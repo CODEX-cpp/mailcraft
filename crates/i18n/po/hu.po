@@ -16187,6 +16187,12 @@ msgstr "Megosztott naptár eltávolítása"
 msgid "Remove Shared Mailbox"
 msgstr "Megosztott postafiók eltávolítása"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Bejelentkezések eltávolítása"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19435,6 +19441,12 @@ msgstr "Ezek egy része azokban a naptárakban van, amelyek ott látszanak, ahol
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Ezek egy része új értekezletre hívja meg az embereket, más része változásról értesíti őket: vágja ki őket egyenként, hogy mindegyikre külön kérdezzünk rá. Semmi sem változott."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Néhány megjegyzett bejelentkezés még a rendszer hitelesítőadat-tárolójában lehet. Ha zárolva van, oldja fel, majd kattintson a Bejelentkezések eltávolítása gombra itt: Fájl › Beállítások."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28662,6 +28674,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@ example.org or @ example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "valami, amit a MailCraft ott tárolt, még ott lehet: ha zárolva van, oldja fel, keresse meg a MailCraft nevű bejegyzéseket, és törölje őket"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32792,14 +32810,6 @@ msgstr[0] "{n} probléma"
 msgstr[1] "{n} probléma"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
-msgstr[1] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33232,20 +33242,8 @@ msgstr "{why} Mi jött be, mielőtt marad; importálja a fájlt újra a többi."
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, ezért a megjegyzett bejelentkezések még benne lehetnek. A MailCraft a következő indításkor újra megpróbálja; ha most szeretné megpróbálni, kapcsolja be, majd ismét ki a megjegyzést."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, tehát a beiratkozás nem jut eszembe: MailCraft minden egyes alkalommal újra megkérdezi."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, ezért még ott lehet, amit a MailCraft benne tárolt: keresse meg a MailCraft nevű bejegyzéseket, és törölje őket."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33356,6 +33354,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
+#~ msgstr[1] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

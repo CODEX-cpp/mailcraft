@@ -16179,6 +16179,12 @@ msgstr "移除共享日历"
 msgid "Remove Shared Mailbox"
 msgstr "移除共享邮箱"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "移除登录信息"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19424,6 +19430,12 @@ msgstr "其中一些位于选择时间处显示的日历中，另一些位于其
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "其中一些会邀请人们参加新会议，另一些会通知他们有更改：请逐个剪切，以便分别询问每一项。未做任何更改。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "部分记住的登录信息可能仍在系统的凭证存储中。如果它已锁定，请先解锁，然后在“文件 › 选项”中按“移除登录信息”。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28626,6 +28638,12 @@ msgid "someone@example.org or @example.org"
 msgstr "someone@example.org 或 @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "MailCraft 保存在那里的某些内容可能仍然存在：如果它已锁定，请先解锁，查找名为 MailCraft 的条目并将其删除"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -32634,13 +32652,6 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} 个问题"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} 条已保存的登录凭据无法从凭据存储中删除"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33047,20 +33058,8 @@ msgstr "{why} 此前导入的内容会保留；请重新导入文件以导入剩
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}，因此记住的登录信息可能仍在其中。MailCraft 会在下次启动时重试；若要立即重试，请开启后再次关闭记住功能。"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会再次询问。"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}，因此 MailCraft 保存在其中的内容可能仍然存在：请查找名为 MailCraft 的条目并将其删除。"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33170,6 +33169,11 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} 条已保存的登录凭据无法从凭据存储中删除"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

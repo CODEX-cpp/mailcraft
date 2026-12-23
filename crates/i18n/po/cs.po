@@ -16240,6 +16240,12 @@ msgstr "Odebrat sdílený kalendář"
 msgid "Remove Shared Mailbox"
 msgstr "Odebrat sdílenou poštovní schránku"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Odebrat přihlášení"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19499,6 +19505,12 @@ msgstr "Některé jsou v kalendářích zobrazených tam, kde byl zvolen čas, a
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Některé zvou lidi na novou schůzku a jiné jim oznamují změnu: vyjímejte je po jedné, aby se na každou ptalo zvlášť. Nic se nezměnilo."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "V úložišti přihlašovacích údajů systému mohou být stále některá zapamatovaná přihlášení. Pokud je zamčené, odemkněte ho a poté stiskněte Odebrat přihlášení v části Soubor › Možnosti."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -28767,6 +28779,12 @@ msgid "someone@example.org or @example.org"
 msgstr "někdo@example.org nebo @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "něco, co tam MailCraft uložil, tam může stále být: pokud je zamčené, odemkněte ho, vyhledejte položky s názvem MailCraft a odstraňte je"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -33019,15 +33037,6 @@ msgstr[1] "{n} problémy"
 msgstr[2] "{n} problémů"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33486,20 +33495,8 @@ msgstr "{why} Co se načetlo dříve, zůstává; zbytek přinese opětovný imp
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so remembered sign-ins may still be in it. MailCraft tries again the next time it starts; to try now, turn remembering on and off again."
-msgstr "{why}, takže v něm mohou být stále zapamatovaná přihlášení. MailCraft to zkusí znovu při příštím spuštění; chcete-li to zkusit hned, zapněte a znovu vypněte pamatování."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, takže se přihlášení nepamatují: MailCraft se při každém spuštění zeptá znovu."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{why}, so what MailCraft kept in it may still be there: look for entries named MailCraft and delete them."
-msgstr "{why}, takže v něm může stále být to, co tam MailCraft uložil: vyhledejte položky s názvem MailCraft a odstraňte je."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -33611,6 +33608,13 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
