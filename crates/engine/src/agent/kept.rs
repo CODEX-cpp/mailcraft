@@ -99,6 +99,43 @@ pub(super) fn asks(s: &Session, id: &str, params: &Value) -> bool {
     !into_sent(s, id, params).is_empty() || contact_asked(s, id, params).is_some()
 }
 
+/// The contacts an agent made or changed ([`Contact::by_agent`]) that Move to Folder puts on a
+/// server, by name with the addresses the owner never gave them, and the account; `None` when there
+/// are none. It is asked about as a deletion, which says nothing of this, so it needs Send as well
+/// ([`super::also`]). (Merge Contacts refuses a contact a server keeps.)
+fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
+    let mb = &s.mailbox;
+    let into = (id == "people.moveToFolder").then(|| p::u64(params, "folder")).flatten()?;
+    let account = contacts_remote::home(mb, into)?.account;
+    let ids: Vec<Id> = match params.get("ids").and_then(Value::as_array) {
+        Some(ids) => ids.iter().filter_map(Value::as_u64).collect(),
+        None => s.sel.contact.into_iter().collect(),
+    };
+    let mut who = Vec::new();
+    for c in ids.into_iter().filter_map(|c| mb.contact(c)).filter(|c| c.by_agent && c.folder != into) {
+        let owners = c.known_addresses();
+        let agents: Vec<String> = emails(c).into_iter().filter(|e| !owners.iter().any(|(o, _)| o.eq_ignore_ascii_case(e.trim()))).collect();
+        who.push(if agents.is_empty() { whole(&c.name()) } else { format!("{} ({})", whole(&c.name()), all(&agents)) });
+    }
+    (!who.is_empty()).then_some((account, who))
+}
+
+/// Whether a move of contacts puts what an agent made or changed on a server
+/// ([`carried`]).
+pub(super) fn carries(s: &Session, id: &str, params: &Value) -> bool {
+    carried(s, id, params).is_some()
+}
+
+/// What the question about such a move adds; empty for any other call.
+pub(super) fn carried_said(s: &Session, id: &str, params: &Value) -> String {
+    let Some((account, who)) = carried(s, id, params) else { return String::new() };
+    format!(
+        "; an agent made or changed {}: on the server of {}, MailCraft on the owner's other devices would take that for the owner's own, and go by it when it warns about senders",
+        all(&who),
+        servers_named(s, &[account])
+    )
+}
+
 /// What the owner is told a move into a server's Sent Items comes to, after what is moved where;
 /// empty for any other call, and for mail addressed to nobody.
 pub(super) fn sent_said(s: &Session, id: &str, params: &Value) -> String {
@@ -211,6 +248,8 @@ pub(crate) struct Reached {
     mail: usize,
     /// The contacts made or changed there, by name, with their addresses.
     contacts: Vec<String>,
+    /// One of them is an agent's making ([`Contact::by_agent`]).
+    agents: bool,
 }
 
 impl Reached {
@@ -278,6 +317,7 @@ pub(crate) fn reached(before: &Mailbox, after: &Mailbox) -> Reached {
         let categories_alone = fields.iter().all(|f| *f == ContactField::Categories);
         if new || (!fields.is_empty() && (!categories_alone || note(before, *id) != note(after, *id))) {
             out.server(home.account);
+            out.agents |= c.by_agent;
             let to = emails(c);
             let to = if to.is_empty() { String::new() } else { format!(" ({})", all(&to)) };
             out.contacts.push(format!("{}{to}", whole(&c.name())));
@@ -288,9 +328,17 @@ pub(crate) fn reached(before: &Mailbox, after: &Mailbox) -> Reached {
 
 /// Whether an agent's command `id` reached a server ([`reached`]) without the owner's yes,
 /// whatever path it took there: [`Session::run`](crate::Session::run) then undoes it. A command
-/// that waits for the owner whatever it is told to do (Merge Contacts, Run Rules Now, File ›
-/// Open) is covered by the yes to it.
+/// that waits for the owner whatever it is told to do (Run Rules Now, File › Open) is covered by the yes to it; a yes to deleting alone doesn't cover contacts an agent made
+/// or changed ([`carries`]).
 pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Option<Class> {
-    let granted = matches!(access(id), Some(Access::Owner(c) | Access::Asked(c)) if allow.contains(&c));
-    (!allow.contains(&Class::Send) && !granted && !reached(before, after).is_empty()).then_some(Class::Send)
+    if allow.contains(&Class::Send) {
+        return None;
+    }
+    let reached = reached(before, after);
+    let covered = match access(id) {
+        Some(Access::Owner(Class::Delete) | Access::Asked(Class::Delete)) => allow.contains(&Class::Delete) && !reached.agents,
+        Some(Access::Owner(c) | Access::Asked(c)) => allow.contains(&c),
+        _ => false,
+    };
+    (!covered && !reached.is_empty()).then_some(Class::Send)
 }

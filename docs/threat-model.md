@@ -297,7 +297,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   takes what a server holds for the owner's own. So an agent's move or copy into Sent Items of an
   account on a server, and its making or changing a contact a server keeps, need the owner's yes
   (`agent::kept`: asked from the call, and checked again on what the command did, whatever path it
-  took, an undo too); the question names the server, every address and why it is asked. After a
+  took, an undo too), and so does moving a contact an agent made or changed onto a server, besides
+  the delete it is; the question names the server, every address and why it is asked. After a
   yes the owner's other devices do count them. Mail an agent takes **out** of a server's Sent
   Items needs no yes, and on another device those it went to are then no longer known unless they
   are contacts;

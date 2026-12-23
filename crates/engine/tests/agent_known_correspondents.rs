@@ -466,6 +466,40 @@ fn agent_change_to_a_contact_a_server_keeps_needs_the_owner() {
     assert!(s.mailbox.contact(jane).unwrap().by_agent && !s.knows(LOOKALIKE));
 }
 
+/// A move of contacts is asked about as a delete: with a contact of an agent's making going onto a
+/// server it says so, and a grant to delete isn't enough. (A merge refuses a server's contact.)
+#[test]
+fn agents_contact_moved_onto_a_server_needs_send_too() {
+    let (mut s, a, _, _) = owner();
+    let (folder, jane) = served(&mut s, a);
+    let new = |first: &str, email: &str| json!({"first": first, "last": "Doe", "email": email, "folder": 0});
+    let theirs = s.run("people.new", &new("Jan", "jan@harbor.example")).unwrap()["id"].as_u64().unwrap();
+    let agents = as_agent(&mut s, "people.new", &new("Jane", LOOKALIKE)).1.unwrap()["id"].as_u64().unwrap();
+    assert!(s.run("people.merge", &json!({"keep": jane, "others": [agents]})).is_err());
+    let id = "people.moveToFolder";
+    let shift = |c: Id, folder: Id| json!({"ids": [c], "folder": folder});
+    let params = shift(agents, folder);
+    assert_eq!(agent::also(&s, id, &params, Class::Delete), [Class::Send], "{id}");
+    let said = agent::describe(&s, id, &params);
+    assert!(["Jane Doe", LOOKALIKE, "avery@mail.example", "other devices", "warns"].iter().all(|w| said.contains(w)), "{said}");
+    assert!(!matches!(agent::check(&s, id, &params, &[Class::Delete]), Verdict::Run), "{id}");
+    let before = s.mailbox.clone();
+    s.agent = Some(vec![Class::Delete]);
+    assert!(s.run(id, &params).is_err(), "{id}");
+    s.agent = None;
+    assert!(s.mailbox == before, "{id}");
+    assert_eq!(agent::check(&s, id, &params, &[Class::Delete, Class::Send]), Verdict::Run, "{id}");
+    // The owner's own contacts are a delete, as before, and onto this computer no server is told.
+    for params in [shift(theirs, folder), shift(jane, 0)] {
+        assert!(agent::also(&s, id, &params, Class::Delete).is_empty(), "{id}");
+        assert_eq!(agent::check(&s, id, &params, &[Class::Delete]), Verdict::Run, "{id}");
+    }
+    s.agent = Some(vec![Class::Delete]);
+    let ran = s.run(id, &shift(theirs, folder));
+    s.agent = None;
+    assert!(ran.is_ok(), "{ran:?}");
+}
+
 /// An undo or a redo that would put such mail or such a contact back asks too.
 #[test]
 fn agent_undo_that_reaches_a_server_needs_the_owner() {
@@ -639,7 +673,8 @@ fn no_safe_command_changes_whom_the_owner_knows() {
         "From: Avery <avery@mail.example>\r\nTo: {LOOKALIKE}\r\nSubject: x\r\nMessage-ID: <z@mail.example>\r\nDate: Mon, 1 Jun 2026 10:05:00 +0000\r\n\r\nok\r\n"
     );
     let mut changed: BTreeSet<&str> = BTreeSet::new();
-    for round in 0..6 {
+    // (A prime step reads all the calls, in an order of its own.)
+    for (round, step) in [10_007, 10_009, 10_037, 10_039, 10_061, 10_067].into_iter().enumerate() {
         let (mut s, a, inbox, sent) = owner();
         let (local, here) = local_sent(&mut s, inbox);
         let theirs = contact_id(&s, REAL);
@@ -686,7 +721,7 @@ fn no_safe_command_changes_whom_the_owner_knows() {
         let told = on_servers(&s);
         // Each command with every one of the params, in another order each round.
         let calls: Vec<(&str, &Value)> = safe.iter().flat_map(|id| params.iter().map(|with| (*id, with))).collect();
-        let step = (1_000 * round + 787..).find(|step| (2..=calls.len()).all(|d| !step.is_multiple_of(d) || !calls.len().is_multiple_of(d))).unwrap();
+        assert_ne!(calls.len() % step, 0);
         for i in 0..calls.len() {
             let (id, with) = calls[(i * step) % calls.len()];
             let before = s.mailbox.clone();

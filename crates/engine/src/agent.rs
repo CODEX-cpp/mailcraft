@@ -2237,7 +2237,8 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 /// rules, signatures or Safe and Blocked Senders. A change of an account's address asked as a
 /// send for a rule beside it (one that puts mail onto another server, or makes a category in
 /// Outlook) needs the Accounts too (#566, #661), and a change of the Safe or Blocked Senders so
-/// asked the Settings. Asked about as one question, so that the owner's yes lets it
+/// asked the Settings. A move of contacts that puts what an agent made or changed on a server
+/// needs Send too. Asked about as one question, so that the owner's yes lets it
 /// run.
 pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
     match id {
@@ -2269,6 +2270,9 @@ pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
             }
             more
         }
+        // Moved among the contacts a server keeps, what an agent made or changed is
+        // more than a delete (GHSA-682j-m7xq-6f2r).
+        "people.moveToFolder" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
         // A category a to-do in a shared list has is deleted as `send` asks; one that goes from
         // Outlook too, where an undo only makes it anew, needs Delete as well (#661).
         "category.remove" if class != Class::Delete && removes_in_outlook(s, params) => vec![Class::Delete],
@@ -3412,7 +3416,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             } else {
                 format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), some(&names, 8))
             };
-            format!("move {who} into {into}, deleting them where they are now")
+            format!("move {who} into {into}, deleting them where they are now{}", kept::carried_said(s, id, params))
         }
         "tasks.new" | "tasks.fromMessage" if new_task_onto(s, id, params).is_some() => {
             let account = new_task_onto(s, id, params).and_then(|a| s.mailbox.account(a));
