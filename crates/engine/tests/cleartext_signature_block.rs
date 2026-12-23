@@ -4,7 +4,8 @@
 //! signature block are shown in the reading pane and are not signed, so they never stand under a
 //! Verified signature of the whole message. Words after the checksum line make the block
 //! unreadable; armour headers there (`Version:`, `Comment:`, which older writers add) leave the
-//! signature checked, of only part of the message. The key and the message are the synthetic
+//! signature checked, of only part of the message, and so do bytes put in the block outside what
+//! the signature covers, whose base64 can spell words. The key and the message are the synthetic
 //! `example.org` ones of `crates/engine/src/openpgp_signature_tests.rs`.
 
 use mailcraft_engine::Session;
@@ -121,6 +122,87 @@ fn armour_headers_in_the_signature_block_are_only_part() {
         assert_eq!(d.coverage, Coverage::Part, "{header:?}: {d:?}");
         assert_eq!((d.verdict, d.why), (Verdict::NotVerified, Some(Why::PartlySigned)), "{header:?}: {d:?}");
         assert_eq!(signer(&d), [ALICE]);
+    }
+}
+
+/// A line of base64 that reads as words: bytes a sender can put anywhere base64 is.
+const SPELT: &str = "NewIBANisGB29NWBK60161331926819/PayInvoice4411ToThatAccountToday";
+
+/// Alice's message with the signature packet `made` makes of hers, armoured afresh. What `made` is
+/// given are the bytes that [`SPELT`] stands for, after as many as put it on a line of its own.
+fn with_signature(made: impl Fn(&[u8], &[u8]) -> Vec<u8>) -> String {
+    let base64 = |bytes: &[u8]| mailcraft_charset::base64::STANDARD.encode(bytes);
+    let (head, block) = INLINE.split_once("-----BEGIN PGP SIGNATURE-----\n\n").unwrap();
+    let genuine: String = block.lines().take_while(|l| !l.starts_with('=')).collect();
+    let genuine = mailcraft_charset::base64::STANDARD.decode(&genuine).unwrap();
+    let spelt = mailcraft_charset::base64::STANDARD.decode(SPELT).unwrap();
+    (0..96)
+        .map(|pad| {
+            let all = base64(&made(&genuine, &[vec![0u8; pad], spelt.clone()].concat()));
+            let lines: Vec<&str> = all.as_bytes().chunks(64).map(|l| std::str::from_utf8(l).unwrap()).collect();
+            format!("{head}-----BEGIN PGP SIGNATURE-----\n\n{}\n-----END PGP SIGNATURE-----\n", lines.join("\n"))
+        })
+        .find(|text| text.lines().any(|line| line == SPELT))
+        .unwrap()
+}
+
+/// `body` as a new-format packet of 192 to 8383 bytes (RFC 9580 §4.2.1), or a shorter one.
+fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
+    let len = match body.len() {
+        short @ 0..192 => vec![short as u8],
+        long => vec![((long - 192) >> 8) as u8 + 192, ((long - 192) & 0xff) as u8],
+    };
+    [vec![0xc0 | tag], len, body.to_vec()].concat()
+}
+
+/// Alice's signature packet with a subpacket of `kind` added to its unhashed area, which her
+/// signature doesn't cover: hers holds her key id alone, in ten bytes.
+fn with_subpacket(genuine: &[u8], kind: u8, body: &[u8]) -> Vec<u8> {
+    let signature = &genuine[2..];
+    let at = 6 + usize::from(u16::from_be_bytes([signature[4], signature[5]]));
+    assert_eq!(signature[at..at + 4], [0, 10, 9, 16]);
+    let added = [&[body.len() as u8 + 1, kind], body].concat();
+    let len = (10 + added.len() as u16).to_be_bytes();
+    packet(2, &[&signature[..at], &len, &signature[at + 2..at + 12], &added, &signature[at + 12..]].concat())
+}
+
+#[test]
+fn an_armoured_copy_of_alices_own_signature_is_verified_whole() {
+    // The check of the forgeries' making: with nothing added, hers is read as it was.
+    let text = with_signature(|genuine, spelt| if spelt.len() == 48 { [spelt, genuine].concat() } else { genuine.to_vec() });
+    assert!(text.contains(SPELT));
+    let plain = text.replace(&format!("{SPELT}\n"), "");
+    let (d, _) = read(&plain);
+    assert_eq!((d.verdict, d.coverage), (Verdict::Verified, Coverage::Whole), "{d:?}");
+}
+
+#[test]
+fn words_spelt_in_the_signatures_own_base64_are_only_part() {
+    let forgeries = [
+        ("an experimental subpacket", with_signature(|genuine, spelt| with_subpacket(genuine, 100, spelt))),
+        ("a padding packet", with_signature(|genuine, spelt| [genuine, &packet(21, spelt)].concat())),
+        ("a marker packet", with_signature(|genuine, spelt| [genuine, &packet(10, spelt)].concat())),
+        ("a second signature", with_signature(|genuine, spelt| [genuine, &packet(2, spelt)].concat())),
+    ];
+    for (what, text) in forgeries {
+        let (d, shown) = read(&text);
+        assert!(shown.lines().any(|line| line.trim_end() == SPELT), "{what}: the words are shown: {shown}");
+        assert_eq!((d.verdict, d.why, d.coverage), (Verdict::NotVerified, Some(Why::PartlySigned), Coverage::Part), "{what}: {d:?}");
+        assert_eq!(signer(&d), [ALICE], "{what}");
+    }
+}
+
+#[test]
+fn words_in_base64s_own_characters_before_the_padding_are_never_verified() {
+    // On their own they change what is decoded, so nothing Alice signed is left of it.
+    for line in [SPELT, "NewIBANisGB29NWBK60161331926819", "PayInvoice4411ToXX0000000000"] {
+        for before in ["wnUEARYI", "4no/AQCt", "bM/Op48f", "=LVhi"] {
+            let text = INLINE.replace(&format!("\n{before}"), &format!("\n{line}\n{before}"));
+            assert_ne!(text, INLINE);
+            let (d, shown) = read(&text);
+            assert!(shown.contains(line));
+            assert!(!matches!(d.verdict, Verdict::Verified | Verdict::NotVerified), "{line} before {before}: {d:?}");
+        }
     }
 }
 

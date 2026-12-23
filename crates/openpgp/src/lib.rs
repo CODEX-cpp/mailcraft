@@ -65,6 +65,8 @@ mod secret_tests;
 #[cfg(test)]
 mod sign_tests;
 #[cfg(test)]
+mod signature_block_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod vector_tests;
@@ -237,11 +239,8 @@ fn find(headers: &mime::Headers, body: &[u8], path: &mut Vec<usize>, cx: &check:
         "text/plain" => {
             let text = mime::decode(&headers.encoding(), body);
             let clear = armour::cleartext(&text, check::MAX_SIGNATURE_BYTES)?;
-            // Armour headers in the signature block are shown and not signed: only part (GHSA-hjjv-cgj7-696q).
-            let whole = path.is_empty() && clear.alone && !clear.signature_headers;
-            let coverage = Coverage { whole, path: path.clone(), span: Some(clear.span) };
-            // Words shown in the block that aren't signed: nothing in it can be vouched for.
-            let outcome = if clear.well_formed { check::check(&clear.signature, &clear.signed, cx) } else { Outcome::cant(CantCheck::Unreadable) };
+            let (outcome, own) = signature_block(&clear, cx);
+            let coverage = Coverage { whole: path.is_empty() && clear.alone && own, path: path.clone(), span: Some(clear.span) };
             Some(Checked { outcome, coverage })
         }
         // A mailing list's wrapper: its first part, which is then only part of the message.
@@ -255,6 +254,18 @@ fn find(headers: &mime::Headers, body: &[u8], path: &mut Vec<usize>, cx: &check:
         }
         _ => None,
     }
+}
+
+/// The signature of a cleartext-signed text checked, and whether its signature block, which is
+/// shown as it came, shows nothing that a sender could have chosen: when it is false, a good
+/// signature is one of only part of what is shown (GHSA-hjjv-cgj7-696q).
+fn signature_block(clear: &armour::Cleartext, cx: &check::Context<'_>) -> (Outcome, bool) {
+    // Words shown in the block that aren't signed: nothing in it can be vouched for.
+    if !clear.well_formed {
+        return (Outcome::cant(CantCheck::Unreadable), clear.canonical);
+    }
+    let (outcome, own) = check::check_shown(&clear.signature, &clear.signed, cx);
+    (outcome, own && clear.canonical)
 }
 
 /// The signature packets of a PGP/MIME signature part: armoured, as RFC 3156 §5 says, or

@@ -15,6 +15,7 @@ use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::line_writer::LineBreak;
 use pgp::normalize_lines::NormalizedReader;
 use pgp::packet::{Signature, SignatureConfig, SignatureType, SignatureVersion, SignatureVersionSpecific, Subpacket, SubpacketData};
+use pgp::ser::Serialize;
 use pgp::types::{KeyVersion, SignatureBytes, VerifyingKey};
 use sha2::digest::{Digest, DynDigest};
 
@@ -122,6 +123,14 @@ impl Outcome {
         }
     }
 
+    /// Who made it, when it is a good signature.
+    fn signer(&self) -> Option<&Signer> {
+        match self {
+            Outcome::Verified(signer) | Outcome::Valid { signer, .. } => Some(signer),
+            Outcome::Changed(_) | Outcome::CantCheck { .. } => None,
+        }
+    }
+
     pub(crate) fn cant(why: CantCheck) -> Outcome {
         Outcome::CantCheck { why, issuer: Issuer::default() }
     }
@@ -214,20 +223,67 @@ type Bases = Vec<((HashAlgorithm, bool, Vec<u8>), Base)>;
 
 /// Checks the signature packets `packets` (binary) over `data`; the best outcome of them.
 pub(crate) fn check(packets: &[u8], data: &[u8], cx: &Context<'_>) -> Outcome {
+    check_shown(packets, data, cx).0
+}
+
+/// Checks the signature packets `packets` as [`check`] does, for a block that is shown as it came
+/// (a cleartext-signed text's): with the best outcome, whether every byte of `packets` is a
+/// signer's own when that outcome is a good signature. Base64 can spell words, so a byte that a
+/// sender may choose is a word they may show (GHSA-hjjv-cgj7-696q). It is so only when `packets`
+/// is, byte for byte, the signatures read from it (rPGP passes over padding, marker and unknown
+/// packets in silence), each of them good, by the one signer, and with nothing outside its hashed
+/// area but who made it ([`names_its_signer_alone`]). Without a good signature nothing is
+/// vouched for, and it is true.
+pub(crate) fn check_shown(packets: &[u8], data: &[u8], cx: &Context<'_>) -> (Outcome, bool) {
+    let unreadable = || (Outcome::cant(CantCheck::Unreadable), true);
     if packets.len() > MAX_SIGNATURE_BYTES {
-        return Outcome::cant(CantCheck::Unreadable);
+        return unreadable();
     }
     let parsed = crate::guard(|| DetachedSignature::from_bytes_many(packets).map(|it| it.take(MAX_SIGNATURES).collect::<Vec<_>>()));
-    let Some(Ok(signatures)) = parsed else { return Outcome::cant(CantCheck::Unreadable) };
+    let Some(Ok(signatures)) = parsed else { return unreadable() };
     let mut bases: Bases = Vec::new();
     let mut best: Option<Outcome> = None;
+    let mut own = true;
+    // The signatures as they are written: what is left out of them was passed over.
+    let mut written: Vec<u8> = Vec::with_capacity(packets.len());
     for signature in signatures.into_iter().filter_map(Result::ok) {
         let outcome = crate::guard(|| one(&signature.signature, data, cx, &mut bases)).unwrap_or_else(|| Outcome::cant(CantCheck::Unreadable));
+        own &= outcome.signer().is_some_and(|signer| {
+            names_its_signer_alone(&signature.signature, signer)
+                && best.as_ref().is_none_or(|b| b.signer().is_some_and(|other| other.fingerprint == signer.fingerprint))
+        });
+        own &= crate::guard(|| signature.to_writer(&mut written).is_ok()).unwrap_or_default();
         if best.as_ref().is_none_or(|b| outcome.rank() > b.rank()) {
             best = Some(outcome);
         }
     }
-    best.unwrap_or_else(|| Outcome::cant(CantCheck::Unreadable))
+    let Some(best) = best else { return unreadable() };
+    let own = best.signer().is_none() || (own && written == packets);
+    (best, own)
+}
+
+/// Whether the unhashed area of `sig`, which anybody can change without the signature failing,
+/// holds nothing but the key id and the fingerprint of the key that made it, each at most once.
+/// Those are what signers leave there (GnuPG and rPGP the key id, OpenPGP.js 4 both); a notation,
+/// or anything else that one might, can't be told from a sender's.
+fn names_its_signer_alone(sig: &Signature, signer: &Signer) -> bool {
+    let Some(config) = sig.config() else { return false };
+    let made_by = signer.subkey.as_ref().unwrap_or(&signer.fingerprint);
+    let (mut ids, mut fingerprints) = (0usize, 0usize);
+    let own = config.unhashed_subpackets.iter().all(|p| match &p.data {
+        SubpacketData::IssuerKeyId(id) => {
+            ids = ids.saturating_add(1);
+            KeyId::of(id) == signer.key_id
+        }
+        SubpacketData::IssuerFingerprint(fingerprint) => {
+            fingerprints = fingerprints.saturating_add(1);
+            // A signature is made by a key of its own version (RFC 9580 §5.2.3).
+            let version = if config.version() == SignatureVersion::V6 { KeyVersion::V6 } else { KeyVersion::V4 };
+            fingerprint.version() == Some(version) && Fingerprint::of(fingerprint) == *made_by
+        }
+        _ => false,
+    });
+    own && ids <= 1 && fingerprints <= 1
 }
 
 /// The issuers a list of subpackets names.

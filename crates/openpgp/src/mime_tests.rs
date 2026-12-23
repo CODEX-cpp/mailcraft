@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::mime::{Params, address, base64, crlf, decode, parts, split};
+use crate::mime::{Params, address, base64, crlf, decode, parts, split, to_base64};
 
 #[test]
 fn headers_unfold_and_parameters_unquote() {
@@ -94,4 +94,17 @@ fn params_with_no_value_and_odd_quoting_dont_break() {
     let p = Params::parse("text/plain; ; =x; a=\"unterminated; b=\\\"");
     assert_eq!(p.value, "text/plain");
     assert_eq!(p.get("a"), Some("unterminated; b=\""));
+}
+
+#[test]
+fn base64_is_written_as_rfc_4648_shows_it() {
+    for (bytes, text) in
+        [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")]
+    {
+        assert_eq!(to_base64(bytes.as_bytes()), text.as_bytes());
+    }
+    let all: Vec<u8> = (0..=255u8).chain(0..=1).collect();
+    for len in 0..all.len() {
+        assert_eq!(base64(&to_base64(&all[..len])), &all[..len]);
+    }
 }

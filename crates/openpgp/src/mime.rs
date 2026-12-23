@@ -278,6 +278,21 @@ pub(crate) fn base64(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `bytes` in base64 (RFC 4648 §4), padded and in one line: the one way to write them.
+pub(crate) fn to_base64(bytes: &[u8]) -> Vec<u8> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
+    for three in bytes.chunks(3) {
+        let bits = (0..3).fold(0u32, |bits, i| (bits << 8) | u32::from(three.get(i).copied().unwrap_or_default()));
+        for (i, shift) in [18u32, 12, 6, 0].into_iter().enumerate() {
+            // One byte takes two characters, two take three: the rest is padding.
+            let written = i <= three.len();
+            out.push(if written { ALPHABET.get(((bits >> shift) & 63) as usize).copied().unwrap_or(b'=') } else { b'=' });
+        }
+    }
+    out
+}
+
 /// Quoted-printable (RFC 2045 §6.7): `=XX` is a byte, `=` at a line's end joins it to the next.
 fn quoted_printable(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());

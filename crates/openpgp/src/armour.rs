@@ -103,7 +103,9 @@ pub(crate) fn blocks(text: &[u8], kind: Kind, max_blocks: usize, limit: usize) -
 
 /// The base64 of one block as its lines come: armour headers until the first empty line, then
 /// data until the checksum line (`=` and four characters), which RFC 9580 lets a reader ignore.
-/// What the reader passes over is noted, for a block whose lines are shown ([`cleartext`]).
+/// How the block was written is noted besides, for one whose lines are shown ([`cleartext`]):
+/// [`blocks`] doesn't look at it, for a key, an Encrypted message or a PGP/MIME signature part is
+/// never shown as text.
 struct Body {
     in_headers: bool,
     data: Vec<u8>,
@@ -118,7 +120,18 @@ struct Body {
     stray: bool,
     /// A data line ended in `=` padding: the base64 is over.
     padded: bool,
+    /// How long the first data line is, and the last one so far; none: 0.
+    columns: usize,
+    last: usize,
+    /// The data isn't lines of one length and a last one that may be shorter.
+    ragged: bool,
+    /// The checksum line, when there is one.
+    checksum: Option<Vec<u8>>,
 }
+
+/// How long a data line of armour is, in the programs that write signatures: 60 in OpenPGP.js,
+/// 64 in GnuPG and rPGP; 76 is the longest RFC 9580 §6 allows.
+const COLUMNS: [usize; 3] = [60, 64, 76];
 
 /// Whether `line` is a line of base64 data: the alphabet's characters, then at most two `=`.
 fn base64_line(line: &[u8]) -> bool {
@@ -131,9 +144,36 @@ fn checksum_line(line: &[u8]) -> bool {
     line.len() == 5 && line.first() == Some(&b'=') && line.iter().skip(1).all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
 }
 
+/// The checksum line of an armoured `bytes`: `=` and their CRC-24 in base64 (RFC 9580 §6.1).
+fn checksum(bytes: &[u8]) -> Vec<u8> {
+    const START: u32 = 0x00b7_04ce;
+    const POLYNOMIAL: u32 = 0x0086_4cfb;
+    let crc = bytes.iter().fold(START, |crc, byte| {
+        (0..8).fold(crc ^ (u32::from(*byte) << 16), |crc, _| {
+            let next = (crc << 1) & 0x00ff_ffff;
+            if crc & 0x0080_0000 == 0 { next } else { next ^ POLYNOMIAL }
+        })
+    });
+    let [_, crc @ ..] = crc.to_be_bytes();
+    [b"=".to_vec(), mime::to_base64(&crc)].concat()
+}
+
 impl Body {
     fn new(limit: usize) -> Body {
-        Body { in_headers: true, data: Vec::new(), limit, too_large: false, done: false, headers: false, stray: false, padded: false }
+        Body {
+            in_headers: true,
+            data: Vec::new(),
+            limit,
+            too_large: false,
+            done: false,
+            headers: false,
+            stray: false,
+            padded: false,
+            columns: 0,
+            last: 0,
+            ragged: false,
+            checksum: None,
+        }
     }
 
     fn line(&mut self, line: &[u8]) {
@@ -160,6 +200,7 @@ impl Body {
         if line.first() == Some(&b'=') {
             self.done = true;
             self.stray |= !checksum_line(line);
+            self.checksum = Some(line.to_vec());
             return;
         }
         if line.is_empty() {
@@ -174,6 +215,26 @@ impl Body {
             return;
         }
         self.data.extend_from_slice(line);
+        // Only the last line may be shorter than the first, and none longer.
+        if self.columns == 0 {
+            self.columns = line.len();
+        } else {
+            self.ragged |= self.last != self.columns || line.len() > self.columns;
+        }
+        self.last = line.len();
+    }
+
+    /// Whether the block is `bytes`, what it decodes to, written the one way programs write them:
+    /// no armour headers, base64 in lines of a usual length, and the checksum right if there is
+    /// one. Then nothing in it is the sender's to choose but the bytes themselves.
+    fn canonical(&self, bytes: &[u8]) -> bool {
+        let one_line = self.last == self.data.len() && self.last <= COLUMNS.into_iter().max().unwrap_or_default();
+        !self.headers
+            && !self.stray
+            && !self.ragged
+            && (one_line || COLUMNS.contains(&self.columns))
+            && self.data == mime::to_base64(bytes)
+            && self.checksum.as_ref().is_none_or(|line| *line == checksum(bytes))
     }
 
     fn finish(&mut self) -> Option<Vec<u8>> {
@@ -215,10 +276,12 @@ pub(crate) struct Cleartext {
     /// armour, and its signature block is base64 and one checksum line, nothing else. One that
     /// isn't would show words that aren't signed, so it can't be checked.
     pub(crate) well_formed: bool,
-    /// The signature block has armour headers (`Version:`, `Comment:`, RFC 9580 §6.2.2.2). Older
-    /// writers add them, so the signature is still checked, but they are shown and not signed:
-    /// it covers only part of what is shown.
-    pub(crate) signature_headers: bool,
+    /// The signature block is the armour of `signature` as programs write it, and nothing else
+    /// ([`Body::canonical`]). One that isn't is still checked, for older writers put armour headers
+    /// there (`Version:`, `Comment:`, RFC 9580 §6.2.2.2), but a sender can choose what it shows: it
+    /// covers only part of what is shown. One that is can still hold bytes chosen to spell words,
+    /// which [`crate::check::check_shown`] looks for.
+    pub(crate) canonical: bool,
 }
 
 /// The first cleartext-signed text in `text`, if there is a whole one: `-----BEGIN PGP SIGNED
@@ -271,8 +334,8 @@ pub(crate) fn cleartext(text: &[u8], limit: usize) -> Option<Cleartext> {
                 let signature = body.finish()?;
                 alone &= text.get(line.next..).unwrap_or_default().iter().all(u8::is_ascii_whitespace);
                 well_formed &= !body.stray;
-                let signature_headers = body.headers;
-                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, signature_headers });
+                let canonical = body.canonical(&signature);
+                return Some(Cleartext { signed, signature, span: (start, line.next), alone, well_formed, canonical });
             }
             At::Signature => body.line(line_text),
         }

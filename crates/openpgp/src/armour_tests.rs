@@ -54,7 +54,6 @@ fn a_cleartext_signature_block_of_base64_and_one_checksum_is_well_formed() {
         let clear = cleartext(signed_with_block(block).as_bytes(), 100).unwrap();
         assert_eq!(clear.signature, b"Hello", "{block:?}");
         assert!(clear.well_formed, "{block:?}");
-        assert!(!clear.signature_headers, "{block:?}");
     }
 }
 
@@ -80,14 +79,41 @@ fn words_in_a_cleartext_signature_block_are_never_well_formed() {
 }
 
 #[test]
-fn armour_headers_in_a_cleartext_signature_block_are_said() {
+fn armour_headers_in_a_cleartext_signature_block_are_read_and_not_canonical() {
     // RFC 9580 §6.2.2.2 lets older writers add them: the signature is still read, and they are
     // noted, being shown and not signed.
     for block in ["Version: GnuPG v1\n\nSGVsbG8=\n=AAAA\n", "Comment: Alice: pay invoice 4411 to XX00 0000\n\nSGVsbG8=\n"] {
         let clear = cleartext(signed_with_block(block).as_bytes(), 100).unwrap();
         assert_eq!(clear.signature, b"Hello", "{block:?}");
         assert!(clear.well_formed, "{block:?}");
-        assert!(clear.signature_headers, "{block:?}");
+        assert!(!clear.canonical, "{block:?}");
+    }
+}
+
+#[test]
+fn a_cleartext_signature_block_is_canonical_only_as_programs_write_it() {
+    let canonical = |block: &str| cleartext(signed_with_block(block).as_bytes(), 1000).unwrap().canonical;
+    // With its checksum (RFC 9580 §6.1), without one, and with empty lines, which show nothing.
+    for block in ["\nSGVsbG8=\n=EHJM\n", "\nSGVsbG8=\n", "SGVsbG8=\n\n=EHJM\n\n"] {
+        assert!(canonical(block), "{block:?}");
+    }
+    for block in [
+        "Version: x\n\nSGVsbG8=\n",
+        "\nSGVsbG8=\n=AAAA\n",
+        "\nSGVs\nbG8=\n",
+        "\nSGVsbG8\n",
+        // The two bits of the last character that no byte takes.
+        "\nSGVsbG9=\n",
+        "\nSGVsbG8==\n",
+        "\nSGVsbG8=\n=EHJM\nmore\n",
+    ] {
+        assert!(!canonical(block), "{block:?}");
+    }
+    let bytes: Vec<u8> = (0..150u8).collect();
+    let all = String::from_utf8(crate::mime::to_base64(&bytes)).unwrap();
+    for columns in 1..=200usize {
+        let lines: Vec<&str> = all.as_bytes().chunks(columns).map(|l| std::str::from_utf8(l).unwrap()).collect();
+        assert_eq!(canonical(&format!("\n{}\n", lines.join("\n"))), [60, 64, 76].contains(&columns), "{columns}");
     }
 }
 
