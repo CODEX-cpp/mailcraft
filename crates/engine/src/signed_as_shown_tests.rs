@@ -40,12 +40,13 @@ fn session(bytes: &str) -> (Session, u64) {
 }
 
 /// What a message shows, whether it is said to be Verified, and whether a good signature is said
-/// to cover all of it.
+/// to cover all of it, or only part.
 struct Said {
     text: String,
     files: Vec<String>,
     verified: bool,
     whole: bool,
+    part: bool,
 }
 
 fn said(m: &Message, d: Option<&mailcraft_model::digital_signature::DigitalSignature>) -> Said {
@@ -54,6 +55,7 @@ fn said(m: &Message, d: Option<&mailcraft_model::digital_signature::DigitalSigna
         files: m.attachments.iter().map(|a| a.name.clone()).collect(),
         verified: d.is_some_and(|d| d.verdict == Verdict::Verified),
         whole: d.is_some_and(|d| d.coverage == Coverage::Whole && matches!(d.verdict, Verdict::Verified | Verdict::NotVerified)),
+        part: d.is_some_and(|d| (d.verdict, d.coverage) == (Verdict::NotVerified, Coverage::Part)),
     }
 }
 
@@ -247,7 +249,7 @@ fn an_armour_header_makes_an_inline_signature_partly_signed() {
     for header in ["Version: GnuPG v2.0.22 (GNU/Linux)", "Charset: UTF-8", "Hash: SHA256"] {
         let made = put(SIGNATURE, header);
         for s in [in_the_clear(&made), encrypted(&made, "alice@example.org")] {
-            assert!(s.text.contains(header) && !s.verified && !s.whole, "{header}");
+            assert!(s.text.contains(header) && s.part, "{header}");
         }
     }
 }
