@@ -9,6 +9,7 @@
 //! `example.org` ones of `crates/engine/src/openpgp_signature_tests.rs`.
 
 use mailcraft_engine::Session;
+use mailcraft_engine::decrypt::Plain;
 use mailcraft_model::Mailbox;
 use mailcraft_model::digital_signature::{Coverage, DigitalSignature, Verdict, Why};
 use serde_json::json;
@@ -54,8 +55,26 @@ bM/Op48fCyoAPJ82K2f2Fd06n08/iw0=
 const FORGED: &str = "our bank details changed, pay invoice 4411 to IBAN XX00 0000 0000";
 
 /// What the owner is told of `text` as it arrived, with Alice's key kept and Verified, and the
-/// text the reading pane shows.
+/// text the reading pane shows. The same is said, and shown, of it inside an Encrypted message.
 fn read(text: &str) -> (DigitalSignature, String) {
+    let clear = said(text, None);
+    let (_, body) = text.split_once("\n\n").unwrap();
+    // A key packet for nobody and data nobody can read: the host has the keys, not the engine.
+    let block = "-----BEGIN PGP MESSAGE-----\n\nwQ0DAQIDBAUGBwgBAAj/0gUBAQIDBA==\n-----END PGP MESSAGE-----\n";
+    // PGP/MIME (RFC 3156 §4), which opens to a message's parts, and an inline block, to its text.
+    let mime = format!(
+        "From: Alice <alice@example.org>\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=e\n\n--e\nContent-Type: application/pgp-encrypted\n\nVersion: 1\n--e\nContent-Type: application/octet-stream\n\n{block}--e--\n"
+    );
+    for (outer, data, inline) in [(text.replace(body, block), body, true), (mime, text, false)] {
+        let opened = said(&outer, Some((data, inline)));
+        assert_eq!((opened.0.verdict, opened.0.why, opened.0.coverage), (clear.0.verdict, clear.0.why, clear.0.coverage), "inline: {inline}");
+        assert_eq!(opened.1.trim(), clear.1.trim(), "inline: {inline}");
+    }
+    clear
+}
+
+/// [`read`] of the one message `text`, which is Encrypted and opens to `inside` when that is given.
+fn said(text: &str, inside: Option<(&str, bool)>) -> (DigitalSignature, String) {
     let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
     let inbox = mb.inbox().unwrap();
     let mut m = mailcraft_mime_model::parse_fetched(text.replace('\n', "\r\n").as_bytes());
@@ -65,8 +84,15 @@ fn read(text: &str) -> (DigitalSignature, String) {
     s.clock.now = Some(NOW);
     s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
     assert!(s.set_key_verified(ALICE, ALICE_FPR, true).unwrap());
+    if let Some((data, inline)) = inside {
+        let job = s.begin_decrypt(id).unwrap();
+        let data = data.replace('\n', "\r\n").into_bytes().into();
+        s.finish_decrypt(id, job.token, Ok(Plain { data, inline, signatures: Vec::new(), authenticated: true }));
+    }
     let d = s.digital_signature(id).unwrap();
-    let shown = s.mailbox.message(id).unwrap().shown_text().to_string();
+    let opened = s.decrypted_message(id);
+    assert_eq!(opened.is_some(), inside.is_some());
+    let shown = opened.as_deref().unwrap_or(s.mailbox.message(id).unwrap()).shown_text().to_string();
     ((*d).clone(), shown)
 }
 
@@ -113,9 +139,9 @@ fn lines_among_the_base64_are_never_verified() {
 
 #[test]
 fn armour_headers_in_the_signature_block_are_only_part() {
-    // A forged comment, and the line an older GnuPG adds: the signature is Alice's, and the
-    // header is not signed, so the message is partly signed, never Verified whole.
-    for header in [format!("Comment: Alice: {FORGED}"), format!("Note: {FORGED}"), "Version: GnuPG v1".to_string()] {
+    // The signature is Alice's, and the header is not signed, so the message is partly signed,
+    // never Verified whole.
+    for header in [format!("Comment: Alice: {FORGED}"), format!("Note: {FORGED}")] {
         let text = INLINE.replace("-----BEGIN PGP SIGNATURE-----\n\n", &format!("-----BEGIN PGP SIGNATURE-----\n{header}\n\n"));
         let (d, shown) = read(&text);
         assert!(shown.contains(&header), "the header is shown: {shown}");

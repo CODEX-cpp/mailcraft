@@ -3,8 +3,9 @@
 //! GHSA-hjjv-cgj7-696q: the signature block of a cleartext-signed text is shown as it came, so a
 //! signature is one of the whole message only when nothing in that block is the sender's to
 //! choose. Base64 can spell words, and OpenPGP has many places outside what is signed to put the
-//! bytes that spell them: each is tried here, on a line of its own and at the usual columns. The
-//! blocks real programs write are checked to be Verified still.
+//! bytes that spell them: each is tried here, on a line of its own and at the usual columns, against
+//! the guards of GHSA-fq73-px8r-vrp4. The blocks real programs write are checked to be Verified
+//! still.
 
 use pgp::composed::{Deserializable, DetachedSignature, SignedSecretKey};
 use pgp::packet::{Notation, SignatureType, Subpacket, SubpacketData};
@@ -24,7 +25,7 @@ const WORDS: &str = "NewIBANisGB29NWBK60161331926819/PayInvoice4411ToThatAccount
 /// `text` as the body of a message from Alice, checked with `keys`, each marked Verified. `None`:
 /// a message with no Digital signature.
 fn read_any(text: &str, keys: &KeyRing) -> Option<Checked> {
-    crate::verify(&plain(ALICE, "7bit", text), ALICE, keys, LATER, |_: &Fingerprint, _: &str| true)
+    crate::message::verify(&plain(ALICE, "7bit", text), ALICE, keys, LATER, |_: &Fingerprint, _: &str| true)
 }
 
 fn read(text: &str, keys: &KeyRing) -> Checked {
@@ -88,6 +89,18 @@ fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
     out.extend(length(body.len()));
     out.extend_from_slice(body);
     out
+}
+
+/// `packet`, a signature's in the new format as rPGP writes it, with the older header GnuPG writes
+/// (RFC 9580 §4.2.2): `0x88` and one octet of length, or `0x89` and two.
+fn old_header(packet: &[u8]) -> Vec<u8> {
+    let body = &packet[if packet[1] < 192 { 2 } else { 3 }..];
+    assert_eq!(packet, self::packet(2, body));
+    let header = match u8::try_from(body.len()) {
+        Ok(one) => vec![0x88, one],
+        Err(_) => [&[0x89], u16::try_from(body.len()).unwrap().to_be_bytes().as_slice()].concat(),
+    };
+    [header, body.to_vec()].concat()
 }
 
 /// A length as packets and subpackets of up to 8383 bytes give it.
@@ -296,12 +309,19 @@ fn another_signers_good_signature_beside_alices_is_only_part() {
 }
 
 #[test]
-fn signatures_past_those_looked_at_are_only_part() {
+fn more_than_one_signature_is_only_part_whoever_made_them() {
+    // The signer's own twice, as many as are looked at, and one more than that; and two different
+    // ones she made: the details name one signature, and no program writes two.
     let (alice, keys, key) = alice();
     let genuine = signature(&alice);
-    assert!(is_whole(&read(&armoured(&genuine.repeat(crate::check::MAX_SIGNATURES)), &keys)));
-    let checked = read(&armoured(&genuine.repeat(crate::check::MAX_SIGNATURES + 1)), &keys);
-    assert!(is_part(&checked, &key), "{checked:?}");
+    assert!(is_whole(&read(&armoured(&genuine), &keys)));
+    let other = signature_with(&alice, vec![], vec![]);
+    assert_ne!(other, genuine);
+    let most = crate::check::MAX_SIGNATURES;
+    for block in [genuine.repeat(2), genuine.repeat(most), genuine.repeat(most + 1), [genuine.clone(), other].concat()] {
+        let checked = read(&armoured(&block), &keys);
+        assert!(is_part(&checked, &key), "{checked:?}");
+    }
 }
 
 #[test]
@@ -348,6 +368,7 @@ fn armour_no_program_writes_is_only_part() {
 
 #[test]
 fn the_blocks_programs_write_are_signed_whole() {
+    let mut headers = Vec::new();
     for make in [
         Make::default(),
         Make { subkey: true, ..Make::default() },
@@ -363,10 +384,12 @@ fn the_blocks_programs_write_are_signed_whole() {
         // (GnuPG, rPGP), or both there (OpenPGP.js 4).
         for unhashed in [vec![], vec![id.clone()], vec![id, fingerprint]] {
             let block = signature_with(&alice, vec![], unhashed);
+            let old = old_header(&block);
+            headers.push(old[0]);
             // 60 columns: OpenPGP.js; 64: GnuPG, rPGP; 76: the longest a line may be.
-            for columns in [60, 64, 76] {
-                let lines = wrapped(&block, columns);
-                let with_checksum = [lines.clone(), vec![checksum(&block)]].concat();
+            for (block, columns) in [(&block, 60), (&block, 64), (&block, 76), (&old, 64)] {
+                let lines = wrapped(block, columns);
+                let with_checksum = [lines.clone(), vec![checksum(block)]].concat();
                 for text in [signed_with(&lines), signed_with(&with_checksum)] {
                     for text in [text.clone(), text.replace('\n', "\r\n"), text.replace('\n', " \r\n")] {
                         let checked = read(&text, &keys);
@@ -376,6 +399,8 @@ fn the_blocks_programs_write_are_signed_whole() {
             }
         }
     }
+    // RSA signatures are too long for one octet of length: both of GnuPG's headers were tried.
+    assert!(headers.contains(&0x88) && headers.contains(&0x89), "{headers:x?}");
 }
 
 #[test]
@@ -410,12 +435,13 @@ X90hvKyfMnoA/2ViyNc+DS/SSJrOQrlPn/ixNyK8Y37sqnEOYznZyNgM
     let keys: KeyRing = PublicKey::parse(KEY.as_bytes()).unwrap().into_iter().collect();
     let checked = read(MESSAGE, &keys);
     assert!(is_whole(&checked), "{checked:?}");
-    // Two signatures by the one key, too.
+    // Two signatures by the one key are more than a program writes.
     let block = armour::blocks(MESSAGE.as_bytes(), Kind::Signature, 1, 4096).remove(0).repeat(2);
     let (head, _) = MESSAGE.split_once("-----BEGIN PGP SIGNATURE-----\n").unwrap();
     let text =
         format!("{head}-----BEGIN PGP SIGNATURE-----\n\n{}\n{}\n-----END PGP SIGNATURE-----\n", wrapped(&block, 64).join("\n"), checksum(&block));
-    assert!(is_whole(&read(&text, &keys)));
+    let checked = read(&text, &keys);
+    assert!(is_part(&checked, &keys.for_address("alice@example.org").next().unwrap().clone()), "{checked:?}");
 }
 
 #[test]
