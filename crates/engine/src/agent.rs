@@ -957,11 +957,6 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if new_task_onto(s, id, params).is_some() {
         return Access::Owner(Class::Send);
     }
-    // An appointment copied or moved into a calendar that a server keeps for another account than
-    // its own is on that server at once, as a paste of it there is.
-    if event_onto_server(s, id, params).is_some() {
-        return Access::Owner(Class::Send);
-    }
     // A rule that files mail into another account's folder puts it on that server, as a move
     // there does (#451).
     if rules_onto_another_server(s, id, params) {
@@ -969,6 +964,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     }
     if server_rule_deletes(s, id, params) {
         return Access::Owner(Class::Delete);
+    }
+    // An appointment copied or moved into a calendar that a server keeps for another account than
+    // its own is on that server at once, as a paste of it there is.
+    if event_onto_server(s, id, params).is_some() {
+        return Access::Owner(Class::Send);
     }
     // A rename on a list kept in step with Outlook makes the new name there and deletes the old
     // one (#661): the owner says yes first, as for sending what is kept on this computer alone.
@@ -2237,8 +2237,8 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 
 /// What a call classed `class` needs besides it, which the question about `class` names and a yes
 /// to it covers: an undo or redo that puts back the accounts and also what goes to a server
-/// (a change that writes to people, mail or a rule on its way onto another account's server
-/// (#566), a category for Outlook, rules that give mail one) needs Send too; one that puts back
+/// (a change that writes to people, mail, a rule or an appointment on its way onto another
+/// account's server (#566), a category for Outlook, rules that give mail one) needs Send too; one that puts back
 /// the accounts (or a change that writes to people) and takes away messages, drafts, contacts or
 /// the like needs Delete too, as `edit.undo` refuses to take messages without it (#473); so does
 /// deleting a category a to-do in a shared list has (asked as `send`) when it goes from Outlook
@@ -2259,14 +2259,15 @@ pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
             let redo = id == "edit.redo";
             let mut more = Vec::new();
             // (Only the accounts come before what is sent in [`Session::undo_reverts`]: what
-            // writes to people, puts mail or a rule on its way onto another account's server,
-            // #566, or has a category go to Outlook, #661.)
+            // writes to people, puts mail, a rule or an appointment on its way onto another
+            // account's server, #566, or has a category go to Outlook, #661.)
             let sends = || {
                 s.undo_sends(redo)
                     || !s.undo_sends_categories(redo).is_empty()
                     || !s.undo_makes_categories(redo).is_empty()
                     || !s.undo_renames_on_server(redo).is_empty()
                     || !s.undo_rules_make_categories(redo).is_empty()
+                    || !s.undo_places_events(redo).is_empty()
             };
             if class == Class::Accounts && sends() {
                 more.push(Class::Send);
@@ -3029,7 +3030,10 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
         );
     };
     let cut = id == "calendar.paste" && p::bool(params, "cut") == Some(true);
-    let each: Vec<String> = items.iter().map(|item| item_text(s, item)).collect();
+    // (Pasted onto another account's server, one marked Private says so, as Copy Event's question does.)
+    let onto = id == "calendar.paste" && pastes_onto_server(s, &items, params);
+    let mark = |item: &crate::SelectedEvent| s.mailbox.event(item.id).filter(|_| onto).map_or("", private_mark);
+    let each: Vec<String> = items.iter().map(|item| format!("{}{}", item_text(s, item), mark(item))).collect();
     let named = match each.as_slice() {
         [one] => one.clone(),
         _ => format!("{}: {}", plural(items.len(), "{n} appointment", "{n} appointments"), each.join(", ")),
@@ -3561,7 +3565,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let names: Vec<String> = names.iter().map(|n| quoted(n)).collect();
             // (Each of these works the undo out on a copy of the mailbox: once.)
             let (places, (rule_names, rule_onto)) = (s.undo_places(redo), s.undo_rules_onto_named(redo));
-            let reverts = s.undo_reverts_with(redo, || !places.is_empty() || !rule_onto.is_empty());
+            let events = s.undo_places_events(redo);
+            let reverts = s.undo_reverts_with(redo, || !places.is_empty() || !events.is_empty() || !rule_onto.is_empty());
             let what = match reverts {
                 Some(Class::Accounts) => Some("the accounts"),
                 // What a step that lets more mail reach a rule onto another server puts back is
@@ -3594,6 +3599,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     does.push(format!("puts the categories back as they were{rules_made}"));
                 }
             }
+            // Send for an appointment (GHSA-rq5m-85rg-23pv), as for a message below.
+            does.extend(events_onto_text(s, &events));
             if !places.is_empty() {
                 // Send for a message (#566): it waits again to be made on another account's server.
                 does.push(format!("puts mail back on its way onto the server of {}", servers_named(s, &places)));
@@ -4210,12 +4217,34 @@ fn unsaved_item(params: &Value) -> (String, bool) {
 /// the call in full, since an edit changes more than where it is.
 fn onto_server_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     let Some((event, destination)) = event_onto_server(s, id, params) else { return run_text(label, id, params) };
-    let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), |e| quoted(&e.title));
+    let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), titled);
     let into = s.mailbox.calendar(destination).map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
     let verb = if id == "calendar.copy" { "copy" } else { "move" };
     let mut what = format!("{verb} {title} into {into}, onto that account's server");
     append_reaches(&mut what, &reaches(s, id, params));
     format!("{what}: {}", run_text(label, id, params))
+}
+
+/// An appointment that goes onto a server, as a question names it: its title, and that the owner
+/// marked it Private.
+fn titled(e: &mailcraft_model::Event) -> String {
+    format!("{}{}", quoted(&e.title), private_mark(e))
+}
+
+fn private_mark(e: &mailcraft_model::Event) -> &'static str {
+    if e.private { " (marked Private)" } else { "" }
+}
+
+/// The appointments an undo or a redo puts on their way to a server
+/// ([`Session::undo_places_events`]), as its question says it: every one named (a question too
+/// long to show is refused, [`check`]), and every server.
+fn events_onto_text(s: &Session, events: &[(Id, std::sync::Arc<mailcraft_model::Event>)]) -> Option<String> {
+    let mut onto: Vec<Id> = events.iter().map(|(account, _)| *account).collect();
+    onto.sort_unstable();
+    onto.dedup();
+    let named: Vec<String> = events.iter().map(|(_, e)| titled(e)).collect();
+    let what = plural(named.len(), "the appointment", "{n} appointments:");
+    (!named.is_empty()).then(|| format!("puts {what} {} on the way onto the server of {}", named.join(", "), servers_named(s, &onto)))
 }
 
 /// A command and its params, as they came.
