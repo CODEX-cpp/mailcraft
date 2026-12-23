@@ -10,7 +10,7 @@
 //! is made is one more revision, so that a later read tells of it.
 
 use crate::soap::{MESSAGES, TYPES, Version};
-use crate::standin::{Check, Folder, Refusal, State, error_message, invalid, response};
+use crate::standin::{BeforeSp1, Check, Folder, Refusal, State, error_message, invalid, response};
 use crate::standin_mail::{Item, ItemChange, ItemLog};
 use crate::xml::{Node, escape};
 
@@ -106,11 +106,16 @@ impl State {
     /// Whether `operation` tells the server not to answer read receipts (`SuppressReadReceipts`,
     /// [MS-OXWSCORE]): a boolean, which only a version from Exchange 2013 SP1's on has, and
     /// Exchange 2010's schema not at all (unless it [takes any version](State::takes_any_version):
-    /// then the version asked for says).
+    /// then the version asked for says). An Exchange 2013 from before SP1 has it or not as
+    /// [`State::before_sp1`] says.
     fn suppresses_receipts(&self, operation: &Node) -> Result<bool, Refusal> {
         let Some(value) = operation.attribute("SuppressReadReceipts") else { return Ok(false) };
         let asked = self.versions.last().and_then(|v| Version::ALL.iter().find(|known| known.as_str() == v.as_str()));
-        if (self.exchange2010 && !self.takes_any_version) || !asked.is_some_and(|v| v.has_receipt_suppression()) {
+        let known = match self.before_sp1 {
+            Some(release) => release == BeforeSp1::KnowsSuppression && asked.is_some_and(|v| v.has_preview()),
+            None => asked.is_some_and(|v| v.has_receipt_suppression()),
+        };
+        if (self.exchange2010 && !self.takes_any_version) || !known {
             return Err(invalid("SuppressReadReceipts is not in the schema of this version"));
         }
         match value.trim() {

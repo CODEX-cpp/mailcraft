@@ -119,6 +119,15 @@ pub enum Hostile {
     BadItems,
 }
 
+/// What an Exchange 2013 from before SP1 makes of `SuppressReadReceipts` ([`State::before_sp1`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeforeSp1 {
+    /// Its schema has the attribute.
+    KnowsSuppression,
+    /// Its schema lacks it: a request that names it is a schema fault.
+    LacksSuppression,
+}
+
 /// A folder of the mailbox.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
@@ -245,6 +254,11 @@ pub struct State {
     /// `UpdateItem` names it with its change key (`ErrorChangeKeyRequiredForWriteOperations`, even
     /// with `AlwaysOverwrite`).
     pub exchange2010: bool,
+    /// The server is an Exchange 2013 from before SP1: it knows no version after `Exchange2013`
+    /// (`ErrorInvalidServerVersion`). Whether that release has `SuppressReadReceipts` Microsoft's
+    /// documents don't agree on ([MS-OXWSCORE] names only Exchange 2007 and 2010 as without it; the
+    /// reference has it from SP1): both are played.
+    pub before_sp1: Option<BeforeSp1>,
     /// With [`State::exchange2010`]: the server takes any version a request names, so that what it
     /// does with the properties and the change keys is seen apart from the version.
     pub takes_any_version: bool,
@@ -365,6 +379,7 @@ impl Default for State {
             refuse_ops: None,
             trouble_names: None,
             exchange2010: false,
+            before_sp1: None,
             takes_any_version: false,
             lists_no_recipients: false,
             refuses_get_item: false,
@@ -533,9 +548,13 @@ impl State {
         Check::empty(version)?;
         let asked_version = Check::attribute(version, "Version")?;
         self.versions.push(asked_version.to_owned());
-        // (Exchange 2010 knows the versions up to its own, the first five names.)
-        let known =
-            if self.exchange2010 && !self.takes_any_version { Version::NAMES.get(..5).unwrap_or_default() } else { Version::NAMES.as_slice() };
+        // (Exchange 2010 knows the versions up to its own, the first five names; Exchange 2013 from
+        // before SP1, one more.)
+        let known = match self.before_sp1 {
+            _ if self.exchange2010 && !self.takes_any_version => Version::NAMES.get(..5).unwrap_or_default(),
+            Some(_) => Version::NAMES.get(..6).unwrap_or_default(),
+            None => Version::NAMES.as_slice(),
+        };
         if !known.contains(&asked_version) {
             return Err(Refusal { code: "ErrorInvalidServerVersion", why: "no such version of the schema".into() });
         }
