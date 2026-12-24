@@ -575,6 +575,19 @@ impl AccountKind {
         matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
+    /// Whether an account of this kind may sign in with an identity provider of the owner's own
+    /// ([`OAuthProvider::Custom`]): one with IMAP and SMTP servers alone. A mailbox file may give
+    /// such a sign-in to an account of any kind; it is nothing the account can use. (Each kind is
+    /// named, so that a new one has to say.)
+    pub fn may_sign_in_with_own_provider(self) -> bool {
+        match self {
+            AccountKind::Imap => true,
+            AccountKind::Local | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra | AccountKind::Unknown => {
+                false
+            }
+        }
+    }
+
     /// Whether the account keeps its mail in full only within its mail to keep offline (#143),
     /// and older mail as headers and a preview: a Microsoft account, an Exchange server account
     /// (#966) and a Zimbra account, which all bring every message's headers and fetch the whole
@@ -5545,7 +5558,11 @@ impl Mailbox {
             f(&mut Arc::make_mut(c).categories);
         }
         for e in self.events.values_mut().filter(|e| !e.categories.is_empty() && uses_calendar(e.calendar)) {
-            f(&mut Arc::make_mut(e).categories);
+            let e = Arc::make_mut(e);
+            // (Its server may have more of them, which the list as changed no longer shows, #209.)
+            let cut = (!e.origin.id.is_empty() && crate::dav_down::categories_cut(e)).then(|| e.categories.clone());
+            f(&mut e.categories);
+            e.categories_cut |= cut.is_some_and(|was| was != e.categories);
         }
         for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account)) {
             f(&mut Arc::make_mut(t).categories);
