@@ -374,13 +374,21 @@ fn open_table(html: &str) -> Option<String> {
     }
     let mut open: Vec<Open> = Vec::new();
     let mut templates = 0usize;
+    // How deep in SVG or MathML, where a `<template>` is no template.
+    let mut foreign = 0usize;
     let mut rest = html;
     while let Some(tag) = next_tag(&mut rest) {
         match tag_name(tag).to_ascii_lowercase().as_str() {
-            "template" => templates = templates.saturating_add(1),
+            "template" if templates > 0 || foreign == 0 => templates = templates.saturating_add(1),
             "/template" => templates = templates.saturating_sub(1),
             _ if templates > 0 => {}
-            "table" => open.push(Open { head: tag.to_owned(), rows: false }),
+            "svg" | "math" if !tag.ends_with("/>") => foreign = foreign.saturating_add(1),
+            "/svg" | "/math" => foreign = foreign.saturating_sub(1),
+            "table" => {
+                // (A table can't be in SVG or MathML: it ends them, as in a browser.)
+                foreign = 0;
+                open.push(Open { head: tag.to_owned(), rows: false });
+            }
             "/table" => {
                 open.pop();
             }

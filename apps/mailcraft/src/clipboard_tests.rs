@@ -174,6 +174,10 @@ fn copied_rows_go_into_the_table_open_around_them_without_the_rest_of_it() {
     // Nor is what a template holds part of the page, however deep.
     let template = "<table bgcolor=blue><template><table bgcolor=red><template><col width=9></template><tr></template><col width=5>";
     assert_eq!(copied(template), format!("<table bgcolor=blue><col width=5>{rows}"));
+    // In SVG or MathML it is no template, and hides nothing.
+    let drawing = "<svg><template></svg><math><template></math><svg/><table bgcolor=blue><col width=5>";
+    assert_eq!(copied(drawing), format!("<table bgcolor=blue><col width=5>{rows}"));
+    assert_eq!(copied("<svg/><template><table bgcolor=red></template><table bgcolor=blue>"), format!("<table bgcolor=blue>{rows}"));
     // One that never ends: the rows in a table of their own.
     for broken in ["<table", "<table title=\"x>", "<!-- <table>", "a < b"] {
         assert!(!copied(broken).contains("Version"), "{broken}");
