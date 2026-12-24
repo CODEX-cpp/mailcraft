@@ -92,7 +92,8 @@ fn code() -> BTreeMap<String, String> {
             if !name.ends_with(".rs") || test || name.contains("standin") {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap();
+            // (A checkout on Windows may have CRLF line ends.)
+            let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
             // (The tests at a file's end.)
             let text = text.split("#[cfg(test)]\nmod tests {").next().unwrap_or_default();
             let kept: Vec<&str> = text.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
