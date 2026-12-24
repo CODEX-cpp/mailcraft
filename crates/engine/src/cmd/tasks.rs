@@ -75,9 +75,14 @@ fn apply(s: &Session, t: &mut Task, v: &Value) -> Result<(), CmdError> {
         t.categories = c;
     }
     if v.get("reminder").is_some() {
-        t.reminder = p::datetime(v, "reminder")?.map(|at| at.to_timestamp(s.offset_at(s.now())));
+        t.reminder = reminder(s, v)?;
     }
     Ok(())
+}
+
+/// The instant that the `reminder` of a call is. (A question to the owner says it too.)
+pub(crate) fn reminder(s: &Session, v: &Value) -> Result<Option<mailcraft_time::Timestamp>, CmdError> {
+    Ok(p::datetime(v, "reminder")?.map(|at| at.to_timestamp(s.offset_at(s.now()))))
 }
 
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account

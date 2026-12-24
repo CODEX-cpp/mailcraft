@@ -18,6 +18,8 @@
 //!   change a message unasked: its categories or flag, a draft's subject, an undo that puts an
 //!   attachment back), which they may then take, or the rules were (a category they name renamed,
 //!   one switched on or off);
+//! - a time in the question is the moment it was: with the calendar's time zone or this computer's
+//!   changed since, nothing runs ([`Clocks`]);
 //! - anything else is described again: when what the command would read from the window, or the
 //!   question's text, differs, or what it names is gone, nothing runs.
 //!
@@ -32,6 +34,7 @@ use mailcraft_model::{Id, Message, Rule};
 use mailcraft_time::Date;
 use serde_json::Value;
 
+use super::clock::Clocks;
 use crate::cmd::calendar::Part;
 use crate::{Compose, Selection, Session, ViewState, p};
 
@@ -243,6 +246,9 @@ pub struct Shown {
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// The time zones the question was asked by: a time in it is another moment by others, whether
+    /// its words change with them or not (GHSA-wmvw-73c4-2c68).
+    clocks: Clocks,
 }
 
 #[derive(Clone, Debug)]
@@ -368,6 +374,7 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            clocks: Clocks::now(s, params),
         })
     }
 
@@ -383,6 +390,16 @@ impl Shown {
                 "what `{id}` would do has changed since the owner was asked (or what it names is gone): nothing was done. Ask the owner again"
             ))
         };
+        // (Held for every command but these, whether its question gives a time or not. A Delete or
+        // a Move of mail and a folder's Empty or Delete have none; Run Rules Now holds the zone it
+        // reads, below; an appointment open in a window stays at its moment, read by the new clock
+        // there. The owner's own questions about the calendar are checked here too.)
+        let timeless = COUNTED.contains(&id) || matches!(self.object, Object::FolderContent | Object::Window);
+        if !timeless && !self.clocks.hold(s, params) {
+            return Err(format!(
+                "the time zone the calendar is shown in, or this computer's, has changed since the owner was asked about `{id}`, so a time in it may be another moment: nothing was done. Ask the owner again"
+            ));
+        }
         if let Some(pinned) = &self.pinned {
             // The same reader that pinned it, batch or legacy, so that an untouched question is
             // answered and one whose event, destination or routing changed is not.

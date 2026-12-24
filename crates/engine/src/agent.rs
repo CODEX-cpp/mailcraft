@@ -17,6 +17,7 @@
 //!   set: mail put in an Outbox (which sends it, or, an IMAP account's, holds it for Send Again)
 //!   or gone for good without the grant is undone.
 
+use mailcraft_model::auto_replies::AutoReplyStatus;
 use mailcraft_model::{FolderKind, Id, Mailbox, Task};
 use serde_json::{Value, json};
 
@@ -24,6 +25,9 @@ use serde_json::{Value, json};
 #[path = "agent_signing_tests.rs"]
 mod agent_signing_tests;
 pub mod bind;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 #[cfg(test)]
 mod contact_move_tests;
 #[cfg(test)]
@@ -2760,9 +2764,8 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
 /// selected), and when it starts.
 fn event_title(s: &Session, id: &str, params: &Value) -> String {
     if matches!(id, "calendar.new" | "calendar.newMeeting") {
-        let (title, start) = (p::str(params, "title").unwrap_or(""), p::str(params, "start").unwrap_or(""));
-        let at = if start.is_empty() { String::new() } else { format!(" at {}", clip(start, 40)) };
-        return format!("the new event {}{at}", quoted(title));
+        let at = clock::new_event_start(s, id, params).map(|at| format!(" at {at}")).unwrap_or_default();
+        return format!("the new event {}{at}", quoted(p::str(params, "title").unwrap_or("")));
     }
     // An answer to a meeting request in the mail is about the request (#553). Only the commands
     // that read `message` act on it: the others act on `id`, so their question names that.
@@ -3004,9 +3007,13 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     };
     let cut = id == "calendar.paste" && p::bool(params, "cut") == Some(true);
     let each: Vec<String> = items.iter().map(|item| item_text(s, item)).collect();
+    let by = days_clock(s, &items);
     let named = match each.as_slice() {
-        [one] => one.clone(),
-        _ => format!("{}: {}", plural(items.len(), "{n} appointment", "{n} appointments"), each.join(", ")),
+        [one] => format!("{one}{by}"),
+        _ => {
+            let by = if by.is_empty() { by } else { format!(" (days{by})") };
+            format!("{}{by}: {}", plural(items.len(), "{n} appointment", "{n} appointments"), each.join(", "))
+        }
     };
     let placement = if id == "calendar.paste" {
         let mut destinations = Vec::new();
@@ -3021,7 +3028,12 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
                 }
             }
         }
-        format!("at {} in {}", quoted(p::str(params, "start").unwrap_or_default()), destinations.join(", "))
+        // (Items that all take whole days go to a day, by no clock.)
+        let whole = items.iter().all(|item| s.mailbox.event(item.id).is_some_and(|event| event.all_day));
+        let start = p::str(params, "start").unwrap_or_default();
+        let (at, by) = clock::given(s, start, None, whole).unwrap_or_else(|| (start.to_string(), String::new()));
+        let by = if by.is_empty() { by } else { by + "," };
+        format!("at {}{by} in {}", quoted(&at), destinations.join(", "))
     } else {
         String::new()
     };
@@ -3040,7 +3052,7 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
 fn delete_text(s: &Session, params: &Value) -> String {
     // A series says which of it goes, one day or all of it; anything else is named as it was.
     let named = match legacy_item(s, params) {
-        Some(item) if s.mailbox.event(item.id).is_some_and(|event| event.recurrence.is_some()) => item_text(s, &item),
+        Some(item) if s.mailbox.event(item.id).is_some_and(|event| event.recurrence.is_some()) => item_text(s, &item) + &days_clock(s, &[item]),
         _ => event_title(s, "calendar.delete", params),
     };
     let mut what = format!("delete {named} from the calendar");
@@ -3057,6 +3069,15 @@ fn append_reaches(what: &mut String, reaches: &Reaches) {
     }
 }
 
+/// The clock that the days [`item_text`] gives of `items` are by, when it isn't this computer's
+/// own. A whole day is by none, and a whole series names no day.
+fn days_clock(s: &Session, items: &[crate::SelectedEvent]) -> String {
+    let timed = |item: &crate::SelectedEvent| {
+        s.mailbox.event(item.id).is_some_and(|event| !event.all_day && (event.recurrence.is_none() || item.day.is_some()))
+    };
+    if items.iter().any(timed) { clock::by_calendar(s) } else { String::new() }
+}
+
 /// One appointment of a batch as the owner's question names it. A recurring item that names no
 /// day is the whole series (a batch delete only takes that with `"scope": "series"`); one that
 /// names its own day is that day, whatever the batch-wide scope says.
@@ -3066,7 +3087,7 @@ fn item_text(s: &Session, item: &crate::SelectedEvent) -> String {
         return format!("{} (all of its occurrences)", quoted(&event.title));
     }
     match item.day {
-        Some(day) => format!("{} on {}", quoted(&event.title), day.iso()),
+        Some(day) => format!("{} on {}", quoted(&event.title), clock::day_shown(s, event, day).iso()),
         None => format!("{} on {}", quoted(&event.title), event.start.date.iso()),
     }
 }
@@ -3237,11 +3258,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
             _ => "turn Sign on for the message being written".to_string(),
         },
-        // Not before a time (#950): said in the owner's zone, as what it sends is said as Send says it.
+        // Not before a time (#950): said by the calendar's clock, as what it sends is said as Send says it.
         "compose.sendLater" => {
-            let when = p::i64(params, "at")
-                .map(|at| s.wall_at(at))
-                .map_or_else(|| "a time not given".to_string(), |w| format!("{} {:02}:{:02}", w.date.iso(), w.hour, w.minute));
+            let when = p::i64(params, "at").map_or_else(|| "a time not given".to_string(), |at| clock::send_time(s, at));
             match s.compose_named(params) {
                 Some(c) => {
                     let to: Vec<String> = [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()]
@@ -3264,9 +3283,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "mail.setSendTime" => {
             let when = match params.get("at") {
                 Some(Value::Null) => "the next Send/Receive".to_string(),
-                _ => p::i64(params, "at")
-                    .map(|at| s.wall_at(at))
-                    .map_or_else(|| "a time not given".to_string(), |w| format!("{} {:02}:{:02}", w.date.iso(), w.hour, w.minute)),
+                _ => p::i64(params, "at").map_or_else(|| "a time not given".to_string(), |at| clock::send_time(s, at)),
             };
             let ids = taken(params);
             format!("let {} go not before {when}", messages_text(s, &ids))
@@ -3316,11 +3333,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let account = p::id(params, "account")
                 .and_then(|a| s.mailbox.account(a))
                 .map_or_else(|| "the first Microsoft account".to_string(), |a| clip(&a.email, 80));
-            match st("status") {
-                "disabled" => format!("turn off the automatic replies of {account}"),
+            // (However it is spelled, as the command reads it. One that is none is refused there.)
+            match AutoReplyStatus::parse(st("status")) {
+                Some(AutoReplyStatus::Disabled) => format!("turn off the automatic replies of {account}"),
                 status => {
-                    let when =
-                        if status == "scheduled" { format!(" from {} to {}", clip(st("start"), 20), clip(st("end"), 20)) } else { String::new() };
+                    let when = if status == Some(AutoReplyStatus::Scheduled) { clock::replies_range(s, params) } else { String::new() };
                     let reply = |k: &str| p::str(params, k).map(|t| format!(", {k}: {}", quoted(&clip(t, 200)))).unwrap_or_default();
                     format!("have the server of {account} answer mail on the owner's behalf{when}{}{}", reply("internal"), reply("external"))
                 }
@@ -3441,7 +3458,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 ),
                 None => String::new(),
             };
-            format!("{} on the task {t}{SHARED_TASK}{made}", run_text(label, id, params))
+            format!("{} on the task {t}{SHARED_TASK}{made}", run_text(s, label, id, params))
         }
         "category.set" | "mail.categorize" | "tasks.categorize" | "people.categorize" | "calendar.categorize"
             if makes_in_outlook(s, id, params).is_some() =>
@@ -4082,7 +4099,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 clip(account.email.trim(), 80)
             )
         }
-        _ => run_text(label, id, params),
+        _ => run_text(s, label, id, params),
     }
 }
 
@@ -4180,9 +4197,10 @@ fn unsaved_item(params: &Value) -> (String, bool) {
     (item, more > 0)
 }
 
-/// A command and its params, as they came.
-fn run_text(label: &str, id: &str, params: &Value) -> String {
-    let mut shown = params.to_string();
+/// A command and its params, as they came but for their times, which are said with the clock they
+/// are by ([`clock::params_said`]).
+fn run_text(s: &Session, label: &str, id: &str, params: &Value) -> String {
+    let mut shown = clock::params_said(s, id, params).to_string();
     if shown == "{}" || shown == "null" {
         shown.clear();
     }
@@ -4210,8 +4228,12 @@ fn in_archive(s: &Session, folder: Id) -> String {
 /// A rule as it would be made, in words, naming the folders by their paths.
 fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
     let addresses = s.mailbox.rule_reads_addresses(r);
-    let when = r.conditions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" and ");
-    let except = r.exceptions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" or ");
+    let said = |c: &mailcraft_model::Condition| {
+        let by = if matches!(c, mailcraft_model::Condition::ReceivedBetween { .. }) { clock::by_the_calendar_then(s) } else { String::new() };
+        plain(&c.describe_as(addresses)) + &by
+    };
+    let when = r.conditions.iter().map(said).collect::<Vec<_>>().join(" and ");
+    let except = r.exceptions.iter().map(said).collect::<Vec<_>>().join(" or ");
     let mut then: Vec<String> = r
         .actions
         .iter()

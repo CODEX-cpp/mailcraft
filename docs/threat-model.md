@@ -631,6 +631,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   accounts, rules or signatures of before. The question shows the call in full: one too long to
   show (`MAX_QUESTION`) is refused, never cut; a calendar question names the event and the people
   it writes to. `ui.copyDiagnostics` is not available to agents.
+  An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
+  gives for an appointment is by that zone's clock, or by one the call names (`startZone`). So a
+  time in a question is the one the command takes, with the clock's name when that isn't this
+  computer's own, and of a time shown twice as the clocks go back, which of the two. The yes holds
+  only while the calendar's zone and the computer's are the ones it was asked by
+  (`crates/engine/src/agent/clock.rs`; GHSA-wmvw-73c4-2c68).
   Undo and redo put back what the step changed (mail, contacts and events that downloads changed
   since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,
