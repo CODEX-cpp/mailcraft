@@ -108,6 +108,49 @@ fn it_plays_when_asked_stops_when_asked_and_goes_no_further_unseen() {
 }
 
 #[test]
+fn one_gone_out_of_view_asks_for_the_frame_that_stops_it() {
+    let ctx = egui::Context::default();
+    let store = Pictures::of(&ctx);
+    // (Each frame is shown for long, so that the GIF itself asks for nothing soon.)
+    let data = Arc::new(moving(40, 20, 2, 30_000));
+    let mut still = None;
+    draw_until(&ctx, &data, |id| still.replace(id).is_some());
+    store.lock().unwrap().play_or_stop(&ctx, &data);
+    draw_until(&ctx, &data, |id| Some(id) != still);
+    let mut at = |time: f64| {
+        let mut out = ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |ui| {
+            store.lock().unwrap().release_unseen(ui.ctx());
+        });
+        out.textures_delta.clear();
+        out.viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64()
+    };
+    let gone = ctx.input(|i| i.time) + 0.1;
+    // (What was asked for before is waited out.)
+    at(gone);
+    at(gone + 0.01);
+    let wait = at(gone + 0.02);
+    assert_eq!(store.lock().unwrap().plays(&data), Some(true));
+    assert!(wait <= crate::reading::gif::UNSEEN_SECONDS + 0.05, "{wait}");
+    at(gone + 0.02 + crate::reading::gif::UNSEEN_SECONDS);
+    assert_eq!(store.lock().unwrap().plays(&data), Some(false));
+}
+
+#[test]
+fn a_click_on_one_of_two_same_gifs_is_not_lost() {
+    let ctx = egui::Context::default();
+    let store = Pictures::of(&ctx);
+    let first = Arc::new(moving(40, 20, 2, 50));
+    let second = Arc::new(first.as_ref().clone());
+    draw_until(&ctx, &first, |_| true);
+    draw_until(&ctx, &second, |_| true);
+    // The first was clicked, the second drawn after it.
+    store.lock().unwrap().play_or_stop(&ctx, &first);
+    assert_eq!(store.lock().unwrap().plays(&second), Some(true));
+    store.lock().unwrap().play_or_stop(&ctx, &first);
+    assert_eq!(store.lock().unwrap().plays(&second), Some(false));
+}
+
+#[test]
 fn no_more_than_a_few_play_at_once() {
     let ctx = egui::Context::default();
     let store = Pictures::of(&ctx);

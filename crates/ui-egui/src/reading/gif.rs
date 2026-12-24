@@ -136,6 +136,11 @@ impl Player {
         now - self.seen > UNSEEN_SECONDS
     }
 
+    /// In how many seconds it will have been out of view for that long; none while it is in view.
+    pub fn unseen_in(&self, now: f64) -> Option<f64> {
+        (now > self.seen).then(|| (self.seen + UNSEEN_SECONDS - now).max(0.0))
+    }
+
     /// The bytes its texture takes.
     pub fn bytes(&self) -> usize {
         self.shown.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4))

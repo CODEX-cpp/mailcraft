@@ -504,7 +504,10 @@ impl Pictures {
     /// Play a GIF that is still, or stop one that plays: the owner clicked it.
     pub fn play_or_stop(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>) {
         let now = ctx.input(|i| i.time);
-        let Some(index) = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, data) && e.moves) else { return };
+        // (By its bytes too: the same GIF shown twice has one entry, which holds the bytes of
+        // whichever was drawn last.)
+        let same = |e: &Entry| Arc::ptr_eq(&e.data, data) || (e.data.len() == data.len() && e.data == *data);
+        let Some(index) = self.entries.iter().position(|e| e.moves && same(e)) else { return };
         ctx.request_repaint();
         if self.entries.get_mut(index).is_some_and(|e| e.player.take().is_some()) {
             return;
@@ -735,6 +738,11 @@ impl Pictures {
         let now = ctx.input(|i| i.time);
         if self.release_at(now) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(IDLE_SECONDS + 1.0));
+        }
+        // A GIF that has just gone out of view stops when its time is up, not when it is next
+        // looked at: that would only find it playing.
+        for left in self.entries.iter().filter_map(|e| e.player.as_ref()?.unseen_in(now)) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left + 0.05));
         }
     }
 
