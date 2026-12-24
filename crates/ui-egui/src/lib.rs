@@ -152,6 +152,8 @@ mod dock_badge_tests;
 #[cfg(test)]
 mod draft_continue_tests;
 #[cfg(test)]
+mod draft_copy_tests;
+#[cfg(test)]
 mod draft_selection_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod drag_out;
@@ -3746,6 +3748,12 @@ impl MailApp {
         let signature_change = signature_files::before_command(self, id, &params);
         signature_files::prepare(self);
         let r = self.session.run(id, &params);
+        // Said here too: a window that closes saves through this, and shows no answer.
+        if let Ok(answer) = &r
+            && answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true)
+        {
+            self.status(encryption::copy_left_note());
+        }
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }
@@ -8332,6 +8340,8 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
             }
         }
         "compose.send" => Some(tl!("Sent").to_string()),
+        // A clear copy of the draft left on its server is what there is to say.
+        "compose.saveDraft" if v.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) => Some(encryption::copy_left_note().to_string()),
         "compose.saveDraft" => Some(tl!("Draft saved").to_string()),
         "mail.markAllRead" | "rules.run" => n("changed").or(n("matched")).map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
         // (A batch handed over by the import's window, `staged`, says nothing: the window does.)

@@ -75,7 +75,11 @@ send ([Problem reports](#problem-reports)).
   unencrypted on this computer, as you wrote it, and the composer says so. A clear copy an earlier save put on a
   server is deleted there as a discarded draft is, so the server may keep it among its deleted items for a while
   (the composer says it is being deleted). When it can't be deleted there, the composer says
-  so, and the clear copy stays in the server's Drafts until you delete it there. The copy of an encrypted message kept in Sent Items here is the encrypted message, never the text. Each
+  so, and the clear copy stays in the server's Drafts until you delete it there. It is also left there
+  when an AI agent you haven't allowed to delete saves a draft you haven't changed, or changed the draft while it
+  was open and neither you nor an agent you have allowed to delete turned Encrypt on after that. A copy that only
+  MailCraft's automatic saves made of a new message is deleted all the same.
+  The copy of an encrypted message kept in Sent Items here is the encrypted message, never the text. Each
   Bcc recipient gets a message of their own, so no recipient learns who else was blind-copied (your sending server is given every recipient's address, Bcc included, to deliver it, as for any message; no copy that goes out has a Bcc line, and the To and Cc lines are in the clear as ever). No key look-up
   goes out to any server for this.
 - **Pictures you asked to download**, and senders' pictures when sender images are on, are kept

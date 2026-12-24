@@ -571,11 +571,15 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let closing = closing(&app.windows.open, p)?;
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
-    compose_window::close_by_command(app, &closing, p)?;
+    let copy_left = compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     let before = open.len();
     open.retain(|w| !closing.contains(&w.id));
-    Ok(json!({"closed": before.saturating_sub(open.len()), "open": open.len()}))
+    let mut answer = json!({"closed": before.saturating_sub(open.len()), "open": open.len()});
+    if copy_left {
+        answer["clearCopyLeft"] = json!(true);
+    }
+    Ok(answer)
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
