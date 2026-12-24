@@ -122,14 +122,20 @@ fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
 }
 
 /// Only what Send keeps is compared so: a message that came (its bytes name a sender) shows what
-/// those bytes read to, its signature among its files.
+/// those bytes read to, or nothing but what was signed, its files in the order they were signed in
+/// (GHSA-fq73-px8r-vrp4).
 #[test]
 fn a_message_that_came_is_never_taken_for_one_sent() {
     for (which, signed, _) in every_signed() {
         let (mut s, id) = sent(&signed);
         let wire = mailcraft_mime_model::write(&signed, &mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: 0 });
         s.mailbox.message_mut(id).unwrap().original = Original::new(wire);
-        let (verdict, why, _) = result(&mut s, id);
-        assert_eq!((verdict, why), (Verdict::Unchecked, Some(Why::NotAsItCame)), "{which}");
+        let (verdict, why, coverage) = result(&mut s, id);
+        // (The signed bytes have the picture before the file, the message as written after it.)
+        if which.ends_with("PictureAndFile") {
+            assert_eq!((verdict, why), (Verdict::Unchecked, Some(Why::NotAsItCame)), "{which}");
+        } else {
+            assert_eq!((verdict, coverage), (Verdict::NotVerified, Coverage::Whole), "{which}");
+        }
     }
 }
