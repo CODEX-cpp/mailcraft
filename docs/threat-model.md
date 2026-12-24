@@ -1,6 +1,6 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-13 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
@@ -810,10 +810,10 @@ A malicious or vulnerable dependency, GitHub Action or build step.
   GPL, LGPL or AGPL), and only crates.io as a source. `Cargo.lock` is committed, and CI and the
   release build with `--locked`, so the lock that is audited is the one that ships. The same
   check runs daily on a schedule (`audit.yml`, the workspace and `fuzz/`'s own lock), and Dependabot
-  proposes crate updates weekly. `.github/CODEOWNERS` asks the owners to review the workflows,
+  alerts report known vulnerabilities in crates; crate updates are made by hand. `.github/CODEOWNERS` asks the owners to review the workflows,
   packaging, xtask, the lock files, the updater and the agent gate.
 - **Workflows:** every third-party action is pinned to a full commit SHA, kept current by Dependabot
-  with a week's cooldown; checkouts don't keep credentials; workflows get read-only permissions
+  with a week's cooldown (the shared `craft-common-actions` workflows by hand); checkouts don't keep credentials; workflows get read-only permissions
   unless a job needs more; the release passes its signing secrets by name, not `inherit`.
 - **Release signing:** the signing secrets are kept in the protected `release` environment, which
   accepts the branch `main` only and has required reviewers (the release allow-list), so each job
@@ -934,6 +934,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |
 | 2026-12-23 | patch | A yes to a picture over plain `http` is only for servers without `https`, also where one leads to another |
 | 2026-12-23 | patch | a picture's server that had less than ten seconds left to answer over `https` isn't asked over `http` |

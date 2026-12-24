@@ -585,7 +585,8 @@ and a contributor's own toolchain is theirs to choose (`rust-version` in `Cargo.
 Every cargo command CI and the release run uses `--locked` (`cargo xtask` passes it on to the
 commands it runs, and CI starts it with `cargo run --locked --package xtask`), so the lock that is
 tested and audited is the one that is built. `audit.yml` runs cargo-deny every day, on the
-workspace and on `fuzz/`'s own lock, and Dependabot proposes crate updates weekly for both.
+workspace and on `fuzz/`'s own lock, and Dependabot alerts report known
+vulnerabilities in crates. Crate updates are made by hand.
 
 ## Reproducible builds
 
@@ -671,6 +672,7 @@ and in the Flatpak (which is granted `org.freedesktop.secrets` for it).
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch: the status line names v0.19.0; an API edit of the draft names its tag, or GitHub replaces it |
 | 2026-12-22 | B11: The GPG key: signing the .deb files and `SHA256SUMS.txt` |
 | 2026-12-22 | The published files are checked by the Release artifact checks workflow; the wording on CASA no longer says every requirement is met; which files are signed |
