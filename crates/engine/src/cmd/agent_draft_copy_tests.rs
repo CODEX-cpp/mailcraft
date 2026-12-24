@@ -474,3 +474,63 @@ fn dont_save_takes_a_copy_only_the_background_saves_made() {
     // Only the server's draft from before is left.
     assert_eq!(drafts(&s), 1);
 }
+
+#[test]
+fn the_owner_only_turning_encrypt_on_takes_the_clear_copy_when_the_timer_saves() {
+    for kind in ["imap", "microsoft"] {
+        let (mut s, _, original) = server_draft(kind);
+        owner(&mut s, "mail.editDraft", json!({"id": original}));
+        owner(&mut s, "compose.encrypt", json!({"value": true}));
+        timer(&mut s);
+        assert_taken(&s, original);
+        // Saved again and again: the one kept here is changed in place.
+        let kept = s.compose.as_ref().unwrap().draft;
+        for body in ["more", "and more"] {
+            owner(&mut s, "compose.set", json!({"body": body}));
+            timer(&mut s);
+            assert_taken(&s, original);
+            assert_eq!(s.compose.as_ref().unwrap().draft, kept, "{kind}");
+        }
+    }
+}
+
+#[test]
+fn the_owner_only_turning_encrypt_on_takes_the_clear_copy_when_closing() {
+    let (mut s, _, original) = server_draft("imap");
+    owner(&mut s, "mail.editDraft", json!({"id": original}));
+    owner(&mut s, "compose.encrypt", json!({"value": true}));
+    let answer = owner(&mut s, "compose.close", json!({}));
+    assert!(answer.get("clearCopyLeft").is_none(), "{answer}");
+    assert!(told_to_delete(&s));
+    assert!(s.mailbox.message(original).is_none());
+    assert_eq!(drafts(&s), 1);
+}
+
+#[test]
+fn the_owner_turning_encrypt_on_after_clear_saves_of_an_agents_changes_takes_the_clear_copy() {
+    let (mut s, _, original) = server_draft("imap");
+    agent(&mut s, "mail.editDraft", json!({"id": original}));
+    for body in ["more", "and more"] {
+        agent(&mut s, "compose.set", json!({"body": body}));
+        timer(&mut s);
+        assert!(!told_to_delete(&s));
+        assert_eq!(s.compose.as_ref().unwrap().draft, Some(original));
+    }
+    owner(&mut s, "compose.encrypt", json!({"value": true}));
+    timer(&mut s);
+    assert_taken(&s, original);
+}
+
+#[test]
+fn a_copy_already_left_stays_when_the_owner_then_turns_encrypt_off_and_on() {
+    let (mut s, _, original) = server_draft("imap");
+    agent(&mut s, "mail.editDraft", json!({"id": original}));
+    agent(&mut s, "compose.encrypt", json!({"value": true}));
+    timer(&mut s);
+    assert_left(&s, original);
+    owner(&mut s, "compose.encrypt", json!({"value": false}));
+    owner(&mut s, "compose.encrypt", json!({"value": true}));
+    timer(&mut s);
+    assert!(!told_to_delete(&s));
+    assert!(s.mailbox.message(original).is_some());
+}
