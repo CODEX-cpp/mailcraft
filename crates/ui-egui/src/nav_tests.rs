@@ -973,10 +973,10 @@ fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
     ));
 }
 
-/// #3173: a subfolder an IMAP server has isn't dragged to the top level, where the next listing
-/// would undo it (#2664); one that is only here is.
+/// #3173: a subfolder an IMAP server has isn't dragged to another level, as the server wouldn't be
+/// told (#2664); one that is only here is.
 #[test]
-fn an_imap_servers_subfolder_isnt_dragged_to_the_top_level() {
+fn an_imap_servers_subfolder_isnt_dragged_to_another_level() {
     let mut harness = window();
     let (account, [alpha, beta, _]) = three_folders(&mut harness);
     let mb = &mut harness.state_mut().session.mailbox;
@@ -988,7 +988,7 @@ fn an_imap_servers_subfolder_isnt_dragged_to_the_top_level() {
     };
     assert!(to(&harness, None) && to(&harness, Some(beta)));
     harness.state_mut().session.mailbox.folder_mut(sub).unwrap().remote = "Zz Alpha/Sub".into();
-    assert!(!to(&harness, None) && to(&harness, Some(beta)));
+    assert!(!to(&harness, None) && !to(&harness, Some(beta)));
     // Nor by letting go of it on the account's heading.
     harness.run_steps(3);
     let from = harness.state().hit.rect("folder", sub).unwrap().center();
