@@ -720,11 +720,10 @@ impl Pictures {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         };
         let data = drawn.data;
-        let entry = match self.entries.iter().position(|e| Arc::ptr_eq(&e.data, &data)) {
-            Some(index) => self.entries.get_mut(index),
-            None => self.entries.iter_mut().find(|e| e.data.len() == data.len() && e.data == data),
-        };
-        let Some(entry) = entry else { return };
+        let index = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, &data));
+        let Some(index) = index.or_else(|| self.entries.iter().position(|e| e.data.len() == data.len() && e.data == data)) else { return };
+        let others = self.entries.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, e)| e.bytes()).fold(0, usize::saturating_add);
+        let Some(entry) = self.entries.get_mut(index) else { return };
         match done {
             Some(Done::Read(read)) => {
                 // What it is, or that it is not shown.
@@ -734,6 +733,9 @@ impl Pictures {
                 entry.failed = read.is_none();
                 self.reads += 1;
             }
+            // What there was room for when it was begun may have been taken since (by a GIF that
+            // plays, or another picture): then it is let go, and drawn again once there is room.
+            Some(Done::Drawn(Some(image))) if others.saturating_add(image.size.iter().product::<usize>().saturating_mul(4)) > CACHE_BYTES => {}
             Some(Done::Drawn(Some(image))) => entry.texture = Some(ctx.load_texture("mailcraft-inline-picture", image, egui::TextureOptions::LINEAR)),
             // It can't be drawn, or its thread took too long or is gone (a drawing not read by
             // then is not shown either).
