@@ -22231,8 +22231,8 @@ msgstr "No se pudo descargar el mensaje. Inténtelo de nuevo en unos minutos."
 msgid "The message for your administrator could not be made."
 msgstr "No se pudo crear el mensaje para su administrador."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "El mensaje tiene más partes de las que MailCraft lee: es posible que falten algunos archivos."

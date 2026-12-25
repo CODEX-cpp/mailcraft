@@ -19,6 +19,8 @@ use crate::{CmdError, CmdResult, Session, p};
 const MAX_DATA: usize = 64 << 20;
 /// Most numbered names tried for one file before giving up on it.
 const MAX_TRIES: u32 = 1000;
+/// What is said of a message past the reader's limits (#3139), as the window says it.
+const CUT: &str = "The message has more parts than MailCraft reads: some files may be missing.";
 
 /// `mail.saveAllAttachments`.
 pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
@@ -26,15 +28,21 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::id_strict(v, "id")?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
     let listed: Vec<(usize, String)> = m.listed_attachments().map(|(i, a)| (i, crate::opening::save_name(&a.name))).collect();
-    if listed.is_empty() {
-        return Err(fail("the message has no attachments to save"));
-    }
     let cut = m.parts_cut;
+    if listed.is_empty() {
+        // None listed of a message cut short is not none (#3139).
+        return Err(if cut { fail(CUT) } else { fail("the message has no attachments to save") });
+    }
     let mut done = match v.get("path") {
         None | Some(Value::Null) => as_data(s, id, &listed),
         Some(Value::String(folder)) if !folder.trim().is_empty() => into_folder(s, id, &listed, folder),
         Some(_) => Err(bad("`path` is the folder to save the attachments in")),
-    }?;
+    }
+    .map_err(|e| match e {
+        // (Said of a failure too: saving again doesn't bring what wasn't read.)
+        CmdError::Failed(_) | CmdError::Said(_) if cut => fail(format!("{e}. {CUT}")),
+        e => e,
+    })?;
     // What was read of a message past the reader's limits: said, so that nobody takes it for all (#3139).
     if let (true, Some(o)) = (cut, done.as_object_mut()) {
         o.insert("partsCut".into(), json!(true));

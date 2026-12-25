@@ -22224,8 +22224,8 @@ msgstr "Az üzenetet nem sikerült letölteni. Próbálja újra néhány perc m�
 msgid "The message for your administrator could not be made."
 msgstr "Az üzenetet a rendszergazdának nem sikerült elkészíteni."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "Az üzenetnek több része van, mint amennyit a MailCraft beolvas: egyes fájlok hiányozhatnak."

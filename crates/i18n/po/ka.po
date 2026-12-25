@@ -22257,8 +22257,8 @@ msgstr "წერილი ვერ ჩამოიტვირთა. სც�
 msgid "The message for your administrator could not be made."
 msgstr "შეტყობინება ადმინისტრატორისთვის ვერ შეიქმნა."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს: შესაძლოა, ზოგიერთი ფაილი აკლია."

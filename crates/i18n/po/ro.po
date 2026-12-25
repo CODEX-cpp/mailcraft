@@ -22292,8 +22292,8 @@ msgstr "Mesajul nu a putut fi descărcat. Încercați din nou peste câteva minu
 msgid "The message for your administrator could not be made."
 msgstr "Mesajul pentru administratorul dvs. nu a putut fi creat."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "Mesajul are mai multe părți decât citește MailCraft: este posibil ca unele fișiere să lipsească."

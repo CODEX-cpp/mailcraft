@@ -21163,8 +21163,8 @@ msgstr "Die Nachricht konnte nicht heruntergeladen werden. Versuchen Sie es in e
 msgid "The message for your administrator could not be made."
 msgstr "Die Nachricht für Ihren Administrator konnte nicht erstellt werden."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "Die Nachricht hat mehr Teile, als MailCraft liest: einige Dateien fehlen möglicherweise."

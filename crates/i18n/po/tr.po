@@ -22261,8 +22261,8 @@ msgstr "İleti indirilemedi. Birkaç dakika içinde yeniden deneyin."
 msgid "The message for your administrator could not be made."
 msgstr "Yöneticiniz için ileti oluşturulamadı."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "İletinin MailCraft'ın okuduğundan daha fazla bölümü var: bazı dosyalar eksik olabilir."

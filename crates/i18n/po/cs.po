@@ -22294,8 +22294,8 @@ msgstr "Zprávu se nepodařilo stáhnout. Zkuste to za několik minut znovu."
 msgid "The message for your administrator could not be made."
 msgstr "Zprávu pro správce nešlo vytvořit."
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "Zpráva má více částí, než MailCraft čte: některé soubory mohou chybět."

@@ -22207,8 +22207,8 @@ msgstr "无法下载该邮件。请几分钟后重试。"
 msgid "The message for your administrator could not be made."
 msgstr "无法生成给管理员的消息。"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "该邮件的部分数量超过 MailCraft 能读取的数量：部分文件可能缺失。"

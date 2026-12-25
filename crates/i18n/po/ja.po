@@ -22220,8 +22220,8 @@ msgstr "メッセージをダウンロードできませんでした。数分後
 msgid "The message for your administrator could not be made."
 msgstr "管理者向けのメッセージを作成できませんでした。"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。一部のファイルが含まれていない可能性があります。"
