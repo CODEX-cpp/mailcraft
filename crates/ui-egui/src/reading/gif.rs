@@ -95,6 +95,8 @@ pub struct Player {
     seen: f64,
     /// When it was begun.
     pub began: f64,
+    /// The bytes its texture takes, counted before it is there.
+    bytes: usize,
 }
 
 impl Player {
@@ -102,13 +104,14 @@ impl Player {
     /// had for it. The thread ends when the player is let go of.
     pub fn start(data: &Arc<Vec<u8>>, size: [usize; 2], now: f64) -> Option<Player> {
         let (sender, frames) = sync_channel::<Frame>(AHEAD);
+        let bytes_shown = Player::bytes_of(size);
         let size = size.map(|v| u32::try_from(v).unwrap_or(1).max(1));
         // Its own copy: who else holds the picture's bytes says whether the picture is still in use
         // (`Pictures::forget_unheld`).
         let bytes = data.as_ref().clone();
         let play = move || while round(&bytes, size, &mut |frame| sender.send(frame).is_ok()) {};
         std::thread::Builder::new().name("mailcraft-gif".into()).spawn(play).ok()?;
-        Some(Player { frames, shown: None, until: now, seen: now, began: now })
+        Some(Player { frames, shown: None, until: now, seen: now, began: now, bytes: bytes_shown })
     }
 
     /// The frame to show now, and in how many seconds to look again; `None` once it can't go on.
@@ -141,14 +144,19 @@ impl Player {
         (now > self.seen).then(|| (self.seen + UNSEEN_SECONDS - now).max(0.0))
     }
 
-    /// The bytes its texture takes.
+    /// The bytes its texture takes, or will once its first frame has come.
     pub fn bytes(&self) -> usize {
-        self.shown.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4))
+        self.bytes
+    }
+
+    /// What one that plays in a texture of `size` takes.
+    pub fn bytes_of([w, h]: [usize; 2]) -> usize {
+        w.saturating_mul(h).saturating_mul(4)
     }
 }
 
 /// Decodes the GIF from its first frame to its last, each handed to `take` until that says no.
-/// Whether to go round again: not when nobody takes them, nor when no frame came.
+/// Whether to go round again: not when nobody takes them, nor when fewer than two came.
 fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> bool {
     use image::{AnimationDecoder as _, ImageDecoder as _};
     // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
@@ -162,7 +170,7 @@ fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> 
         if decoder.set_limits(limits).is_err() {
             return false;
         }
-        let mut any = false;
+        let mut count = 0usize;
         for frame in decoder.into_frames() {
             // (Damaged from here on: what came before it plays.)
             let Ok(frame) = frame else { break };
@@ -178,9 +186,10 @@ fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> 
             if !take((egui::ColorImage::from_rgba_unmultiplied([width, height], rgba.as_raw()), seconds)) {
                 return false;
             }
-            any = true;
+            count = count.saturating_add(1);
         }
-        any
+        // (One frame doesn't move, whatever the file's blocks said.)
+        count >= 2
     }));
     went.unwrap_or(false)
 }

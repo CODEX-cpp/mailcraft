@@ -489,7 +489,9 @@ impl Pictures {
         let Some(entry) = self.entries.iter_mut().find(|e| Arc::ptr_eq(&e.data, data)) else { return still };
         let Some(player) = entry.player.as_mut() else { return still };
         let Some((frame, wait)) = player.frame(ctx, now) else {
+            // (It didn't go round once: damaged past its first frame, it is a still picture.)
             entry.player = None;
+            entry.moves = false;
             return still;
         };
         crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(wait));
@@ -507,23 +509,38 @@ impl Pictures {
         // (By its bytes too: the same GIF shown twice has one entry, which holds the bytes of
         // whichever was drawn last.)
         let same = |e: &Entry| Arc::ptr_eq(&e.data, data) || (e.data.len() == data.len() && e.data == *data);
-        let Some(index) = self.entries.iter().position(|e| e.moves && same(e)) else { return };
+        let Some(entry) = self.entries.iter_mut().find(|e| e.moves && same(e)) else { return };
         ctx.request_repaint();
-        if self.entries.get_mut(index).is_some_and(|e| e.player.take().is_some()) {
+        if entry.player.take().is_some() {
             return;
         }
-        // (As large as it is drawn still. One that can't begin leaves the others as they are.)
-        let begun = self.entries.get(index).and_then(|e| gif::Player::start(&e.data, e.texture.as_ref()?.size(), now));
-        let Some(player) = begun else { return };
-        let playing = self.entries.iter().filter(|e| e.player.is_some()).count();
-        if playing >= gif::MAX_PLAYING
-            && let Some(first) = self
-                .entries
-                .iter_mut()
-                .filter(|e| e.player.is_some())
-                .min_by(|a, b| a.player.as_ref().map(|p| p.began).unwrap_or(now).total_cmp(&b.player.as_ref().map(|p| p.began).unwrap_or(now)))
-        {
-            first.player = None;
+        // (As large as it is drawn still.)
+        let Some(size) = entry.texture.as_ref().map(|t| t.size()) else { return };
+        self.trim(frame(ctx));
+        // It counts like any texture: what the stills leave of [`CACHE_BYTES`] is for those that play.
+        let cost = gif::Player::bytes_of(size);
+        let players = |all: &[Entry]| all.iter().filter_map(|e| e.player.as_ref()).map(gif::Player::bytes).fold(0, usize::saturating_add);
+        let all = self.entries.iter().map(Entry::bytes).fold(0, usize::saturating_add);
+        if all.saturating_sub(players(&self.entries)).saturating_add(cost) > CACHE_BYTES {
+            return;
+        }
+        // One that can't begin leaves the others as they are.
+        let Some(index) = self.entries.iter().position(same) else { return };
+        let Some(player) = self.entries.get(index).and_then(|e| gif::Player::start(&e.data, size, now)) else { return };
+        // Those that have played longest stop until there is room for it.
+        loop {
+            let playing = self.entries.iter().filter(|e| e.player.is_some()).count();
+            let all = self.entries.iter().map(Entry::bytes).fold(0, usize::saturating_add);
+            if playing < gif::MAX_PLAYING && all.saturating_add(cost) <= CACHE_BYTES {
+                break;
+            }
+            let began = |e: &Entry| e.player.as_ref().map(|p| p.began);
+            let first =
+                self.entries.iter_mut().filter(|e| e.player.is_some()).min_by(|a, b| began(a).unwrap_or(now).total_cmp(&began(b).unwrap_or(now)));
+            match first {
+                Some(first) => first.player = None,
+                None => break,
+            }
         }
         if let Some(entry) = self.entries.get_mut(index) {
             entry.player = Some(player);
@@ -574,7 +591,9 @@ impl Pictures {
         self.trim(frame);
         let Some(index) = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, data)) else { return Picture::Failed };
         let others = self.entries.iter().enumerate().filter(|(i, _)| *i != index);
-        let bytes: usize = others.clone().map(|(_, e)| e.bytes()).fold(0, usize::saturating_add);
+        // (And what this one takes while it plays, beside its still.)
+        let own = self.entries.get(index).and_then(|e| e.player.as_ref()).map_or(0, gif::Player::bytes);
+        let bytes: usize = others.clone().map(|(_, e)| e.bytes()).fold(own, usize::saturating_add);
         let textures = others.filter(|(_, e)| e.texture.is_some()).count();
         let cost = usize::try_from(kw).unwrap_or(usize::MAX).saturating_mul(usize::try_from(kh).unwrap_or(usize::MAX)).saturating_mul(4);
         if bytes.saturating_add(cost) > CACHE_BYTES || (have.is_none() && textures >= CACHE_PICTURES) {
@@ -784,6 +803,12 @@ impl Pictures {
                 None => return,
             }
         }
+    }
+
+    /// What all the textures take.
+    #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        self.entries.iter().map(Entry::bytes).sum()
     }
 
     /// How many pictures are kept, and how many of them are decoded.

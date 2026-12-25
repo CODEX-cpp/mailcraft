@@ -135,6 +135,54 @@ fn one_gone_out_of_view_asks_for_the_frame_that_stops_it() {
     assert_eq!(store.lock().unwrap().plays(&data), Some(false));
 }
 
+/// A GIF of two frames whose second is damaged: its blocks can be walked, and it can't be decoded.
+fn damaged_second() -> Vec<u8> {
+    let mut data = moving(40, 20, 2, 50);
+    // (The place of the last frame, put outside the picture's canvas.)
+    let at = data.windows(9).rposition(|w| w[0] == 0x2c && w[5..9] == [40, 0, 20, 0]).unwrap();
+    data[at + 5..at + 9].copy_from_slice(&[0xff; 4]);
+    data
+}
+
+#[test]
+fn a_gif_with_one_frame_that_can_be_shown_stops_and_is_a_still_picture() {
+    let ctx = egui::Context::default();
+    let store = Pictures::of(&ctx);
+    let data = Arc::new(damaged_second());
+    assert!(moves(&data, [40, 20]), "its blocks say that it moves");
+    draw_until(&ctx, &data, |_| true);
+    store.lock().unwrap().play_or_stop(&ctx, &data);
+    assert_eq!(store.lock().unwrap().plays(&data), Some(true));
+    draw_until(&ctx, &data, |_| store.lock().unwrap().plays(&data).is_none());
+}
+
+#[test]
+fn gifs_that_play_stay_within_what_the_pictures_may_take() {
+    use crate::reading::images::CACHE_BYTES;
+    let ctx = egui::Context::default();
+    let store = Pictures::of(&ctx);
+    let all: Vec<Arc<Vec<u8>>> = (0..2u32).map(|n| Arc::new(moving(880, 8_000 + n, 2, 50))).collect();
+    let mut held = Vec::new();
+    for data in &all {
+        // (Tall ones: two stills fit with one that plays, and not with both.)
+        let size = vec2(880.0, 8_000.0);
+        for step in 0..5 {
+            let mut out =
+                ctx.run_ui(egui::RawInput { time: Some(f64::from(step) * 0.02), max_texture_side: Some(8_192), ..Default::default() }, |ui| {
+                    for data in all.iter().take(held.len() + 1) {
+                        let _ = store.lock().unwrap().texture(ui.ctx(), data, size);
+                    }
+                });
+            out.textures_delta.clear();
+        }
+        store.lock().unwrap().play_or_stop(&ctx, data);
+        held.push(store.lock().unwrap().bytes());
+    }
+    assert!(held.iter().all(|b| *b <= CACHE_BYTES), "{held:?}");
+    assert!(held.iter().any(|b| *b > CACHE_BYTES / 4 * 3), "large enough to tell: {held:?}");
+    assert_eq!(all.iter().map(|d| store.lock().unwrap().plays(d)).collect::<Vec<_>>(), [Some(false), Some(true)], "the first made room");
+}
+
 #[test]
 fn a_click_on_one_of_two_same_gifs_is_not_lost() {
     let ctx = egui::Context::default();
