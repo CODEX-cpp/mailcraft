@@ -412,7 +412,8 @@ impl Store {
     /// of its own with the window's fonts behind it for the letters it lacks. egui takes them in
     /// at the start of the next pass, for which a repaint is asked. (The fonts given are egui's
     /// own with these added: after the first frame, `theme::install_fonts_preferring`, only
-    /// `theme::set_japanese_preferred` changes them, and it too keeps what it finds.)
+    /// `theme::set_japanese_preferred` and `fallback_fonts` change them, and they too keep what
+    /// they find.)
     fn install(&mut self, ctx: &egui::Context) {
         // While the fonts installed here are being looked at again, nothing is known about which
         // families are fixed width: a face given now would get the window's proportional fonts
@@ -497,7 +498,7 @@ pub fn tick(ctx: &egui::Context) {
 }
 
 /// What the fonts a layout is made with have come to, as a number that changes when they do: the
-/// message faces egui has taken in, the fonts that could not be had, whether the installed fonts
+/// message faces and the system's fallback faces egui has taken in, the fonts that could not be had, whether the installed fonts
 /// are known, and how many times they have been looked for or a face let go of to be asked for
 /// again. A layout made with other fonts is made again.
 pub fn generation(ctx: &egui::Context) -> u64 {
@@ -505,7 +506,15 @@ pub fn generation(ctx: &egui::Context) -> u64 {
     let store = Store::of(ctx);
     let store = store.lock().unwrap_or_else(|e| e.into_inner());
     let known = matches!(store.index, IndexState::Ready(_));
-    (active as u64) | ((store.missing as u64 & 0xff_ffff) << 24) | (u64::from(known) << 48) | ((store.revision & 0x7f_ff) << 49)
+    #[cfg(not(target_arch = "wasm32"))]
+    let fallbacks = crate::fallback_fonts::loaded(ctx).min(0xff) as u64;
+    #[cfg(target_arch = "wasm32")]
+    let fallbacks = 0u64;
+    (active.min(0xffff) as u64)
+        | (fallbacks << 16)
+        | ((store.missing as u64 & 0xff_ffff) << 24)
+        | (u64::from(known) << 48)
+        | ((store.revision & 0x7f_ff) << 49)
 }
 
 /// Families that are like one another, each with the families it may stand in for, best first: the

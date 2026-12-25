@@ -702,13 +702,13 @@ const SYSTEM_FONT_RAISE: f32 = 0.064;
 /// The most of a fallback face that is read: a collection of Chinese, Japanese and Korean faces
 /// is about twenty megabytes.
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONT_CAP: u64 = 32 * 1024 * 1024;
+pub(crate) const FALLBACK_FONT_CAP: u64 = 32 * 1024 * 1024;
 
 /// The most of all the fallback faces together, and how many of them are read.
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONTS_CAP: u64 = 64 * 1024 * 1024;
+pub(crate) const FALLBACK_FONTS_CAP: u64 = 64 * 1024 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONTS_MAX: usize = 8;
+pub(crate) const FALLBACK_FONTS_MAX: usize = 8;
 
 #[cfg(all(not(windows), not(target_arch = "wasm32")))]
 pub(crate) use mailcraft_engine::system_fonts::font_dirs;
@@ -762,7 +762,8 @@ pub const EMOJI_FACES: &[&str] = &["NotoColorEmoji.ttf", "Noto-COLRv1.ttf", "Twe
 ///
 /// Behind every font of the interface come the system's fallback faces ([`FALLBACK_FACES`]), for
 /// the letters none of the others has: Chinese, Japanese, Korean, Hebrew, Arabic, Thai… (#217,
-/// #452). They are last, so that nothing the other fonts draw changes. The browser has none.
+/// #452). They are last, so that nothing the other fonts draw changes, and read only when a letter
+/// needs them ([`crate::fallback_fonts`]): [`SystemFont::load`] has none. The browser has none.
 #[derive(Clone, Default)]
 pub struct SystemFont {
     regular: Option<Arc<FontData>>,
@@ -827,19 +828,14 @@ impl SystemFont {
             .filter_map(std::env::var_os)
             .map(|root| std::path::PathBuf::from(root).join("Fonts"))
             .find(|dir| dir.is_dir())
-            .map(|dir| {
-                Self::from_dir(&dir)
-                    .with_fallbacks_from(std::slice::from_ref(&dir), FALLBACK_FACES)
-                    .with_emoji_from(std::slice::from_ref(&dir), EMOJI_FACES)
-                    .with_document_faces(&[dir])
-            })
+            .map(|dir| Self::from_dir(&dir).with_emoji_from(std::slice::from_ref(&dir), EMOJI_FACES).with_document_faces(&[dir]))
             .unwrap_or_default()
     }
 
     #[cfg(all(not(windows), not(target_arch = "wasm32")))]
     fn read() -> Self {
         let dirs = font_dirs();
-        SystemFont::none().with_fallbacks_from(&dirs, FALLBACK_FACES).with_emoji_from(&dirs, EMOJI_FACES).with_document_faces(&dirs)
+        SystemFont::none().with_emoji_from(&dirs, EMOJI_FACES).with_document_faces(&dirs)
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -857,27 +853,7 @@ impl SystemFont {
     /// [`Self::with_fallbacks_from`] with at most `cap` bytes read of each face.
     #[cfg(not(target_arch = "wasm32"))]
     fn with_fallbacks_capped(mut self, dirs: &[std::path::PathBuf], faces: &[&[&str]], cap: u64) -> Self {
-        let found = find_font_files(dirs, faces);
-        let mut used: Vec<&std::path::PathBuf> = Vec::new();
-        let mut total: u64 = 0;
-        for group in faces {
-            if self.fallbacks.len() >= FALLBACK_FONTS_MAX {
-                break;
-            }
-            for name in group.iter() {
-                let Some(path) = found.get(&name.to_lowercase()) else { continue };
-                // A face read for an earlier script covers this one.
-                if used.contains(&path) {
-                    break;
-                }
-                let Some(bytes) = read_font(path, cap.min(FALLBACK_FONTS_CAP.saturating_sub(total))) else { continue };
-                total = total.saturating_add(bytes.len() as u64);
-                used.push(path);
-                // The first face of a collection: `FontData::from_owned` takes face 0.
-                self.fallbacks.push(Arc::new(FontData::from_owned(bytes)));
-                break;
-            }
-        }
+        self.fallbacks = crate::fallback_fonts::all(dirs, faces, cap);
         self
     }
 
@@ -957,7 +933,7 @@ impl SystemFont {
 
 /// A font file's bytes, when it is there, no bigger than `cap` bytes and laid out as a font.
 #[cfg(not(target_arch = "wasm32"))]
-fn read_font(path: &std::path::Path, cap: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_font(path: &std::path::Path, cap: u64) -> Option<Vec<u8>> {
     read_face(path, cap, 0)
 }
 
@@ -1089,10 +1065,17 @@ pub fn install_fonts(ctx: &egui::Context) {
 
 /// [`install_fonts`], with the Japanese face in front of the fallbacks when `japanese` (the
 /// interface is in Japanese, #1870: [`prefer_japanese`]).
-pub fn install_fonts_preferring(ctx: &egui::Context, japanese: bool) {
+///
+/// The system's fallback faces are read when a letter needs them, from here on; those `language`
+/// needs (the name of the interface's language, in itself) at once.
+pub fn install_fonts_preferring(ctx: &egui::Context, japanese: bool, language: &str) {
     let mut fonts = font_definitions();
     let face = if japanese { japanese_face() } else { None };
     prefer_japanese(&mut fonts, face.as_ref(), japanese);
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::fallback_fonts::install(ctx, &mut fonts, language);
+    #[cfg(target_arch = "wasm32")]
+    let _ = language;
     ctx.set_fonts(fonts);
 }
 
@@ -1217,6 +1200,21 @@ pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
     fonts
 }
 
+/// The folders the system's fallback faces are looked for in.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn fallback_dirs() -> Vec<std::path::PathBuf> {
+    #[cfg(windows)]
+    return ["WINDIR", "SystemRoot"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|root| std::path::PathBuf::from(root).join("Fonts"))
+        .filter(|dir| dir.is_dir())
+        .take(1)
+        .collect();
+    #[cfg(not(windows))]
+    font_dirs()
+}
+
 /// The name the Japanese face ([`JAPANESE_FACES`]) is registered under.
 pub const JAPANESE_FACE: &str = "SystemJapanese";
 
@@ -1226,21 +1224,7 @@ pub fn japanese_face() -> Option<Arc<FontData>> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         static LOADED: std::sync::OnceLock<Option<Arc<FontData>>> = std::sync::OnceLock::new();
-        LOADED
-            .get_or_init(|| {
-                #[cfg(windows)]
-                let dirs: Vec<std::path::PathBuf> = ["WINDIR", "SystemRoot"]
-                    .into_iter()
-                    .filter_map(std::env::var_os)
-                    .map(|root| std::path::PathBuf::from(root).join("Fonts"))
-                    .filter(|dir| dir.is_dir())
-                    .take(1)
-                    .collect();
-                #[cfg(not(windows))]
-                let dirs = font_dirs();
-                japanese_face_from(&dirs)
-            })
-            .clone()
+        LOADED.get_or_init(|| japanese_face_from(&fallback_dirs())).clone()
     }
     #[cfg(target_arch = "wasm32")]
     None

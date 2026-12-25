@@ -183,6 +183,8 @@ mod ews_send_while_reading_tests;
 pub mod ews_setup;
 #[cfg(test)]
 mod ews_sign_in_again_tests;
+#[cfg(not(target_arch = "wasm32"))]
+mod fallback_fonts;
 pub mod favorites_sync;
 #[cfg(test)]
 mod field_drag_tests;
@@ -7229,7 +7231,7 @@ impl MailApp {
         if self.styled {
             theme::set_japanese_preferred(ctx, japanese);
         } else {
-            theme::install_fonts_preferring(ctx, japanese);
+            theme::install_fonts_preferring(ctx, japanese, self.language().native_name());
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // On macOS Command+Q goes through the native Quit menu item. On other desktop

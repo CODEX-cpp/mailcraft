@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The system's fallback faces are read when a letter needs them (#2883).
+
+use std::path::PathBuf;
+
+use egui::{Context, FontFamily, FontId};
+
+use super::{PREFIX, Search, add, install_with, loaded};
+use crate::theme::{FALLBACK_FONT_CAP, SystemFont, font_definitions_with};
+
+/// Latin, Greek and Cyrillic.
+const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+/// Georgian, which none of the bundled fonts has.
+const GEORGIAN: &[u8] = include_bytes!("../../../assets/fonts/NotoSansGeorgian-Regular.ttf");
+
+/// A fonts folder with a face of Latin letters, then a Georgian one; removed when dropped.
+struct Fonts(PathBuf);
+
+const GROUPS: &[&[&str]] = &[&["missing.ttf", "latin.ttf"], &["georgian.ttf"]];
+
+impl Fonts {
+    fn new(name: &str) -> Fonts {
+        let dir = std::env::temp_dir().join(format!("mailcraft-fonts-when-needed-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("latin.ttf"), INTER).unwrap();
+        std::fs::write(dir.join("georgian.ttf"), GEORGIAN).unwrap();
+        Fonts(dir)
+    }
+
+    fn search(&self) -> Search<'static> {
+        Search::new(std::slice::from_ref(&self.0), GROUPS, FALLBACK_FONT_CAP)
+    }
+
+    /// A window with the bundled fonts, its interface in the language of this name.
+    fn window(&self, language: &str) -> Context {
+        let ctx = Context::default();
+        let mut fonts = font_definitions_with(&SystemFont::none());
+        install_with(&ctx, &mut fonts, language, self.search());
+        ctx.set_fonts(fonts);
+        ctx
+    }
+}
+
+impl Drop for Fonts {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn draw(ctx: &Context, text: &str) {
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.label(text);
+    })
+    .drop_without_applying_deltas();
+}
+
+fn has(ctx: &Context, c: char) -> bool {
+    ctx.fonts_mut(|f| f.has_glyph(&FontId::proportional(12.0), c))
+}
+
+#[test]
+fn a_face_is_read_when_a_letter_only_it_has_is_drawn() {
+    let fonts = Fonts::new("drawn");
+    let ctx = fonts.window("English");
+    // What the other fonts have, marks that draw nothing and letters of nobody's need none.
+    for text in ["Inbox", "Città, Größe, Привет", "\u{2764}\u{fe0f} \u{200d}\u{e000}"] {
+        draw(&ctx, text);
+        draw(&ctx, text);
+        assert_eq!(loaded(&ctx), 0, "{text}");
+    }
+    let before = crate::fonts::generation(&ctx);
+    assert!(!has(&ctx, 'ს'));
+    draw(&ctx, "საქართველო");
+    draw(&ctx, "საქართველო");
+    assert_eq!(loaded(&ctx), 1);
+    assert!(has(&ctx, 'ს'));
+    assert_ne!(crate::fonts::generation(&ctx), before, "what is laid out is laid out again");
+    // Behind every other font of every family, under the name of its place.
+    ctx.fonts(|f| {
+        for (family, names) in &f.definitions().families {
+            assert_eq!(names.last().map(String::as_str), Some("SystemFallback1"), "{family:?}");
+        }
+    });
+}
+
+#[test]
+fn a_letter_no_face_has_is_looked_for_once_and_stays_a_box() {
+    let fonts = Fonts::new("nobody");
+    let ctx = fonts.window("English");
+    for _ in 0..3 {
+        draw(&ctx, "斯洛文尼亚");
+    }
+    assert_eq!(loaded(&ctx), 0);
+    draw(&ctx, "ს");
+    draw(&ctx, "ს");
+    assert_eq!(loaded(&ctx), 1, "the next letter is still looked for");
+}
+
+#[test]
+fn the_faces_of_the_interfaces_language_are_there_from_the_first_frame() {
+    let fonts = Fonts::new("language");
+    let ctx = fonts.window("ქართული");
+    draw(&ctx, "");
+    assert_eq!(loaded(&ctx), 1);
+    assert!(has(&ctx, 'ქ'));
+}
+
+/// Other parts of the program give egui its fonts anew: the faces are put back.
+#[test]
+fn the_faces_are_given_again_when_the_fonts_are_replaced() {
+    let fonts = Fonts::new("again");
+    let ctx = fonts.window("ქართული");
+    draw(&ctx, "");
+    ctx.set_fonts(font_definitions_with(&SystemFont::none()));
+    draw(&ctx, "");
+    draw(&ctx, "");
+    assert_eq!(loaded(&ctx), 1);
+}
+
+/// Each letter is drawn in the first face that has it, whichever was read first: as when all of
+/// them are there.
+#[test]
+fn a_letter_goes_to_the_first_face_that_has_it() {
+    let fonts = Fonts::new("order");
+    let mut search = fonts.search();
+    let georgian = search.faces_for(&['ს'], &[]);
+    assert_eq!(georgian.keys().copied().collect::<Vec<_>>(), [1], "the face before it is not kept");
+    let latin = search.faces_for(&['д', 'ს'], &[1]);
+    assert_eq!(latin.keys().copied().collect::<Vec<_>>(), [0]);
+    let mut definitions = font_definitions_with(&SystemFont::none());
+    assert!(add(&mut definitions, &georgian));
+    assert!(add(&mut definitions, &latin));
+    assert!(!add(&mut definitions, &latin));
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        let names: Vec<&String> = definitions.families[&family].iter().filter(|n| n.starts_with(PREFIX)).collect();
+        assert_eq!(names, ["SystemFallback0", "SystemFallback1"]);
+    }
+}
+
+/// A face taken away since it was looked at is passed over, never a panic or an endless search.
+#[test]
+fn a_face_that_is_gone_is_passed_over() {
+    let fonts = Fonts::new("gone");
+    let mut search = fonts.search();
+    assert_eq!(search.faces_for(&['ს'], &[]).len(), 1);
+    std::fs::remove_file(fonts.0.join("latin.ttf")).unwrap();
+    assert!(search.faces_for(&['д'], &[1]).is_empty());
+}
