@@ -109,8 +109,8 @@ impl Folders {
     fn running(&self) -> PathBuf {
         self.root.join("running.lock")
     }
-    /// On Windows: the copy of the program that installs the `.msi`, and the installer's log.
-    fn helper(&self) -> PathBuf {
+    /// On Windows: the copy of the program that installs the `.msi`, its log and the installer's.
+    pub fn helper(&self) -> PathBuf {
         self.root.join("update-helper")
     }
     /// On macOS: where the disk image is attached.
