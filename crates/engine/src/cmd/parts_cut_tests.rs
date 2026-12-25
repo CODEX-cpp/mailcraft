@@ -33,9 +33,10 @@ fn get_and_save_all_say_when_parts_were_cut() {
         assert_eq!(got.get("partsCut").is_some(), cut, "mail.get {got}");
         let saved = s.run("mail.saveAllAttachments", &json!({"id": id})).unwrap();
         assert_eq!((saved["saved"].as_u64(), saved.get("partsCut").is_some()), (Some(1), cut), "save all {saved}");
-        // So does a save that fails, or has nothing listed to save.
-        let failed = s.run("mail.saveAllAttachments", &json!({"id": id, "path": "/no/such/folder"})).unwrap_err().to_string();
-        assert!(failed.contains("not a folder") && failed.contains("may be missing") == cut, "{failed}");
+        // So does a save that stops after some files, or has nothing listed to save; one that
+        // saved nothing keeps its own words, which are translated.
+        let stopped = |saved| super::mail::save_all::saved_so_far(saved, cut, super::fail("disk full")).to_string();
+        assert_eq!((stopped(0).as_str(), stopped(2).contains("2 saved"), stopped(2).contains("may be missing")), ("disk full", true, cut));
         s.mailbox.message_mut(id).unwrap().attachments.clear();
         let none = s.run("mail.saveAllAttachments", &json!({"id": id})).unwrap_err().to_string();
         assert_eq!((none.contains("no attachments"), none.contains("may be missing")), (!cut, cut), "{none}");
