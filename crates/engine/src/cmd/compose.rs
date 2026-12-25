@@ -752,8 +752,9 @@ fn to_itself(s: &Session, m: &Message) -> bool {
     (!m.to.is_empty() || !m.cc.is_empty()) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(mine)
 }
 
-/// `m` is mail the owner wrote from one of this account's addresses to nobody but his own mailboxes
-/// and that is anywhere but in Sent Items or the Outbox: it arrived, so it is answered as mail
+/// `m` is mail the owner wrote from one of this account's addresses to nobody but this account's
+/// own addresses (its own and its aliases, which a reply can be from; mail to a shared mailbox is
+/// still answered to it) and that is anywhere but in Sent Items or the Outbox: it arrived, so it is answered as mail
 /// received, to its sender, from the address it came to (#2888). In Sent Items it is the owner's
 /// own copy and goes to its recipients (#1727). Elsewhere (the Inbox, a folder it was moved to) it
 /// can't be told from the received one: both are the owner's, and a reply to the sender is the
@@ -761,7 +762,8 @@ fn to_itself(s: &Session, m: &Message) -> bool {
 /// owner's own wherever it is (#797): its recipients are the ones to answer.
 fn wrote_to_oneself(s: &Session, m: &Message) -> bool {
     let sent_side = s.mailbox.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox));
-    !sent_side && sent_from(s, m.account, &m.from.email) && to_itself(s, m)
+    let own = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.is_own(&a.email));
+    !sent_side && sent_from(s, m.account, &m.from.email) && to_itself(s, m) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(own)
 }
 
 /// The To line of a reply to `m`, sent from `from` (an address of the account `m` is answered

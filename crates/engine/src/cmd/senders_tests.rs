@@ -464,3 +464,18 @@ fn mail_the_owner_wrote_to_his_own_mailbox_is_answered_to_its_sender() {
     let m = message_in(&mut s, id, FolderKind::Inbox, "sender@example.net", &[PRODUCT], &[]);
     assert_eq!(respond(&mut s, "mail.reply", m), (PRODUCT.into(), "sender@example.net".into(), String::new()));
 }
+
+/// Mail the owner wrote to a shared mailbox opened through the account, and that is in his own Inbox,
+/// is still answered to that mailbox: the account can't send from its address, so an answer to the
+/// sender would go from the owner to himself (#2888, CodeRabbit on #3310).
+#[test]
+fn mail_the_owner_wrote_to_his_shared_mailbox_is_answered_to_it() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": OWN, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.addSharedMailbox", &json!({"account": id, "address": SUPPORT})).unwrap();
+    let m = message_in(&mut s, id, FolderKind::Inbox, OWN, &[SUPPORT], &[]);
+    assert_eq!(respond(&mut s, "mail.reply", m), (String::new(), SUPPORT.into(), String::new()));
+    // To the account's own address: to its sender, the owner, as ever.
+    let m = message_in(&mut s, id, FolderKind::Inbox, OWN, &[OWN], &[]);
+    assert_eq!(respond(&mut s, "mail.reply", m).1, OWN);
+}
