@@ -3871,7 +3871,9 @@ impl Mailbox {
             m.returned = crate::RETURNED_LISTINGS;
             return Ok(true);
         }
-        if self.puts_on_server(to_account) {
+        // (A sent message back in the Exchange server account whose copy of it is still to be listed
+        // waits for that copy, and isn't made there a second time.)
+        if self.puts_on_server(to_account) && !self.waits_for_its_copy_in(id, to_account) {
             if !self.placed_into(from_account, to_account) {
                 return Err(invalid(BETWEEN_MAILBOXES));
             }

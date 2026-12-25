@@ -169,12 +169,22 @@ impl Mailbox {
         self.sent_copies_unwanted.push((account, message_id, 0));
     }
 
+    /// Whether `id`, moved into `account`, is a message that Exchange server account sent whose copy
+    /// there is still to be listed (#2952): it waits for that copy, and isn't put on the server
+    /// again (#451), where it would be twice.
+    pub(super) fn waits_for_its_copy_in(&self, id: Id, account: Id) -> bool {
+        self.account(account).is_some_and(|a| a.kind == super::AccountKind::Exchange)
+            && self.message(id).is_some_and(|m| {
+                m.sent_moved_from == Some(account) && self.sent_copies_unwanted.iter().any(|(a, id, _)| *a == account && *id == m.message_id)
+            })
+    }
+
     /// `id` was moved here from the account `came_from`: the server's copy still to be listed of a
     /// message kept as sent goes with that. Out of its account, `left` says whose copy is to be
     /// deleted when it is listed. Back into the account it was sent from before then, that copy is
     /// wanted again: it may be the only one the server has (#2964 review). An Exchange server
-    /// account's message waits for it as before; one put on its server again from here
-    /// ([`Mailbox::puts_on_server`]) doesn't, as it would be two there, and the copy comes down
+    /// account's message waits for it as before ([`Mailbox::waits_for_its_copy_in`]); one put on its
+    /// server again from here ([`Mailbox::puts_on_server`]) doesn't, as it would be two there, and the copy comes down
     /// beside it.
     pub(super) fn sent_copy_follows(&mut self, id: Id, came_from: Option<Id>, left: Option<(Id, String)>) {
         if let Some(entry) = left {
@@ -189,11 +199,10 @@ impl Mailbox {
         if came_from == Some(account) {
             return;
         }
+        let waits = self.waits_for_its_copy_in(id, account) || !self.puts_on_server(account);
         let Some(at) = self.sent_copies_unwanted.iter().position(|(a, id, _)| *a == account && *id == message_id) else { return };
         self.sent_copies_unwanted.remove(at);
-        if !self.puts_on_server(account)
-            && let Ok(m) = self.message_mut(id)
-        {
+        if waits && let Ok(m) = self.message_mut(id) {
             m.sent_clear = m.server.is_none();
         }
     }
