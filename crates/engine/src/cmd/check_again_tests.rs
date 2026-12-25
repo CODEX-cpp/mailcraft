@@ -446,4 +446,18 @@ fn a_message_read_again_says_its_parts_were_cut() {
         imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(again));
         assert_eq!(s.mailbox.message(id).unwrap().parts_cut, cut);
     }
+    // Asked for the bytes it came as alone: its text stays, and it has the mark. Not a draft.
+    for (draft, graph) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut s, id) = read_before(AccountKind::Imap, few);
+        let m = s.mailbox.message_mut(id).unwrap();
+        (m.original_wanted, m.draft) = (true, draft);
+        let account = m.account;
+        if graph {
+            assert_eq!(crate::cmd::graph_down::take_mime(&mut s.mailbox, id, account, many.as_bytes(), true), Some(false));
+        } else {
+            imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(many.as_bytes()));
+        }
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!((m.parts_cut, m.body.text.trim(), m.attachments.len()), (!draft, "Hello.", 0), "draft {draft}, graph {graph}");
+    }
 }

@@ -917,6 +917,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             if !m.parts_removed && read.original.is_some() {
                 m.original = read.original;
             }
+            // (What it shows stays, and may be less than came, #3139. A draft is the owner's own.)
+            m.parts_cut |= read.parts_cut && !m.draft;
             (m.unfetched, m.attachments_on_server) = (false, false);
             return Some(false);
         }
