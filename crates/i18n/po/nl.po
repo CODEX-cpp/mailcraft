@@ -21666,8 +21666,8 @@ msgstr "Het bericht voor uw beheerder kon niet worden gemaakt."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "Het bericht heeft meer delen dan MailCraft leest: andere bestanden ontbreken."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Het bericht heeft meer delen dan MailCraft leest: mogelijk ontbreken er bestanden."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24055,8 +24055,8 @@ msgstr "Dit bericht heeft een waarschuwing over de afzender: verplaats het naar 
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "Dit bericht heeft meer delen dan MailCraft leest. Een deel van de bestanden en de tekst ontbreekt hier."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Dit bericht heeft meer delen dan MailCraft leest. Mogelijk ontbreekt hier een deel van de bestanden of de tekst."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

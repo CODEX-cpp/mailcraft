@@ -197,7 +197,7 @@ fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
     }
     let said = tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments");
     let cut = r.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
-    app.status(if cut { format!("{said} {}", tl!("The message has more parts than MailCraft reads: other files are missing.")) } else { said });
+    app.status(if cut { format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing.")) } else { said });
     Ok(json!({"saved": n, "downloaded": true}))
 }
 
@@ -317,7 +317,7 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
                 // What was read of a message past the reader's limits is not all of its files (#3139).
                 let cut = v.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
                 app.status(if cut {
-                    format!("{said} {}", tl!("The message has more parts than MailCraft reads: other files are missing."))
+                    format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing."))
                 } else {
                     said
                 });

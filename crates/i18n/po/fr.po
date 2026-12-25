@@ -21653,8 +21653,8 @@ msgstr "Le message pour votre administrateur n'a pas pu être créé."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "Le message a plus de parties que MailCraft n'en lit : d'autres fichiers manquent."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Le message a plus de parties que MailCraft n'en lit : certains fichiers peuvent manquer."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24045,8 +24045,8 @@ msgstr "Ce message a un avertissement sur son expéditeur : déplacez-le dans Co
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "Ce message a plus de parties que MailCraft n'en lit. Certains de ses fichiers et de son texte manquent ici."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Ce message a plus de parties que MailCraft n'en lit. Certains de ses fichiers ou une partie de son texte peuvent manquer ici."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

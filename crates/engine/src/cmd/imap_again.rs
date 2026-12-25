@@ -140,6 +140,8 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     names(&mut m.reply_to, read.reply_to);
     m.body = read.body;
     m.hidden_text = read.hidden_text;
+    // (Or-ed: its files stay those of the reading before, #3139.)
+    m.parts_cut |= read.parts_cut;
     // The lines of its header read into it, for a rule with words in the header: from the same
     // header, for a message read before they were kept, while a rule of its account looks for
     // words in the header (#566).

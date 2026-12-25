@@ -22295,8 +22295,8 @@ msgstr "Mesajul pentru administratorul dvs. nu a putut fi creat."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "Mesajul are mai multe părți decât citește MailCraft: lipsesc alte fișiere."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Mesajul are mai multe părți decât citește MailCraft: este posibil ca unele fișiere să lipsească."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24707,8 +24707,8 @@ msgstr "Acest mesaj are un avertisment despre expeditor: mutați-l în E-mail ne
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "Acest mesaj are mai multe părți decât citește MailCraft. Unele dintre fișierele și textul său lipsesc aici."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Acest mesaj are mai multe părți decât citește MailCraft. Este posibil ca unele dintre fișierele sale sau o parte din text să lipsească aici."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

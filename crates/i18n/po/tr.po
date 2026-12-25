@@ -22264,8 +22264,8 @@ msgstr "Yöneticiniz için ileti oluşturulamadı."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "İletinin MailCraft'ın okuduğundan daha fazla bölümü var: diğer dosyalar eksik."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "İletinin MailCraft'ın okuduğundan daha fazla bölümü var: bazı dosyalar eksik olabilir."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24660,8 +24660,8 @@ msgstr "Bu iletide göndereniyle ilgili bir uyarı var: Abonelikten çıkmak yer
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "Bu iletinin MailCraft'ın okuduğundan daha fazla bölümü var. Dosyalarının ve metninin bir kısmı burada eksik."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Bu iletinin MailCraft'ın okuduğundan daha fazla bölümü var. Dosyalarının veya metninin bir kısmı burada eksik olabilir."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

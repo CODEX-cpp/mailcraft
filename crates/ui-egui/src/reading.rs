@@ -864,7 +864,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     }
     // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
     if m.parts_cut {
-        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files and text are missing here.").to_string()));
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
     }
     for (icon, text) in lines {
         ui.horizontal(|ui| {

@@ -22210,8 +22210,8 @@ msgstr "无法生成给管理员的消息。"
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "该邮件的部分数量超过 MailCraft 能读取的数量：其他文件缺失。"
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量：部分文件可能缺失。"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24590,8 +24590,8 @@ msgstr "此邮件有关于其发件人的警告：请将其移到垃圾邮件，
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "该邮件的部分数量超过 MailCraft 能读取的数量。其部分文件和文字在此缺失。"
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量。其部分文件或文字可能在此缺失。"
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

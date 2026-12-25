@@ -22340,8 +22340,8 @@ msgstr "Sporočila za vašega skrbnika ni bilo mogoče ustvariti."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "Sporočilo ima več delov, kot jih MailCraft prebere: druge datoteke manjkajo."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Sporočilo ima več delov, kot jih MailCraft prebere: nekatere datoteke morda manjkajo."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24768,8 +24768,8 @@ msgstr "To sporočilo ima opozorilo o pošiljatelju: premaknite ga v mapo Nežel
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "To sporočilo ima več delov, kot jih MailCraft prebere. Nekatere njegove datoteke in besedilo tu manjkajo."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "To sporočilo ima več delov, kot jih MailCraft prebere. Nekatere njegove datoteke ali del besedila tu morda manjkajo."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

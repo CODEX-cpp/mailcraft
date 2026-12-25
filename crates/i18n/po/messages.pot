@@ -18454,7 +18454,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/files.rs
-msgid "The message has more parts than MailCraft reads: other files are missing."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr ""
 
 #. interface
@@ -20456,7 +20456,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
 msgstr ""
 
 #. interface

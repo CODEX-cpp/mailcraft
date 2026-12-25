@@ -22261,8 +22261,8 @@ msgstr "לא ניתן היה ליצור את ההודעה עבור מנהל המ
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "בהודעה יש יותר חלקים ממה ש-MailCraft קורא: קבצים נוספים חסרים."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "בהודעה יש יותר חלקים ממה ש-MailCraft קורא: ייתכן שחלק מהקבצים חסרים."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24657,8 +24657,8 @@ msgstr "להודעה זו יש אזהרה לגבי השולח שלה: יש לה�
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "בהודעה זו יש יותר חלקים ממה ש-MailCraft קורא. חלק מהקבצים והטקסט שלה חסרים כאן."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "בהודעה זו יש יותר חלקים ממה ש-MailCraft קורא. ייתכן שחלק מהקבצים או מהטקסט שלה חסרים כאן."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

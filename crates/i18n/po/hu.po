@@ -22227,8 +22227,8 @@ msgstr "Az üzenetet a rendszergazdának nem sikerült elkészíteni."
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "Az üzenetnek több része van, mint amennyit a MailCraft beolvas: további fájlok hiányoznak."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Az üzenetnek több része van, mint amennyit a MailCraft beolvas: egyes fájlok hiányozhatnak."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24623,8 +24623,8 @@ msgstr "Ez az üzenet figyelmeztetést kapott a feladójáról: leiratkozás hel
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "Ennek az üzenetnek több része van, mint amennyit a MailCraft beolvas. Néhány fájlja és szövege hiányzik itt."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Ennek az üzenetnek több része van, mint amennyit a MailCraft beolvas. Egyes fájljai vagy szövegének egy része hiányozhat itt."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

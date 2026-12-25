@@ -22223,8 +22223,8 @@ msgstr "管理者向けのメッセージを作成できませんでした。"
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。ほかのファイルは含まれていません。"
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。一部のファイルが含まれていない可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24603,8 +24603,8 @@ msgstr "このメッセージには差出人に関する警告があります。
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。ファイルやテキストの一部がここにはありません。"
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。ファイルやテキストの一部がここにない可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

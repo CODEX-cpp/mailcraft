@@ -990,6 +990,7 @@ impl Session {
             if let Ok(stored) = self.mailbox.message_mut(id) {
                 stored.body = read.body;
                 stored.hidden_text = read.hidden_text;
+                stored.parts_cut |= read.parts_cut;
                 stored.attachments.extend(files);
                 changed = true;
             }

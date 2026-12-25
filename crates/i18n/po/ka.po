@@ -22260,8 +22260,8 @@ msgstr "შეტყობინება ადმინისტრატო�
 #. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
-msgid "The message has more parts than MailCraft reads: other files are missing."
-msgstr "შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს: სხვა ფაილები აკლია."
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს: შესაძლოა, ზოგიერთი ფაილი აკლია."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24655,8 +24655,8 @@ msgstr "ამ წერილს გამგზავნის შესახ
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
-msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
-msgstr "ამ შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს. მისი ზოგიერთი ფაილი და ტექსტი აქ აკლია."
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "ამ შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს. შესაძლოა, მისი ზოგიერთი ფაილი ან ტექსტი აქ აკლია."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
