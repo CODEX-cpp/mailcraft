@@ -492,7 +492,7 @@ impl Pictures {
             entry.player = None;
             return still;
         };
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(wait));
         frame.map_or(still, Picture::Ready)
     }
 
