@@ -568,8 +568,10 @@ fn finish_with(job: &Job, folders: &Folders, run: &mut dyn FnMut(&Run) -> Option
     if installed {
         let _ = keep_installed_msi(folders, job);
     }
-    if let Some(start) = &job.start {
-        let _ = start_program(start).spawn_detached();
+    if let Some(start) = &job.start
+        && let Err(e) = start_program(start).spawn_detached()
+    {
+        log::error!("MailCraft couldn't be started again after the update: {}, OS error {}", e.kind(), os_code(&e));
     }
     drop(lock); // (The version started waits for it.)
     if installed { 0 } else { 1 }
