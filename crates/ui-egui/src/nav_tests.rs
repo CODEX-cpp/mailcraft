@@ -973,6 +973,41 @@ fn a_subfolder_is_dragged_out_and_the_account_makes_top_level_folders() {
     ));
 }
 
+/// #3173: a gap is offered only where `folder.move` takes the folder.
+#[test]
+fn a_gap_the_mailbox_would_refuse_is_not_offered() {
+    let mut harness = window();
+    let (account, [alpha, beta, _]) = three_folders(&mut harness);
+    let new = |h: &mut egui_kittest::Harness<'static, MailApp>, name: &str, parent: Id| -> Id {
+        h.state_mut().session.run("folder.new", &serde_json::json!({"name": name, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+    };
+    let to = |h: &egui_kittest::Harness<'static, MailApp>, id: Id, parent: Id| {
+        let mb = &h.state().session.mailbox;
+        let offered = moves_to(mb, mb.folder(id).unwrap(), account, Some(parent));
+        assert_eq!(offered, mb.clone().move_folder(id, Some(parent)).is_ok(), "{id} into {parent}");
+        offered
+    };
+    let sub = new(&mut harness, "Sub", alpha);
+    let under = new(&mut harness, "Under", sub);
+    assert!(to(&harness, sub, beta) && !to(&harness, sub, under), "not into itself");
+    // Its name is taken there.
+    let same = new(&mut harness, "sub", beta);
+    assert!(!to(&harness, sub, beta));
+    harness.state_mut().session.mailbox.folder_mut(same).unwrap().name = "Other".into();
+    assert!(to(&harness, sub, beta));
+    // A place that only holds others' folders.
+    harness.state_mut().session.mailbox.folder_mut(beta).unwrap().holds_only = true;
+    assert!(!to(&harness, sub, beta));
+    harness.state_mut().session.mailbox.folder_mut(beta).unwrap().holds_only = false;
+    // Too deep for it with what it holds, while a folder alone still fits.
+    let mut deepest = beta;
+    while let Ok(made) = harness.state_mut().session.run("folder.new", &serde_json::json!({"name": "Deep", "parent": deepest})) {
+        deepest = made["id"].as_u64().unwrap();
+    }
+    let above = harness.state().session.mailbox.folder(deepest).unwrap().parent.unwrap();
+    assert!(!to(&harness, sub, above) && to(&harness, under, above));
+}
+
 /// #3173: a subfolder an IMAP server has isn't dragged to another level, as the server wouldn't be
 /// told (#2664); one that is only here is.
 #[test]

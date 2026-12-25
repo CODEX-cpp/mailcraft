@@ -697,18 +697,14 @@ fn folder_drop(app: &MailApp, drag: FolderDrag, target: Id, favorite: bool, uppe
 }
 
 /// Whether the folder `f` can be dragged into `parent` of `account` (`None`: its top level), a
-/// place other than its own: as `folder.move` takes it (#3173). (Anything the mailbox refuses
-/// beyond this, a level too deep say, is said in the status bar on letting go.)
+/// place other than its own: where `folder.move` takes it (#3173).
 fn moves_to(mb: &Mailbox, f: &Folder, account: Id, parent: Option<Id>) -> bool {
     f.account == account
         && f.parent != parent
-        && f.kind == FolderKind::Custom
-        && !f.server_owned()
-        && !mb.folder_stays_on_server(f.id)
         // (An IMAP server isn't told of the move yet, #2664: the folder would be in one place here
         // and in another there, or be put back by the next listing when dragged to the top level.)
         && (f.remote.is_empty() || mb.account(account).is_none_or(|a| a.kind != AccountKind::Imap))
-        && parent.is_none_or(|p| !mb.subtree(f.id).contains(&p))
+        && mb.may_move_folder(f.id, parent).is_ok()
 }
 
 /// How far the folder pane scrolls this frame while an account is dragged with the pointer at
