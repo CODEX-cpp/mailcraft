@@ -22225,6 +22225,12 @@ msgid "The message for your administrator could not be made."
 msgstr "Az üzenetet a rendszergazdának nem sikerült elkészíteni."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "Az üzenetnek több része van, mint amennyit a MailCraft beolvas: további fájlok hiányoznak."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24613,6 +24619,12 @@ msgstr "Ez az üzenet letölt, amint az üzenetek letöltődnek."
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Ez az üzenet figyelmeztetést kapott a feladójáról: leiratkozás helyett helyezze át a Levélszemét mappába."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "Ennek az üzenetnek több része van, mint amennyit a MailCraft beolvas. Néhány fájlja és szövege hiányzik itt."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

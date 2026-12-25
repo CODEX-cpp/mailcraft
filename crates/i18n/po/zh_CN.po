@@ -22208,6 +22208,12 @@ msgid "The message for your administrator could not be made."
 msgstr "无法生成给管理员的消息。"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量：其他文件缺失。"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24580,6 +24586,12 @@ msgstr "当前正在下载的邮件完成后，会下载此邮件。"
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "此邮件有关于其发件人的警告：请将其移到垃圾邮件，而不是退订。"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量。其部分文件和文字在此缺失。"
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

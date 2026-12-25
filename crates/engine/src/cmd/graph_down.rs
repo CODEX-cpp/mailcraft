@@ -972,6 +972,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     m.body = read.body;
     m.hidden_text = read.hidden_text;
     m.attachments = read.attachments;
+    m.parts_cut = read.parts_cut;
     // The server's parts are back: what it says of them holds again.
     m.attachments_changed_here = None;
     // The bytes it came as, when it is Digitally signed or Encrypted (#30): with its files from

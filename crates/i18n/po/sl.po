@@ -22338,6 +22338,12 @@ msgid "The message for your administrator could not be made."
 msgstr "Sporočila za vašega skrbnika ni bilo mogoče ustvariti."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "Sporočilo ima več delov, kot jih MailCraft prebere: druge datoteke manjkajo."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24758,6 +24764,12 @@ msgstr "To sporočilo se prenese, ko so tukaj sporočila, ki se prenašajo zdaj.
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "To sporočilo ima opozorilo o pošiljatelju: premaknite ga v mapo Neželena pošta, namesto da se odjavite."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "To sporočilo ima več delov, kot jih MailCraft prebere. Nekatere njegove datoteke in besedilo tu manjkajo."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

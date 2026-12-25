@@ -21664,6 +21664,12 @@ msgid "The message for your administrator could not be made."
 msgstr "Het bericht voor uw beheerder kon niet worden gemaakt."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "Het bericht heeft meer delen dan MailCraft leest: andere bestanden ontbreken."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24045,6 +24051,12 @@ msgstr "Dit bericht wordt gedownload zodra de berichten die nu worden gedownload
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Dit bericht heeft een waarschuwing over de afzender: verplaats het naar Ongewenste e-mail in plaats van af te melden."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "Dit bericht heeft meer delen dan MailCraft leest. Een deel van de bestanden en de tekst ontbreekt hier."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

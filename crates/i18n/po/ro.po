@@ -22293,6 +22293,12 @@ msgid "The message for your administrator could not be made."
 msgstr "Mesajul pentru administratorul dvs. nu a putut fi creat."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "Mesajul are mai multe părți decât citește MailCraft: lipsesc alte fișiere."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24697,6 +24703,12 @@ msgstr "Acest mesaj se descarcă după ce ajung mesajele care se descarcă acum.
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Acest mesaj are un avertisment despre expeditor: mutați-l în E-mail nedorit în loc să vă dezabonați."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "Acest mesaj are mai multe părți decât citește MailCraft. Unele dintre fișierele și textul său lipsesc aici."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

@@ -18453,6 +18453,11 @@ msgid "The message for your administrator could not be made."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/files.rs
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 msgid "The message has no such attachment"
 msgstr ""
@@ -20447,6 +20452,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
 msgstr ""
 
 #. interface

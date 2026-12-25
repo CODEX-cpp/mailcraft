@@ -29,11 +29,17 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
     if listed.is_empty() {
         return Err(fail("the message has no attachments to save"));
     }
-    match v.get("path") {
+    let cut = m.parts_cut;
+    let mut done = match v.get("path") {
         None | Some(Value::Null) => as_data(s, id, &listed),
         Some(Value::String(folder)) if !folder.trim().is_empty() => into_folder(s, id, &listed, folder),
         Some(_) => Err(bad("`path` is the folder to save the attachments in")),
+    }?;
+    // What was read of a message past the reader's limits: said, so that nobody takes it for all (#3139).
+    if let (true, Some(o)) = (cut, done.as_object_mut()) {
+        o.insert("partsCut".into(), json!(true));
     }
+    Ok(done)
 }
 
 /// The files as base64 `data`, each under its safe name, numbered where two are the same.

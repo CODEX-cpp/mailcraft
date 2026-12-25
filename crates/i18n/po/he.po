@@ -22259,6 +22259,12 @@ msgid "The message for your administrator could not be made."
 msgstr "לא ניתן היה ליצור את ההודעה עבור מנהל המערכת."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "בהודעה יש יותר חלקים ממה ש-MailCraft קורא: קבצים נוספים חסרים."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24647,6 +24653,12 @@ msgstr "הודעה זו תרד לאחר שההודעות שיורדות כעת �
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "להודעה זו יש אזהרה לגבי השולח שלה: יש להעביר אותה אל ״דואר זבל״ במקום לבטל את ההרשמה."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "בהודעה זו יש יותר חלקים ממה ש-MailCraft קורא. חלק מהקבצים והטקסט שלה חסרים כאן."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

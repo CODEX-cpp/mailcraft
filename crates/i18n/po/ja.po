@@ -22221,6 +22221,12 @@ msgid "The message for your administrator could not be made."
 msgstr "管理者向けのメッセージを作成できませんでした。"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: other files are missing."
+msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。ほかのファイルは含まれていません。"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The message has no such attachment"
@@ -24593,6 +24599,12 @@ msgstr "このメッセージは、現在ダウンロード中のメッセージ
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "このメッセージには差出人に関する警告があります。配信停止せずに迷惑メールへ移動してください。"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files and text are missing here."
+msgstr "このメッセージには MailCraft が読み込む数より多くの部分があります。ファイルやテキストの一部がここにはありません。"
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
