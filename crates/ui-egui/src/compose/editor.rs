@@ -1902,6 +1902,12 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                         }
                         if on && editable && st.resizing.is_none() {
                             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                            // The tip it has in a message read, shown in the same way: not under a
+                            // drag, nor over a menu, which opens right where the pointer is.
+                            if !resp.dragged() && !egui::Popup::is_any_open(&ctx) {
+                                let tip = egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("gif tip"), egui::PopupAnchor::Pointer);
+                                tip.gap(12.0).show(|ui| ui.label(gif::tip(playing)));
+                            }
                             if resp.clicked()
                                 && !resp.double_clicked()
                                 && !resp.triple_clicked()

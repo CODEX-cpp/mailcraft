@@ -977,9 +977,20 @@ fn a_pasted_gif_has_a_circle_that_plays_it() {
     let body = h.state().hit.rect("composeBody", 0).unwrap();
     let after = super::editor::caret_rect(&h.ctx, h.state(), super::editor::Which::Message, 1);
     let centre = body.min + egui::vec2(after.min.x - 100.0, after.max.y - 80.0);
+    let says = |h: &Window, tip: &str| h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == tip));
+    let point = |h: &mut Window, at: egui::Pos2| {
+        h.event(egui::Event::PointerMoved(at));
+        h.run_steps(3);
+    };
+    point(&mut h, centre - egui::vec2(90.0, 0.0));
+    assert!(!says(&h, "Play this GIF"), "not beside the circle");
+    point(&mut h, centre);
+    assert!(says(&h, "Play this GIF"), "the tip it has in a message read");
     click(&mut h, centre);
     assert_eq!(plays(&h), Some(true));
     assert!(!says_gif(&h), "the circle is gone while it plays");
+    point(&mut h, centre);
+    assert!(says(&h, "Stop this GIF") && !says(&h, "Play this GIF"));
     // (Long enough after for it not to be a double click.)
     h.run_steps(60);
     click(&mut h, centre);
