@@ -1217,7 +1217,8 @@ fn windows_helper(folders: &Folders, job: &Job) -> Result<(), String> {
 
 /// The name of the helper's copy of this program. Windows reads a name with "update", "setup",
 /// "install" or "patch" in it as an installer and wants administrator rights before the program
-/// starts (error 740, #3045), so none of those words.
+/// starts (error 740, #3045), so none of those words. (Since 0.19.0 the manifest's `asInvoker`
+/// says it needs none; the name doesn't depend on that.)
 const HELPER_NAME: &str = "mailcraft-handover.exe";
 
 /// The operating system's error number, for the log (a number, never a path of the owner's).
