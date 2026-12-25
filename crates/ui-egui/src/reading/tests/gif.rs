@@ -117,7 +117,7 @@ fn one_gone_out_of_view_asks_for_the_frame_that_stops_it() {
     draw_until(&ctx, &data, |id| still.replace(id).is_some());
     store.lock().unwrap().play_or_stop(&ctx, &data);
     draw_until(&ctx, &data, |id| Some(id) != still);
-    let mut at = |time: f64| {
+    let at = |time: f64| {
         let mut out = ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |ui| {
             store.lock().unwrap().release_unseen(ui.ctx());
         });
