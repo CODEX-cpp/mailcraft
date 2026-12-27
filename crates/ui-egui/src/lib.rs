@@ -8216,9 +8216,10 @@ impl MailApp {
                 continue;
             }
             let reply = req.reply.clone();
+            let before = self.session.last_begun();
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
-                    self.note_written(&req, &v);
+                    self.note_written(&req, before, &v);
                     let _ = reply.send(v);
                 }
                 control::Outcome::Screenshot { path, inline } => {

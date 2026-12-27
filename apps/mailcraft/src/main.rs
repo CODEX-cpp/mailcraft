@@ -322,11 +322,11 @@ impl eframe::App for App {
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
             save_prefs(&self.0);
-            // The last changes, if the timer hadn't got to them yet, and whatever the background
-            // saver is still writing.
-            if let Err(e) = self.0.save_on_exit() {
-                log::error!("saving the mailbox on exit failed: {e}");
-            }
+        }
+        // The last changes, if the timer hadn't got to them yet, and whatever the background saver is
+        // still writing. (While it was opening, only what the control channel asked is answered.)
+        if let Err(e) = self.0.save_on_exit() {
+            log::error!("saving the mailbox on exit failed: {e}");
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {

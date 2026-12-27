@@ -12,8 +12,8 @@ use crate::{ControlRequest, MailApp};
 impl MailApp {
     /// `answer` is what the control channel's `req` came to: a message it began with something
     /// written in it is kept, whatever closes it before it is sent
-    /// ([`mailcraft_engine::Session::note_begun`]).
-    pub(crate) fn note_written(&mut self, req: &ControlRequest, answer: &Value) {
+    /// ([`mailcraft_engine::Session::note_begun`]). `before` is the last message begun before `req`.
+    pub(crate) fn note_written(&mut self, req: &ControlRequest, before: u64, answer: &Value) {
         let Some(result) = answer.get("result") else { return };
         // (A command is named in the params, with params of its own, or is the method itself, as
         // `control::handle` reads a request.)
@@ -22,7 +22,7 @@ impl MailApp {
             _ => &req.params,
         };
         let by = if req.agent.is_some() { BegunBy::Agent } else { BegunBy::Script };
-        self.session.note_begun(by, params, result);
+        self.session.note_begun(by, before, params, result);
     }
 
     /// Whoever drives the window through the control channel is told what became of what it asked:

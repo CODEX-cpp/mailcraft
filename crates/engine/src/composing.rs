@@ -70,12 +70,18 @@ impl Session {
         true
     }
 
+    /// The id of the last message begun (0 before the first): one with a greater id was begun since.
+    pub fn last_begun(&self) -> u64 {
+        self.compose_seq
+    }
+
     /// `result` is what a command answered that `by` ran with `params` through the window's
-    /// control channel. A message it began with something written in it counts as unchanged, since
+    /// control channel, and `before` what [`Session::last_begun`] said before it ran: a command that
+    /// answers with a message that was there already began none, whatever its params. A message it began with something written in it counts as unchanged, since
     /// nobody has touched it since, but its text is nowhere else: it is marked, with who began it
     /// ([`Compose::begun`]), so that nothing else that closes it drops it.
-    pub fn note_begun(&mut self, by: BegunBy, params: &Value, result: &Value) {
-        let Some(id) = result.get("compose").and_then(Value::as_u64) else { return };
+    pub fn note_begun(&mut self, by: BegunBy, before: u64, params: &Value, result: &Value) {
+        let Some(id) = result.get("compose").and_then(Value::as_u64).filter(|id| *id > before) else { return };
         let written = |key: &str| params.get(key).and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty());
         if !["to", "cc", "bcc", "subject", "body", "mailto"].iter().any(|key| written(key)) {
             return;

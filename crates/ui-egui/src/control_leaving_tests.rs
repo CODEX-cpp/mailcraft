@@ -250,6 +250,17 @@ fn a_message_a_script_began_isnt_an_agents_to_drop() {
     assert_eq!(r.app.session.composing_count(), 1, "no leaves it open");
 }
 
+/// An agent that names the script's message with text of its own began nothing: the message stays the
+/// script's, and an agent that closes it keeps it.
+#[test]
+fn a_message_a_script_began_stays_its_when_an_agent_names_it_with_text() {
+    let mut r = rig("scripts-named");
+    let compose = begun(&mut r, "mail.new", json!({"subject": "Begun", "body": "Half past two."}), false);
+    assert_eq!(begun(&mut r, "compose.popOut", json!({"compose": compose, "subject": "x"}), true), compose, "the same message");
+    assert_eq!(by_an_agent(&mut r, "compose.close", json!({"compose": compose})).unwrap()["ok"], json!(true));
+    assert_eq!((drafts(&r, "Begun"), r.app.session.composing_count()), (1, 0));
+}
+
 /// `save: true` is asked for by name: the message goes to Drafts, whoever began it and closes it.
 #[test]
 fn closing_its_window_with_save_puts_an_agents_begun_message_in_drafts() {

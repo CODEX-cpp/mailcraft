@@ -716,7 +716,7 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
                         ToolResult::error(format!("{why}. The message is in Drafts"))
                     }
                     Err(_) => ToolResult::error(format!(
-                        "{why}. The message is still open in MailCraft (in Drafts, if MailCraft closed), unless it was sent"
+                        "{why}. The message is still open in MailCraft (look in Drafts, if MailCraft closed), unless it was sent"
                     )),
                 };
             }
