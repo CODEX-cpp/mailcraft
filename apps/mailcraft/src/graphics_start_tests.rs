@@ -237,5 +237,7 @@ fn the_device_sets_little_memory_aside() {
     descriptor.backend_options.noop.enable = true;
     descriptor.backends = eframe::wgpu::Backends::NOOP;
     let adapter = crate::block_on::block_on(Instance::new(descriptor).request_adapter(&Default::default())).unwrap();
-    assert!(matches!((create.device_descriptor)(&adapter).memory_hints, eframe::wgpu::MemoryHints::MemoryUsage));
+    let asked = (create.device_descriptor)(&adapter);
+    assert!(matches!(asked.memory_hints, eframe::wgpu::MemoryHints::MemoryUsage));
+    assert!(asked.required_limits.max_non_sampler_bindings <= 1 << 16);
 }
