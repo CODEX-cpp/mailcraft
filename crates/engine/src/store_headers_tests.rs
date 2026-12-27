@@ -83,7 +83,7 @@ pub(super) fn block_bytes(mb: &Mailbox) -> u64 {
         let mut m = Message::clone(m);
         m.split_headers();
         let data = &m.header_block.data;
-        if data.len() > INLINE_MAX && seen.insert(Digest::of(data)) {
+        if data.len() > BLOCK_INLINE_MAX && seen.insert(Digest::of(data)) {
             total += data.len() as u64;
         }
     }
@@ -723,4 +723,59 @@ fn a_read_mark_put_into_a_step_keeps_its_header_block_through_a_fresh_pack() {
         assert_eq!((m.folder, m.read), (inbox, true), "{delay} s: back, and read");
         assert_eq!(s.loaded_message(second).unwrap().all_headers(), all, "{delay} s: every line, from the block the step holds");
     }
+}
+
+#[test]
+fn a_short_block_is_kept_in_the_pack_too_and_a_tiny_one_in_the_record() {
+    let mut mb = mailbox(2);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for (id, len) in ids.iter().zip([300usize, 10]) {
+        let mut m = Message::clone(mb.message(*id).unwrap());
+        m.headers = vec![("X-Mailer".into(), "a".repeat(len))];
+        m.split_headers();
+        mb.messages.insert(*id, Arc::new(m));
+    }
+    let tmp = Temp::new("headers-short");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let opened = open(&path).unwrap().mailbox;
+    let (short, tiny) = (opened.message(ids[0]).unwrap(), opened.message(ids[1]).unwrap());
+    assert!(short.header_block.data.is_empty() && short.header_block.kept.is_some());
+    assert!(!tiny.header_block.data.is_empty() && tiny.header_block.kept.is_none());
+    let mut whole = opened.clone();
+    load_all(&path, &mut whole).unwrap();
+    assert_eq!(whole.message(ids[0]).unwrap().all_headers(), mb.message(ids[0]).unwrap().all_headers());
+}
+
+/// The records of a file an earlier version wrote hold their short blocks: past a megabyte of
+/// them the next save writes the file whole, and an opening after it holds none (#2883).
+#[test]
+fn a_file_with_its_short_blocks_in_its_records_is_written_anew_at_the_next_save() {
+    let mut mb = mailbox(1);
+    let first = Message::clone(mb.messages.values().next().unwrap());
+    let base = mb.messages.keys().max().copied().unwrap();
+    for n in 1..=1500u64 {
+        let mut m = first.clone();
+        m.id = base + n;
+        m.headers = vec![("X-Mailer".into(), format!("{n:0>900}"))];
+        m.split_headers();
+        mb.messages.insert(m.id, Arc::new(m));
+    }
+    let tmp = Temp::new("headers-in-records");
+    let path = tmp.file();
+    TEST_BLOCK_INLINE.set(INLINE_MAX);
+    save(&path, &mb).unwrap();
+    TEST_BLOCK_INLINE.set(BLOCK_INLINE_MAX);
+    assert_eq!(pack_bytes(&path), 0, "as an earlier version wrote it");
+    clear_cache();
+    let mut opened = open(&path).unwrap().mailbox;
+    let id = base + 7;
+    Arc::make_mut(opened.messages.get_mut(&id).unwrap()).read ^= true;
+    assert!(save(&path, &opened).unwrap().compacted);
+    clear_cache();
+    let mut again = open(&path).unwrap().mailbox;
+    assert!(again.messages.values().all(|m| m.header_block.data.len() <= BLOCK_INLINE_MAX));
+    load_all(&path, &mut again).unwrap();
+    assert_eq!(again.message(id).unwrap().all_headers(), mb.message(id).unwrap().all_headers());
 }

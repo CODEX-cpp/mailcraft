@@ -111,17 +111,40 @@ const COMPACT_SLACK: u64 = if cfg!(test) { 256 << 10 } else { 16 << 20 };
 /// A body or an attachment up to this many bytes stays in the mailbox file.
 pub const INLINE_MAX: usize = 1024;
 
+/// A header block up to this many bytes stays in the mailbox file; a longer one goes into a pack
+/// (#1376), which costs no file of its own, and so is not in memory while nobody writes the
+/// message out (#2883: most blocks are under [`INLINE_MAX`], and together tens of megabytes).
+pub const BLOCK_INLINE_MAX: usize = 128;
+
+/// The bytes of header blocks over [`BLOCK_INLINE_MAX`] in the records of a mailbox file (one an
+/// earlier version wrote) past which its next save writes it whole, its blocks into a pack.
+const BLOCKS_IN_RECORDS_MAX: u64 = 1 << 20;
+
+#[cfg(test)]
+thread_local! {
+    /// What [`block_inline_max`] says: a test writes a file as an earlier version did with it.
+    pub(crate) static TEST_BLOCK_INLINE: std::cell::Cell<usize> = const { std::cell::Cell::new(BLOCK_INLINE_MAX) };
+}
+
+/// [`BLOCK_INLINE_MAX`], or what a test sets.
+fn block_inline_max() -> usize {
+    #[cfg(test)]
+    return TEST_BLOCK_INLINE.get();
+    #[cfg(not(test))]
+    BLOCK_INLINE_MAX
+}
+
 /// Largest content file read.
 pub const MAX_BLOB: u64 = MAX_FILE;
 
-/// Most content one mailbox brings into memory when it opens (24 MB, the newest few thousand
+/// Most content one mailbox brings into memory when it opens (8 MB, the newest thousand or so
 /// messages), whatever the machine has: one body is read from disk in a moment when it is wanted,
 /// and a search is answered by the word index, not by the bodies (#2883). The bodies beyond it stay
 /// on disk until they are wanted ([`body_budget`]).
-pub const MAX_CONTENT: u64 = 24 << 20;
+pub const MAX_CONTENT: u64 = 8 << 20;
 
-/// What the bodies get when the machine's memory can't be read (24 MB).
-pub const FALLBACK_BUDGET: u64 = 24 << 20;
+/// What the bodies get when the machine's memory can't be read (8 MB).
+pub const FALLBACK_BUDGET: u64 = 8 << 20;
 
 /// Most bytes of fetched content kept in memory for the next time they are wanted (64 MB).
 pub const CACHE_MAX: u64 = 64 << 20;
@@ -537,7 +560,7 @@ struct Parts {
     attachments: Vec<Option<Part>>,
     /// The bytes a Digitally signed or Encrypted message came as ([`Message::original`], #30).
     original: Option<Part>,
-    /// The header lines nothing reads by name ([`Message::header_block`], HS), over [`INLINE_MAX`].
+    /// The header lines nothing reads by name ([`Message::header_block`], HS), over [`BLOCK_INLINE_MAX`].
     headers: Option<Part>,
     /// Where in a pack the header block is (#1376); `None`: a content file of its own (written by
     /// a development build of this format, until the next whole rewrite moves it into a pack).
@@ -2388,14 +2411,14 @@ fn parse_item(key: &Key, item: &index::Item, budget: &Arc<Budget>) -> Result<(Pa
 }
 
 /// A message read from a file in a format before [`INDEX_VERSION`] (HS): its header block, when
-/// it is more than [`INLINE_MAX`], written to a pack in the content folder (#1376) as soon as it
+/// it is more than [`BLOCK_INLINE_MAX`], written to a pack in the content folder (#1376) as soon as it
 /// is read and named on the message, so that opening such a file never holds every block in it
 /// until its first save writes the file anew. The file on disk is untouched meanwhile: should the
 /// program stop before that save, it opens as it did. A block that can't be written stays in
 /// memory.
 fn stash_block((parsed, fp): (Parsed, Fp), pack: Option<&Mutex<pack::Writer>>) -> (Parsed, Fp) {
     match (pack, parsed) {
-        (Some(pack), Parsed::Message(mut m, wire)) if m.header_block.data.len() > INLINE_MAX => {
+        (Some(pack), Parsed::Message(mut m, wire)) if m.header_block.data.len() > BLOCK_INLINE_MAX => {
             let r = Ref::of(&m.header_block.data);
             // (Not flushed one by one, which for a large mailbox would keep its opening waiting on
             // the disk: the file itself still holds every line until the save that first names
@@ -2507,6 +2530,9 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     drop(items);
     // Sorted by key: the maps are built in one go.
     mailbox.messages = messages.into_iter().collect();
+    // Blocks an earlier version left in the records go into a pack at the next save (#2883).
+    let in_records = mailbox.messages.values().map(|m| m.header_block.data.len()).filter(|n| *n > BLOCK_INLINE_MAX);
+    let old = old || in_records.map(|n| n as u64).fold(0u64, u64::saturating_add) > BLOCKS_IN_RECORDS_MAX;
     mailbox.contacts = contacts.into_iter().collect();
     mailbox.events = events.into_iter().collect();
     mailbox.tasks = tasks.into_iter().collect();
@@ -3793,8 +3819,8 @@ fn prepare(
     };
     // A file's bytes are hashed once while the same bytes are in memory: a save after a read mark
     // doesn't hash every attachment and original again.
-    let mut held = |data: &Arc<Vec<u8>>| {
-        (data.len() > INLINE_MAX).then(|| {
+    let mut held = |data: &Arc<Vec<u8>>, most: usize| {
+        (data.len() > most).then(|| {
             let key = Arc::as_ptr(data) as usize;
             let known = hashes.get(&key).filter(|(of, _)| std::ptr::eq(of.as_ptr(), Arc::as_ptr(data))).map(|(_, hash)| *hash);
             let hash = known.unwrap_or_else(|| {
@@ -3807,19 +3833,19 @@ fn prepare(
     };
     for a in m.attachments.iter().take(MAX_PARTS) {
         let was = a.kept.as_ref().filter(|_| a.data.is_empty()).map(on_disk);
-        parts.attachments.push(was.or_else(|| held(&a.data)));
+        parts.attachments.push(was.or_else(|| held(&a.data, INLINE_MAX)));
     }
     // The bytes it came as (#30): what stayed on disk keeps its name, as an attachment does.
     parts.original = m.original.as_ref().and_then(|o| match o.kept.as_ref().filter(|_| o.data.is_empty()) {
         Some(r) => Some(on_disk(r)),
-        None => held(&o.data),
+        None => held(&o.data, INLINE_MAX),
     });
     // The header lines nothing reads by name (HS): what stayed on disk keeps its name; a block in
     // memory goes outside as an attachment does, a small one stays in the record.
     let block = &m.header_block;
     parts.headers = match block.kept.as_ref().filter(|_| block.data.is_empty()) {
         Some(r) => Some(on_disk(r)),
-        None => held(&block.data),
+        None => held(&block.data, block_inline_max()),
     };
     // Into a pack (#1376), unless it can't be had: then it stays named as it was.
     if let (Some(p), Some(pack)) = (parts.headers, pack) {
