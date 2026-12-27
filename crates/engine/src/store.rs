@@ -114,13 +114,14 @@ pub const INLINE_MAX: usize = 1024;
 /// Largest content file read.
 pub const MAX_BLOB: u64 = MAX_FILE;
 
-/// Most content one mailbox brings into memory when it opens (256 MB), whatever the machine has:
-/// a mailbox of 200,000 messages stays well under a gigabyte. The bodies beyond it stay on disk
-/// until they are wanted ([`body_budget`]).
-pub const MAX_CONTENT: u64 = 256 << 20;
+/// Most content one mailbox brings into memory when it opens (24 MB, the newest few thousand
+/// messages), whatever the machine has: one body is read from disk in a moment when it is wanted,
+/// and a search is answered by the word index, not by the bodies (#2883). The bodies beyond it stay
+/// on disk until they are wanted ([`body_budget`]).
+pub const MAX_CONTENT: u64 = 24 << 20;
 
-/// What the bodies get when the machine's memory can't be read (128 MB).
-pub const FALLBACK_BUDGET: u64 = 128 << 20;
+/// What the bodies get when the machine's memory can't be read (24 MB).
+pub const FALLBACK_BUDGET: u64 = 24 << 20;
 
 /// Most bytes of fetched content kept in memory for the next time they are wanted (64 MB).
 pub const CACHE_MAX: u64 = 64 << 20;
@@ -2735,6 +2736,13 @@ pub fn engine_body_budget() -> u64 {
         }
     }
     physical_memory().map_or(FALLBACK_BUDGET, |m| m / 16).min(MAX_CONTENT)
+}
+
+/// The most of a machine's memory a host lets mail content take at once (one attachment opened, a
+/// batch fetched), whatever the device says: a sixteenth of it, 128 MB when that can't be read, and
+/// never more than 256 MB. Not what is kept in memory ([`engine_body_budget`]): that is far less.
+pub fn content_ceiling() -> u64 {
+    physical_memory().map_or(128 << 20, |m| m / 16).min(256 << 20)
 }
 
 /// Whether reading and parsing a JSON file of `len` bytes would want more than `available` bytes

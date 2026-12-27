@@ -37,8 +37,9 @@ pub const SEARCH_WORK: u64 = 64 << 20;
 
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
-/// was used longest ago and is safely on disk goes back to being named only (128 MB).
-pub const LOADED_MAX: u64 = 128 << 20;
+/// was used longest ago and is safely on disk goes back to being named only (24 MB: a long download
+/// holds this and the batch just taken, #2883).
+pub const LOADED_MAX: u64 = 24 << 20;
 
 /// The largest calendar part (an invitation's `.ics`) read from a message: one past it is left
 /// where it is, unread.
