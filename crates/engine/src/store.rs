@@ -1037,7 +1037,69 @@ impl<T> Entry<T> {
 /// A message as the mailbox file has it: as [`Entry`], and the content it names.
 struct Msg {
     entry: Entry<Message>,
-    parts: Parts,
+    parts: Stowed,
+}
+
+/// Which of a message's [`Parts`] one of its [`Stowed`] pieces is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    Text,
+    Html,
+    Hidden,
+    Original,
+    Headers,
+    /// The attachment at this index (at most [`MAX_PARTS`]).
+    Attachment(u16),
+}
+
+/// The [`Parts`] of a message as they are kept for as long as the mailbox is open: only those
+/// there are, since most messages have two or three of them, and there is one of these for every
+/// message (#2883).
+#[derive(Clone, Debug, Default)]
+struct Stowed {
+    pieces: Box<[(Slot, Part)]>,
+    headers_at: Option<pack::Loc>,
+}
+
+impl Stowed {
+    fn of(parts: &Parts) -> Stowed {
+        let files = parts.attachments.iter().enumerate().filter_map(|(i, p)| Some((Slot::Attachment(u16::try_from(i).ok()?), (*p)?)));
+        let one = |slot: Slot, p: Option<Part>| p.map(|p| (slot, p));
+        let pieces = one(Slot::Text, parts.text)
+            .into_iter()
+            .chain(one(Slot::Html, parts.html))
+            .chain(one(Slot::Hidden, parts.hidden))
+            .chain(one(Slot::Original, parts.original))
+            .chain(one(Slot::Headers, parts.headers))
+            .chain(files)
+            .collect();
+        Stowed { pieces, headers_at: parts.headers_at }
+    }
+
+    /// The parts again (without the attachments after the last one that is kept outside).
+    fn parts(&self) -> Parts {
+        let mut parts = Parts { headers_at: self.headers_at, ..Parts::default() };
+        for (slot, p) in &self.pieces {
+            match slot {
+                Slot::Text => parts.text = Some(*p),
+                Slot::Html => parts.html = Some(*p),
+                Slot::Hidden => parts.hidden = Some(*p),
+                Slot::Original => parts.original = Some(*p),
+                Slot::Headers => parts.headers = Some(*p),
+                Slot::Attachment(i) => {
+                    parts.attachments.resize(usize::from(*i), None);
+                    parts.attachments.push(Some(*p));
+                }
+            }
+        }
+        parts
+    }
+
+    /// The header block, when it is in a pack.
+    fn packed(&self) -> Option<(Ref, pack::Loc)> {
+        let at = self.headers_at?;
+        self.pieces.iter().find(|(slot, _)| *slot == Slot::Headers).map(|(_, p)| (p.r, at))
+    }
 }
 
 /// What the mailbox file in this form says, as last read or written here.
@@ -2593,13 +2655,15 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     fn of<T>(item: Option<&Arc<T>>, trusted: bool) -> Weak<T> {
         item.filter(|_| trusted).map_or_else(Weak::new, Arc::downgrade)
     }
+    // (Built in one go: a map filled an item after another in order is left half empty.)
+    let mut known = Vec::with_capacity(mailbox.messages.len());
     for (key, fp, size) in records {
         disk.live = disk.live.saturating_add(size);
         let id = key.1;
         match key.0 {
             Coll::Message => {
-                let parts = parts.remove(&id).unwrap_or_default();
-                disk.messages.insert(id, Msg { entry: Entry { of: of(mailbox.messages.get(&id), trusted), fp, size }, parts });
+                let parts = parts.remove(&id).map(|p| Stowed::of(&p)).unwrap_or_default();
+                known.push((id, Msg { entry: Entry { of: of(mailbox.messages.get(&id), trusted), fp, size }, parts }));
             }
             Coll::Contact => {
                 disk.contacts.insert(id, Entry { of: of(mailbox.contacts.get(&id), trusted), fp, size });
@@ -2612,10 +2676,11 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
             }
         }
     }
+    disk.messages = known.into_iter().collect();
     // The content it names, counted by its parts.
     st.live.clear();
     for m in disk.messages.values() {
-        hold(&mut st.live, &m.parts);
+        hold(&mut st.live, &m.parts.parts());
     }
     st.stamp = Stamp::with(file, len, sum);
     st.disk = Some(disk);
@@ -3556,7 +3621,7 @@ pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
     if !st.stamp.as_ref().is_some_and(|s| s.still(&resolve(path))) {
         return None;
     }
-    let parts = &st.disk.as_ref()?.messages.get(&id)?.parts;
+    let parts = st.disk.as_ref()?.messages.get(&id)?.parts.parts();
     // A part is let go of only when its file is there: a save leaves out one a virus scanner
     // refused or took away (#1311), and the copy in memory is then the only one.
     let dir = blob_dir(&resolve(path));
@@ -4129,7 +4194,7 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
         on_disk_here(*id, &p.parts, st, &dir, &folders)?;
         let (size, _) = index::put(&mut group, (Coll::Message, *id), &p.json, &p.refs).map_err(io_error)?;
         records = records.saturating_add(1);
-        messages.push((*id, Msg { entry: Entry { of: p.of, fp: p.fp, size }, parts: p.parts }));
+        messages.push((*id, Msg { entry: Entry { of: p.of, fp: p.fp, size }, parts: Stowed::of(&p.parts) }));
         Ok(())
     })?;
     for id in &gone {
@@ -4193,18 +4258,18 @@ fn apply(d: &mut Disk, st: &mut State, delta: Delta<'_>) {
         }
     }
     for (id, m) in delta.messages {
-        hold(live, &m.parts);
+        hold(live, &m.parts.parts());
         d.live = d.live.saturating_add(m.entry.size);
         if let Some(old) = d.messages.insert(id, m) {
             pins.add(&old.entry.of);
-            release(live, &old.parts, named_before);
+            release(live, &old.parts.parts(), named_before);
             d.live = d.live.saturating_sub(old.entry.size);
         }
     }
     for id in delta.gone {
         if let Some(old) = d.messages.remove(&id) {
             pins.add(&old.entry.of);
-            release(live, &old.parts, named_before);
+            release(live, &old.parts.parts(), named_before);
             d.live = d.live.saturating_sub(old.entry.size);
         }
     }
@@ -4507,10 +4572,8 @@ fn pack_live(dir: &Path, d: Option<&Disk>, mailbox: &Mailbox, pinned: &[Ref]) ->
             live = live.saturating_add(len_under(dir, r.len).unwrap_or(r.len));
         }
     };
-    for p in d.into_iter().flat_map(|d| d.messages.values()).map(|m| &m.parts) {
-        if let Some(h) = p.headers {
-            count(h.r, p.headers_at);
-        }
+    for (r, at) in d.into_iter().flat_map(|d| d.messages.values()).filter_map(|m| m.parts.packed()) {
+        count(r, Some(at));
     }
     for m in mailbox.messages.values() {
         if let Some(r) = m.header_block.kept.filter(|_| m.header_block.data.is_empty()).map(|r| Ref::from_model(&r)) {
@@ -4639,6 +4702,7 @@ fn compact_with(
     let too_many = || "the mailbox holds too many items to be saved".to_string();
     let folders = Folders::new();
     progress.begin(SaveStage::Messages, mailbox.messages.len());
+    let mut messages = Vec::with_capacity(mailbox.messages.len());
     for (id, m) in &mailbox.messages {
         progress.step();
         let p = prepare(*id, m, &mut st.hashes, Some(&mut *pack))?;
@@ -4652,8 +4716,9 @@ fn compact_with(
         hold(&mut live, &p.parts);
         d.live = d.live.saturating_add(size);
         records = records.checked_add(1).ok_or_else(too_many)?;
-        d.messages.insert(*id, Msg { entry: Entry { of: p.of, fp: p.fp, size }, parts: p.parts });
+        messages.push((*id, Msg { entry: Entry { of: p.of, fp: p.fp, size }, parts: Stowed::of(&p.parts) }));
     }
+    d.messages = messages.into_iter().collect();
     compact_items(&mailbox.contacts, Coll::Contact, &mut out, &mut d.contacts, &mut d.live, &mut records)?;
     compact_items(&mailbox.events, Coll::Event, &mut out, &mut d.events, &mut d.live, &mut records)?;
     compact_items(&mailbox.tasks, Coll::Task, &mut out, &mut d.tasks, &mut d.live, &mut records)?;
@@ -5046,13 +5111,8 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     // are (#1376): the space comes back with the next fresh pack, the lines go now. Only when what
     // the file names is known here, every block it names in a pack among it.
     if known {
-        let packed: HashSet<Digest> = st
-            .disk
-            .iter()
-            .flat_map(|d| d.messages.values())
-            .filter_map(|m| m.parts.headers.filter(|_| m.parts.headers_at.is_some()))
-            .map(|p| p.r.hash)
-            .collect();
+        let packed: HashSet<Digest> =
+            st.disk.iter().flat_map(|d| d.messages.values()).filter_map(|m| m.parts.packed().map(|(r, _)| r.hash)).collect();
         let unnamed: Vec<Ref> = due_refs.iter().filter(|r| !named.contains(&r.hash) && !packed.contains(&r.hash)).copied().collect();
         for r in pack::wipe(&dir, &unnamed) {
             swept.removed += 1;

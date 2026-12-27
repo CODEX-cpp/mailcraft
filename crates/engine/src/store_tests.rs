@@ -2147,6 +2147,8 @@ mod drawn;
 
 #[path = "store_headers_tests.rs"]
 mod headers;
+#[path = "store_stowed_tests.rs"]
+mod stowed;
 
 #[path = "store_pack_tests.rs"]
 mod pack_tests;
