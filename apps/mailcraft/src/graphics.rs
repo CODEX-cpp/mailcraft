@@ -10,7 +10,7 @@ use std::sync::Arc;
 use eframe::{
     NativeOptions,
     egui_wgpu::WgpuSetup,
-    wgpu::{Backends, DeviceType, Dx12SwapchainKind, Limits},
+    wgpu::{Backends, DeviceType, Dx12SwapchainKind, Limits, MemoryHints},
 };
 
 /// The limits to ask the device for: the `wanted` ones, lowered to what the `adapter` offers
@@ -38,7 +38,8 @@ pub fn fit_limits(wanted: &Limits, adapter: &Limits) -> Limits {
     limits
 }
 
-/// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]).
+/// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]), and
+/// set little memory aside.
 /// Applied after `choose` on Windows, whose probe judges adapters by what eframe wants.
 pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
     if let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
@@ -46,6 +47,9 @@ pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
         create.device_descriptor = Arc::new(move |adapter| {
             let mut descriptor = wanted(adapter);
             descriptor.required_limits = fit_limits(&descriptor.required_limits, &adapter.limits());
+            // A mail window draws a few textures: wgpu's default, meant for games, sets aside blocks of
+            // 64 and 128 MB at the start and as many more as it goes, this one of 4 and 8 (#2883).
+            descriptor.memory_hints = MemoryHints::MemoryUsage;
             descriptor
         });
     }
