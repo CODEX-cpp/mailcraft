@@ -30,6 +30,7 @@ mod contact_move_tests;
 mod delete_form_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
+use crate::composing::BegunBy;
 use crate::{Session, p};
 
 /// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
@@ -100,7 +101,8 @@ pub enum Unanswered {
     NotTakenIn,
     /// The window took it in, or may have: it may have been carried out.
     MaybeDone,
-    /// The owner didn't answer the question about it in time: it was not carried out.
+    /// The owner didn't answer the question about it in time, or before MailCraft closed: it was
+    /// not carried out.
     OwnerSilent,
 }
 
@@ -1091,10 +1093,11 @@ fn leaves(id: &str) -> bool {
 }
 
 /// Whether what is written in the message isn't all in Drafts to stay: changed since it was
-/// saved, its draft is gone (#494), or it is there only by the background saves, which `discard`
-/// takes out again (#286).
+/// saved, begun with its text by the owner's script and never saved (#3298; one an agent began is
+/// an agent's to let go), its draft is gone (#494), or it is there only by the background saves,
+/// which `discard` takes out again (#286).
 fn unsaved_message(s: &Session, c: &crate::Compose) -> bool {
-    c.dirty || c.autosaved || draft_gone(s, c)
+    c.dirty || c.begun == Some(BegunBy::Script) || c.autosaved || draft_gone(s, c)
 }
 
 /// Whether the owner wrote in the message being written that a call acts on (`compose`, else the
@@ -4159,7 +4162,7 @@ fn leaving_text(s: &Session, params: &Value) -> String {
     let saved = c.is_some_and(|c| !unsaved_message(s, c));
     // In Drafts as it is, but only by the background saves (#286): kept when it is closed, thrown
     // away with `discard`.
-    let kept = c.is_some_and(|c| !c.dirty && !draft_gone(s, c));
+    let kept = c.is_some_and(|c| !crate::cmd::compose::to_save(s, c));
     let then = if kept { "it stays in Drafts as it was last saved" } else { "what isn't saved of it goes to Drafts first" };
     let autosaved = c.is_some_and(|c| c.autosaved);
     if p::bool(params, "discard") == Some(true) && autosaved {

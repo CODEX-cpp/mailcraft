@@ -7611,7 +7611,7 @@ impl MailApp {
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
-            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty || c.begun));
+            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty || c.begun.is_some()));
         }
     }
 
@@ -7626,7 +7626,7 @@ impl MailApp {
     /// message an agent is writing doesn't become the owner's by being saved (#577).
     pub(crate) fn draft_autosave_tick(&mut self, ctx: &egui::Context) {
         const EVERY_SECS: i64 = 5 * 60;
-        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty || c.begun).map(|c| c.id).collect();
+        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty || c.begun.is_some()).map(|c| c.id).collect();
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;

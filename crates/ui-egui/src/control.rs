@@ -59,8 +59,7 @@ impl Ticket {
 
 /// What the control channel answers when the window didn't: `ticket` is the request's, `closed`
 /// whether MailCraft closed (else the time it waits went by). It says whether the request was, or
-/// may have been, carried out; of a window that is still there also by a code ([`Unanswered`]),
-/// for a caller to act on. (Closing puts what was being written in Drafts itself.)
+/// may have been, carried out, in words and by a code ([`Unanswered`]) for a caller to act on.
 pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
     let not_taken_in = ticket.give_up();
     let error = match (closed, not_taken_in) {
@@ -71,11 +70,8 @@ pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
         (true, true) => NOT_BEFORE_CLOSING,
         (true, false) => "MailCraft closed before it answered: the request may have been carried out. Look before you ask again",
     };
-    let mut answer = json!({"ok": false, "error": error});
-    if !closed {
-        answer["reason"] = json!(if not_taken_in { Unanswered::NotTakenIn } else { Unanswered::MaybeDone }.as_str());
-    }
-    answer
+    let reason = if not_taken_in { Unanswered::NotTakenIn } else { Unanswered::MaybeDone };
+    json!({"ok": false, "error": error, "reason": reason.as_str()})
 }
 
 /// What a request that the window hadn't taken in when it closed is answered.
@@ -274,7 +270,8 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
 
             "subject": c.subject,
             "mode": c.mode,
-            "changed": c.dirty,
+            // (Begun with its text and saved nowhere yet, too, #3298.)
+            "changed": c.dirty || c.begun.is_some(),
         })).collect::<Vec<_>>(),
         "dialog": app.dialog.as_ref().map(|d| d.name()),
         // Send/Receive Progress, a panel in the window rather than a dialog.

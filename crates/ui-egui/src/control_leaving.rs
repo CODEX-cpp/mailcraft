@@ -3,6 +3,8 @@
 //! Closing MailCraft while whoever drives it through the control channel still waits: every request
 //! is answered, and a message they began is in Drafts.
 
+use mailcraft_engine::agent::Unanswered;
+use mailcraft_engine::composing::BegunBy;
 use serde_json::{Value, json};
 
 use crate::{ControlRequest, MailApp};
@@ -19,7 +21,8 @@ impl MailApp {
             "engine.execute" | "command" => req.params.get("params").unwrap_or(&Value::Null),
             _ => &req.params,
         };
-        self.session.note_begun(params, result);
+        let by = if req.agent.is_some() { BegunBy::Agent } else { BegunBy::Script };
+        self.session.note_begun(by, params, result);
     }
 
     /// Whoever drives the window through the control channel is told what became of what it asked:
@@ -27,17 +30,18 @@ impl MailApp {
     /// is in Drafts, where closing puts what is being written), nor is what the owner was still
     /// being asked about. The channel takes no other request.
     pub(crate) fn answer_before_leaving(&mut self) {
-        let refused = |why: String| json!({"ok": false, "error": why});
+        let refused = |why: String, reason: Unanswered| json!({"ok": false, "error": why, "reason": reason.as_str()});
         if let Some(rx) = self.control_rx.take() {
             for req in rx.try_iter().filter(|req| req.ticket().take()) {
-                let _ = req.reply.send(refused(crate::control::NOT_BEFORE_CLOSING.into()));
+                let _ = req.reply.send(refused(crate::control::NOT_BEFORE_CLOSING.into(), Unanswered::NotTakenIn));
             }
         }
         for asked in self.asking.drain(..) {
-            asked.answer(refused(format!("MailCraft closed before the owner answered about `{}`: nothing was done", asked.id)));
+            let why = format!("MailCraft closed before the owner answered about `{}`: nothing was done", asked.id);
+            asked.answer(refused(why, Unanswered::OwnerSilent));
         }
         for (_, _, _, reply, ..) in self.pending_shots.drain(..) {
-            let _ = reply.send(refused("MailCraft closed before the screenshot was taken".into()));
+            let _ = reply.send(refused("MailCraft closed before the screenshot was taken".into(), Unanswered::NotTakenIn));
         }
     }
 }

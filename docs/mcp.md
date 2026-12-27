@@ -105,8 +105,9 @@ tries again in a moment. A command that would open a dialog in such a form's pla
 dialog isn't shown, the form stays, and the agent is told. An agent allowed `input` clicks and
 types as the owner does, and what it does by hand in the window (the composer's Discard, an answer
 to Unsaved Message) is not asked about. A message only the agent wrote in is the agent's: leaving
-it saves it to Drafts without a question, and discarding it is `delete`. Headless, nothing is the
-owner's.
+it saves it to Drafts without a question, and discarding it is `delete`. One the owner's script
+began and hasn't saved is kept the same way: closing it saves it to Drafts, and discarding it is
+`delete`. Headless, nothing is the owner's.
 
 **Several messages being written (#286).** More than one message can be written at once, at most
 13; each has an id of its own, which `mail.new`, `mail.reply`, `mail.replyAll`,

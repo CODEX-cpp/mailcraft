@@ -100,11 +100,13 @@ fn a_send_that_came_as_the_window_closed_is_answered_and_the_message_is_in_draft
     asked(&mut r.app, vec![script]);
     assert!(r.app.close_requested());
     r.app.save_on_exit().unwrap();
-    let said = |answer: serde_json::Value| (answer["ok"].clone(), answer["error"].as_str().unwrap().to_string());
-    let (ok, why) = said(script_answer.try_recv().unwrap());
+    let said = |answer: serde_json::Value| (answer["ok"].clone(), answer["error"].as_str().unwrap().to_string(), answer["reason"].clone());
+    let (ok, why, reason) = said(script_answer.try_recv().unwrap());
     assert!(ok == json!(false) && why.contains("was not carried out"), "{why}");
-    let (ok, why) = said(agents_answer.try_recv().unwrap());
+    assert_eq!(reason, json!("notTakenIn"));
+    let (ok, why, reason) = said(agents_answer.try_recv().unwrap());
     assert!(ok == json!(false) && why.contains("nothing was done"), "{why}");
+    assert_eq!(reason, json!("ownerSilent"));
     // Whoever asks now is told as well: the channel is closed.
     assert!(r.app.control_rx.is_none());
     let mailbox = r.on_disk();
@@ -221,6 +223,47 @@ fn a_begun_message_isnt_dropped_by_what_closes_it() {
         r.app.draft_autosave_tick(&r.ctx);
     }
     assert_eq!(drafts(&r, "Begun"), 1, "the five-minute save");
+}
+
+/// Ask `method` of the window as an agent: what it is answered, `None` while the owner is asked.
+fn by_an_agent(r: &mut Rig, method: &str, params: serde_json::Value) -> Option<serde_json::Value> {
+    let (request, answer) = ControlRequest::new(method, params);
+    asked(&mut r.app, vec![request.from_agent(Vec::new())]);
+    r.app.logic(&r.ctx);
+    answer.try_recv().ok()
+}
+
+/// The owner's script began it: an agent that closes it keeps it, and one that would throw it away
+/// asks the owner first.
+#[test]
+fn a_message_a_script_began_isnt_an_agents_to_drop() {
+    let new = json!({"subject": "Begun", "body": "Half past two."});
+    let mut r = rig("scripts-closed");
+    let compose = begun(&mut r, "mail.new", new.clone(), false);
+    assert_eq!(by_an_agent(&mut r, "compose.close", json!({"compose": compose})).unwrap()["ok"], json!(true));
+    assert_eq!((drafts(&r, "Begun"), r.app.session.composing_count()), (1, 0), "closed by an agent");
+    let mut r = rig("scripts-discarded");
+    let compose = begun(&mut r, "mail.new", new, false);
+    assert_eq!(by_an_agent(&mut r, "compose.close", json!({"compose": compose, "discard": true})), None, "the owner is asked");
+    assert_eq!(r.app.asking.front().map(|a| a.class), Some(mailcraft_engine::agent::Class::Delete));
+    crate::agent_gate::answer(&mut r.app, false);
+    assert_eq!(r.app.session.composing_count(), 1, "no leaves it open");
+}
+
+/// Put aside for another message, it goes to Drafts as one with changes does; and until it is
+/// saved, `ui.inspect` says there is something in it that isn't.
+#[test]
+fn a_begun_message_put_aside_for_another_is_in_drafts() {
+    let mut r = rig("aside");
+    begun(&mut r, "mail.new", json!({"subject": "Begun", "body": "Half past two."}), false);
+    let changed = |r: &mut Rig| {
+        let said = crate::control::inspect(&mut r.app, &r.ctx.clone());
+        let of = |c: &&serde_json::Value| c["subject"] == json!("Begun");
+        said["beingWritten"].as_array().unwrap().iter().find(of).unwrap()["changed"].clone()
+    };
+    assert_eq!(changed(&mut r), json!(true));
+    r.app.run("mail.new", json!({})).unwrap();
+    assert_eq!((drafts(&r, "Begun"), changed(&mut r)), (1, json!(false)));
 }
 
 /// An agent that closes the message it began itself lets it go, as `send_message` does when the

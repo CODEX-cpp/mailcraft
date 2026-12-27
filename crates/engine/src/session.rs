@@ -1023,10 +1023,10 @@ pub struct Compose {
     #[serde(skip)]
     pub autosaved: bool,
     /// Begun with something written in it through the control channel (`mail.new` with a subject
-    /// and a body), and neither saved nor changed since ([`Session::note_begun`], #3298): whatever
-    /// closes it keeps it as it keeps one with changes, unless its agent closes it.
+    /// and a body), and by whom, until it is saved ([`Session::note_begun`], #3298): whatever
+    /// closes it keeps it as it keeps one with changes, unless an agent closes one an agent began.
     #[serde(skip)]
-    pub begun: bool,
+    pub begun: Option<crate::composing::BegunBy>,
     /// Which message being written this is, among those open at once (#286): given when it opens
     /// ([`Session::open_compose`]), never read from a file.
     #[serde(skip)]

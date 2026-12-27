@@ -65,15 +65,15 @@ and set `MAILCRAFT_CONTROL_KEY` to that app's key.
 ## Requests the window doesn't answer
 
 The control channel waits 60 s for the window's answer. After that the reply is `{"ok": false,
-"error": "timeout: ...", "reason": "..."}`. The `reason` is a code, for a program to go by rather
-than the words:
+"error": "timeout: ...", "reason": "..."}`. When MailCraft closes first, the reply is the same with
+an `error` that says so. The `reason` is a code, for a program to go by rather than the words:
 
-- `notTakenIn`: the window hadn't taken the request in (it was busy, say). It was not carried out,
+- `notTakenIn`: the window hadn't taken the request in (it was busy, or closed). It was not carried out,
   and never will be, so it can be asked again;
 - `maybeDone`: the window took it in and hasn't answered. It may have been carried out, or still
   be. Look before you ask again;
-- `ownerSilent`: an agent's request the owner was asked about and didn't answer in time
-  ([Agents](#agents)). It was not carried out.
+- `ownerSilent`: an agent's request the owner was asked about and didn't answer in time, or before
+  MailCraft closed ([Agents](#agents)). It was not carried out.
 
 An error without a `reason` is an answer: the command failed, or it was refused.
 
@@ -244,7 +244,7 @@ start one (`mail.new`, `mail.reply`, `mail.forward`, `mail.editDraft`, `people.e
 editing ones) takes `"compose": <id>`, read strictly; without it they act on the current one, the
 one in the window of its own that has the keyboard, or else the reading pane's. Starting another
 message opens it beside those open and makes it current: the one being written stays open, and
-when the owner (not an agent) starts another while it has changes, it is saved to Drafts first, as
+when the owner (not an agent) starts another while it has something that isn't saved, it is saved to Drafts first, as
 Save Draft does, unasked (`discard` there changes nothing any more); closing the current one makes
 the one put aside last current again. An agent's call (the MCP bridge, `--agent`) that doesn't
 name one while more than one is open is refused; one an agent starts while the owner is writing
@@ -252,8 +252,10 @@ opens behind, not current. `compose.close` saves only the message it closes firs
 `file.open` save every one (the window asks once about all), and closing the window saves every one
 to Drafts, unasked. A message begun over the control channel with something written in it
 (`mail.new` with a `subject` or a `body`, say) is kept as one with changes is, though nobody has
-changed it since, whatever closes it; only an agent's own `compose.close` lets it go. `ui.inspect`
-lists them under `beingWritten`.
+changed it since, whatever closes it; only an agent's `compose.close` of one an agent began lets it
+go. One the owner's script began is saved to Drafts when an agent closes it, and an agent's
+`discard` of it is asked about. `ui.inspect` lists them under `beingWritten`, `changed` while
+something in them isn't saved.
 
 Where each is shown: in a window of its own, in the reading pane (one at most), or nowhere for now
 (one put aside for another in the reading pane, saved to Drafts first; it shows again once it is

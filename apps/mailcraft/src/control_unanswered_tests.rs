@@ -26,19 +26,22 @@ fn boot(answer: Duration) -> (TcpStream, Receiver<ControlRequest>) {
     (stream, rx)
 }
 
-fn error(stream: &TcpStream) -> String {
+/// The error a request was answered, and the code it gives for why (`reason`).
+fn error(stream: &TcpStream) -> (String, String) {
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).unwrap();
     let v: Value = serde_json::from_str(&line).unwrap();
     assert_eq!((&v["ok"], &v["id"]), (&Value::Bool(false), &Value::from(1)), "{v}");
-    v["error"].as_str().unwrap().to_string()
+    let text = |key: &str| v[key].as_str().unwrap_or_else(|| panic!("{key}: {v}")).to_string();
+    (text("error"), text("reason"))
 }
 
 #[test]
 fn a_request_the_window_never_took_in_was_not_carried_out_and_never_is() {
     let (stream, rx) = boot(Duration::from_millis(200));
-    let said = error(&stream);
+    let (said, reason) = error(&stream);
     assert!(said.starts_with("timeout") && said.contains("It was not carried out"), "{said}");
+    assert_eq!(reason, "notTakenIn");
     // The window comes to it now, too late.
     assert!(!rx.recv_timeout(Duration::from_secs(5)).unwrap().ticket().take());
 }
@@ -48,8 +51,9 @@ fn a_request_the_window_took_in_may_have_been_carried_out() {
     let (stream, rx) = boot(Duration::from_secs(2));
     let request = rx.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(request.ticket().take());
-    let said = error(&stream);
+    let (said, reason) = error(&stream);
     assert!(said.starts_with("timeout") && said.contains("It may have been carried out"), "{said}");
+    assert_eq!(reason, "maybeDone");
 }
 
 #[test]
@@ -61,8 +65,9 @@ fn a_window_that_closed_says_what_became_of_it() {
             assert!(request.ticket().take());
         }
         drop((request, rx));
-        let said = error(&stream);
+        let (said, reason) = error(&stream);
         assert!(said.starts_with("MailCraft closed before"), "{said}");
+        assert_eq!(reason, if taken { "maybeDone" } else { "notTakenIn" });
         assert_eq!((said.contains("it was not carried out"), said.contains("may have been carried out")), (!taken, taken), "{said}");
     }
 }
