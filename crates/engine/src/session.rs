@@ -35,6 +35,11 @@ const SEARCH_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 // lean: one figure for every machine; measure the rate as it reads if slow machines need less.
 pub const SEARCH_WORK: u64 = 64 << 20;
 
+/// How long a search waits at most for a word index let go of to be read again
+/// ([`Session::let_go_of_words`]); past it, it is answered as while the index is being built.
+#[cfg(not(target_arch = "wasm32"))]
+const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
 /// was used longest ago and is safely on disk goes back to being named only (8 MB: a long download
@@ -3262,6 +3267,7 @@ impl Session {
             self.words_parked = None;
             return;
         };
+        let mut back = false;
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
@@ -3271,6 +3277,7 @@ impl Session {
                 return;
             }
             self.words_parked = None;
+            back = search;
         }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
@@ -3279,6 +3286,11 @@ impl Session {
                 self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
             ),
         };
+        // Brought back for this search: its file is read in a fraction of a second, and without it
+        // the search would read the messages themselves, for longer.
+        if back {
+            words.wait_at_most(WORDS_BACK);
+        }
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));

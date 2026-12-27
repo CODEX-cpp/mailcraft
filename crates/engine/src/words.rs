@@ -1513,6 +1513,15 @@ impl Words {
         }
     }
 
+    /// Wait for the background to finish, `most` at the longest: a search that brings back an index
+    /// let go of is answered from it, rather than from the messages one by one (#2883).
+    pub fn wait_at_most(&mut self, most: std::time::Duration) {
+        let began = std::time::Instant::now();
+        while self.thread.as_ref().is_some_and(|t| !t.is_finished()) && began.elapsed() < most {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     /// Whether an account of the mailbox it was last brought in step with is gone from `mb`.
     pub fn account_gone(&self, mb: &Mailbox) -> bool {
         self.accounts.iter().any(|a| mb.account(*a).is_none())

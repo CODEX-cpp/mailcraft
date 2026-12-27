@@ -2463,7 +2463,7 @@ fn parse_item(key: &Key, item: &index::Item, budget: &Arc<Budget>) -> Result<(Pa
             let wire = if refs.is_empty() { None } else { Some(Box::new(load_limit::read_json::<WireParts>(refs, budget).map_err(damaged)?)) };
             // What nothing reads by name goes to the message's block (`mailcraft_model::headers`).
             // (Not when its block is kept outside, which isn't here to take a line: `lighten`.)
-            if wire.as_ref().is_none_or(|w: &Box<WireParts>| w.header_wire().is_none()) {
+            if wire.as_ref().is_none_or(|w| w.header_wire().is_none()) {
                 m.split_headers();
             }
             m.fit();
