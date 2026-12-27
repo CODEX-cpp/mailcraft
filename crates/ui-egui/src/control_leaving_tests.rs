@@ -250,6 +250,21 @@ fn a_message_a_script_began_isnt_an_agents_to_drop() {
     assert_eq!(r.app.session.composing_count(), 1, "no leaves it open");
 }
 
+/// `save: true` is asked for by name: the message goes to Drafts, whoever began it and closes it.
+#[test]
+fn closing_its_window_with_save_puts_an_agents_begun_message_in_drafts() {
+    let mut r = rig("window-save");
+    let compose = begun_message(&mut r);
+    assert!(r.app.windows.of_compose(compose).is_some(), "an agent's opens in a window of its own");
+    // (Closing a window asks the owner unless they allowed it in advance.)
+    let (close, closed) = ControlRequest::new("ui.closeWindow", json!({"compose": compose, "save": true}));
+    asked(&mut r.app, vec![close.from_agent(vec![mailcraft_engine::agent::Class::Delete])]);
+    r.app.logic(&r.ctx);
+    let said = closed.try_recv().unwrap();
+    assert_eq!(said["ok"], json!(true), "{said}");
+    assert_eq!((drafts(&r, "Begun"), r.app.session.composing_count()), (1, 0));
+}
+
 /// Put aside for another message, it goes to Drafts as one with changes does; and until it is
 /// saved, `ui.inspect` says there is something in it that isn't.
 #[test]

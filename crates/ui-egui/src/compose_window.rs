@@ -347,6 +347,10 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
         let mut params = json!({"compose": compose});
         if discard {
             params["discard"] = json!(true);
+        } else if app.session.composing_by_id(compose).is_some_and(|c| c.draft.is_none() || mailcraft_engine::cmd::compose::to_save(&app.session, c))
+        {
+            // (Asked for by name: closing alone saves only what it doesn't let go of, #3298.)
+            app.execute("compose.saveDraft", params.clone())?;
         }
         app.execute("compose.close", params)?;
     }
