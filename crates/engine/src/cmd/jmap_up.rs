@@ -76,7 +76,7 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
             note(&|| keywords.clone());
         }
         if let Some(to) = mailboxes.get(&m.folder).copied().filter(|to| *to != server.folder && is_id(&server.folder)) {
-            note(&|| JmapChange::Move { message: m.id, id: server.id.clone(), from: server.folder.clone(), to: to.to_string() });
+            note(&|| JmapChange::Move { message: m.id, id: server.id.clone(), from: server.folder.to_string(), to: to.to_string() });
         }
     }
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
@@ -206,7 +206,7 @@ fn moved_while_deleted(mb: &mut Mailbox, account: Id, id: &str, to: &str, outcom
         }
         changed = true;
         if let Some(server) = kept.as_mut().and_then(|kept| kept.server.as_mut()) {
-            server.folder = to.to_string();
+            server.folder = to.into();
             if !now.is_empty() {
                 server.id = now.clone();
             }
@@ -282,7 +282,7 @@ pub(crate) fn change_done(mb: &mut Mailbox, account: Id, done: &JmapChangeDone, 
             let Some(server) = m.server.as_mut() else { return Became::Nothing };
             match &done.outcome {
                 JmapOutcome::Done { id: now } => {
-                    server.folder = to.clone();
+                    server.folder = to.clone().into();
                     // A server may give a moved message an id of its own in its new mailbox.
                     if !now.is_empty() {
                         server.id = now.clone();
@@ -311,7 +311,7 @@ pub(crate) fn change_done(mb: &mut Mailbox, account: Id, done: &JmapChangeDone, 
                         Some(_) => {}
                         None => {
                             if let Some(server) = mb.message_mut(*message).ok().and_then(|m| m.server.as_mut()) {
-                                server.folder = to.clone();
+                                server.folder = to.clone().into();
                             }
                         }
                     }

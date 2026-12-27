@@ -70,7 +70,7 @@ fn what_the_format_carries_goes_both_ways() {
         hops_kept: true,
         results_ends_kept: true,
         results_asides_kept: true,
-        original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()),
+        original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()).into(),
         ..Message::default()
     };
     assert_eq!(to_model(from_model(&m)), m);
@@ -78,7 +78,7 @@ fn what_the_format_carries_goes_both_ways() {
     let there = from_model(&m);
     assert!(Arc::ptr_eq(&there.attachments[0].data, &m.attachments[0].data));
     // An original kept outside memory goes as none.
-    let kept = Message { original: Some(Original { data: Arc::new(Vec::new()), kept: None }), ..m.clone() };
+    let kept = Message { original: Some(Original { data: Arc::new(Vec::new()), kept: None }).into(), ..m.clone() };
     assert!(from_model(&kept).original.is_none());
 }
 

@@ -543,7 +543,7 @@ impl Session {
             return Some(view.clone());
         }
         let mut view = Message::clone(stored);
-        view.original = None;
+        view.original = None.into();
         view.kept = None;
         view.unfetched = false;
         view.hidden_text = d.hidden_text.clone();

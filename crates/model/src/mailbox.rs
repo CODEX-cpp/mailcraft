@@ -3112,7 +3112,7 @@ impl Mailbox {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
-            m.original = None;
+            m.original = None.into();
         }
         if m.id == 0 || self.messages.contains_key(&m.id) {
             m.id = self.alloc_id();
@@ -3126,6 +3126,7 @@ impl Mailbox {
         } else {
             self.tasks_awaiting_message.remove(&(m.account, m.message_id.clone()))
         };
+        m.fit();
         self.messages.insert(id, Arc::new(m));
         for task in waiting.into_iter().flatten() {
             if let Some(t) = self.tasks.get_mut(&task).filter(|t| t.message.is_none()) {
@@ -3154,9 +3155,9 @@ impl Mailbox {
     /// (#360); `id` no longer waits to do so (#154). Nothing for a message that answers nothing,
     /// or for an original that is gone. Whether anything changed.
     pub fn mark_answered(&mut self, id: Id) -> bool {
-        let Some(answers) = self.message(id).and_then(|m| m.answers.clone()) else { return false };
+        let Some(answers) = self.message(id).and_then(|m| m.answers.clone().into_option()) else { return false };
         if let Ok(m) = self.message_mut(id) {
-            m.answers = None;
+            m.answers = None.into();
         }
         for original in std::iter::once(&answers).chain(&answers.also) {
             self.mark_original(id, original);
@@ -3758,7 +3759,7 @@ impl Mailbox {
         let copy = crate::sync::MovingOut {
             account: m.account,
             id: server.id.clone(),
-            folder: server.folder.clone(),
+            folder: server.folder.to_string(),
             read: server.read,
             ..Default::default()
         };
@@ -3779,10 +3780,10 @@ impl Mailbox {
             return;
         }
         if let Ok(m) = self.message_mut(id) {
-            m.moving_out = Some(copy);
+            m.moving_out = Some(copy).into();
         }
         // (An original on an IMAP server goes by its own account's move out of it.)
-        if let Some(original) = original.filter(|out| !out.left) {
+        if let Some(original) = original.into_option().filter(|out| !out.left) {
             self.queued.push(Queued::DeleteMessage { account: original.account, id: original.id, kept: None });
         }
     }
@@ -3835,13 +3836,13 @@ impl Mailbox {
         // (An Exchange server account's too: a message kept as sent, whose copy was listed while it
         // was elsewhere, CodeRabbit on #2964.)
         if self.keeps_changes_for_server(to_account)
-            && let Some(out) = m.moving_out.clone().filter(|out| out.account == to_account && !out.left)
+            && let Some(out) = m.moving_out.clone().into_option().filter(|out| out.account == to_account && !out.left)
         {
             // Where the server has it isn't known here when it wasn't said: the next run moves it
             // where it is now.
             let server = crate::sync::ServerMessage {
                 id: out.id,
-                folder: out.folder,
+                folder: out.folder.into(),
                 read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
@@ -3853,7 +3854,7 @@ impl Mailbox {
             // A copy an IMAP server was given of it already goes from there again.
             self.imap_side(id, folder, to_account, remote, waits)?;
             let m = self.message_mut(id)?;
-            (m.server, m.moving_out) = (Some(server), None);
+            (m.server, m.moving_out) = (Some(server), None.into());
             m.lies_in(folder, to_account, 0, None);
             // Its run may be removing the server's copy: should that answer be lost, it is kept
             // here rather than forgotten.
@@ -3891,10 +3892,11 @@ impl Mailbox {
                 m.moving_out = Some(crate::sync::MovingOut {
                     account: from_account,
                     id: server.id,
-                    folder: server.folder,
+                    folder: server.folder.to_string(),
                     read: server.read,
                     ..Default::default()
-                });
+                })
+                .into();
             }
             m.server = None;
             crate::auth_results::forget_stamps(m);
@@ -3917,8 +3919,14 @@ impl Mailbox {
         let (uid, synced) = self.imap_side(id, folder, to_account, remote, waits)?;
         let m = self.message_mut(id)?;
         if !server.gone && !first {
-            m.moving_out =
-                Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, read: server.read, ..Default::default() });
+            m.moving_out = Some(crate::sync::MovingOut {
+                account: from_account,
+                id: server.id,
+                folder: server.folder.to_string(),
+                read: server.read,
+                ..Default::default()
+            })
+            .into();
         }
         m.server = None;
         m.lies_in(folder, to_account, uid, synced);
@@ -4000,11 +4008,11 @@ impl Mailbox {
             let source = m.server.as_ref().map(|s| s.id.clone()).unwrap_or_default();
             let mut copy = m.clone();
             (copy.id, copy.folder, copy.account, copy.uid, copy.synced) = (0, folder, to_account, 0, None);
-            (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None, 0, false);
+            (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None.into(), 0, false);
             copy.rules_waiting = None;
             // (Made on the other server from what is here: nothing of it waits to be fetched again.)
             copy.stale = false;
-            (copy.snooze, copy.follow_up) = (None, None);
+            (copy.snooze, copy.follow_up) = (None.into(), None.into());
             copy.placed.clear();
             copy.vanished = false;
             copy.left_gmail_inbox();
@@ -4038,9 +4046,9 @@ impl Mailbox {
         copy.uid = 0;
         copy.synced = None;
         copy.server = None;
-        copy.moving_out = None;
+        copy.moving_out = None.into();
         // (A copy is not snoozed, and has no reminder.)
-        (copy.snooze, copy.follow_up) = (None, None);
+        (copy.snooze, copy.follow_up) = (None.into(), None.into());
         // (Put back after a refused copy is said of the message, not of a copy of it, and so is
         // the copy on a server it waits for.)
         copy.returned = 0;
@@ -6936,7 +6944,7 @@ impl Mailbox {
                     if let Some(m) = self.messages.get_mut(&id) {
                         let m = Arc::make_mut(m);
                         if m.account != account {
-                            (m.server, m.moving_out) = (None, None);
+                            (m.server, m.moving_out) = (None, None.into());
                         }
                         m.lies_in(folder, account, 0, None);
                     }
@@ -6979,7 +6987,7 @@ impl Mailbox {
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
                 let m = Arc::make_mut(m);
-                (m.draft, m.server_draft) = (false, None);
+                (m.draft, m.server_draft) = (false, None.into());
             }
         }
         // What is kept about the server's copies must hang together: a UID names one message of

@@ -725,7 +725,7 @@ fn keep_offline_only(dir: &Path, keep: &str) -> Result<(), String> {
     let messages: Vec<u64> = mb_.messages.keys().copied().collect();
     for id in messages {
         let m = mb_.message_mut(id).map_err(|e| e.to_string())?;
-        m.server = Some(ServerMessage { id: format!("M{id}"), folder: format!("F{}", m.folder), ..Default::default() });
+        m.server = Some(ServerMessage { id: format!("M{id}"), folder: format!("F{}", m.folder).into(), ..Default::default() });
     }
     let mut s = Session::at(mb_, newest, 0);
     s.path = Some(path.clone());

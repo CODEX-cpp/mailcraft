@@ -311,7 +311,8 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
             pending: true,
             saves: 1,
             ..Default::default()
-        });
+        })
+        .into();
     }
     // What only is here, in a local folder.
     let in_leaving = mb.messages.values().filter(|m| leaving.contains(&m.folder)).count();

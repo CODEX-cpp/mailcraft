@@ -259,7 +259,7 @@ impl Mailbox {
         if let Some(server) = m.server.as_ref().filter(|s| own && !s.gone && self.queues_deletions(m.account)) {
             deletes.push((m.account, server.id.clone()));
         }
-        if let Some(out) = &m.moving_out {
+        if let Some(out) = &*m.moving_out {
             deletes.push((out.account, out.id.clone()));
         }
         r.unplaced.insert(id);

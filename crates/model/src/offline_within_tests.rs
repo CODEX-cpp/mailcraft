@@ -78,7 +78,7 @@ fn mailbox() -> Mailbox {
         let received = if i % 13 == 0 { 0 } else { NOW - (i as i64 * 3 % 800) * DAY };
         let server = ServerMessage {
             id: if i % 41 == 0 { String::new() } else { format!("M{i}") },
-            folder: server_folder,
+            folder: server_folder.into(),
             gone: i % 43 == 0,
             ..Default::default()
         };

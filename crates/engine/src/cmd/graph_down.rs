@@ -356,7 +356,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                                         read: there.server.read,
                                         left: false,
                                         listing: false,
-                                    });
+                                    })
+                                    .into();
                                     moving_out.insert(there.server.id.clone());
                                     index.note(mb, account, &there.server.id, moved);
                                     down.changed += 1;
@@ -489,14 +490,14 @@ fn edited_elsewhere(mb: &mut Mailbox, account: Id, id: Id, there: &GraphMessage)
         return false;
     }
     if let Ok(m) = mb.message_mut(id) {
-        (m.server, m.server_draft) = (None, None);
+        (m.server, m.server_draft) = (None, None.into());
     }
     true
 }
 
 /// A message the server has and this mailbox hasn't: its headers and preview.
 pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage) -> Message {
-    let server = ServerMessage { folder: server_folder.to_string(), gone: false, ..there.server.clone() };
+    let server = ServerMessage { folder: server_folder.into(), gone: false, ..there.server.clone() };
     Message {
         folder,
         message_id: there.message_id.trim().trim_start_matches('<').trim_end_matches('>').to_string(),
@@ -545,7 +546,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         // The server's own version, a draft on its word: so kept through a save and the repair
         // of sent copies an earlier version took for drafts, wherever the server has it.
         if copy.draft {
-            copy.server_draft = Some(mailcraft_model::sync::ServerDraft { theirs: true, ..Default::default() });
+            copy.server_draft = Some(mailcraft_model::sync::ServerDraft { theirs: true, ..Default::default() }).into();
         }
         return super::graph_drafts::keep_twice(mb, id, Some(copy)).is_some();
     }
@@ -660,7 +661,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let sent = m.draft && there.draft == Some(false) && !m.server_draft.as_ref().is_some_and(|d| d.pending);
     if sent {
         m.draft = false;
-        m.server_draft = None;
+        m.server_draft = None.into();
     }
     // And the other way: one taken for sent because it was new to this mailbox in Sent Items (a
     // draft another program moved there, or in an account added fresh) is a draft again once the
@@ -705,7 +706,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let (thread, thread_asked, thread_tries) =
         if now.thread.is_empty() { (last.thread.clone(), last.thread_asked, last.thread_tries) } else { (now.thread.clone(), false, 0) };
     let read = now.read.or(last.read);
-    m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, read, ..now.clone() });
+    m.server = Some(ServerMessage { folder: server_folder.into(), gone: false, size, thread, thread_asked, thread_tries, read, ..now.clone() });
     *m != before
 }
 
@@ -933,7 +934,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
     if read.original.is_some() && !mb.room_for_original(needs) {
-        read.original = None;
+        read.original = None.into();
         no_room = needs.max(1);
     }
     // Its header as it came, only for the mail of an account a rule looks for words in its header

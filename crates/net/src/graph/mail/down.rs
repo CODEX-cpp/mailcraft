@@ -724,7 +724,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
     let categories_cut = listed("categories") > MAX_CATEGORIES;
     let server = ServerMessage {
         id,
-        folder: folder.to_string(),
+        folder: folder.into(),
         read,
         // Graph says neither of the marks a JMAP server keeps as keywords.
         answered: false,

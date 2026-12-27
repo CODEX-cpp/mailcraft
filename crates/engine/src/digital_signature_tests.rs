@@ -433,7 +433,7 @@ fn an_old_opaque_message_whose_bytes_arrive_is_read_again() {
     s.set_trust_anchors([CA]);
     let servers = json!({"email": "bob@smime.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}});
     let account = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
-    let old = Message { uid: 1, original: None, ..read_bare() };
+    let old = Message { uid: 1, original: None.into(), ..read_bare() };
     let delta = |d: FolderDelta| FolderDelta { remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 1, ..d };
     let new = SyncResult { account, folders: vec![delta(FolderDelta { new: vec![old], ..Default::default() })], ..Default::default() };
     s.run("sync.apply", &json!({"result": new})).unwrap();

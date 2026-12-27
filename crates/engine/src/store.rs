@@ -2375,6 +2375,7 @@ fn parse_item(key: &Key, item: &index::Item, budget: &Arc<Budget>) -> Result<(Pa
             let mut m: Message = load_limit::read_json(item.json(), budget).map_err(damaged)?;
             // What nothing reads by name goes to the message's block (`mailcraft_model::headers`).
             m.split_headers();
+            m.fit();
             let refs = item.refs();
             let wire = if refs.is_empty() { None } else { Some(Box::new(load_limit::read_json::<WireParts>(refs, budget).map_err(damaged)?)) };
             Parsed::Message(Arc::new(m), wire)
@@ -3290,8 +3291,10 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
         if let Some(want) = &original {
             // (Not counted among what is unavailable: without it the message is as one read
             // before it was kept, #30. A name that isn't one: no original.)
-            m.original =
-                stand(want, &mut Filled::default()).zip(want.kept()).map(|(_, r)| mailcraft_model::Original { data: Arc::default(), kept: Some(r) });
+            m.original = stand(want, &mut Filled::default())
+                .zip(want.kept())
+                .map(|(_, r)| mailcraft_model::Original { data: Arc::default(), kept: Some(r) })
+                .into();
             if let Some(p) = held.as_mut().and_then(|p| p.original.as_mut()) {
                 p.held = false;
             }
@@ -3490,7 +3493,7 @@ pub fn load_all(path: &Path, mailbox: &mut Mailbox) -> Result<usize, String> {
                 }
                 Err(e) => {
                     log::warn!("{e}: the bytes it came as are left out");
-                    m.original = None;
+                    m.original = None.into();
                 }
             }
         }
@@ -3847,7 +3850,7 @@ fn prepare(
     if let (Some(o), Some(_)) = (lean.original.as_mut(), parts.original) {
         o.data = nothing.clone();
     } else if !m.has_original() {
-        lean.original = None;
+        lean.original = None.into();
     }
     if parts.headers.is_some() {
         lean.header_block = mailcraft_model::HeaderBlock::default();

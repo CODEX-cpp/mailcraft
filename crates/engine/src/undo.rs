@@ -1371,11 +1371,12 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
         let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
         // A step that left the reminder alone leaves it as it is now (ended, raised, put off);
         // one that changed it goes back to the reminder as it was, with its state now.
-        let undone = if touched.follow_up_changed.contains(id) { mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up) } else { c.follow_up };
-        if undone != t.follow_up
+        let undone =
+            if touched.follow_up_changed.contains(id) { mailcraft_model::FollowUp::undone(*t.follow_up, *c.follow_up) } else { *c.follow_up };
+        if undone != *t.follow_up
             && let Some(t) = out.messages.get_mut(id)
         {
-            Arc::make_mut(t).follow_up = undone;
+            Arc::make_mut(t).follow_up = undone.into();
         }
     }
     // What Gmail last said of a message's category is Gmail's, not the change's (#911): a message
@@ -1803,15 +1804,16 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 m.moving_out = Some(MovingOut {
                     account: c.account,
                     id: placed.id.clone(),
-                    folder: placed.folder.clone(),
+                    folder: placed.folder.to_string(),
                     read: placed.read,
                     ..Default::default()
-                });
+                })
+                .into();
             }
             (m.server, m.uid, m.synced) = (None, 0, None);
         } else if from_server {
             // Moved out of a Microsoft account: back while the server's copy is still there.
-            let Some(out) = c.moving_out.clone().filter(|out| out.account == t.account && !out.left) else {
+            let Some(out) = c.moving_out.clone().into_option().filter(|out| out.account == t.account && !out.left) else {
                 said.moved_out.push(t.subject.clone());
                 return Some(c.clone());
             };
@@ -1833,7 +1835,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                     ..Default::default()
                 })
             });
-            (m.moving_out, m.uid, m.synced) = (None, 0, None);
+            (m.moving_out, m.uid, m.synced) = (None.into(), 0, None);
             // Its run may be removing the server's copy: should that answer be lost, it is kept
             // here rather than forgotten.
             m.returned = RETURNED_LISTINGS;
@@ -1843,12 +1845,13 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 .server
                 .as_ref()
                 .filter(|s| !s.gone)
-                .map(|s| MovingOut { account: c.account, id: s.id.clone(), folder: s.folder.clone(), ..Default::default() })
+                .map(|s| MovingOut { account: c.account, id: s.id.clone(), folder: s.folder.to_string(), ..Default::default() })
                 // What is known now of the same original (where it is, whether it left) stands.
-                .or_else(|| match (&t.moving_out, &c.moving_out) {
+                .or_else(|| match (&*t.moving_out, &*c.moving_out) {
                     (Some(then), Some(now)) if now.account == then.account && now.id == then.id => Some(now.clone()),
                     (then, _) => then.clone(),
-                });
+                })
+                .into();
             (m.server, m.uid, m.synced) = (None, t.uid, t.synced);
         }
         m.account = t.account;
@@ -1863,7 +1866,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     back!(folder, read, flag, flag_due, importance, pinned, answered, forwarded, draft, held, placed, snooze);
     // A reminder as it was, but what has become of it since (raised, put off) stays (#948).
     if t.follow_up != a.follow_up {
-        m.follow_up = mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up);
+        m.follow_up = mailcraft_model::FollowUp::undone(*t.follow_up, *c.follow_up).into();
     }
     // Categories as a list that others add to too (R3 spec S17): what the change added is taken
     // off and what it took off is put back; one added in Outlook meanwhile stays.

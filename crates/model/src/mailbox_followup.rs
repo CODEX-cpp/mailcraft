@@ -178,7 +178,7 @@ impl Mailbox {
             let m = self.message_mut(*id)?;
             let mut f = FollowUp::new(at, if_no_reply, watermark);
             f.days = if if_no_reply { days } else { 0 };
-            m.follow_up = Some(f);
+            m.follow_up = Some(f).into();
             if !if_no_reply {
                 m.flag = FlagStatus::Flagged;
                 m.flag_due = Some(at);
@@ -195,7 +195,7 @@ impl Mailbox {
             if self.message(*id).is_some_and(|m| m.follow_up.is_some())
                 && let Ok(m) = self.message_mut(*id)
             {
-                m.follow_up = None;
+                m.follow_up = None.into();
                 cleared += 1;
             }
         }
@@ -207,7 +207,7 @@ impl Mailbox {
     pub fn dismiss_follow_up(&mut self, ids: &[Id]) -> usize {
         let mut n = 0;
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
+            if self.message(*id).and_then(|m| *m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
                 && let Ok(m) = self.message_mut(*id)
                 && let Some(f) = m.follow_up.as_mut()
             {
@@ -222,7 +222,7 @@ impl Mailbox {
     pub fn postpone_follow_up(&mut self, ids: &[Id], until: Timestamp) -> usize {
         let mut n = 0;
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
+            if self.message(*id).and_then(|m| *m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
                 && let Ok(m) = self.message_mut(*id)
                 && let Some(f) = m.follow_up.as_mut()
             {
@@ -348,7 +348,7 @@ impl Mailbox {
         let mut due: Vec<Id> = Vec::new();
         for id in with {
             let Some(m) = self.message(id) else { continue };
-            let Some(f) = m.follow_up else { continue };
+            let Some(f) = *m.follow_up else { continue };
             if ((!f.if_no_reply || f.raised.is_some()) && m.flag != FlagStatus::Flagged) || self.in_deleted_or_gone(m) {
                 settled.ended.push(id);
                 continue;
@@ -371,7 +371,7 @@ impl Mailbox {
         }
         for id in settled.ended.iter().chain(&settled.cancelled) {
             if let Ok(m) = self.message_mut(*id) {
-                m.follow_up = None;
+                m.follow_up = None.into();
             }
         }
         for id in &settled.raised {
@@ -433,7 +433,7 @@ impl Mailbox {
         else {
             return;
         };
-        m.follow_up = Some(self.follow_ups_pending.remove(i).follow_up);
+        m.follow_up = Some(self.follow_ups_pending.remove(i).follow_up).into();
     }
 
     /// Let go of reminders kept too many, too long or with a `Message-ID` too long (a file can
@@ -452,11 +452,11 @@ impl Mailbox {
     /// the flag's date and stay.
     pub fn follow_up_due_chosen(&mut self, ids: &[Id], due: Timestamp, now: Timestamp) {
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_none_or(|f| f.if_no_reply) {
+            if self.message(*id).and_then(|m| *m.follow_up).is_none_or(|f| f.if_no_reply) {
                 continue;
             }
             if let Ok(m) = self.message_mut(*id) {
-                m.follow_up = (due > now).then(|| FollowUp { at: due, ..FollowUp::new(due, false, 0) });
+                m.follow_up = (due > now).then(|| FollowUp { at: due, ..FollowUp::new(due, false, 0) }).into();
             }
         }
     }

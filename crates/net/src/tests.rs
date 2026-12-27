@@ -3390,8 +3390,9 @@ pub(crate) fn encrypted_for_bcc() -> Message {
                 own: false,
             }],
             own_address: "ada@example.org".into(),
-        }),
-        original: Some(body(&[0x30, 0x03, 0x02, 0x01, 0xAA])),
+        })
+        .into(),
+        original: Some(body(&[0x30, 0x03, 0x02, 0x01, 0xAA])).into(),
         blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: body(&[0x30, 0x03, 0x02, 0x01, 0xBB]) }],
         ..Default::default()
     }

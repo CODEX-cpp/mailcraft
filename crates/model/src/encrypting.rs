@@ -245,16 +245,18 @@ impl Message {
             .map(|(place, copy)| {
                 let at = all.iter().position(|a| *a == copy.address.trim().to_lowercase()).unwrap_or(all.len().saturating_add(place));
                 let to = Address { name: String::new(), email: copy.address.clone() };
-                let mut m = Message { original: Some(copy.original.clone()), blind_copies: Vec::new(), ..self.clone() };
+                let mut m = Message { original: Some(copy.original.clone()).into(), blind_copies: Vec::new(), ..self.clone() };
                 // Its own Message-ID: a server or a client that takes two messages with one for the
                 // same is not to merge or drop one of them (and the message itself keeps its own).
                 m.message_id = blind_message_id(&self.message_id, at);
                 // (It is Encrypted to this recipient and the owner alone: what says so is its plan.)
-                m.encrypt_with = own.map(|e| Encryption {
-                    format: e.format,
-                    recipients: e.recipients.iter().filter(|r| r.own || r.address == copy.address).cloned().collect(),
-                    own_address: e.own_address.clone(),
-                });
+                m.encrypt_with = own
+                    .map(|e| Encryption {
+                        format: e.format,
+                        recipients: e.recipients.iter().filter(|r| r.own || r.address == copy.address).cloned().collect(),
+                        own_address: e.own_address.clone(),
+                    })
+                    .into();
                 if alone {
                     (m.to, m.cc, m.bcc) = (vec![to], Vec::new(), Vec::new());
                 } else {

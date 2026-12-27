@@ -558,7 +558,7 @@ const MAX_RUN_FOLDERS: usize = 4_096;
 /// server said are gone from a folder this run read go, and no other.
 fn sweep_read(mb: &mut mailcraft_model::Mailbox, account: Id, read: &std::collections::HashSet<String>, down: &mut graph_down::Down) {
     let before = mb.messages.len();
-    mb.messages.retain(|_, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone && read.contains(&s.folder))));
+    mb.messages.retain(|_, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone && read.contains(s.folder.as_str()))));
     down.removed += before - mb.messages.len();
 }
 

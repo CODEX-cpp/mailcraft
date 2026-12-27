@@ -2267,16 +2267,23 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
         delivery_receipt: c.delivery_receipt,
         sign: c.sign,
         encrypt: c.encrypt,
-        follow_up: c.follow_up.map(|plan| {
-            let (at, days) = match plan {
-                FollowUpPlan::Days(d) => (now.saturating_add(i64::from(d).saturating_mul(86_400)), d),
-                FollowUpPlan::At(at) => (at, 0),
-            };
-            FollowUp {
-                days,
-                ..FollowUp::new(at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD)), true, s.mailbox.messages.keys().next_back().copied().unwrap_or(0))
-            }
-        }),
+        follow_up: c
+            .follow_up
+            .map(|plan| {
+                let (at, days) = match plan {
+                    FollowUpPlan::Days(d) => (now.saturating_add(i64::from(d).saturating_mul(86_400)), d),
+                    FollowUpPlan::At(at) => (at, 0),
+                };
+                FollowUp {
+                    days,
+                    ..FollowUp::new(
+                        at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD)),
+                        true,
+                        s.mailbox.messages.keys().next_back().copied().unwrap_or(0),
+                    )
+                }
+            })
+            .into(),
         send_at: c.send_at,
         message_id,
         ..Default::default()
@@ -2579,12 +2586,12 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // What it will be is decided now, from the account's setting as it stands and the owner's
     // choice for this message (#30 R16a): signed with the key the account signs with, or refused
     // here, never sent unsigned.
-    m.sign_with = super::signing::will_sign(s, &c).map_err(super::signing::send_refused)?;
+    m.sign_with = (super::signing::will_sign(s, &c).map_err(super::signing::send_refused)?).into();
     // And what it is Encrypted to, or why it can't be: a recipient with no key stops the send and
     // is named, never sent in the clear (R18).
     match super::encrypting::will_encrypt(s, &c) {
         super::encrypting::Will::Encrypted { to, .. } => {
-            m.encrypt_with = Some(to);
+            m.encrypt_with = Some(to).into();
             // Decided: a change of the account's setting before it goes doesn't take it back, and
             // a key gone by then holds it rather than sending it in the clear.
             m.encrypt = Some(true);
@@ -2622,7 +2629,7 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
         .ok_or_else(|| failed!("this account has no {folder} folder", folder = mailcraft_i18n::Arg::folder(kind.default_name())))?;
     // The original is marked replied or forwarded once this has gone (#154): from the Outbox when
     // the server has taken it, at once for a local account, which files it as sent.
-    m.answers = answers_of(s, &c).or_else(|| c.draft.and_then(|d| s.mailbox.message(d)).and_then(|d| d.answers.clone()));
+    m.answers = answers_of(s, &c).or_else(|| c.draft.and_then(|d| s.mailbox.message(d)).and_then(|d| d.answers.clone().into_option())).into();
     let id = s.mailbox.add_message(m.clone())?;
     // A draft begun elsewhere and sent here is queued here: it carries MailCraft's marker, as one
     // saved here does, so that it is the owner's to send and never taken for mail the server
@@ -2660,7 +2667,7 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
                 continue;
             }
             let Some(inbox) = s.mailbox.folder_of_kind(local, FolderKind::Inbox) else { continue };
-            let copy = Message { id: 0, folder: inbox, read: false, bcc: Vec::new(), answers: None, follow_up: None, ..m.clone() };
+            let copy = Message { id: 0, folder: inbox, read: false, bcc: Vec::new(), answers: None.into(), follow_up: None.into(), ..m.clone() };
             let cid = s.mailbox.add_message(copy)?;
             let clock = s.rule_clock();
             s.mailbox.apply_rules(cid, &clock);
@@ -2697,7 +2704,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         m.draft_plain = true;
     }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.
-    m.answers = answers_of(s, &c).or_else(|| old.as_ref().and_then(|o| o.answers.clone()));
+    m.answers = answers_of(s, &c).or_else(|| old.as_ref().and_then(|o| o.answers.clone().into_option())).into();
     m.folder = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;
     // Saved again in the same account: what the mailbox keeps of it beside what is written (where
     // its server has it, and its marks) stays, so that the server's copy is changed in place
@@ -2729,7 +2736,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
             .take()
             .filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty())
             .map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
-        (m.server_draft, m.sealed_draft) = (leftover, false);
+        (m.server_draft, m.sealed_draft) = (leftover.into(), false);
         if away_from_server {
             (m.server, m.uid, m.synced) = (None, 0, None);
         }
@@ -2781,7 +2788,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         sd.saves = sd.saves.saturating_add(1);
         // Saved again: a clear copy is looked for afresh once it goes Encrypted again.
         sd.clear_looked = false;
-        m.server_draft = Some(sd);
+        m.server_draft = Some(sd).into();
     }
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,

@@ -49,6 +49,9 @@ pub mod pop;
 pub mod protected;
 pub mod provider;
 pub mod public_keys;
+mod rare;
+#[cfg(test)]
+mod rare_tests;
 pub mod remote;
 pub mod remote_rules;
 pub mod remote_tasks;
@@ -64,6 +67,7 @@ pub mod sender_warnings;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
+mod shared;
 pub mod shown;
 pub mod signature;
 pub mod signing;
@@ -123,6 +127,7 @@ pub use note::{JournalEntry, Note};
 pub use oauth::{ClientAuth, OAuthDefaults, SaslChoice};
 pub use offline::{KeepOffline, MAX_IMAP_MESSAGE, OfflineWindow};
 pub use outlook_colors::preset_category_color;
+pub use rare::Rare;
 pub use remote::{AccountChoice, Origin};
 pub use rich::{RichBody, RichText};
 pub use rule::{
@@ -131,6 +136,7 @@ pub use rule::{
     same_word,
 };
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
+pub use shared::Shared;
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};

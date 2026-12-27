@@ -117,7 +117,7 @@ pub(super) fn add(s: &mut Session, account: u64, folder: u64, days_ago: i64, bod
     use mailcraft_model::sync::ServerMessage;
     use mailcraft_model::{Body, Message};
     let server_folder = s.mailbox.folder(folder).and_then(|f| f.server.as_ref()).map_or("in".to_string(), |f| f.id.clone());
-    let server = ServerMessage { id: format!("M{}", s.mailbox.messages.len() + 1), folder: server_folder, ..Default::default() };
+    let server = ServerMessage { id: format!("M{}", s.mailbox.messages.len() + 1), folder: server_folder.into(), ..Default::default() };
     let body = Body { text: "x".repeat(body), html: None };
     s.mailbox.add_message(Message { account, folder, received: NOW - days_ago * DAY, server: Some(server), body, ..Default::default() }).unwrap()
 }

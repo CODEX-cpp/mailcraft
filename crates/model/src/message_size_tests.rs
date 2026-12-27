@@ -24,11 +24,11 @@ fn a_whole_message_has_its_own_size() {
 /// #30: the bytes a protected message came as count toward what is kept, not the size shown.
 #[test]
 fn the_original_is_not_shown_twice_in_the_size() {
-    let signed = Message { original: Original::new(vec![b'o'; 2500]), ..whole() };
+    let signed = Message { original: Original::new(vec![b'o'; 2500]).into(), ..whole() };
     assert_eq!((signed.size(), signed.list_size()), (4500, Some(2000)));
     // One kept Encrypted: its bytes are all it holds, its text only a note (CodeRabbit on #1116).
     let sealed = Message {
-        original: Original::new(vec![b'o'; 2500]),
+        original: Original::new(vec![b'o'; 2500]).into(),
         sealed_draft: true,
         body: Body { text: "kept".into(), html: None },
         ..Default::default()

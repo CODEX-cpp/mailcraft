@@ -402,7 +402,7 @@ impl RemoteFlags {
 pub struct ServerMessage {
     pub id: String,
     /// The server id of the folder it is in.
-    pub folder: String,
+    pub folder: crate::Shared,
     /// The read state as the server last said it, or `None` while it has never said one — some
     /// answer shapes of one server leave the field out, and an omitted state was once read as
     /// unread and turned a fresh-read folder's every read message unread (#1783). Nothing said
@@ -2211,7 +2211,7 @@ mod tests {
         assert!(odd.moving_out.is_none() && odd.incomplete);
 
         let mut m = old.clone();
-        m.moving_out = Some(MovingOut { account: 2, id: "AAkA".into(), ..Default::default() });
+        m.moving_out = Some(MovingOut { account: 2, id: "AAkA".into(), ..Default::default() }).into();
         m.incomplete = true;
         let json = serde_json::to_string(&m).unwrap();
         assert!(json.contains(r#""movingOut":{"account":2,"id":"AAkA"}"#) && json.contains(r#""incomplete":true"#), "{json}");

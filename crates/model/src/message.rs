@@ -231,9 +231,18 @@ impl Original {
 
 /// [`Message::original`] as a file or a synchronisation result holds it: past [`MAX_ORIGINAL`]
 /// it is read as none.
-fn capped_original<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Original>, D::Error> {
+fn capped_original<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::Rare<Original>, D::Error> {
     let original = Option::<Original>::deserialize(d)?;
-    Ok(original.filter(|o| o.data.len() <= MAX_ORIGINAL))
+    Ok(original.filter(|o| o.data.len() <= MAX_ORIGINAL).into())
+}
+
+fn no_rare<T>(rare: &crate::Rare<T>) -> bool {
+    rare.is_none()
+}
+
+/// As [`crate::sync::lenient`], for what few messages have.
+fn lenient_rare<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<crate::Rare<T>, D::Error> {
+    crate::sync::lenient(d).map(crate::Rare::from)
 }
 
 /// Most characters of its text a message to be fetched again keeps as its preview
@@ -368,8 +377,8 @@ pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flag_due: Option<Timestamp>,
     /// Its follow-up reminder (#948), kept on this computer only. `None` for a message with none.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub follow_up: Option<crate::FollowUp>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub follow_up: crate::Rare<crate::FollowUp>,
     pub importance: Importance,
     /// Written here with Request a Read Receipt on: it goes with `Disposition-Notification-To`
     /// naming its sender (RFC 8098), or Exchange's own flag for one. Only ever set by the owner's
@@ -400,8 +409,8 @@ pub struct Message {
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub snooze: Option<crate::Snooze>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub snooze: crate::Rare<crate::Snooze>,
     /// The kinds of sender warning ([`crate::sender_warnings::Warning::kind`]) the owner dismissed
     /// the banner for (#508). The banner is hidden while every kind it would show is among these;
     /// a kind that appears later brings it back.
@@ -577,8 +586,8 @@ pub struct Message {
     /// from the server's copy this names, and that copy is still on the server: it is **being
     /// moved** (R3 spec S19). The server's copy is removed only once this message is fetched
     /// whole and the mailbox file holding it is saved. `None` for every other message.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub moving_out: Option<MovingOut>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub moving_out: crate::Rare<MovingOut>,
     /// Put back as its server's message when a copy of it in another account was refused (#451):
     /// how many more times that server is to list its folder with it still there before it is
     /// the server's message as any other ([`RETURNED_LISTINGS`] at first, since the first listing
@@ -634,8 +643,8 @@ pub struct Message {
     pub rules_waiting: Option<Box<crate::RulesWaiting>>,
     /// For a draft of a Microsoft account: its marker on the server, what the server last had
     /// of it, and whether it waits to go up (R3.4.1). `None` for every other message.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub server_draft: Option<crate::sync::ServerDraft>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub server_draft: crate::Rare<crate::sync::ServerDraft>,
     /// For a message of a Microsoft account's Outbox that is **held** (R3.4.2): what happened and
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -662,8 +671,8 @@ pub struct Message {
     /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
     /// decided at Send. The host signs it on its way out ([`Message::original`] then holds what
     /// goes), and nothing sends it unsigned. `None` for every other message.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub sign_with: Option<crate::signing::SigningKey>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub sign_with: crate::Rare<crate::signing::SigningKey>,
     /// For a message Send queued unsigned with Sign left to its account's setting (#2168): it
     /// goes unsigned, as was decided then, though Always add a Digital signature is turned on
     /// before it goes. Kept apart from [`Message::sign`], which stays the owner's own choice.
@@ -681,8 +690,8 @@ pub struct Message {
     /// For a message queued to be sent: what it is to be Encrypted to (#30 R16a, R17), decided at
     /// Send from the Public keys kept. The host encrypts it on its way out ([`Message::original`]
     /// then holds what goes), and nothing sends it in the clear. `None` for every other message.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub encrypt_with: Option<crate::encrypting::Encryption>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub encrypt_with: crate::Rare<crate::encrypting::Encryption>,
     /// For a draft: it stays on this computer, never put on a server (#30 R20): it is to be
     /// Encrypted, and what a server would be given of it is its clear text.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
@@ -744,8 +753,8 @@ pub struct Message {
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
-    pub answers: Option<Answers>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "lenient_rare")]
+    pub answers: crate::Rare<Answers>,
     /// Where the body is while it isn't in memory ([`KeptBody`]); `None` once it is (or when it
     /// always was). Not written: see [`Attachment::kept`].
     #[serde(skip)]
@@ -762,8 +771,8 @@ pub struct Message {
     /// saved `.eml`, a forward as an attachment) its body is these bytes' body, under their own
     /// content fields, and its header is written from the message, with the filters every
     /// message's header goes through.
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "capped_original")]
-    pub original: Option<Original>,
+    #[serde(skip_serializing_if = "no_rare", deserialize_with = "capped_original")]
+    pub original: crate::Rare<Original>,
     /// A part of it was taken out here (Remove Attachment): the bytes it came as no longer are
     /// this message, and Check again never brings them back (#30).
     #[serde(skip_serializing_if = "is_false")]
@@ -893,6 +902,25 @@ fn is_zero_u64(n: &u64) -> bool {
 }
 
 impl Message {
+    /// Its room in memory cut to what it holds: a list read from a file or a server has room for
+    /// more than it got, and a mailbox keeps the records of all its messages (#2883).
+    pub fn fit(&mut self) {
+        for list in [&mut self.to, &mut self.cc, &mut self.bcc, &mut self.reply_to] {
+            list.shrink_to_fit();
+        }
+        for list in [&mut self.references, &mut self.categories, &mut self.gmail_labels] {
+            list.shrink_to_fit();
+        }
+        self.headers.shrink_to_fit();
+        self.attachments.shrink_to_fit();
+        for text in [&mut self.subject, &mut self.message_id, &mut self.in_reply_to, &mut self.hidden_text, &mut self.body.text] {
+            text.shrink_to_fit();
+        }
+        if let Some(html) = &mut self.body.html {
+            html.shrink_to_fit();
+        }
+    }
+
     /// Whether only part of this message is here: headers and a preview, or a message cut
     /// short. An Outbox must send the whole message (#653).
     pub fn only_a_part_here(&self) -> bool {
@@ -1059,7 +1087,7 @@ impl Message {
         self.hidden_text = String::new();
         self.attachments.clear();
         self.kept = None;
-        (self.original, self.original_wanted) = (None, false);
+        (self.original, self.original_wanted) = (None.into(), false);
         self.attachments_on_server = had_files;
         self.unfetched = true;
     }

@@ -2586,8 +2586,8 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                 // when the run began (`hold_kept_encrypted`): the setting as it is now says nothing
                 // of how it went, #2222.)
                 let protected = m.encrypt_with.is_some() || m.encrypt == Some(true);
-                m.sign_with = None;
-                m.encrypt_with = None;
+                m.sign_with = None.into();
+                m.encrypt_with = None.into();
                 // An Encrypted message is kept as it went (#30 part 7): the Encrypted message,
                 // never the clear text it was made from, so that a copy moved to another account
                 // or an archive carries that too. What it says until it can be decrypted here
@@ -2600,7 +2600,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                     // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
                     // Again never take the note for its text, CodeRabbit on #1116.)
                     m.sealed_draft = sealed.is_none();
-                    m.original = sealed;
+                    m.original = sealed.into();
                     m.body = mailcraft_model::Body {
                         text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
                         html: None,
@@ -2619,7 +2619,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                 && let Ok(m) = mb.message_mut(*id)
             {
                 m.draft = false;
-                m.server_draft = None;
+                m.server_draft = None.into();
             }
             // A reminder "after so many days" counts them from now that it has gone (#948).
             mb.follow_up_sent(*id, now);
@@ -2656,7 +2656,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && m.uid == 0
             && (!m.parts_removed || m.attachments.len() == signed.attachments)
         {
-            m.original = Some(signed.original.clone());
+            m.original = Some(signed.original.clone()).into();
         }
     }
     // The server's copy is marked as read.

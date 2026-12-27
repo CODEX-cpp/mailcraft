@@ -219,7 +219,7 @@ fn a_result_for_bytes_the_message_no_longer_has_is_let_go_of() {
     let id = ids[0];
     let t = s.begin_decrypt(id).unwrap().token;
     // The bytes it came as went (a part was removed): what the host opened is no longer it.
-    s.mailbox.message_mut(id).unwrap().original = None;
+    s.mailbox.message_mut(id).unwrap().original = None.into();
     s.finish_decrypt(id, t, Ok(plain(SECRET)));
     assert!(s.decrypted_message(id).is_none());
     // A message that is gone too.
@@ -597,7 +597,7 @@ fn bytes_that_couldnt_be_read_are_asked_for_again_and_not_taken_as_unencrypted()
     // Kept outside, and not there to read (no content folder).
     {
         let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
-        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) });
+        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) }).into();
     }
     assert_eq!(s.encryption_of(id), None);
     assert_eq!(s.decryption(id), Decryption::NoOriginal);

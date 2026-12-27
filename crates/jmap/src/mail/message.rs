@@ -109,7 +109,7 @@ pub(super) fn claims(mailbox: &str, mailbox_ids: Option<&Value>, claimable: Opti
 fn server(id: &str, mailbox: &str, marks: Marks, size: u64) -> ServerMessage {
     ServerMessage {
         id: id.to_string(),
-        folder: mailbox.to_string(),
+        folder: mailbox.into(),
         read: Some(marks.read),
         answered: marks.answered,
         forwarded: marks.forwarded,

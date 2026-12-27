@@ -172,7 +172,7 @@ impl Mailbox {
         for id in &ids {
             let (account, was_in, kept) = {
                 let m = self.message(*id).ok_or(not_found("message", *id))?;
-                (m.account, m.folder, m.snooze)
+                (m.account, m.folder, *m.snooze)
             };
             let snoozed = self.ensure_snoozed_folder(account, name)?;
             // Already waiting: only its time changes.
@@ -185,7 +185,7 @@ impl Mailbox {
         }
         self.move_each(&moves)?;
         for (id, snooze) in &snoozes {
-            self.message_mut(*id)?.snooze = Some(*snooze);
+            self.message_mut(*id)?.snooze = Some(*snooze).into();
         }
         Ok(snoozes.len())
     }
@@ -232,7 +232,7 @@ impl Mailbox {
                 continue;
             }
             let Some(m) = self.message(*id).filter(|m| self.waits(m)) else { continue };
-            let Some(snooze) = m.snooze else { continue };
+            let Some(snooze) = *m.snooze else { continue };
             let account = m.account;
             let snoozed = self.snoozed_folder(account);
             let to = self
@@ -259,7 +259,7 @@ impl Mailbox {
                 && let Ok(m) = self.message_mut(id)
             {
                 m.read = false;
-                m.snooze = Some(Snooze { returned: Some(now), returning: true, ..snooze });
+                m.snooze = Some(Snooze { returned: Some(now), returning: true, ..snooze }).into();
                 back.push(id);
             }
         }
@@ -329,7 +329,7 @@ impl Mailbox {
         let mut out = Settled::default();
         let mut fix: Vec<(Id, Option<Snooze>)> = Vec::new();
         for m in self.messages.values() {
-            let Some(s) = m.snooze else { continue };
+            let Some(s) = *m.snooze else { continue };
             let in_snoozed = self.snoozed_folder(m.account) == Some(m.folder);
             match (s.waiting(), in_snoozed) {
                 (true, false) => {
@@ -359,7 +359,7 @@ impl Mailbox {
         }
         for (id, snooze) in fix {
             if let Some(m) = self.messages.get_mut(&id) {
-                Arc::make_mut(m).snooze = snooze;
+                Arc::make_mut(m).snooze = snooze.into();
             }
         }
         out

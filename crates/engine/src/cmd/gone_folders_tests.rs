@@ -264,7 +264,7 @@ fn anything_still_owed_to_the_server_keeps_the_folder_as_it_is() {
             // A copy made there, waiting to go up.
             2 => r.s.mailbox.queued.push(Queued::CopyMessage { account, id: "x".into(), to: "Old".into(), copy: m, marker: "x".into() }),
             // Being moved out of its account.
-            3 => r.s.mailbox.message_mut(m).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }),
+            3 => r.s.mailbox.message_mut(m).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }).into(),
             // A deletion out of its mailbox, waiting to go up.
             _ => r.s.mailbox.pending.push(Pending::Delete { account, from: "Old".into(), uid: 7, message_id: String::new(), seen: None }),
         }
@@ -497,7 +497,7 @@ fn a_copy_that_isnt_one_keeps_the_mail_here() {
             }
             "moving out" => {
                 let account = r.account;
-                r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() });
+                r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }).into();
             }
             "delete waiting" => {
                 r.s.mailbox.pending.push(Pending::Delete { account: r.account, from: "New".into(), uid: 5, message_id: String::new(), seen: None })
@@ -518,8 +518,8 @@ fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
         let copy = r.server_mail(r.new, 5, "a");
         match what {
             "follow-up" => {
-                r.s.mailbox.message_mut(m).unwrap().follow_up = Some(FollowUp { at: NOW + 60, ..Default::default() });
-                r.s.mailbox.message_mut(copy).unwrap().follow_up = Some(FollowUp { at: NOW + 120, ..Default::default() });
+                r.s.mailbox.message_mut(m).unwrap().follow_up = Some(FollowUp { at: NOW + 60, ..Default::default() }).into();
+                r.s.mailbox.message_mut(copy).unwrap().follow_up = Some(FollowUp { at: NOW + 120, ..Default::default() }).into();
             }
             "due date" => {
                 r.s.mailbox.message_mut(m).unwrap().flag_due = Some(NOW + 60);
@@ -580,7 +580,7 @@ fn a_snoozed_message_has_no_copy_to_go_to() {
     let mut r = rig();
     let m = r.server_mail(r.old, 1, "a");
     r.server_mail(r.new, 5, "a");
-    r.s.mailbox.message_mut(m).unwrap().snooze = Some(Snooze { until: NOW + 3600, ..Default::default() });
+    r.s.mailbox.message_mut(m).unwrap().snooze = Some(Snooze { until: NOW + 3600, ..Default::default() }).into();
     let f = r.s.mailbox.folder_mut(r.old).unwrap();
     (f.unlisted, f.unlisted_runs) = (true, 2);
     let (said, changed) = super::gone_folders::settle(&mut r.s.mailbox, r.account, mailcraft_i18n::Lang::English);
@@ -784,10 +784,10 @@ fn a_reply_not_sent_yet_answers_the_copy() {
         forward: true,
         also: vec![mailcraft_model::Answers { message: also, message_id: "<b@example.org>".into(), forward: true, also: vec![] }],
     };
-    let draft = r.s.mailbox.add_message(Message { account: r.account, folder: drafts, answers: Some(answers), ..Default::default() }).unwrap();
+    let draft = r.s.mailbox.add_message(Message { account: r.account, folder: drafts, answers: Some(answers).into(), ..Default::default() }).unwrap();
     r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none());
-    let a = r.s.mailbox.message(draft).unwrap().answers.clone().unwrap();
+    let a = r.s.mailbox.message(draft).unwrap().answers.clone().into_option().unwrap();
     assert_eq!((a.message, a.also.first().map(|a| a.message)), (copy, Some(also_copy)));
 }
 

@@ -270,7 +270,7 @@ fn a_slice_counts_what_it_could_not_let_go_of() {
         s.load_message(*id).unwrap();
         let m = s.mailbox.message_mut(*id).unwrap();
         m.body.text.push_str("Changed here, not saved.\n");
-        (m.body.html, m.attachments, m.original) = (None, Vec::new(), None);
+        (m.body.html, m.attachments, m.original) = (None, Vec::new(), None.into());
     }
     let first = s.let_go_of_content(None, &HashSet::new(), 3);
     assert!(first.is_some(), "a slice of 3 stops after 3 looked at");

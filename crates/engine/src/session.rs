@@ -3684,7 +3684,7 @@ impl Session {
             }
             Err(e) => {
                 log::warn!("message {id}: the bytes it came as couldn't be read ({e}); it is written from its parts and asked for again");
-                copy.original = None;
+                copy.original = None.into();
                 self.want_original(id);
             }
         }
@@ -3740,7 +3740,7 @@ impl Session {
     /// hold them.
     pub(crate) fn parts_readable(&self, m: &Message) -> bool {
         let mut parts = Message::clone(m);
-        parts.original = None;
+        parts.original = None.into();
         self.readable_whole(&parts)
     }
 

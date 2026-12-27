@@ -154,7 +154,7 @@ fn moved_out_of_the_snoozed_folder_by_hand_the_snooze_is_called_off() {
     assert_eq!((r["returned"].clone(), r["calledOff"].clone()), (json!([]), json!(1)));
     // It stays where the owner put it, read as it was, with nothing to come back to.
     let m = w.s.mailbox.message(w.a).unwrap();
-    assert_eq!((m.folder, m.read, m.snooze), (archive, true, None));
+    assert_eq!((m.folder, m.read, *m.snooze), (archive, true, None));
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn return_now_brings_it_back_and_both_it_and_snoozing_are_one_undo_step() {
     // Undoing the snooze: in the Inbox, with nothing remembered.
     w.s.run("edit.undo", &json!({})).unwrap();
     let m = w.s.mailbox.message(w.a).unwrap();
-    assert_eq!((m.folder, m.snooze), (w.inbox, None));
+    assert_eq!((m.folder, *m.snooze), (w.inbox, None));
 }
 
 #[test]

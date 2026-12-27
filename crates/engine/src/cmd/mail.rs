@@ -1089,14 +1089,14 @@ fn clear_flag(s: &mut Session, v: &Value) -> CmdResult {
         m.flag = FlagStatus::None;
         m.flag_due = None;
         // The reminder goes with the flag (#948).
-        m.follow_up = None;
+        m.follow_up = None.into();
     })
 }
 
 fn complete(s: &mut Session, v: &Value) -> CmdResult {
     each(s, v, |m| {
         m.flag = FlagStatus::Complete;
-        m.follow_up = None;
+        m.follow_up = None.into();
     })
 }
 
@@ -1107,7 +1107,7 @@ fn toggle_flag(s: &mut Session, v: &Value) -> CmdResult {
         m.flag = if all_flagged { FlagStatus::None } else { FlagStatus::Flagged };
         if all_flagged {
             m.flag_due = None;
-            m.follow_up = None;
+            m.follow_up = None.into();
         }
     })
 }
@@ -1255,7 +1255,7 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
     // message elsewhere never brings it back. Its Digital signature can't check without it.
-    (m.original, m.parts_removed) = (None, true);
+    (m.original, m.parts_removed) = (None.into(), true);
     // The server isn't told: what it says of whether the message has attachments no longer
     // holds, and what its parts say now stands for it until the server's copy is fetched again
     // (#575). One waiting for the bytes it came as alone has its parts here: they say, not the

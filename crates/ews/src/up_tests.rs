@@ -1154,8 +1154,9 @@ fn encrypted_bcc(to: &[&str], bcc: &[&str]) -> Box<Message> {
                 own: false,
             }],
             own_address: "ada@example.org".into(),
-        }),
-        original: Some(body(0xAA)),
+        })
+        .into(),
+        original: Some(body(0xAA)).into(),
         blind_copies: bcc
             .iter()
             .enumerate()

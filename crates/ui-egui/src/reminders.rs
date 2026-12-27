@@ -224,7 +224,7 @@ fn mail_rows(app: &MailApp) -> Vec<MailRow> {
         .into_iter()
         .filter_map(|id| {
             let m = mb.message(id)?;
-            let f = m.follow_up?;
+            let f = (*m.follow_up)?;
             let sent = mb.folder(m.folder).is_some_and(|x| matches!(x.kind, mailcraft_model::FolderKind::Sent | mailcraft_model::FolderKind::Outbox));
             let who = if sent { m.to.iter().chain(&m.cc).map(|a| a.display()).collect::<Vec<_>>().join(", ") } else { m.from.display().to_string() };
             Some(MailRow {

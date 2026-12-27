@@ -382,7 +382,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             let Some(server) = m.server.as_mut() else { return false };
             match &done.outcome {
                 MessageOutcome::Done { folder, id: now, .. } => {
-                    server.folder = if folder.is_empty() { to.clone() } else { folder.clone() };
+                    server.folder = if folder.is_empty() { to.clone().into() } else { folder.clone().into() };
                     server.refused_move = None;
                     // An Exchange server gives a moved message an id of its own in its new folder
                     // (a Microsoft account's ids stay: it says none).
@@ -449,7 +449,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                                 ..Default::default()
                             });
                             // (A refusal was the source's move's, not the copy's: #1928 review.)
-                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, ..base });
+                            m.server = Some(ServerMessage { id: made.clone(), folder: folder.into(), gone: false, refused_move: None, ..base });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
                         _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),
@@ -503,7 +503,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 return true;
             }
             // Removed, gone already, or refused: either way the copy here is the one there is.
-            m.moving_out = None;
+            m.moving_out = None.into();
             if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
                 let subject = m.subject.clone();
                 refusals.note(Kind::MovedOut, why, &subject, None);
@@ -532,7 +532,7 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
     match (kept, server, folder) {
         (Some(kept), Some(server), Some(folder)) => {
             let mut m = *kept;
-            (m.folder, m.uid, m.synced, m.moving_out) = (folder, 0, None, None);
+            (m.folder, m.uid, m.synced, m.moving_out) = (folder, 0, None, None.into());
             m.read = server.read.unwrap_or(m.read);
             (m.flag, m.flag_due, m.importance) = (server.flag, server.flag_due, server.importance);
             m.categories = server.categories.clone();
@@ -566,7 +566,7 @@ pub fn missing(mb: &mut Mailbox, account: Id, ids: &[String]) -> usize {
         if let Ok(m) = mb.message_mut(found)
             && m.unfetched
         {
-            (m.moving_out, m.incomplete) = (None, true);
+            (m.moving_out, m.incomplete) = (None.into(), true);
             marked += 1;
         }
     }

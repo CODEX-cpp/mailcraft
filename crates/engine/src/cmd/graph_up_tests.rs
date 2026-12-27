@@ -603,7 +603,7 @@ fn a_move_out_remembers_the_said_read_state_and_the_refusal_restores_it() {
         msg.read = true; // marked read here, waiting to go up
     }
     s.run("mail.move", &json!({"ids": [m], "folder": kept})).unwrap();
-    let out = s.mailbox.message(m).unwrap().moving_out.clone().expect("the move is out");
+    let out = s.mailbox.message(m).unwrap().moving_out.clone().into_option().expect("the move is out");
     assert_eq!(out.read, Some(false), "the record carries the server's saying, not the local mark");
     crate::cmd::graph_place::put_back(&mut s.mailbox, m, false, None);
     let back = s.mailbox.message(m).unwrap();
@@ -627,7 +627,7 @@ fn a_refused_move_back_keeps_an_unsent_read_mark_still_waiting() {
         msg.server.as_mut().unwrap().read = None; // the server said nothing of it
         msg.read = true; // marked here, waiting to go up
         msg.moving_out =
-            Some(mailcraft_model::sync::MovingOut { account, id: "M-1".into(), folder: "F-ar".into(), read: None, ..Default::default() });
+            Some(mailcraft_model::sync::MovingOut { account, id: "M-1".into(), folder: "F-ar".into(), read: None, ..Default::default() }).into();
     }
     crate::cmd::graph_place::put_back(&mut s.mailbox, m, false, None);
     let back = s.mailbox.message(m).unwrap();

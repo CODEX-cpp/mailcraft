@@ -391,11 +391,11 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         if let Ok(m) = mb.message_mut(change.message)
             && m.server_draft.as_ref().is_some_and(|sd| sd.marker == change.marker)
         {
-            m.server_draft = None;
+            m.server_draft = None.into();
         }
         return true;
     }
-    let Some(sd) = m.server_draft.clone().filter(|sd| sd.marker == change.marker) else { return false };
+    let Some(sd) = m.server_draft.clone().into_option().filter(|sd| sd.marker == change.marker) else { return false };
     let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
     let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
     let drafts_there =
@@ -442,13 +442,13 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
                     server.change_key = done.change_key.clone();
                 }
                 if !folder.is_empty() {
-                    server.folder = folder;
+                    server.folder = folder.into();
                 }
             }
             None => {
                 m.server = Some(ServerMessage {
                     id: done.id.clone(),
-                    folder,
+                    folder: folder.into(),
                     read: Some(m.read),
                     flag: m.flag,
                     flag_due: m.flag_due,
@@ -499,7 +499,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
     }
     let complete = !done.id.is_empty() && done.fields && (change.attachments.is_none() || done.attachments.is_some());
     let sd = ServerDraft { synced, pending: sd.pending && !(complete && sd.saves == change.saves), ..sd };
-    m.server_draft = Some(sd);
+    m.server_draft = Some(sd).into();
     true
 }
 
@@ -546,7 +546,7 @@ mod tests {
         s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "One"})).unwrap();
         let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
         let first = s.mailbox.message(draft).unwrap().clone();
-        let sd = first.server_draft.clone().unwrap();
+        let sd = first.server_draft.clone().into_option().unwrap();
         assert!(sd.pending && sd.saves == 1 && !sd.marker.is_empty());
         assert_eq!(super::pending(&s.mailbox, account), 1);
         s.mailbox.message_mut(draft).unwrap().server = Some(ServerMessage { id: "AAkA-draft".into(), ..Default::default() });
@@ -555,7 +555,7 @@ mod tests {
         let again = s.mailbox.message(draft).unwrap();
         assert_eq!(again.server.as_ref().unwrap().id, "AAkA-draft");
         assert_eq!(again.message_id, first.message_id);
-        let sd2 = again.server_draft.clone().unwrap();
+        let sd2 = again.server_draft.clone().into_option().unwrap();
         assert_eq!((sd2.marker.as_str(), sd2.saves, sd2.pending), (sd.marker.as_str(), 2, true));
         let up = super::draft_up(again).unwrap();
         assert_eq!((up.id.as_str(), up.subject.as_deref()), ("AAkA-draft", Some("Two")));

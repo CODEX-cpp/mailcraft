@@ -91,7 +91,7 @@ pub fn signed_kind(message: &Message) -> Option<mime::SignedKind> {
 /// refuses such a message (#30).
 pub fn signature_missing(message: &Message) -> bool {
     use mailcraft_model::digital_signature::SignatureFormat;
-    let Some(key) = &message.sign_with else { return false };
+    let Some(key) = &*message.sign_with else { return false };
     // Signed and then Encrypted: the signed body is inside the encryption (the host signs first and
     // stops if it can't, `apps/mailcraft`'s `encrypting`), so what shows here is the encrypted body;
     // that it is one is [`encryption_missing`]'s to say.
@@ -203,7 +203,7 @@ fn unmarked(m: mime::Message) -> Message {
         // (Its run read past the lines the server writes among its results: they and the line
         // after them stayed, #2706.)
         results_asides_kept: !results_end_dropped && !results_aside_end_dropped,
-        original: original.map(|data| Original { data, kept: None }),
+        original: original.map(|data| Original { data, kept: None }).into(),
         ..Message::default()
     }
 }
@@ -333,7 +333,7 @@ fn addresses(list: Vec<mime::Address>) -> Vec<Address> {
 /// own that is ([`Message::blind_copies`]: one message for everybody would name them in its key
 /// lines). Every path that sends mail refuses such a message (#30 part 7).
 pub fn encryption_missing(message: &Message) -> bool {
-    match &message.encrypt_with {
+    match &*message.encrypt_with {
         Some(_) => {
             body_not_encrypted(message)
                 || message.blind_addresses().iter().any(|address| {

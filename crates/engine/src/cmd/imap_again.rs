@@ -94,7 +94,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
     if read.original.is_some() && !mb.room_for_original(needs) {
-        read.original = None;
+        read.original = None.into();
         no_room = needs.max(1);
     }
     let keeps_header = mb.message(id).is_some_and(|m| mb.keeps_header_as_it_came(m.account));

@@ -2639,8 +2639,9 @@ fn an_encrypted_message_with_a_bcc_recipient_who_has_no_message_of_their_own_is_
             format: SignatureFormat::Smime,
             recipients: vec![EncryptTo { address: "bo@example.org".into(), fingerprint: "AB".into(), key: Arc::new(vec![1]), own: false }],
             own_address: "owner@example.org".into(),
-        }),
-        original: Some(sealed()),
+        })
+        .into(),
+        original: Some(sealed()).into(),
         blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: sealed() }],
         ..message()
     };

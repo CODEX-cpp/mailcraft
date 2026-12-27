@@ -363,7 +363,8 @@ fn a_message_to_be_signed_that_isnt_is_held_before_anything_is_uploaded() {
         format: mailcraft_model::digital_signature::SignatureFormat::Smime,
         fingerprint: "AB".repeat(32),
         label: String::new(),
-    });
+    })
+    .into();
     let pieces = send(&stand_in, vec![outbox(41, signed), simple(42)]);
     assert_eq!(sent_of(&pieces), [is(41, held(NOT_SIGNED)), is(42, SendOutcome::Sent)]);
     assert_eq!(uploads(&stand_in), 1, "only the unsigned one was uploaded");
@@ -381,7 +382,8 @@ fn a_message_to_be_encrypted_is_held_before_anything_is_uploaded() {
         format: mailcraft_model::digital_signature::SignatureFormat::Smime,
         recipients: Vec::new(),
         own_address: String::new(),
-    });
+    })
+    .into();
     let pieces = send(&stand_in, vec![outbox(41, asked), outbox(43, decided), simple(42)]);
     let not = held(mailcraft_mime_model::NOT_ENCRYPTED);
     assert_eq!(sent_of(&pieces), [is(41, not.clone()), is(43, not), is(42, SendOutcome::Sent)]);

@@ -1286,7 +1286,7 @@ fn exchange_stamps_saved_before_781_vouch_for_nothing() {
     (mb.accounts[0].kind, mb.accounts[0].email) = (AccountKind::Microsoft, "owner@lumen.example".into());
     let m = mb.message_mut(a).unwrap();
     m.from = Address::new("Forger", "boss@lumen.example");
-    m.headers = vec![(auth_results::AUTH_AS.to_string(), "Internal".to_string())];
+    m.headers = vec![(auth_results::AUTH_AS.into(), "Internal".to_string())];
     let saved = |mb: &Mailbox| serde_json::to_vec(mb).unwrap();
     let vouched = |mb: &Mailbox| mb.message(a).is_some_and(|m| auth_results::vouched(mb.account(m.account), m));
     // As a build from before wrote it: nothing says how the stamp was read.

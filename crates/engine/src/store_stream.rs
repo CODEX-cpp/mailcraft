@@ -388,7 +388,8 @@ impl<'de> Visitor<'de> for Collection<'_> {
                     let mut m: Message = map.next_value_seed(load_limit::Counted::default())?;
                     m.split_headers();
                     match build.move_out(m) {
-                        Ok((m, gone)) => {
+                        Ok((mut m, gone)) => {
+                            m.fit();
                             build.keep::<A::Error>(build.taken_since(start).saturating_sub(gone))?;
                             build.messages.insert(id, Arc::new(m));
                         }

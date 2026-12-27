@@ -56,7 +56,7 @@ fn mailbox(folders: usize, messages: usize, fetched_every: usize, keep: KeepOffl
         let received = NOW - (n as i64 % (15 * 365)) * DAY;
         let server = ServerMessage {
             id: format!("AAMkAGI2TG93BBB{n:0>137}"),
-            folder: format!("AAMkAGI2TG93AAA{f:0>105}"),
+            folder: format!("AAMkAGI2TG93AAA{f:0>105}").into(),
             size: 20_000,
             ..Default::default()
         };

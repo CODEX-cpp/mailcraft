@@ -379,7 +379,7 @@ pub fn send_done_at(
             if let Some(sent_items) = sent_as_draft(mb, account, done)
                 && let Ok(m) = mb.message_mut(done.message)
             {
-                (m.folder, m.draft, m.server_draft, m.held, m.sending) = (sent_items, false, None, String::new(), false);
+                (m.folder, m.draft, m.server_draft, m.held, m.sending) = (sent_items, false, None.into(), String::new(), false);
                 m.sent_here = true;
                 return true;
             }
@@ -411,7 +411,7 @@ pub fn send_done_at(
                 && let Ok(m) = mb.message_mut(done.message)
             {
                 m.lies_in(sent_items, account, 0, None);
-                (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
+                (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None.into(), None, String::new(), false, true);
                 (m.sent_here, m.sent_kept) = (true, true);
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
@@ -780,7 +780,7 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     m.held.clear();
     m.sending = false;
     if key.is_some() {
-        m.sign_with = key;
+        m.sign_with = key.into();
     }
     s.mailbox_changed();
     Ok(json!({"id": id, "held": false}))

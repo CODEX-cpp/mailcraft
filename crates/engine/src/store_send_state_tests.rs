@@ -27,8 +27,9 @@ fn with_send_state() -> Mailbox {
         format: SignatureFormat::Smime,
         recipients: vec![EncryptTo { address: "rowan@example.org".into(), fingerprint: "AB".repeat(32), key: Arc::new(vec![1, 2, 3]), own: false }],
         own_address: "avery@example.org".into(),
-    });
-    queued.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "CD".repeat(32), label: "Avery".into() });
+    })
+    .into();
+    queued.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "CD".repeat(32), label: "Avery".into() }).into();
     mb.messages.insert(ids[0], Arc::new(queued));
     let mut draft = Message::clone(mb.message(ids[1]).unwrap());
     (draft.draft, draft.local_only) = (true, true);

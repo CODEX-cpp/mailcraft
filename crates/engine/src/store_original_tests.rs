@@ -74,7 +74,7 @@ fn the_original_is_kept_outside_named_read_back_and_written_whole() {
 
     // Brought in and safely on disk, it can be let go of again, and is named once more.
     let mut m = Message::clone(s.mailbox.message(id).unwrap());
-    m.original = Original::new(bytes.clone());
+    m.original = Original::new(bytes.clone()).into();
     let lean = evictable(&path, id, &m).expect("an original safely on disk can be let go of");
     assert!(lean.original_bytes().is_none() && lean.has_original());
 

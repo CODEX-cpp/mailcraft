@@ -607,7 +607,7 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
     };
     // Never up yet: everything goes. Up before, then retitled: only the subject goes.
     let mut fresh = message(drafts, "Fresh");
-    fresh.server_draft = Some(ServerDraft { marker: "mailcraft-draft-a".into(), pending: true, saves: 1, ..Default::default() });
+    fresh.server_draft = Some(ServerDraft { marker: "mailcraft-draft-a".into(), pending: true, saves: 1, ..Default::default() }).into();
     let mut retitled = message(drafts, "Before");
     retitled.server = Some(mailcraft_model::sync::ServerMessage { id: "AAkA-retitled".into(), ..Default::default() });
     retitled.server_draft = Some(ServerDraft {
@@ -616,7 +616,8 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
         pending: true,
         saves: 2,
         ..Default::default()
-    });
+    })
+    .into();
     retitled.subject = "After".into();
     let mut sending = message(outbox, "Going");
     sending.draft = false;

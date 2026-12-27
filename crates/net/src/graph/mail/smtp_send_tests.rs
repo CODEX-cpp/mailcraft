@@ -269,8 +269,8 @@ fn what_cant_go_as_it_is_is_held_and_never_handed_over() {
     let smtp = Fake::smtp(world());
     let key = mailcraft_model::signing::SigningKey::new(mailcraft_model::digital_signature::SignatureFormat::Smime, &"AB".repeat(32), "Ada").unwrap();
     let partial = Message { unfetched: true, ..message(5) };
-    let unsigned = Message { sign_with: Some(key), ..message(6) };
-    let clear = Message { encrypt: Some(true), encrypt_with: None, ..message(7) };
+    let unsigned = Message { sign_with: Some(key).into(), ..message(6) };
+    let clear = Message { encrypt: Some(true), encrypt_with: None.into(), ..message(7) };
     let all = run(&server, Some(&route(&smtp)), vec![up(partial, ""), up(unsigned, ""), up(clear, "")]);
     let why = |id: u64| match all.sent.iter().find(|d| d.message == id).map(|d| d.outcome.clone()) {
         Some(SendOutcome::Held { lost: false, why }) => why,

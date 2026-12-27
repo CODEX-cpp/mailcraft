@@ -505,7 +505,7 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 let marker = puts_copy.then(|| sent_copy_marker(signed)).flatten();
                 if let Some(marker) = marker {
                     run.out.filing.push((message.id, marker.clone()));
-                    if let Some(original) = message.original.clone().filter(|o| signed && !o.data.is_empty()) {
+                    if let Some(original) = message.original.clone().into_option().filter(|o| signed && !o.data.is_empty()) {
                         let filing = SignedFiling { message: message.id, original, attachments: message.attachments.len() };
                         run.out.signed_filing.push(filing);
                     }
@@ -1766,7 +1766,7 @@ fn too_large(header: Fetched, size: u64, largest: u64) -> Message {
     let mut message = message_from(header);
     message.attachments.clear();
     // (Its header alone is no original of it, #30.)
-    message.original = None;
+    message.original = None.into();
     message.body = Body {
         text: format!(
             "{NOT_DOWNLOADED_NOTE} it is {} on the server, and MailCraft takes messages of up to {}.\n\n\
@@ -1809,7 +1809,7 @@ fn only_the_start(start: Start, size: u64) -> Message {
     message.attachments_on_server = mixed || message.has_attachments();
     message.unfetched = true;
     // (Its start alone is no original of it, #30: it comes with the whole message when opened.)
-    message.original = None;
+    message.original = None.into();
     message
 }
 

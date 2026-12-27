@@ -229,7 +229,7 @@ fn a_move_into_the_archive_not_made_yet_is_put_back_not_lost() {
     mb.move_messages(&[kickoff], year).unwrap();
     let folder_id = "YEAR-ID".to_string();
     mb.folder_mut(year).unwrap().server = Some(ServerFolder { id: folder_id.clone(), ..Default::default() });
-    Arc::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().folder = folder_id;
+    Arc::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().folder = folder_id.into();
     mb.remove_archive(archive).unwrap();
     assert!(mb.message(kickoff).is_none());
 }

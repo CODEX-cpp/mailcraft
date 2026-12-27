@@ -195,7 +195,7 @@ fn arrived_for(mb: &Mailbox, waiting: &[&Message], oldest: Id) -> Vec<Id> {
     let kinds: HashMap<Id, FolderKind> = mb.folders.iter().map(|f| (f.id, f.kind)).collect();
     let snoozed: HashMap<Id, Option<Id>> = mb.accounts.iter().map(|a| (a.id, mb.snoozed_folder(a.id))).collect();
     let emails: HashMap<Id, &str> = mb.accounts.iter().map(|a| (a.id, a.email.trim())).collect();
-    let after_id = |id: Id| mb.message(id).and_then(|m| m.snooze).map_or(Id::MAX, |z| z.after_id);
+    let after_id = |id: Id| mb.message(id).and_then(|m| *m.snooze).map_or(Id::MAX, |z| z.after_id);
     let mut back: HashSet<Id> = HashSet::new();
     for m in mb.messages.range(from..).map(|(_, m)| m).filter(|m| !m.draft) {
         let Some(kind) = kinds.get(&m.folder) else { continue };

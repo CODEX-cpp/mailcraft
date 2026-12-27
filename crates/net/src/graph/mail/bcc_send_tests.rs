@@ -60,8 +60,9 @@ fn encrypted(to: &[&str], bcc: &[&str], sent: &[&str]) -> Box<Message> {
             format: SignatureFormat::Smime,
             recipients: vec![EncryptTo { address: "zoe@example.org".into(), fingerprint: "AB".into(), key: Arc::new(vec![1]), own: false }],
             own_address: "owner@example.org".into(),
-        }),
-        original: Some(body(0xAA)),
+        })
+        .into(),
+        original: Some(body(0xAA)).into(),
         blind_copies: bcc
             .iter()
             .filter(|a| !sent.contains(a))

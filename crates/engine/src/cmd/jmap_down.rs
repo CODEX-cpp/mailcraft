@@ -176,7 +176,7 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     let (to, cc) = (people(&m.to), people(&m.cc));
     m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || longer(&m.subject, MAX_TEXT);
     let server = &mut m.server;
-    server.folder = folder.to_string();
+    server.folder = folder.into();
     if server.flag != FlagStatus::Flagged {
         server.flag = FlagStatus::None;
     }
@@ -371,7 +371,7 @@ pub(crate) fn take_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id
 
 /// Whether `m` is a message of `account` whose server said it is gone from a mailbox of `read`.
 fn swept(m: &Message, account: Id, read: &HashSet<String>) -> bool {
-    m.account == account && m.server.as_ref().is_some_and(|server| server.gone && read.contains(&server.folder))
+    m.account == account && m.server.as_ref().is_some_and(|server| server.gone && read.contains(server.folder.as_str()))
 }
 
 /// A draft that is here whole: it may have been changed here, and what is written in a draft
@@ -441,7 +441,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     let before = mb.messages.len();
     // In a folder that stays: what lay in its mailbox goes with it, but a draft here whole.
     mb.messages.retain(|_, m| {
-        let lay_there = m.server.as_ref().is_some_and(|server| dropped.get(&server.folder) == Some(&m.folder));
+        let lay_there = m.server.as_ref().is_some_and(|server| dropped.get(server.folder.as_str()) == Some(&m.folder));
         !(kept.contains(&m.folder) && m.account == account && lay_there && !draft_here(m))
     });
     let gone = before.saturating_sub(mb.messages.len());
@@ -449,7 +449,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     // is this computer's now.
     let doomed: HashSet<Id> = gone_too.difference(&kept).copied().collect();
     for m in mb.messages.values_mut() {
-        let of_one = m.account == account && m.server.as_ref().is_some_and(|server| dropped.contains_key(&server.folder));
+        let of_one = m.account == account && m.server.as_ref().is_some_and(|server| dropped.contains_key(server.folder.as_str()));
         if of_one && !doomed.contains(&m.folder) {
             Arc::make_mut(m).server = None;
         }
