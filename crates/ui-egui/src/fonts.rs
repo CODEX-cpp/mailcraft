@@ -19,7 +19,8 @@
 //! - A face is read whole only when text is to be drawn in it, on a thread of its own, and
 //!   then kept for the life of the program: at most [`MAX_FACES`] faces and [`MAX_BYTES`] bytes,
 //!   each at most [`MAX_FACE_BYTES`]; past those, a font counts as not installed.
-//! - The faces of the composer's six families, read at start (#582), are used as they are.
+//! - The composer's six families (#582) are read the same way; faces of theirs that egui was given
+//!   with the window's own are used as they are.
 //!
 //! A face is drawn with only once egui has taken it in, the pass after it was given (naming a
 //! family egui doesn't have would stop the program): until then the text is laid out in the
@@ -521,7 +522,9 @@ pub fn generation(ctx: &egui::Context) -> u64 {
 /// metric-compatible clones the free desktops ship in place of the Windows families, and the
 /// fixed-width families that stand in for one another. Only used when the family a message asks
 /// for isn't installed here (#1493).
-const COUSINS: [(&str, &[&str]); 15] = [
+const COUSINS: [(&str, &[&str]); 17] = [
+    ("courier new", &["liberation mono", "cousine"]),
+    ("verdana", &["dejavu sans"]),
     ("courier", &["courier new", "liberation mono", "cousine"]),
     ("geneva", &["verdana"]),
     ("carlito", &["calibri"]),
@@ -655,7 +658,7 @@ impl Chooser {
 
     /// Whether `name` is installed, and how its face stands.
     fn installed(&mut self, name: &str, bold: bool) -> Lookup {
-        // The composer's six families, read at start (#582).
+        // The composer's six families, when egui was given them with the window's own (#582).
         if let Some(built) = Built::from_key(name) {
             if built == Built::System {
                 // The window's own font: text asked for it is already drawn in it, and reading

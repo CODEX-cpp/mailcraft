@@ -12,6 +12,9 @@
 //! - The faces go behind every other font of every family, in their order. Text drawn before is an
 //!   empty box until then, and laid out again with them ([`loaded`], [`crate::fonts::generation`]).
 //! - The faces the interface's own language needs are read before the first frame ([`install`]).
+//! - The colour emoji face ([`crate::theme::EMOJI_FACES`], twelve megabytes on Windows) is read
+//!   the same way, when an emoji the window's own letters don't have is drawn, and goes in front
+//!   of egui's black-and-white ones, which draw it until then.
 //! - A face that was read stays for the life of the program, within the caps of [`Search`].
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -25,6 +28,10 @@ use crate::theme::{FALLBACK_FONT_CAP, FALLBACK_FONTS_CAP, FALLBACK_FONTS_MAX, fi
 
 /// The names the fallback faces are registered under begin with this; their place follows.
 pub(crate) const PREFIX: &str = "SystemFallback";
+
+/// The name the colour emoji face is registered under, and its place among the faces.
+const EMOJI: &str = "SystemEmoji";
+const EMOJI_PLACE: usize = usize::MAX;
 
 /// The most letters remembered as looked at; past it they are looked at again.
 const MOST_SEEN: usize = 200_000;
@@ -78,11 +85,56 @@ pub(crate) struct Search<'a> {
     next: usize,
     total: u64,
     faces: Vec<Face>,
+    /// The file names of the colour emoji face, best first, and its letters once it was looked for.
+    emoji_names: &'a [&'a str],
+    emoji: Option<Option<Face>>,
 }
 
 impl<'a> Search<'a> {
     pub(crate) fn new(dirs: &[PathBuf], groups: &'a [&'a [&'a str]], cap: u64) -> Search<'a> {
-        Search { dirs: dirs.to_vec(), groups, cap, found: None, next: 0, total: 0, faces: Vec::new() }
+        Search { dirs: dirs.to_vec(), groups, cap, found: None, next: 0, total: 0, faces: Vec::new(), emoji_names: &[], emoji: None }
+    }
+
+    /// This walk with the colour emoji face of these file names, best first.
+    pub(crate) fn with_emoji(self, names: &'a [&'a str]) -> Search<'a> {
+        Search { emoji_names: names, ..self }
+    }
+
+    /// The faces to give egui for `emoji`, letters the colour emoji face would draw, and for
+    /// `wanted`, letters no other font has ([`Self::faces_for`]).
+    fn faces_for_both(&mut self, emoji: &[char], mut wanted: Vec<char>, have: &[usize]) -> BTreeMap<usize, Arc<FontData>> {
+        let colour = if have.contains(&EMOJI_PLACE) { None } else { self.emoji_for(emoji) };
+        if let Some(Some(face)) = &self.emoji
+            && (colour.is_some() || have.contains(&EMOJI_PLACE))
+        {
+            wanted.retain(|c| !face.has(*c));
+        }
+        let mut out = self.faces_for(&wanted, have);
+        out.extend(colour.map(|face| (EMOJI_PLACE, face)));
+        out
+    }
+
+    /// The colour emoji face, when it has one of `wanted`.
+    fn emoji_for(&mut self, wanted: &[char]) -> Option<Arc<FontData>> {
+        if self.emoji_names.is_empty() || wanted.is_empty() {
+            return None;
+        }
+        let mut read = None;
+        if self.emoji.is_none() {
+            let found = find_font_files(&self.dirs, &[self.emoji_names]);
+            let first = self.emoji_names.iter().filter_map(|name| found.get(&name.to_lowercase()));
+            let face = first.filter_map(|path| Some((path, read_font(path, self.cap)?))).next().map(|(path, bytes)| {
+                let face = Face { path: path.clone(), letters: letters(&bytes) };
+                read = Some(bytes);
+                face
+            });
+            self.emoji = Some(face);
+        }
+        let face = self.emoji.as_ref()?.as_ref()?;
+        if !wanted.iter().any(|c| face.has(*c)) {
+            return None;
+        }
+        read.or_else(|| read_font(&face.path, self.cap)).map(|bytes| Arc::new(FontData::from_owned(bytes)))
     }
 
     /// Read the next face there is, and learn its letters.
@@ -151,15 +203,43 @@ fn draws_nothing(c: char) -> bool {
             | 0xfff0..=0xffff | 0x1_d173..=0x1_d17a | 0xe_0000..=0x10_ffff)
 }
 
+/// Whether `c` may be an emoji: Unicode's `Emoji` letters among the older signs (so that a tick or
+/// an arrow of the window's own has the colour face read for nothing), and the blocks of the rest.
+fn is_emoji(c: char) -> bool {
+    matches!(u32::from(c),
+        0x203c | 0x2049 | 0x2122 | 0x2139 | 0x2194..=0x2199 | 0x21a9..=0x21aa | 0x231a..=0x231b | 0x2328 | 0x23cf
+        | 0x23e9..=0x23f3 | 0x23f8..=0x23fa | 0x24c2 | 0x25aa..=0x25ab | 0x25b6 | 0x25c0 | 0x25fb..=0x25fe | 0x2600..=0x26ff
+        | 0x2702 | 0x2705 | 0x2708..=0x270d | 0x270f | 0x2712 | 0x2714 | 0x2716 | 0x271d | 0x2721 | 0x2728 | 0x2733..=0x2734
+        | 0x2744 | 0x2747 | 0x274c | 0x274e | 0x2753..=0x2755 | 0x2757 | 0x2763..=0x2764 | 0x2795..=0x2797 | 0x27a1 | 0x27b0
+        | 0x27bf | 0x2934..=0x2935 | 0x2b05..=0x2b07 | 0x2b1b..=0x2b1c | 0x2b50 | 0x2b55 | 0x3030 | 0x303d | 0x3297 | 0x3299
+        | 0x1_f000..=0x1_faff)
+}
+
+/// Whether a font's name is an emoji face's: the system's, or egui's own.
+fn is_emoji_face(name: &str) -> bool {
+    name.contains("Emoji")
+}
+
+/// Whether the colour emoji face, not among `fonts` yet, would be the one to draw `c` in `family`:
+/// no font in front of its place has it.
+fn colour_would_draw(fonts: &FontDefinitions, family: &FontFamily, c: char) -> bool {
+    if !is_emoji(c) || fonts.font_data.contains_key(EMOJI) {
+        return false;
+    }
+    let names = fonts.families.get(family).into_iter().flatten().take_while(|name| !is_emoji_face(name));
+    !names.filter_map(|name| fonts.font_data.get(name)).any(|data| has_letter(data, c))
+}
+
+fn has_letter(data: &FontData, c: char) -> bool {
+    use skrifa::MetadataProvider as _;
+    let bytes: &[u8] = (*data.font).as_ref();
+    skrifa::FontRef::from_index(bytes, data.index).is_ok_and(|font| font.charmap().map(c).is_some())
+}
+
 /// Whether a font of `family` that isn't a fallback face has `c`.
 fn other_faces_have(fonts: &FontDefinitions, family: &FontFamily, c: char) -> bool {
-    use skrifa::MetadataProvider as _;
-    fonts.families.get(family).into_iter().flatten().filter(|name| !name.starts_with(PREFIX)).filter_map(|name| fonts.font_data.get(name)).any(
-        |data| {
-            let bytes: &[u8] = (*data.font).as_ref();
-            skrifa::FontRef::from_index(bytes, data.index).is_ok_and(|font| font.charmap().map(c).is_some())
-        },
-    )
+    let names = fonts.families.get(family).into_iter().flatten().filter(|name| !name.starts_with(PREFIX));
+    names.filter_map(|name| fonts.font_data.get(name)).any(|data| has_letter(data, c))
 }
 
 /// The place of a fallback face, from its name.
@@ -167,17 +247,25 @@ fn place(name: &str) -> Option<usize> {
     name.strip_prefix(PREFIX)?.parse().ok()
 }
 
-/// Put `faces` behind every other font of every family, in the order of their places. Whether
-/// `fonts` changed.
+/// The name of the face at a place.
+fn name_of(at: usize) -> String {
+    if at == EMOJI_PLACE { EMOJI.to_string() } else { format!("{PREFIX}{at}") }
+}
+
+/// Put `faces` behind every other font of every family, in the order of their places; the colour
+/// emoji in front of the black-and-white ones. Whether `fonts` changed.
 pub(crate) fn add(fonts: &mut FontDefinitions, faces: &BTreeMap<usize, Arc<FontData>>) -> bool {
     let mut changed = false;
     for (at, data) in faces {
-        let name = format!("{PREFIX}{at}");
+        let name = name_of(*at);
         if fonts.font_data.contains_key(&name) {
             continue;
         }
         for names in fonts.families.values_mut() {
-            let before = names.iter().position(|n| place(n).is_some_and(|p| p > *at)).unwrap_or(names.len());
+            let before = names
+                .iter()
+                .position(|n| if *at == EMOJI_PLACE { is_emoji_face(n) || place(n).is_some() } else { place(n).is_some_and(|p| p > *at) })
+                .unwrap_or(names.len());
             names.insert(before, name.clone());
         }
         fonts.font_data.insert(name, data.clone());
@@ -186,15 +274,16 @@ pub(crate) fn add(fonts: &mut FontDefinitions, faces: &BTreeMap<usize, Arc<FontD
     changed
 }
 
-/// How many fallback faces egui draws with.
+/// How many of the faces read when needed egui draws with.
 pub(crate) fn loaded(ctx: &egui::Context) -> usize {
-    ctx.fonts(|f| f.definitions().font_data.keys().filter(|name| name.starts_with(PREFIX)).count())
+    ctx.fonts(|f| f.definitions().font_data.keys().filter(|name| name.starts_with(PREFIX) || *name == EMOJI).count())
 }
 
 /// Give `fonts` the fallback faces that `text` (the name of the interface's language, in itself)
 /// needs, at once, and have the others read when they are wanted.
 pub(crate) fn install(ctx: &egui::Context, fonts: &mut FontDefinitions, text: &str) {
-    install_with(ctx, fonts, text, Search::new(&crate::theme::fallback_dirs(), crate::theme::FALLBACK_FACES, FALLBACK_FONT_CAP));
+    let search = Search::new(&crate::theme::fallback_dirs(), crate::theme::FALLBACK_FACES, FALLBACK_FONT_CAP);
+    install_with(ctx, fonts, text, search.with_emoji(crate::theme::EMOJI_FACES));
 }
 
 pub(crate) fn install_with(ctx: &egui::Context, fonts: &mut FontDefinitions, text: &str, mut search: Search<'static>) {
@@ -218,6 +307,8 @@ struct Fallbacks {
     faces: BTreeMap<usize, Arc<FontData>>,
     /// The letters looked for that the other fonts don't have, not yet looked for.
     wanted: Vec<char>,
+    /// The emoji looked for that the window's own letters don't have, not yet looked for in colour.
+    emoji: Vec<char>,
     /// The letters looked at, for each family.
     seen: HashMap<FontFamily, HashSet<char>>,
     /// The texts of the last pass, already looked at (a `Weak` keeps the address its own).
@@ -243,7 +334,13 @@ impl Fallbacks {
                     }
                     let Some(seen) = self.seen.get_mut(family) else { continue };
                     for c in part.chars().filter(|c| !c.is_ascii()) {
-                        if seen.insert(c) && !draws_nothing(c) && !other_faces_have(fonts, family, c) {
+                        if !seen.insert(c) || draws_nothing(c) {
+                            continue;
+                        }
+                        if colour_would_draw(fonts, family, c) {
+                            self.emoji.push(c);
+                        }
+                        if !other_faces_have(fonts, family, c) {
                             self.wanted.push(c);
                         }
                     }
@@ -275,21 +372,21 @@ impl Fallbacks {
 
     /// Look for the letters wanted, on a thread of its own (at once, under test).
     fn read(&mut self, ctx: &egui::Context) {
-        if self.wanted.is_empty() {
+        if self.wanted.is_empty() && self.emoji.is_empty() {
             return;
         }
         let Some(mut search) = self.search.take() else { return };
-        let wanted = std::mem::take(&mut self.wanted);
+        let (wanted, emoji) = (std::mem::take(&mut self.wanted), std::mem::take(&mut self.emoji));
         let have: Vec<usize> = self.faces.keys().copied().collect();
         if cfg!(test) {
-            self.faces.extend(search.faces_for(&wanted, &have));
+            self.faces.extend(search.faces_for_both(&emoji, wanted, &have));
             self.search = Some(search);
             return;
         }
         let (send, receive) = std::sync::mpsc::channel();
         let (ctx, window) = (ctx.clone(), ctx.viewport_id());
         let started = std::thread::Builder::new().name("fallback-fonts".into()).spawn(move || {
-            let faces = search.faces_for(&wanted, &have);
+            let faces = search.faces_for_both(&emoji, wanted, &have);
             let _ = send.send((search, faces));
             ctx.request_repaint_of(window);
         });
@@ -320,7 +417,7 @@ impl egui::Plugin for Fallbacks {
         self.read(ctx);
         // (Looked at in every pass: fonts given by another part of the program in the same pass,
         // `fonts.rs`, take the place of these, and these of those; each gives its own again.)
-        let missing = ctx.fonts(|f| self.faces.keys().any(|at| !f.definitions().font_data.contains_key(&format!("{PREFIX}{at}"))));
+        let missing = ctx.fonts(|f| self.faces.keys().any(|at| !f.definitions().font_data.contains_key(&name_of(*at))));
         if missing {
             let mut fonts = ctx.fonts(|f| f.definitions().clone());
             if add(&mut fonts, &self.faces) {

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use egui::{Context, FontFamily, FontId};
 
-use super::{PREFIX, Search, add, install_with, loaded};
+use super::{EMOJI, PREFIX, Search, add, install_with, loaded};
 use crate::theme::{FALLBACK_FONT_CAP, SystemFont, font_definitions_with};
 
 /// Latin, Greek and Cyrillic.
@@ -147,4 +147,43 @@ fn a_face_that_is_gone_is_passed_over() {
     assert_eq!(search.faces_for(&['ს'], &[]).len(), 1);
     std::fs::remove_file(fonts.0.join("latin.ttf")).unwrap();
     assert!(search.faces_for(&['д'], &[1]).is_empty());
+}
+
+/// Only the faces that draw the interface itself are read at the start (#2883).
+#[test]
+fn the_start_reads_no_emoji_and_no_message_fonts() {
+    let system = SystemFont::load();
+    assert!(!system.has_emoji());
+    assert!(system.document_faces().is_empty());
+}
+
+/// The colour emoji face (JetBrains Mono stands in for it: it has a lightning bolt, and no heart) is
+/// read when a sign it has, that the window's letters lack, is drawn; it goes in front of egui's
+/// black-and-white emoji, and brings no fallback face along.
+#[test]
+fn the_colour_emoji_are_read_when_one_is_drawn() {
+    let fonts = Fonts::new("emoji");
+    std::fs::write(fonts.0.join("colour.ttf"), include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf")).unwrap();
+    let ctx = Context::default();
+    let mut definitions = font_definitions_with(&SystemFont::none());
+    install_with(&ctx, &mut definitions, "English", fonts.search().with_emoji(&["missing.ttf", "Colour.ttf"]));
+    ctx.set_fonts(definitions);
+    // Letters, signs the window's own font has, and an emoji the colour face lacks: nothing is kept.
+    for text in ["Inbox", "Città → €", "\u{2764}"] {
+        draw(&ctx, text);
+        draw(&ctx, text);
+        assert_eq!(loaded(&ctx), 0, "{text}");
+    }
+    let before = crate::fonts::generation(&ctx);
+    draw(&ctx, "\u{26a1}");
+    draw(&ctx, "\u{26a1}");
+    assert_eq!(loaded(&ctx), 1);
+    assert_ne!(crate::fonts::generation(&ctx), before, "what is laid out is laid out again");
+    ctx.fonts(|f| {
+        for (family, names) in &f.definitions().families {
+            let at = names.iter().position(|n| n == EMOJI).unwrap();
+            assert_eq!(names[at + 1], "NotoEmoji-Regular", "{family:?}");
+            assert!(!names.iter().any(|n| n.starts_with(PREFIX)), "{family:?}");
+        }
+    });
 }

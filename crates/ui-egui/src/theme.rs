@@ -770,10 +770,10 @@ pub struct SystemFont {
     semibold: Option<Arc<FontData>>,
     bold: Option<Arc<FontData>>,
     fallbacks: Vec<Arc<FontData>>,
-    /// The system's colour emoji face ([`EMOJI_FACES`]), when there is one.
+    /// The system's colour emoji face ([`EMOJI_FACES`]), when it was asked for with the others.
     emoji: Option<Arc<FontData>>,
     /// The installed face of each of the six families the composer offers first (#582), by family
-    /// and whether it is the bold face; read at start, a few hundred kilobytes each.
+    /// and whether it is the bold face, when they were asked for with the others.
     document: Vec<(Built, bool, Arc<FontData>)>,
 }
 
@@ -814,7 +814,9 @@ impl SystemFont {
         SystemFont::default()
     }
 
-    /// What this system has, read once and kept for the life of the program.
+    /// The interface's own faces of this system, read once and kept for the life of the program.
+    /// The colour emoji face and the fallback faces are read when a letter needs them
+    /// ([`crate::fallback_fonts`]), a message's fonts when one is drawn in them ([`crate::fonts`]).
     pub fn load() -> Self {
         static LOADED: std::sync::OnceLock<SystemFont> = std::sync::OnceLock::new();
         LOADED.get_or_init(Self::read).clone()
@@ -828,14 +830,13 @@ impl SystemFont {
             .filter_map(std::env::var_os)
             .map(|root| std::path::PathBuf::from(root).join("Fonts"))
             .find(|dir| dir.is_dir())
-            .map(|dir| Self::from_dir(&dir).with_emoji_from(std::slice::from_ref(&dir), EMOJI_FACES).with_document_faces(&[dir]))
+            .map(|dir| Self::from_dir(&dir))
             .unwrap_or_default()
     }
 
     #[cfg(all(not(windows), not(target_arch = "wasm32")))]
     fn read() -> Self {
-        let dirs = font_dirs();
-        SystemFont::none().with_emoji_from(&dirs, EMOJI_FACES).with_document_faces(&dirs)
+        SystemFont::none()
     }
 
     #[cfg(target_arch = "wasm32")]
