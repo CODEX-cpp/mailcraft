@@ -75,7 +75,7 @@ fn fixture() -> Fixture {
             categories: vec![marked("category")],
             // A Gmail account's labels of it (#1153), names a server gave.
             gmail_labels: vec![marked("gmailLabel")],
-            headers: vec![(marked("headerName"), marked("headerValue"))],
+            headers: vec![(marked("headerName"), marked("headerValue"))].into(),
             ..Default::default()
         })
         .unwrap();
@@ -334,7 +334,8 @@ fn unsubscribing() -> (Session, Id) {
             ("List-Unsubscribe".into(), list.into()),
             // The hop at which the server took it in: its verdict lies above.
             ("Received".into(), "from mail.news.example (mail.news.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         ..Default::default()
     };

@@ -1200,7 +1200,7 @@ fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
         answered: false,
         flag: FlagStatus::None,
         categories: Vec::new(),
-        headers: m.all_headers().into_iter().filter(|(name, _)| goes_along(name)).collect(),
+        headers: m.all_headers().into_iter().filter(|(name, _)| goes_along(name)).collect::<Vec<_>>().into(),
         header_block: mailcraft_model::HeaderBlock::default(),
         ..Message::clone(&m)
     };

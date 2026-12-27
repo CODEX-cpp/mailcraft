@@ -159,7 +159,7 @@ pub(crate) fn is_exchange_online_edge(value: &str) -> bool {
 /// outside (every [`DIRECTIONALITY`] header says `Incoming`, and there is one); a failure is read
 /// without that word, since a forged one can only add a warning. `None` otherwise.
 fn exchange_online_results(m: &Message, for_failure: bool) -> Option<Vec<&str>> {
-    let headers: Vec<&(String, String)> = m.headers.iter().take(MAX_HEADERS_READ).collect();
+    let headers: Vec<(&str, &str)> = m.headers.iter().take(MAX_HEADERS_READ).collect();
     if !for_failure {
         let mut incoming = false;
         for (_, value) in headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(DIRECTIONALITY)) {
@@ -176,7 +176,7 @@ fn exchange_online_results(m: &Message, for_failure: bool) -> Option<Vec<&str>> 
     let own = headers.get(..edge)?.iter().position(|(name, value)| {
         name.eq_ignore_ascii_case(RESULTS) && (without_id(value) || authserv_id(value).is_some_and(|id| id == EXCHANGE_ONLINE_ID))
     })?;
-    Some(headers.get(own..)?.iter().filter(|(name, _)| name.eq_ignore_ascii_case(RESULTS)).map(|(_, value)| value.as_str()).collect())
+    Some(headers.get(own..)?.iter().filter(|(name, _)| name.eq_ignore_ascii_case(RESULTS)).map(|(_, value)| *value).collect())
 }
 
 /// Whether the topmost `Authentication-Results` value of a message, `value`, carries the id of a
@@ -493,7 +493,7 @@ fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
             }
             continue;
         }
-        if block.is_empty() && value.as_str() != top {
+        if block.is_empty() && value != top {
             break;
         }
         let Some(id) = authserv_id(value) else { break };
@@ -511,7 +511,7 @@ fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
             next = next.saturating_add(1);
         }
         last = Some(id);
-        block.push(value.as_str());
+        block.push(value);
     }
     if next == ids.len() {
         Some(block)

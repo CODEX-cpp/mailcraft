@@ -87,7 +87,7 @@ fn make(path: &Path) -> Mailbox {
             from: Address::new("Blake Rivera", format!("blake{}@example.org", i % 300)),
             to: vec![Address::new("Avery Quinn", "avery@example.org")],
             date: 1_700_000_000 + i as i64 * 600,
-            headers: headers(i),
+            headers: headers(i).into(),
             body: Body { text: text(i, 3_000), html: Some(format!("<html><body><p>{}</p></body></html>", text(i + MESSAGES, 20_000))) },
             ..Default::default()
         };

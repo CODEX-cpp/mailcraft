@@ -61,7 +61,7 @@ fn what_the_format_carries_goes_both_ways() {
         categories: vec!["Work".into()],
         answered: true,
         draft: true,
-        headers: vec![("List-Id".into(), "<news.example.org>".into())],
+        headers: vec![("List-Id".into(), "<news.example.org>".into())].into(),
         header_block: mailcraft_model::headers::split(vec![("X-A".into(), "b".into()), ("List-Id".into(), "<news.example.org>".into())]).1,
         read_header: "Subject: Hi\n".into(),
         read_header_cut: true,

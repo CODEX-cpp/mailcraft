@@ -139,7 +139,8 @@ fn message(n: usize, from: (&str, &str), subject: &str, html: Option<String>, te
         headers: vec![
             ("Authentication-Results".into(), format!("mx.example.org; dmarc=pass header.from={}", from.1.rsplit('@').next().unwrap_or(""))),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Message::default()
@@ -1748,11 +1749,11 @@ fn a_remembered_sender_needs_the_servers_word() {
     let mut plain = web_message(0, shop, "No verdict", &web_pictures("a.shop.example", 1));
     plain.headers.clear();
     let mut failed = web_message(1, shop, "Failed", &web_pictures("b.shop.example", 1));
-    failed.headers = verdict("mx.example.org; dmarc=fail header.from=shop.example");
+    failed.headers = verdict("mx.example.org; dmarc=fail header.from=shop.example").into();
     // The server's line is on top; one lower down is the sender's own.
     failed.headers.push(("Authentication-Results".into(), "forged.example; dmarc=pass header.from=shop.example".into()));
     let mut wrong = web_message(2, shop, "Another domain", &web_pictures("c.shop.example", 1));
-    wrong.headers = verdict("mx.example.org; dmarc=pass header.from=elsewhere.example");
+    wrong.headers = verdict("mx.example.org; dmarc=pass header.from=elsewhere.example").into();
     let good = web_message(3, shop, "Vouched", &web_pictures("d.shop.example", 1));
     let (mut app, ids) = app_with(vec![plain, failed, wrong, good]);
     app.ui.picture_senders = vec![shop.into()];
@@ -1811,7 +1812,7 @@ fn with_contacts(app: &mut MailApp, addresses: &[&str]) {
 fn a_contacts_pictures_come_by_themselves_once_the_owner_says() {
     let ada = "ada@kite.example";
     let mut forged = web_message(2, ada, "Not vouched", &web_pictures("c.kite.example", 1));
-    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())].into();
     let (mut app, ids) = app_with(vec![
         web_message(0, "Ada@Kite.Example", "From a contact", &web_pictures("a.kite.example", 1)),
         web_message(1, "bob@kite.example", "Same domain, no contact", &web_pictures("b.kite.example", 1)),
@@ -2026,7 +2027,7 @@ fn the_quote_of_a_reply_fetches_when_the_switch_is_on() {
 #[test]
 fn the_quote_of_a_reply_to_a_contact_fetches_when_the_server_vouches() {
     let mut forged = web_message(1, "ada@kite.example", "Not vouched", &web_pictures("b.kite.example", 1));
-    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())].into();
     for (message, id, fetched) in [(web_message(0, "ada@kite.example", "Offer", &web_pictures("a.kite.example", 1)), 0, 1), (forged, 1, 0)] {
         let (mut app, ids) = app_with(vec![message]);
         app.ui.download_pictures_from_contacts = true;

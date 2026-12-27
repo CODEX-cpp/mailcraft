@@ -290,7 +290,7 @@ fn a_move_between_microsoft_mailboxes_undone_leaves_the_second_servers_stamps_be
     let stamp = (mailcraft_model::auth_results::AUTH_AS.to_string(), "Internal".to_string());
     let here = s.mailbox.message_mut(m).unwrap();
     assert!(here.moving_out.is_none(), "{:?}", here.moving_out);
-    here.headers = vec![stamp];
+    here.headers = vec![stamp].into();
     s.run("edit.undo", &json!({})).unwrap();
     let back = s.mailbox.message(m).unwrap();
     assert_eq!((back.account, back.headers.len()), (mine, 0));
@@ -645,7 +645,7 @@ fn where_an_imap_server_says_it_put_a_message_is_believed_only_as_far_as_it_can_
 /// `m` as the server has the copy `asked` put there of `message`: carrying its marker.
 fn carrying(asked: &SyncRequest, message: Id, m: Message) -> Message {
     let marker = asked.places.iter().find(|p| p.message.id == message).unwrap().marker.clone();
-    Message { headers: vec![(mailcraft_mime::PLACE_HEADER.to_string(), marker)], ..m }
+    Message { headers: vec![(mailcraft_mime::PLACE_HEADER.to_string(), marker)].into(), ..m }
 }
 
 #[test]

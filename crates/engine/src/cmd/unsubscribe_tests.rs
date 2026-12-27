@@ -37,7 +37,7 @@ fn with(headers: &[(&str, &str)]) -> (Session, Id) {
         subject: "This week".into(),
         message_id: "week@news.example".into(),
         date: 100,
-        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).chain([("Received".into(), INTAKE.into())]).collect(),
+        headers: headers.iter().map(|(h, v)| (h.to_string(), v.to_string())).chain([("Received".into(), INTAKE.into())]).collect(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Default::default()
@@ -196,7 +196,7 @@ fn inbox(senders: &[(&str, &str, bool, i64)]) -> (Session, Vec<Id>) {
                 subject: format!("issue {n}"),
                 message_id: format!("{n}@{domain}"),
                 date: *date,
-                headers,
+                headers: headers.into(),
                 hops_kept: true,
                 ..Default::default()
             }

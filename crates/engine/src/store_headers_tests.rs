@@ -97,7 +97,7 @@ fn format_3(path: &Path, messages: usize) -> Mailbox {
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for (n, id) in ids.into_iter().enumerate() {
         let mut m = Message::clone(mb.message(id).unwrap());
-        m.headers = exchange_headers(n);
+        m.headers = exchange_headers(n).into();
         mb.messages.insert(id, Arc::new(m));
     }
     save(path, &mb).unwrap();
@@ -731,7 +731,7 @@ fn a_short_block_is_kept_in_the_pack_too_and_a_tiny_one_in_the_record() {
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for (id, len) in ids.iter().zip([300usize, 10]) {
         let mut m = Message::clone(mb.message(*id).unwrap());
-        m.headers = vec![("X-Mailer".into(), "a".repeat(len))];
+        m.headers = vec![("X-Mailer".into(), "a".repeat(len))].into();
         m.split_headers();
         mb.messages.insert(*id, Arc::new(m));
     }
@@ -748,34 +748,73 @@ fn a_short_block_is_kept_in_the_pack_too_and_a_tiny_one_in_the_record() {
     assert_eq!(whole.message(ids[0]).unwrap().all_headers(), mb.message(ids[0]).unwrap().all_headers());
 }
 
-/// The records of a file an earlier version wrote hold their short blocks: past a megabyte of
-/// them the next save writes the file whole, and an opening after it holds none (#2883).
-#[test]
-fn a_file_with_its_short_blocks_in_its_records_is_written_anew_at_the_next_save() {
-    let mut mb = mailbox(1);
-    let first = Message::clone(mb.messages.values().next().unwrap());
-    let base = mb.messages.keys().max().copied().unwrap();
-    for n in 1..=1500u64 {
-        let mut m = first.clone();
-        m.id = base + n;
-        m.headers = vec![("X-Mailer".into(), format!("{n:0>900}"))];
-        m.split_headers();
-        mb.messages.insert(m.id, Arc::new(m));
+/// A file as a version before #2883 wrote it: short blocks in the records, and the signatures of
+/// every message on it, its block without them in a pack.
+fn before_2883(path: &Path) -> Mailbox {
+    let mut mb = mailbox(6);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    let l = |name: &str, value: String| (name.to_string(), value);
+    for (n, id) in ids.iter().enumerate() {
+        let mut m = Message::clone(mb.message(*id).unwrap());
+        let mut all = vec![l("Received", format!("from a{n}.example by b.example")), l("DKIM-Signature", format!("d=example.org; b={n:0>500}"))];
+        all.push(l("X-Filler", format!("{n:0>w$}", w = if n % 2 == 0 { 300 } else { 4000 })));
+        all.push(l("DKIM-Signature", format!("d=example.net; b={n:0>400}")));
+        if n == 5 {
+            all.push(l("List-Unsubscribe-Post", "List-Unsubscribe=One-Click".into()));
+        }
+        let stays = |name: &str| name != "X-Filler";
+        let block: Vec<_> = all.iter().enumerate().filter(|(_, (name, _))| !stays(name)).collect();
+        let block: Vec<_> =
+            block.into_iter().map(|(at, (name, value))| mailcraft_model::HeaderLine { at, name: name.clone(), value: value.clone() }).collect();
+        m.header_block = mailcraft_model::HeaderBlock::of(&block);
+        m.headers = all.into_iter().filter(|(name, _)| stays(name)).collect();
+        mb.messages.insert(*id, Arc::new(m));
     }
-    let tmp = Temp::new("headers-in-records");
-    let path = tmp.file();
     TEST_BLOCK_INLINE.set(INLINE_MAX);
-    save(&path, &mb).unwrap();
+    save(path, &mb).unwrap();
     TEST_BLOCK_INLINE.set(BLOCK_INLINE_MAX);
-    assert_eq!(pack_bytes(&path), 0, "as an earlier version wrote it");
     clear_cache();
-    let mut opened = open(&path).unwrap().mailbox;
-    let id = base + 7;
-    Arc::make_mut(opened.messages.get_mut(&id).unwrap()).read ^= true;
-    assert!(save(&path, &opened).unwrap().compacted);
+    mb
+}
+
+#[test]
+fn the_window_takes_idle_signatures_and_short_blocks_out_of_the_records_once_and_loses_no_line() {
+    let tmp = Temp::new("headers-lightened");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    let was = fs::read(&path).unwrap();
+    // An opening that only reads the file leaves it, and every line, as they are.
+    let read = whole(&path);
+    assert!(mb.messages.iter().all(|(id, m)| read.message(*id).unwrap().all_headers() == m.all_headers()));
+    assert_eq!(fs::read(&path).unwrap(), was);
     clear_cache();
-    let mut again = open(&path).unwrap().mailbox;
-    assert!(again.messages.values().all(|m| m.header_block.data.len() <= BLOCK_INLINE_MAX));
-    load_all(&path, &mut again).unwrap();
-    assert_eq!(again.message(id).unwrap().all_headers(), mb.message(id).unwrap().all_headers());
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    let now = fs::read(&path).unwrap();
+    assert!(now.len() < was.len());
+    clear_cache();
+    let opened = open_for_window(&path, &OpenProgress::default()).unwrap().mailbox;
+    assert_eq!(fs::read(&path).unwrap(), now, "once");
+    let signed: Vec<Id> = opened.messages.values().filter(|m| m.has_header("DKIM-Signature")).map(|m| m.id).collect();
+    assert_eq!(signed, vec![*mb.messages.keys().last().unwrap()], "only the one left in one click");
+    assert!(opened.messages.values().all(|m| m.header_block.none_in_memory()));
+    let back = whole(&path);
+    for (id, m) in &mb.messages {
+        assert_eq!(back.message(*id).unwrap().all_headers(), m.all_headers());
+    }
+}
+
+#[test]
+fn a_message_whose_block_is_gone_keeps_its_signatures() {
+    let tmp = Temp::new("headers-lightened-gone");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    for pack in packs(&path) {
+        fs::write(pack, b"damaged").unwrap();
+    }
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    clear_cache();
+    let back = open(&path).unwrap().mailbox;
+    for (id, m) in mb.messages.iter().filter(|(_, m)| m.header_block.data.len() > INLINE_MAX) {
+        assert_eq!(back.message(*id).unwrap().header_values("DKIM-Signature").count(), 2, "{:?}", m.header_block);
+    }
 }

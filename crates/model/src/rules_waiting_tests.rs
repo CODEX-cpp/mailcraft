@@ -224,7 +224,7 @@ fn a_header_exception_on_mail_read_before_the_lines_were_kept_cant_be_told() {
         actions: vec![Action::Delete],
         ..Default::default()
     };
-    let m = Message { subject: "Report".into(), headers: vec![("X-Mailer".into(), "Harbor".into())], ..Default::default() };
+    let m = Message { subject: "Report".into(), headers: vec![("X-Mailer".into(), "Harbor".into())].into(), ..Default::default() };
     assert!(m.read_header.is_empty());
     assert!(!rule.matches(&m), "acts past an exception it can't tell");
     assert!(rule.undecided_in(&m, &crate::Matching::default()));

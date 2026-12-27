@@ -64,7 +64,8 @@ fn the_signers_domain_is_framed_as_untrusted() {
     m.headers = vec![
         ("Authentication-Results".to_string(), format!("mx.example.org; spf=pass; dkim=pass header.d={hostile}; dmarc=pass")),
         ("Received".to_string(), INTAKE.to_string()),
-    ];
+    ]
+    .into();
     let mut h = Headless::new(session, Vec::new());
     let v = read(&mut h, id);
     assert_eq!(v["authentication"]["dkimDomain"], format!("{UNTRUSTED_OPEN}{hostile}{UNTRUSTED_CLOSE}"));

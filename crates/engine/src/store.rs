@@ -116,10 +116,6 @@ pub const INLINE_MAX: usize = 1024;
 /// message out (#2883: most blocks are under [`INLINE_MAX`], and together tens of megabytes).
 pub const BLOCK_INLINE_MAX: usize = 128;
 
-/// The bytes of header blocks over [`BLOCK_INLINE_MAX`] in the records of a mailbox file (one an
-/// earlier version wrote) past which its next save writes it whole, its blocks into a pack.
-const BLOCKS_IN_RECORDS_MAX: u64 = 1 << 20;
-
 #[cfg(test)]
 thread_local! {
     /// What [`block_inline_max`] says: a test writes a file as an earlier version did with it.
@@ -1117,6 +1113,9 @@ struct Disk {
     /// The file is in an older format than [`INDEX_VERSION`]: its next save writes it whole
     /// (what it names is known all the same, for a sweep).
     old: bool,
+    /// Header lines were moved out of its records as it was opened (#2883, `old` as well): the
+    /// whole rewrite writes a fresh pack, as the one there holds the blocks as they were.
+    lightened: bool,
     /// An encrypted mailbox's file: what the next save appended to it follows.
     chain: Option<seal::Chain>,
 }
@@ -1133,6 +1132,7 @@ impl Disk {
             len: index::HEADER_LEN,
             tail: Tail::Clean,
             old: false,
+            lightened: false,
             chain: None,
         }
     }
@@ -2176,6 +2176,7 @@ pub fn open_with(path: &Path, progress: &OpenProgress) -> Result<Opened, String>
 pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, String> {
     let old = crate::store_before::format_on_disk(path).is_some_and(|f| f < INDEX_VERSION);
     let opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
+    let old = old || lock(&shared(path).state).disk.as_ref().is_some_and(|d| d.lightened);
     if old && let Err(e) = save(path, &opened.mailbox) {
         log::warn!("{}: couldn't be written in this version's format yet ({e}); it opens as it is", path.display());
     }
@@ -2458,11 +2459,14 @@ fn parse_item(key: &Key, item: &index::Item, budget: &Arc<Budget>) -> Result<(Pa
     let parsed = match key.0 {
         Coll::Message => {
             let mut m: Message = load_limit::read_json(item.json(), budget).map_err(damaged)?;
-            // What nothing reads by name goes to the message's block (`mailcraft_model::headers`).
-            m.split_headers();
-            m.fit();
             let refs = item.refs();
             let wire = if refs.is_empty() { None } else { Some(Box::new(load_limit::read_json::<WireParts>(refs, budget).map_err(damaged)?)) };
+            // What nothing reads by name goes to the message's block (`mailcraft_model::headers`).
+            // (Not when its block is kept outside, which isn't here to take a line: `lighten`.)
+            if wire.as_ref().is_none_or(|w: &Box<WireParts>| w.header_wire().is_none()) {
+                m.split_headers();
+            }
+            m.fit();
             Parsed::Message(Arc::new(m), wire)
         }
         Coll::Contact => Parsed::Contact(Arc::new(load_limit::read_json(item.json(), budget).map_err(damaged)?)),
@@ -2470,6 +2474,36 @@ fn parse_item(key: &Key, item: &index::Item, budget: &Arc<Budget>) -> Result<(Pa
         Coll::Task => Parsed::Task(Arc::new(load_limit::read_json(item.json(), budget).map_err(damaged)?)),
     };
     Ok((parsed, fp))
+}
+
+/// The block `r` at `at` in a pack beside the one `pack` writes (its lock not held while reading).
+fn read_beside(pack: &Mutex<pack::Writer>, at: pack::Loc, r: &Ref) -> Option<Vec<u8>> {
+    let dir = lock(pack).dir().to_path_buf();
+    pack::read_at(&dir, at, r)
+}
+
+/// A message read from a file a version before #2883 wrote, which kept signatures nothing asks for
+/// on it: they are put with its other lines, its block brought in from its pack for that
+/// ([`stash_block`] then puts it away again). One whose block can't be read stays as it is.
+fn lighten((parsed, fp): (Parsed, Fp), pack: Option<&Mutex<pack::Writer>>) -> (Parsed, Fp) {
+    let (mut m, mut wire) = match parsed {
+        Parsed::Message(m, wire) => (m, wire),
+        other => return (other, fp),
+    };
+    if let Some(pack) = pack
+        && !mailcraft_model::headers::stay_as_split(&m.headers)
+        && let Some(named) = wire.as_ref().and_then(|w| w.header_wire())
+        && let (Some(at), Some(r)) = (named.at, parse_ref(&named.name()))
+        && let Some(block) = read_beside(pack, at, &r).and_then(|bytes| mailcraft_model::HeaderBlock::read(&bytes))
+        && let Some(m) = Arc::get_mut(&mut m)
+    {
+        m.header_block = block;
+        m.split_headers();
+        if let Some(w) = &mut wire {
+            w.headers = None;
+        }
+    }
+    (Parsed::Message(m, wire), fp)
 }
 
 /// A message read from a file in a format before [`INDEX_VERSION`] (HS): its header block, when
@@ -2549,13 +2583,12 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     // (`stash_block`), and is written in this one at its next save (`Disk::old`). Never through a
     // content folder that is a link.
     let old = replayed.version < INDEX_VERSION;
+    // So are the lines a version before #2883 kept in the record of a message, and are not wanted there.
     // Only for the window, which writes the file anew at once (`open_for_window`): an opening
     // that only reads it (the command line, an agent) puts nothing beside it, and holds the
     // blocks as before.
     let stash_dir = Some(blob_dir(file)).filter(|dir| {
-        old && launch.rows.is_some()
-            && !fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink())
-            && (make_dir(dir).is_ok() || dir.is_dir())
+        launch.rows.is_some() && !fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) && (make_dir(dir).is_ok() || dir.is_dir())
     });
     let stash = stash_dir.as_deref().map(|dir| Mutex::new(pack::Writer::stashing(dir)));
     let mut items: Vec<(Key, index::Item)> = replayed.items.into_iter().collect();
@@ -2567,7 +2600,9 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         let mut slice = items.split_off(items.len().saturating_sub(OPEN_SLICE));
         slice.reverse();
         let parsed = fan_out(slice.len(), |i| {
-            slice.get(i).map(|(key, item)| (*key, item.size(), parse_item(key, item, &budget).map(|p| stash_block(p, stash.as_ref()))))
+            slice.get(i).map(|(key, item)| {
+                (*key, item.size(), parse_item(key, item, &budget).map(|p| stash_block(lighten(p, stash.as_ref()), stash.as_ref())))
+            })
         });
         // (The records' bytes are let go of, and what they cost given back.)
         budget.give_back(slice.iter().map(|(_, item)| item.cost()).fold(0u64, u64::saturating_add));
@@ -2592,9 +2627,9 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     drop(items);
     // Sorted by key: the maps are built in one go.
     mailbox.messages = messages.into_iter().collect();
-    // Blocks an earlier version left in the records go into a pack at the next save (#2883).
-    let in_records = mailbox.messages.values().map(|m| m.header_block.data.len()).filter(|n| *n > BLOCK_INLINE_MAX);
-    let old = old || in_records.map(|n| n as u64).fold(0u64, u64::saturating_add) > BLOCKS_IN_RECORDS_MAX;
+    // (Something was put beside it: its next save writes it whole.)
+    let lightened = !old && stash.as_ref().is_some_and(|s| lock(s).wrote > 0);
+    let old = old || lightened;
     mailbox.contacts = contacts.into_iter().collect();
     mailbox.events = events.into_iter().collect();
     mailbox.tasks = tasks.into_iter().collect();
@@ -2651,6 +2686,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     // was fixed is written.
     let mut disk = Disk::new(rest_fp);
     (disk.len, disk.tail, disk.old, disk.chain) = (replayed.good_len, replayed.tail, old, replayed.chain);
+    disk.lightened = lightened;
     let trusted = fixed.is_empty();
     fn of<T>(item: Option<&Arc<T>>, trusted: bool) -> Weak<T> {
         item.filter(|_| trusted).map_or_else(Weak::new, Arc::downgrade)
@@ -4468,7 +4504,8 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
         prior => {
             pin_replaced(st, prior.as_ref(), opened.as_ref(), mailbox);
             let pinned = pinned_blocks(st, held);
-            let live = pack_live(&blob_dir(path), prior.as_ref(), mailbox, &pinned);
+            let lightened = prior.as_ref().is_some_and(|d| d.lightened);
+            let live = if lightened { 0 } else { pack_live(&blob_dir(path), prior.as_ref(), mailbox, &pinned) };
             return compact(st, path, mailbox, keep, live, &pinned, progress);
         }
     };

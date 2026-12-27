@@ -815,7 +815,7 @@ fn a_copy_put_on_an_imap_server_doesnt_say_who_got_a_blind_copy() {
                 to: vec![Address::new("Bob", "bob@example.org")],
                 bcc: vec![Address::new("Eve", "eve@example.net")],
                 // Resent, with a blind copy to somebody else.
-                headers: vec![("Resent-To".into(), "carol@example.org".into()), ("Resent-Bcc".into(), "mallory@example.net".into())],
+                headers: vec![("Resent-To".into(), "carol@example.org".into()), ("Resent-Bcc".into(), "mallory@example.net".into())].into(),
                 read: true,
                 date: NOW - 7_200,
                 body: Body { text: "The rota.".into(), html: None },

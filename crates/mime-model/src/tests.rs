@@ -139,7 +139,8 @@ fn a_plain_message_round_trips() {
         ("List-Id".into(), "Example list <list.example.org>".into()),
         ("Comments".into(), "ünïcode value".into()),
         ("X-Note".into(), "=?not decoded?=".into()),
-    ];
+    ]
+    .into();
     round_trip(&m);
     m.flag = FlagStatus::Complete;
     m.importance = Importance::Low;
@@ -537,7 +538,7 @@ fn message() -> impl Strategy<Value = Message> {
             reaction: false,
             categories,
             answered,
-            headers,
+            headers: headers.into(),
             header_block: Default::default(),
             read_header: "X-Priority: 9 (not carried)\n".into(),
             read_header_cut: false,
@@ -803,7 +804,7 @@ fn the_message_id_said_to_be_written_is_the_one_written() {
 #[test]
 fn exchange_stamps_are_kept_past_the_header_cap() {
     use mailcraft_model::auth_results::{AUTH_AS, MAX_AUTH_AS};
-    let stamps = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(AUTH_AS)).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    let stamps = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(AUTH_AS)).map(|(_, v)| v.to_string()).collect::<Vec<_>>();
     let padded = format!(
         "{}{AUTH_AS}: Internal\r\n{}x-ms-exchange-organization-authas: Anonymous\r\n\r\n",
         "X-Pad: 1\r\n".repeat(150),
@@ -832,7 +833,8 @@ fn exchange_stamps_are_kept_past_the_header_cap() {
 #[test]
 fn exchanges_direction_is_kept_past_the_header_cap() {
     use mailcraft_model::auth_results::{DIRECTIONALITY, MAX_AUTH_AS};
-    let words = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(DIRECTIONALITY)).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    let words =
+        |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(DIRECTIONALITY)).map(|(_, v)| v.to_string()).collect::<Vec<_>>();
     for padding in ["X-Pad: 1\r\n".repeat(200), "X-Pad: 1\r\n".repeat(2_500), format!("X-Pad: {}\r\n", "p".repeat(250_000)).repeat(20)] {
         let padded = format!("From: a@example.org\r\n{padding}{DIRECTIONALITY}: Incoming\r\n\r\n");
         assert_eq!(words(&parse(padded.as_bytes())), ["Incoming"]);
@@ -1093,7 +1095,7 @@ fn a_message_read_here_is_split_with_its_hops_kept() {
                From: alerts@bank.example\r\nSubject: Hi\r\n\r\nBody\r\n";
     let m = parse(raw.as_bytes());
     assert!(m.hops_kept && m.results_ends_kept);
-    assert_eq!(m.headers.iter().filter(|(name, _)| name == "Received").count(), 2);
+    assert_eq!(m.headers.iter().filter(|(name, _)| *name == "Received").count(), 2);
     assert!(parse_mbox(format!("From x Tue Nov  3 10:00:00 2026\n{raw}").as_bytes()).iter().all(|m| m.hops_kept));
 }
 

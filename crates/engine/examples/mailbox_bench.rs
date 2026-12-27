@@ -330,11 +330,11 @@ fn build(messages: usize, attachments: usize, exchange: bool) -> Result<(Mailbox
             date: start + (i as i64) * 12_345,
             received: start + (i as i64) * 12_345 + 40,
             read: rng.below(4) != 0,
-            headers: vec![("X-Mailer".into(), "Example Mailer 4.2".into()), ("Thread-Index".into(), format!("{:032x}", rng.next()))],
+            headers: vec![("X-Mailer".into(), "Example Mailer 4.2".into()), ("Thread-Index".into(), format!("{:032x}", rng.next()))].into(),
             ..Default::default()
         };
         if exchange {
-            m.headers = exchange_headers(&mut rng, i);
+            m.headers = exchange_headers(&mut rng, i).into();
             // (As a message read from its server has them: what nothing reads by name apart.)
             m.split_headers();
         }

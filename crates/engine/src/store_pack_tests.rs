@@ -205,7 +205,7 @@ fn bytes_a_save_cut_short_left_at_the_end_of_the_pack_are_never_read() {
     let id: Id = 9_000;
     let mut m = Message::clone(mb.messages.values().next().unwrap());
     m.id = id;
-    m.headers = exchange_headers(9_000);
+    m.headers = exchange_headers(9_000).into();
     m.header_block = Default::default();
     m.split_headers();
     let block = m.header_block.data.clone();
@@ -324,7 +324,7 @@ fn a_file_of_format_3_is_upgraded_into_a_pack_end_to_end() {
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for (n, id) in ids.into_iter().enumerate() {
         let mut m = Message::clone(mb.message(id).unwrap());
-        m.headers = exchange_headers(n);
+        m.headers = exchange_headers(n).into();
         mb.messages.insert(id, Arc::new(m));
     }
     save(&path, &mb).unwrap();

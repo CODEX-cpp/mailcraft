@@ -95,7 +95,7 @@ fn internal_mail(from: &str, extra: Vec<(String, String)>) -> Vec<(String, Strin
 }
 
 fn message(from: &str, headers: Vec<(String, String)>) -> Message {
-    Message { from: Address::new("", from), uid: 7, headers, fresh_stamps: true, hops_kept: true, ..Message::default() }
+    Message { from: Address::new("", from), uid: 7, headers: headers.into(), fresh_stamps: true, hops_kept: true, ..Message::default() }
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_message_placed_on_a_server_by_mailcraft_forgets_every_verdict_it_carried() 
     m.headers.push(h("ARC-Authentication-Results", "i=1; mx.microsoft.com 1; dmarc=pass header.from=example.org"));
     m.headers.push(h("authentication-results", FORGED_PASS));
     forget_stamps(&mut m);
-    let names: Vec<&str> = m.headers.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = m.headers.iter().map(|(name, _)| name).collect();
     assert!(names.iter().all(|name| !name.eq_ignore_ascii_case("Authentication-Results")
         && !name.eq_ignore_ascii_case("ARC-Authentication-Results")
         && !name.eq_ignore_ascii_case(AUTH_AS)));
@@ -350,7 +350,7 @@ fn ionos_results_signed_kundenserver_vouch_for_the_sender() {
     let message = |results: &str| Message {
         uid: 7,
         from: Address { name: String::new(), email: "news@example.org".into() },
-        headers: vec![h("Authentication-Results", results)],
+        headers: vec![h("Authentication-Results", results)].into(),
         ..Message::default()
     };
     let pass = message("kundenserver.de; dkim=pass header.i=@example.org; spf=pass smtp.mailfrom=example.org; dmarc=pass header.from=example.org");
@@ -469,11 +469,7 @@ fn mail_exchange_calls_internal_is_not_vouched_for_past_a_failure_it_did_not_enf
     // A connector may make Exchange call mail of the owner's own domain internal; with the
     // failure standing, it is not vouched for, as before #1568.
     let mut m = spoof_of("bo@lumen.example", "lumen.example", ROUTED);
-    for (name, value) in &mut m.headers {
-        if name == AUTH_AS {
-            *value = "Internal".into();
-        }
-    }
+    m.headers = m.headers.iter().map(|(name, value)| (name, if name == AUTH_AS { "Internal" } else { value })).collect();
     assert_eq!(failed_check(Some(&microsoft()), &m), Some(Failed::Dmarc));
     assert!(!vouched(Some(&microsoft()), &m));
 }
@@ -653,7 +649,7 @@ fn the_hops_a_verdict_is_read_by_stay_on_the_message() {
     let mut all = vec![h("Received", DELIVERY), h("Authentication-Results", SELF_PASS), h("X-Spam-Score", "0.1"), h("Received", INTAKE)];
     all.extend(sent(vec![h("Received", DELIVERY)]));
     let (kept, block) = crate::headers::split(all.clone());
-    let hops: Vec<&str> = kept.iter().filter(|(name, _)| name == "Received").map(|(_, value)| value.as_str()).collect();
+    let hops: Vec<&str> = kept.iter().filter(|(name, _)| *name == "Received").map(|(_, value)| value).collect();
     assert_eq!(hops, [DELIVERY, INTAKE]);
     assert_eq!(block.lines().iter().filter(|line| line.name == "Received").count(), 2);
     let m = Message { headers: kept, header_block: block, ..bank(Vec::new()) };
@@ -816,7 +812,7 @@ fn only_mail_split_by_this_version_is_believed_by_its_hops() {
     assert!(read.values().all(|m| !m.hops_kept && !trusted(&own_server(), m)));
     let mut joined = all;
     joined.push(h("X-Spam-Report", "long"));
-    let m = Message { headers: joined, hops_kept: false, ..bank(Vec::new()) };
+    let m = Message { headers: joined.into(), hops_kept: false, ..bank(Vec::new()) };
     let read = crate::Messages::read([(m.id, std::sync::Arc::new(m))].into_iter().collect());
     assert!(read.values().all(|m| !m.hops_kept && !trusted(&own_server(), m)));
 }
@@ -849,7 +845,7 @@ fn icloud_results_in_one_header_per_check_vouch_for_the_sender() {
         uid: 7,
         results_ends_kept: true,
         from: Address { name: String::new(), email: "notifications@github.example".into() },
-        headers,
+        headers: headers.into(),
         ..Message::default()
     };
     let block = || {
@@ -893,7 +889,7 @@ fn a_sender_cannot_complete_or_extend_the_providers_block() {
         uid: 7,
         results_ends_kept: true,
         from: Address { name: String::new(), email: email.into() },
-        headers,
+        headers: headers.into(),
         ..Message::default()
     };
     // iCloud wrote four of its five checks and left `dmarc` out; the sender supplies it.
@@ -963,7 +959,8 @@ fn a_dmarc_failure_below_the_topmost_header_stops_the_dkim_fallback() {
             h("Authentication-Results", "mx.mail.example; dkim=pass header.d=bank.example header.i=@bank.example"),
             h("Authentication-Results", "mx.mail.example; dmarc=fail header.from=billing.bank.example"),
             h("Received", "from mail.bank.example by mx.mail.example with ESMTPS; Tue, 5 Dec 2026 10:00:00 +0000"),
-        ],
+        ]
+        .into(),
         ..Message::default()
     };
     assert!(!vouched(Some(&own), &m));
@@ -982,7 +979,8 @@ fn a_lone_header_under_an_icloud_id_vouches_for_nothing() {
     let message = |value: &str| Message {
         uid: 7,
         from: Address { name: String::new(), email: "alerts@bank.example".into() },
-        headers: vec![h("Authentication-Results", value), h("Received", "from mail.bank.example by mx.example; Tue, 5 Dec 2026 10:00:00 +0000")],
+        headers: vec![h("Authentication-Results", value), h("Received", "from mail.bank.example by mx.example; Tue, 5 Dec 2026 10:00:00 +0000")]
+            .into(),
         ..Message::default()
     };
     assert!(!vouched(Some(&icloud), &message("dmarc.icloud.com; dmarc=pass header.from=bank.example")));
@@ -1014,7 +1012,7 @@ fn a_header_that_is_only_an_id_is_no_verdict() {
         uid: 7,
         results_ends_kept: true,
         from: Address { name: String::new(), email: "alerts@bank.example".into() },
-        headers: bare,
+        headers: bare.into(),
         ..Message::default()
     };
     assert!(!vouched(Some(&icloud_account()), &m));
@@ -1097,7 +1095,7 @@ fn an_empty_result_is_no_verdict_and_a_trailing_semicolon_is_none_either() {
         headers,
         ..Message::default()
     };
-    assert!(!vouched(Some(&icloud_account()), &m(emptied)));
+    assert!(!vouched(Some(&icloud_account()), &m(emptied.into())));
     // iCloud's whole block, each header ending in `;`: read as without.
     let trailing: Vec<(String, String)> = [
         "bimi.icloud.com; bimi=none;",
@@ -1109,7 +1107,7 @@ fn an_empty_result_is_no_verdict_and_a_trailing_semicolon_is_none_either() {
     .into_iter()
     .map(|v| h("Authentication-Results", v))
     .collect();
-    assert!(vouched(Some(&icloud_account()), &m(trailing)));
+    assert!(vouched(Some(&icloud_account()), &m(trailing.into())));
 }
 
 /// #2393 review: the line that ends iCloud's run may be a `Received` hop below the one the server
@@ -1150,11 +1148,11 @@ fn a_line_ending_a_run_of_results_stays_when_a_file_is_read() {
     // `X-A` is no line that stays by name: it stays on the message only because it ends the run.
     let headers = vec![h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"), h("X-A", "b")];
     assert!(!crate::headers::may_stay("X-A", "b"));
-    let m = std::sync::Arc::new(Message { uid: 7, results_ends_kept: true, headers: headers.clone(), ..Message::default() });
+    let m = std::sync::Arc::new(Message { uid: 7, results_ends_kept: true, headers: headers.clone().into(), ..Message::default() });
     let read = crate::Messages::read([(m.id, m.clone())].into_iter().collect());
     // Not split again: the message read is the very one given, untouched.
     assert!(read.get(&m.id).is_some_and(|r| std::sync::Arc::ptr_eq(r, &m)), "split again on load");
-    assert!(read.values().all(|r| r.headers == headers));
+    assert!(read.values().all(|r| headers == r.headers));
 }
 
 /// #2706: iCloud writes lines of its own among its results (`X-ARC-Info` before its `arc`,

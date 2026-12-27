@@ -1705,7 +1705,7 @@ mod tests {
         run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative"}));
         let said = run(&mut s, "calendar.invitation", json!({"message": request}));
         assert_eq!(said["answered"], json!({"response": "tentative", "at": now()}));
-        let notes: Vec<_> = s.mailbox.message(request).unwrap().headers.iter().filter(|(name, _)| name == ANSWER_HEADER).collect();
+        let notes: Vec<_> = s.mailbox.message(request).unwrap().headers.iter().filter(|(name, _)| *name == ANSWER_HEADER).collect();
         assert_eq!(notes.len(), 1);
         // It goes with the message wherever it is filed.
         let archive = s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();

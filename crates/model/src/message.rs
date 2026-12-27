@@ -418,8 +418,8 @@ pub struct Message {
     pub warnings_dismissed: Vec<String>,
     /// The header lines MailCraft doesn't model that it reads by name ([`crate::headers::WORKING`],
     /// and its own notes), in order; the others are its [`Message::header_block`].
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub headers: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "crate::HeaderLines::is_empty")]
+    pub headers: crate::HeaderLines,
     /// Every other header line it kept, so a saved message round-trips: in memory, or kept beside
     /// the mailbox file and read when the message is written out ([`crate::headers`]).
     #[serde(skip_serializing_if = "HeaderBlock::none_in_memory")]
@@ -911,7 +911,6 @@ impl Message {
         for list in [&mut self.references, &mut self.categories, &mut self.gmail_labels] {
             list.shrink_to_fit();
         }
-        self.headers.shrink_to_fit();
         self.attachments.shrink_to_fit();
         for text in [&mut self.subject, &mut self.message_id, &mut self.in_reply_to, &mut self.hidden_text, &mut self.body.text] {
             text.shrink_to_fit();

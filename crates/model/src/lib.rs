@@ -31,6 +31,9 @@ pub mod digital_signature;
 pub mod encrypting;
 mod ews_server;
 pub mod gmail;
+mod header_lines;
+#[cfg(test)]
+mod header_lines_tests;
 pub mod headers;
 mod jmap_server;
 mod junk;
@@ -103,6 +106,7 @@ pub use dav_server::{DavCollectionState, DavServer, origin_of};
 pub use device_limits::{DeviceLimits, PHONE_DEFAULTS, PHONE_DOWNLOAD, PHONE_KEEP, PHONE_STORAGE};
 pub use ews_server::{EwsServer, is_exchange_online, is_google_host, is_microsoft_domain, is_microsoft_or_google_host, is_within};
 pub use gmail::{GmailCategory, is_gmail_host};
+pub use header_lines::HeaderLines;
 pub use headers::{HeaderBlock, HeaderLine};
 pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
