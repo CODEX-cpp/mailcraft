@@ -682,6 +682,31 @@ impl Chunk {
         }
     }
 
+    /// [`Chunk::one_at_hand`] of each of `ids`, one walk through it when they are in order of id.
+    pub fn each_at_hand<'a>(&'a self, ids: &[Id], each: &mut impl FnMut(OneAtHand<'a>)) {
+        let mut rest = match self.at_hand() {
+            AtHand::Known(known) => known.iter().peekable(),
+            AtHand::Whole(held) => {
+                let mut rest = held.iter().peekable();
+                for id in ids {
+                    while rest.next_if(|(x, _)| *x < id).is_some() {}
+                    match rest.next_if(|(x, _)| *x == id) {
+                        Some((_, m)) => each(OneAtHand::Whole(m)),
+                        None => held.get(id).into_iter().for_each(|m| each(OneAtHand::Whole(m))),
+                    }
+                }
+                return;
+            }
+        };
+        for id in ids {
+            while rest.next_if(|k| k.id < *id).is_some() {}
+            match rest.next_if(|k| k.id == *id) {
+                Some(k) => each(OneAtHand::Known(k)),
+                None => self.one_at_hand(*id).into_iter().for_each(&mut *each),
+            }
+        }
+    }
+
     /// Notes whether it was read since the last look.
     pub(crate) fn look(&self) {
         let one_more = |count: &AtomicU8, most: u8| {

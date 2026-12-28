@@ -113,22 +113,47 @@ impl Brief {
 
     /// Of the message `id`.
     fn find(mb: &mailcraft_model::Mailbox, id: Id) -> Option<Brief> {
-        mb.messages.one_at_hand(id).map(|m| match m {
-            OneAtHand::Known(k) => Brief::known(k),
-            OneAtHand::Whole(m) => Brief::of(m),
-        })
+        mb.messages.one_at_hand(id).map(|m| Brief::at_hand(&m))
     }
 
-    /// Of the messages in the folders `of` says yes to, in order of id.
-    pub(crate) fn all(mb: &mailcraft_model::Mailbox, of: impl Fn(Id) -> bool) -> Vec<Brief> {
+    /// Of the messages in `folders`: from the folders' own lists when the session has them counted
+    /// ([`Session::fresh_counts`], as [`looked_at`] does), else past the chunks that have none.
+    pub(crate) fn in_folders(s: &Session, folders: &HashSet<Id>) -> Vec<Brief> {
+        let mb = &s.mailbox;
         let mut out = Vec::new();
-        for chunk in mb.messages.chunks().values() {
-            match chunk.at_hand() {
-                AtHand::Known(known) => out.extend(known.iter().filter(|k| of(k.folder)).map(Brief::known)),
-                AtHand::Whole(held) => out.extend(held.values().filter(|m| of(m.folder)).map(|m| Brief::of(m))),
+        if let Some(counts) = s.fresh_counts() {
+            for folder in folders {
+                mb.messages.each_at_hand(counts.ids(*folder), |m| out.push(Brief::at_hand(&m)));
+            }
+        } else {
+            for chunk in mb.messages.chunks().values().filter(|c| folders.iter().any(|f| c.may_be_in(*f))) {
+                Brief::of_chunk(chunk, &mut out);
             }
         }
+        out.retain(|m| folders.contains(&m.folder));
         out
+    }
+
+    /// Of the messages in no folder of `folders`.
+    fn outside(mb: &mailcraft_model::Mailbox, folders: &HashSet<Id>) -> Vec<Brief> {
+        let mut out = Vec::new();
+        mb.messages.chunks().values().for_each(|chunk| Brief::of_chunk(chunk, &mut out));
+        out.retain(|m| !folders.contains(&m.folder));
+        out
+    }
+
+    fn of_chunk(chunk: &mailcraft_model::messages::Chunk, out: &mut Vec<Brief>) {
+        match chunk.at_hand() {
+            AtHand::Known(known) => out.extend(known.iter().map(Brief::known)),
+            AtHand::Whole(held) => out.extend(held.values().map(|m| Brief::of(m))),
+        }
+    }
+
+    fn at_hand(m: &OneAtHand<'_>) -> Brief {
+        match m {
+            OneAtHand::Known(k) => Brief::known(k),
+            OneAtHand::Whole(m) => Brief::of(m),
+        }
     }
 }
 
@@ -615,7 +640,7 @@ pub(crate) fn lists(s: &Session, ids: &[Id]) -> std::collections::HashSet<Id> {
     let me = me(s);
     let kept = s.kept();
     // (The folder's messages are looked through only for conversations of a Gmail category.)
-    let gmail = crate::gmail::in_view(s).and_then(|_| crate::gmail::Shown::of(s, Brief::all(&s.mailbox, |f| f == s.view.folder).into_iter()));
+    let gmail = crate::gmail::Shown::of(s, std::iter::once_with(|| Brief::in_folders(s, &HashSet::from([s.view.folder]))).flatten());
     let shows = |m: &Message| {
         in_view(m)
             && ((gmail.as_ref().is_none_or(|g| g.keeps(&Brief::of(m))) && filtered(s, m, &me))
@@ -654,7 +679,7 @@ pub(crate) fn listing(
         && matches!(s.view.sort, SortBy::Date | SortBy::Importance)
         && matches!(s.view.filter, Filter::All | Filter::Unread | Filter::Flagged);
     if light {
-        let looked = Brief::all(mb, |f| folders.contains(&f) != everywhere);
+        let looked = if everywhere { Brief::outside(mb, &folders) } else { Brief::in_folders(s, &folders) };
         let gmail = crate::gmail::Shown::of(s, looked.iter().copied());
         let mut shown = Vec::with_capacity(looked.len());
         for m in looked {
@@ -803,7 +828,7 @@ fn arranged(s: &Session, shown: &[Brief], me: &[&str], kept: Option<&HashSet<Id>
 
     // Show in Groups off: the sorted rows, no headings. (A message under its open conversation is
     // under its conversation's heading.) A row of each message `shown` has, in its order, is
-    // that message's, without looking it up.
+    // that message's, without looking it up (arranged by From, its heading reads the message).
     if s.prefs.show_groups {
         let direct = out.len() == shown.len() && out.iter().zip(shown).all(|(r, m)| r.id == m.id);
         let mut last: Option<Heading> = None;
@@ -1009,24 +1034,25 @@ fn elsewhere(
     let mb = &s.mailbox;
     // Each account's folder in view: one, or every account's of a kind (#625).
     let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]);
+    // The other folders of their accounts, each with its account: all of them looked through once.
+    let mut others: HashMap<Id, Id> = HashMap::new();
     for folder in here {
         let Some(account) = mb.folder(folder).map(|f| f.account) else { continue };
         let skips = mb.conversation_skips(account, folder);
-        // The account's other folders, by what is known of their mail.
-        let others: HashSet<Id> =
-            mb.folders.iter().filter(|f| f.account == account && f.id != folder && !skips.contains(&f.id)).map(|f| f.id).collect();
-        for m in Brief::all(mb, |f| others.contains(&f)) {
-            // (Looked for first: few of them are of a conversation listed.)
-            let Some(row) = Some(m).filter(|m| m.account == account).and_then(|m| index.get(&(m.account, threads.key(m.id)))) else { continue };
-            let hit = filtered_brief(s, &m).unwrap_or_else(|| mb.message(m.id).is_some_and(|m| filtered(s, m, me)));
-            if !hit && !kept.is_some_and(|kept| kept.contains(&m.id)) {
-                continue;
-            }
-            if let Some(row) = rows.get_mut(*row) {
-                row.others.push(m.id);
-                if !hit {
-                    kept_only.push(m.id);
-                }
+        others.extend(mb.folders.iter().filter(|f| f.account == account && f.id != folder && !skips.contains(&f.id)).map(|f| (f.id, account)));
+    }
+    for m in Brief::in_folders(s, &others.keys().copied().collect()) {
+        // (Looked for first: few of them are of a conversation listed.)
+        let of_account = others.get(&m.folder) == Some(&m.account);
+        let Some(row) = index.get(&(m.account, threads.key(m.id))).filter(|_| of_account) else { continue };
+        let hit = filtered_brief(s, &m).unwrap_or_else(|| mb.message(m.id).is_some_and(|m| filtered(s, m, me)));
+        if !hit && !kept.is_some_and(|kept| kept.contains(&m.id)) {
+            continue;
+        }
+        if let Some(row) = rows.get_mut(*row) {
+            row.others.push(m.id);
+            if !hit {
+                kept_only.push(m.id);
             }
         }
     }

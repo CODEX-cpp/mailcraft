@@ -332,6 +332,16 @@ impl Messages {
         self.chunks.get(&chunk_of(id)).and_then(|c| c.one_at_hand(id))
     }
 
+    /// [`Messages::one_at_hand`] of each of `ids`, in their order (in order of id, each chunk is
+    /// looked for once).
+    pub fn each_at_hand(&self, ids: &[Id], mut each: impl FnMut(OneAtHand<'_>)) {
+        for of_chunk in ids.chunk_by(|a, b| chunk_of(*a) == chunk_of(*b)) {
+            if let Some(chunk) = of_chunk.first().and_then(|id| self.chunks.get(&chunk_of(*id))) {
+                chunk.each_at_hand(of_chunk, &mut each);
+            }
+        }
+    }
+
     pub fn contains_key(&self, id: &Id) -> bool {
         self.chunks.get(&chunk_of(*id)).is_some_and(|c| c.has(*id))
     }
