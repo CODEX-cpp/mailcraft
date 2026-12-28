@@ -7,7 +7,6 @@
 //! The people, addresses and words are invented.
 
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use mailcraft_engine::Session;
 use mailcraft_model::{Attachment, Body, Message};

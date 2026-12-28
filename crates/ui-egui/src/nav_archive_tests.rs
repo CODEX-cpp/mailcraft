@@ -339,7 +339,6 @@ fn hidden_its_owners_menu_brings_it_back() {
 #[test]
 fn the_folder_menus_offer_the_archive_only_where_mail_may_go() {
     use crate::ribbon::{FolderScope, folder_rows};
-    use std::sync::Arc;
     let (mut app, owner, archive) = app();
     let mb = &mut app.session.mailbox;
     let year = mb.add_folder(archive, None, "2019").unwrap();
