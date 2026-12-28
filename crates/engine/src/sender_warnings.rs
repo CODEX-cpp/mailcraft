@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use mailcraft_html::{Block, BlockKind};
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};

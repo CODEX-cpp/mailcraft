@@ -36,7 +36,7 @@
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::{Id, Joined, Mailbox, Message, ThreadIndex, ThreadKey};

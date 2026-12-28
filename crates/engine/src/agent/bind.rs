@@ -26,9 +26,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
-use std::sync::Arc;
 
-use mailcraft_model::{Id, Message, Rule};
+use mailcraft_model::{Id, Rule};
 use mailcraft_time::Date;
 use serde_json::Value;
 

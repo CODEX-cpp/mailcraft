@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
-use mailcraft_model::{GmailCategory, Id, Mailbox, Message};
+use mailcraft_model::{GmailCategory, Id, Mailbox};
 
 use crate::Session;
 

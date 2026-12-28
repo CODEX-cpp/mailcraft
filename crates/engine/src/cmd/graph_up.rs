@@ -21,7 +21,7 @@
 //! kind of change (S20); one the server no longer has the message for leaves here with it (S17).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};

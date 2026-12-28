@@ -40,8 +40,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
 
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::shown::ShownBudget;

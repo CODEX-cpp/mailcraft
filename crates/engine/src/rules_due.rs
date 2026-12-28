@@ -17,9 +17,8 @@
 //! messages found, at each look.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Weak};
 
-use mailcraft_model::messages::{Chunk, ChunkStamp};
+use mailcraft_model::messages::ChunkStamp;
 use mailcraft_model::{Id, Messages};
 
 #[derive(Default)]

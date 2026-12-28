@@ -14,7 +14,6 @@
 use std::sync::Arc;
 
 use egui::Ui;
-use mailcraft_model::Message;
 use serde_json::{Value, json};
 
 use crate::MailApp;

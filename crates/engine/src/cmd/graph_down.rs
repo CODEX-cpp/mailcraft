@@ -23,9 +23,8 @@
 //!   first: what the complete new listing brings is kept, and the rest goes at the end of the run.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Weak};
 
-use mailcraft_model::messages::{Chunk, ChunkStamp};
+use mailcraft_model::messages::ChunkStamp;
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};

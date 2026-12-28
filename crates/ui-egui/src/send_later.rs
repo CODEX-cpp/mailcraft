@@ -10,8 +10,6 @@
 //! commands (`compose.delay`, `compose.sendLater`, `mail.setSendTime`, `mail.cancelSend`,
 //! `compose.undoSend`); what is sent, and when, is the engine's.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_model::{Id, Message};
 use mailcraft_time::DateTime;

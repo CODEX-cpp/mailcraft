@@ -5,9 +5,8 @@
 
 use std::cell::Cell;
 use std::io::Write;
-use std::sync::Arc;
 
-use mailcraft_model::{Id, Mailbox, Message};
+use mailcraft_model::{Id, Mailbox};
 use serde::ser::{Error as _, SerializeMap};
 use serde::{Serialize, Serializer};
 

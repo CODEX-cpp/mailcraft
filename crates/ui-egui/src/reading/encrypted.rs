@@ -5,8 +5,6 @@
 //! opened, or why it wasn't, with Try Again. What was Digitally signed inside it has its own bar
 //! ([`super::signature`]), so a message that is both says both.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_engine::decrypt::{Decryption, Failure, Outside};
 use mailcraft_model::Message;

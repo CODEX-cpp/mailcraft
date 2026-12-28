@@ -17,12 +17,11 @@
 //! no other is being opened (one at a time: one decryption in memory, one question for a PIN or
 //! passphrase on the screen at once). Any other message waits, and its bar offers Open.
 
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use mailcraft_engine::decrypt::{DecryptJob, Decryption, Failure, Plain};
-use mailcraft_model::{Id, Message};
+use mailcraft_model::Id;
 
 use crate::MailApp;
 

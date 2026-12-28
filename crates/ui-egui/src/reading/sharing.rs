@@ -11,8 +11,6 @@
 //! not. Nothing in the message is run or followed; only its headers and its sender's address are
 //! read, and the address is checked as for Open Shared Calendar before anything is sent.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_model::Message;
 use mailcraft_model::remote::{opened_address, opened_id};
