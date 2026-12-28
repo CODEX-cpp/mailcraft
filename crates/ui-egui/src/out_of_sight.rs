@@ -43,7 +43,7 @@ const SLICE: usize = 256;
 
 /// Seconds between two looks at which mail was read ([`put_mail_away`]): what two in a row find
 /// unread is packed.
-const LOOK: f64 = 20.0;
+const LOOK: f64 = 5.0;
 
 /// Milliseconds between one chunk packed and the next, so that no frame waits for two.
 const NEXT_CHUNK: f64 = 100.0;
@@ -141,8 +141,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 }
 
 /// Packs in memory, a chunk at a time, the mail nobody read for a while (#2883); it is unpacked
-/// by itself when something reads it. Nothing is packed while mail comes or a save runs, which go
-/// over it.
+/// by itself when something reads it. A Send/Receive or a save that goes over all of it
+/// has it unpacked meanwhile, and doesn't keep it so.
 pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     if now >= app.out_of_sight.mail_look {
         app.session.look_at_mail();
@@ -150,7 +150,7 @@ pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
         app.out_of_sight.mail_next = Some(now);
     }
     if app.out_of_sight.mail_next.is_some_and(|at| now >= at) {
-        let more = busy(app).is_none() && app.session.put_mail_away(1);
+        let more = app.session.put_mail_away(1);
         app.out_of_sight.mail_next = more.then_some(now + NEXT_CHUNK);
     }
     let due = app.out_of_sight.mail_next.unwrap_or(app.out_of_sight.mail_look).min(app.out_of_sight.mail_look);

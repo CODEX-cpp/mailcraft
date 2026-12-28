@@ -40,7 +40,11 @@ pub fn pending(mb: &Mailbox, account: Id) -> usize {
 /// The drafts of `account` that wait to go up, each with what is known of it on the server.
 pub(super) fn waiting(mb: &Mailbox, account: Id) -> impl Iterator<Item = (&Message, &ServerDraft)> {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    mb.messages.values().map(AsRef::as_ref).filter(move |m| waits_to_go(m, account, outbox)).filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
+    mb.messages
+        .with(mailcraft_model::messages::Trait::Draft)
+        .map(AsRef::as_ref)
+        .filter(move |m| waits_to_go(m, account, outbox))
+        .filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
 }
 
 /// Whether `m` is a draft of `account` whose change waits to go ([`waiting`]), `outbox` being the

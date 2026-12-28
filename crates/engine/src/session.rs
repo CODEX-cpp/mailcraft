@@ -4576,8 +4576,8 @@ impl Session {
     /// to alike. Whether there may be more. Nothing of what the mailbox says changes, and what
     /// needs a message unpacks it by itself.
     pub fn put_mail_away(&mut self, most: usize) -> bool {
-        // (What a running command or search holds is about to be read again.)
-        if self.swaps.is_some() || self.search_pass.is_some() {
+        // (What a running command holds is about to be read again.)
+        if self.swaps.is_some() {
             return false;
         }
         // (What only a step still has as it was is put away there.)

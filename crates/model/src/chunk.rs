@@ -39,6 +39,10 @@ const FEWEST: usize = 64;
 /// have been read a moment before.
 const IDLE: u8 = 2;
 
+/// How many looks a chunk stays in memory whole at the most, read or not: something that goes over
+/// all of the mail every few seconds has it unpacked again, and doesn't keep it so.
+pub(crate) const LONGEST: u8 = 12;
+
 /// A body this long in memory was brought in from disk to be read, and is let go of by itself: it
 /// is kept beside, as one, never packed (and unpacked for every copy).
 const LONG: usize = 1024;
@@ -56,6 +60,8 @@ pub struct Chunk {
     base: Option<Base>,
     /// How many times [`Chunk::look`] found it unread since somebody last read it, up to [`IDLE`].
     unread: AtomicU8,
+    /// How many times it was looked at in memory whole, up to [`LONGEST`].
+    looks: AtomicU8,
 }
 
 /// Messages packed together.
@@ -350,7 +356,7 @@ impl Away {
 
 impl Chunk {
     pub(crate) fn new(held: Held) -> Chunk {
-        Chunk { life: Arc::default(), held, away: None, unpacked: OnceLock::new(), base: None, unread: AtomicU8::new(0) }
+        Chunk { life: Arc::default(), held, away: None, unpacked: OnceLock::new(), base: None, unread: AtomicU8::new(0), looks: AtomicU8::new(0) }
     }
 
     /// To know this state of the chunk again, put away meanwhile or not.
@@ -367,7 +373,7 @@ impl Chunk {
     pub(crate) fn make_mut(this: &mut Arc<Chunk>) -> &mut Held {
         let own = Arc::make_mut(this);
         own.life = Arc::default();
-        *own.unread.get_mut() = 0;
+        (*own.unread.get_mut(), *own.looks.get_mut()) = (0, 0);
         if let Some(away) = own.away.take() {
             let open = own.unpacked.take().unwrap_or_else(|| away.open());
             own.held = open.held;
@@ -454,13 +460,26 @@ impl Chunk {
 
     /// Notes whether it was read since the last look.
     pub(crate) fn look(&self) {
-        let _ = self.unread.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < IDLE).then(|| n.saturating_add(1)));
+        let one_more = |count: &AtomicU8, most: u8| {
+            let _ = count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < most).then(|| n.saturating_add(1)));
+        };
+        one_more(&self.unread, IDLE);
+        if !self.is_away() {
+            one_more(&self.looks, LONGEST);
+        }
+    }
+
+    /// Whether it is to be put away: nobody read it between the last looks (one is enough for a
+    /// chunk that is packed already, and only let go of), or it was in memory long enough.
+    fn is_due(&self) -> bool {
+        let idle = if self.away.is_some() { 1 } else { IDLE };
+        self.unread.load(Ordering::Relaxed) >= idle || self.looks.load(Ordering::Relaxed) >= LONGEST
     }
 
     /// The same chunk with its messages packed, when nobody read it between the last two looks,
     /// and they can be.
     pub(crate) fn put_away(&self) -> Option<Chunk> {
-        if self.unread.load(Ordering::Relaxed) < IDLE || self.is_away() {
+        if !self.is_due() || self.is_away() {
             return None;
         }
         let away = match &self.away {
@@ -480,7 +499,7 @@ impl Chunk {
     /// The same chunk put away as what differs from `other`, another state of it put away, when
     /// that is little and nobody read it between the last two looks.
     pub(crate) fn put_away_beside(&self, other: &Chunk) -> Option<Chunk> {
-        if self.unread.load(Ordering::Relaxed) < IDLE || self.away.is_some() {
+        if !self.is_due() || self.away.is_some() {
             return None;
         }
         let pack = &other.away.as_ref()?.pack;

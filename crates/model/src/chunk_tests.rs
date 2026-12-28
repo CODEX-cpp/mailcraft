@@ -209,3 +209,19 @@ fn copies_that_differ_little_share_what_is_packed_and_what_is_read_of_it() {
     assert!(!now.contains_key(&40) && now.contains_key(&41) && now.ids().eq(was.iter().map(|(id, _)| *id)));
     assert!(now.iter().map(|(id, m)| (*id, m.clone())).eq(was));
 }
+
+#[test]
+fn mail_read_over_and_over_is_put_away_all_the_same() {
+    let mut messages = mailbox(1000);
+    for _ in 0..crate::chunk::LONGEST {
+        assert!(messages.put_away(usize::MAX).is_empty());
+        messages.look();
+        assert_eq!(messages.values().count(), 1000);
+    }
+    assert!(!messages.put_away(usize::MAX).is_empty());
+    assert!(messages.chunks().values().all(|c| c.is_away()));
+    // Read once and left alone, it goes at the next look: it is packed already.
+    assert_eq!(messages.values().count(), 1000);
+    messages.look();
+    assert!(!messages.put_away(usize::MAX).is_empty());
+}

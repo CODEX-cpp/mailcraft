@@ -356,7 +356,12 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
     let mut versions = std::collections::BTreeMap::new();
     if !ids.is_empty() {
         let asked: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let drafts = s.mailbox.messages.values().filter(|m| m.draft && m.account == account).filter_map(|m| m.server.as_ref());
+        let drafts = s
+            .mailbox
+            .messages
+            .with(mailcraft_model::messages::Trait::Draft)
+            .filter(|m| m.draft && m.account == account)
+            .filter_map(|m| m.server.as_ref());
         versions.extend(drafts.filter(|d| asked.contains(d.id.as_str())).map(|d| (d.id.clone(), d.change_key.clone())));
     }
     Ok(EwsFetchRequest {
