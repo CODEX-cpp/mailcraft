@@ -71,7 +71,9 @@ pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: us
     let wanted = |mailbox: &str| only.is_none_or(|only| only.iter().any(|id| id == mailbox));
     // The newest of each mailbox, by what is known of each message: only those are read (#2883).
     let mut newest: HashMap<_, Vec<(i64, Id)>> = HashMap::new();
-    for k in mb.messages.known().filter(|k| k.account == account && k.server.is_some()) {
+    let named: Option<HashSet<_>> = only.map(|only| only.iter().map(|id| mailcraft_model::messages::name_hash(id)).collect());
+    let read = |folder: &Option<_>| named.as_ref().is_none_or(|named| folder.is_some_and(|f| named.contains(&f)));
+    for k in mb.messages.known().filter(|k| k.account == account && k.server.is_some() && read(&k.server_folder)) {
         newest.entry(k.server_folder).or_default().push((k.received(), k.id));
     }
     let mut ids: Vec<Id> = Vec::new();
@@ -111,11 +113,10 @@ pub(crate) fn fetch_queue(mb: &Mailbox, account: Id, most: usize, passed_over: &
     newest.sort_unstable_by_key(|k| Reverse((k.received(), k.id)));
     newest
         .into_iter()
-        .filter_map(|k| Some((k, mb.message(k.id)?)))
-        .filter(|(_, m)| m.server.as_ref().is_some_and(|s| is_id(&s.id)))
+        // (One whose id isn't one has its place among them too: only a file somebody made has any.)
         .take(BACKGROUND_NEWEST)
-        .filter(|(k, _)| k.to_fetch)
-        .map(|(_, m)| m)
+        .filter(|k| k.to_fetch)
+        .filter_map(|k| mb.message(k.id))
         .filter(|m| super::graph_down::still_to_fetch(mb, m) && !m.incomplete)
         .filter_map(|m| m.server.as_ref())
         .filter(|s| is_id(&s.id) && limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))

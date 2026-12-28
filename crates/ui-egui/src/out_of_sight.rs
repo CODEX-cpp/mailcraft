@@ -185,6 +185,17 @@ pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     }
 }
 
+/// Has the window look again when the thread that packs ends, however it does.
+#[cfg(not(target_arch = "wasm32"))]
+struct Wake(egui::Context);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Wake {
+    fn drop(&mut self) {
+        self.0.request_repaint_of(egui::ViewportId::ROOT);
+    }
+}
+
 /// Packs on a thread of its own, so that no frame waits for it; here where there are none (the
 /// browser, or a system that gives no more).
 fn pack(app: &mut MailApp, ctx: &egui::Context, packing: mailcraft_model::messages::Packing, now: f64) {
@@ -193,10 +204,10 @@ fn pack(app: &mut MailApp, ctx: &egui::Context, packing: mailcraft_model::messag
         let (send, receive) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let started = std::thread::Builder::new().name("pack-mail".into()).spawn(move || {
+            let _wake = Wake(ctx);
             let mut packing = packing;
             packing.pack();
             let _ = send.send(packing);
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
         });
         match started {
             Ok(_) => app.out_of_sight.packing = Some(receive),
@@ -227,18 +238,12 @@ pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     if app.session.word_index() == mailcraft_engine::WordIndex::Off {
         return;
     }
-    // (One that is only in memory would be built again from every message.)
-    if !app.session.words_come_back() {
-        app.out_of_sight.searched = Some(now);
-        crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(UNSEARCHED));
-        return;
-    }
     let since = *app.out_of_sight.searched.get_or_insert(now);
     let left = UNSEARCHED - (now - since) / 1000.0;
     if left > 0.0 {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(UNSEARCHED) + 0.5));
-    } else if busy(app).is_some() || !app.session.let_go_of_words() {
-        // (Mail that is coming is read into it as it comes.)
+    } else if busy(app).is_some() || !app.session.words_come_back() || !app.session.let_go_of_words() {
+        // (One that is only in memory stays: it would be built again from every message. Mail that is coming is read into it as it comes.)
         app.out_of_sight.searched = Some(now);
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(UNSEARCHED));
     }

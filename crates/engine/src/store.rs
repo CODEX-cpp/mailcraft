@@ -2191,7 +2191,15 @@ pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, S
         // (Its lines moved for less memory alone, #2883: without that it is still added to a
         // change at a time, where there is no room to write it whole.)
         if lightened {
+            drop(opened);
+            let dir = blob_dir(&resolve(path));
+            let stash = pack::current(&dir);
             opened = open_as(path, progress, Launch { as_it_is: true, ..launch })?;
+            // (The pack its lines were put in goes, unless the file names it after all: there may
+            // be no room for one more at each opening.)
+            if let Some(n) = stash.filter(|_| pack::current(&dir) != stash) {
+                pack::remove(&dir, n);
+            }
         }
     }
     // (What a change of its encryption, cut short, left beside it is told, and stays.)
@@ -2889,17 +2897,12 @@ pub fn body_budget() -> u64 {
     }
 }
 
-/// [`body_budget`] for a host that keeps no word index (the command line, a phone): its searches
-/// read the bodies, so more of them are kept in memory, [`content_ceiling`] at the most.
-fn unindexed_body_budget() -> u64 {
-    #[cfg(test)]
-    if TEST_BUDGET.get() > 0 {
-        return body_budget();
-    }
-    match DEVICE_BUDGET.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => content_ceiling(),
-        device => device.min(content_ceiling()),
-    }
+static UNINDEXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This program keeps no word index (the command line, a phone): its searches read the bodies, so
+/// more of them are kept in memory, [`content_ceiling`] at the most instead of [`MAX_CONTENT`].
+pub fn searches_read_bodies() {
+    UNINDEXED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The engine's own budget, whatever the device says: a sixteenth of the machine's memory,
@@ -2912,6 +2915,9 @@ pub fn engine_body_budget() -> u64 {
         if set > 0 {
             return set;
         }
+    }
+    if UNINDEXED.load(std::sync::atomic::Ordering::Relaxed) {
+        return content_ceiling();
     }
     physical_memory().map_or(FALLBACK_BUDGET, |m| m / 16).min(MAX_CONTENT)
 }
@@ -2975,7 +2981,10 @@ const MIN_JSON_ITEMS: usize = 250_000;
 /// which a one-line `{}` message already costs. A file with more is refused while it is read, not
 /// after it has used the memory.
 pub(crate) fn max_json_items() -> usize {
-    usize::try_from(content_ceiling().saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
+    let most = content_ceiling();
+    #[cfg(test)]
+    let most = if TEST_BUDGET.get() > 0 { TEST_BUDGET.get() } else { most };
+    usize::try_from(most.saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
 }
 
 /// Bytes of parsed values (every list element, map entry and compound value of the mailbox, at any
@@ -3228,7 +3237,7 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
     // file can name the same large content for a million bodies.
     let mut slots: Vec<(Ref, u32)> = Vec::new();
     let mut index: HashMap<Ref, usize> = HashMap::new();
-    let mut budget = if launch.rows.is_some() { body_budget() } else { unindexed_body_budget() };
+    let mut budget = body_budget();
     let mut uncounted: HashMap<Digest, u32> = HashMap::new();
     // `want` borrows the slots it fills: it lives in a block of its own, which ends the borrow.
     let plan = {
@@ -3852,6 +3861,27 @@ fn save_as_of(path: &Path, mailbox: &Mailbox, seq: u64) -> Result<Saved, String>
     save_locked(lock(&shared.state), &shared, path, mailbox, seq)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The how manieth time [`undamaged`] is asked it says there is damage (0: never).
+    static TEST_DAMAGED_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// An error once mail put away in memory couldn't be read back: what is written then would be less
+/// than the mailbox. Asked again before a file written whole takes the place of the one there, as
+/// writing it reads all the mail.
+fn undamaged() -> Result<(), String> {
+    #[cfg(test)]
+    match TEST_DAMAGED_AT.replace(TEST_DAMAGED_AT.get().saturating_sub(1)) {
+        1 => return Err("damaged".into()),
+        _ => {}
+    }
+    if mailcraft_model::messages::memory_damaged() {
+        return Err("part of the mail in memory was damaged; nothing is saved until MailCraft is started again".into());
+    }
+    Ok(())
+}
+
 fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mailbox: &Mailbox, seq: u64) -> Result<Saved, String> {
     // What was read of the file ahead of its opening is not what it says once this is written.
     st.ahead = None;
@@ -3859,9 +3889,7 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
         return Ok(Saved { unchanged: true, ..Saved::default() });
     }
     // What is in memory is less than the mailbox: never written over the file that has it all.
-    if mailcraft_model::messages::memory_damaged() {
-        return Err(format!("{}: part of the mail in memory was damaged; nothing is saved until MailCraft is started again", path.display()));
-    }
+    undamaged().map_err(|e| format!("{}: {e}", path.display()))?;
     // (Nothing of an online archive is written: it is read from its server while connected, #1818.
     // Worked out only for a save that writes, #1834 review.)
     let on_disk = mailbox.for_disk();
@@ -3916,6 +3944,7 @@ pub(crate) fn save_single_with(path: &Path, mailbox: &Mailbox, load: impl Fn(Id)
         }
     };
     let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
+    undamaged().map_err(|e| format!("{}: {e}", path.display()))?;
     file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
     // still waiting to be written has had its turn.
@@ -4852,6 +4881,7 @@ fn compact_with(
         crate::store_before::keep_before_newer_format(path, INDEX_VERSION, env!("CARGO_PKG_VERSION"))
             .map_err(|e| format!("the mailbox file couldn't be kept before its format changes ({e})"))?;
     }
+    undamaged()?;
     if let Some((what, needed)) = keep {
         match keep_aside(path, &what) {
             // Never removed by this program: each may be the only copy of what it holds (saves

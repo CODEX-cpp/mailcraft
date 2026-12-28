@@ -48,7 +48,7 @@ const IDLE: u8 = 2;
 pub(crate) const LONGEST: u8 = 12;
 
 /// The most looks [`LONGEST`] grows to for a chunk that is read again each time it was put away
-/// though it was being read: twenty minutes' worth.
+/// though it was being read.
 const LONGEST_EVER: u8 = 240;
 
 /// A message with more than this beside its texts (addresses, header lines, references) stays as

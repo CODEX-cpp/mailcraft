@@ -87,7 +87,7 @@ impl HeaderLines {
 
     /// About how much they take in memory.
     pub(crate) fn text_len(&self) -> usize {
-        self.0.len()
+        self.0.as_deref().map_or(0, str::len)
     }
 
     pub fn is_empty(&self) -> bool {

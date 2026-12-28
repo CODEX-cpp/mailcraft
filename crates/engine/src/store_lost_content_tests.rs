@@ -87,7 +87,7 @@ fn content_found_gone_once_the_window_shows_is_fetched_again_once() {
     save(&path, &mb).unwrap();
     clear_cache();
     lose(&path, &mb, text, file);
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(3) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(3), ..Launch::default() });
     let mut s = Session::new(opened.mailbox);
     s.path = Some(path.clone());
     let missing = check_parts(&path);
@@ -166,7 +166,7 @@ fn a_damaged_file_is_not_taken_for_one_that_is_gone() {
     let opened = opened_as(&path, Launch::default());
     assert_eq!(opened.unavailable, 1);
     assert!(opened.mailbox.messages.values().all(|m| !m.unfetched));
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let (missing, _) = content_later(&path);
     assert!(missing.gone.is_empty());
     let mut s = Session::new(opened.mailbox);
@@ -189,7 +189,7 @@ fn a_file_cut_short_is_taken_for_one_that_is_gone() {
     assert_eq!((opened.unavailable, opened.again), (1, 1));
     assert!(asked(&opened.mailbox, text));
     // And once the window has looked.
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let (missing, _) = content_later(&path);
     assert_eq!(missing.gone.len(), 1);
     let mut s = Session::new(opened.mailbox);
@@ -268,7 +268,7 @@ fn a_protected_message_whose_text_is_found_gone_once_the_window_shows_is_fetched
     let tmp = Temp::new("lost-both-later");
     let path = tmp.file();
     let id = signed_both_gone(&path, AccountKind::Microsoft);
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let mut s = Session::new(opened.mailbox);
     s.path = Some(path.clone());
     let missing = check_parts(&path);

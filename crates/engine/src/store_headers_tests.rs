@@ -242,7 +242,7 @@ proptest! {
 
 /// Opened as the window opens a file, without the save `open_for_window` makes after it.
 fn open_window(path: &Path) -> Opened {
-    open_as(path, &OpenProgress::default(), Launch { checks_later: false, rows: Some(OPENING_ROWS) }).unwrap()
+    open_as(path, &OpenProgress::default(), Launch { checks_later: false, rows: Some(OPENING_ROWS), ..Launch::default() }).unwrap()
 }
 
 /// Every content file beside the mailbox at `path`, made a day old: past any sweep's grace.
@@ -841,4 +841,38 @@ fn a_message_that_cannot_be_made_lighter_is_not_written_at_every_opening() {
         assert!(fs::read(&path).unwrap() == now, "written again");
     }
     assert_eq!(whole(&path).message(id).unwrap().all_headers(), all);
+}
+
+/// Damage found while the file is written whole, by reading all the mail for it, stops the new
+/// file from taking the place of the one there.
+#[test]
+fn damage_found_while_saving_leaves_the_file_as_it_was() {
+    let tmp = Temp::new("headers-damage");
+    let path = tmp.file();
+    let mb = mailbox(3);
+    for at in 1..=2 {
+        TEST_DAMAGED_AT.set(at);
+        assert!(save(&path, &mb).is_err() && !path.exists(), "asked {at} times");
+    }
+    save(&path, &mb).unwrap();
+    assert_eq!(whole(&path).messages.len(), mb.messages.len());
+}
+
+/// Where there is no room to write the file whole, it opens as it is and nothing is left beside it.
+#[test]
+fn a_file_that_cannot_be_written_lighter_opens_as_it_is() {
+    let tmp = Temp::new("headers-no-room");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    let (was, beside) = (fs::read(&path).unwrap(), packs(&path).len());
+    for _ in 0..2 {
+        clear_cache();
+        TEST_DAMAGED_AT.set(2);
+        let opened = open_for_window(&path, &OpenProgress::default()).unwrap().mailbox;
+        assert!(fs::read(&path).unwrap() == was);
+        assert_eq!((opened.messages.len(), packs(&path).len()), (mb.messages.len(), beside));
+    }
+    TEST_DAMAGED_AT.set(0);
+    let back = whole(&path);
+    assert!(mb.messages.iter().all(|(id, m)| back.message(*id).unwrap().all_headers() == m.all_headers()));
 }
