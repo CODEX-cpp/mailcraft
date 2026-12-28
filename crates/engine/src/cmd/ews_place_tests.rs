@@ -175,7 +175,7 @@ fn a_make_that_never_gets_an_answer_is_counted_and_refused_after_a_few_runs_and_
         let [up] = asked.places.as_slice() else { panic!("{:?}", asked.places) };
         assert_eq!(up.tries, run);
         apply_ews_mail(&mut s, EwsMailResult { unsettled: vec![up.without_data()], partial: true, ..theirs(other) }).unwrap();
-        assert!(s.graph_said.is_empty(), "{:?}", s.graph_said);
+        assert!(s.graph_said.values().all(Vec::is_empty), "{:?}", s.graph_said);
     }
     let asked = ews_mail_request(&s, other, false).unwrap();
     let [up] = asked.places.as_slice() else { panic!("{:?}", asked.places) };
