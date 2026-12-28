@@ -70,7 +70,7 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
     };
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let mailboxes = mailboxes_of(mb, account);
-    for m in mb.messages.values().filter(|m| m.account == account && Some(m.folder) != outbox) {
+    for m in mb.messages.of_account(account).filter(|m| m.account == account && Some(m.folder) != outbox) {
         let Some(server) = m.server.as_ref().filter(|server| !server.gone && is_id(&server.id)) else { continue };
         if let Some(keywords) = keywords_of(m, server) {
             note(&|| keywords.clone());

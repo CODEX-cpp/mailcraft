@@ -476,7 +476,7 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     let mut as_shown = AsShown::default();
     let mut rules = Vec::new();
     let (messages, folders) = if id == "rules.run" {
-        as_shown.0 = s.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, m.clone())).collect();
+        as_shown.0 = s.mailbox.messages.in_folder(folder).filter(|m| m.folder == folder).map(|m| (m.id, m.clone())).collect();
         // (Over an online archive's mail, its owner's rules, which are what runs there: #2276.)
         let ruled = s.mailbox.rules_owner(account);
         rules = s.mailbox.rules_in_order(ruled).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();

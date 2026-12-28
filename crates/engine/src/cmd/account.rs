@@ -1391,7 +1391,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // read it; it is read as it is here (#566).
     let fetches_again = matches!(s.mailbox.account(id).map(|x| x.kind), Some(AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Jmap));
     if !fetches_again {
-        let waiting: Vec<Id> = s.mailbox.messages.values().filter(|m| m.account == id && m.stale).map(|m| m.id).collect();
+        let waiting: Vec<Id> = s.mailbox.messages.of_account(id).filter(|m| m.account == id && m.stale).map(|m| m.id).collect();
         for m in waiting {
             s.mailbox.message_mut(m)?.stale = false;
         }
@@ -1784,7 +1784,7 @@ fn gmail_refused(mb: &mut Mailbox, account: Id, (refused, unsent): (&[GmailMove]
     if !refused.is_empty() {
         // The account's moves waiting, by Gmail's id: the copies here of one Gmail message.
         let mut copies: HashMap<u64, Vec<(Id, mailcraft_model::GmailCategory)>> = HashMap::new();
-        for m in mb.messages.values().filter(|m| m.account == account && m.gmail_id != 0) {
+        for m in mb.messages.of_account(account).filter(|m| m.account == account && m.gmail_id != 0) {
             if let Some(category) = m.gmail_move_waiting() {
                 copies.entry(m.gmail_id).or_default().push((m.id, category));
             }
@@ -2652,9 +2652,9 @@ struct OnServer {
 
 impl OnServer {
     fn of(mb: &Mailbox, account: Id) -> OnServer {
-        let by_uid = mb.messages.values().filter(|m| m.account == account && m.uid != 0).map(|m| ((m.folder, m.uid), m.id)).collect();
+        let by_uid = mb.messages.of_account(account).filter(|m| m.account == account && m.uid != 0).map(|m| ((m.folder, m.uid), m.id)).collect();
         let by_remote = mb.folders.iter().filter(|f| f.account == account && !f.remote.is_empty()).map(|f| (f.remote.clone(), f.id)).collect();
-        let returned = mb.messages.values().filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
+        let returned = mb.messages.of_account(account).filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
         OnServer { by_uid, by_remote, expected: HashMap::new(), leaving: HashSet::new(), returned, had: None }
     }
 
@@ -2669,13 +2669,13 @@ impl OnServer {
 
     /// Work out `expected` and `leaving`, once the finished changes are taken in.
     fn expect(&mut self, mb: &Mailbox, account: Id) {
-        for m in mb.messages.values().filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
+        for m in mb.messages.of_account(account).filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
             self.expected.entry(m.folder).or_default().push(m.id);
         }
         // The copy of a sent message waiting to go up is looked for in Sent Items, wherever the
         // message is here now: moved on meanwhile, it follows the copy ([`matched`], #2657).
         if let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent) {
-            let taken = mb.messages.values().filter(|m| m.account == account && m.uid == 0 && sent_copy(&m.placed)).map(|m| m.id);
+            let taken = mb.messages.of_account(account).filter(|m| m.account == account && m.uid == 0 && sent_copy(&m.placed)).map(|m| m.id);
             for id in waiting_sent_copies(mb, account).into_iter().chain(taken.collect::<Vec<_>>()) {
                 let expected = self.expected.entry(sent_items).or_default();
                 if mb.message(id).is_some_and(|m| m.account == account && m.uid == 0) && !expected.contains(&id) {
@@ -3578,8 +3578,11 @@ fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
     // (An original a copy left here isn't looked for once the message is back in this folder: a
     // deletion found by its Message-ID could then reach the message itself.)
     let originals = pending.iter().any(|p| matches!(p, Pending::Delete { original: true, .. }) && p.account() == account && p.source().0 == remote);
-    let back: HashSet<&str> =
-        if originals { mb.messages.values().filter(|m| m.folder == folder).map(|m| m.message_id.as_str()).collect() } else { HashSet::new() };
+    let back: HashSet<&str> = if originals {
+        mb.messages.in_folder(folder).filter(|m| m.folder == folder).map(|m| m.message_id.as_str()).collect()
+    } else {
+        HashSet::new()
+    };
     pending.retain_mut(|p| {
         if p.account() != account || p.source().0 != remote {
             return true;
@@ -3666,7 +3669,7 @@ fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, (folder, 
     // Every copy the mailbox has of each Message-ID: the messages here (`Some`), and those on
     // their way out of it by a change still to go up (`None`).
     let mut copies: HashMap<String, Vec<Option<Id>>> = HashMap::new();
-    for m in mb.messages.values().filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()) {
+    for m in mb.messages.in_folder(folder).filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()) {
         copies.entry(m.message_id.clone()).or_default().push(Some(m.id));
     }
     for p in mb.pending.iter().filter(|p| p.account() == account && p.source().0 == remote && p.source().1 != 0) {
@@ -3750,8 +3753,12 @@ fn keep_vanished(mb: &mut Mailbox, on_server: &OnServer, folder: Id, counts: &mu
         return;
     }
     let deleted = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Deleted);
-    let came: HashSet<String> =
-        mb.messages.values().filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()).map(|m| m.message_id.clone()).collect();
+    let came: HashSet<String> = mb
+        .messages
+        .in_folder(folder)
+        .filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty())
+        .map(|m| m.message_id.clone())
+        .collect();
     for id in gone {
         let Ok(m) = mb.message_mut(id) else { continue };
         (m.synced, m.vanished) = (None, false);
@@ -3940,7 +3947,7 @@ fn adopt_listed(
             .collect()
     };
     let has_mail: HashSet<Id> = if listed.iter().any(|f| f.holds_only) {
-        mb.messages.values().filter(|m| m.account == account).map(|m| m.folder).collect()
+        mb.messages.of_account(account).filter(|m| m.account == account).map(|m| m.folder).collect()
     } else {
         HashSet::new()
     };

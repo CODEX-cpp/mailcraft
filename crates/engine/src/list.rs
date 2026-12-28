@@ -359,6 +359,7 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
 pub(crate) fn messages_in_view(s: &Session) -> Box<dyn Iterator<Item = &Message> + '_> {
     let (everywhere, folders) = view_folders(s);
     if everywhere {
+        s.mailbox.messages.wake(None);
         return Box::new(s.mailbox.messages.values().map(|m| m.as_ref()).filter(move |m| !folders.contains(&m.folder)));
     }
     let mut out = looked_at(s, everywhere, &folders);
@@ -467,9 +468,13 @@ fn looked_at<'a>(s: &'a Session, everywhere: bool, folders: &HashSet<Id>) -> Vec
     let mb = &s.mailbox;
     match s.fresh_counts() {
         Some(counts) if !everywhere => {
+            folders.iter().for_each(|f| mb.messages.wake(Some(counts.ids(*f))));
             folders.iter().flat_map(|f| mb.messages.get_sorted(counts.ids(*f))).map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder)).collect()
         }
-        _ => mb.messages.values().map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder) != everywhere).collect(),
+        _ => {
+            mb.messages.wake(None);
+            mb.messages.values().map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder) != everywhere).collect()
+        }
     }
 }
 

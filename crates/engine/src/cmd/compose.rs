@@ -2391,14 +2391,7 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
                     FollowUpPlan::Days(d) => (now.saturating_add(i64::from(d).saturating_mul(86_400)), d),
                     FollowUpPlan::At(at) => (at, 0),
                 };
-                FollowUp {
-                    days,
-                    ..FollowUp::new(
-                        at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD)),
-                        true,
-                        s.mailbox.messages.keys().next_back().copied().unwrap_or(0),
-                    )
-                }
+                FollowUp { days, ..FollowUp::new(at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD)), true, s.mailbox.messages.last_id().unwrap_or(0)) }
             })
             .into(),
         send_at: c.send_at,

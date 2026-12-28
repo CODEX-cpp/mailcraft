@@ -635,7 +635,7 @@ pub fn mark_sending(mb: &mut Mailbox, account: Id, ids: &[Id]) -> bool {
 /// The answer of a run of `account` was taken in: what it sent is gone, and what it didn't send
 /// is known not to have gone, so no mark is left on its messages. Whether anything changed.
 pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
-    let marked: Vec<Id> = mb.messages.values().filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
+    let marked: Vec<Id> = mb.messages.of_account(account).filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
     for id in &marked {
         if let Ok(m) = mb.message_mut(*id) {
             m.sending = false;
@@ -652,7 +652,7 @@ pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
 pub fn hold_unanswered(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let jmap = mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
-    let mut marked: Vec<Id> = mb.messages.values().filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
+    let mut marked: Vec<Id> = mb.messages.of_account(account).filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
     marked.sort_unstable();
     for id in &marked {
         // (Its Bcc recipients' own messages may have gone before it stopped: CodeRabbit on #1116.)

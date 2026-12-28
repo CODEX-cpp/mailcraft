@@ -68,8 +68,12 @@ pub fn wanted(mb: &Mailbox, account: Id, now: Timestamp) -> HashMap<Id, Vec<u32>
     // time further off than the longest wait was set by a clock that was ahead: due now.)
     let due = |m: &Message| m.original_retry <= now || m.original_retry > now.saturating_add(LONGEST_WAIT);
     // In folder and UID order, so that which are asked for first doesn't change from run to run.
-    let mut marked: Vec<(Id, u32)> =
-        mb.messages.values().filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m)).map(|m| (m.folder, m.uid)).collect();
+    let mut marked: Vec<(Id, u32)> = mb
+        .messages
+        .with(mailcraft_model::messages::Trait::Refetch)
+        .filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m))
+        .map(|m| (m.folder, m.uid))
+        .collect();
     // And the bytes a message being moved into another account came as (#30), from the copy it
     // came from, which waits here to go ([`crate::cmd::mail::check_again::ask_source`]).
     marked.extend(moved_out(mb, account).into_iter().filter(|(_, id)| mb.message(*id).is_some_and(due)).map(|(at, _)| at));

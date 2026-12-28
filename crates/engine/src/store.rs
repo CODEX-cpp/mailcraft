@@ -4218,7 +4218,9 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
     let (mut group, chain) = index::Log::appended(Vec::new(), vault.as_deref().zip(d.chain.as_ref())).map_err(io_error)?;
     let mut records = 0u32;
     let (mut wanted, mut messages, mut relink) = (HashMap::new(), Vec::new(), Vec::new());
-    let gone = walk(&mailbox.messages, &d.messages, |id, m, was| {
+    let gone: Vec<Id> = d.messages.keys().copied().filter(|id| !mailbox.messages.contains_key(id)).collect();
+    let mut each = |id: &'m Id, m: &'m mailcraft_model::Mail| -> Result<(), String> {
+        let was = d.messages.get(id);
         progress.step();
         if was.is_some_and(|w| w.entry.of.is(m)) {
             return Ok(());
@@ -4238,7 +4240,15 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
         records = records.saturating_add(1);
         messages.push((*id, Msg { entry: MsgEntry { of: p.of, fp: p.fp, size }, parts: Stowed::of(&p.parts) }));
         Ok(())
-    })?;
+    };
+    for chunk in mailbox.messages.chunks().values() {
+        // (Mail put away is what the file says of it, nearly always: it isn't unpacked to see that.)
+        if chunk.is_away_as(|id| d.messages.get(&id).map(|w| &w.entry.of)) {
+            (0..chunk.ids().len()).for_each(|_| progress.step());
+            continue;
+        }
+        chunk.iter().try_for_each(|(id, m)| each(id, m))?;
+    }
     for id in &gone {
         index::delete(&mut group, (Coll::Message, *id)).map_err(io_error)?;
         records = records.saturating_add(1);

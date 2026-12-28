@@ -112,7 +112,7 @@ pub fn in_view(s: &Session) -> Option<GmailCategory> {
 fn sorted(s: &Session, folder: Id) -> bool {
     match s.fresh_counts() {
         Some(counts) => GmailCategory::SEARCHED.iter().any(|c| counts.gmail(folder, *c).total > 0),
-        None => s.mailbox.messages.values().any(|m| m.folder == folder && m.gmail_category.is_some_and(|c| c != GmailCategory::Primary)),
+        None => s.mailbox.messages.in_folder(folder).any(|m| m.folder == folder && m.gmail_category.is_some_and(|c| c != GmailCategory::Primary)),
     }
 }
 

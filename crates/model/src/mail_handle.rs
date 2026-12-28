@@ -41,7 +41,7 @@ impl Named {
 
 /// What every copy of one state of a message shares, whether it is in memory or put away.
 #[derive(Default)]
-struct Life {
+pub(crate) struct Life {
     named: OnceLock<Box<Named>>,
 }
 
@@ -59,7 +59,11 @@ impl Stamp {
 
     /// Whether this is the stamp of `mail` as it is now.
     pub fn is(&self, mail: &Mail) -> bool {
-        std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(&mail.life))
+        self.is_of(&mail.life)
+    }
+
+    pub(crate) fn is_of(&self, life: &Arc<Life>) -> bool {
+        std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(life))
     }
 
     /// `read` done with what the message names, while anything holds it and it is known
@@ -122,6 +126,16 @@ impl Mail {
     /// The message itself, copied when something else holds it too.
     pub fn into_message(this: Mail) -> Message {
         Arc::unwrap_or_clone(this.message)
+    }
+
+    /// What the copies of this state share, to give it back to the message taken out again.
+    pub(crate) fn life(&self) -> Arc<Life> {
+        self.life.clone()
+    }
+
+    /// The message as it was when `life` was taken from it.
+    pub(crate) fn again(life: Arc<Life>, message: Message) -> Mail {
+        Mail { life, message: Arc::new(message) }
     }
 
     /// Whether something else holds this state of the message.

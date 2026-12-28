@@ -73,7 +73,7 @@ fn a_token_refused_part_way_through_a_send_receive_is_renewed_once_and_kept() {
     assert_eq!(*asked.lock().unwrap(), ["ref", "ref-2"]);
     assert_eq!(server.state().requests.iter().filter(|r| r.status == 401).count(), 1);
     let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    assert_eq!(app.session.mailbox.messages.values().filter(|m| m.folder == inbox).count(), 120, "the walk went on to its end");
+    assert_eq!(app.session.mailbox.messages.in_folder(inbox).filter(|m| m.folder == inbox).count(), 120, "the walk went on to its end");
     assert!(app.session.sync_status.starts_with("Up to date"), "{}", app.session.sync_status);
 
     // The renewed sign-in is the one kept: the next run's renewal starts from its refresh token.

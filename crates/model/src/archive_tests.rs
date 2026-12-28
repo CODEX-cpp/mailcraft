@@ -3,8 +3,6 @@
 //! The online archive of an Exchange server account (#1818): one each, only an Exchange server
 //! account's, gone with its owner, and nothing of its folders or mail written to the file.
 
-use std::sync::Arc;
-
 use crate::*;
 
 fn exchange(mb: &mut Mailbox, email: &str) -> Id {

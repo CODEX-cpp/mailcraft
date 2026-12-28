@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
@@ -49,7 +49,7 @@ pub struct ServerIndex {
 /// [`crate::rules_due`] does (each chunk is held weakly there for the same reason).
 #[derive(Debug, Default)]
 struct MovingOut {
-    chunks: BTreeMap<Id, (Weak<Chunk>, Vec<(Id, String)>)>,
+    chunks: BTreeMap<Id, (ChunkStamp, Vec<(Id, String)>)>,
 }
 
 impl MovingOut {
@@ -58,11 +58,11 @@ impl MovingOut {
         let chunks = mb.messages.chunks();
         self.chunks.retain(|key, _| chunks.contains_key(key));
         for (key, chunk) in chunks {
-            if self.chunks.get(key).is_some_and(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))) {
+            if self.chunks.get(key).is_some_and(|(seen, _)| seen.is(chunk)) {
                 continue;
             }
             let moving = chunk.values().filter_map(|m| m.moving_out.as_ref().map(|out| (out.account, out.id.clone()))).collect();
-            self.chunks.insert(*key, (Arc::downgrade(chunk), moving));
+            self.chunks.insert(*key, (chunk.stamp(), moving));
         }
         self.chunks.values().flat_map(|(_, moving)| moving).filter(|(of, _)| *of == account).map(|(_, id)| id.clone()).collect()
     }
@@ -72,7 +72,10 @@ impl ServerIndex {
     fn rebuild(&mut self, mb: &Mailbox) {
         // (One being moved out of its account too: moved back, it is that server message again,
         // with nothing else to say that this is out of date, #2964 review.)
-        let out = mb.messages.values().filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, out.id.clone()), m.id)));
+        let out = mb
+            .messages
+            .with(mailcraft_model::messages::Trait::MovingOut)
+            .filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, out.id.clone()), m.id)));
         let there = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id)));
         self.ids = out.chain(there).collect();
         self.count = mb.messages.len();
@@ -769,8 +772,12 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
         }
     }
     // Put back after a refused copy, and gone from the server since: kept here instead (#451).
-    let returned: Vec<Id> =
-        mb.messages.values().filter(|m| m.account == account && m.returned > 0 && m.server.as_ref().is_some_and(|s| s.gone)).map(|m| m.id).collect();
+    let returned: Vec<Id> = mb
+        .messages
+        .of_account(account)
+        .filter(|m| m.account == account && m.returned > 0 && m.server.as_ref().is_some_and(|s| s.gone))
+        .map(|m| m.id)
+        .collect();
     for id in returned {
         super::graph_place::kept_instead(mb, id);
     }
@@ -821,7 +828,10 @@ fn moved_from_sent(mb: &Mailbox, account: Id, message_id: &str) -> Option<Id> {
 
 /// The message being moved out of `account` whose server copy is `id`.
 pub fn moving_out(mb: &Mailbox, account: Id, id: &str) -> Option<Id> {
-    mb.messages.values().find(|m| m.moving_out.as_ref().is_some_and(|out| out.account == account && out.id == id)).map(|m| m.id)
+    mb.messages
+        .with(mailcraft_model::messages::Trait::MovingOut)
+        .find(|m| m.moving_out.as_ref().is_some_and(|out| out.account == account && out.id == id))
+        .map(|m| m.id)
 }
 
 /// What the status bar says while a run is under way.
@@ -933,7 +943,7 @@ pub fn full_counts(mb: &Mailbox, account: Id, now: Timestamp) -> FullCounts {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
     let mut counts = FullCounts::default();
-    for m in mb.messages.values().filter(|m| m.account == account && (m.server.is_some() || m.unfetched) && window.within(m)) {
+    for m in mb.messages.of_account(account).filter(|m| m.account == account && (m.server.is_some() || m.unfetched) && window.within(m)) {
         counts.all = counts.all.saturating_add(1);
         if still_to_fetch(mb, m) {
             let size = m.server.as_ref().map_or(0, |s| s.size);

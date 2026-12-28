@@ -3,8 +3,6 @@
 //! What a [`ChunkFollower`] keeps is what reading every message afresh finds, through any run of
 //! changes, and only the chunks changed since are read for it.
 
-use std::sync::Arc;
-
 use proptest::prelude::*;
 
 use crate::chunk_follower::ChunkFollower;

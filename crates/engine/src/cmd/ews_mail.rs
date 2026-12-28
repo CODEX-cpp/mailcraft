@@ -813,7 +813,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             // (Of what is gone, a draft that waits to go up stays, as this computer's; and a message
             // put back after a refused copy is one run nearer to being any other: not counted.)
             let swept = |m: &mailcraft_model::Message| m.returned > 0 || m.server.as_ref().is_some_and(|s| s.gone);
-            to_save |= s.mailbox.messages.values().any(|m| m.account == account && swept(m));
+            to_save |= s.mailbox.messages.of_account(account).any(|m| m.account == account && swept(m));
             graph_down::sweep(&mut s.mailbox, account, None, &mut down);
         } else if archive_clean {
             // Only what the folders this run read said is gone goes: a mark left in a folder

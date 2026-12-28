@@ -24,8 +24,7 @@ const SHIFT: u32 = 10;
 /// How many consecutive ids a chunk holds.
 pub const CHUNK: u64 = 1 << SHIFT;
 
-/// The messages of one chunk of consecutive ids ([`Messages::chunks`]).
-pub type Chunk = BTreeMap<Id, crate::Mail>;
+pub use crate::chunk::{Chunk, ChunkStamp, Trait};
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT
@@ -104,6 +103,97 @@ impl Messages {
         chunk_of(id)
     }
 
+    /// The messages that have `what`, in order of id: chunks put away with none are passed over.
+    pub fn with(&self, what: Trait) -> impl Iterator<Item = &crate::Mail> {
+        self.chunks.values().filter(move |c| c.may_have(what)).flat_map(|c| c.values()).filter(move |m| what.of(m))
+    }
+
+    /// The messages in `folder`, in order of id: chunks put away with none are passed over.
+    pub fn in_folder(&self, folder: Id) -> impl Iterator<Item = &crate::Mail> {
+        self.chunks.values().filter(move |c| c.may_be_in(folder)).flat_map(|c| c.values()).filter(move |m| m.folder == folder)
+    }
+
+    /// The messages of `account`, in order of id: chunks put away with none are passed over.
+    pub fn of_account(&self, account: Id) -> impl Iterator<Item = &crate::Mail> {
+        self.chunks.values().filter(move |c| c.may_be_of(account)).flat_map(|c| c.values()).filter(move |m| m.account == account)
+    }
+
+    /// The ids in order, no chunk unpacked for them.
+    pub fn ids(&self) -> impl DoubleEndedIterator<Item = Id> {
+        self.chunks.values().flat_map(|c| c.ids())
+    }
+
+    /// Unpacks the chunks put away that hold one of `ids` (`None`: all of them), on several threads
+    /// where there are enough of them, for one about to go over many.
+    pub fn wake(&self, ids: Option<&[Id]>) {
+        const EACH: usize = 4;
+        let asleep: Vec<&Arc<Chunk>> = match ids {
+            None => self.chunks.values().filter(|c| c.is_away()).collect(),
+            Some(ids) => {
+                let keys: std::collections::BTreeSet<Id> = ids.iter().map(|id| chunk_of(*id)).collect();
+                keys.iter().filter_map(|k| self.chunks.get(k)).filter(|c| c.is_away()).collect()
+            }
+        };
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(asleep.len() / EACH);
+        if threads < 2 {
+            // (What reads them unpacks them.)
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            while let Some(c) = asleep.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                c.wake();
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 1..threads {
+                // (One that can't be started leaves its share to the others.)
+                let _ = std::thread::Builder::new().name("mail".into()).spawn_scoped(scope, work);
+            }
+            work();
+        });
+    }
+
+    /// Notes which chunks were read since the last look, for [`Messages::put_away`].
+    pub fn look(&self) {
+        self.chunks.values().for_each(|c| c.look());
+    }
+
+    /// [`Messages::look`] at the chunks that aren't those of `other` too.
+    pub fn look_apart_from(&self, other: &Messages) {
+        for (key, chunk) in &self.chunks {
+            if !other.chunks.get(key).is_some_and(|c| Arc::ptr_eq(c, chunk)) {
+                chunk.look();
+            }
+        }
+    }
+
+    /// Puts away the chunks nobody read between the last two looks, `most` of them at the most
+    /// ([`Chunk`]). What was put away, for the copies of the map kept to undo to
+    /// ([`Messages::follow`]).
+    pub fn put_away(&mut self, most: usize) -> PutAway {
+        let mut out = PutAway::default();
+        for (key, chunk) in &mut self.chunks {
+            if out.0.len() >= most {
+                break;
+            }
+            if let Some(packed) = chunk.put_away() {
+                *chunk = Arc::new(packed);
+                out.0.insert(*key, chunk.clone());
+            }
+        }
+        out
+    }
+
+    /// Puts away in this copy of the map what was in another, where the two share it.
+    pub fn follow(&mut self, away: &PutAway) {
+        for (key, packed) in &away.0 {
+            if let Some(chunk) = self.chunks.get_mut(key).filter(|c| Chunk::same(c, packed)) {
+                *chunk = packed.clone();
+            }
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -113,23 +203,23 @@ impl Messages {
     }
 
     pub fn contains_key(&self, id: &Id) -> bool {
-        self.get(id).is_some()
+        self.chunks.get(&chunk_of(*id)).is_some_and(|c| c.has(*id))
     }
 
     /// The message `id` to change: its chunk is this map's own from then on (a copy, while
     /// another map shares it).
     pub fn get_mut(&mut self, id: &Id) -> Option<&mut crate::Mail> {
         let chunk = self.chunks.get_mut(&chunk_of(*id))?;
-        if !chunk.contains_key(id) {
+        if !chunk.has(*id) {
             return None;
         }
         self.originals.stale.insert(chunk_of(*id));
-        Arc::make_mut(chunk).get_mut(id)
+        Chunk::make_mut(chunk).get_mut(id)
     }
 
     pub fn insert(&mut self, id: Id, message: crate::Mail) -> Option<crate::Mail> {
         self.originals.stale.insert(chunk_of(id));
-        let chunk = Arc::make_mut(self.chunks.entry(chunk_of(id)).or_default());
+        let chunk = Chunk::make_mut(self.chunks.entry(chunk_of(id)).or_insert_with(|| Arc::new(Chunk::new(Default::default()))));
         let was = chunk.insert(id, message);
         if was.is_none() {
             self.len = self.len.saturating_add(1);
@@ -140,11 +230,11 @@ impl Messages {
     pub fn remove(&mut self, id: &Id) -> Option<crate::Mail> {
         let key = chunk_of(*id);
         let chunk = self.chunks.get_mut(&key)?;
-        if !chunk.contains_key(id) {
+        if !chunk.has(*id) {
             return None;
         }
         self.originals.stale.insert(key);
-        let shared = Arc::make_mut(chunk);
+        let shared = Chunk::make_mut(chunk);
         let was = shared.remove(id);
         if shared.is_empty() {
             self.chunks.remove(&key);
@@ -182,13 +272,13 @@ impl Messages {
     /// Every message, to change: every chunk becomes this map's own (a copy of those shared).
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut crate::Mail> {
         self.originals.stale.extend(self.chunks.keys().copied());
-        self.chunks.values_mut().flat_map(|c| Arc::make_mut(c).values_mut())
+        self.chunks.values_mut().flat_map(|c| Chunk::make_mut(c).values_mut())
     }
 
     /// [`Messages::values_mut`] with the ids.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Id, &mut crate::Mail)> {
         self.originals.stale.extend(self.chunks.keys().copied());
-        self.chunks.values_mut().flat_map(|c| Arc::make_mut(c).iter_mut())
+        self.chunks.values_mut().flat_map(|c| Chunk::make_mut(c).iter_mut())
     }
 
     /// Keeps the messages `keep` says yes to. Only the chunks that lose one become this map's
@@ -201,7 +291,7 @@ impl Messages {
                 continue;
             }
             self.originals.stale.insert(*key);
-            let own = Arc::make_mut(chunk);
+            let own = Chunk::make_mut(chunk);
             for id in &gone {
                 own.remove(id);
             }
@@ -258,6 +348,11 @@ impl Messages {
         })
     }
 
+    /// The highest id, no chunk unpacked for it.
+    pub fn last_id(&self) -> Option<Id> {
+        self.chunks.values().next_back().and_then(|c| c.ids().last().copied())
+    }
+
     pub fn last_key_value(&self) -> Option<(&Id, &crate::Mail)> {
         self.chunks.values().next_back().and_then(|c| c.last_key_value())
     }
@@ -270,7 +365,7 @@ impl Messages {
     pub fn put_in_place_of(&mut self, id: Id, old: &crate::Mail, new: &crate::Mail, live: &Messages, done: &mut Replaced) -> bool {
         let key = chunk_of(id);
         let Some(chunk) = self.chunks.get_mut(&key) else { return false };
-        if let Some((_, _, after)) = done.chunks.iter().find(|(was, before, _)| *was == id && Arc::ptr_eq(before, chunk)) {
+        if let Some((_, _, after)) = done.chunks.iter().find(|(was, before, _)| *was == id && Chunk::same(before, chunk)) {
             *chunk = after.clone();
             self.originals.stale.insert(key);
             return true;
@@ -278,11 +373,11 @@ impl Messages {
         if !chunk.get(&id).is_some_and(|m| crate::Mail::same(m, old)) {
             return false;
         }
-        let mut own = Chunk::clone(chunk);
+        let mut own = crate::chunk::Held::clone(chunk);
         own.insert(id, new.clone());
         let after = match live.chunks.get(&key) {
             Some(theirs) if same_chunk(&own, theirs) => theirs.clone(),
-            _ => Arc::new(own),
+            _ => Arc::new(Chunk::new(own)),
         };
         done.chunks.push((id, chunk.clone(), after.clone()));
         *chunk = after;
@@ -301,7 +396,7 @@ impl Messages {
             match (was.peek(), is.peek()) {
                 (None, None) => break,
                 (Some((a, then)), Some((b, now))) if a == b => {
-                    if !Arc::ptr_eq(then, now) {
+                    if !Chunk::same(then, now) {
                         diff_chunks(then, now, &mut out);
                     }
                     was.next();
@@ -334,8 +429,18 @@ pub struct Replaced {
     chunks: Vec<(Id, Arc<Chunk>, Arc<Chunk>)>,
 }
 
+/// The chunks [`Messages::put_away`] put away.
+#[derive(Default)]
+pub struct PutAway(BTreeMap<Id, Arc<Chunk>>);
+
+impl PutAway {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// Whether two chunks hold the same messages, each the same allocation.
-fn same_chunk(a: &Chunk, b: &Chunk) -> bool {
+fn same_chunk(a: &crate::chunk::Held, b: &crate::chunk::Held) -> bool {
     a.len() == b.len() && a.iter().zip(b.iter()).all(|((x, m), (y, n))| x == y && crate::Mail::same(m, n))
 }
 
@@ -447,7 +552,8 @@ impl IntoIterator for Messages {
     >;
     fn into_iter(self) -> Self::IntoIter {
         fn each(c: Arc<Chunk>) -> btree_map::IntoIter<Id, crate::Mail> {
-            Arc::unwrap_or_clone(c).into_iter()
+            let mut c = c;
+            std::mem::take(Chunk::make_mut(&mut c)).into_iter()
         }
         self.chunks.into_values().flat_map(each as fn(Arc<Chunk>) -> btree_map::IntoIter<Id, crate::Mail>)
     }

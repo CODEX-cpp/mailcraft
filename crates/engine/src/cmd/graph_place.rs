@@ -120,7 +120,11 @@ pub(crate) fn held_for_this_computer(s: &Session, account: Id) -> Vec<String> {
         mailcraft_model::Pending::Move { message, .. } if p.account() == account => Some(*message),
         _ => None,
     });
-    let out = mb.messages.values().filter(|m| m.moving_out.as_ref().is_some_and(|o| o.account == account)).map(|m| m.id);
+    let out = mb
+        .messages
+        .with(mailcraft_model::messages::Trait::MovingOut)
+        .filter(|m| m.moving_out.as_ref().is_some_and(|o| o.account == account))
+        .map(|m| m.id);
     moved.chain(out).filter_map(|id| mb.message(id)).filter(|m| local(m)).take(MAX_PLACES).filter_map(|m| s.held_notice(m).flatten()).collect()
 }
 

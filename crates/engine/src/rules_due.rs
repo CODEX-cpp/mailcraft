@@ -19,14 +19,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::{Id, Messages};
 
 #[derive(Default)]
 pub(crate) struct RulesDue {
     /// Per chunk: the chunk as it was looked into, held weakly, and its messages here whole whose
     /// rules wait, in order of id.
-    chunks: BTreeMap<Id, (Weak<Chunk>, Vec<Id>)>,
+    chunks: BTreeMap<Id, (ChunkStamp, Vec<Id>)>,
     /// The chunks of those above that hold a message with a snooze, waiting or come back.
     snoozed: BTreeSet<Id>,
     /// How many messages were looked at ([`crate::Session::rules_due_checks`]).
@@ -64,7 +64,7 @@ impl RulesDue {
         self.chunks.retain(|key, _| chunks.contains_key(key));
         self.snoozed.retain(|key| chunks.contains_key(key));
         for (key, chunk) in chunks {
-            if self.chunks.get(key).is_some_and(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))) {
+            if self.chunks.get(key).is_some_and(|(seen, _)| seen.is(chunk)) {
                 continue;
             }
             let due = chunk.iter().filter(|(_, m)| m.rules_due()).map(|(id, _)| *id).collect();
@@ -74,7 +74,7 @@ impl RulesDue {
                 self.snoozed.remove(key);
             }
             self.checked = self.checked.saturating_add(chunk.len() as u64);
-            self.chunks.insert(*key, (Arc::downgrade(chunk), due));
+            self.chunks.insert(*key, (chunk.stamp(), due));
         }
     }
 }

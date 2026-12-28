@@ -82,6 +82,7 @@ impl FolderCounts {
         let mut folders: HashMap<Id, InFolder> = HashMap::with_capacity(mb.folders.len());
         let mut accounts: HashMap<Id, Held> = HashMap::with_capacity(mb.accounts.len());
         let mut gmail: HashMap<(Id, GmailCategory), Held> = HashMap::new();
+        mb.messages.wake(None);
         for m in mb.messages.values() {
             let f = folders.entry(m.folder).or_default();
             f.held.add(m.read);
@@ -300,6 +301,11 @@ pub(crate) struct Seen {
 impl Seen {
     pub(crate) fn new(counts: &Arc<FolderCounts>, messages: &mailcraft_model::Messages) -> Seen {
         Seen { counts: Arc::downgrade(counts), messages: messages.clone() }
+    }
+
+    /// Mail put away in the mailbox is put away here too.
+    pub(crate) fn follow(&mut self, away: &mailcraft_model::messages::PutAway) {
+        self.messages.follow(away);
     }
 
     /// Whether `counts` are what was counted of these messages.

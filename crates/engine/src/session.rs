@@ -4562,6 +4562,38 @@ impl Session {
         self.resident_bytes = self.resident_bytes.saturating_sub(freed);
     }
 
+    /// Notes which mail was read since the last look, for [`Session::put_mail_away`].
+    pub fn look_at_mail(&self) {
+        self.mailbox.messages.look();
+        // (A chunk the mailbox has too was looked at there: its copies are the same one.)
+        for step in self.history.iter().chain(&self.redo) {
+            step.mailbox.messages.look_apart_from(&self.mailbox.messages);
+        }
+    }
+
+    /// Packs in memory `most` chunks of the mail nobody read between the last two looks
+    /// ([`mailcraft_model::messages::Chunk`]), in the mailbox and in the copies of it kept to undo
+    /// to alike. Whether there may be more. Nothing of what the mailbox says changes, and what
+    /// needs a message unpacks it by itself.
+    pub fn put_mail_away(&mut self, most: usize) -> bool {
+        // (What a running command or search holds is about to be read again.)
+        if self.swaps.is_some() || self.search_pass.is_some() {
+            return false;
+        }
+        // (What only a step still has as it was is put away there.)
+        let steps = self.history.iter_mut().chain(self.redo.iter_mut()).map(|step| &mut step.mailbox.messages);
+        let away = std::iter::once(&mut self.mailbox.messages).chain(steps).map(|m| m.put_away(most)).find(|away| !away.is_empty());
+        let Some(away) = away else { return false };
+        self.mailbox.messages.follow(&away);
+        for step in self.history.iter_mut().chain(self.redo.iter_mut()) {
+            step.mailbox.messages.follow(&away);
+        }
+        if let Some(seen) = &mut self.counts_seen {
+            seen.follow(&away);
+        }
+        true
+    }
+
     /// Let go of the content brought into messages, from the message after `from` (from the
     /// first: `None`) on, as the budget does ([`Session::evict`]): a message whose body or files
     /// are in memory and safely on disk as they are goes back to naming them, and its Undo and

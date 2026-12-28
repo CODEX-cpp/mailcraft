@@ -114,7 +114,7 @@ fn until(app: &mut MailApp, done: &dyn Fn(&MailApp) -> bool) {
 /// The account's message with this subject: its id, its folder, and whether it is still to be
 /// fetched whole.
 fn here(app: &MailApp, account: Id, subject: &str) -> Option<(Id, Id, bool)> {
-    app.session.mailbox.messages.values().find(|m| m.account == account && m.subject == subject).map(|m| (m.id, m.folder, m.unfetched))
+    app.session.mailbox.messages.of_account(account).find(|m| m.account == account && m.subject == subject).map(|m| (m.id, m.folder, m.unfetched))
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn the_window_reads_a_jmap_account_and_fetches_what_is_opened_or_answered_whole(
 
     // In the background, the rest of the Inbox.
     app.session.sync_progress.full_paused = false;
-    until(&mut app, &|app| app.session.mailbox.messages.values().filter(|m| m.folder == inbox_here).all(|m| !m.unfetched));
+    until(&mut app, &|app| app.session.mailbox.messages.in_folder(inbox_here).filter(|m| m.folder == inbox_here).all(|m| !m.unfetched));
     assert!(app.session.mailbox.message(here(&app, account, "Agenda").unwrap().0).unwrap().body.text.contains("Hello about Agenda."));
 }
 

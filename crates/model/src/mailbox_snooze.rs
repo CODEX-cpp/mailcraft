@@ -15,7 +15,6 @@ use std::collections::HashSet;
 
 /// Why a JMAP account's server mail is refused a snooze for now.
 const JMAP_NOT_YET: &str = "A JMAP account's mail can't be snoozed yet.";
-use std::sync::Arc;
 
 use mailcraft_time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -166,7 +165,7 @@ impl Mailbox {
                 return Err(invalid("this message is in the Snoozed folder already"));
             }
         }
-        let watermark = self.messages.keys().next_back().copied().unwrap_or(0);
+        let watermark = self.messages.last_id().unwrap_or(0);
         let mut moves = Vec::with_capacity(ids.len());
         let mut snoozes = Vec::with_capacity(ids.len());
         for id in &ids {
@@ -209,15 +208,19 @@ impl Mailbox {
     /// Messages waiting in a Snoozed folder whose Return time is `now` or earlier, the earliest
     /// first. Only those that could come back.
     pub fn due_snoozes(&self, now: Timestamp) -> Vec<Id> {
-        let mut due: Vec<(Timestamp, Id)> =
-            self.messages.values().filter(|m| self.waits(m)).filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id))).collect();
+        let mut due: Vec<(Timestamp, Id)> = self
+            .messages
+            .with(crate::messages::Trait::Snooze)
+            .filter(|m| self.waits(m))
+            .filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id)))
+            .collect();
         due.sort_unstable();
         due.into_iter().map(|(_, id)| id).collect()
     }
 
     /// Whether any message waits for its Return time.
     pub fn has_snoozed(&self) -> bool {
-        self.messages.values().any(|m| m.snooze.is_some_and(|s| s.waiting()))
+        self.messages.with(crate::messages::Trait::Snooze).any(|m| m.snooze.is_some_and(|s| s.waiting()))
     }
 
     /// Bring each of `ids` that waits in a Snoozed folder back, at `now`, in one move: to the
@@ -296,7 +299,7 @@ impl Mailbox {
 
     /// Whether any message has a snooze, waiting or come back.
     pub fn has_snoozes(&self) -> bool {
-        self.messages.values().any(|m| m.snooze.is_some())
+        self.messages.with(crate::messages::Trait::Snooze).any(|m| m.snooze.is_some())
     }
 
     /// Whether the server is still to confirm that `m` lies where it was moved to: a move waits

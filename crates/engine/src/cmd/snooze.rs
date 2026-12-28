@@ -166,7 +166,8 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
         .collect();
     let mut changed = settled.any();
     let mb = &s.mailbox;
-    let waiting: Vec<&Message> = mb.messages.values().map(|m| m.as_ref()).filter(|m| m.snooze.is_some_and(|z| z.waiting())).collect();
+    let waiting: Vec<&Message> =
+        mb.messages.with(mailcraft_model::messages::Trait::Snooze).map(|m| m.as_ref()).filter(|m| m.snooze.is_some_and(|z| z.waiting())).collect();
     let back = match waiting.iter().filter_map(|m| m.snooze.map(|z| z.after_id)).min() {
         Some(oldest) => arrived_for(mb, &waiting, oldest),
         None => Vec::new(),

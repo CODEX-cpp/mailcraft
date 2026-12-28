@@ -55,7 +55,7 @@ fn the_archive_appears_and_is_read_with_the_owners_sign_in() {
     let year = app.session.mailbox.folders.iter().find(|f| f.account == archive && f.name == "2019").map(|f| f.id).unwrap();
     app.session.view.folder = year;
     send_receive(&mut app, json!({"account": archive}));
-    assert!(app.session.mailbox.messages.values().any(|m| m.account == archive && m.subject == "Budget 2019"));
+    assert!(app.session.mailbox.messages.of_account(archive).any(|m| m.account == archive && m.subject == "Budget 2019"));
     assert!(!app.archive_read_failed(archive));
     assert!(server.standin.state().writes.is_empty(), "reading writes nothing");
 
@@ -96,7 +96,7 @@ fn with_archive_read(server: &crate::ews_mail_flow::Server) -> (MailApp, Id, Id,
 }
 
 fn find(app: &MailApp, account: Id, subject: &str) -> Id {
-    app.session.mailbox.messages.values().find(|m| m.account == account && m.subject == subject).map(|m| m.id).unwrap()
+    app.session.mailbox.messages.of_account(account).find(|m| m.account == account && m.subject == subject).map(|m| m.id).unwrap()
 }
 
 #[test]

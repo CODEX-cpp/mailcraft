@@ -23,7 +23,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};
 use mailcraft_model::{AccountKind, FlagStatus, Folder, FolderKind, Id, Mailbox, Message, Queued};
 use mailcraft_time::{DateTime, Timestamp};
@@ -59,7 +59,7 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
     let sent_items = mb.folder_of_kind(account, FolderKind::Sent);
     let chunks = mb.messages.chunks();
     let known = s.walk_memo.known(account, WalkContext::of(s, account), chunks);
-    let mut found: Vec<(Id, Weak<Chunk>, Found)> = Vec::new();
+    let mut found: Vec<(Id, ChunkStamp, Found)> = Vec::new();
     let mut moving_out: HashSet<Id> = known.iter().filter(|(_, f)| f.moving_out).map(|(k, _)| *k).collect();
     let mut drafts = 0usize;
     // Where each folder's mail goes on the server, worked out once per folder: [`destination`]
@@ -114,7 +114,7 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
         } else {
             moving_out.remove(key);
         }
-        found.push((*key, Arc::downgrade(chunk), here));
+        found.push((*key, chunk.stamp(), here));
     }
     s.walk_memo.note(account, found);
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
@@ -225,7 +225,7 @@ impl WalkContext {
 /// ([`message_changes`]). In memory only; asked through `&Session`, hence the lock.
 #[derive(Debug, Default)]
 pub(crate) struct WalkMemo {
-    kept: Mutex<HashMap<Id, (WalkContext, BTreeMap<Id, (Weak<Chunk>, Found)>)>>,
+    kept: Mutex<HashMap<Id, (WalkContext, BTreeMap<Id, (ChunkStamp, Found)>)>>,
 }
 
 impl WalkMemo {
@@ -238,12 +238,12 @@ impl WalkMemo {
             *was = context;
             found.clear();
         }
-        found.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))));
+        found.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| seen.is(chunk)));
         found.iter().map(|(key, (_, f))| (*key, *f)).collect()
     }
 
     /// What a walk found in the chunks it looked into.
-    fn note(&self, account: Id, walked: Vec<(Id, Weak<Chunk>, Found)>) {
+    fn note(&self, account: Id, walked: Vec<(Id, ChunkStamp, Found)>) {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let (_, found) = kept.entry(account).or_default();
         for (key, seen, f) in walked {
@@ -584,8 +584,11 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
         MessageChange::Copy { copy, id, to, to_folder, .. } => {
             let to_name = folder_name(mb, account, to, *to_folder);
             mb.queued.retain(|q| !matches!(q, Queued::CopyMessage { account: a, copy: c, .. } if *a == account && c == copy));
-            let source =
-                mb.messages.values().find(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == *id)).and_then(|m| m.server.clone());
+            let source = mb
+                .messages
+                .of_account(account)
+                .find(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == *id))
+                .and_then(|m| m.server.clone());
             match &done.outcome {
                 MessageOutcome::Done { folder, id: made, .. } if !made.is_empty() => {
                     let folder = if folder.is_empty() { to.clone() } else { folder.clone() };
@@ -678,7 +681,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
 pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box<Message>>, there: Option<&GraphMessage>) -> String {
     let subject = kept.as_ref().map(|m| m.subject.clone()).or_else(|| there.map(|t| t.subject.clone())).unwrap_or_default();
     // Back already (it came down again meanwhile): nothing to do.
-    if mb.messages.values().any(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)) {
+    if mb.messages.of_account(account).any(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)) {
         return subject;
     }
     let there = there.filter(|t| t.server.id == id);

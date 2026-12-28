@@ -91,7 +91,7 @@ pub fn fetch_queue(
 pub fn full_counts(mb: &Mailbox, account: Id, now: Timestamp) -> FullCounts {
     let window = OfflineWindow::of(mb, now);
     let mut counts = FullCounts::default();
-    for m in mb.messages.values().filter(|m| m.account == account && m.uid != 0 && window.within(m)) {
+    for m in mb.messages.of_account(account).filter(|m| m.account == account && m.uid != 0 && window.within(m)) {
         counts.all = counts.all.saturating_add(1);
         counts.waiting = counts.waiting.saturating_add(usize::from(m.unfetched));
     }

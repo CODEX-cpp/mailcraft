@@ -3297,7 +3297,7 @@ impl Mailbox {
     }
 
     pub fn messages_in(&self, folder: Id) -> impl Iterator<Item = &crate::Mail> {
-        self.messages.values().filter(move |m| m.folder == folder)
+        self.messages.in_folder(folder)
     }
 
     pub fn count(&self, folder: Id) -> usize {
@@ -3706,7 +3706,7 @@ impl Mailbox {
             }
         }
         let imap = first.into_iter().filter(|(id, account)| self.message(*id).is_some_and(|m| m.account != *account)).map(|(id, _)| id);
-        self.messages.values().filter(|m| m.moving_out.is_some()).map(|m| m.id).chain(imap).collect()
+        self.messages.with(crate::messages::Trait::MovingOut).filter(|m| m.moving_out.is_some()).map(|m| m.id).chain(imap).collect()
     }
 
     /// Whether a server has the original of `id` elsewhere than where it lies here: it is being

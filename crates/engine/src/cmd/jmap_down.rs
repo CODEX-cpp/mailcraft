@@ -71,7 +71,7 @@ pub(crate) fn is_id(id: &str) -> bool {
 pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: usize) -> Vec<JmapKnown> {
     let wanted = |mailbox: &str| only.is_none_or(|only| only.iter().any(|id| id == mailbox));
     let mut by_mailbox: HashMap<&str, Vec<(i64, Id, &str)>> = HashMap::new();
-    for m in mb.messages.values().filter(|m| m.account == account) {
+    for m in mb.messages.of_account(account).filter(|m| m.account == account) {
         let Some(server) = m.server.as_ref() else { continue };
         if is_id(&server.id) && is_id(&server.folder) && wanted(server.folder.as_str()) {
             by_mailbox.entry(server.folder.as_str()).or_default().push((m.received, m.id, server.id.as_str()));
@@ -415,7 +415,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     }
     let listed: HashSet<&str> = listing.folders.iter().map(|f| f.id.as_str()).collect();
     let only_here: HashSet<Id> =
-        mb.messages.values().filter(|m| m.account == account && (m.server.is_none() || draft_here(m))).map(|m| m.folder).collect();
+        mb.messages.of_account(account).filter(|m| m.account == account && (m.server.is_none() || draft_here(m))).map(|m| m.folder).collect();
     // The folders whose mailbox is gone, by the id the server gave the mailbox; and which of them stay.
     let mut dropped: HashMap<String, Id> = HashMap::new();
     let mut kept: HashSet<Id> = HashSet::new();

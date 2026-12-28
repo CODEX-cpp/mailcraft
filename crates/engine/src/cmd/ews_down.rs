@@ -491,7 +491,7 @@ fn keep_left_out(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opt
     let mut only_here: Vec<Id> = Vec::new();
     // (A draft whose server copy lies in another folder of the account's, and that folder here.)
     let mut back: Vec<(Id, Id)> = Vec::new();
-    for m in mb.messages.values().filter(|m| m.account == account && folders.contains(&m.folder)) {
+    for m in mb.messages.of_account(account).filter(|m| m.account == account && folders.contains(&m.folder)) {
         match &m.server {
             None => only_here.push(m.id),
             Some(server) if super::jmap_down::draft_here(m) => {

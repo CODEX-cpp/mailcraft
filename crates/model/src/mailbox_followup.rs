@@ -136,7 +136,7 @@ fn norm(email: &str) -> String {
 impl Mailbox {
     /// Whether any message has a reminder (cheap enough to ask every minute).
     pub fn has_follow_ups(&self) -> bool {
-        self.messages.values().any(|m| m.follow_up.is_some_and(|f| !f.dismissed))
+        self.messages.with(crate::messages::Trait::FollowUp).any(|m| m.follow_up.is_some_and(|f| !f.dismissed))
     }
 
     /// Whether `m` is mail the owner sent (in Sent Items or waiting in the Outbox), with someone
@@ -172,7 +172,7 @@ impl Mailbox {
             return Err(invalid("a draft can't have a reminder: send it first, or use Follow Up in the message itself"));
         }
         let at = at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD));
-        let watermark = self.messages.keys().next_back().copied().unwrap_or(0);
+        let watermark = self.messages.last_id().unwrap_or(0);
         let mut done = 0;
         for id in ids {
             let m = self.message_mut(*id)?;
@@ -236,8 +236,11 @@ impl Mailbox {
     /// The messages whose reminder is showing at `now` (raised, not dismissed, not put off), the
     /// earliest first, at most 100.
     pub fn due_follow_ups(&self, now: Timestamp) -> Vec<Id> {
-        let mut due: Vec<(Timestamp, Id)> =
-            self.messages.values().filter_map(|m| m.follow_up.filter(|f| f.showing(now)).map(|f| (f.at, m.id))).collect();
+        let mut due: Vec<(Timestamp, Id)> = self
+            .messages
+            .with(crate::messages::Trait::FollowUp)
+            .filter_map(|m| m.follow_up.filter(|f| f.showing(now)).map(|f| (f.at, m.id)))
+            .collect();
         due.sort_unstable();
         due.truncate(100);
         due.into_iter().map(|(_, id)| id).collect()
@@ -247,7 +250,7 @@ impl Mailbox {
     /// raise, or to end (its flag was cleared elsewhere, its message deleted). A walk of the
     /// reminders alone, so that nothing is copied or looked through while nothing is due.
     pub fn follow_up_work(&self, now: Timestamp) -> bool {
-        self.messages.values().any(|m| {
+        self.messages.with(crate::messages::Trait::FollowUp).any(|m| {
             m.follow_up.filter(|f| !f.dismissed).is_some_and(|f| {
                 let ended = (!f.if_no_reply || f.raised.is_some()) && m.flag != FlagStatus::Flagged;
                 ended || self.in_deleted_or_gone(m) || (f.raised.is_none() && f.at <= now && !self.unsent(m))
@@ -342,7 +345,8 @@ impl Mailbox {
         if !self.follow_up_work(now) {
             return settled;
         }
-        let with: Vec<Id> = self.messages.values().filter(|m| m.follow_up.is_some_and(|f| !f.dismissed)).map(|m| m.id).collect();
+        let with: Vec<Id> =
+            self.messages.with(crate::messages::Trait::FollowUp).filter(|m| m.follow_up.is_some_and(|f| !f.dismissed)).map(|m| m.id).collect();
         // Due, "if nobody replies": looked through the mail once, for all of them.
         let mut asking: Vec<(Id, Id)> = Vec::new();
         let mut due: Vec<Id> = Vec::new();

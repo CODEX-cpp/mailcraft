@@ -38,7 +38,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::messages::{Chunk, ChunkStamp};
 use mailcraft_model::{Id, Joined, Mailbox, Message, ThreadIndex, ThreadKey};
 
 use crate::Session;
@@ -138,7 +138,7 @@ pub(crate) struct Kept {
 /// its messages, in order of id, what was seen of it.
 struct SeenChunk {
     key: Id,
-    chunk: Weak<Chunk>,
+    chunk: ChunkStamp,
     messages: Vec<Seen>,
 }
 
@@ -291,7 +291,7 @@ fn seen_chunks<'a>(chunks: &[(&Id, &'a Arc<Chunk>)]) -> (Vec<SeenChunk>, Vec<Vec
             }
             messages.push(Seen { id: *id, message: m.stamp(), hash: grouping_hash(m), topic });
         }
-        seen.push(SeenChunk { key: **key, chunk: Arc::downgrade(chunk), messages });
+        seen.push(SeenChunk { key: **key, chunk: chunk.stamp(), messages });
     }
     (seen, entries)
 }
@@ -411,7 +411,7 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
         }
         let before = old.next_if(|c| c.key == *key);
         let before = match before {
-            Some(same) if std::ptr::eq(same.chunk.as_ptr(), Arc::as_ptr(chunk)) => {
+            Some(same) if same.chunk.is(chunk) => {
                 now_seen.push(same);
                 continue;
             }
@@ -451,7 +451,7 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
         for left in was {
             went(left, &mut gone, &mut changed);
         }
-        now_seen.push(SeenChunk { key: *key, chunk: Arc::downgrade(chunk), messages });
+        now_seen.push(SeenChunk { key: *key, chunk: chunk.stamp(), messages });
     }
     for before in old {
         for was in before.messages {
@@ -584,7 +584,7 @@ impl Session {
         let chunks = self.mailbox.messages.chunks();
         let current = kept.seen.len() == chunks.len()
             && kept.seen.iter().zip(chunks).all(|(seen, (_, chunk))| {
-                std::ptr::eq(seen.chunk.as_ptr(), Arc::as_ptr(chunk))
+                seen.chunk.is(chunk)
                     && seen.messages.len() == chunk.len()
                     && seen.messages.iter().zip(chunk.iter()).all(|(was, (_, now))| was.message.is(now))
             });

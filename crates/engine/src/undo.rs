@@ -616,7 +616,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     shared_categories_stay(&mut out, touched, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
-    for m in now.messages.values().filter(|m| m.sending) {
+    for m in now.messages.with(mailcraft_model::messages::Trait::Sending).filter(|m| m.sending) {
         out.messages.insert(m.id, m.clone());
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();

@@ -42,7 +42,7 @@ fn run(s: &mut Session, account: Id, each: &mut dyn FnMut(&mut Session, usize, &
 /// The server ids of the account's messages here, and whether any came twice.
 fn here(s: &Session, account: Id) -> (HashSet<String>, usize) {
     let ids: Vec<String> =
-        s.mailbox.messages.values().filter(|m| m.account == account).filter_map(|m| m.server.as_ref().map(|s| s.id.clone())).collect();
+        s.mailbox.messages.of_account(account).filter(|m| m.account == account).filter_map(|m| m.server.as_ref().map(|s| s.id.clone())).collect();
     let count = ids.len();
     (ids.into_iter().collect(), count)
 }
@@ -84,7 +84,7 @@ fn two_hundred_thousand_messages_interrupted_three_times_arrive_once_each() {
     // Meanwhile: a message here is fetched and flagged here; on the server it is marked read and
     // moved to Projects; another is deleted there.
     let (moved, flagged_id) = {
-        let m = s.mailbox.messages.values().find(|m| m.account == account && m.server.is_some()).unwrap().clone();
+        let m = s.mailbox.messages.of_account(account).find(|m| m.account == account && m.server.is_some()).unwrap().clone();
         let mm = s.mailbox.message_mut(m.id).unwrap();
         mm.unfetched = false;
         mm.body.text = "The whole of it, fetched.".into();
@@ -139,11 +139,11 @@ fn two_hundred_thousand_messages_interrupted_three_times_arrive_once_each() {
     assert_eq!(m.folder, projects);
     assert_eq!((m.body.text.as_str(), m.unfetched, m.flag, m.read), ("The whole of it, fetched.", false, FlagStatus::Flagged, true));
     // Everything else came as headers and a preview.
-    assert!(s.mailbox.messages.values().filter(|m| m.account == account && m.id != flagged_id).all(|m| m.unfetched));
+    assert!(s.mailbox.messages.of_account(account).filter(|m| m.account == account && m.id != flagged_id).all(|m| m.unfetched));
 
     // 4. A link the server forgot: the folder is listed afresh, and only what a complete listing
     // lacks goes.
-    let gone_meanwhile = server.state().mailbox.messages.values().find(|m| m.folder == archive_there).unwrap().id.clone();
+    let gone_meanwhile = server.state().mailbox.messages.in_folder(archive_there).find(|m| m.folder == archive_there).unwrap().id.clone();
     {
         let mut state = server.state();
         state.mailbox.forget_links();

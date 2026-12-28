@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
-use crate::{FolderKind, Id, Message, ModelError};
+use crate::{FolderKind, Id, ModelError};
 
 // How many times `Mailbox::move_each` was called on this thread: for the tests of what moves
 // messages in one go, like `ThreadIndex::work`.

@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use std::sync::Arc;
 
 use crate::mailbox::{MAX_ACCOUNTS, MAX_CATEGORIES, MAX_FOLDERS};
 use crate::*;

@@ -21,6 +21,8 @@
 //! With the window in sight only the word index goes, once nothing was searched for
 //! [`UNSEARCHED`] seconds ([`unsearched`]).
 //!
+//! In sight or not, the mail nobody reads is packed in memory a chunk at a time ([`put_mail_away`]).
+//!
 //! `MAILCRAFT_FLUSH_AFTER_SECS` sets another wait, in seconds (for measuring,
 //! `docs/control-protocol.md`).
 
@@ -38,6 +40,13 @@ pub const UNSEARCHED: f64 = 120.0;
 
 /// Messages let go of in one run of the logic: the rest in the next runs.
 const SLICE: usize = 256;
+
+/// Seconds between two looks at which mail was read ([`put_mail_away`]): what two in a row find
+/// unread is packed.
+const LOOK: f64 = 20.0;
+
+/// Milliseconds between one chunk packed and the next, so that no frame waits for two.
+const NEXT_CHUNK: f64 = 100.0;
 
 /// How long a wait is before trying again while something is at work, in seconds.
 const BUSY_AGAIN: f64 = 30.0;
@@ -57,6 +66,9 @@ pub struct OutOfSight {
     done: bool,
     /// When a search was last in the box, or something was at work, the window in sight.
     searched: Option<f64>,
+    /// When the next look at which mail was read is due, and the next chunk to pack.
+    mail_look: f64,
+    mail_next: Option<f64>,
 }
 
 impl OutOfSight {
@@ -112,19 +124,37 @@ fn kept(app: &MailApp) -> HashSet<Id> {
 /// let go of what is kept only to show things quickly again, a slice at a time. Coming back into
 /// sight starts the wait again.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    put_mail_away(app, ctx, crate::now_ms());
     if !window_out_of_sight(ctx, app.window_hidden) {
         // Back in sight, a search left in the box is worked out from the index again; without one
         // the index stays away until something is searched for.
         if app.out_of_sight.since.is_some() && !app.session.view.search.trim().is_empty() {
             app.session.wake_words();
         }
-        let last = app.out_of_sight.searched;
-        app.out_of_sight = OutOfSight { searched: last, ..OutOfSight::default() };
+        let OutOfSight { searched, mail_look, mail_next, .. } = app.out_of_sight;
+        app.out_of_sight = OutOfSight { searched, mail_look, mail_next, ..OutOfSight::default() };
         unsearched(app, ctx, crate::now_ms());
         return;
     }
     let now = crate::now_ms();
     tick_at(app, ctx, now, after());
+}
+
+/// Packs in memory, a chunk at a time, the mail nobody read for a while (#2883); it is unpacked
+/// by itself when something reads it. Nothing is packed while mail comes or a save runs, which go
+/// over it.
+pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
+    if now >= app.out_of_sight.mail_look {
+        app.session.look_at_mail();
+        app.out_of_sight.mail_look = now + LOOK * 1000.0;
+        app.out_of_sight.mail_next = Some(now);
+    }
+    if app.out_of_sight.mail_next.is_some_and(|at| now >= at) {
+        let more = busy(app).is_none() && app.session.put_mail_away(1);
+        app.out_of_sight.mail_next = more.then_some(now + NEXT_CHUNK);
+    }
+    let due = app.out_of_sight.mail_next.unwrap_or(app.out_of_sight.mail_look).min(app.out_of_sight.mail_look);
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(((due - now) / 1000.0).clamp(0.02, LOOK)));
 }
 
 /// The window in sight, at the time `now`: the word index goes once nothing was searched for
