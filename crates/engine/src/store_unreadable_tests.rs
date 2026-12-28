@@ -418,6 +418,37 @@ fn what_was_to_go_never_goes_from_a_copy_made_without_one_of_its_files() {
     }
 }
 
+/// Moved between accounts with a file missing, a message isn't put on the new one's server from a
+/// copy, nor is its original deleted from the old one's: that is all there is of the file.
+#[test]
+fn what_was_being_moved_takes_no_other_copys_place_from_a_copy_made_without_one_of_its_files() {
+    let server = json!({"email": "sam@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}});
+    for onto_server in [true, false] {
+        for gone in PARTS {
+            let why = format!("{gone:?}, onto a server: {onto_server}");
+            let tmp = Temp::new("copy-without-file-moved");
+            let from = if onto_server { AccountKind::Local } else { AccountKind::Imap };
+            let (mut s, a, id) = with_gone(&tmp, from, FolderKind::Inbox, &[bytes_of(gone)], false, |m| m.uid = if onto_server { 0 } else { 5 });
+            let other = if onto_server { server.clone() } else { json!({"email": "sam@example.org"}) };
+            let b = s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+            let imap = if onto_server { b } else { a };
+            let inbox = s.mailbox.folder_of_kind(imap, FolderKind::Inbox).unwrap();
+            let f = s.mailbox.folder_mut(inbox).unwrap();
+            (f.remote, f.uid_validity) = ("INBOX".into(), 7);
+            let to = s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap();
+            s.run("mail.move", &json!({"ids": [id], "folder": to})).unwrap();
+            // What a run would do to a server: put the message there, or delete its original.
+            let does = |s: &Session| {
+                let r = crate::cmd::account::sync_request(s, imap).unwrap();
+                (r.places.len(), r.ops.len())
+            };
+            assert_eq!(does(&copied(&tmp, &mut s)), (0, 0), "{why}");
+            put_back(&s, &bytes_of(gone));
+            assert_eq!(does(&copied(&tmp, &mut s)), if onto_server { (1, 0) } else { (0, 1) }, "{why}");
+        }
+    }
+}
+
 /// With quoting off a reply needs nothing of the original: neither a part found missing only now nor
 /// a picture its HTML shows keeps it from being begun.
 #[test]

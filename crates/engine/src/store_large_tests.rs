@@ -155,15 +155,15 @@ fn a_failed_single_file_export_keeps_the_destination_and_removes_its_temporary_f
     fs::write(&path, &before).unwrap();
     let mb = mailbox(3, 100);
     let last = *mb.messages.keys().last().unwrap();
-    let error =
-        save_single_with(
-            &path,
-            &mb,
-            |id| {
-                if id == last { Err("synthetic missing attachment".into()) } else { Ok(mb.messages.get(&id).unwrap().clone()) }
-            },
-        )
-        .unwrap_err();
+    let error = save_single_with(
+        &path,
+        &mb,
+        |id| {
+            if id == last { Err("synthetic missing attachment".into()) } else { Ok(mb.messages.get(&id).unwrap().clone()) }
+        },
+        |_| Ok(()),
+    )
+    .unwrap_err();
     assert!(error.contains("synthetic missing attachment"), "{error}");
     assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(fs::read_dir(&tmp.0).unwrap().count(), 1);

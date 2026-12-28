@@ -362,6 +362,8 @@ pub(crate) fn file_name(path: &str) -> String {
 /// into it, in plain words.
 pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
     match command {
+        // (A copy of the mailbox without what couldn't be read of it never passes for a whole one.)
+        "file.saveAs" => copy_not_whole(v).unwrap_or_else(|| crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)])),
         "file.exportFolder" => {
             let n = v.get("messages").and_then(Value::as_u64).unwrap_or(0);
             crate::i18n::fmt(&tln!(n, "Saved {n} message to {name}", "Saved {n} messages to {name}"), &[("name", name)])
@@ -385,6 +387,30 @@ pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
             )
         }
         _ => crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)]),
+    }
+}
+
+/// What a copy of the mailbox (`file.saveAs`, its answer `v`) is without, and what never goes from
+/// it; `None` for a whole one.
+pub(crate) fn copy_not_whole(v: &Value) -> Option<String> {
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).filter(|n| *n > 0);
+    let missing = n("unavailable").map(|n| {
+        tln!(
+            n,
+            "The copy is not complete: {n} file of the mailbox couldn't be read",
+            "The copy is not complete: {n} files of the mailbox couldn't be read"
+        )
+    });
+    let held = n("held").map(|n| {
+        tln!(
+            n,
+            "{n} message still to be sent or uploaded is held back in the copy",
+            "{n} messages still to be sent or uploaded are held back in the copy"
+        )
+    });
+    match (missing, held) {
+        (Some(missing), Some(held)) => Some(format!("{missing}. {held}")),
+        (missing, held) => missing.or(held),
     }
 }
 
@@ -1012,6 +1038,8 @@ mod attach_many_tests;
 
 #[cfg(test)]
 mod export_name_tests;
+#[cfg(test)]
+mod save_copy_tests;
 
 #[cfg(test)]
 mod system_tests;

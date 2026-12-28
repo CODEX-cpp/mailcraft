@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("file.saveAs", "Save Mailbox As", "File › Open & Export", save_as)
             .pure()
-            .params(r#"{"path": string} — everything in one self-contained file, which is not encrypted even when the mailbox is; a copy, unless the mailbox wasn't kept anywhere yet. A copy is written without what can't be read of the mailbox's content, and answers how many files that was (`unavailable`, 0 for a whole copy): such a text says so in its place, and such an attachment is there by its name, empty"#),
+            .params(r#"{"path": string} — everything in one self-contained file, which is not encrypted even when the mailbox is; a copy, unless the mailbox wasn't kept anywhere yet. A copy is written without what can't be read of the mailbox's content, and answers how many files that was (`unavailable`, 0 for a whole copy): such a text says so in its place, and such an attachment is there by its name, empty. What of it was still to be sent or uploaded never goes from the copy (`held`: how many messages). A copy that isn't whole never replaces a file that is there: that is an error, and the file is as it was"#),
         CommandSpec::new("file.import", "Import", "File › Open & Export", import)
             .params(r#"{"path": string} | {"name": string, "data": base64}, "folder"?: number — .eml, .mbox, .ics, .vcf; messages meant for an account a server keeps (Microsoft, IMAP, JMAP, Exchange) go to the local folder Imported (`local`, `account` its kind), or into its Drafts to this computer's Drafts, as drafts (`drafts`); a message already whole in the folder it lands in, or the folder it was meant for (same Message-ID, date, sender, subject and To/Cc), is left out and counted (`already`); `"opened": true` (a message file the system asked to open) puts one .eml into the local folder Imported as a received message, or finds the one already there (`opened`, `already`), whatever `folder` says"#),
         CommandSpec::new("file.importFolderTree", "Import a Folder of Mailboxes", "File › Open & Export", import_tree).params(
@@ -370,8 +370,9 @@ fn encryption(s: &mut Session, _: &Value) -> CmdResult {
 /// wasn't kept anywhere lives in that file from now on (and takes the form with a content folder
 /// the next time it is saved there); one that already has its place stays there, so that saving
 /// as you go doesn't wander off to the copy. What can't be read of a mailbox that has its place is
-/// missing from the copy, which says how much (`unavailable`): the mailbox still names it. A file
-/// the mailbox lives in from now on is written whole or not at all.
+/// missing from the copy, which says how much (`unavailable`, `held`): the mailbox still names it.
+/// Such a copy never replaces a file, which may be the last whole one. A file the mailbox lives in
+/// from now on is written whole or not at all.
 fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     let path = p::req_str(v, "path")?.to_string();
     // Saved onto the file the mailbox is kept in (the dialog suggests its very name): that is a
@@ -384,11 +385,25 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     let r = {
         refuse_while_importing(s)?;
-        let missing = std::cell::Cell::new(0);
-        let load = |id| if s.path.is_some() { s.message_for_copy(id, &missing) } else { s.loaded_message(id) };
-        let bytes =
-            crate::store::save_single_with(std::path::Path::new(&path), &s.mailbox, |id| load(id).map_err(|e| e.to_string())).map_err(fail)?;
-        json!({"path": path, "bytes": bytes, "unavailable": missing.get()})
+        let (gaps, refused) = (crate::session::CopyGaps::default(), std::cell::Cell::new(false));
+        let load = |id| if s.path.is_some() { s.message_for_copy(id, &gaps) } else { s.loaded_message(id) };
+        let replaces = |there: &std::path::Path| {
+            // (One that can't be looked at may be there.)
+            refused.set(gaps.files.get() > 0 && there.try_exists().unwrap_or(true));
+            if refused.get() { Err("a file is there already".to_string()) } else { Ok(()) }
+        };
+        let to = std::path::Path::new(&path);
+        let bytes = crate::store::save_single_with(to, &s.mailbox, |id| load(id).map_err(|e| e.to_string()), replaces).map_err(|e| {
+            let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            match refused.get() {
+                true => failed!(
+                    "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name",
+                    name
+                ),
+                false => fail(e),
+            }
+        })?;
+        json!({"path": path, "bytes": bytes, "unavailable": gaps.files.get(), "held": gaps.held.get()})
     };
     #[cfg(target_arch = "wasm32")]
     let r = deliver(v, "", single_file(s)?)?;

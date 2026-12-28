@@ -355,6 +355,31 @@ fn a_copy_of_the_mailbox_is_written_without_what_is_missing_and_says_how_much() 
     assert_eq!(files(&tmp.0), kept);
 }
 
+/// The last whole copy may be the only place that has what is missing here.
+#[test]
+fn a_copy_that_is_not_whole_never_replaces_a_file() {
+    let mb = mailbox(24);
+    let (text, file) = text_and_file(&mb);
+    let tmp = Temp::new("copy-over");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    let copy = tmp.0.join("copy.mailcraft");
+    // Whole, it does.
+    for _ in 0..2 {
+        s.run("file.saveAs", &json!({"path": copy})).unwrap();
+    }
+    let good = fs::read(&copy).unwrap();
+    lose(&path, &mb, text, file);
+    let there = files(&tmp.0);
+    let e = s.run("file.saveAs", &json!({"path": copy})).unwrap_err().to_string();
+    assert!(e.contains("“copy.mailcraft” is already there"), "{e}");
+    assert!(fs::read(&copy).unwrap() == good && files(&tmp.0) == there, "nothing is changed, and nothing left behind");
+    let r = s.run("file.saveAs", &json!({"path": tmp.0.join("another.mailcraft")})).unwrap();
+    assert_eq!(r["unavailable"].as_u64(), Some(2));
+}
+
 #[test]
 fn a_whole_copy_of_the_mailbox_says_nothing_is_missing() {
     let mb = mailbox(12);
@@ -411,6 +436,28 @@ fn what_a_server_still_has_is_downloaded_again_in_a_copy() {
     assert!(asked(&read, text) && asked(&read, file));
     assert_eq!(read.messages.values().filter(|m| m.unfetched).count(), 2);
     assert!(!asked(&s.mailbox, text) && !asked(&s.mailbox, file), "the mailbox copied is as it was");
+}
+
+/// One too large to download is here as it always will be: a copy lacks nothing of it, and says it
+/// is too large as the mailbox does.
+#[test]
+fn a_message_too_large_to_download_is_nothing_a_copy_is_without() {
+    let mut mb = on_server(12, AccountKind::Exchange);
+    let id = *mb.messages.keys().next().unwrap();
+    let m = mb.message_mut(id).unwrap();
+    (m.unfetched, m.not_downloaded, m.attachments, m.body.html) = (true, 200 << 20, Vec::new(), None);
+    m.body.text = "The start of it".into();
+    let tmp = Temp::new("copy-too-large");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    let copy = tmp.0.join("copy.mailcraft");
+    let r = s.run("file.saveAs", &json!({"path": copy})).unwrap();
+    assert_eq!((r["unavailable"].as_u64(), r["held"].as_u64()), (Some(0), Some(0)));
+    let read = crate::io::read_mailbox(&fs::read(&copy).unwrap()).unwrap();
+    assert!(read.message(id).unwrap().never_coming() && !asked(&read, id));
+    assert!(read == mb);
 }
 
 #[test]

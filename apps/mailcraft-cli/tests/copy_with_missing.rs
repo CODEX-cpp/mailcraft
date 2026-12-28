@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A copy of a mailbox that is without a file of it says so on the error stream, whichever way the
-//! command line writes it; a whole one says nothing of the kind. Every address is invented.
+//! A copy of a mailbox that is without a file of it says so on the error stream and in the exit
+//! status, whichever way the command line writes it, and never replaces a file; a whole one says
+//! nothing of the kind. Every address is invented.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::{Path, PathBuf};
@@ -29,12 +30,10 @@ impl Drop for Scratch {
     }
 }
 
-/// What `mailcraft-cli args` says on its error stream; it must succeed.
-fn says(args: &[&str]) -> String {
+/// Whether `mailcraft-cli args` succeeds, and what it says on its error stream.
+fn says(args: &[&str]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(args).output().unwrap();
-    let said = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(out.status.success(), "{args:?}: {said}");
-    said
+    (out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
 fn remove_files(dir: &Path) {
@@ -48,10 +47,10 @@ fn remove_files(dir: &Path) {
 }
 
 #[test]
-fn a_copy_without_a_file_says_so_on_the_error_stream() {
+fn a_copy_without_a_file_says_so_and_fails_and_never_replaces_a_whole_one() {
     let dir = Scratch::new();
     let name = |n: &str| dir.0.join(n).to_string_lossy().into_owned();
-    let (home, copy) = (name("home.mailcraft"), name("copy.mailcraft"));
+    let (home, good) = (name("home.mailcraft"), name("good.mailcraft"));
     let mut mb = Mailbox::with_local_account("Avery Quinn", "avery@example.org");
     let mut m = Message { folder: mb.inbox().unwrap(), subject: "Plans".into(), ..Default::default() };
     m.attachments.push(Attachment::new("plans.bin", "application/octet-stream", vec![7; 100_000]));
@@ -59,11 +58,27 @@ fn a_copy_without_a_file_says_so_on_the_error_stream() {
     Session::new(mb).run("file.save", &json!({"path": home})).unwrap();
 
     let not_whole = "the copy is not complete: 1 file of the mailbox couldn't be read";
-    assert!(!says(&["export", &home, &copy]).contains("not complete"));
+    let (fine, said) = says(&["export", &home, &good]);
+    assert!(fine && !said.contains("not complete"), "{said}");
     remove_files(&dir.0.join("home.mailcraft.blobs"));
-    assert!(says(&["export", &home, &copy]).contains(not_whole));
-    assert!(says(&["convert", &home, &copy]).contains(not_whole));
-    assert!(says(&["run", "--file", &home, "--save", &copy]).contains(not_whole));
-    let cmd = format!("file.saveAs={}", json!({"path": copy}));
-    assert!(says(&["run", "--file", &home, "--cmd", &cmd]).contains(not_whole));
+    let kept = std::fs::read(&good).unwrap();
+    let save_as = |path: &str| format!("file.saveAs={}", json!({"path": path}));
+    for (i, way) in ["export", "convert", "--save", "--cmd"].into_iter().enumerate() {
+        let run = |to: &str| match way {
+            "--save" => says(&["run", "--file", &home, "--save", to]),
+            "--cmd" => says(&["run", "--file", &home, "--cmd", &save_as(to)]),
+            _ => says(&[way, &home, to]),
+        };
+        let (fine, said) = run(&good);
+        assert!(!fine && said.contains("is already there"), "{way}: {said}");
+        assert!(std::fs::read(&good).unwrap() == kept, "{way}");
+        let new = name(&format!("copy-{i}.mailcraft"));
+        let (fine, said) = run(&new);
+        assert!(!fine && said.contains(not_whole), "{way}: {said}");
+        assert!(Path::new(&new).is_file(), "{way}");
+    }
+    // What comes after it is done all the same.
+    let (first, last) = (name("first.mailcraft"), name("last.mailcraft"));
+    let (fine, said) = says(&["run", "--file", &home, "--cmd", &save_as(&first), "--save", &last]);
+    assert!(!fine && said.contains(not_whole) && Path::new(&last).is_file(), "{said}");
 }
