@@ -80,10 +80,11 @@ fn a_list_of_rules_moves_listed_mail_into_the_other_account_once_it_is_fetched()
 
 /// An Exchange 2010 server gives the recipients of a message one by one as it lists it: the rule
 /// on the recipient then applies as the mail arrives, before its text is here. A move into another
-/// account is made of the whole message, so it must wait for the download, not be refused ("isn't
-/// downloaded yet") and forgotten with the mail read and left in the Inbox for good.
+/// account is made of the whole message there, but the owner doesn't wait for the download to see
+/// it moved: it lies there at once, not refused ("isn't downloaded yet") and forgotten with the mail
+/// read and left in the Inbox for good.
 #[test]
-fn mail_listed_with_its_recipients_but_not_its_text_is_moved_into_the_other_account_once_fetched() {
+fn mail_listed_with_its_recipients_but_not_its_text_is_moved_into_the_other_account_at_once() {
     let mut s = Session::empty();
     let (a, a_inbox) = exchange(&mut s, "ada@a.example", URL_A, "A-IN");
     let (b, b_inbox) = exchange(&mut s, "ada@b.example", URL_B, "B-IN");
@@ -106,14 +107,15 @@ fn mail_listed_with_its_recipients_but_not_its_text_is_moved_into_the_other_acco
     let piece = || EwsMailResult { account: a, email: "ada@a.example".into(), url: URL_A.into(), partial: true, ..Default::default() };
     ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![delta], ..piece() }).unwrap();
     let m = s.mailbox.messages.values().find(|m| m.subject == "Critical event").unwrap();
-    assert!(m.rules_waiting.is_some(), "the move waits for the download, with the rule: {:?}", m.rules_waiting);
-    assert_eq!(m.folder, a_inbox);
+    assert_eq!((m.account, m.folder), (b, b_inbox), "moved as it is listed");
+    assert!(m.read && m.unfetched && m.moving_out.as_ref().is_some_and(|out| out.account == a && out.id == "A-N1"));
+    assert_eq!(s.mailbox.messages_in(a_inbox).count(), 0);
 
     let mime = "From: Monitor <monitor@sender.example>\r\nTo: alerts@example.org\r\nSubject: Critical event\r\nMessage-ID: <N1@example.org>\r\n\r\nA service was stopped.\r\n";
     let fetched = vec![GraphFetched { id: "A-N1".into(), mime: mime.as_bytes().to_vec() }];
     ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account: a, email: "ada@a.example".into(), fetched, ..Default::default() }).unwrap();
     let m = s.mailbox.messages.values().find(|m| m.subject == "Critical event").unwrap();
-    assert_eq!((m.account, m.folder), (b, b_inbox), "moved into the other account once it is here whole");
+    assert!(m.account == b && m.folder == b_inbox && !m.unfetched && m.body.text.contains("A service was stopped."), "whole where it lies");
 }
 
 /// The mail of "A" arrives listed, without its recipients (as an Exchange 2010 server lists it);

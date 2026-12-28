@@ -832,7 +832,8 @@ pub fn progress_words(mb: &Mailbox, account: Id, progress: &GraphProgress, lang:
 /// The next messages of `account` to fetch whole in the background (R3 spec S12): not fetched,
 /// not gone, no larger than the account's "Download messages in full", within its mail to keep
 /// offline at `now` (#143: older mail is fetched when it is opened), newest first; `most` of
-/// them at most, by server id.
+/// them at most, by server id. Before them, whatever their size and age, those a rule the owner ran
+/// waits for ([`mailcraft_model::RulesWaiting::asked`], #3448).
 pub fn fetch_queue(mb: &Mailbox, account: Id, most: usize, now: Timestamp) -> Vec<String> {
     fetch_queue_passing_over(mb, account, most, now, &HashSet::new(), None)
 }
@@ -861,8 +862,21 @@ pub fn fetch_queue_passing_over(
         .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
         .take(most)
         .collect();
-    out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip, after));
+    // Many moved at once (a rule over a morning's mail, #3448) leave half of each batch to the
+    // mail that stayed, which the owner is reading meanwhile.
+    let room = most.saturating_sub(out.len()).max(most / 2);
+    let stayed = fetch_queue_of_account(mb, account, room, now, &skip, after);
+    out.truncate(most.saturating_sub(stayed.len()));
+    out.extend(stayed);
     out
+}
+
+/// The id `m` has on the server of `account`: its own, or the one it is being moved out of.
+pub(crate) fn id_in(m: &Message, account: Id) -> Option<&str> {
+    if m.account == account {
+        return m.server.as_ref().map(|s| s.id.as_str());
+    }
+    m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.as_str())
 }
 
 fn fetch_queue_of_account(
@@ -880,15 +894,16 @@ fn fetch_queue_of_account(
     // a message's folder by a walk over the folders), and the window, which hashes the message's
     // folder on the server, is asked last.
     let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-    let mut waiting: Vec<(i64, &str)> = mb
+    let mut waiting: Vec<((bool, i64), &str)> = mb
         .messages
         .values()
         .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
         .filter_map(|m| {
+            let asked = m.rules_waiting.as_ref().is_some_and(|w| w.asked && w.folder == m.folder);
             m.server
                 .as_ref()
-                .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
-                .map(|s| (m.received, s.id.as_str()))
+                .filter(|s| !s.gone && !skip(&s.id) && (asked || (limit.is_none_or(|limit| s.size <= limit) && window.within(m))))
+                .map(|s| ((asked, m.received), s.id.as_str()))
         })
         .collect();
     let most = most.min(waiting.len());

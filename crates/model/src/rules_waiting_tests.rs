@@ -76,7 +76,8 @@ fn a_rule_that_couldnt_tell_acts_once_the_message_is_whole_and_one_that_acted_is
             categorized: vec![],
             binned: false,
             deferred: false,
-            found: false
+            found: false,
+            asked: false
         }
     );
     // A copy of it doesn't wait for anything.
@@ -324,6 +325,82 @@ fn found_mail_a_rule_moves_into_an_exchange_account_waits_with_its_marks_for_the
     assert!(!m.read && m.folder == inbox, "nothing is done to it before it is here whole");
 }
 
+/// Run Rules Now over mail still being downloaded (#3448), by a rule that moves it onto this
+/// computer: the move waits for the message with the rule's mark, where it was marked read and left
+/// in the Inbox for good. Whether all the rules are run or that one alone, on mail that waited
+/// already or not.
+#[test]
+fn run_rules_now_on_mail_not_downloaded_yet_moves_it_once_it_is() {
+    for alone in [true, false] {
+        for arrived in [true, false] {
+            let (mut mb, inbox, id, theirs) = moving_rule(AccountKind::Exchange, AccountKind::Local);
+            if arrived {
+                mb.apply_rules(id, &clock());
+            }
+            for _ in 0..2 {
+                if alone {
+                    assert!(!mb.run_rule(id, 1, &clock()));
+                } else {
+                    assert!(mb.run_rules(id, true, &clock()).is_empty());
+                }
+                let m = mb.message(id).unwrap();
+                assert!(!m.read && m.folder == inbox, "nothing is done to it before it is here whole");
+                assert_eq!(m.rules_waiting.as_ref().map(|w| w.rules.len()), Some(1));
+            }
+            fetched(&mut mb, id, "About the report");
+            assert_eq!(mb.run_waiting_rules(id, &clock()).len(), 1);
+            let m = mb.message(id).unwrap();
+            assert!(m.read && m.folder == theirs, "moved, with its mark: alone {alone}, arrived {arrived}");
+        }
+    }
+}
+
+/// An account of kind `from` with a message listed in its Inbox (the server's "S1"), and a rule that
+/// marks it read and moves it into a folder of an account of kind `to`: the mailbox, the Inbox, the
+/// message and that folder.
+fn moving_rule(from: AccountKind, to: AccountKind) -> (Mailbox, Id, Id, Id) {
+    let (mut mb, inbox, _) = mailbox(vec![]);
+    let a = mb.accounts[0].id;
+    mb.account_mut(a).unwrap().kind = from;
+    let b = mb.add_account(Account { email: "bea@example.org".into(), kind: to, ..Default::default() });
+    let theirs = mb.add_folder(b, None, "From Ada").unwrap();
+    mb.rules.push(Rule {
+        id: 1,
+        enabled: true,
+        account: a,
+        conditions: vec![Condition::SubjectContains(words("report"))],
+        actions: vec![Action::MarkRead, Action::MoveTo(theirs)],
+        ..Default::default()
+    });
+    let id = listed(&mut mb, inbox);
+    mb.message_mut(id).unwrap().server = Some(crate::sync::ServerMessage { id: "S1".into(), folder: "F1".into(), ..Default::default() });
+    (mb, inbox, id, theirs)
+}
+
+/// #3448: a rule moves mail its server only listed into an Exchange server account at once, with its
+/// mark, as it arrives, as it is found or by Run Rules Now: the rest is fetched from the server it
+/// comes from, which keeps the original meanwhile.
+#[test]
+fn a_rule_moves_mail_not_downloaded_yet_into_an_exchange_account_at_once() {
+    for from in [AccountKind::Exchange, AccountKind::Microsoft] {
+        for how in 0..4 {
+            let (mut mb, _, id, theirs) = moving_rule(from, AccountKind::Exchange);
+            let a = mb.accounts[0].id;
+            match how {
+                0 => assert_eq!(mb.apply_rules(id, &clock()).len(), 1),
+                1 => assert_eq!(mb.apply_rules_found(id, &clock()).len(), 1),
+                2 => assert_eq!(mb.run_rules(id, true, &clock()).len(), 1),
+                _ => assert!(mb.run_rule(id, 1, &clock())),
+            }
+            let m = mb.message(id).unwrap();
+            assert!(m.read && m.folder == theirs && m.unfetched && m.server.is_none() && m.rules_waiting.is_none(), "{from:?} {how}");
+            assert!(m.moving_out.as_ref().is_some_and(|out| out.account == a && out.id == "S1"));
+            assert!(mb.fetchable(m) && mb.fetched_from(m) == a);
+            assert_eq!(mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == id)).count(), 1);
+        }
+    }
+}
+
 /// A move that waits for the download is a barrier for the rules after it: one that would move the
 /// mail into another account (an IMAP account fetches it first) does not, ahead of the first,
 /// which may have stopped it.
@@ -338,7 +415,8 @@ fn a_move_that_waits_for_the_download_keeps_later_rules_from_moving_the_mail_out
     let into_c = mb.add_folder(c, None, "From Ada").unwrap();
     for (n, folder) in [into_b, into_c].into_iter().enumerate() {
         let conditions = vec![Condition::SubjectContains(words("report"))];
-        mb.rules.push(Rule { id: n as Id + 1, enabled: true, account: a, conditions, actions: vec![Action::MoveTo(folder)], ..Default::default() });
+        let actions = if n == 0 { vec![Action::CopyTo(folder), Action::MoveTo(folder)] } else { vec![Action::MoveTo(folder)] };
+        mb.rules.push(Rule { id: n as Id + 1, enabled: true, account: a, conditions, actions, ..Default::default() });
     }
     let m = listed(&mut mb, inbox);
     mb.message_mut(m).unwrap().server = Some(crate::sync::ServerMessage { id: "S1".into(), folder: "F1".into(), ..Default::default() });

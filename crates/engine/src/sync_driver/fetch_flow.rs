@@ -114,7 +114,7 @@ impl Session {
             (None, None) => needs_whole(self, id, params).into_iter().collect(),
         };
         let Some(first) = messages.first().copied() else { return Ok(None) };
-        let Some(account) = self.mailbox.message(first).map(|m| m.account) else { return Ok(None) };
+        let Some(account) = self.mailbox.message(first).map(|m| self.mailbox.fetched_from(m)) else { return Ok(None) };
         // Save Message As asks for the server's copy of its message, and the answer is held for it
         // (#1561).
         if id == "file.exportMessage" && self.mailbox.message(first).is_some_and(|m| super::as_received::to_ask(self, m)) {
@@ -325,7 +325,8 @@ impl Session {
         if shown == self.driver.fetch.opened {
             return None;
         }
-        let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (m.account, m.id));
+        let to_fetch =
+            shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (self.mailbox.fetched_from(m), m.id));
         match to_fetch {
             Some((_, m)) if self.fetch_after_batch(m, batch) => None,
             Some((account, m)) => {

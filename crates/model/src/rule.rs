@@ -861,6 +861,10 @@ pub struct RulesWaiting {
     /// filed, but neither copied nor alerted for, when its rules have their say.
     #[serde(skip_serializing_if = "is_false")]
     pub found: bool,
+    /// The owner ran the rules on it (Run Rules Now) before it was here whole: when they have
+    /// their say they act as then, the server's own too, and none shows an alert.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
 }
 
 /// What a message carries that a rule reads and an agent may change without asking: its

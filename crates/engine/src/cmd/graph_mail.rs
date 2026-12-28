@@ -318,11 +318,11 @@ pub fn graph_fetch_request(s: &Session, account: Id, message: Option<Id>, most: 
             let m = s
                 .mailbox
                 .message(id)
-                .filter(|m| m.account == account)
+                .filter(|m| m.account == account || s.mailbox.fetched_from(m) == account)
                 .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
             // (Whole already, when Save Message As asks for the server's copy, #1561.)
             let asked = graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id);
-            m.server.as_ref().filter(|_| asked).map(|server| vec![server.id.clone()]).unwrap_or_default()
+            graph_down::id_in(m, account).filter(|_| asked).map(|there| vec![there.to_string()]).unwrap_or_default()
         }
         None => graph_down::fetch_queue_passing_over(
             &s.mailbox,

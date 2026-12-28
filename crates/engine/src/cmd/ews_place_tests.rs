@@ -7,14 +7,14 @@
 //! `mailcraft-ews`'s stand-in: `place_tests` there.)
 
 use mailcraft_model::sync::{
-    EwsFolderDeltas, EwsMailResult, EwsMessagePage, GraphFolder, GraphMessage, MAX_PLACE_TRIES, MessageChange, MessageChangeDone, MessageOutcome,
-    PLACE_TOO_LARGE, PLACE_UNANSWERED, PlaceDone, ServerMessage,
+    EwsFolderDeltas, EwsMailResult, EwsMessagePage, GraphFetchResult, GraphFolder, GraphMessage, MAX_PLACE_TRIES, MessageChange, MessageChangeDone,
+    MessageOutcome, PLACE_TOO_LARGE, PLACE_UNANSWERED, PlaceDone, ServerMessage,
 };
 use mailcraft_model::{Body, FlagStatus, FolderKind, Id};
 use serde_json::json;
 
 use super::up_tests::{piece, setup};
-use super::{apply_ews_mail, ews_mail_request};
+use super::{apply_ews_fetch, apply_ews_mail, ews_fetch_request, ews_mail_request};
 use crate::Session;
 
 const OTHER: &str = "grace@example.org";
@@ -203,4 +203,41 @@ fn a_message_too_large_for_the_server_goes_back_and_is_said() {
     assert_eq!((m.account, m.folder), (first, inbox));
     let said = format!("{:?}", s.graph_said);
     assert!(said.contains("Couldn't move 'Kickoff' to Filed: it is too large for the server to take."), "{said}");
+}
+
+/// #3448: moved by a rule before it is downloaded, a message lies in the second account at once. It
+/// is asked of the first server first, and when the owner opens it; it goes up once it is whole, and
+/// only then does the original go.
+#[test]
+fn a_rule_moves_mail_not_downloaded_yet_and_the_rest_follows() {
+    let (mut s, first, a, _) = setup();
+    let other = second(&mut s);
+    let inbox = s.mailbox.message(a).unwrap().folder;
+    let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+    s.mailbox.message_mut(a).unwrap().unfetched = true;
+    let subject = s.mailbox.message(a).unwrap().subject.clone();
+    let rule = json!({"name": "File", "account": first, "conditions": [{"type": "subjectContains", "value": subject}],
+        "actions": [{"type": "markRead"}, {"type": "moveTo", "value": filed}]});
+    s.run("rules.add", &rule).unwrap();
+    s.run("rules.run", &json!({"folder": inbox})).unwrap();
+    let m = s.mailbox.message(a).unwrap();
+    assert!(m.account == other && m.folder == filed && m.read && m.unfetched, "{m:?}");
+    // Nothing goes to either server yet.
+    assert!(ews_mail_request(&s, other, false).unwrap().places.is_empty());
+    assert!(ews_mail_request(&s, first, false).unwrap().messages.iter().all(|c| !matches!(c, MessageChange::MovedOut { .. })));
+    assert_eq!(ews_fetch_request(&s, first, None, 10).unwrap().ids.first().map(String::as_str), Some("A1"));
+    assert_eq!(ews_fetch_request(&s, first, Some(a), 1).unwrap().ids, ["A1"], "opened, it is asked where it comes from");
+    let mime = format!("From: Zoe <zoe@example.org>\r\nSubject: {subject}\r\n\r\nAll of it.\r\n").into_bytes();
+    let email = s.mailbox.account(first).unwrap().email.clone();
+    let fetched = vec![mailcraft_model::sync::GraphFetched { id: "A1".into(), mime }];
+    apply_ews_fetch(&mut s, GraphFetchResult { account: first, email, fetched, ..Default::default() }).unwrap();
+    let m = s.mailbox.message(a).unwrap();
+    assert!(!m.unfetched && m.read && m.folder == filed && m.body.text.contains("All of it."), "{m:?}");
+    let asked = ews_mail_request(&s, other, false).unwrap();
+    let [up] = asked.places.as_slice() else { panic!("{:?}", asked.places) };
+    assert!(up.message == a && up.to == "G5");
+    let done = PlaceDone { change: up.without_data(), outcome: made("G5", "NEW1") };
+    apply_ews_mail(&mut s, EwsMailResult { placed: vec![done], partial: true, ..theirs(other) }).unwrap();
+    let gone = ews_mail_request(&s, first, false).unwrap().messages;
+    assert!(gone.iter().any(|c| matches!(c, MessageChange::MovedOut { message, id } if *message == a && id == "A1")), "{gone:?}");
 }
