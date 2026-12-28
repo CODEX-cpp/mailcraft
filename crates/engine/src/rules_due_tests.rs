@@ -11,8 +11,8 @@ use proptest::prelude::*;
 
 use crate::rules_due::RulesDue;
 
-fn message(id: Id, waits: bool) -> Arc<Message> {
-    Arc::new(Message { id, rules_waiting: waits.then(|| Box::new(RulesWaiting::default())), ..Default::default() })
+fn message(id: Id, waits: bool) -> mailcraft_model::Mail {
+    mailcraft_model::Mail::new(Message { id, rules_waiting: waits.then(|| Box::new(RulesWaiting::default())), ..Default::default() })
 }
 
 /// Mail whose rules wait, gone with every other message of its chunk (deleted for good, say): what
@@ -40,9 +40,9 @@ fn a_chunk_gone_takes_its_waiting_mail_along() {
     assert_eq!(due.checked(), checked + 1);
 }
 
-fn snoozed(id: Id, returned: Option<i64>) -> Arc<Message> {
+fn snoozed(id: Id, returned: Option<i64>) -> mailcraft_model::Mail {
     let snooze = Snooze { returned, ..Default::default() };
-    Arc::new(Message { id, snooze: Some(snooze).into(), ..Default::default() })
+    mailcraft_model::Mail::new(Message { id, snooze: Some(snooze).into(), ..Default::default() })
 }
 
 /// A look at a mailbox with no snooze that hasn't changed goes through no message, and one after a

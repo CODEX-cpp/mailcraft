@@ -30,7 +30,7 @@ pub(super) fn with_exchange_headers(messages: usize) -> Mailbox {
         let mut m = Message::clone(mb.message(id).unwrap());
         (m.headers, m.header_block) = mailcraft_model::headers::split(exchange_headers(n));
         m.hops_kept = true;
-        mb.messages.insert(id, Arc::new(m));
+        mb.messages.insert(id, mailcraft_model::Mail::new(m));
     }
     mb
 }
@@ -98,7 +98,7 @@ fn format_3(path: &Path, messages: usize) -> Mailbox {
     for (n, id) in ids.into_iter().enumerate() {
         let mut m = Message::clone(mb.message(id).unwrap());
         m.headers = exchange_headers(n).into();
-        mb.messages.insert(id, Arc::new(m));
+        mb.messages.insert(id, mailcraft_model::Mail::new(m));
     }
     save(path, &mb).unwrap();
     let mut bytes = fs::read(path).unwrap();
@@ -412,7 +412,7 @@ fn a_message_split_before_is_written_out_without_its_verdicts() {
     for id in &ids {
         let mut m = Message::clone(mb.message(*id).unwrap());
         m.hops_kept = false;
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     let tmp = Temp::new("headers-split-before");
     let path = tmp.file();
@@ -501,9 +501,9 @@ fn run_rules_now_reads_the_header_lines_kept_beside_the_mailbox_file() {
     // A word in no line: each message is brought in, read and put back as it was.
     let (mut s, _) = session_on(&path, &mb, 3);
     s.mailbox.rules[0].conditions = vec![Condition::HeaderContains(vec!["no-such-line".into()])];
-    let before: Vec<Arc<Message>> = ids.iter().map(|id| s.mailbox.messages.get(id).unwrap().clone()).collect();
+    let before: Vec<mailcraft_model::Mail> = ids.iter().map(|id| s.mailbox.messages.get(id).unwrap().clone()).collect();
     assert_eq!(s.run("rules.run", &json!({"folder": inbox})).unwrap()["matched"], json!(0));
-    assert!(ids.iter().zip(&before).all(|(id, was)| Arc::ptr_eq(s.mailbox.messages.get(id).unwrap(), was)), "the mail as it was");
+    assert!(ids.iter().zip(&before).all(|(id, was)| mailcraft_model::Mail::same(s.mailbox.messages.get(id).unwrap(), was)), "the mail as it was");
 }
 
 /// Run Rules Now brings in the header block for "except if it is an automatic reply" too: a block
@@ -568,7 +568,7 @@ fn split_by_an_earlier_version() -> (Mailbox, Id, Vec<(String, String)>) {
         .collect();
     m.header_block = mailcraft_model::HeaderBlock::of(&lines);
     m.read = true;
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     (mb, id, all)
 }
 
@@ -733,7 +733,7 @@ fn a_short_block_is_kept_in_the_pack_too_and_a_tiny_one_in_the_record() {
         let mut m = Message::clone(mb.message(*id).unwrap());
         m.headers = vec![("X-Mailer".into(), "a".repeat(len))].into();
         m.split_headers();
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     let tmp = Temp::new("headers-short");
     let path = tmp.file();
@@ -768,7 +768,7 @@ fn before_2883(path: &Path) -> Mailbox {
             block.into_iter().map(|(at, (name, value))| mailcraft_model::HeaderLine { at, name: name.clone(), value: value.clone() }).collect();
         m.header_block = mailcraft_model::HeaderBlock::of(&block);
         m.headers = all.into_iter().filter(|(name, _)| stays(name)).collect();
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     TEST_BLOCK_INLINE.set(INLINE_MAX);
     save(path, &mb).unwrap();

@@ -214,7 +214,7 @@ impl Mailbox {
 
     /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
     /// done for every message removed at once is left to [`Mailbox::end_removal`].
-    pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {
+    pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<crate::Mail, ModelError> {
         let (was_in, account, uid, message_id, seen, awaiting) = {
             let m = self.message(id).ok_or(not_found("message", id))?;
             (

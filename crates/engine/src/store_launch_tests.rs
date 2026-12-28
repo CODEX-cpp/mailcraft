@@ -64,7 +64,7 @@ fn a_save_while_content_is_still_to_be_looked_for_is_not_held_up_and_loses_nothi
     let first = *mb.messages.keys().next().unwrap();
     mb.message_mut(first).unwrap().read = true;
     let mut theirs = opened.mailbox;
-    Arc::make_mut(theirs.messages.get_mut(&first).unwrap()).read = true;
+    mailcraft_model::Mail::make_mut(theirs.messages.get_mut(&first).unwrap()).read = true;
     assert!(!save(&path, &theirs).unwrap().compacted);
     assert_eq!(check_parts(&path).count, 0);
     assert!(whole(&path) == mb);

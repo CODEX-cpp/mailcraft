@@ -26,7 +26,7 @@ fn run(s: &mut Session, id: &str, params: Value) -> Value {
 fn with(html: Option<&str>, text: &str, attachments: Vec<Attachment>) -> (Session, Id) {
     let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
     let id = s.rows().iter().map(|r| r.id).find(|id| s.mailbox.message(*id).is_some_and(|m| !m.draft)).unwrap();
-    let m = Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     m.body = Body { text: text.into(), html: html.map(str::to_string) };
     (m.attachments, m.hidden_text, m.kept) = (attachments, Default::default(), None);
     (s, id)
@@ -101,7 +101,7 @@ fn a_list_shows_no_words_of_a_text_part_the_pane_does_not_show() {
 #[test]
 fn an_agent_s_snippet_of_a_message_whose_html_is_on_disk_is_never_its_text_part() {
     let (mut s, id) = with(None, UNSEEN, vec![]);
-    let m = Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     let html = "<p>Lunch on Friday?</p>";
     let r = mailcraft_model::ContentRef { sha256: [7; 32], len: html.len() as u64 };
     m.kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(r), ..Default::default() }));

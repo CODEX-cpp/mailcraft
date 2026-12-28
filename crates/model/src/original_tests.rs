@@ -123,11 +123,11 @@ fn the_running_total_of_originals_follows_every_change() {
     }
     check(&mut mb);
     for m in mb.messages.values_mut().take(50) {
-        Arc::make_mut(m).original = Original::new(vec![b'z'; 3]).into();
+        crate::Mail::make_mut(m).original = Original::new(vec![b'z'; 3]).into();
     }
     check(&mut mb);
     for (_, m) in mb.messages.iter_mut().skip(100).take(50) {
-        Arc::make_mut(m).original = None.into();
+        crate::Mail::make_mut(m).original = None.into();
     }
     check(&mut mb);
     mb.messages.retain(|id, _| id % 2 == 0);
@@ -135,7 +135,7 @@ fn the_running_total_of_originals_follows_every_change() {
     let id = *mb.messages.keys().next().unwrap();
     let mut m = Message::clone(mb.message(id).unwrap());
     m.original = Some(Original { data: Arc::default(), kept: Some(ContentRef { sha256: [2; 32], len: 12_345 }) }).into();
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, crate::Mail::new(m));
     check(&mut mb);
     while mb.messages.len() > 10 {
         let first = *mb.messages.keys().next().unwrap();

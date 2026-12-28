@@ -25,13 +25,13 @@ const SHIFT: u32 = 10;
 pub const CHUNK: u64 = 1 << SHIFT;
 
 /// The messages of one chunk of consecutive ids ([`Messages::chunks`]).
-pub type Chunk = BTreeMap<Id, Arc<Message>>;
+pub type Chunk = BTreeMap<Id, crate::Mail>;
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT
 }
 
-/// The messages of a mailbox by id: a `BTreeMap<Id, Arc<Message>>` in what it does and how it
+/// The messages of a mailbox by id: a `BTreeMap<Id, crate::Mail>` in what it does and how it
 /// is written to a file, in chunks shared between copies. No chunk is ever empty, so two maps
 /// with the same messages have the same chunks.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl Eq for Originals {}
 
 /// A message that differs between two maps ([`Messages::changes`]): as it was, and as it is.
 /// `None` for one that isn't there.
-pub type Change<'a> = (Id, Option<&'a Arc<Message>>, Option<&'a Arc<Message>>);
+pub type Change<'a> = (Id, Option<&'a crate::Mail>, Option<&'a crate::Mail>);
 
 impl Messages {
     pub fn new() -> Self {
@@ -108,7 +108,7 @@ impl Messages {
         self.len == 0
     }
 
-    pub fn get(&self, id: &Id) -> Option<&Arc<Message>> {
+    pub fn get(&self, id: &Id) -> Option<&crate::Mail> {
         self.chunks.get(&chunk_of(*id)).and_then(|c| c.get(id))
     }
 
@@ -118,7 +118,7 @@ impl Messages {
 
     /// The message `id` to change: its chunk is this map's own from then on (a copy, while
     /// another map shares it).
-    pub fn get_mut(&mut self, id: &Id) -> Option<&mut Arc<Message>> {
+    pub fn get_mut(&mut self, id: &Id) -> Option<&mut crate::Mail> {
         let chunk = self.chunks.get_mut(&chunk_of(*id))?;
         if !chunk.contains_key(id) {
             return None;
@@ -127,7 +127,7 @@ impl Messages {
         Arc::make_mut(chunk).get_mut(id)
     }
 
-    pub fn insert(&mut self, id: Id, message: Arc<Message>) -> Option<Arc<Message>> {
+    pub fn insert(&mut self, id: Id, message: crate::Mail) -> Option<crate::Mail> {
         self.originals.stale.insert(chunk_of(id));
         let chunk = Arc::make_mut(self.chunks.entry(chunk_of(id)).or_default());
         let was = chunk.insert(id, message);
@@ -137,7 +137,7 @@ impl Messages {
         was
     }
 
-    pub fn remove(&mut self, id: &Id) -> Option<Arc<Message>> {
+    pub fn remove(&mut self, id: &Id) -> Option<crate::Mail> {
         let key = chunk_of(*id);
         let chunk = self.chunks.get_mut(&key)?;
         if !chunk.contains_key(id) {
@@ -166,34 +166,34 @@ impl Messages {
     }
 
     pub fn keys(&self) -> Keys<'_> {
-        fn each(c: &Arc<Chunk>) -> btree_map::Keys<'_, Id, Arc<Message>> {
+        fn each(c: &Arc<Chunk>) -> btree_map::Keys<'_, Id, crate::Mail> {
             c.keys()
         }
         self.chunks.values().flat_map(each)
     }
 
     pub fn values(&self) -> Values<'_> {
-        fn each(c: &Arc<Chunk>) -> btree_map::Values<'_, Id, Arc<Message>> {
+        fn each(c: &Arc<Chunk>) -> btree_map::Values<'_, Id, crate::Mail> {
             c.values()
         }
         self.chunks.values().flat_map(each)
     }
 
     /// Every message, to change: every chunk becomes this map's own (a copy of those shared).
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Arc<Message>> {
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut crate::Mail> {
         self.originals.stale.extend(self.chunks.keys().copied());
         self.chunks.values_mut().flat_map(|c| Arc::make_mut(c).values_mut())
     }
 
     /// [`Messages::values_mut`] with the ids.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Id, &mut Arc<Message>)> {
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Id, &mut crate::Mail)> {
         self.originals.stale.extend(self.chunks.keys().copied());
         self.chunks.values_mut().flat_map(|c| Arc::make_mut(c).iter_mut())
     }
 
     /// Keeps the messages `keep` says yes to. Only the chunks that lose one become this map's
     /// own.
-    pub fn retain(&mut self, mut keep: impl FnMut(&Id, &Arc<Message>) -> bool) {
+    pub fn retain(&mut self, mut keep: impl FnMut(&Id, &crate::Mail) -> bool) {
         let mut emptied = Vec::new();
         for (key, chunk) in &mut self.chunks {
             let gone: Vec<Id> = chunk.iter().filter(|(id, m)| !keep(id, m)).map(|(id, _)| *id).collect();
@@ -216,7 +216,7 @@ impl Messages {
     }
 
     /// The messages whose ids are in `range`, in order of id.
-    pub fn range<R: RangeBounds<Id> + Clone>(&self, range: R) -> impl DoubleEndedIterator<Item = (&Id, &Arc<Message>)> {
+    pub fn range<R: RangeBounds<Id> + Clone>(&self, range: R) -> impl DoubleEndedIterator<Item = (&Id, &crate::Mail)> {
         let low = match range.start_bound() {
             Bound::Included(id) | Bound::Excluded(id) => Bound::Included(chunk_of(*id)),
             Bound::Unbounded => Bound::Unbounded,
@@ -238,8 +238,8 @@ impl Messages {
     /// The messages of `ids`, which are in order of id (a folder's list), as [`Messages::get`]
     /// finds each, in that order: one walk through the chunks and through each of them, rather
     /// than a search from the top for each one. Ids out of order are looked up one by one.
-    pub fn get_sorted<'a, 'b>(&'a self, ids: &'b [Id]) -> impl Iterator<Item = &'a Arc<Message>> + use<'a, 'b> {
-        let mut chunk: Option<(Id, std::iter::Peekable<btree_map::Iter<'a, Id, Arc<Message>>>)> = None;
+    pub fn get_sorted<'a, 'b>(&'a self, ids: &'b [Id]) -> impl Iterator<Item = &'a crate::Mail> + use<'a, 'b> {
+        let mut chunk: Option<(Id, std::iter::Peekable<btree_map::Iter<'a, Id, crate::Mail>>)> = None;
         let mut last: Option<Id> = None;
         ids.iter().filter_map(move |id| {
             if last.is_some_and(|l| l >= *id) {
@@ -258,7 +258,7 @@ impl Messages {
         })
     }
 
-    pub fn last_key_value(&self) -> Option<(&Id, &Arc<Message>)> {
+    pub fn last_key_value(&self) -> Option<(&Id, &crate::Mail)> {
         self.chunks.values().next_back().and_then(|c| c.last_key_value())
     }
 
@@ -267,7 +267,7 @@ impl Messages {
     /// that a copy kept to undo to holds too. The chunk becomes `live`'s own when it then holds
     /// what `live`'s holds, and copies that shared the chunk before share the new one after
     /// (`done`, kept across the copies given it). Whether it was put in place.
-    pub fn put_in_place_of(&mut self, id: Id, old: &Arc<Message>, new: &Arc<Message>, live: &Messages, done: &mut Replaced) -> bool {
+    pub fn put_in_place_of(&mut self, id: Id, old: &crate::Mail, new: &crate::Mail, live: &Messages, done: &mut Replaced) -> bool {
         let key = chunk_of(id);
         let Some(chunk) = self.chunks.get_mut(&key) else { return false };
         if let Some((_, _, after)) = done.chunks.iter().find(|(was, before, _)| *was == id && Arc::ptr_eq(before, chunk)) {
@@ -275,7 +275,7 @@ impl Messages {
             self.originals.stale.insert(key);
             return true;
         }
-        if !chunk.get(&id).is_some_and(|m| Arc::ptr_eq(m, old)) {
+        if !chunk.get(&id).is_some_and(|m| crate::Mail::same(m, old)) {
             return false;
         }
         let mut own = Chunk::clone(chunk);
@@ -336,12 +336,12 @@ pub struct Replaced {
 
 /// Whether two chunks hold the same messages, each the same allocation.
 fn same_chunk(a: &Chunk, b: &Chunk) -> bool {
-    a.len() == b.len() && a.iter().zip(b.iter()).all(|((x, m), (y, n))| x == y && Arc::ptr_eq(m, n))
+    a.len() == b.len() && a.iter().zip(b.iter()).all(|((x, m), (y, n))| x == y && crate::Mail::same(m, n))
 }
 
 /// The messages of `chunk` in `range`: none for bounds the wrong way round, as
 /// `BTreeMap::range` would panic on them.
-fn in_range<R: RangeBounds<Id>>(chunk: &Chunk, range: R) -> impl DoubleEndedIterator<Item = (&Id, &Arc<Message>)> {
+fn in_range<R: RangeBounds<Id>>(chunk: &Chunk, range: R) -> impl DoubleEndedIterator<Item = (&Id, &crate::Mail)> {
     let ordered = match (range.start_bound(), range.end_bound()) {
         (Bound::Included(a), Bound::Included(b)) => a <= b,
         (Bound::Included(a) | Bound::Excluded(a), Bound::Excluded(b)) | (Bound::Excluded(a), Bound::Included(b)) => a < b,
@@ -358,7 +358,7 @@ fn diff_chunks<'a>(then: &'a Chunk, now: &'a Chunk, out: &mut Vec<Change<'a>>) {
         match (was.peek(), is.peek()) {
             (None, None) => break,
             (Some((a, x)), Some((b, y))) if a == b => {
-                if !Arc::ptr_eq(x, y) {
+                if !crate::Mail::same(x, y) {
                     out.push((**a, Some(*x), Some(*y)));
                 }
                 was.next();
@@ -386,24 +386,24 @@ impl std::fmt::Debug for Messages {
     }
 }
 
-impl FromIterator<(Id, Arc<Message>)> for Messages {
-    fn from_iter<I: IntoIterator<Item = (Id, Arc<Message>)>>(iter: I) -> Self {
+impl FromIterator<(Id, crate::Mail)> for Messages {
+    fn from_iter<I: IntoIterator<Item = (Id, crate::Mail)>>(iter: I) -> Self {
         let mut out = Messages::new();
         out.extend(iter);
         out
     }
 }
 
-impl Extend<(Id, Arc<Message>)> for Messages {
-    fn extend<I: IntoIterator<Item = (Id, Arc<Message>)>>(&mut self, iter: I) {
+impl Extend<(Id, crate::Mail)> for Messages {
+    fn extend<I: IntoIterator<Item = (Id, crate::Mail)>>(&mut self, iter: I) {
         for (id, m) in iter {
             self.insert(id, m);
         }
     }
 }
 
-impl From<BTreeMap<Id, Arc<Message>>> for Messages {
-    fn from(map: BTreeMap<Id, Arc<Message>>) -> Self {
+impl From<BTreeMap<Id, crate::Mail>> for Messages {
+    fn from(map: BTreeMap<Id, crate::Mail>) -> Self {
         map.into_iter().collect()
     }
 }
@@ -411,27 +411,27 @@ impl From<BTreeMap<Id, Arc<Message>>> for Messages {
 /// The messages of a map in order of id, with their ids ([`Messages::iter`]).
 pub type Iter<'a> = std::iter::FlatMap<
     btree_map::Values<'a, Id, Arc<Chunk>>,
-    btree_map::Iter<'a, Id, Arc<Message>>,
-    fn(&'a Arc<Chunk>) -> btree_map::Iter<'a, Id, Arc<Message>>,
+    btree_map::Iter<'a, Id, crate::Mail>,
+    fn(&'a Arc<Chunk>) -> btree_map::Iter<'a, Id, crate::Mail>,
 >;
 /// The ids of a map in order ([`Messages::keys`]).
 pub type Keys<'a> = std::iter::FlatMap<
     btree_map::Values<'a, Id, Arc<Chunk>>,
-    btree_map::Keys<'a, Id, Arc<Message>>,
-    fn(&'a Arc<Chunk>) -> btree_map::Keys<'a, Id, Arc<Message>>,
+    btree_map::Keys<'a, Id, crate::Mail>,
+    fn(&'a Arc<Chunk>) -> btree_map::Keys<'a, Id, crate::Mail>,
 >;
 /// The messages of a map in order of id ([`Messages::values`]).
 pub type Values<'a> = std::iter::FlatMap<
     btree_map::Values<'a, Id, Arc<Chunk>>,
-    btree_map::Values<'a, Id, Arc<Message>>,
-    fn(&'a Arc<Chunk>) -> btree_map::Values<'a, Id, Arc<Message>>,
+    btree_map::Values<'a, Id, crate::Mail>,
+    fn(&'a Arc<Chunk>) -> btree_map::Values<'a, Id, crate::Mail>,
 >;
 
 impl<'a> IntoIterator for &'a Messages {
-    type Item = (&'a Id, &'a Arc<Message>);
+    type Item = (&'a Id, &'a crate::Mail);
     type IntoIter = Iter<'a>;
     fn into_iter(self) -> Self::IntoIter {
-        fn each(c: &Arc<Chunk>) -> btree_map::Iter<'_, Id, Arc<Message>> {
+        fn each(c: &Arc<Chunk>) -> btree_map::Iter<'_, Id, crate::Mail> {
             c.iter()
         }
         self.chunks.values().flat_map(each)
@@ -439,17 +439,17 @@ impl<'a> IntoIterator for &'a Messages {
 }
 
 impl IntoIterator for Messages {
-    type Item = (Id, Arc<Message>);
+    type Item = (Id, crate::Mail);
     type IntoIter = std::iter::FlatMap<
         btree_map::IntoValues<Id, Arc<Chunk>>,
-        btree_map::IntoIter<Id, Arc<Message>>,
-        fn(Arc<Chunk>) -> btree_map::IntoIter<Id, Arc<Message>>,
+        btree_map::IntoIter<Id, crate::Mail>,
+        fn(Arc<Chunk>) -> btree_map::IntoIter<Id, crate::Mail>,
     >;
     fn into_iter(self) -> Self::IntoIter {
-        fn each(c: Arc<Chunk>) -> btree_map::IntoIter<Id, Arc<Message>> {
+        fn each(c: Arc<Chunk>) -> btree_map::IntoIter<Id, crate::Mail> {
             Arc::unwrap_or_clone(c).into_iter()
         }
-        self.chunks.into_values().flat_map(each as fn(Arc<Chunk>) -> btree_map::IntoIter<Id, Arc<Message>>)
+        self.chunks.into_values().flat_map(each as fn(Arc<Chunk>) -> btree_map::IntoIter<Id, crate::Mail>)
     }
 }
 
@@ -486,17 +486,17 @@ impl Serialize for Whole<'_> {
 /// The header lines nothing reads by name go to each message's block ([`Message::split_headers`]).
 impl<'de> Deserialize<'de> for Messages {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        BTreeMap::<Id, Arc<Message>>::deserialize(deserializer).map(Messages::read)
+        BTreeMap::<Id, crate::Mail>::deserialize(deserializer).map(Messages::read)
     }
 }
 
 impl Messages {
     /// The messages of a file, read: the header lines nothing reads by name go to each one's
     /// block ([`Message::split_headers`]).
-    pub(crate) fn read(mut map: BTreeMap<Id, Arc<Message>>) -> Messages {
+    pub(crate) fn read(mut map: BTreeMap<Id, crate::Mail>) -> Messages {
         for m in map.values_mut() {
             if !crate::headers::stay_as_split(&m.headers) {
-                Arc::make_mut(m).split_headers();
+                crate::Mail::make_mut(m).split_headers();
             }
         }
         Messages::from(map)

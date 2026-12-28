@@ -481,7 +481,7 @@ fn an_empty_part_that_cant_be_read_is_asked_for_once() {
     s.rule_period = Duration::ZERO;
     let id = s.mailbox.messages.values().find(|m| m.subject == "picture").unwrap().id;
     let empty = Ref::of(&[]).to_model();
-    Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments[0].kept = Some(empty);
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments[0].kept = Some(empty);
     s.content_source = Some(Arc::new(Busy(empty)));
     s.rules_tick();
     assert_eq!(waiting(&s), ["picture"]);

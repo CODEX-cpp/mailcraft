@@ -53,7 +53,7 @@ pub fn mark_unreadable(mb: &mut Mailbox) -> usize {
             && m.not_downloaded == 0
             && m.moving_out.is_none();
         if candidate && unreadable(m) {
-            std::sync::Arc::make_mut(m).refetch = true;
+            mailcraft_model::Mail::make_mut(m).refetch = true;
             marked = marked.saturating_add(1);
         }
     }

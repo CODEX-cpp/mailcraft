@@ -22,7 +22,7 @@ fn held_with_steps(s: &Session) -> u64 {
     let all =
         s.mailbox.messages.values().chain(steps().flat_map(|u| u.mailbox.messages.values())).chain(steps().flat_map(|u| u.touched.noted_messages()));
     for m in all {
-        if !messages.insert(Arc::as_ptr(m) as usize) {
+        if !messages.insert(std::ptr::from_ref::<Message>(m) as usize) {
             continue;
         }
         held += (m.body.text.len() + m.body.html.as_ref().map_or(0, String::len) + m.hidden_text.len()) as u64;
@@ -294,7 +294,7 @@ fn what_is_let_go_of_isnt_kept_by_the_counts() {
         s.load_where(*id, |_| true).unwrap();
     }
     let counted = s.folder_counts();
-    let whole: Vec<std::sync::Weak<Message>> = kept.iter().map(|id| Arc::downgrade(s.mailbox.messages.get(id).unwrap())).collect();
+    let whole: Vec<mailcraft_model::Stamp> = kept.iter().map(|id| s.mailbox.messages.get(id).unwrap().stamp()).collect();
     let mut from = None;
     loop {
         from = s.let_go_of_content(from, &HashSet::new(), 3);
@@ -303,7 +303,7 @@ fn what_is_let_go_of_isnt_kept_by_the_counts() {
         }
     }
     assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()), "every body went back to the disk");
-    assert!(whole.iter().all(|m| m.upgrade().is_none()), "no message brought whole is held any more");
+    assert!(whole.iter().all(|m| !m.alive()), "no message brought whole is held any more");
     // The counts stand, and are still carried through what changes next.
     assert_eq!(*s.folder_counts(), *counted);
     s.mailbox.message_mut(kept[0]).unwrap().read = !s.mailbox.message(kept[0]).unwrap().read;

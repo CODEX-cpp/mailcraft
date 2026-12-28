@@ -2076,8 +2076,8 @@ pub struct Session {
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
 struct Swap {
     id: Id,
-    old: Arc<Message>,
-    new: Arc<Message>,
+    old: mailcraft_model::Mail,
+    new: mailcraft_model::Mail,
 }
 
 /// The swaps of a command, one a message where they follow on from each other: a message brought
@@ -2094,7 +2094,7 @@ impl Swaps {
     fn push(&mut self, swap: Swap) {
         if let Some(&i) = self.last.get(&swap.id)
             && let Some(prev) = self.list.get_mut(i)
-            && Arc::ptr_eq(&prev.new, &swap.old)
+            && mailcraft_model::Mail::same(&prev.new, &swap.old)
         {
             // `old` became `prev.new` and that became `new`: the same as `old` becoming `new`.
             prev.new = swap.new;
@@ -3015,7 +3015,7 @@ impl Session {
     /// or a read mark coming down from the server would otherwise cost a frame of the list over
     /// a large folder. `None` when anything else changed, or nothing did, or a read mark or flag
     /// moves rows of a list arranged by Read or Flag (#2828).
-    fn list_stands(&self, before: &Mailbox, changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)]) -> Option<Vec<Id>> {
+    fn list_stands(&self, before: &Mailbox, changes: &[(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)]) -> Option<Vec<Id>> {
         const MOST: usize = 1024;
         if self.view.filter != Filter::All || !mailcraft_model::search::Query::parse(&self.view.search).is_empty() {
             return None;
@@ -3074,7 +3074,7 @@ impl Session {
     /// command under the same revision (mail that came) is counted again.
     fn counts_through(
         &mut self,
-        changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)],
+        changes: &[(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)],
         before: (u64, usize),
         stood: Option<*const crate::counts::FolderCounts>,
         aside: Option<((u64, usize), Arc<crate::counts::FolderCounts>)>,
@@ -3140,7 +3140,7 @@ impl Session {
         let Some(was) = self.history.last().and_then(|step| step.mailbox.messages.get(&id)).filter(|m| !m.read) else { return };
         let mut read = Message::clone(was);
         read.read = true;
-        let read = Arc::new(read);
+        let read = mailcraft_model::Mail::new(read);
         // What it keeps on disk (its header block, from before its lines were lifted) may be named
         // by the copy it replaces alone: kept from the sweep before that copy is let go of, as
         // [`Session::revise_step_messages`] keeps what it puts in a step.
@@ -3150,7 +3150,7 @@ impl Session {
         // And read as the step left it, where that is noted (the message of a Microsoft, Exchange
         // or JMAP account): the mark is then no change of the step's, as one made at once isn't.
         if let Some(after) = step.touched.message_mut(id) {
-            Arc::make_mut(after).read = true;
+            mailcraft_model::Mail::make_mut(after).read = true;
         }
     }
 
@@ -3714,7 +3714,7 @@ impl Session {
     /// Message `m` with its header block in memory (HS), for what shows or writes its header
     /// whole: View Source, an export, a copy put elsewhere. A block that can't be read is
     /// unavailable: the message is as it is without it, with a line in the log.
-    pub(crate) fn with_header_block(&self, m: Arc<Message>) -> Arc<Message> {
+    pub(crate) fn with_header_block(&self, m: mailcraft_model::Mail) -> mailcraft_model::Mail {
         if m.header_block.is_loaded() {
             return m;
         }
@@ -3722,7 +3722,7 @@ impl Session {
             Ok(Some(block)) => {
                 let mut copy = Message::clone(&m);
                 copy.header_block = block;
-                Arc::new(copy)
+                mailcraft_model::Mail::new(copy)
             }
             Ok(None) => {
                 log::warn!("message {}: its header lines are damaged; it is written without them", m.id);
@@ -3738,14 +3738,14 @@ impl Session {
     /// A copy of message `id` with its body and the attachments `pick` chooses in memory (the
     /// message itself when nothing had to be fetched), without changing the mailbox: for what
     /// writes a message out (MIME to send or export, a forward).
-    pub fn loaded_message_where(&self, id: Id, pick: impl Fn(&Attachment) -> bool) -> Result<Arc<Message>, CmdError> {
+    pub fn loaded_message_where(&self, id: Id, pick: impl Fn(&Attachment) -> bool) -> Result<mailcraft_model::Mail, CmdError> {
         let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
         if !m.body_is_kept() && m.attachments.iter().all(|a| a.is_loaded() || !pick(a)) {
             return Ok(m.clone());
         }
         let mut copy = Message::clone(m);
         loaded_into(&mut copy, |part| self.content(id, part), &pick)?;
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// A copy of message `id` with what a reply quotes in memory: its body, and the pictures its
@@ -3753,10 +3753,10 @@ impl Session {
     /// be read before is tried again; the copy says so in its place when it still can't be
     /// ([`crate::says_unavailable`]), for the reply not to quote. Where nothing is quoted (`quoted`
     /// is false) nothing of it has to be readable: what can't be read is left out.
-    pub fn loaded_for_reply(&self, id: Id, quoted: bool) -> Result<Arc<Message>, CmdError> {
+    pub fn loaded_for_reply(&self, id: Id, quoted: bool) -> Result<mailcraft_model::Mail, CmdError> {
         let failed = self.mailbox.messages.get(&id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed));
         let m = match failed.and_then(|m| self.text_read_again(m).ok()) {
-            Some(again) => Arc::new(again),
+            Some(again) => mailcraft_model::Mail::new(again),
             None => match (self.loaded_message_where(id, |_| false), self.mailbox.messages.get(&id)) {
                 (Err(_), Some(m)) if !quoted => m.clone(),
                 (loaded, _) => loaded?,
@@ -3771,7 +3771,7 @@ impl Session {
         }
         let mut copy = Message::clone(&m);
         loaded_into(&mut copy, |part| self.content(id, part), &|a| shown_in(&ids, a))?;
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// [`Session::loaded_message_where`] with every attachment, and the bytes a Digitally signed
@@ -3784,12 +3784,12 @@ impl Session {
     /// A text that couldn't be read before ([`mailcraft_model::KeptBody::failed`]) is read again, and
     /// is an error when it still can't be: what the message says in its place is never the
     /// message, so it is never sent, put on a server, exported or written over.
-    pub fn loaded_message(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+    pub fn loaded_message(&self, id: Id) -> Result<mailcraft_model::Mail, CmdError> {
         let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
         let m = if m.kept.as_deref().is_some_and(|k| k.failed) {
             let mut again = self.text_read_again(m)?;
             loaded_into(&mut again, |part| self.content(id, part), &|_| true)?;
-            Arc::new(again)
+            mailcraft_model::Mail::new(again)
         } else {
             self.loaded_message_where(id, |_| true)?
         };
@@ -3805,7 +3805,7 @@ impl Session {
     /// version goes by. In an Outbox it is held, with only a part of it here
     /// ([`Message::only_a_part_here`]), so that Send Again refuses it too; a draft no longer waits
     /// to go up.
-    pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+    pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<mailcraft_model::Mail, CmdError> {
         let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
         let in_outbox = self.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox);
         let goes = in_outbox || m.server_draft.as_ref().is_some_and(|d| d.pending);
@@ -3821,7 +3821,7 @@ impl Session {
         if !goes {
             return Ok(copy);
         }
-        let mut copy = Arc::unwrap_or_clone(copy);
+        let mut copy = mailcraft_model::Mail::into_message(copy);
         if in_outbox {
             copy.incomplete = true;
             // (One handed to a server already is held by the next run, which says that it may have
@@ -3832,12 +3832,12 @@ impl Session {
         } else if let Some(draft) = copy.server_draft.as_mut() {
             draft.pending = false;
         }
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// Message `m` with what can be read of its body, for a copy: a text that can't says so in its
     /// place, HTML that can't is left out. Its attachments are all in it, or it is an error.
-    fn loaded_in_part(&self, id: Id, m: &Message) -> Result<Arc<Message>, CmdError> {
+    fn loaded_in_part(&self, id: Id, m: &Message) -> Result<mailcraft_model::Mail, CmdError> {
         let mut copy = Message::clone(m);
         if let Some(kept) = copy.kept.take() {
             if kept.text.is_some() && copy.body.text.is_empty() {
@@ -3854,13 +3854,13 @@ impl Session {
             }
         }
         loaded_into(&mut copy, |part| self.content(id, part), &|_| true)?;
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// [`Session::loaded_message`] for a message about to be sent or to go up as a draft: also an
     /// error when the bytes it is kept as (#30) can't be read, which may be all there is of it, and
     /// when what it says in place of its text is all this mailbox has (a copy of another).
-    pub(crate) fn loaded_to_send(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+    pub(crate) fn loaded_to_send(&self, id: Id) -> Result<mailcraft_model::Mail, CmdError> {
         let whole = self.loaded_message(id)?;
         if crate::says_unavailable(&whole) {
             return Err(CmdError::Failed(crate::store_placeholder().into()));
@@ -3915,7 +3915,7 @@ impl Session {
     /// `m`, message `id` with its parts in memory, with its header block and the bytes it came as
     /// (#30) too. Without those when they can't be read; an error instead, when `strict`, for one
     /// whose parts are only a note.
-    fn with_original(&self, id: Id, m: Arc<Message>, strict: bool) -> Result<Arc<Message>, CmdError> {
+    fn with_original(&self, id: Id, m: mailcraft_model::Mail, strict: bool) -> Result<mailcraft_model::Mail, CmdError> {
         let m = self.with_header_block(m);
         if m.original.as_ref().is_none_or(|o| o.is_loaded()) {
             return Ok(m);
@@ -3938,7 +3938,7 @@ impl Session {
                 self.want_original(id);
             }
         }
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// [`Session::loaded_message`] as it is written as an Internet message (an export, a copy put
@@ -3949,7 +3949,7 @@ impl Session {
     ///
     /// One that says what stands in place of its text ([`crate::says_unavailable`]) is an error: in
     /// a copy of a mailbox nothing else marks it.
-    pub(crate) fn loaded_to_write(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+    pub(crate) fn loaded_to_write(&self, id: Id) -> Result<mailcraft_model::Mail, CmdError> {
         let m = self.loaded_message(id)?;
         if crate::says_unavailable(&m) {
             return Err(failed!(
@@ -3962,7 +3962,7 @@ impl Session {
         }
         let mut copy = Message::clone(&m);
         mailcraft_model::auth_results::forget_stamps(&mut copy);
-        Ok(Arc::new(copy))
+        Ok(mailcraft_model::Mail::new(copy))
     }
 
     /// Whether every part of `m` can be read here: what is in memory, and what the mailbox keeps
@@ -4017,7 +4017,7 @@ impl Session {
     /// ([`crate::cmd::mail::check_again::source_may_hold`]). That copy is asked for them first
     /// ([`Session::ask_for_lost_originals`]), and goes only once nothing can be lost with it:
     /// made of its parts the copy would be taken for the message.
-    pub(crate) fn placeable(&self, m: &Message) -> Result<Option<Arc<Message>>, CmdError> {
+    pub(crate) fn placeable(&self, m: &Message) -> Result<Option<mailcraft_model::Mail>, CmdError> {
         let whole = self.loaded_to_write(m.id)?;
         let fell_back = m.original.is_some() && whole.original.is_none();
         Ok((!fell_back || !crate::cmd::mail::check_again::source_may_hold(&self.mailbox, m.id)).then_some(whole))
@@ -4326,7 +4326,7 @@ impl Session {
     /// [`Session::put_message`]; `in_steps`: `m` is the message with content let go of, and the
     /// Undo and Redo steps let go of it too ([`Session::lean_steps`]).
     fn put_in_place(&mut self, id: Id, m: Message, in_steps: bool) {
-        let new = Arc::new(m);
+        let new = mailcraft_model::Mail::new(m);
         let Some(old) = self.mailbox.messages.insert(id, new.clone()) else { return };
         #[cfg(not(target_arch = "wasm32"))]
         if in_steps {
@@ -4334,7 +4334,7 @@ impl Session {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = in_steps;
-        if Arc::strong_count(&old) > 1 {
+        if mailcraft_model::Mail::shared(&old) {
             self.hold(std::iter::once(&old));
         }
         if let Some(swaps) = &mut self.swaps {
@@ -4345,7 +4345,7 @@ impl Session {
     /// The budget let go of message `id`'s content. Undo and Redo steps let go of it too, including
     /// versions from before a flag or a move, wherever the same content is on disk.
     #[cfg(not(target_arch = "wasm32"))]
-    fn lean_steps(&mut self, id: Id, old: &Arc<Message>) {
+    fn lean_steps(&mut self, id: Id, old: &mailcraft_model::Mail) {
         let Some(path) = self.path.clone() else { return };
         self.revise_step_messages(id, old, |m| if in_memory(m) == 0 { None } else { crate::store::evictable(&path, id, m) });
     }
@@ -4353,27 +4353,27 @@ impl Session {
     /// Carry a change to the storage or classification of content into Undo and Redo without
     /// changing what the owner did. Steps that held `old` get the new live message. Each other
     /// version is revised once and its new copy is held from sweeping. Shared chunks stay shared.
-    fn revise_step_messages(&mut self, id: Id, old: &Arc<Message>, mut revise: impl FnMut(&Message) -> Option<Message>) {
+    fn revise_step_messages(&mut self, id: Id, old: &mailcraft_model::Mail, mut revise: impl FnMut(&Message) -> Option<Message>) {
         if self.history.is_empty() && self.redo.is_empty() {
             return;
         }
         let Some(new) = self.mailbox.messages.get(&id) else { return };
         let mut done = mailcraft_model::messages::Replaced::default();
         // Each version found in a step, before and after this change.
-        let mut made: Vec<(Arc<Message>, Arc<Message>)> = vec![(old.clone(), new.clone())];
+        let mut made: Vec<(mailcraft_model::Mail, mailcraft_model::Mail)> = vec![(old.clone(), new.clone())];
         let live = &self.mailbox.messages;
-        let mut revised = |theirs: &Arc<Message>| -> Arc<Message> {
-            if let Some((_, updated)) = made.iter().find(|(was, _)| Arc::ptr_eq(was, theirs)) {
+        let mut revised = |theirs: &mailcraft_model::Mail| -> mailcraft_model::Mail {
+            if let Some((_, updated)) = made.iter().find(|(was, _)| mailcraft_model::Mail::same(was, theirs)) {
                 return updated.clone();
             }
-            let updated = revise(theirs).map_or_else(|| theirs.clone(), Arc::new);
+            let updated = revise(theirs).map_or_else(|| theirs.clone(), mailcraft_model::Mail::new);
             made.push((theirs.clone(), updated.clone()));
             updated
         };
         for step in self.history.iter_mut().chain(self.redo.iter_mut()) {
             if let Some(theirs) = step.mailbox.messages.get(&id).cloned() {
                 let updated = revised(&theirs);
-                if !Arc::ptr_eq(&updated, &theirs) {
+                if !mailcraft_model::Mail::same(&updated, &theirs) {
                     step.mailbox.messages.put_in_place_of(id, &theirs, &updated, live, &mut done);
                 }
             }
@@ -4383,7 +4383,7 @@ impl Session {
                 *theirs = revised(theirs);
             }
         }
-        self.hold(made.iter().skip(1).filter(|(was, updated)| !Arc::ptr_eq(was, updated)).map(|(_, updated)| updated));
+        self.hold(made.iter().skip(1).filter(|(was, updated)| !mailcraft_model::Mail::same(was, updated)).map(|(_, updated)| updated));
     }
 
     /// Mail set aside with a folder its server no longer lists
@@ -4393,19 +4393,19 @@ impl Session {
     /// (a category renamed) is another, and what it keeps on disk (its content, its header block)
     /// is kept here: every one set aside or changed since `before` (#2400). Held weakly: once it
     /// is let go of, so is its content.
-    pub(crate) fn hold_set_aside(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+    pub(crate) fn hold_set_aside(&self, before: &BTreeMap<(Id, String), mailcraft_model::Mail>) {
         let parked = &self.mailbox.gone_with_folders;
         if parked.is_empty() {
             return;
         }
-        self.hold(parked.iter().filter(|(key, m)| before.get(*key).is_none_or(|was| !Arc::ptr_eq(was, m))).map(|(_, m)| m));
+        self.hold(parked.iter().filter(|(key, m)| before.get(*key).is_none_or(|was| !mailcraft_model::Mail::same(was, m))).map(|(_, m)| m));
     }
 
     /// Mail set aside with a folder (`before`, as [`Session::hold_set_aside`] takes it) that a
     /// listing has since seen in another folder is back in the mailbox as a new copy, which no
     /// saved file names yet and which a hold on the copy set aside no longer covers: what it keeps
     /// on disk is kept from every sweep until a save names it (#2400).
-    pub(crate) fn protect_restored(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+    pub(crate) fn protect_restored(&self, before: &BTreeMap<(Id, String), mailcraft_model::Mail>) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.path {
             let parked = &self.mailbox.gone_with_folders;
@@ -4420,7 +4420,7 @@ impl Session {
     }
 
     /// Keep what `messages` keep on disk from the sweep while something holds them.
-    fn hold<'a>(&self, messages: impl IntoIterator<Item = &'a Arc<Message>>) {
+    fn hold<'a>(&self, messages: impl IntoIterator<Item = &'a mailcraft_model::Mail>) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.path {
             crate::store::keep_held(path, messages);
@@ -4432,7 +4432,7 @@ impl Session {
     /// After a command changed the mailbox: the messages of the state before it (its Undo step)
     /// that the mailbox no longer has as they were (`changes`, as they were and are now), kept
     /// from the sweep while that step holds them.
-    fn hold_replaced(&self, changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)]) {
+    fn hold_replaced(&self, changes: &[(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)]) {
         self.hold(changes.iter().filter_map(|(_, was, _)| was.as_ref()));
     }
 
@@ -4635,7 +4635,7 @@ impl Session {
         let mut freed = 0u64;
         for (id, bytes) in &mut self.resident {
             let (Some(then), Some(now)) = (was.messages.get(id), self.mailbox.messages.get(id)) else { continue };
-            if Arc::ptr_eq(then, now) {
+            if mailcraft_model::Mail::same(then, now) {
                 continue;
             }
             let less = in_memory(then).saturating_sub(in_memory(now)).min(*bytes);
@@ -5652,7 +5652,7 @@ impl Session {
         // The counts of the mailbox as it was, brought in step with what this puts back, under
         // the revision after (rather than counted again over every message).
         let counted = (self.rev, now.messages.len());
-        let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> =
+        let changes: Vec<(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)> =
             self.mailbox.messages.changes(&now.messages).into_iter().map(|(id, a, b)| (id, a.cloned(), b.cloned())).collect();
         // A message put back as an older build read it (from before it was read again) is read
         // again at the next command.
@@ -5786,7 +5786,7 @@ impl Session {
     pub fn undo_changes_message(&self, redo: bool, message: Id) -> bool {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
         match (step.mailbox.messages.get(&message), self.mailbox.messages.get(&message)) {
-            (Some(then), Some(now)) => !Arc::ptr_eq(then, now) && then != now,
+            (Some(then), Some(now)) => !mailcraft_model::Mail::same(then, now) && then != now,
             (then, now) => then.is_some() != now.is_some(),
         }
     }
@@ -5809,7 +5809,7 @@ impl Session {
         self.mailbox
             .messages
             .iter()
-            .filter(|(id, m)| m.draft && then.get(id).is_none_or(|t| !Arc::ptr_eq(t, m) && t != *m))
+            .filter(|(id, m)| m.draft && then.get(id).is_none_or(|t| !mailcraft_model::Mail::same(t, m) && t != *m))
             .map(|(id, _)| *id)
             .collect()
     }
@@ -6486,14 +6486,14 @@ impl Session {
         let swaps = std::mem::replace(&mut self.swaps, outer).unwrap_or_default();
         let mut before = before;
         for swap in swaps.list.iter().filter(|_| !light) {
-            if before.mailbox.messages.get(&swap.id).is_some_and(|m| Arc::ptr_eq(m, &swap.old)) {
+            if before.mailbox.messages.get(&swap.id).is_some_and(|m| mailcraft_model::Mail::same(m, &swap.old)) {
                 before.mailbox.messages.insert(swap.id, swap.new.clone());
             }
         }
         #[cfg(test)]
         let claimed = claimed.map(|mut claimed| {
             for swap in &swaps.list {
-                if claimed.messages.get(&swap.id).is_some_and(|m| Arc::ptr_eq(m, &swap.old)) {
+                if claimed.messages.get(&swap.id).is_some_and(|m| mailcraft_model::Mail::same(m, &swap.old)) {
                     claimed.messages.insert(swap.id, swap.new.clone());
                 }
             }
@@ -6523,7 +6523,7 @@ impl Session {
         // nor the header lines lifted: as after a click, its Undo leaves them (only the mark, of
         // a message the step changed too, whose lines are lifted again when next shown). Each
         // message as the command left it, to be put in the step's `before` as it is after them.
-        let read_after: Vec<(Id, Arc<Message>)> = if history {
+        let read_after: Vec<(Id, mailcraft_model::Mail)> = if history {
             opened.iter().chain(&shown).filter_map(|id| Some((*id, self.mailbox.messages.get(id)?.clone()))).collect()
         } else {
             Vec::new()
@@ -6614,7 +6614,7 @@ impl Session {
                 if !light && self.mailbox != before.mailbox {
                     // The messages the command changed, once: the chunks of the map it left
                     // alone aren't looked into ([`mailcraft_model::Messages::changes`]).
-                    let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> =
+                    let changes: Vec<(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)> =
                         self.mailbox.messages.changes(&before.mailbox.messages).into_iter().map(|(id, a, b)| (id, a.cloned(), b.cloned())).collect();
                     self.hold_replaced(&changes);
                     self.hold_set_aside(&before.mailbox.gone_with_folders);
@@ -6655,12 +6655,12 @@ impl Session {
                         // unless the command changed that mark itself.
                         for (id, left) in &read_after {
                             let (Some(was), Some(now)) = (before.mailbox.messages.get(id), self.mailbox.messages.get(id).cloned()) else { continue };
-                            if Arc::ptr_eq(was, left) {
+                            if mailcraft_model::Mail::same(was, left) {
                                 before.mailbox.messages.insert(*id, now);
                             } else if was.read == left.read && was.read != now.read {
                                 let mut marked = Message::clone(was);
                                 marked.read = now.read;
-                                let marked = Arc::new(marked);
+                                let marked = mailcraft_model::Mail::new(marked);
                                 // (Kept from the sweep, as [`Session::read_into_step`] keeps its copy.)
                                 self.hold([&marked]);
                                 before.mailbox.messages.insert(*id, marked);

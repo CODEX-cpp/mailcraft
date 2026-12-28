@@ -762,17 +762,17 @@ fn older_mail_that_kept_a_hop_too_long_for_its_block_does_not_vouch() {
     assert!(m.headers.iter().all(|(name, value)| crate::headers::may_stay(name, value)));
     assert!(!trusted(&own_server(), &m));
     // Read in again as a mailbox file is, it stays so.
-    let read = crate::Messages::read([(m.id, std::sync::Arc::new(m.clone()))].into_iter().collect());
+    let read = crate::Messages::read([(m.id, crate::Mail::new(m.clone()))].into_iter().collect());
     assert!(read.values().all(|m| !trusted(&own_server(), m)));
     // And with its block lost (damaged, or named by a name that isn't one) and a line on it that
     // may not stay, split again from what is left: the server's hop is gone, and it is not marked.
     let mut lost = Message { header_block: crate::headers::HeaderBlock::default(), ..m };
     lost.headers.push(h("X-Spam-Report", "long"));
-    let mut read = crate::Messages::read([(lost.id, std::sync::Arc::new(lost))].into_iter().collect());
+    let mut read = crate::Messages::read([(lost.id, crate::Mail::new(lost))].into_iter().collect());
     assert!(read.values().all(|m| !m.hops_kept && !trusted(&own_server(), m)));
     // Nor after edits that split it again with the block that split made, or take a line away.
     for m in read.values_mut() {
-        let m = std::sync::Arc::make_mut(m);
+        let m = crate::Mail::make_mut(m);
         for extra in ["X-One", "X-Two"] {
             m.headers.push(h(extra, "1"));
             m.split_headers();
@@ -808,12 +808,12 @@ fn only_mail_split_by_this_version_is_believed_by_its_hops() {
     // told from that, and nor can a block a split made of what was left.
     let mut older = split_before(all.clone(), &[0]);
     older.headers.push(h("X-Spam-Report", "long"));
-    let read = crate::Messages::read([(older.id, std::sync::Arc::new(older))].into_iter().collect());
+    let read = crate::Messages::read([(older.id, crate::Mail::new(older))].into_iter().collect());
     assert!(read.values().all(|m| !m.hops_kept && !trusted(&own_server(), m)));
     let mut joined = all;
     joined.push(h("X-Spam-Report", "long"));
     let m = Message { headers: joined.into(), hops_kept: false, ..bank(Vec::new()) };
-    let read = crate::Messages::read([(m.id, std::sync::Arc::new(m))].into_iter().collect());
+    let read = crate::Messages::read([(m.id, crate::Mail::new(m))].into_iter().collect());
     assert!(read.values().all(|m| !m.hops_kept && !trusted(&own_server(), m)));
 }
 
@@ -1139,7 +1139,7 @@ fn a_received_line_ending_the_run_below_the_intake_hop_changes_nothing() {
     };
     assert!(vouched(Some(&icloud_account()), &m));
     // Read in again as a mailbox file is, it is not split again (nothing changes, and no work).
-    let read = crate::Messages::read([(m.id, std::sync::Arc::new(m.clone()))].into_iter().collect());
+    let read = crate::Messages::read([(m.id, crate::Mail::new(m.clone()))].into_iter().collect());
     assert!(read.values().all(|r| r.headers == m.headers && vouched(Some(&icloud_account()), r)));
 }
 
@@ -1148,10 +1148,10 @@ fn a_line_ending_a_run_of_results_stays_when_a_file_is_read() {
     // `X-A` is no line that stays by name: it stays on the message only because it ends the run.
     let headers = vec![h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"), h("X-A", "b")];
     assert!(!crate::headers::may_stay("X-A", "b"));
-    let m = std::sync::Arc::new(Message { uid: 7, results_ends_kept: true, headers: headers.clone().into(), ..Message::default() });
+    let m = crate::Mail::new(Message { uid: 7, results_ends_kept: true, headers: headers.clone().into(), ..Message::default() });
     let read = crate::Messages::read([(m.id, m.clone())].into_iter().collect());
     // Not split again: the message read is the very one given, untouched.
-    assert!(read.get(&m.id).is_some_and(|r| std::sync::Arc::ptr_eq(r, &m)), "split again on load");
+    assert!(read.get(&m.id).is_some_and(|r| crate::Mail::same(r, &m)), "split again on load");
     assert!(read.values().all(|r| headers == r.headers));
 }
 

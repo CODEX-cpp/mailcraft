@@ -621,7 +621,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         sig.pictures().iter().map(|p| (p.id, p.width, p.alt.clone(), p.data.clone())).collect::<Vec<_>>(),
         sig.html().map(str::to_string),
     );
-    let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>)> = ctx.data(|d| d.get_temp(key));
+    let kept: Option<(u64, mailcraft_model::Mail)> = ctx.data(|d| d.get_temp(key));
     let hash = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -640,7 +640,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             if let Some(html) = &mut message.body.html {
                 *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
             }
-            let m = std::sync::Arc::new(message);
+            let m = mailcraft_model::Mail::new(message);
             ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone())));
             m
         }

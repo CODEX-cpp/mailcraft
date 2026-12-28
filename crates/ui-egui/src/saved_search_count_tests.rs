@@ -117,7 +117,7 @@ fn a_count_left_undecided_by_a_body_on_disk_shows_no_number() {
     let id = save(&mut w, "quillwort");
     assert!(w.state().hit.rect("searchFavoriteCount", id).is_some(), "counted while the body is in memory");
     let s = &mut w.state_mut().session;
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&msg).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&msg).unwrap());
     let text = std::mem::take(&mut m.body.text);
     let r = mailcraft_model::ContentRef { sha256: [7; 32], len: text.len() as u64 };
     m.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));

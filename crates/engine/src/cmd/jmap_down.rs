@@ -99,7 +99,7 @@ pub(crate) fn fetch_queue(mb: &Mailbox, account: Id, most: usize, passed_over: &
     let mut newest: Vec<&Message> = mb
         .messages
         .values()
-        .map(Arc::as_ref)
+        .map(mailcraft_model::Mail::as_ref)
         .filter(|m| m.account == account && m.folder == inbox && m.server.as_ref().is_some_and(|s| !s.gone && is_id(&s.id)))
         .collect();
     newest.sort_unstable_by_key(|m| Reverse((m.received, m.id)));
@@ -391,7 +391,7 @@ pub(crate) fn sweep(mb: &mut Mailbox, account: Id, read: &HashSet<String>, down:
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     for m in mb.messages.values_mut() {
         if (Some(m.folder) == outbox || draft_here(m)) && swept(m, account, read) {
-            Arc::make_mut(m).server = None;
+            mailcraft_model::Mail::make_mut(m).server = None;
         }
     }
     let before = mb.messages.len();
@@ -451,7 +451,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     for m in mb.messages.values_mut() {
         let of_one = m.account == account && m.server.as_ref().is_some_and(|server| dropped.contains_key(server.folder.as_str()));
         if of_one && !doomed.contains(&m.folder) {
-            Arc::make_mut(m).server = None;
+            mailcraft_model::Mail::make_mut(m).server = None;
         }
     }
     for f in mb.folders.iter_mut().filter(|f| kept.contains(&f.id)) {

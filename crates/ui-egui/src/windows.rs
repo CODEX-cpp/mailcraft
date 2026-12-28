@@ -61,14 +61,14 @@ const FORM_HEIGHT: f32 = 780.0;
 pub(crate) enum What {
     /// A message, as it was when it was last looked at: that is how a different message that
     /// came to have its number (another mailbox was opened) is told from it.
-    Message { message: Id, seen: Arc<Message> },
+    Message { message: Id, seen: mailcraft_model::Mail },
     /// An appointment or a meeting that is being looked at, changed or made. `event` is the one
     /// it is about, with the name the calendar world knows it by; what is being made has none
     /// until it is saved.
     Event { event: Option<(Id, String)>, form: Box<Form> },
     /// A message file that was opened and is not in the mailbox (#515): read-only, in memory
     /// only, with the file's bytes for Save As and for filing it.
-    File { message: Arc<Message>, bytes: Arc<Vec<u8>> },
+    File { message: mailcraft_model::Mail, bytes: Arc<Vec<u8>> },
     /// A message being written (#286), by its id in the engine, and the tab of its ribbon in view.
     Compose { compose: u64, tab: &'static str },
 }
@@ -290,7 +290,7 @@ impl Windows {
     }
 
     /// Open a window for a message file ([`crate::opened_message`]); `Err` at the bound.
-    pub(crate) fn add_file(&mut self, message: Arc<Message>, bytes: Arc<Vec<u8>>) -> Result<u64, String> {
+    pub(crate) fn add_file(&mut self, message: mailcraft_model::Mail, bytes: Arc<Vec<u8>>) -> Result<u64, String> {
         if self.open.len() >= MAX_WINDOWS {
             return Err(tl!("Too many windows are open: close one first").to_string());
         }
@@ -1704,7 +1704,7 @@ pub(crate) fn is_open(app: &MailApp, id: u64) -> bool {
 
 /// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
 /// filed or deleted the message and the window should close.
-fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: bool, toolbar: bool) -> bool {
+fn actions(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, id: u64, own_keys: bool, toolbar: bool) -> bool {
     let row = action_row(m);
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.

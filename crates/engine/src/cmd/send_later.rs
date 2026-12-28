@@ -281,7 +281,7 @@ impl Session {
         // every message meets them (asked every second while the window shows the status bar, a
         // walk over a large mailbox each time, #2594).
         let mb = &self.mailbox;
-        let outboxed: Vec<&std::sync::Arc<Message>> = match self.fresh_counts() {
+        let outboxed: Vec<&mailcraft_model::Mail> = match self.fresh_counts() {
             Some(counts) => {
                 let mut ids: Vec<Id> =
                     mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).flat_map(|f| counts.ids(f.id).iter().copied()).collect();

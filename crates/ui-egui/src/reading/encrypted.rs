@@ -18,7 +18,7 @@ use crate::MailApp;
 use crate::theme::{Tokens, regular, semibold};
 
 /// The message as it opens, when it is an Encrypted one that has been (see [`MailApp::opened_view`]).
-pub(super) fn view(app: &mut MailApp, ctx: &egui::Context, id: u64) -> Option<Arc<Message>> {
+pub(super) fn view(app: &mut MailApp, ctx: &egui::Context, id: u64) -> Option<mailcraft_model::Mail> {
     app.opened_view(ctx, id)
 }
 

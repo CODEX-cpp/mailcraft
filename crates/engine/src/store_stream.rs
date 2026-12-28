@@ -107,7 +107,7 @@ struct Build {
     version: u32,
     /// Everything but the four collections, as JSON, for the model to read.
     rest: serde_json::Map<String, Value>,
-    messages: BTreeMap<Id, Arc<Message>>,
+    messages: BTreeMap<Id, mailcraft_model::Mail>,
     contacts: BTreeMap<Id, Arc<Contact>>,
     events: BTreeMap<Id, Arc<Event>>,
     tasks: BTreeMap<Id, Arc<Task>>,
@@ -391,7 +391,7 @@ impl<'de> Visitor<'de> for Collection<'_> {
                         Ok((mut m, gone)) => {
                             m.fit();
                             build.keep::<A::Error>(build.taken_since(start).saturating_sub(gone))?;
-                            build.messages.insert(id, Arc::new(m));
+                            build.messages.insert(id, mailcraft_model::Mail::new(m));
                         }
                         Err(why) => return Err(build.fail(why)),
                     };

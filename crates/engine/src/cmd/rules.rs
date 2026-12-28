@@ -821,7 +821,7 @@ fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
 }
 
 /// A message as it was and as it is with its header block in memory ([`bring_in_header`]).
-pub(super) type Brought = (Arc<Message>, Arc<Message>);
+pub(super) type Brought = (mailcraft_model::Mail, mailcraft_model::Mail);
 
 /// Message `id` as it was and as it is with its header block brought in, put in its place in the
 /// mailbox for the rules to read; `None` when the block is in memory already, or can't be read
@@ -840,7 +840,7 @@ pub(super) fn bring_in_header(s: &mut Session, id: Id) -> Option<Brought> {
 /// the rules left it alone, and else with its block kept outside as before.
 pub(super) fn let_go_of_header(s: &mut Session, id: Id, (was, whole): Brought) {
     let Some(now) = s.mailbox.messages.get(&id) else { return };
-    if Arc::ptr_eq(now, &whole) {
+    if mailcraft_model::Mail::same(now, &whole) {
         s.mailbox.messages.insert(id, was);
     } else if now.header_block == whole.header_block
         && let Ok(m) = s.mailbox.message_mut(id)

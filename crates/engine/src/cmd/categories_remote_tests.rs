@@ -2393,7 +2393,7 @@ fn mail_in_the_outbox_is_sent_not_changed_and_nothing_waits_for_it() {
     let (mut s, a) = rig(vec![tag("Red category", RED), tag("Old", GREEN)], true);
     let m = server_message(&mut s, a, &["Old"]);
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&m).unwrap()).folder = outbox;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&m).unwrap()).folder = outbox;
     s.run("category.rename", &json!({"account": a, "from": "Old", "to": "New"})).unwrap();
     let sent = changes(&mut s, a);
     took(&mut s, a, &sent);

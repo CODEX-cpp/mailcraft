@@ -135,7 +135,7 @@ impl FolderCounts {
     /// [`FolderCounts::of`] would count it. Each folder touched has its list of messages put
     /// together once, however many of its messages changed. `false`, with the counts as they
     /// were, for a change to more messages than counting again takes (a large synchronisation).
-    pub fn apply(&mut self, changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)]) -> bool {
+    pub fn apply(&mut self, changes: &[(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)]) -> bool {
         if changes.len() > (self.messages / 16).max(256) {
             return false;
         }
@@ -251,7 +251,7 @@ impl Session {
             self.counts_cache = Some((at, counts));
             return false;
         }
-        let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> = self
+        let changes: Vec<(Id, Option<mailcraft_model::Mail>, Option<mailcraft_model::Mail>)> = self
             .mailbox
             .messages
             .changes(&seen.messages)

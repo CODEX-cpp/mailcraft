@@ -90,7 +90,7 @@ fn the_original_is_kept_outside_named_read_back_and_written_whole() {
     // one put there from its parts, which would bring none back.
     let mut thin = Message::clone(whole(&path).message(id).unwrap());
     crate::cmd::graph_down::thin_message(&mut thin, "preview".into());
-    let after = content_names(id, &Arc::new(thin.clone()));
+    let after = content_names(id, &mailcraft_model::Mail::new(thin.clone()));
     let r = ContentRef { sha256: Digest::of(&bytes).0, len: bytes.len() as u64 };
     assert!(after.contains(&r) && thin.has_original());
 }

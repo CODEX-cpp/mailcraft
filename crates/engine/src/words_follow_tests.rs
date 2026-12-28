@@ -57,9 +57,9 @@ proptest! {
                 Op::Put(id, s) => {
                     let body = Body { text: format!("Figures for week{s} attached."), html: None };
                     let m = Message { id, account, folder, subject: format!("Report {s}"), body, ..Default::default() };
-                    mb.messages.insert(id, Arc::new(m));
+                    mb.messages.insert(id, mailcraft_model::Mail::new(m));
                 }
-                Op::Change(id, s) => if let Some(m) = mb.messages.get_mut(&id) { Arc::make_mut(m).subject = format!("Report {s}"); },
+                Op::Change(id, s) => if let Some(m) = mb.messages.get_mut(&id) { mailcraft_model::Mail::make_mut(m).subject = format!("Report {s}"); },
                 Op::Remove(id) => { mb.messages.remove(&id); }
                 Op::Copy => copy = mb.messages.clone(),
                 Op::Swap => std::mem::swap(&mut copy, &mut mb.messages),

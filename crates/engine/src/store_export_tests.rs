@@ -43,7 +43,7 @@ fn a_limit_stops_before_loading_the_rest_of_the_mailbox() {
             calls.set(calls.get() + 1);
             let mut message = Message::clone(mailbox.messages.get(&id).unwrap());
             message.body.text = "\"".repeat(10_000); // JSON escaping counts too.
-            Ok(Arc::new(message))
+            Ok(mailcraft_model::Mail::new(message))
         },
         limit,
     )

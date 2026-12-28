@@ -12,8 +12,8 @@ use proptest::prelude::*;
 use crate::messages::CHUNK;
 use crate::{Id, Message, Messages};
 
-fn message(id: Id, subject: &str) -> Arc<Message> {
-    Arc::new(Message { id, subject: subject.into(), ..Default::default() })
+fn message(id: Id, subject: &str) -> crate::Mail {
+    crate::Mail::new(Message { id, subject: subject.into(), ..Default::default() })
 }
 
 #[derive(Clone, Debug)]
@@ -44,7 +44,7 @@ fn op() -> impl Strategy<Value = Op> {
 }
 
 /// The two say the same of everything they hold.
-fn same(map: &Messages, model: &BTreeMap<Id, Arc<Message>>) {
+fn same(map: &Messages, model: &BTreeMap<Id, crate::Mail>) {
     assert_eq!(map.len(), model.len());
     assert_eq!(map.is_empty(), model.is_empty());
     assert!(map.iter().map(|(k, v)| (*k, v.clone())).eq(model.iter().map(|(k, v)| (*k, v.clone()))));
@@ -65,12 +65,12 @@ fn same(map: &Messages, model: &BTreeMap<Id, Arc<Message>>) {
 }
 
 /// What [`Messages::changes`] finds, worked out from the two `BTreeMap`s.
-fn changes_of(before: &BTreeMap<Id, Arc<Message>>, after: &BTreeMap<Id, Arc<Message>>) -> Vec<(Id, bool, bool)> {
+fn changes_of(before: &BTreeMap<Id, crate::Mail>, after: &BTreeMap<Id, crate::Mail>) -> Vec<(Id, bool, bool)> {
     let mut ids: Vec<Id> = before.keys().chain(after.keys()).copied().collect();
     ids.sort_unstable();
     ids.dedup();
     ids.into_iter()
-        .filter(|id| before.get(id).map(Arc::as_ptr) != after.get(id).map(Arc::as_ptr))
+        .filter(|id| before.get(id).map(crate::Mail::stamp) != after.get(id).map(crate::Mail::stamp))
         .map(|id| (id, before.contains_key(&id), after.contains_key(&id)))
         .collect()
 }
@@ -80,7 +80,7 @@ proptest! {
     fn the_chunked_map_does_what_a_btreemap_does(ops in proptest::collection::vec(op(), 0..80)) {
         let mut map = Messages::new();
         let mut model = BTreeMap::new();
-        let mut copies: Vec<(Messages, BTreeMap<Id, Arc<Message>>)> = Vec::new();
+        let mut copies: Vec<(Messages, BTreeMap<Id, crate::Mail>)> = Vec::new();
         for op in ops {
             match op {
                 Op::Insert(id, s) => {
@@ -89,8 +89,8 @@ proptest! {
                 }
                 Op::Remove(id) => assert_eq!(map.remove(&id), model.remove(&id)),
                 Op::Change(id, s) => {
-                    let ours = map.get_mut(&id).map(|m| Arc::make_mut(m).subject = format!("changed {s}"));
-                    let theirs = model.get_mut(&id).map(|m| Arc::make_mut(m).subject = format!("changed {s}"));
+                    let ours = map.get_mut(&id).map(|m| crate::Mail::make_mut(m).subject = format!("changed {s}"));
+                    let theirs = model.get_mut(&id).map(|m| crate::Mail::make_mut(m).subject = format!("changed {s}"));
                     assert_eq!(ours.is_some(), theirs.is_some());
                 }
                 Op::Retain(n) => {
@@ -128,17 +128,17 @@ fn a_copy_shares_what_neither_changed() {
     let copy = map.clone();
     assert!(map.changes(&copy).is_empty());
     if let Some(m) = map.get_mut(&7) {
-        Arc::make_mut(m).read = true;
+        crate::Mail::make_mut(m).read = true;
     }
     let changes = map.changes(&copy);
     assert_eq!(changes.iter().map(|c| c.0).collect::<Vec<_>>(), vec![7]);
     // The other messages of its chunk, and every other chunk, are the same allocations still.
-    assert!(Arc::ptr_eq(map.get(&8).unwrap(), copy.get(&8).unwrap()));
-    assert!(Arc::ptr_eq(map.get(&(3 * CHUNK)).unwrap(), copy.get(&(3 * CHUNK)).unwrap()));
+    assert!(crate::Mail::same(map.get(&8).unwrap(), copy.get(&8).unwrap()));
+    assert!(crate::Mail::same(map.get(&(3 * CHUNK)).unwrap(), copy.get(&(3 * CHUNK)).unwrap()));
     assert!(!copy.get(&7).unwrap().read, "the copy is as it was");
     // Written and read back as a map by id, as before chunks.
     let json = serde_json::to_string(&map).unwrap();
-    let plain: BTreeMap<Id, Arc<Message>> = serde_json::from_str(&json).unwrap();
+    let plain: BTreeMap<Id, crate::Mail> = serde_json::from_str(&json).unwrap();
     assert_eq!(serde_json::to_string(&plain).unwrap(), json);
     let back: Messages = serde_json::from_str(&json).unwrap();
     assert_eq!(back, map);
@@ -179,13 +179,13 @@ fn a_message_put_in_place_in_copies_shares_their_chunks() {
     }
     drop(done);
     for copy in &copies {
-        assert!(Arc::ptr_eq(copy.get(&3).unwrap(), &lean));
+        assert!(crate::Mail::same(copy.get(&3).unwrap(), &lean));
     }
     // The two that held what the live map holds now share its chunk; the third keeps its own change.
     let chunk = |m: &Messages| m.chunks().values().next().unwrap().clone();
     assert!(Arc::ptr_eq(&chunk(&copies[0]), &chunk(&live)) && Arc::ptr_eq(&chunk(&copies[1]), &chunk(&live)));
     assert_eq!(copies[2].get(&1).unwrap().subject, "changed");
-    assert_eq!(Arc::strong_count(&old), 1, "nothing holds the full message any more");
+    assert!(!crate::Mail::shared(&old), "nothing holds the full message any more");
     // A copy that doesn't hold `old` itself is left as it is.
     let mut done = crate::messages::Replaced::default();
     let mut other = Messages::new();
@@ -206,5 +206,5 @@ fn a_message_put_in_place_in_copies_shares_their_chunks() {
     let mut done = crate::messages::Replaced::default();
     assert!(a.put_in_place_of(1, &old1, &lean1, &live, &mut done));
     assert!(b.put_in_place_of(2, &old2, &lean2, &live, &mut done));
-    assert!(Arc::ptr_eq(b.get(&2).unwrap(), &lean2) && Arc::ptr_eq(b.get(&1).unwrap(), &old1));
+    assert!(crate::Mail::same(b.get(&2).unwrap(), &lean2) && crate::Mail::same(b.get(&1).unwrap(), &old1));
 }

@@ -74,7 +74,7 @@ fn body_only(s: &mut Session, word: &str) -> mailcraft_model::Id {
 /// Moves the body of `id` to disk, as `Session::let_go_of_content` does when the window has been
 /// out of sight for a while.
 fn keep_on_disk(s: &mut Session, id: mailcraft_model::Id) {
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     let r = mailcraft_model::ContentRef { sha256: [7; 32], len: m.body.text.len() as u64 };
     m.body.text.clear();
     m.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));

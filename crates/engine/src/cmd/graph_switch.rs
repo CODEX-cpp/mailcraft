@@ -329,7 +329,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
             }
         }
         for m in mb.messages.values_mut().filter(|m| m.folder == kept.folder || leaving.contains(&m.folder)) {
-            let m = std::sync::Arc::make_mut(m);
+            let m = mailcraft_model::Mail::make_mut(m);
             m.account = kept.account;
         }
         done.kept_in = Some(kept.folder);

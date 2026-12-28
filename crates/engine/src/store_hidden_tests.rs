@@ -18,7 +18,7 @@ fn with_hidden(hidden: &str) -> (Mailbox, Id) {
     let id = first_with(&mb, |m| m.body.text.len() > INLINE_MAX);
     let mut m = Message::clone(mb.message(id).unwrap());
     m.hidden_text = hidden.into();
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     (mb, id)
 }
 
@@ -71,10 +71,10 @@ fn a_long_hidden_text_leaves_the_record_comes_back_and_goes_with_a_thinned_messa
 
     // Thinned: it goes with the body, and the content file is no longer named by the message.
     let mut thin = Message::clone(whole(&path).message(id).unwrap());
-    let names_before = content_names(id, &Arc::new(thin.clone()));
+    let names_before = content_names(id, &mailcraft_model::Mail::new(thin.clone()));
     crate::cmd::graph_down::thin_message(&mut thin, "preview".into());
     assert!(thin.hidden_text.is_empty() && thin.kept.is_none());
-    let names_after = content_names(id, &Arc::new(thin));
+    let names_after = content_names(id, &mailcraft_model::Mail::new(thin));
     let hidden_ref = ContentRef { sha256: Digest::of(long_hidden().as_bytes()).0, len: long_hidden().len() as u64 };
     assert!(names_before.contains(&hidden_ref) && !names_after.contains(&hidden_ref));
 }
@@ -288,7 +288,7 @@ fn a_file_that_is_no_picture_is_listed_while_the_body_is_kept_outside() {
     assert!(m.attachments[0].inline, "a part with a Content-ID in multipart/related");
     let query = mailcraft_model::search::Query::parse("has:attachment");
     assert!(m.has_attachments() && query.matches(&m, 0));
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     let tmp = Temp::new("kept-cid");
     let path = tmp.file();
     save(&path, &mb).unwrap();

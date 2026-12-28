@@ -227,14 +227,14 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         for m in mb.messages.values_mut() {
             if m.account == account
                 && m.server.as_ref().is_some_and(|s| s.folder == page.folder && !s.gone)
-                && let Some(s) = std::sync::Arc::make_mut(m).server.as_mut()
+                && let Some(s) = mailcraft_model::Mail::make_mut(m).server.as_mut()
             {
                 s.gone = true;
             }
             // Being moved out of the account: still in that folder only if the listing has it (#451).
             // Until the listing has ended, it may be in a page to come (#30): `listing`.
             if m.moving_out.as_ref().is_some_and(|out| out.account == account && out.folder == page.folder && !out.left)
-                && let Some(out) = std::sync::Arc::make_mut(m).moving_out.as_mut()
+                && let Some(out) = mailcraft_model::Mail::make_mut(m).moving_out.as_mut()
             {
                 (out.left, out.listing) = (true, true);
             }
@@ -316,7 +316,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None if let Some(mut kept) = mb.take_gone_with_folder(account, &there.server.id) => {
                 let id = kept.id;
                 // (Its folder here went; it lies in this one before anything else is looked at.)
-                let m = std::sync::Arc::make_mut(&mut kept);
+                let m = mailcraft_model::Mail::make_mut(&mut kept);
                 m.folder = folder;
                 m.rules_waiting = None;
                 mb.messages.insert(id, kept);
@@ -475,7 +475,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     if page.caught_up {
         for m in mb.messages.values_mut() {
             if m.moving_out.as_ref().is_some_and(|out| out.account == account && out.folder == page.folder && out.listing)
-                && let Some(out) = std::sync::Arc::make_mut(m).moving_out.as_mut()
+                && let Some(out) = mailcraft_model::Mail::make_mut(m).moving_out.as_mut()
             {
                 out.listing = false;
             }
@@ -761,7 +761,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
         let keeps = (m.draft && m.server_draft.as_ref().is_some_and(|d| d.pending)) || Some(m.folder) == outbox;
         let waits = m.account == account && keeps && m.server.as_ref().is_some_and(|s| s.gone);
         if waits {
-            let m = std::sync::Arc::make_mut(m);
+            let m = mailcraft_model::Mail::make_mut(m);
             m.server = None;
             if let Some(sd) = m.server_draft.as_mut() {
                 sd.synced = None;
@@ -792,7 +792,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
         .collect();
     for id in unsent {
         if let Some(m) = mb.messages.get_mut(&id)
-            && let Some(server) = std::sync::Arc::make_mut(m).server.as_mut()
+            && let Some(server) = mailcraft_model::Mail::make_mut(m).server.as_mut()
         {
             server.gone = false;
         }
@@ -804,7 +804,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
     // passed over, its counts the same): one run nearer to being the server's message as any other.
     for m in mb.messages.values_mut() {
         if m.account == account && m.returned > 0 {
-            std::sync::Arc::make_mut(m).returned -= 1;
+            mailcraft_model::Mail::make_mut(m).returned -= 1;
         }
     }
 }
@@ -813,7 +813,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
 /// its copy was listed ([`Message::sent_moved_from`]), while no server has it. `None` when it was
 /// deleted for good, whatever copies of it are here, or is on another server already.
 fn moved_from_sent(mb: &Mailbox, account: Id, message_id: &str) -> Option<Id> {
-    let moved = |m: &&std::sync::Arc<Message>| {
+    let moved = |m: &&mailcraft_model::Mail| {
         m.sent_moved_from == Some(account) && m.account != account && m.message_id == message_id && m.server.is_none() && m.uid == 0
     };
     mb.messages.values().find(moved).map(|m| m.id)
@@ -1293,7 +1293,7 @@ pub fn refetch_unreadable(mb: &mut Mailbox) -> usize {
             && m.moving_out.is_none()
             && m.server.as_ref().is_some_and(|s| !s.gone && !s.id.is_empty());
         if whole_from_server && unreadable(m) {
-            let m = std::sync::Arc::make_mut(m);
+            let m = mailcraft_model::Mail::make_mut(m);
             m.attachments_on_server = until_fetched(m);
             m.unfetched = true;
             // Fetched whole: what comes is taken whole, original and all, not for the original
@@ -1333,7 +1333,7 @@ pub fn refetch_hollow(mb: &mut Mailbox) -> usize {
         let original = m.moving_out.as_ref().is_some_and(|o| servers.contains(&o.account) && !o.left && !o.id.is_empty());
         let candidate = !m.unfetched && !m.incomplete && !m.draft && m.server_draft.is_none() && m.held.is_empty() && (on_server || original);
         if candidate && m.looks_hollow() {
-            let m = std::sync::Arc::make_mut(m);
+            let m = mailcraft_model::Mail::make_mut(m);
             m.attachments_on_server = m.has_attachments();
             m.unfetched = true;
             // Fetched whole: what comes is taken whole, original and all, not for the original

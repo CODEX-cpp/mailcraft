@@ -174,7 +174,7 @@ fn open_bench() {
     }
     // Closing with the word index: dropped while it reads its file and the mailbox, and once done.
     *lock(&shared(&path).state) = State::default();
-    let messages: Vec<Arc<Message>> = open(&path).unwrap().mailbox.messages.values().cloned().collect();
+    let messages: Vec<mailcraft_model::Mail> = open(&path).unwrap().mailbox.messages.values().cloned().collect();
     let building = Instant::now();
     let mut words = crate::words::Words::open(&path, messages.clone());
     words.wait();

@@ -893,7 +893,7 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
 
 /// The bar above the body of a message that carries a meeting. Nothing is laid out for any
 /// other message.
-pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place) {
     let ctx = ui.ctx().clone();
     let Some(info) = info(app, &ctx, m).filter(|info| info.shown()) else { return };
     let t = Tokens::get(&ctx);

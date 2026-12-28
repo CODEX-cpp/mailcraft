@@ -48,7 +48,7 @@ fn account_for(app: &MailApp, m: &Message) -> Option<u64> {
 }
 
 /// The bar, when the message is one: who shared, and the button.
-pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
+pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail) {
     if !is_calendar_share(m) {
         return;
     }

@@ -529,7 +529,7 @@ fn an_answered_request_outside_the_inbox_stays_where_it_is() {
 fn a_message_that_isnt_downloaded_yet_is_not_said_to_carry_no_invitation() {
     let (mut s, a) = session();
     let invited = mail(&mut s, a, "bob@example.org", "REQUEST", "review-1", "bob@example.org");
-    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    let message = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
     let whole = std::mem::take(&mut message.attachments);
     message.unfetched = true;
     // (Said the same whatever was asked for: to read it, answer it, take it off or show it.)
@@ -542,10 +542,10 @@ fn a_message_that_isnt_downloaded_yet_is_not_said_to_carry_no_invitation() {
         let said = s.run(command, &params).unwrap_err().to_string();
         assert_eq!(said, "this message isn't downloaded yet: open it once you're online, then try again", "{command}");
     }
-    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    let message = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
     (message.attachments, message.unfetched) = (whole, false);
     assert_eq!(run(&mut s, "calendar.invitation", json!({"message": invited}))["title"], "Design review");
-    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    let message = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
     message.attachments.clear();
     let said = s.run("calendar.invitation", &json!({"message": invited})).unwrap_err().to_string();
     assert_eq!(said, "This message carries no invitation.");

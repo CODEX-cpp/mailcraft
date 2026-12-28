@@ -225,7 +225,7 @@ fn rules_waiting_without_the_mark_run_all_the_same() {
     (s.rule_work, s.rule_period) = (1, std::time::Duration::ZERO);
     apply_sync(&mut s, arriving(a, "budget-x", 2..=3)).unwrap();
     for m in s.mailbox.messages.values_mut() {
-        if let Some(w) = std::sync::Arc::make_mut(m).rules_waiting.as_mut() {
+        if let Some(w) = mailcraft_model::Mail::make_mut(m).rules_waiting.as_mut() {
             w.deferred = false;
         }
     }
@@ -245,7 +245,7 @@ fn rules_that_wait_let_alone_a_message_whose_folder_was_deleted() {
         apply_sync(&mut s, arriving(a, tag, 2..=3)).unwrap();
         let id = s.mailbox.messages.values().find(|m| m.rules_waiting.is_some()).unwrap().id;
         // (As though it had come into Projects, and waited there.)
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.folder = projects;
         m.rules_waiting.as_mut().unwrap().folder = projects;
         if delete {

@@ -465,7 +465,7 @@ struct Slot {
     /// The message as it was last found to be what the index has: while the mailbox holds that
     /// same message (not a copy changed since), nothing of it need be looked at again. Never
     /// written.
-    seen: Weak<Message>,
+    seen: mailcraft_model::Stamp,
 }
 
 /// The word index of one mailbox (see the module's documentation).
@@ -883,7 +883,7 @@ impl Index {
     /// A new slot for message `id`; an earlier one for the same message is taken out.
     fn add_slot(&mut self, id: Id, fp: u64) -> u32 {
         let slot = self.slots.len() as u32;
-        self.slots.push(Slot { id, fp, alive: true, seen: Weak::new() });
+        self.slots.push(Slot { id, fp, alive: true, seen: Default::default() });
         if let Some(old) = self.by_id.insert(id, slot) {
             self.kill(old, false);
         }
@@ -897,7 +897,7 @@ impl Index {
             return;
         }
         s.alive = false;
-        s.seen = Weak::new();
+        s.seen = Default::default();
         self.dead += 1;
         if self.by_id.get(&s.id) == Some(&slot) {
             self.by_id.remove(&s.id);
@@ -933,14 +933,14 @@ impl Index {
 
     /// Whether `m` is the very message the index was last found to hold as it is (nothing to look
     /// at again).
-    pub fn seen(&self, m: &Arc<Message>) -> bool {
-        self.by_id.get(&m.id).and_then(|s| self.slots.get(*s as usize)).is_some_and(|s| std::ptr::eq(s.seen.as_ptr(), Arc::as_ptr(m)))
+    pub fn seen(&self, m: &mailcraft_model::Mail) -> bool {
+        self.by_id.get(&m.id).and_then(|s| self.slots.get(*s as usize)).is_some_and(|s| s.seen.is(m))
     }
 
     /// `m` is what the index holds of it.
-    pub fn note_seen(&mut self, m: &Arc<Message>) {
+    pub fn note_seen(&mut self, m: &mailcraft_model::Mail) {
         if let Some(s) = self.by_id.get(&m.id).and_then(|s| self.slots.get_mut(*s as usize)) {
-            s.seen = Arc::downgrade(m);
+            s.seen = m.stamp();
         }
     }
 
@@ -1004,7 +1004,7 @@ impl Index {
 
     /// Put `doc` in, in the place of what the index held of its message; `seen`: the message it
     /// was read from.
-    pub fn insert(&mut self, doc: Doc, seen: Option<&Arc<Message>>) {
+    pub fn insert(&mut self, doc: Doc, seen: Option<&mailcraft_model::Mail>) {
         let _ = self.try_insert(doc, seen);
     }
 
@@ -1024,7 +1024,7 @@ impl Index {
     /// Put `doc` in, returning `false` if the slot limit, an arena allocation or a posting that
     /// couldn't be added prevented indexing it. On failure, any prior slot for `doc.id` is
     /// invalidated so searches fall back to the message text instead of trusting a stale entry.
-    fn try_insert(&mut self, doc: Doc, seen: Option<&Arc<Message>>) -> bool {
+    fn try_insert(&mut self, doc: Doc, seen: Option<&mailcraft_model::Mail>) -> bool {
         if self.slots.len() >= MAX_SLOTS {
             if let Some(old) = self.by_id.get(&doc.id).copied() {
                 self.kill(old, true);
@@ -1442,7 +1442,7 @@ impl Words {
     /// The word index of the mailbox file at `mailbox`, read from beside it in the background,
     /// and then `messages` it hasn't got as they are read into it, newest first. A file that
     /// can't be used is thrown away and the index starts empty.
-    pub fn open(mailbox: &Path, messages: Vec<Arc<Message>>) -> Words {
+    pub fn open(mailbox: &Path, messages: Vec<mailcraft_model::Mail>) -> Words {
         let shared = Arc::new(Shared {
             index: std::sync::Mutex::new(None),
             done: AtomicUsize::new(0),
@@ -1468,7 +1468,7 @@ impl Words {
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).
-    fn build(&mut self, messages: Vec<Arc<Message>>, open: bool) {
+    fn build(&mut self, messages: Vec<mailcraft_model::Mail>, open: bool) {
         let shared = self.shared.clone();
         let mailbox = self.mailbox.clone();
         shared.done.store(0, Ordering::Relaxed);
@@ -1561,7 +1561,7 @@ impl Words {
         self.accounts = mb.accounts.iter().map(|a| a.id).collect();
         let mut out = InStep::default();
         let building = self.building();
-        let mut later: Vec<Arc<Message>> = Vec::new();
+        let mut later: Vec<mailcraft_model::Mail> = Vec::new();
         {
             let mut guard = lock(&self.shared.index);
             let Some(index) = guard.as_mut() else {
@@ -1572,7 +1572,7 @@ impl Words {
             let first = !self.stepped;
             self.stepped = true;
             let mut went = false;
-            let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
+            let mut left: Vec<(&mailcraft_model::Mail, u64)> = Vec::new();
             let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
             if first || archives != self.archives {
                 self.held.clear();
@@ -1711,7 +1711,7 @@ fn open_or_new(file: &Path) -> Index {
 /// The background's work: the file read (`open`), then each of `messages` the index hasn't got as
 /// it is read into it, newest first, a batch at a time. Only one body is in memory at a time, and
 /// the content cache is left alone.
-fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open: bool) {
+fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<mailcraft_model::Mail>, open: bool) {
     if open {
         let index = open_or_new(&crate::store::words_file(mailbox));
         *lock(&shared.index) = Some(index);
@@ -1723,12 +1723,12 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
         if shared.cancel.load(Ordering::Relaxed) {
             break;
         }
-        let batch: Vec<Arc<Message>> = rest.by_ref().take(BATCH).collect();
+        let batch: Vec<mailcraft_model::Mail> = rest.by_ref().take(BATCH).collect();
         if batch.is_empty() {
             break;
         }
         let n = batch.len();
-        let marked: Vec<(Arc<Message>, u64)> = batch
+        let marked: Vec<(mailcraft_model::Mail, u64)> = batch
             .into_iter()
             .map(|m| {
                 let fp = fingerprint(&m);
@@ -1736,7 +1736,7 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             })
             .collect();
         // Which of them the index has as they are (a file read back), looked at in one go.
-        let wanted: Vec<(Arc<Message>, u64)> = {
+        let wanted: Vec<(mailcraft_model::Mail, u64)> = {
             let mut guard = lock(&shared.index);
             let Some(index) = guard.as_mut() else { break };
             marked

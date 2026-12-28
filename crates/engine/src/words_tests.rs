@@ -299,10 +299,10 @@ fn a_message_counts_its_words_up_to_the_limit() {
 #[test]
 fn a_message_seen_is_known_by_itself_until_it_is_replaced() {
     let mut index = Index::new(None);
-    let m = Arc::new(messages().remove(0));
+    let m = mailcraft_model::Mail::new(messages().remove(0));
     index.insert(Doc::of(&m, &m.body.text), Some(&m));
     assert!(index.seen(&m));
-    let copy = Arc::new(Message::clone(&m));
+    let copy = mailcraft_model::Mail::new(Message::clone(&m));
     assert!(!index.seen(&copy));
     index.note_seen(&copy);
     assert!(index.seen(&copy) && !index.seen(&m));

@@ -187,10 +187,10 @@ fn warnings_are_kept_until_what_they_rest_on_changes() {
 fn a_new_body_of_the_same_length_or_another_server_is_worked_out_again() {
     let (mut s, _) = imap(vec![mail("Lin", "lin@harborworks.example", "Body")]);
     let mut m = s.mailbox.messages.get(&id_of(&s, "Body")).cloned().unwrap();
-    std::sync::Arc::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.example/">lumen.example</a>"#.into());
+    mailcraft_model::Mail::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.example/">lumen.example</a>"#.into());
     assert!(s.sender_warnings(&m, true).iter().all(|w| w.kind() != "linkMismatch"));
     // The same length, another place.
-    std::sync::Arc::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.exampl/">lumen.example</a>"#.into());
+    mailcraft_model::Mail::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.exampl/">lumen.example</a>"#.into());
     assert!(s.sender_warnings(&m, true).iter().any(|w| w.kind() == "linkMismatch"));
     // A row asks without the links, and the pane's answer stands for it.
     let pane = s.sender_warnings(&m, true);

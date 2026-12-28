@@ -359,7 +359,7 @@ impl Mailbox {
         }
         for (id, snooze) in fix {
             if let Some(m) = self.messages.get_mut(&id) {
-                Arc::make_mut(m).snooze = snooze.into();
+                crate::Mail::make_mut(m).snooze = snooze.into();
             }
         }
         out

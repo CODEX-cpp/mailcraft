@@ -41,6 +41,9 @@ pub mod headers;
 mod jmap_server;
 mod junk;
 pub mod load_limit;
+mod mail_handle;
+#[cfg(test)]
+mod mail_handle_tests;
 mod mailbox;
 mod message;
 pub mod messages;
@@ -116,6 +119,7 @@ pub use headers::{HeaderBlock, HeaderLine};
 pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
 pub use load_limit::{MIN_ITEM_BYTES, from_json};
+pub use mail_handle::{Mail, Named, Stamp};
 pub use mailbox::{
     Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,
     Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp, FollowUpsSettled,

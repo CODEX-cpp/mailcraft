@@ -301,7 +301,7 @@ fn rules_that_wait_never_read_a_body_that_couldnt_be_read() {
     assert!(m.kept.as_deref().is_some_and(|k| k.failed), "its read failed");
     assert_eq!((m.folder, m.rules_waiting.is_some()), (inbox, true));
     // Nor once the notice is all its body is, with nothing left on disk to bring in.
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     m.body = mailcraft_model::Body { text: crate::store_placeholder().to_string(), html: None };
     m.kept = Some(Box::new(mailcraft_model::KeptBody { failed: true, ..Default::default() }));
     assert!(!m.body_is_kept());
@@ -1156,7 +1156,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
     s.forget_history();
     for _ in 0..2 {
         if let Some(m) = s.mailbox.messages.values_mut().next() {
-            std::sync::Arc::make_mut(m).read ^= true;
+            mailcraft_model::Mail::make_mut(m).read ^= true;
         }
         save(&path, &s.mailbox).unwrap();
     }
@@ -1230,7 +1230,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     s.forget_history();
     for _ in 0..2 {
         if let Some(m) = s.mailbox.messages.values_mut().next() {
-            std::sync::Arc::make_mut(m).read ^= true;
+            mailcraft_model::Mail::make_mut(m).read ^= true;
         }
         save(&path, &s.mailbox).unwrap();
     }
@@ -1253,7 +1253,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     // Seen again, it is a new copy no file names yet (CodeRabbit on #2401): a sweep before the
     // next save, after another change to it from the server, leaves its content alone.
     if let Some(m) = s.mailbox.messages.get_mut(&id) {
-        std::sync::Arc::make_mut(m).pinned ^= true;
+        mailcraft_model::Mail::make_mut(m).pinned ^= true;
     }
     sweep(&path, Duration::ZERO).unwrap();
     assert!(blob_file(&path, &file).exists(), "the content of mail seen again is kept until a save names it");

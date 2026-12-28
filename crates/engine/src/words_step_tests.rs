@@ -73,7 +73,7 @@ fn the_index_follows_each_change_as_a_look_at_every_message_would() {
     assert_eq!(words.in_step(&mb, &none), InStep::default(), "nothing changed");
     // A message changed, in one chunk.
     let id = mb.messages.values().nth(2_500).map(|m| m.id).unwrap();
-    Arc::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
     let step = words.in_step(&mb, &none);
     assert_eq!((step.read, step.removed), (1, 0), "only the message changed is read");
     as_a_look_at_every_message_leaves(&words, &mb, "a message changed");
@@ -119,7 +119,7 @@ fn words_step_bench() {
         all.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
         again.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
         let id = mb.messages.values().nth(i * mb.messages.len() / 9).map(|m| m.id).unwrap();
-        Arc::make_mut(mb.messages.get_mut(&id).unwrap()).read ^= true;
+        mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).read ^= true;
         one.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
     }
     for t in [&mut all, &mut again, &mut one] {
@@ -157,7 +157,7 @@ fn a_message_the_background_writes_after_its_chunk_was_held_is_looked_at_again()
     words.shared.building.store(false, Ordering::Relaxed);
     assert!(words.held.contains_key(&mailcraft_model::Messages::chunk_key(id)));
     // The background then writes what it had.
-    build(&words.shared, &file, vec![Arc::new(had)], false);
+    build(&words.shared, &file, vec![mailcraft_model::Mail::new(had)], false);
     let step = words.in_step(&mb, &none);
     assert_eq!(step.read, 1, "the message is read again as it is");
     as_a_look_at_every_message_leaves(&words, &mb, "after the background wrote an older version");

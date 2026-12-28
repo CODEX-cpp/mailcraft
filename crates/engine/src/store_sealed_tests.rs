@@ -33,7 +33,7 @@ fn secret_mailbox(messages: usize) -> Mailbox {
         m.body.text = if n % 2 == 0 { SECRETS[2].into() } else { format!("{} {n}\n", SECRETS[2]).repeat(200) };
         m.body.html = Some(format!("<p>{} {n}</p>", SECRETS[3]).repeat(150));
         m.attachments.push(Attachment::new(format!("{}.txt", SECRETS[4]), "text/plain", format!("{} {n}\n", SECRETS[4]).repeat(300).into_bytes()));
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     mb.add_contact(mailcraft_model::Contact { display_name: SECRETS[5].into(), ..Default::default() });
     mb
@@ -127,7 +127,7 @@ fn assert_is(path: &Path, mb: &Mailbox) {
 
 fn read_one(mb: &mut Mailbox, n: usize) {
     let id = *mb.messages.keys().nth(n).unwrap();
-    let m = Arc::make_mut(mb.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap());
     m.read = !m.read;
 }
 

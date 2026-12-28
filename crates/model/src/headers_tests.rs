@@ -183,7 +183,7 @@ fn a_mailbox_file_has_every_line_in_headers_as_before_and_is_split_when_read() {
     let mut mb = Mailbox::default();
     let mut m = Message { id: 1, subject: "Hi".into(), headers: exchange().into(), ..Default::default() };
     m.split_headers();
-    mb.messages.insert(1, Arc::new(m.clone()));
+    mb.messages.insert(1, crate::Mail::new(m.clone()));
     let json = serde_json::to_string(&mb).unwrap();
     assert!(!json.contains("headerBlock"), "a MailCraft from before reads every line: {json}");
     assert!(json.contains("X-Microsoft-Antispam-Message-Info"));
@@ -231,7 +231,7 @@ fn a_line_taken_off_while_the_block_is_kept_outside_leaves_the_others_in_their_p
     assert_eq!(names, ["Received", "Sender", "X-A"]);
     // Written whole, the empty line is not among them.
     m.header_block = HeaderBlock::default();
-    let written = serde_json::to_string(&crate::Messages::read(std::collections::BTreeMap::from([(1, Arc::new(m))]))).unwrap();
+    let written = serde_json::to_string(&crate::Messages::read(std::collections::BTreeMap::from([(1, crate::Mail::new(m))]))).unwrap();
     assert!(!written.contains("[\"\",\"\"]"), "{written}");
 }
 

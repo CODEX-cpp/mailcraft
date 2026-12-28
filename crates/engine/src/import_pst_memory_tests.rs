@@ -117,7 +117,7 @@ pub(crate) fn import(s: &mut Session, pst: &str) -> Result<Json, crate::CmdError
     run_staged(s, pst, None, false, &json!({}))
 }
 
-pub(crate) fn messages(s: &Session) -> Vec<&Arc<Message>> {
+pub(crate) fn messages(s: &Session) -> Vec<&mailcraft_model::Mail> {
     s.mailbox.messages.values().collect()
 }
 

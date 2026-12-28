@@ -921,27 +921,27 @@ fn html_that_shows_nothing_falls_back_to_the_text() {
 #[test]
 fn a_body_is_parsed_once_and_again_when_it_changes() {
     in_frame(false, |ctx| {
-        let m = Arc::new(Message { id: 7, ..corpus_message("gmail reply") });
+        let m = mailcraft_model::Mail::new(Message { id: 7, ..corpus_message("gmail reply") });
         let first = super::view::doc(ctx, &m, Place::Pane);
         assert!(Arc::ptr_eq(&first, &super::view::doc(ctx, &m, Place::Pane)));
         // Flagging a message makes a new message of it; its body is the same one.
-        let flagged = Arc::new(Message { flag: mailcraft_model::FlagStatus::Flagged, read: false, ..(*m).clone() });
+        let flagged = mailcraft_model::Mail::new(Message { flag: mailcraft_model::FlagStatus::Flagged, read: false, ..(*m).clone() });
         assert!(Arc::ptr_eq(&first, &super::view::doc(ctx, &flagged, Place::Pane)));
         // A changed body is parsed again, and what was kept of the old one is dropped.
         let mut edited = (*m).clone();
         edited.body.html = Some("<p>Changed</p>".into());
-        let second = super::view::doc(ctx, &Arc::new(edited), Place::Pane);
+        let second = super::view::doc(ctx, &mailcraft_model::Mail::new(edited), Place::Pane);
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!((second.blocks.len(), super::view::kept_count(ctx)), (1, 1));
         // So is one whose attached bytes changed, though it reads the same.
         let mut m = corpus_message("screenshots");
         m.id = 8;
-        let before = super::view::doc(ctx, &Arc::new(m.clone()), Place::Pane);
+        let before = super::view::doc(ctx, &mailcraft_model::Mail::new(m.clone()), Place::Pane);
         m.attachments[0].data = Arc::new(png(4, 4));
-        assert!(!Arc::ptr_eq(&before, &super::view::doc(ctx, &Arc::new(m), Place::Pane)));
+        assert!(!Arc::ptr_eq(&before, &super::view::doc(ctx, &mailcraft_model::Mail::new(m), Place::Pane)));
         // Only the last few messages read are kept.
         for id in 100..140 {
-            super::view::doc(ctx, &Arc::new(Message { id, ..(*flagged).clone() }), Place::Pane);
+            super::view::doc(ctx, &mailcraft_model::Mail::new(Message { id, ..(*flagged).clone() }), Place::Pane);
         }
         assert!(super::view::kept_count(ctx) <= 4);
     });

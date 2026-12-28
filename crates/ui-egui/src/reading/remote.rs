@@ -986,7 +986,7 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
 }
 
 /// The message a command is about: the one it names, else the one being read.
-fn subject(app: &MailApp, p: &Value) -> Result<Arc<Message>, String> {
+fn subject(app: &MailApp, p: &Value) -> Result<mailcraft_model::Mail, String> {
     let id = match p.get("message") {
         None | Some(Value::Null) => app.session.reading().ok_or_else(|| tl!("Select a message first").to_string())?,
         Some(id) => id.as_u64().ok_or_else(|| "`message` is a message's id".to_string())?,

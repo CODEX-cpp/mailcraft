@@ -252,7 +252,7 @@ fn note_text(app: &MailApp) -> Option<String> {
 
 /// The line over a message waiting in the Outbox for its Send time: when it goes, and the ways to
 /// change that.
-pub(crate) fn queued_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
+pub(crate) fn queued_bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail) {
     let Some(at) = m.send_at.filter(|_| crate::send_later::waits(app, m)) else { return };
     let t = Tokens::get(ui.ctx());
     let id = m.id;

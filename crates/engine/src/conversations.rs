@@ -146,7 +146,7 @@ struct SeenChunk {
 /// (none, without a subject: a conversation of its own).
 struct Seen {
     id: Id,
-    message: Weak<Message>,
+    message: mailcraft_model::Stamp,
     hash: u64,
     topic: Option<Topic>,
 }
@@ -202,10 +202,10 @@ pub(crate) fn same_grouping(a: &Message, b: &Message) -> bool {
         && server(a) == server(b)
 }
 
-fn seen(id: Id, m: &Arc<Message>) -> Seen {
+fn seen(id: Id, m: &mailcraft_model::Mail) -> Seen {
     let key = m.topic_key();
     let topic = (!key.is_empty()).then(|| topic_hash(m.account, &key));
-    Seen { id, message: Arc::downgrade(m), hash: grouping_hash(m), topic }
+    Seen { id, message: m.stamp(), hash: grouping_hash(m), topic }
 }
 
 /// The messages `same`, all of one [`Topic`] and in order of id, put by their topic itself (of
@@ -289,7 +289,7 @@ fn seen_chunks<'a>(chunks: &[(&Id, &'a Arc<Chunk>)]) -> (Vec<SeenChunk>, Vec<Vec
             {
                 share.push((topic, m.as_ref(), name));
             }
-            messages.push(Seen { id: *id, message: Arc::downgrade(m), hash: grouping_hash(m), topic });
+            messages.push(Seen { id: *id, message: m.stamp(), hash: grouping_hash(m), topic });
         }
         seen.push(SeenChunk { key: **key, chunk: Arc::downgrade(chunk), messages });
     }
@@ -424,12 +424,12 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
                 went(left, &mut gone, &mut changed);
             }
             match was.next_if(|w| w.id == *id) {
-                Some(same) if std::ptr::eq(same.message.as_ptr(), Arc::as_ptr(now)) => messages.push(same),
+                Some(same) if same.message.is(now) => messages.push(same),
                 Some(same) => {
                     rehashed = rehashed.saturating_add(1);
                     let hash = grouping_hash(now);
                     if hash == same.hash {
-                        messages.push(Seen { message: Arc::downgrade(now), ..same });
+                        messages.push(Seen { message: now.stamp(), ..same });
                     } else {
                         went(same, &mut gone, &mut changed);
                         let one = seen(*id, now);
@@ -586,7 +586,7 @@ impl Session {
             && kept.seen.iter().zip(chunks).all(|(seen, (_, chunk))| {
                 std::ptr::eq(seen.chunk.as_ptr(), Arc::as_ptr(chunk))
                     && seen.messages.len() == chunk.len()
-                    && seen.messages.iter().zip(chunk.iter()).all(|(was, (_, now))| std::ptr::eq(was.message.as_ptr(), Arc::as_ptr(now)))
+                    && seen.messages.iter().zip(chunk.iter()).all(|(was, (_, now))| was.message.is(now))
             });
         (kept.rehashed, current)
     }
