@@ -24,7 +24,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use mailcraft_model::messages::ChunkStamp;
+use mailcraft_model::messages::{ChunkStamp, Trait, name_hash};
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
@@ -35,7 +35,8 @@ use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Li
 pub struct ServerIndex {
     /// By account and server id: each mailbox names its messages by itself, so two mailboxes
     /// (an account and a shared mailbox opened through it) may use the same id for two messages.
-    ids: HashMap<(Id, String), Id>,
+    /// (The server id by [`name_hash`]: what is found is looked at before it is believed.)
+    ids: HashMap<(Id, u64), Id>,
     /// How many messages the mailbox had when this was last right: anything else that added or
     /// removed one makes it walk again.
     count: usize,
@@ -60,6 +61,10 @@ impl MovingOut {
             if self.chunks.get(key).is_some_and(|(seen, _)| seen.is(chunk)) {
                 continue;
             }
+            if !chunk.may_have(Trait::MovingOut) {
+                self.chunks.insert(*key, (chunk.stamp(), Vec::new()));
+                continue;
+            }
             let moving = chunk.values().filter_map(|m| m.moving_out.as_ref().map(|out| (out.account, out.id.clone()))).collect();
             self.chunks.insert(*key, (chunk.stamp(), moving));
         }
@@ -71,11 +76,10 @@ impl ServerIndex {
     fn rebuild(&mut self, mb: &Mailbox) {
         // (One being moved out of its account too: moved back, it is that server message again,
         // with nothing else to say that this is out of date, #2964 review.)
-        let out = mb
-            .messages
-            .with(mailcraft_model::messages::Trait::MovingOut)
-            .filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, out.id.clone()), m.id)));
-        let there = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id)));
+        let out = mb.messages.with(Trait::MovingOut).filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, name_hash(&out.id)), m.id)));
+        // (Without unpacking the mail put away: this is asked as each new message comes.)
+        let known = mb.messages.chunks().values().flat_map(|chunk| chunk.known());
+        let there = known.filter_map(|m| m.server.map(|name| ((m.account, name), m.id)));
         self.ids = out.chain(there).collect();
         self.count = mb.messages.len();
     }
@@ -86,7 +90,7 @@ impl ServerIndex {
         if self.count != mb.messages.len() {
             self.rebuild(mb);
         }
-        let key = (account, id.to_string());
+        let key = (account, name_hash(id));
         match self.ids.get(&key).copied() {
             Some(m) if is(m) => Some(m),
             // Being moved out, it isn't the account's now.
@@ -101,7 +105,7 @@ impl ServerIndex {
     }
 
     fn note(&mut self, mb: &Mailbox, account: Id, id: &str, m: Id) {
-        self.ids.insert((account, id.to_string()), m);
+        self.ids.insert((account, name_hash(id)), m);
         self.count = mb.messages.len();
     }
 }
@@ -121,7 +125,7 @@ pub struct Down {
     /// The `Message-ID`s of the mail an account had before a run's new mail
     /// ([`super::account::message_ids`]), found once for the run when new mail comes into the
     /// Inbox or Junk E-mail, and kept for its later pieces ([`Down::of_run`]).
-    had: Option<(Id, HashSet<String>)>,
+    had: Option<(Id, HashSet<u64>)>,
 }
 
 impl Down {
@@ -163,7 +167,7 @@ impl Down {
         if self.had.as_ref().is_none_or(|(a, _)| *a != account) {
             self.had = Some((account, super::account::message_ids(mb, account)));
         }
-        self.had.as_ref().is_some_and(|(_, had)| had.contains(id))
+        self.had.as_ref().is_some_and(|(_, had)| had.contains(&name_hash(id)))
     }
 
     fn rule_clock(&self) -> mailcraft_model::RuleClock {

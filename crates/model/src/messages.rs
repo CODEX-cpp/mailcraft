@@ -24,7 +24,7 @@ const SHIFT: u32 = 10;
 /// How many consecutive ids a chunk holds.
 pub const CHUNK: u64 = 1 << SHIFT;
 
-pub use crate::chunk::{Chunk, ChunkStamp, Trait};
+pub use crate::chunk::{Chunk, ChunkStamp, Known, Trait, name_hash};
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT

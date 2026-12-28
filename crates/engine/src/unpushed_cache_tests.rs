@@ -175,3 +175,30 @@ fn a_window_left_alone_has_its_mail_put_away() {
     idle(&mut s, 30);
     assert!(open(&s) <= 1, "{} of {all}", open(&s));
 }
+
+/// A new message is matched to the mail already here without unpacking it (#2883).
+#[test]
+fn new_mail_is_matched_to_mail_put_away() {
+    use crate::cmd::graph_down::ServerIndex;
+    use mailcraft_model::sync::ServerMessage;
+    use mailcraft_model::{Mailbox, Message};
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let (account, inbox) = (mailbox.accounts[0].id, mailbox.inbox().unwrap());
+    let mut last = 0;
+    for i in 1..=3_000 {
+        let server = Some(ServerMessage { id: format!("S{i}"), ..Default::default() });
+        last = mailbox.add_message(Message { folder: inbox, message_id: format!("m{i}@example.org"), server, ..Message::default() }).unwrap();
+    }
+    let mut s = Session::at(mailbox, NOW, 0);
+    s.look_at_mail();
+    s.look_at_mail();
+    while s.put_mail_away(usize::MAX) {}
+    let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+    let mut index = ServerIndex::default();
+    assert_eq!(index.find(&s.mailbox, account, "new"), None);
+    let ids = crate::cmd::account::message_ids(&s.mailbox, account);
+    assert!(ids.len() == 3_000 && ids.contains(&mailcraft_model::messages::name_hash("m7@example.org")));
+    assert_eq!(open(&s), 0, "none unpacked");
+    assert_eq!(index.find(&s.mailbox, account, "S3000"), Some(last));
+    assert_eq!(open(&s), 1, "the one looked at");
+}

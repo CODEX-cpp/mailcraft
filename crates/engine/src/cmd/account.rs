@@ -2648,7 +2648,7 @@ struct OnServer {
     /// The Message-IDs of the account's mail in its folders, as the run first needs them
     /// ([`OnServer::had`]), and as its later pieces have them from the first
     /// ([`crate::Session::run_had`]); none of what the owner sent or is writing.
-    had: Option<HashSet<String>>,
+    had: Option<HashSet<u64>>,
 }
 
 impl OnServer {
@@ -2665,7 +2665,7 @@ impl OnServer {
     /// folder it left (`mailcraft_net::sync`), so it is still where it was. Not the owner's own
     /// sent mail, or a draft, which a message to themselves comes back as (#566).
     fn had(&mut self, mb: &Mailbox, account: Id, id: &str) -> bool {
-        !id.is_empty() && self.had.get_or_insert_with(|| message_ids(mb, account)).contains(id)
+        !id.is_empty() && self.had.get_or_insert_with(|| message_ids(mb, account)).contains(&mailcraft_model::messages::name_hash(id))
     }
 
     /// Work out `expected` and `leaving`, once the finished changes are taken in.
@@ -3410,14 +3410,13 @@ fn moved_in_for_good(mb: &mut Mailbox, account: Id) {
 }
 
 /// The `Message-ID`s of `account`'s mail outside Sent Items, Drafts and the Outbox: what it had,
-/// should one of them turn up in the Inbox as new, moved there on another device (#566).
-pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<String> {
-    let theirs = |f: Id| mb.folder(f).is_some_and(|f| !matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox));
-    mb.messages
-        .values()
-        .filter(|m| m.account == account && !m.draft && !m.message_id.is_empty() && theirs(m.folder))
-        .map(|m| m.message_id.clone())
-        .collect()
+/// should one of them turn up in the Inbox as new, moved there on another device (#566). By
+/// [`mailcraft_model::messages::name_hash`], and without unpacking the mail put away.
+pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<u64> {
+    let kept_out = |f: &&Folder| matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox);
+    let theirs: HashSet<Id> = mb.folders.iter().filter(|f| !kept_out(f)).map(|f| f.id).collect();
+    let known = mb.messages.chunks().values().flat_map(|chunk| chunk.known());
+    known.filter(|m| m.account == account && !m.draft && theirs.contains(&m.folder)).filter_map(|m| m.message_id).collect()
 }
 
 /// The move out of another account that waits for `id`, by which its original goes once the

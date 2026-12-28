@@ -19,10 +19,11 @@
 //! one is what the others read.
 
 use std::collections::BTreeMap;
+use std::hash::{BuildHasher, RandomState};
 use std::io::{Read, Write};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak};
 
 use serde::{Deserialize, Serialize};
 
@@ -144,6 +145,38 @@ impl Trait {
         [Trait::FollowUp, Trait::Snooze, Trait::Sending, Trait::MovingOut, Trait::Gone, Trait::Draft, Trait::Refetch, Trait::Waiting, Trait::Flags];
 }
 
+/// What new mail is matched to a message by, known without unpacking it ([`Chunk::known`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Known {
+    pub id: Id,
+    pub account: Id,
+    pub folder: Id,
+    /// Its server's id for it and its `Message-ID`, by [`name_hash`].
+    pub server: Option<u64>,
+    pub message_id: Option<u64>,
+    pub draft: bool,
+}
+
+impl Known {
+    fn of(m: &Message) -> Known {
+        Known {
+            id: m.id,
+            account: m.account,
+            folder: m.folder,
+            server: m.server.as_ref().map(|s| name_hash(&s.id)),
+            message_id: (!m.message_id.is_empty()).then(|| name_hash(&m.message_id)),
+            draft: m.draft,
+        }
+    }
+}
+
+/// `name` as a number that stands for it while the program runs. (Its key is made anew at each
+/// start: nobody who writes a message can make its name come out as another's.)
+pub fn name_hash(name: &str) -> u64 {
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    KEY.hash_one(name)
+}
+
 /// What is known of a chunk's messages without unpacking them.
 #[derive(Default)]
 struct About {
@@ -151,6 +184,8 @@ struct About {
     /// In order.
     folders: Box<[Id]>,
     accounts: Box<[Id]>,
+    /// Of each message, in order of id.
+    known: Box<[Known]>,
 }
 
 impl About {
@@ -160,6 +195,7 @@ impl About {
             traits: Trait::ALL.into_iter().filter(|t| held.values().any(|m| t.of(m))).fold(0, |all, t| all | t as u16),
             folders: sorted(|m| m.folder),
             accounts: sorted(|m| m.account),
+            known: held.values().map(|m| Known::of(m)).collect(),
         }
     }
 }
@@ -467,6 +503,15 @@ impl Chunk {
     /// Packed, only a chunk that may hold an answer is asked, which is read as any other.
     pub(crate) fn asked(&self) -> &Held {
         if self.away.is_none() { &self.held } else { self }
+    }
+
+    /// What new mail is matched to its messages by, in order of id. It isn't unpacked.
+    pub fn known(&self) -> impl Iterator<Item = Known> {
+        let (packed, held) = match &self.away {
+            Some(away) => (Some(&away.about.known), None),
+            None => (None, Some(&self.held)),
+        };
+        packed.into_iter().flat_map(|k| k.iter().copied()).chain(held.into_iter().flat_map(|h| h.values().map(|m| Known::of(m))))
     }
 
     /// Notes whether it was read since the last look.
