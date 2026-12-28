@@ -4613,19 +4613,19 @@ impl Session {
             // As the budget's eviction does: the counts' map of messages lets go too (#2594).
             let seen = self.counts_seen.take();
             let counted = self.counts_caught_up(seen);
-            let mut next = from.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
+            let mut next = from;
             let mut left = most.max(1);
             let mut stopped = None;
             loop {
                 let found = self
                     .mailbox
                     .messages
-                    .range((next, std::ops::Bound::Unbounded))
+                    .with_content(next)
                     // What is selected stays, as the budget's own eviction leaves it.
                     .find(|(id, m)| !keep.contains(id) && !self.sel.messages.contains(id) && may_go(m))
                     .map(|(id, m)| (*id, crate::store::evictable(&path, *id, m)));
                 let Some((id, lean)) = found else { break };
-                next = std::ops::Bound::Excluded(id);
+                next = Some(id);
                 if let Some(lean) = lean {
                     self.put_in_place(id, lean, true);
                     self.loads += 1;

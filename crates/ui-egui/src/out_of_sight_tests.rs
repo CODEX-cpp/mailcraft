@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Address, Attachment, Body, Mailbox, Message};
 use serde_json::json;
 
-use crate::out_of_sight::{AFTER, UNSEARCHED, tick_at, unsearched, wait_from, window_out_of_sight};
+use crate::out_of_sight::{AFTER, UNSEARCHED, put_mail_away, tick_at, unsearched, wait_from, window_out_of_sight};
 use crate::reading::images::Pictures;
 use crate::{MailApp, Services};
 
@@ -399,4 +399,55 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "let go of again");
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Mail put away stays so while the window goes on drawing: nothing it does by itself, frame
+/// after frame, reads all of the mail.
+#[test]
+fn mail_nobody_reads_is_put_away_and_the_window_leaves_it_so() {
+    let (mut harness, id) = window();
+    {
+        let app = harness.state_mut();
+        let (inbox, account) = (app.session.mailbox.inbox().unwrap(), app.session.mailbox.accounts[0].id);
+        let other = app.session.mailbox.add_folder(account, None, "Kept").unwrap();
+        for i in 0..5_000i64 {
+            let folder = if i < 20 { inbox } else { other };
+            let m = Message {
+                folder,
+                subject: format!("Message {i}"),
+                date: NOW - 7_200 - i,
+                received: NOW - 7_200 - i,
+                read: true,
+                ..Message::default()
+            };
+            app.session.mailbox.add_message(m).unwrap();
+        }
+        app.session.mailbox_changed();
+        app.execute("mail.select", json!({"id": id})).unwrap();
+    }
+    harness.run_steps(20);
+    let ctx = harness.ctx.clone();
+    let mut now = crate::now_ms();
+    for _ in 0..40 {
+        now += 5_000.0;
+        put_mail_away(harness.state_mut(), &ctx, now);
+        harness.run_steps(2);
+    }
+    let open = |harness: &egui_kittest::Harness<'static, MailApp>| {
+        let chunks = harness.state().session.mailbox.messages.chunks();
+        (chunks.values().filter(|c| !c.is_away()).count(), chunks.len())
+    };
+    let (opened, all) = open(&harness);
+    assert!(all >= 5 && opened <= 1, "{opened} of {all} in memory whole");
+    harness.run_steps(50);
+    assert_eq!(open(&harness).0, opened, "drawing reads no more");
+    // Minimised, the bodies let go of leave it put away too.
+    let mut from = None;
+    loop {
+        from = harness.state_mut().session.let_go_of_content(from, &Default::default(), 500);
+        if from.is_none() {
+            break;
+        }
+    }
+    assert!(open(&harness).0 <= opened + 1, "{:?}", open(&harness));
 }

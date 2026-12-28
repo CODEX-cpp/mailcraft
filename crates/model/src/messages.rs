@@ -118,6 +118,14 @@ impl Messages {
         self.chunks.values().filter(move |c| c.may_be_of(account)).flat_map(|c| c.values()).filter(move |m| m.account == account)
     }
 
+    /// The messages after `from` (all: `None`) that can hold content brought into memory, in order
+    /// of id: of the chunks put away, those kept beside the packed ones.
+    pub fn with_content(&self, from: Option<Id>) -> impl Iterator<Item = (&Id, &crate::Mail)> {
+        let first = from.map_or(Bound::Unbounded, |id| Bound::Included(chunk_of(id)));
+        let after = from.map_or(Bound::Unbounded, Bound::Excluded);
+        self.chunks.range((first, Bound::Unbounded)).flat_map(move |(_, c)| c.beside().range((after, Bound::Unbounded)))
+    }
+
     /// The ids in order, no chunk unpacked for them.
     pub fn ids(&self) -> impl DoubleEndedIterator<Item = Id> {
         self.chunks.values().flat_map(|c| c.ids())

@@ -242,7 +242,7 @@ fn packs(m: &Message) -> bool {
 }
 
 fn long(m: &Message) -> bool {
-    m.body.text.len().saturating_add(m.body.html.as_ref().map_or(0, |h| h.len())) > LONG
+    m.body.text.len().saturating_add(m.body.html.as_ref().map_or(0, |h| h.len())).max(m.hidden_text.len()) > LONG
 }
 
 impl Pack {
@@ -407,6 +407,15 @@ impl Chunk {
     /// Whether one of its messages may be of `account`, asked without unpacking it.
     pub fn may_be_of(&self, account: Id) -> bool {
         self.away.as_ref().is_none_or(|a| a.about.accounts.binary_search(&account).is_ok())
+    }
+
+    /// Its messages, or those kept beside the packed ones when it is put away: the only ones that
+    /// can hold a long body or a file's bytes ([`LONG`]). It isn't unpacked.
+    pub fn beside(&self) -> &Held {
+        match &self.away {
+            Some(away) if self.is_away() => &away.loose,
+            _ => self,
+        }
     }
 
     /// Its ids in order, asked without unpacking it.
