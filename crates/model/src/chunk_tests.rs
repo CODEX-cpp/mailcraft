@@ -274,7 +274,8 @@ fn heavy_mail_is_not_packed_and_a_chunk_that_cannot_be_is_not_tried_again() {
 #[test]
 fn what_was_packed_meanwhile_is_not_put_over_what_changed() {
     let mut messages = mailbox(3000);
-    (messages.look(), messages.look());
+    messages.look();
+    messages.look();
     let mut packing = messages.to_pack(usize::MAX);
     let packing = std::thread::spawn(move || {
         packing.pack();
@@ -325,7 +326,7 @@ fn every_trait_is_answered_alike_put_away_or_not() {
         let mut messages = mailbox(3000);
         for id in 1..=3000 {
             let m = Mail::make_mut(messages.get_mut(&id).unwrap());
-            (m.server, m.uid, m.read) = (Some(server()).into(), 1, false);
+            (m.server, m.uid, m.read) = (Some(server()), 1, false);
         }
         change(Mail::make_mut(messages.get_mut(&1500).unwrap()));
         assert!(messages.with(what).any(|m| m.id == 1500), "{what:?} in memory");
