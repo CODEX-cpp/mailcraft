@@ -192,7 +192,7 @@ fn an_encrypted_message_is_written_with_its_headers_and_the_encrypted_body_only(
         [(smime_enveloped(DER).unwrap(), "application/pkcs7-mime"), (multipart_encrypted(ARMOURED.as_bytes()).unwrap(), "multipart/encrypted")]
     {
         let mut m = message();
-        m.bcc = vec![Address::new("", "carol@example.org")];
+        m.bcc = vec![Address::new("", "carol@example.org")].into();
         m.encrypt_with = Some(plan(SignatureFormat::Smime)).into();
         m.original = Original::new(body).into();
         let sent = write(&m, &WriteOptions::default());

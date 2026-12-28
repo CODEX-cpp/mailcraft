@@ -141,7 +141,7 @@ pub(crate) fn person(a: &Address) -> Option<Address> {
     if email.contains([',', ';', '<', '>', '"']) {
         return None;
     }
-    (!name.is_empty() || !email.is_empty()).then_some(Address { name, email })
+    (!name.is_empty() || !email.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 pub(crate) fn people(list: &[Address]) -> Vec<Address> {

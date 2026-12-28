@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Shared;
+
 /// Whether `email` looks deliverable: `local@domain`, no spaces.
 pub fn is_valid_email(email: &str) -> bool {
     match email.split_once('@') {
@@ -14,17 +16,18 @@ pub fn is_valid_email(email: &str) -> bool {
     }
 }
 
-/// A mailbox: an optional display name and an address.
+/// A mailbox: an optional display name and an address. Both are kept once for all the messages
+/// that name them (#2883): the owner's own is in nearly every one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Address {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    pub email: String,
+    #[serde(default, skip_serializing_if = "str::is_empty")]
+    pub name: Shared,
+    pub email: Shared,
 }
 
 impl Address {
     pub fn new(name: impl Into<String>, email: impl Into<String>) -> Address {
-        Address { name: name.into().trim().to_string(), email: email.into().trim().to_string() }
+        Address { name: name.into().trim().into(), email: email.into().trim().into() }
     }
 
     /// From `Name <a@b>`, `"Last, First" <a@b>`, `<a@b>` or `a@b`. `None` for an empty string.
@@ -90,7 +93,7 @@ impl Address {
     /// `Name <a@b>` (the name quoted when it needs it), or just the address.
     pub fn full(&self) -> String {
         if self.name.is_empty() {
-            return self.email.clone();
+            return self.email.to_string();
         }
         let plain = self.name.chars().all(|c| c.is_alphanumeric() || " .'-_".contains(c));
         if plain { format!("{} <{}>", self.name, self.email) } else { format!("\"{}\" <{}>", self.name.replace('"', "\\\""), self.email) }

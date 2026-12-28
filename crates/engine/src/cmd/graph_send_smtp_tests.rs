@@ -29,7 +29,7 @@ fn queue_reply(s: &mut Session, account: Id, server_draft: bool) -> Id {
         folder: outbox,
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("Kit", "kit@example.net")],
-        bcc: vec![Address::new("Bea", "bea@example.net")],
+        bcc: vec![Address::new("Bea", "bea@example.net")].into(),
         subject: "RE: Rota".into(),
         date: 1_790_000_000,
         message_id: "reply.1@example.org".into(),

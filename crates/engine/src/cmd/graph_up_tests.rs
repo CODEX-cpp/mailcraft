@@ -31,13 +31,13 @@ pub(crate) fn setup() -> (Session, Id, Id, Id) {
         s.mailbox.folder_mut(folder).unwrap().server = Some(ServerFolder { id: id.into(), name: kind.default_name().into(), ..Default::default() });
     }
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    let server = ServerMessage { id: "M-1".into(), folder: "F-in".into(), categories: vec!["Red category".into()], ..Default::default() };
+    let server = ServerMessage { id: "M-1".into(), folder: "F-in".into(), categories: vec!["Red category".into()].into(), ..Default::default() };
     let m = s
         .mailbox
         .add_message(Message {
             folder: inbox,
             subject: "Invoice 42".into(),
-            categories: vec!["Red category".into()],
+            categories: vec!["Red category".into()].into(),
             server: Some(server),
             ..Default::default()
         })
@@ -57,7 +57,7 @@ fn nothing_changed_here_sends_nothing() {
     assert_eq!(changes(&s, account), []);
     // Categories in another order or case are the same categories.
     let (mut s, account, m, _) = setup();
-    s.mailbox.message_mut(m).unwrap().categories = vec!["RED CATEGORY".into()];
+    s.mailbox.message_mut(m).unwrap().categories = vec!["RED CATEGORY".into()].into();
     assert_eq!(changes(&s, account), []);
 }
 
@@ -338,7 +338,7 @@ fn what_was_made_is_the_last_synced_state_and_undo_is_another_change() {
     let here = s.mailbox.message(m).unwrap();
     let server = here.server.as_ref().unwrap();
     assert!(server.read == Some(true) && here.read);
-    assert_eq!((&here.categories, &server.categories), (&merged, &merged));
+    assert_eq!((&*here.categories, &*server.categories), (&merged, &merged));
     assert_eq!(changes(&s, account), []);
     // The history stays (R3.5): undoing is another change. Blue goes off again, and Green, which
     // the server added meanwhile, stays; read stays as the server has it.
@@ -349,7 +349,7 @@ fn what_was_made_is_the_last_synced_state_and_undo_is_another_change() {
     assert!(here.read);
     let all = changes(&s, account);
     let [MessageChange::Update { read: None, categories: Some(up), .. }] = all.as_slice() else { panic!("{all:?}") };
-    assert_eq!((&up.synced, &up.here), (&merged, &here.categories));
+    assert_eq!((&up.synced, &up.here), (&merged, &*here.categories));
 }
 
 #[test]
@@ -508,7 +508,7 @@ fn categories_changed_on_both_sides_merge_when_the_servers_come_down_first() {
             server: ServerMessage {
                 id: "M-1".into(),
                 folder: "F-in".into(),
-                categories: vec!["Green category".into()],
+                categories: vec!["Green category".into()].into(),
                 read: Some(true),
                 ..Default::default()
             },

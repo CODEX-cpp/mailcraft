@@ -31,7 +31,7 @@ use crate::{CAPABILITY_CORE as CORE, CAPABILITY_MAIL as MAIL, CAPABILITY_SUBMISS
 const THEN: i64 = 1_791_993_600;
 
 fn people(list: &[&str]) -> Vec<Address> {
-    list.iter().map(|email| Address { name: String::new(), email: email.to_string() }).collect()
+    list.iter().map(|email| Address { name: String::new().into(), email: (*email).into() }).collect()
 }
 
 /// A message of the account's, as the composer leaves one in the Outbox.
@@ -41,7 +41,7 @@ fn message(to: &[&str], cc: &[&str], bcc: &[&str]) -> Message {
         from: Address::new("Ada", ME),
         to: people(to),
         cc: people(cc),
-        bcc: people(bcc),
+        bcc: people(bcc).into(),
         subject: "Lunch".into(),
         message_id: "lunch-1@example.org".into(),
         date: THEN,

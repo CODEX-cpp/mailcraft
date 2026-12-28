@@ -108,13 +108,13 @@ fn said(v: &Value) -> Vec<String> {
 fn a_folder_whose_mail_has_a_copy_elsewhere_goes_and_its_categories_go_to_the_copy() {
     let mut r = rig();
     let old_mail = r.server_mail(r.old, 1, "a");
-    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Red".into()];
+    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Red".into()].into();
     r.s.mailbox.message_mut(old_mail).unwrap().pinned = true;
     let copy = r.server_mail(r.new, 5, "a");
     let said = r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none() && r.s.mailbox.message(old_mail).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
-    assert_eq!((c.categories.clone(), c.pinned), (vec!["Red".to_string()], true));
+    assert_eq!((c.categories.clone(), c.pinned), (vec!["Red".to_string()].into(), true));
     assert!(said.iter().any(|l| l.contains("removed") && l.contains("\"Old\"")), "{said:?}");
 }
 
@@ -127,7 +127,7 @@ fn a_gmail_copy_is_found_by_gmails_id() {
         let m = r.s.mailbox.message_mut(id).unwrap();
         (m.gmail_id, m.message_id) = (42, String::new());
     }
-    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Blue".into()];
+    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Blue".into()].into();
     r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none());
     assert_eq!(r.s.mailbox.message(copy).unwrap().categories, ["Blue"]);
@@ -527,8 +527,8 @@ fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
             }
             "importance" => r.s.mailbox.message_mut(m).unwrap().importance = Importance::High,
             _ => {
-                r.s.mailbox.message_mut(m).unwrap().categories = vec!["Red".into()];
-                r.s.mailbox.message_mut(copy).unwrap().categories = vec!["Blue".into()];
+                r.s.mailbox.message_mut(m).unwrap().categories = vec!["Red".into()].into();
+                r.s.mailbox.message_mut(copy).unwrap().categories = vec!["Blue".into()].into();
             }
         }
         r.gone_twice();
@@ -553,7 +553,7 @@ fn a_preview_kept_here_is_marked_incomplete_and_forgets_gmail() {
     let mut r = rig();
     let m = r.server_mail(r.old, 1, "a");
     let p = r.s.mailbox.message_mut(m).unwrap();
-    (p.unfetched, p.gmail_id, p.gmail_labels) = (true, 42, vec!["Old".into()]);
+    (p.unfetched, p.gmail_id, p.gmail_labels) = (true, 42, vec!["Old".into()].into());
     r.gone_twice();
     assert!(r.kept_here());
     let p = r.s.mailbox.message(m).unwrap();
@@ -595,11 +595,11 @@ fn what_is_kept_only_here_goes_to_the_copy() {
     let copy = r.server_mail(r.new, 5, "a");
     let here = r.s.mailbox.message_mut(m).unwrap();
     // (Completed is this computer's alone: the server has it as not flagged.)
-    (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()]);
+    (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()].into());
     r.gone_twice();
     assert!(r.s.mailbox.message(m).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
-    assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()]));
+    assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()].into()));
 }
 
 #[test]
@@ -609,8 +609,8 @@ fn two_messages_here_go_to_one_copy_only_when_they_agree() {
         let first = r.server_mail(r.old, 1, "a");
         let second = r.server_mail(r.old, 2, "a");
         let copy = r.server_mail(r.new, 5, "a");
-        r.s.mailbox.message_mut(first).unwrap().categories = vec!["Red".into()];
-        r.s.mailbox.message_mut(second).unwrap().categories = vec![if agree { "Red" } else { "Blue" }.into()];
+        r.s.mailbox.message_mut(first).unwrap().categories = vec!["Red".into()].into();
+        r.s.mailbox.message_mut(second).unwrap().categories = vec![if agree { "Red" } else { "Blue" }.into()].into();
         r.gone_twice();
         assert_eq!(r.s.mailbox.message(copy).unwrap().categories, ["Red"], "agree {agree}");
         if agree {
@@ -804,7 +804,7 @@ fn what_a_tree_left_as_it_is_would_have_given_a_copy_goes_nowhere() {
     }
     r.server_mail(at, 1, "only");
     let red = r.server_mail(r.old, 2, "a");
-    r.s.mailbox.message_mut(red).unwrap().categories = vec!["Red".into()];
+    r.s.mailbox.message_mut(red).unwrap().categories = vec!["Red".into()].into();
     // `Later` went too, with the same message, and nothing kept here of it.
     let later = r.s.mailbox.add_folder(r.account, None, "Later").unwrap();
     let f = r.s.mailbox.folder_mut(later).unwrap();

@@ -536,7 +536,7 @@ fn a_persons_name_from_microsoft_is_kept_as_names_are() {
     // A line break parts words, and what shows nothing goes (#454); the address is as it was.
     let person = |name: &str| super::down::address_of(&serde_json::json!({"emailAddress": {"name": name, "address": "bo@example.org"}}));
     assert_eq!(person("Bo\r\n  Marsh\u{200b}").map(|a| (a.name, a.email)), Some(("Bo Marsh".into(), "bo@example.org".into())));
-    assert_eq!(person("\u{202e}\u{200b}").map(|a| (a.name, a.email)), Some((String::new(), "bo@example.org".into())));
+    assert_eq!(person("\u{202e}\u{200b}").map(|a| (a.name, a.email)), Some((String::new().into(), "bo@example.org".into())));
     let long = format!("{}Bo", "\u{200b}".repeat(1_000));
     assert_eq!(person(&long).map(|a| a.name), Some("Bo".into()));
 }

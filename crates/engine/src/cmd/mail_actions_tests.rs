@@ -486,7 +486,7 @@ fn numbered_names() {
 fn categorize_takes_off_a_category_written_in_another_case() {
     let mut s = session();
     let m = message(&mut s, Vec::new(), None);
-    s.mailbox.message_mut(m).unwrap().categories = vec!["BÜRO".into()];
+    s.mailbox.message_mut(m).unwrap().categories = vec!["BÜRO".into()].into();
     s.run("mail.categorize", &json!({"ids": [m], "category": "Büro"})).unwrap();
     assert!(s.mailbox.message(m).unwrap().categories.is_empty(), "{:?}", s.mailbox.message(m).unwrap().categories);
 }

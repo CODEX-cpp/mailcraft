@@ -546,7 +546,7 @@ impl Session {
         view.original = None.into();
         view.kept = None;
         view.unfetched = false;
-        view.hidden_text = d.hidden_text.clone();
+        view.hidden_text = d.hidden_text.clone().into();
         view.parts_cut |= d.parts_cut;
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
@@ -731,11 +731,11 @@ impl Session {
             signed_on,
             body,
             attachments,
-            hidden_text: read.hidden_text,
+            hidden_text: read.hidden_text.into_inner(),
             parts_cut: read.parts_cut,
             cc: read.cc,
-            bcc: read.bcc,
-            reply_to: read.reply_to,
+            bcc: read.bcc.into_inner(),
+            reply_to: read.reply_to.into_inner(),
             signature,
             format,
             authenticated: plain.authenticated,

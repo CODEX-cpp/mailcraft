@@ -251,7 +251,7 @@ fn listed(list: &[Value]) -> (Vec<Address>, Listed) {
     let mut people = Vec::new();
     for a in list.iter().take(MAX_PEOPLE) {
         let (name, email) = (text(a, "name"), text(a, "email"));
-        let kept = person(Address { name: name.to_string(), email: email.to_string() });
+        let kept = person(Address { name: name.into(), email: email.into() });
         whole &= kept.as_ref().is_some_and(|a| !a.email.trim().is_empty()) && !longer_than(email, MAX_EMAIL) && !longer_than(name, MAX_NAME);
         people.extend(kept);
     }
@@ -264,7 +264,7 @@ fn people(list: Vec<Address>) -> Vec<Address> {
 
 fn person(address: Address) -> Option<Address> {
     let (name, email) = (line(&address.name, MAX_NAME), line(&address.email, MAX_EMAIL));
-    (!name.is_empty() || !email.is_empty()).then_some(Address { name, email })
+    (!name.is_empty() || !email.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 /// Whether `text` on one line ([`line`]) is longer than `most` characters: a blank and a character

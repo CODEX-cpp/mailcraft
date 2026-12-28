@@ -3385,12 +3385,12 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
             }
         }
         if let Some(want) = &hidden {
-            m.hidden_text = String::new();
+            m.hidden_text = String::new().into();
             // (Not counted, whether it was read, is on disk or is gone.)
             match stand(want, &mut Filled::default()) {
                 Some(true) => {
                     if let Some(text) = want.slot.and_then(&mut take) {
-                        m.hidden_text = text;
+                        m.hidden_text = text.into();
                     }
                 }
                 Some(false) => kept.hidden = want.kept(),
@@ -3596,7 +3596,7 @@ pub fn load_all(path: &Path, mailbox: &mut Mailbox) -> Result<usize, String> {
             if let Some(r) = kept.hidden.filter(|_| m.hidden_text.is_empty())
                 && let Ok(bytes) = take(&r)
             {
-                m.hidden_text = text_of_bytes(&bytes);
+                m.hidden_text = text_of_bytes(&bytes).into();
                 n += 1;
             }
         }
@@ -3694,7 +3694,7 @@ pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
         && Ref::of(m.hidden_text.as_bytes()) == p.r
         && there(&p.r)
     {
-        lean.hidden_text = String::new();
+        lean.hidden_text = String::new().into();
         kept.hidden = Some(p.r.to_model());
         any = true;
     }
@@ -3965,7 +3965,7 @@ fn prepare(
         lean.body.html = None;
     }
     if parts.hidden.is_some() {
-        lean.hidden_text = String::new();
+        lean.hidden_text = String::new().into();
     }
     let nothing: Arc<Vec<u8>> = Arc::default();
     for (a, part) in lean.attachments.iter_mut().zip(&parts.attachments) {

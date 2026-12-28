@@ -140,7 +140,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     };
     names(&mut m.to, read.to);
     names(&mut m.cc, read.cc);
-    names(&mut m.reply_to, read.reply_to);
+    names(&mut m.reply_to, read.reply_to.into_inner());
     m.body = read.body;
     m.hidden_text = read.hidden_text;
     // The lines of its header read into it, for a rule with words in the header: from the same

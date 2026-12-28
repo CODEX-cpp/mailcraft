@@ -613,7 +613,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     if m.categories == last.categories {
         m.categories = now.categories.clone();
     } else if now.categories != last.categories {
-        m.categories = merge_categories(&last.categories, &m.categories, &now.categories);
+        m.categories = merge_categories(&last.categories, &m.categories, &now.categories).into();
     }
     if m.importance == last.importance {
         m.importance = now.importance;
@@ -1032,7 +1032,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     m.parts_removed = false;
     (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =
         (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept, read.results_asides_kept);
-    (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
+    (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (Default::default(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)
     m.headers_cut = read.headers_cut || listing_cut;
@@ -1151,7 +1151,7 @@ pub fn thin_message(m: &mut Message, preview: String) {
     m.body = Body { text: preview, html: None };
     // What the sender hid goes with the text it came from: search and agents don't see it
     // for a message that is no longer here in full.
-    m.hidden_text = String::new();
+    m.hidden_text = String::new().into();
     m.attachments.clear();
     m.kept = None;
     // The bytes a Digitally signed or Encrypted message came as stay (#30): the server's copy
@@ -1412,7 +1412,7 @@ Content-Type: text/html; charset=windows-1250\r\nContent-Transfer-Encoding: quot
                 body: Body { text: "Hi Avery, we\u{FFFD}ve met.".into(), html: Some("<p>Hi Avery, we\u{FFFD}ve met.</p>".into()) },
                 read: true,
                 flag: FlagStatus::Flagged,
-                categories: vec!["Blue category".into()],
+                categories: vec!["Blue category".into()].into(),
                 ..Default::default()
             }
         };

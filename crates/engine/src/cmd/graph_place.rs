@@ -222,7 +222,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
                 flag_start: flag.start,
                 flag_due: flag.due,
                 flag_completed: flag.completed,
-                categories: change.categories.clone(),
+                categories: change.categories.clone().into(),
                 importance: change.importance,
                 ..Default::default()
             });

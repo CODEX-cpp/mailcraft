@@ -563,8 +563,8 @@ fn words_kept_once_find_the_same_mail() {
 /// to "ΟΔΟΣ", the same in small letters as a word but not a letter at a time (#566).
 #[test]
 fn marks_change_when_a_category_rule_reads_otherwise() {
-    let before = Message { categories: vec!["οδος".into()], ..Default::default() };
-    let after = Message { categories: vec!["ΟΔΟΣ".into()], ..Default::default() };
+    let before = Message { categories: vec!["οδος".into()].into(), ..Default::default() };
+    let after = Message { categories: vec!["ΟΔΟΣ".into()].into(), ..Default::default() };
     let rule_reads = |m: &Message| Condition::Category(vec!["οδος".into()]).matches(m);
     assert_ne!(rule_reads(&before), rule_reads(&after), "the rule reads them otherwise");
     assert_ne!(Marks::of(&before), Marks::of(&after), "so the marks differ");

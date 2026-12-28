@@ -294,7 +294,7 @@ fn a_send_with_bcc_copies_whose_answer_never_came_says_to_check_with_them() {
     let (mut s, account, outbox) = setup();
     s.mailbox.account_mut(account).unwrap().encryption.when_possible = true;
     let id = queued(&mut s, account, outbox, "Rota", None);
-    s.mailbox.message_mut(id).unwrap().bcc = vec![Address::new("", "erin@example.net")];
+    s.mailbox.message_mut(id).unwrap().bcc = vec![Address::new("", "erin@example.net")].into();
     assert!(mark_sending(&mut s.mailbox, account, &[id]));
     let mut said = Vec::new();
     assert!(hold_unanswered(&mut s.mailbox, account, mailcraft_i18n::Lang::default(), &mut said));

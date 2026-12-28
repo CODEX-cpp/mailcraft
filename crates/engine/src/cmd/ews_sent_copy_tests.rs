@@ -162,7 +162,7 @@ fn queued_elsewhere(s: &mut Session, account: Id, held: bool) -> Id {
         to: vec![Address::new("Zoe", "zoe@example.org")],
         subject: "Accepted: Kickoff".into(),
         read: true,
-        held: if held { "held".into() } else { String::new() },
+        held: if held { "held".into() } else { String::new().into() },
         ..Default::default()
     };
     let id = s.mailbox.add_message(m).unwrap();

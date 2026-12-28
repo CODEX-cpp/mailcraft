@@ -1199,7 +1199,7 @@ fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
         read: false,
         answered: false,
         flag: FlagStatus::None,
-        categories: Vec::new(),
+        categories: Vec::new().into(),
         headers: m.all_headers().into_iter().filter(|(name, _)| goes_along(name)).collect::<Vec<_>>().into(),
         header_block: mailcraft_model::HeaderBlock::default(),
         ..Message::clone(&m)
@@ -2105,7 +2105,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                         if !hits.is_empty() && (hits.len() > 1 || incomplete) && choices.len() < MAX_CHECK_NAMES {
                             choices.push(json!({"text": typed, "people": hits}));
                         }
-                        unresolved.push(typed);
+                        unresolved.push(typed.to_string());
                         as_typed(&a)
                     }
                 }
@@ -2254,8 +2254,8 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
         from,
         to,
         cc,
-        bcc,
-        reply_to,
+        bcc: bcc.into(),
+        reply_to: reply_to.into(),
         subject: c.subject.trim().to_string(),
         date: now,
         received: now,
@@ -2667,7 +2667,8 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
                 continue;
             }
             let Some(inbox) = s.mailbox.folder_of_kind(local, FolderKind::Inbox) else { continue };
-            let copy = Message { id: 0, folder: inbox, read: false, bcc: Vec::new(), answers: None.into(), follow_up: None.into(), ..m.clone() };
+            let copy =
+                Message { id: 0, folder: inbox, read: false, bcc: Vec::new().into(), answers: None.into(), follow_up: None.into(), ..m.clone() };
             let cid = s.mailbox.add_message(copy)?;
             let clock = s.rule_clock();
             s.mailbox.apply_rules(cid, &clock);

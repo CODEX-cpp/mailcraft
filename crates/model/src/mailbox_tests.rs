@@ -222,7 +222,7 @@ fn rules_run_on_new_mail() {
 fn categories_rename_and_remove_everywhere() {
     let (mut mb, _) = mailbox();
     let inbox = mb.inbox().unwrap();
-    let m = mb.add_message(Message { categories: vec!["Red category".into()], ..mail(inbox, "x", 1) }).unwrap();
+    let m = mb.add_message(Message { categories: vec!["Red category".into()].into(), ..mail(inbox, "x", 1) }).unwrap();
     let c = mb.add_contact(Contact { first: "Bob".into(), categories: vec!["red CATEGORY".into(), "Other".into()], ..Default::default() });
     mb.rename_category(0, "red category", "Urgent").unwrap();
     assert_eq!(mb.message(m).unwrap().categories, ["Urgent"]);
@@ -976,7 +976,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
         folder: "F1".into(),
         read: Some(true),
         flag: FlagStatus::Flagged,
-        categories: vec!["Red".into()],
+        categories: vec!["Red".into()].into(),
         importance: Importance::High,
         gone: true,
         size: 2048,

@@ -17,7 +17,7 @@ fn with_hidden(hidden: &str) -> (Mailbox, Id) {
     let mut mb = mailbox(24);
     let id = first_with(&mb, |m| m.body.text.len() > INLINE_MAX);
     let mut m = Message::clone(mb.message(id).unwrap());
-    m.hidden_text = hidden.to_string();
+    m.hidden_text = hidden.into();
     mb.messages.insert(id, Arc::new(m));
     (mb, id)
 }

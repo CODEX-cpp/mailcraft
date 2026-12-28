@@ -349,7 +349,7 @@ fn ionos_results_signed_kundenserver_vouch_for_the_sender() {
     };
     let message = |results: &str| Message {
         uid: 7,
-        from: Address { name: String::new(), email: "news@example.org".into() },
+        from: Address { name: String::new().into(), email: "news@example.org".into() },
         headers: vec![h("Authentication-Results", results)].into(),
         ..Message::default()
     };
@@ -844,7 +844,7 @@ fn icloud_results_in_one_header_per_check_vouch_for_the_sender() {
     let message = |headers: Vec<(String, String)>| Message {
         uid: 7,
         results_ends_kept: true,
-        from: Address { name: String::new(), email: "notifications@github.example".into() },
+        from: Address { name: String::new().into(), email: "notifications@github.example".into() },
         headers: headers.into(),
         ..Message::default()
     };
@@ -871,7 +871,7 @@ fn icloud_results_in_one_header_per_check_vouch_for_the_sender() {
     let mut forged = block();
     forged.insert(0, h("Received", "from mail.example.org by mx01.mail.icloud.example; Tue, 5 Dec 2026 10:00:00 +0000"));
     forged.push(h("Authentication-Results", "dmarc.icloud.com; dmarc=pass header.from=bank.example"));
-    let spammed = Message { from: Address { name: String::new(), email: "alert@bank.example".into() }, ..message(forged) };
+    let spammed = Message { from: Address { name: String::new().into(), email: "alert@bank.example".into() }, ..message(forged) };
     assert!(!vouched(Some(&icloud), &spammed));
 }
 
@@ -888,7 +888,7 @@ fn a_sender_cannot_complete_or_extend_the_providers_block() {
     let message = |email: &str, headers: Vec<(String, String)>| Message {
         uid: 7,
         results_ends_kept: true,
-        from: Address { name: String::new(), email: email.into() },
+        from: Address { name: String::new().into(), email: email.into() },
         headers: headers.into(),
         ..Message::default()
     };
@@ -954,7 +954,7 @@ fn a_dmarc_failure_below_the_topmost_header_stops_the_dkim_fallback() {
     let m = Message {
         uid: 7,
         hops_kept: true,
-        from: Address { name: String::new(), email: "alerts@billing.bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@billing.bank.example".into() },
         headers: vec![
             h("Authentication-Results", "mx.mail.example; dkim=pass header.d=bank.example header.i=@bank.example"),
             h("Authentication-Results", "mx.mail.example; dmarc=fail header.from=billing.bank.example"),
@@ -978,7 +978,7 @@ fn a_lone_header_under_an_icloud_id_vouches_for_nothing() {
     };
     let message = |value: &str| Message {
         uid: 7,
-        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
         headers: vec![h("Authentication-Results", value), h("Received", "from mail.bank.example by mx.example; Tue, 5 Dec 2026 10:00:00 +0000")]
             .into(),
         ..Message::default()
@@ -1011,7 +1011,7 @@ fn a_header_that_is_only_an_id_is_no_verdict() {
     let m = Message {
         uid: 7,
         results_ends_kept: true,
-        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
         headers: bare.into(),
         ..Message::default()
     };
@@ -1033,7 +1033,7 @@ fn a_line_split_off_the_message_still_ends_the_servers_run() {
         Message {
             uid: 7,
             results_ends_kept: ends_kept,
-            from: Address { name: String::new(), email: "alerts@bank.example".into() },
+            from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
             headers,
             header_block,
             ..Message::default()
@@ -1091,7 +1091,7 @@ fn an_empty_result_is_no_verdict_and_a_trailing_semicolon_is_none_either() {
     let m = |headers| Message {
         uid: 7,
         results_ends_kept: true,
-        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
         headers,
         ..Message::default()
     };
@@ -1132,7 +1132,7 @@ fn a_received_line_ending_the_run_below_the_intake_hop_changes_nothing() {
         uid: 7,
         results_ends_kept: true,
         hops_kept: true,
-        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
         headers,
         header_block,
         ..Message::default()
@@ -1188,7 +1188,7 @@ fn split_icloud(all: Vec<(String, String)>, asides_kept: bool) -> Message {
         results_ends_kept: true,
         results_asides_kept: asides_kept,
         hops_kept: true,
-        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        from: Address { name: String::new().into(), email: "alerts@bank.example".into() },
         headers,
         header_block,
         ..Message::default()

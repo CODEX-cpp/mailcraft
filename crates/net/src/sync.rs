@@ -509,7 +509,7 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                         let filing = SignedFiling { message: message.id, original, attachments: message.attachments.len() };
                         run.out.signed_filing.push(filing);
                     }
-                    message.placed = marker;
+                    message.placed = marker.into();
                 }
                 sent.push(message);
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
@@ -2170,7 +2170,7 @@ impl FolderSync<'_> {
                         message_from(start.fetched)
                     };
                     if self.labels {
-                        message.gmail_labels = present.get(&uid).and_then(|m| m.gmail_labels.as_deref()).map(tidy_labels).unwrap_or_default();
+                        message.gmail_labels = present.get(&uid).and_then(|m| m.gmail_labels.as_deref()).map(tidy_labels).unwrap_or_default().into();
                     }
                     if let Some(sorted) = &sorted {
                         message.gmail_category = sorted.get(&uid).copied();

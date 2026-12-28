@@ -169,8 +169,8 @@ fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timesta
             ..Default::default()
         },
     });
-    let categories =
-        (!same_categories(&m.categories, &server.categories)).then(|| CategoriesUp { synced: server.categories.clone(), here: m.categories.clone() });
+    let categories = (!same_categories(&m.categories, &server.categories))
+        .then(|| CategoriesUp { synced: server.categories.to_vec(), here: m.categories.to_vec() });
     // (A draft's importance goes up with the draft: R3.4.1.)
     let importance = (m.server_draft.is_none() && m.importance != server.importance).then_some(m.importance);
     if read.is_none() && flag.is_none() && categories.is_none() && importance.is_none() {
@@ -330,9 +330,9 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                         let now = now.clone().unwrap_or_else(|| up.here.clone());
                         // Changed again here meanwhile: that goes up next time.
                         if m.categories == up.here {
-                            m.categories = now.clone();
+                            m.categories = now.clone().into();
                         }
-                        server.categories = now;
+                        server.categories = now.into();
                     }
                     if let Some(importance) = importance {
                         server.importance = *importance;

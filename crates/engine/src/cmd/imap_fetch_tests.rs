@@ -197,7 +197,7 @@ fn a_preview_is_not_sent_as_the_message() {
     // One that got there some other way (a file from before, a listing) isn't sent again
     // either, nor sent by a run that is told of nothing else.
     let m = s.mailbox.message_mut(old).unwrap();
-    (m.folder, m.held) = (outbox, MOVED_INTO_OUTBOX.to_string());
+    (m.folder, m.held) = (outbox, MOVED_INTO_OUTBOX.into());
     let refused = s.run("mail.sendAgain", &json!({"id": old})).unwrap_err();
     assert!(refused.to_string().contains("isn't downloaded yet"), "{refused}");
     s.mailbox.message_mut(old).unwrap().held.clear();

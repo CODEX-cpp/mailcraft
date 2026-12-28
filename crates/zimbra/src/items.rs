@@ -199,7 +199,7 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         answered: has('r'),
         forwarded: has('w'),
         flag: if has('f') { FlagStatus::Flagged } else { FlagStatus::None },
-        categories,
+        categories: categories.into(),
         importance: if has('!') {
             Importance::High
         } else if has('?') {

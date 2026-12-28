@@ -2052,7 +2052,7 @@ fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.unsigned_at_send = false;
     if into_outbox {
         if m.held.is_empty() {
-            m.held = if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string();
+            m.held = if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.into();
         }
     } else if held_for_moving_in(&m.held) {
         m.held.clear();
@@ -3103,7 +3103,7 @@ impl Mailbox {
         let folder = self.folder(m.folder).ok_or(not_found("folder", m.folder))?;
         m.account = folder.account;
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
-            (m.read_header, m.read_header_cut) = (String::new(), false);
+            (m.read_header, m.read_header_cut) = (Default::default(), false);
         }
         // Within what the mailbox keeps of originals in all (#30). Not of a message kept
         // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
@@ -6174,7 +6174,7 @@ impl Mailbox {
     /// list (a server wrote them), at most `MAX_REMOTE_CATEGORIES`.
     fn category_names_of(&self, owner: Id) -> Vec<String> {
         let mine = |account: Id| self.junk_owner(account) == owner;
-        let messages = self.messages.values().filter(|m| mine(m.account)).map(|m| &m.categories);
+        let messages = self.messages.values().filter(|m| mine(m.account)).map(|m| &*m.categories);
         let contacts = self.contacts.values().filter(|c| mine(c.origin.account)).map(|c| &c.categories);
         let events = self.events.values().filter(|e| mine(self.event_account(e))).map(|e| &e.categories);
         let tasks = self.tasks.values().filter(|t| mine(t.origin.account)).map(|t| &t.categories);

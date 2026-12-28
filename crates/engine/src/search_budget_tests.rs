@@ -45,7 +45,7 @@ fn mailbox(tag: &str) -> (Session, Vec<Id>) {
             text: String::new(),
             html: Some(format!("{sheet}<p>Your invoice {tag} {i} (a search's)</p>{}", para.repeat(KB * 1024 / para.len()))),
         };
-        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), String::new(), None);
+        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), Default::default(), None);
         ids.push(s.mailbox.add_message(m).unwrap());
     }
     s.search_time = std::time::Duration::from_secs(3600);

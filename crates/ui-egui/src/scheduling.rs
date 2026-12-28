@@ -370,12 +370,12 @@ fn dragged(drag: &Drag, delta: i64) -> (i64, i64) {
 /// with that address has (`look_up`: the contacts are looked through for it), or the address.
 fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
     let name = if !who.name.trim().is_empty() {
-        who.name.clone()
+        who.name.to_string()
     } else if look_up {
         let contact = app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.name());
-        contact.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| who.email.clone())
+        contact.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| who.email.to_string())
     } else {
-        who.email.clone()
+        who.email.to_string()
     };
     name.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect()
 }

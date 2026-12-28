@@ -2641,7 +2641,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && !mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if message == id))
             && let Some(m) = mb.message_mut(*id).ok().filter(|m| fresh(m))
         {
-            m.placed = marker.clone();
+            m.placed = marker.clone().into();
             mb.queued.push(Queued::PlaceMessage { account, message: *id, marker: marker.clone(), copy: false, from: None, tries: 0, stored: false });
         }
     }
@@ -2804,7 +2804,7 @@ fn sent_copy_kept_here(mb: &mut Mailbox, account: Id, id: Id) -> bool {
         && m.account == account
         && m.uid == 0
     {
-        (m.synced, m.placed) = (None, String::new());
+        (m.synced, m.placed) = (None, Default::default());
     }
     true
 }
@@ -2825,7 +2825,7 @@ fn sent_copy_given_up(mb: &mut Mailbox, account: Id, id: Id) -> bool {
         && m.account == account
         && m.uid == 0
     {
-        m.placed = marker;
+        m.placed = marker.into();
         m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
     }
     true
@@ -3108,7 +3108,7 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
                 if uid == 0 {
                     // The server didn't say where: expected there, as the message carrying the
                     // copy's marker.
-                    m.placed = marker;
+                    m.placed = marker.into();
                     continue;
                 }
                 m.uid = uid;
@@ -3139,7 +3139,7 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
                         // Given up on, it is still known when it comes down ([`matched`]): "may be
                         // there", marker and `synced` both (the rules: above `nowhere_for_sent_copies`).
                         if let (Some(marker), Ok(m)) = (marker, mb.message_mut(done.message)) {
-                            m.placed = marker;
+                            m.placed = marker.into();
                             m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
                         }
                     }
@@ -3308,7 +3308,7 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
             }
             _ => None,
         });
-        waits.or_else(|| sent_copy(&m.placed).then(|| m.placed.clone())).filter(|_| in_sent_items)
+        waits.or_else(|| sent_copy(&m.placed).then(|| m.placed.to_string())).filter(|_| in_sent_items)
     };
     let waiting = |id: &Id| {
         mb.message(*id).filter(|m| m.account == account && m.uid == 0 && ((m.folder == folder && m.synced.is_some()) || sent_marker(m).is_some()))
@@ -4114,7 +4114,7 @@ fn take_in(
             continue;
         }
         // Gmail's labels of it, cleaned again: a result can say anything (#1153).
-        m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels);
+        m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels).into();
         if let Some(id) = matched(mb, on_server, folder, &m) {
             counts.matched += 1;
             // The copy here takes what Gmail says of the one on the server.
@@ -4208,7 +4208,7 @@ fn take_in(
             if mb.message(id).is_some_and(|m| m.folder == folder && m.gmail_labels != labels)
                 && let Ok(m) = mb.message_mut(id)
             {
-                m.gmail_labels = labels;
+                m.gmail_labels = labels.into();
             }
         }
     }

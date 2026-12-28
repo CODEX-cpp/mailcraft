@@ -27,7 +27,7 @@ const NAME_LIMIT: usize = 40;
 pub(crate) fn shown(a: &mailcraft_model::Address) -> String {
     let name = a.name.trim();
     if name.is_empty() {
-        return a.email.clone();
+        return a.email.to_string();
     }
     let cut: String = name.chars().take(NAME_LIMIT).collect();
     let dots = if name.chars().count() > NAME_LIMIT { "\u{2026}" } else { "" };

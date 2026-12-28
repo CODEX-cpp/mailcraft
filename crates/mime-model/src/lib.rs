@@ -161,15 +161,15 @@ fn unmarked(m: mime::Message) -> Message {
         in_reply_to,
         references,
         from: address(from),
-        reply_to: addresses(reply_to),
+        reply_to: addresses(reply_to).into(),
         to: addresses(to),
         cc: addresses(cc),
-        bcc: addresses(bcc),
+        bcc: addresses(bcc).into(),
         subject,
         date,
         received: date,
         body: Body { text: body.text, html: body.html },
-        hidden_text,
+        hidden_text: hidden_text.into(),
         attachments: attachments
             .into_iter()
             .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, ..Default::default() })
@@ -187,12 +187,12 @@ fn unmarked(m: mime::Message) -> Message {
         },
         read_receipt,
         reaction,
-        categories,
+        categories: categories.into(),
         answered,
         draft,
         headers,
         header_block,
-        read_header,
+        read_header: read_header.into(),
         read_header_cut,
         headers_cut,
         parts_cut,
@@ -265,7 +265,7 @@ pub fn mark_parts(attachments: &mut [Attachment], drawn: &BTreeSet<usize>) -> bo
 /// A file or an original kept outside memory is written as what is in memory (nothing): whoever
 /// writes such a message brings its bytes in first.
 pub fn from_model(m: &Message) -> mime::Message {
-    let address = |a: &Address| mime::Address { name: a.name.clone(), email: a.email.clone() };
+    let address = |a: &Address| mime::Address { name: a.name.to_string(), email: a.email.to_string() };
     let addresses = |list: &[Address]| list.iter().map(address).collect();
     mime::Message {
         message_id: m.message_id.clone(),
@@ -279,7 +279,7 @@ pub fn from_model(m: &Message) -> mime::Message {
         subject: m.subject.clone(),
         date: m.date,
         body: mime::Body { text: m.body.text.clone(), html: m.body.html.clone() },
-        hidden_text: m.hidden_text.clone(),
+        hidden_text: m.hidden_text.to_string(),
         attachments: m
             .attachments
             .iter()
@@ -304,11 +304,11 @@ pub fn from_model(m: &Message) -> mime::Message {
         },
         read_receipt: m.read_receipt,
         reaction: m.reaction,
-        categories: m.categories.clone(),
+        categories: m.categories.to_vec(),
         answered: m.answered,
         draft: m.draft,
         headers: m.all_headers(),
-        read_header: m.read_header.clone(),
+        read_header: m.read_header.to_string(),
         read_header_cut: m.read_header_cut,
         headers_cut: m.headers_cut,
         parts_cut: m.parts_cut,
@@ -320,7 +320,7 @@ pub fn from_model(m: &Message) -> mime::Message {
 }
 
 fn address(a: mime::Address) -> Address {
-    Address { name: a.name, email: a.email }
+    Address { name: a.name.into(), email: a.email.into() }
 }
 
 fn addresses(list: Vec<mime::Address>) -> Vec<Address> {

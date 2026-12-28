@@ -28,7 +28,7 @@ fn with(html: Option<&str>, text: &str, attachments: Vec<Attachment>) -> (Sessio
     let id = s.rows().iter().map(|r| r.id).find(|id| s.mailbox.message(*id).is_some_and(|m| !m.draft)).unwrap();
     let m = Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     m.body = Body { text: text.into(), html: html.map(str::to_string) };
-    (m.attachments, m.hidden_text, m.kept) = (attachments, String::new(), None);
+    (m.attachments, m.hidden_text, m.kept) = (attachments, Default::default(), None);
     (s, id)
 }
 

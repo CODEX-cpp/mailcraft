@@ -103,7 +103,7 @@ pub(crate) fn encrypt_with(
     }
     let original = Original::new(main).ok_or_else(|| "the encrypted message is too large".to_string())?;
     m.original = Some(original.clone()).into();
-    m.blind_copies = copies;
+    m.blind_copies = copies.into();
     if mailcraft_mime_model::encryption_missing(m) {
         m.original = None.into();
         m.blind_copies.clear();

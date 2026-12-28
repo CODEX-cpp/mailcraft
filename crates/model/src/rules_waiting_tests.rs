@@ -252,7 +252,7 @@ fn a_rename_meanwhile_keeps_a_waiting_copy_into_another_account() {
         };
         mb.rules.push(copy);
         let m = listed(&mut mb, inbox);
-        mb.message_mut(m).unwrap().categories = vec!["Work".into()];
+        mb.message_mut(m).unwrap().categories = vec!["Work".into()].into();
         mb.apply_rules(m, &clock());
         assert!(mb.message(m).unwrap().rules_waiting.is_some(), "the copy waits for the message");
         if rename {

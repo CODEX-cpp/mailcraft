@@ -52,7 +52,7 @@ fn encrypted(to: &[&str], bcc: &[&str], sent: &[&str]) -> Box<Message> {
         subject: "Rota".into(),
         from: Address::new("Owner", "owner@example.org"),
         to: people(to),
-        bcc: people(bcc),
+        bcc: people(bcc).into(),
         date: NOW,
         message_id: "rota.1@example.org".into(),
         encrypt: Some(true),

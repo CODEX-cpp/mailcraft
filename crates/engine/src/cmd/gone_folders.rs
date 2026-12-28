@@ -513,13 +513,13 @@ struct Local {
 impl Local {
     fn of(m: &Message) -> Local {
         Local {
-            categories: m.categories.clone(),
+            categories: m.categories.to_vec(),
             follow_up: *m.follow_up,
             flag: m.flag,
             flag_due: m.flag_due,
             importance: m.importance,
             pinned: m.pinned,
-            warnings_dismissed: m.warnings_dismissed.clone(),
+            warnings_dismissed: m.warnings_dismissed.to_vec(),
         }
     }
 
@@ -556,8 +556,8 @@ impl Local {
     }
 
     fn put(self, c: &mut Message) {
-        (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories, self.follow_up.into(), self.flag, self.flag_due);
-        (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed);
+        (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories.into(), self.follow_up.into(), self.flag, self.flag_due);
+        (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed.into());
     }
 }
 

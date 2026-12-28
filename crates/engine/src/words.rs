@@ -1415,7 +1415,7 @@ fn text_of(m: &Message, reader: &crate::store::Reader) -> String {
 fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
     match m.kept.as_deref().and_then(|k| k.hidden).filter(|_| m.hidden_text.is_empty()) {
         Some(r) => reader.read(&r).map(|b| crate::store::text_of_bytes(&b)).unwrap_or_default(),
-        None => m.hidden_text.clone(),
+        None => m.hidden_text.to_string(),
     }
 }
 

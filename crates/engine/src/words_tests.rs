@@ -1112,7 +1112,7 @@ fn the_fingerprint_follows_what_the_sender_hid() {
     let other = Message { hidden_text: "another line".into(), ..plain.clone() };
     assert_ne!(fingerprint(&plain), fingerprint(&hiding));
     assert_ne!(fingerprint(&hiding), fingerprint(&other));
-    assert_eq!(fingerprint(&plain), fingerprint(&Message { hidden_text: String::new(), ..plain.clone() }));
+    assert_eq!(fingerprint(&plain), fingerprint(&Message { hidden_text: String::new().into(), ..plain.clone() }));
 }
 
 #[test]

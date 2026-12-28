@@ -65,6 +65,7 @@ pub mod rich;
 mod rule;
 pub mod search;
 pub mod secret;
+pub mod seldom;
 pub mod send_warnings;
 pub mod sender_warnings;
 pub mod senders;
@@ -139,6 +140,7 @@ pub use rule::{
     RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions,
     same_word,
 };
+pub use seldom::Seldom;
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
 pub use shared::Shared;
 pub use signature::Signature;

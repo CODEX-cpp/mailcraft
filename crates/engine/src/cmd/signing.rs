@@ -162,9 +162,10 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         // didn't go this time either.
         if m.held.is_empty() {
             m.held = if u.encrypting {
-                mailcraft_i18n::fmt(lang.t("It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])
+                mailcraft_i18n::fmt(lang.t("It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)]).into()
             } else {
                 mailcraft_i18n::fmt(lang.t("It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])
+                    .into()
             };
         }
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();

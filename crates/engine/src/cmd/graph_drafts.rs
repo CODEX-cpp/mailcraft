@@ -100,9 +100,9 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
         body: differs(&|was| was.body == now.body).then(|| DraftBody::of(m)),
         to: differs(&|was| was.to == now.to).then(|| m.to.clone()),
         cc: differs(&|was| was.cc == now.cc).then(|| m.cc.clone()),
-        bcc: differs(&|was| was.bcc == now.bcc).then(|| m.bcc.clone()),
+        bcc: differs(&|was| was.bcc == now.bcc).then(|| m.bcc.to_vec()),
         // (Nothing to say of where replies go, for a draft the server never had: none is set.)
-        reply_to: differs(&|was| was.reply_to == now.reply_to).then(|| m.reply_to.clone()).filter(|r| synced.is_some() || !r.is_empty()),
+        reply_to: differs(&|was| was.reply_to == now.reply_to).then(|| m.reply_to.to_vec()).filter(|r| synced.is_some() || !r.is_empty()),
         importance: differs(&|was| was.importance == now.importance).then_some(m.importance),
         // (Nor of a read receipt, for a draft the server never had that asks for none.)
         read_receipt: differs(&|was| was.read_receipt == now.read_receipt).then_some(m.read_receipt).filter(|on| synced.is_some() || *on),
@@ -129,8 +129,8 @@ pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
         body: Some(DraftBody::of(m)),
         to: Some(m.to.clone()),
         cc: Some(m.cc.clone()),
-        bcc: Some(m.bcc.clone()),
-        reply_to: Some(m.reply_to.clone()),
+        bcc: Some(m.bcc.to_vec()),
+        reply_to: Some(m.reply_to.to_vec()),
         importance: Some(m.importance),
         read_receipt: Some(m.read_receipt),
         delivery_receipt: Some(m.delivery_receipt),

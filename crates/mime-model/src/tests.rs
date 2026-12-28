@@ -43,7 +43,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
     // What the HTML hides, with the alt text of a picture the pane draws.
     let hidden_text = html.as_deref().map(|h| mailcraft_html::text_and_hidden(h).1).unwrap_or_default();
     Message {
-        hidden_text,
+        hidden_text: hidden_text.into(),
         message_id: m.message_id.clone(),
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -51,7 +51,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
         reply_to: m.reply_to.clone(),
         to: m.to.clone(),
         cc: m.cc.clone(),
-        bcc: if opts.include_bcc { m.bcc.clone() } else { Vec::new() },
+        bcc: if opts.include_bcc { m.bcc.clone() } else { Vec::new().into() },
         subject: m.subject.clone(),
         date: m.date,
         received: m.date,
@@ -74,7 +74,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
 /// `m` without the lines of its header read into it ([`Message::read_header`]): those a writer
 /// writes (its Date, its MIME-Version, its own boundary) are its, not the message's.
 fn unread(m: Message) -> Message {
-    Message { read_header: String::new(), ..m }
+    Message { read_header: String::new().into(), ..m }
 }
 
 /// Write, read back, and compare with what must come back.
@@ -127,13 +127,13 @@ fn a_plain_message_round_trips() {
     m.in_reply_to = "parent.1@example.org".into();
     m.references = vec!["root.0@example.org".into(), "parent.1@example.org".into()];
     m.cc = vec![a("Hopper, Grace", "grace@example.org"), a("", "carol@example.org")];
-    m.bcc = vec![a("Secret \"S\" Person", "secret@example.org")];
-    m.reply_to = vec![a("Replies", "replies@example.org")];
+    m.bcc = vec![a("Secret \"S\" Person", "secret@example.org")].into();
+    m.reply_to = vec![a("Replies", "replies@example.org")].into();
     m.read = true;
     m.answered = true;
     m.flag = FlagStatus::Flagged;
     m.importance = Importance::High;
-    m.categories = vec!["Work".into(), "Blue, dark".into(), "Été".into()];
+    m.categories = vec!["Work".into(), "Blue, dark".into(), "Été".into()].into();
     m.headers = vec![
         ("X-Mailer".into(), "Synthetic 1.0".into()),
         ("List-Id".into(), "Example list <list.example.org>".into()),
@@ -159,7 +159,7 @@ fn unicode_everywhere_round_trips() {
     m.subject = "Café ☕ — “quoted” and a very long subject that needs more than one encoded word to fit, 日本語, עברית".into();
     m.body.text = "Grüße aus München 🙋\n\tTabbed line\nTrailing space \n\nFrom the start of a line\n.\n=3D is not an escape here\n".into();
     m.body.html = Some("<p>Grüße aus <b>München</b> 🙋</p>\n<p>=3D &amp; so on</p>".into());
-    m.categories = vec!["Très important".into(), " padded ".into()];
+    m.categories = vec!["Très important".into(), " padded ".into()].into();
     round_trip(&m);
 }
 
@@ -518,16 +518,16 @@ fn message() -> impl Strategy<Value = Message> {
             in_reply_to,
             references,
             from,
-            reply_to,
+            reply_to: reply_to.into(),
             to,
             cc,
-            bcc,
+            bcc: bcc.into(),
             subject,
             date,
             // Not carried by the format: must not come back.
             received: date.wrapping_add(99),
             body: Body { text, html },
-            hidden_text: String::new(),
+            hidden_text: String::new().into(),
             attachments,
             read,
             flag,
@@ -536,7 +536,7 @@ fn message() -> impl Strategy<Value = Message> {
             // Not a header: a delivery receipt asked for here must not come back from the bytes.
             delivery_receipt: true,
             reaction: false,
-            categories,
+            categories: categories.into(),
             answered,
             headers: headers.into(),
             header_block: Default::default(),
@@ -557,7 +557,7 @@ fn message() -> impl Strategy<Value = Message> {
             draft_plain: true,
             pinned: true,
             snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }).into(),
-            warnings_dismissed: vec!["external".into()],
+            warnings_dismissed: vec!["external".into()].into(),
             forwarded: true,
             flag_due: Some(1),
             follow_up: None.into(),
@@ -567,7 +567,7 @@ fn message() -> impl Strategy<Value = Message> {
             gmail_synced: Some(mailcraft_model::GmailCategory::Updates),
             gmail_refusals: 0,
             gmail_id: 42,
-            gmail_labels: vec!["Not/Carried".into()],
+            gmail_labels: vec!["Not/Carried".into()].into(),
             server: Some(mailcraft_model::sync::ServerMessage { id: "AAMkAGI2-not-carried".into(), ..Default::default() }),
             unfetched: false,
             refetch: false,
@@ -580,7 +580,7 @@ fn message() -> impl Strategy<Value = Message> {
             attachments_changed_here: Some(true),
             moving_out: None.into(),
             returned: 0,
-            placed: String::new(),
+            placed: String::new().into(),
             sent_signed: false,
             vanished: false,
             incomplete: false,
@@ -590,7 +590,7 @@ fn message() -> impl Strategy<Value = Message> {
             stale: false,
             rules_waiting: None,
             server_draft: None.into(),
-            held: String::new(),
+            held: String::new().into(),
             send_at: None,
             sending: false,
             sign: None,
@@ -598,8 +598,8 @@ fn message() -> impl Strategy<Value = Message> {
             unsigned_at_send: false,
             encrypt: None,
             encrypt_with: None.into(),
-            blind_copies: Vec::new(),
-            blind_sent: Vec::new(),
+            blind_copies: Vec::new().into(),
+            blind_sent: Vec::new().into(),
             sealed: Default::default(),
             sealed_draft: false,
             local_only: false,

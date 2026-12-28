@@ -1165,7 +1165,7 @@ fn dismiss_warnings(s: &mut Session, v: &Value) -> CmdResult {
         let Some(old) = s.mailbox.message(*id).cloned() else { continue };
         let kinds = if on { mailcraft_model::sender_warnings::kinds(&s.sender_warnings(&old, true)) } else { Vec::new() };
         if old.warnings_dismissed != kinds {
-            s.mailbox.message_mut(*id)?.warnings_dismissed = kinds;
+            s.mailbox.message_mut(*id)?.warnings_dismissed = kinds.into();
             changed += 1;
         }
     }

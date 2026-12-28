@@ -55,7 +55,7 @@ fn the_message_sent_asks_its_sender_for_the_receipt() {
     assert!(sent.read_receipt);
     let mime = String::from_utf8(mailcraft_mime_model::write(&sent, &WriteOptions::default())).unwrap();
     let line = mime.lines().find(|l| l.starts_with("Disposition-Notification-To: ")).unwrap_or_default();
-    assert!(!sent.from.email.is_empty() && line.contains(&sent.from.email), "{mime}");
+    assert!(!sent.from.email.is_empty() && line.contains(sent.from.email.as_str()), "{mime}");
     assert_eq!(mime.matches("Disposition-Notification-To").count(), 1);
 }
 

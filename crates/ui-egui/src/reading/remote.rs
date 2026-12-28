@@ -1117,7 +1117,7 @@ fn always(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     }
     let named = match p.get("sender") {
         None | Some(Value::Null) => subject(app, p)?.from.email.clone(),
-        Some(text) => text.as_str().ok_or_else(|| "`sender` is an address".to_string())?.to_string(),
+        Some(text) => text.as_str().ok_or_else(|| "`sender` is an address".to_string())?.to_string().into(),
     };
     let Some(address) = sender(&named) else {
         // An entry from before addresses were kept in ASCII only can still be taken off.

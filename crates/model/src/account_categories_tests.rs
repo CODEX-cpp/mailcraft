@@ -50,7 +50,7 @@ fn items_of(mb: &mut Mailbox, account: Id, name: &str) -> (Id, Id, Id, Id) {
 fn names(mb: &Mailbox, items: (Id, Id, Id, Id)) -> [Vec<String>; 4] {
     let (message, contact, task, event) = items;
     [
-        mb.message(message).unwrap().categories.clone(),
+        mb.message(message).unwrap().categories.to_vec(),
         mb.contact(contact).unwrap().categories.clone(),
         mb.task(task).unwrap().categories.clone(),
         mb.event(event).unwrap().categories.clone(),
@@ -343,7 +343,7 @@ fn a_first_read_doesnt_build_a_list_repair_would_cut() {
     let (mut mb, a, _) = two_accounts();
     mb.categories = (0..MAX_CATEGORIES).map(|i| tagged(&format!("c{i}"), RED)).collect();
     let folder = mb.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    mb.add_message(Message { folder, categories: vec!["carried".into()], ..Default::default() }).unwrap();
+    mb.add_message(Message { folder, categories: vec!["carried".into()].into(), ..Default::default() }).unwrap();
     mb.start_account_categories(a, &[]);
     assert!(mb.categories_of(a).len() <= MAX_CATEGORIES);
 }

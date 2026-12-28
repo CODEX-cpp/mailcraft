@@ -1377,7 +1377,7 @@ fn waiting_for_its_copy() -> (Session, Id, Id, Id, SyncRequest) {
 }
 
 fn marker(s: &Session, id: Id) -> String {
-    s.mailbox.message(id).unwrap().placed.clone()
+    s.mailbox.message(id).unwrap().placed.to_string()
 }
 
 #[test]
@@ -1588,7 +1588,7 @@ fn a_copy_made_on_microsofts_server_doesnt_say_who_got_a_blind_copy() {
     let (mut s, _, kept) = imap();
     let ms = microsoft(&mut s, OWNER);
     let to = vec![Address::new("Bob", "bob@example.org")];
-    let rota = Message { folder: kept, to, bcc: vec![Address::new("Eve", "eve@example.net")], ..from_server(0, "Rota") };
+    let rota = Message { folder: kept, to, bcc: vec![Address::new("Eve", "eve@example.net")].into(), ..from_server(0, "Rota") };
     let rota = s.mailbox.add_message(rota).unwrap();
     s.run("mail.copy", &json!({"ids": [rota], "folder": s.mailbox.folder_of_kind(ms, FolderKind::Inbox).unwrap()})).unwrap();
     let places = graph_mail_request(&s, ms).unwrap().places;

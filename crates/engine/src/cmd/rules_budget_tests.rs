@@ -142,8 +142,8 @@ fn a_rule_that_waits_reads_the_message_as_it_came() {
         let m = s.mailbox.messages.values().find(|m| m.subject == "Statement 3").unwrap();
         (waited, m.folder == archive, m.categories.clone(), m.rules_waiting.is_some())
     };
-    assert_eq!(outcome(mailcraft_model::RULE_WORK, "budget-t"), (false, true, Vec::<String>::new(), false));
-    assert_eq!(outcome(1, "budget-u"), (true, true, Vec::<String>::new(), false));
+    assert_eq!(outcome(mailcraft_model::RULE_WORK, "budget-t"), (false, true, Default::default(), false));
+    assert_eq!(outcome(1, "budget-u"), (true, true, Default::default(), false));
 }
 
 /// A rule that moves a message into another account, and one after it that reads the text: with

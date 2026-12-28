@@ -133,7 +133,7 @@ pub fn rows(app: &MailApp, kind: PickKind, query: &str) -> Vec<(Id, String, Stri
             .into_iter()
             .take(MAX_ROWS)
             .filter_map(|id| mb.contact(id))
-            .map(|c| (c.id, c.name(), c.address().map(|a| a.email).unwrap_or_default()))
+            .map(|c| (c.id, c.name(), c.address().map(|a| a.email.to_string()).unwrap_or_default()))
             .collect(),
     }
 }

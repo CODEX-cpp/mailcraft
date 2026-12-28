@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Words that many messages say alike ([`Shared`]), such as the server's id of
-//! the folder a message is in. Each is kept in memory once, however many messages have it
+//! the folder a message is in, or the name and address of who wrote it. Each is kept in memory once, however many messages have it
 //! (#2883): in a mailbox of 77,000 messages the ids of its folders alone took 9 MB.
 
 use std::collections::HashSet;
@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Most words known at once. They come from a server or from a mailbox file somebody made, so
 /// there is an end to them: past it a word is kept by the message alone.
-const MAX_WORDS: usize = 8192;
+const MAX_WORDS: usize = 65_536;
 /// Most bytes of a word that is looked for among the others.
 const MAX_WORD: usize = 512;
 /// How many words are turned away between two looks for those no message has any more.

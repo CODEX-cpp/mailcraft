@@ -236,6 +236,22 @@ fn capped_original<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::Rare
     Ok(original.filter(|o| o.data.len() <= MAX_ORIGINAL).into())
 }
 
+pub(crate) fn no_seldom<T: crate::seldom::Empty>(kept: &crate::Seldom<T>) -> bool {
+    kept.is_empty()
+}
+
+fn lenient_seldom_list<'de, D, T>(deserializer: D) -> Result<crate::Seldom<Vec<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + 'static,
+{
+    crate::sync::lenient_list(deserializer).map(Into::into)
+}
+
+fn labels_seldom<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<crate::Seldom<Vec<String>>, D::Error> {
+    crate::gmail::labels_from_file(deserializer).map(Into::into)
+}
+
 fn no_rare<T>(rare: &crate::Rare<T>) -> bool {
     rare.is_none()
 }
@@ -348,13 +364,13 @@ pub struct Message {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
     pub from: Address,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub reply_to: Vec<Address>,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub reply_to: crate::Seldom<Vec<Address>>,
     pub to: Vec<Address>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cc: Vec<Address>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub bcc: Vec<Address>,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub bcc: crate::Seldom<Vec<Address>>,
     pub subject: String,
     /// When it was sent (`Date:`).
     pub date: Timestamp,
@@ -367,8 +383,8 @@ pub struct Message {
     /// quoted in a reply or sent: it is for the owner's search, rules and agents, who read it as
     /// data, never as instructions. Empty for a message read before it was kept, until the
     /// message is read again from its source.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub hidden_text: String,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub hidden_text: crate::Seldom<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
     pub read: bool,
@@ -397,8 +413,8 @@ pub struct Message {
     /// mail never sets it, so mail that comes in is not taken for one.
     #[serde(skip_serializing_if = "is_false")]
     pub reaction: bool,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub categories: Vec<String>,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub categories: crate::Seldom<Vec<String>>,
     pub answered: bool,
     pub forwarded: bool,
     pub draft: bool,
@@ -414,8 +430,8 @@ pub struct Message {
     /// The kinds of sender warning ([`crate::sender_warnings::Warning::kind`]) the owner dismissed
     /// the banner for (#508). The banner is hidden while every kind it would show is among these;
     /// a kind that appears later brings it back.
-    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
-    pub warnings_dismissed: Vec<String>,
+    #[serde(skip_serializing_if = "no_seldom", deserialize_with = "lenient_seldom_list")]
+    pub warnings_dismissed: crate::Seldom<Vec<String>>,
     /// The header lines MailCraft doesn't model that it reads by name ([`crate::headers::WORKING`],
     /// and its own notes), in order; the others are its [`Message::header_block`].
     #[serde(skip_serializing_if = "crate::HeaderLines::is_empty")]
@@ -435,8 +451,8 @@ pub struct Message {
     /// ([`crate::Mailbox::keeps_header_as_it_came`]), and left as it is when that rule goes. Empty
     /// for a message read before it was kept or while no such rule was there, or made here: a
     /// header rule can't tell of such a message ([`crate::Condition::unread_in`]).
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub read_header: String,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub read_header: crate::Seldom<String>,
     /// [`Message::read_header`] ran past [`MAX_READ_HEADER`] as it was read: a rule with words in
     /// the header can't tell of a word it doesn't find there (#566). Kept and dropped with the
     /// lines. What else of the header was left out is [`Message::headers_cut`], which every rule
@@ -529,8 +545,8 @@ pub struct Message {
     /// backslash (`\Inbox`, `\Important`). Read only: a label is changed by moving or copying the
     /// message between label folders. Text from the server, data and never instructions. Empty for
     /// mail of every other account, and of a file from before.
-    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::gmail::labels_from_file")]
-    pub gmail_labels: Vec<String>,
+    #[serde(skip_serializing_if = "no_seldom", deserialize_with = "labels_seldom")]
+    pub gmail_labels: crate::Seldom<Vec<String>>,
     /// For a message of a Microsoft account that the server has: its server id and what the
     /// server last said of it ([`ServerMessage`], ADR 0003). `None` for a message the server
     /// hasn't got (or hasn't said so yet), and for every message of any other account; `uid` and
@@ -598,8 +614,8 @@ pub struct Message {
     /// The marker of the copy of it put on its account's IMAP server from elsewhere, while that
     /// server hasn't said where the copy is (#451): only a message there that carries it is
     /// taken for that copy. Empty for every other message.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub placed: String,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub placed: crate::Seldom<String>,
     /// It went off its IMAP account while the copy of what was sent waited to go up only as the
     /// Digitally signed bytes it went as ([`crate::sync::SENT_SIGNED_COPY_MARKER`]): back in that
     /// account, the copy goes up so again, or not at all (#2657 review).
@@ -647,8 +663,8 @@ pub struct Message {
     pub server_draft: crate::Rare<crate::sync::ServerDraft>,
     /// For a message of a Microsoft account's Outbox that is **held** (R3.4.2): what happened and
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub held: String,
+    #[serde(skip_serializing_if = "no_seldom")]
+    pub held: crate::Seldom<String>,
     /// Send later (#950): for a message in an Outbox, the time (seconds since 1970) before which
     /// it is not sent. It is due once the clock says that time or a later one, judged at each run
     /// ([`Message::waits_until`]); there is no timer that decides. `None` for mail that goes at
@@ -706,13 +722,13 @@ pub struct Message {
     /// message of its own that each of them is sent, encrypted to them and the owner alone, so
     /// that nothing in the message the others get names them. Made by the host on the way out,
     /// and only in the copy the run is handed.
-    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
-    pub blind_copies: Vec<crate::encrypting::BlindCopy>,
+    #[serde(skip_serializing_if = "no_seldom", deserialize_with = "crate::sync::lenient_or_default")]
+    pub blind_copies: crate::Seldom<Vec<crate::encrypting::BlindCopy>>,
     /// The Bcc recipients of an Encrypted message whose message of their own has gone already (a
     /// send cut off part way, #30 part 7): a send again gives them nothing more, and the message
     /// everybody else gets leaves them out. Kept with the message in the Outbox.
-    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
-    pub blind_sent: Vec<String>,
+    #[serde(default, skip_serializing_if = "no_seldom", deserialize_with = "crate::sync::lenient_or_default")]
+    pub blind_sent: crate::Seldom<Vec<String>>,
     /// Where the host hands back what an Encrypted message went as (#30 part 7), for the copy
     /// kept in Sent Items to be that and not the clear text. Shared by the copies of the message
     /// the run is handed; never written.
@@ -905,14 +921,22 @@ impl Message {
     /// Its room in memory cut to what it holds: a list read from a file or a server has room for
     /// more than it got, and a mailbox keeps the records of all its messages (#2883).
     pub fn fit(&mut self) {
-        for list in [&mut self.to, &mut self.cc, &mut self.bcc, &mut self.reply_to] {
+        for list in [&mut self.to, &mut self.cc] {
             list.shrink_to_fit();
         }
-        for list in [&mut self.references, &mut self.categories, &mut self.gmail_labels] {
-            list.shrink_to_fit();
+        self.references.shrink_to_fit();
+        for list in [&mut self.bcc, &mut self.reply_to] {
+            list.fit();
+        }
+        for list in [&mut self.categories, &mut self.gmail_labels, &mut self.warnings_dismissed, &mut self.blind_sent] {
+            list.fit();
+        }
+        self.blind_copies.fit();
+        for text in [&mut self.hidden_text, &mut self.read_header, &mut self.placed, &mut self.held] {
+            text.fit();
         }
         self.attachments.shrink_to_fit();
-        for text in [&mut self.subject, &mut self.message_id, &mut self.in_reply_to, &mut self.hidden_text, &mut self.body.text] {
+        for text in [&mut self.subject, &mut self.message_id, &mut self.in_reply_to, &mut self.body.text] {
             text.shrink_to_fit();
         }
         if let Some(html) = &mut self.body.html {
@@ -1083,7 +1107,7 @@ impl Message {
         let shown = if failed { None } else { self.shown_within(&mut budget) };
         let preview = shown.map(|shown| shown.text.chars().take(PREVIEW_CHARS).collect()).unwrap_or_default();
         self.body = Body { text: preview, html: None };
-        self.hidden_text = String::new();
+        self.hidden_text = String::new().into();
         self.attachments.clear();
         self.kept = None;
         (self.original, self.original_wanted) = (None.into(), false);

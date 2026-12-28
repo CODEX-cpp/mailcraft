@@ -1946,7 +1946,10 @@ fn a_refused_message_whose_bcc_recipients_had_theirs_says_so() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     let bcc = vec![mailcraft_model::Address::new("", "erin@lumen.example")];
     let to = vec![mailcraft_model::Address::new("", "maya@lumen.example")];
-    let id = s.mailbox.add_message(Message { folder: outbox, account: a, to, bcc, subject: "Rota".into(), date: NOW, ..Default::default() }).unwrap();
+    let id = s
+        .mailbox
+        .add_message(Message { folder: outbox, account: a, to, bcc: bcc.into(), subject: "Rota".into(), date: NOW, ..Default::default() })
+        .unwrap();
     let email = s.mailbox.account(a).unwrap().email.clone();
     let result = SyncResult {
         account: a,

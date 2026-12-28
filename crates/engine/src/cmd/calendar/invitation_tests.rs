@@ -237,7 +237,7 @@ fn a_copy_on_one_accounts_server_reads_and_answers_only_that_accounts_answer() {
         assert!(said["answered"].is_null(), "{uid}");
         run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative"}));
         let answers: Vec<(String, Response)> =
-            s.mailbox.event(event).unwrap().attendees.iter().map(|a| (a.address.email.clone(), a.response)).collect();
+            s.mailbox.event(event).unwrap().attendees.iter().map(|a| (a.address.email.to_string(), a.response)).collect();
         assert_eq!(answers, [("ada@example.net".to_string(), Response::Accepted), ("ada@example.org".to_string(), Response::Tentative)], "{uid}");
         // And what is shown reads that same entry: the list, the calendar's answer menu (which
         // reads it through `owners_answer`) and the invitation all say Tentative.

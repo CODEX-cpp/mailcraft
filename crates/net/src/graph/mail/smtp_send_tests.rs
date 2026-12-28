@@ -42,7 +42,7 @@ fn message(id: u64) -> Message {
         id,
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("Kit", "kit@example.net")],
-        bcc: vec![Address::new("Bea", "bea@example.net")],
+        bcc: vec![Address::new("Bea", "bea@example.net")].into(),
         subject: "Rota".into(),
         date: NOW,
         message_id: format!("rota.{id}@example.org"),
@@ -232,7 +232,7 @@ fn bcc_copies_that_went_are_kept_across_a_cut_off() {
     // Sent again with that remembered: only the message for the rest.
     let smtp = Fake::smtp(world());
     let mut m = crate::tests::encrypted_for_bcc();
-    (m.blind_copies, m.blind_sent) = (Vec::new(), vec!["erin@example.org".into()]);
+    (m.blind_copies, m.blind_sent) = (Default::default(), vec!["erin@example.org".into()].into());
     let all = run(&server, Some(&route(&smtp)), vec![up(m, "")]);
     assert_eq!(only(&all).outcome, SendOutcome::Sent, "{:?}", all.errors);
     let world = smtp.world();
@@ -407,7 +407,7 @@ fn the_message_id_outlook_com_gave_comes_back_with_the_send() {
 fn a_message_with_nobody_left_to_send_to_does_not_take_the_message_id_of_the_one_before() {
     let server = StandIn::start().unwrap();
     let smtp = Fake::smtp(SmtpWorld { queued_as: "<first@outlook.example>".into(), ..world() });
-    let nobody_left = Message { to: Vec::new(), blind_sent: vec!["bea@example.net".into()], ..message(6) };
+    let nobody_left = Message { to: Vec::new(), blind_sent: vec!["bea@example.net".into()].into(), ..message(6) };
     let all = run(&server, Some(&route(&smtp)), vec![up(message(5), ""), up(nobody_left, "")]);
     let filed: Vec<_> = all.sent.iter().map(|d| (d.message, d.outcome.clone(), d.filed_as.as_str())).collect();
     assert_eq!(filed, [(5, SendOutcome::Sent, "first@outlook.example"), (6, SendOutcome::Sent, "")], "{:?}", all.errors);

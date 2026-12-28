@@ -1102,7 +1102,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
         subject: "Plans".into(),
         server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
         read: true,
-        categories: vec!["Old".into()],
+        categories: vec!["Old".into()].into(),
         ..Default::default()
     };
     m.body.text = long_text(2400);

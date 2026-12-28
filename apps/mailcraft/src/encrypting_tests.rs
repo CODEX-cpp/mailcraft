@@ -68,7 +68,7 @@ fn message(id: u64) -> Message {
 
 /// [`message`] with Kit written to blind.
 fn with_bcc(id: u64) -> Message {
-    Message { bcc: vec![Address::new("", "kit@lumen.example")], ..message(id) }
+    Message { bcc: vec![Address::new("", "kit@lumen.example")].into(), ..message(id) }
 }
 
 fn plan(format: SignatureFormat, recipients: Vec<(&str, Vec<u8>, bool)>) -> Encryption {
@@ -193,7 +193,7 @@ fn an_openpgp_bcc_recipient_gets_a_message_of_their_own_and_is_in_nobody_elses()
 fn a_bcc_recipient_who_had_theirs_is_in_nobody_elses_when_it_is_sent_again() {
     let (maya, ada, kit) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72), secret("Kit <kit@lumen.example>", 73));
     let mut m = with_bcc(31);
-    m.blind_sent = vec!["kit@lumen.example".into()];
+    m.blind_sent = vec!["kit@lumen.example".into()].into();
     m.encrypt_with = Some(plan(
         SignatureFormat::OpenPgp,
         vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false), ("ada@mail.example", public(&ada), true)],
@@ -287,7 +287,7 @@ fn a_bcc_recipient_with_no_key_in_the_plan_holds_the_message_and_makes_nothing()
 fn the_owner_among_the_bcc_recipients_is_encrypted_for_with_their_own_key_alone() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72));
     let mut m = message(33);
-    m.bcc = vec![Address::new("Ada", "ada@mail.example")];
+    m.bcc = vec![Address::new("Ada", "ada@mail.example")].into();
     m.encrypt_with =
         Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     encrypt_with(&mut m, NOW, &mut seeded(33), &no_own).unwrap();

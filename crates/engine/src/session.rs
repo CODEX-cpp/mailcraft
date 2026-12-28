@@ -3940,7 +3940,7 @@ impl Session {
                 kept.html = None;
             }
             if let Some((_, bytes)) = hidden {
-                copy.hidden_text = text_of(&bytes);
+                copy.hidden_text = text_of(&bytes).into();
                 kept.hidden = None;
             }
             // (The kept HTML goes with the text as it now reads.)
@@ -6576,7 +6576,7 @@ fn loaded_into(m: &mut Message, fetch: impl Fn(Part) -> Result<Arc<Vec<u8>>, Cmd
         // A hidden text that can't be read is no hidden text; it never stops the body.
         let hidden = kept.hidden.filter(|_| m.hidden_text.is_empty()).and_then(|_| fetch(Part::Hidden).ok());
         if let Some(hidden) = hidden {
-            m.hidden_text = text_of(&hidden);
+            m.hidden_text = text_of(&hidden).into();
         }
         if let Some(text) = text {
             m.body.text = text_of(&text);

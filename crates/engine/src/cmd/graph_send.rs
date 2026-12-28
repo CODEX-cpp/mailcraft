@@ -177,7 +177,7 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
             && s.loaded_message(id).is_ok_and(|m| super::encrypting::kept_encrypted(&m))
             && let Ok(m) = s.mailbox.message_mut(id)
         {
-            m.held = KEPT_ENCRYPTED_HELD.to_string();
+            m.held = KEPT_ENCRYPTED_HELD.into();
             changed = true;
             continue;
         }
@@ -379,7 +379,7 @@ pub fn send_done_at(
             if let Some(sent_items) = sent_as_draft(mb, account, done)
                 && let Ok(m) = mb.message_mut(done.message)
             {
-                (m.folder, m.draft, m.server_draft, m.held, m.sending) = (sent_items, false, None.into(), String::new(), false);
+                (m.folder, m.draft, m.server_draft, m.held, m.sending) = (sent_items, false, None.into(), Default::default(), false);
                 m.sent_here = true;
                 return true;
             }
@@ -411,7 +411,7 @@ pub fn send_done_at(
                 && let Ok(m) = mb.message_mut(done.message)
             {
                 m.lies_in(sent_items, account, 0, None);
-                (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None.into(), None, String::new(), false, true);
+                (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None.into(), None, Default::default(), false, true);
                 (m.sent_here, m.sent_kept) = (true, true);
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
@@ -431,7 +431,8 @@ pub fn send_done_at(
             if let Ok(m) = mb.message_mut(done.message) {
                 m.held = format!(
                     "It wasn't sent: you don't have permission to send as {address}. Nothing was sent from another address. Your organisation's administrator gives Send As or Send on Behalf permission; then send it again."
-                );
+                )
+                .into();
             }
             true
         }
@@ -469,7 +470,7 @@ pub fn send_done_at(
                 couldnt(why)
             });
             if let Ok(m) = mb.message_mut(done.message) {
-                m.held = held;
+                m.held = held.into();
             }
             true
         }
@@ -607,7 +608,7 @@ pub fn hold_unanswered(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang
         } else {
             MAY_HAVE_GONE
         }
-        .to_string();
+        .into();
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
         let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
         let line = if jmap {
@@ -647,7 +648,8 @@ pub fn hold_lost(mb: &mut Mailbox, account: Id, ids: &[Id], server: &str, lang: 
             )
         } else {
             format!("It may have been sent: the answer from {server} was lost. Look in Sent Items before you send it again.")
-        };
+        }
+        .into();
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
         let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
         let line = if blind {
@@ -676,7 +678,7 @@ pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> 
         changed = true;
         if m.held.is_empty() {
             let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
-            m.held = refused_held(&why, !m.blind_sent.is_empty());
+            m.held = refused_held(&why, !m.blind_sent.is_empty()).into();
         }
     }
     changed

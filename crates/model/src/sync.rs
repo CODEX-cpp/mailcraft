@@ -421,8 +421,8 @@ pub struct ServerMessage {
     #[serde(skip_serializing_if = "is_false")]
     pub forwarded: bool,
     pub flag: FlagStatus,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub categories: Vec<String>,
+    #[serde(skip_serializing_if = "crate::message::no_seldom")]
+    pub categories: crate::Seldom<Vec<String>>,
     pub importance: Importance,
     /// The server said it left `folder` (deleted, or moved out: Graph's `@removed`). It is kept
     /// until every folder's delta has ended in the run, in case it turns up in another folder;

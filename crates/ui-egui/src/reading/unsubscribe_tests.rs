@@ -369,7 +369,7 @@ fn the_owner_is_asked_what_goes_and_refused_before_when_it_cant() {
 /// The Outbox's messages: to whom each goes.
 fn outbox(app: &MailApp) -> Vec<String> {
     let id = app.session.mailbox.folders.iter().find(|f| f.kind == mailcraft_model::FolderKind::Outbox).map(|f| f.id).unwrap();
-    app.session.mailbox.messages_in(id).map(|m| m.to.first().map(|a| a.email.clone()).unwrap_or_default()).collect()
+    app.session.mailbox.messages_in(id).map(|m| m.to.first().map(|a| a.email.to_string()).unwrap_or_default()).collect()
 }
 
 #[test]

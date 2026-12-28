@@ -313,7 +313,7 @@ impl Build {
         if m.hidden_text.len() > INLINE_MAX && m.hidden_text.len() <= mailcraft_model::MAX_HIDDEN_TEXT {
             let hidden = std::mem::take(&mut m.hidden_text);
             gone = gone.saturating_add(hidden.len() as u64);
-            kept.hidden = Some(self.queue(hidden.into_bytes())?);
+            kept.hidden = Some(self.queue(hidden.into_inner().into_bytes())?);
         }
         // (A log of records names no more attachments of a message than this.)
         for a in m.attachments.iter_mut().take(MAX_PARTS) {
