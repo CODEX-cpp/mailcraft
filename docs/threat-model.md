@@ -74,8 +74,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   (`xtask/text-part-readers.txt`), so a new reader has to choose.
 - **A file is never hidden by what the body says of it.** A part is shown in place, and left out
   of the attachment list, `has:attachment`, the rules that look for an attachment and a reply's
-  quote, only when an `<img>` of the body asks for it by `cid:` and it is a PNG, JPEG, GIF or WebP
-  by its own bytes; a `cid:` anywhere else (text, a comment, a link) or a file of another kind is
+  quote, only when an `<img>` of the body asks for it by `cid:` where some look of the message has
+  a place for it and it is a PNG, JPEG, GIF or WebP by its own bytes; a `cid:` anywhere else (text,
+  a comment, a link, an `<img>` the body hides in every look, #2806) or a file of another kind is
   listed (`crates/model/src/shown.rs`, one bounded reader for the list, a reply, the parts brought
   in with a body and a `.pst` file's inline pictures; AU3-15). While a body is kept outside
   memory, only a part that is a picture is taken to be one it shows.
@@ -131,7 +132,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   addresses count, and the contact's card in People says so. Contacts saved before the mark was
   introduced load unmarked. Contacts brought in by an owner's import, including a PST Recipient
   Cache, count as ordinary contacts. Contact addresses are cached until the mailbox changes), holds only for a message
-  whose topmost `Authentication-Results` header says `dmarc=pass` (or
+  with an `Authentication-Results` header that says `dmarc=pass` (or
   `compauth=pass`) for the sender's domain, or, where it gives no DMARC verdict, `dkim=pass` for a
   signature of that domain, **and was written by the account's own server**
   (`crates/model/src/auth_results.rs`, `vouched`, `from_own_server`): for a Microsoft account (or
@@ -151,7 +152,14 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   authserv-id (RFC 8601) is a known id of its IMAP host's provider
   (`mailcraft_model::provider::authserv_ids`: `mx.google.com` for `imap.gmail.com`) or is the IMAP
   host's domain one label up, or a name under it (`imap.lumen.example` takes `mx.lumen.example`; a bare
-  suffix such as `co.uk` never matches). Anything else, a message without that, or an account that
+  suffix such as `co.uk` never matches), the topmost of the message; where the server is known by
+  that domain alone, only above the hop at which it took the mail in, and there every other header
+  under the same id is read with it (`above_intake_with_id_of`, #3252: Mail.de writes its DMARC
+  verdict in a second one), a DMARC failure in any of them winning: a sender's lies below that hop.
+  A message some of whose header lines were left out as it was read, past the reader's caps
+  (`Message::headers_cut`), is never vouched for, whichever way the server is known: the line left
+  out may be that hop, or the server's word that the sender failed. A failure in it is still
+  warned about, so padding a message takes no warning away. Anything else, a message without that, or an account that
   is not IMAP or Microsoft is asked about one message at a time. On Exchange Online, mail from
   inside the owner's own organisation counts too, though it gets no DMARC verdict (`dmarc=none`, or
   no `Authentication-Results` at all): every `X-MS-Exchange-Organization-AuthAs` header of it (at
@@ -190,10 +198,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   attachments), never in a trace or authentication header
   (`crates/mime/src/words.rs`, `has_words`). A `compauth=pass` that names
   no `header.from` is not enough. Where the server gave no DMARC verdict (no `dmarc` or
-  `compauth` clause in that header, read to its end, nor in another `Authentication-Results`
+  `compauth` clause in those headers, read to their end, nor in another `Authentication-Results`
   header with the same authserv-id, as a DMARC filter may write its own beside a DKIM filter's; a
   header below can only take the signature away, since it may be forged, and its own pass is not
-  read), a `dkim` clause whose own result is `pass` in the topmost header counts instead, with
+  read), a `dkim` clause whose own result is `pass` in the server's own header counts instead, with
   the `header.d` of that same clause (or, where it names none, the domain of its `header.i`) under the same rule for
   the domain: a signature of the sender's domain that passes is what makes DMARC pass (RFC 7489,
   3.1.1 and 4.2). A DMARC verdict the server gave, `fail` or `none` included, is never overruled
@@ -229,7 +237,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   attachment there is looked at, brought in or decoded for a picture. An agent asks before it turns
   the switch over (`settings`).
 - **Sender warnings say what the server said, and what MailCraft can see, nothing more** (#508).
-  Above a message, a red banner for a **warning**: the account's own server's topmost
+  Above a message, a red banner for a **warning**: the account's own server's
   `Authentication-Results` (read as for vouching, above, and like it never from a last clause
   cut off at 4,000 characters or left open) says `dmarc=fail` for the sender's domain, or, with no
   DMARC verdict at all, `spf=fail` for it (the sender's domain is read from whatever its address
@@ -298,7 +306,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.
-- **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the account's own server's topmost header.
+- **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the headers the account's own server wrote.
 - **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
   for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
   @ is one edit or one skeleton from a known address at the same domain (five characters or
@@ -470,8 +478,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
   downloads an Exchange server account's whole address list when it is first shown in a run (and
   a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
-  for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
-  else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
+  host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
+  about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
   (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
   are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
@@ -532,8 +541,9 @@ Watches or changes traffic between MailCraft and its servers.
   the host `autodiscover.<domain>` is an alias of (CNAME; `mailcraft_net::autodiscover_hosts`).
   The Autodiscover hosts only choose a page, and none of them is asked anything for it:
   Microsoft's is Microsoft 365, signed in on Microsoft's page; cPanel's is IMAP; any other is a
-  question to the owner, an Exchange server or IMAP, with neither the default. IMAP is the servers
-  the RFC 6186 records name, else the guess.
+  question to the owner, an Exchange server or IMAP, with neither the default, unless the domain
+  names its IMAP server itself (those SRV records, or its own autoconfig document): then it is IMAP,
+  unasked, on a page that offers the Exchange server (#3231). IMAP is the servers the RFC 6186 records name, else the guess.
 - **The alias step** ([autodiscover.md](autodiscover.md) specifies it). The Exchange server search
   (`crates/ews/src/autodiscover.rs`) asks the alias's host too, after the SRV record's targets, at
   port 443, at most two. It takes the place of MS-OXDISCO §3.1.5.4, the plain-HTTP redirect, which
@@ -547,6 +557,11 @@ Watches or changes traffic between MailCraft and its servers.
   connection to its server can be made and the owner says so for that message; with that yes too, each
   server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
   answer there isn't taken to have none; nothing of the owner's travels with it.
+- On Android the system fetches the revocation lists of Google Trust Services and Let's Encrypt over
+  plain `http`, the only way they are published: their certificates name no other check, and without
+  the list they were refused as revoked. A list is signed by its authority, so one changed on the way
+  is refused; somebody on the way can keep it from arriving (the connection is then refused) and sees
+  which list was asked for. No other host is reached unencrypted (`network_security_config.xml`).
 
 ### A hostile mailbox or import file
 
@@ -563,9 +578,19 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   Outbox in view it goes to the account's Drafts (as drafts, not queued), else its Inbox; naming an
   Outbox is refused (`crates/engine/src/io.rs`).
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
-  and ranks by how often each address was sent to from Sent Items or the Outbox, without trusting
+  and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
+  counts half for every 90 days since it, #3178), without trusting
   an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
-  of people only seen in mail that arrived. A new message's suggestions include the owner's own
+  of people only seen in mail that arrived. An address that a delivery report says doesn't exist
+  comes last. A report can be forged, so one counts only when it answers a message in Sent Items
+  that was addressed to that recipient and went out within a week of it, and never from Junk
+  E-mail: somebody who was sent a message can, that week, so put another of its recipients last,
+  and nothing more (nobody is hidden, and the next mail from the address or to it puts it back).
+  Whether the report passed a sender check isn't asked: that person's own address passes, and real
+  reports are often unsigned. What is in Sent Items is taken as sent by the
+  owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
+  which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
+  1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
   addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
   same ranking and then offer those addresses last. Nothing is asked of a server for them.
 - A reply, forward or reopened draft quotes an HTML original as its HTML reads
@@ -716,7 +741,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   confirms, and nothing is read from the store, and no server is contacted, for a mailbox whose
   servers are not confirmed, nor for one where two accounts share an address until the owner has
   confirmed it (AU3-02, AU3-03). A Microsoft or Google sign-in goes only to that provider's own mail
-  servers, never to this computer outside a test (AU3-19). Work started for a mailbox (a sign-in, the copy
+  servers, never to this computer outside a test (AU3-19). An own identity provider, whose token goes
+  to the account's own servers, never has an address Microsoft, Google, Yahoo or AOL is known to sign
+  people in at (`OAuth::check`). Work started for a mailbox (a sign-in, the copy
   before a switch to Graph) records `Session::openings()` and is dropped when another mailbox has
   taken its place; a mailbox waiting for confirmation starts no switch (AU2-15, AU2-16). So does
   every background job of the window, listed in one place (`crates/ui-egui/src/jobs.rs`): each
@@ -946,7 +973,24 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
+| 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |
+| 2026-12-23 | patch | A yes to a picture over plain `http` is only for servers without `https`, also where one leads to another |
+| 2026-12-23 | patch | a picture's server that had less than ten seconds left to answer over `https` isn't asked over `http` |
+| 2026-12-22 | patch | GHSA-fq73-px8r-vrp4: an OpenPGP or S/MIME signature is of the whole message only when the pane shows the text, HTML and files that were signed (files by name, type and bytes, a file sent as text also in LF lines) and nothing else; an inline one with anything unsigned in it that could hold a sender's words (an armour header, its base64, a dash, a character set, much blank space) is at best partly signed; a signature's part is never opened as TNEF; the header isn't signed |
+| 2026-12-22 | minor | The mailbox can be encrypted at rest, off by default: what that covers and what it does not |
+| 2026-12-22 | patch | B11: pictures over plain `http` only after `https` failed and the owner said so |
+| 2026-12-22 | patch | The minimum under the threat model is CASA and DASA |
+| 2026-12-22 | patch | Encrypted mailbox: a file in the clear put in its place, and what stays in the clear beside it |
+| 2026-12-22 | patch | Turning Remember sign-in off while the settings can't be read: what is deleted at once, and what later |
+| 2026-12-22 | patch | Plain `http` for a picture: only when no encrypted connection to its server can be made |
+| 2026-12-20 | patch | #3056: an account's aliases are the owner's own addresses, like the account's, for the sender warnings and reactions, and its send-as addresses (#1313) aren't; an alias's domain joins the organisation's unless it is a public mail provider's; an agent's question to change the list says so |
+| 2026-12-19 | patch | GHSA-pmw2-38rr-fqq9: an OpenPGP signature is checked over the parts, or the text, that the reading pane's own MIME reader finds, never another reading of the same bytes; an inline one only in a text shown as the body, in a character set whose bytes are its lines |
+| 2026-12-19 | minor | #1313: a sender address is an alias or a send-as address; only aliases count as the owner's own |
+| 2026-12-18 | patch | #2969: on Linux and the BSDs `$BROWSER` is tried for web pages only; a `mailto:` or `tel:` address goes to the desktops' openers, which ask the program set for its scheme |
+| 2026-12-18 | patch | #2842: a sender warning shows an address, a domain, a link's host and a signer's address whole, so the domain is never cut; names and link texts are still cut at 60 |
+| 2026-12-15 | patch | The CASA specification is the floor under this threat model (`casa-requirements.md`) |
 | 2026-12-13 | patch | #1524: a malicious picture host: pictures asked of the account's own server, and what stops them |
+| 2026-12-12 | patch | #2139: the rules' next second of work counts from when the turn that read the last one's first body ended, so a body that costs more than a second still leaves the window a second free before the next |
 | 2026-12-09 | minor | #2606: release signing: no tag starts a build; a release run is started by hand on `main` by someone on the allow-list, every signing job runs the same gate and waits for a required reviewer of the `release` environment (the boundary, enforced by GitHub), which accepts `main` only; only an admin publishes, immutable releases; the draft has no tag and the run's artifacts are kept a day at most |
 | 2026-11-23 | patch | What an agent, search, the word index, rules, a message list, a to-do and a meeting made from a message read is the text the reading pane shows in every look its `@media` gives it, one decision for all (phones too), never a text part beside HTML that the pane doesn't show; a body kept on disk is read first or reads as nothing; `cargo xtask text-part` lists the code that reads a text part as it is; a picture's alt text is read only as its stand-in shows it; a PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed; text over a message's own picture is edged so that the picture can't hide it; a soft hyphen or zero-width space doesn't split a word for search; every list a search builds (phones, agents, the command line, the row after a Delete too) reads a bounded amount of HTML, newest first, keeps what it read for the next one and counts what it didn't get to, bodies on disk included; the snippets of `mail.list` are read within a bounded amount; the rules read arriving mail within a bounded amount each second, and a message that may not fit has all its rules wait, unrun, in the file, to run in order in a later second, with or without a server answer; a signature part without its message's bytes is said to be one only when the pane shows all of the message's words |
 | 2026-11-22 | patch | The quote of a reply or forward follows the reading pane's own reading of where hidden content starts and ends, whatever it is nested in, at the width and in the theme of the pane or window it was read in, as the other places that read it for one not read there, else only what every look shows |
