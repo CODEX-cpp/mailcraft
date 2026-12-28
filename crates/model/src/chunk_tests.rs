@@ -221,3 +221,20 @@ fn mail_read_over_and_over_is_put_away_all_the_same() {
     assert!(!messages.put_away(usize::MAX).is_empty());
     assert!(messages.chunks().values().all(|c| c.is_away()));
 }
+
+#[test]
+fn questions_asked_again_and_again_dont_keep_mail_from_being_put_away() {
+    use crate::messages::Trait;
+    let mut messages = mailbox(3000);
+    let ask = |messages: &Messages| {
+        assert_eq!(messages.in_folder(9_999).count() + messages.of_account(9_999).count() + messages.with(Trait::Sending).count(), 0);
+    };
+    for _ in 0..2 {
+        ask(&messages);
+        messages.look();
+        ask(&messages);
+    }
+    assert!(!messages.put_away(usize::MAX).is_empty() && all_away(&messages));
+    ask(&messages);
+    assert!(all_away(&messages), "asked without being unpacked");
+}

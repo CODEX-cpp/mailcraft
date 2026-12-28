@@ -134,3 +134,44 @@ fn counting_again_leaves_the_mail_put_away() {
         assert_eq!(open(&s), 0, "{kind:?}: counted without unpacking the mail");
     }
 }
+
+/// A window left alone asks every second and a half what waits to go from each account, and draws:
+/// its mail is put away within a minute all the same, and stays so (#2883).
+#[test]
+fn a_window_left_alone_has_its_mail_put_away() {
+    use mailcraft_model::{Account, AccountKind, Mailbox, Message};
+    let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let (first, inbox) = (mailbox.accounts[0].id, mailbox.inbox().unwrap());
+    mailbox.accounts[0].kind = AccountKind::Exchange;
+    let other = mailbox.add_account(Account {
+        name: "Blake Reyes".into(),
+        email: "blake@lumen-works.example".into(),
+        kind: AccountKind::Imap,
+        ..Account::default()
+    });
+    let kept = mailbox.add_folder(first, None, "Kept").unwrap();
+    for i in 1..=5_000i64 {
+        let folder = if i < 20 { inbox } else { kept };
+        mailbox.add_message(Message { folder, subject: format!("Message {i}"), date: NOW - i, read: true, ..Message::default() }).unwrap();
+    }
+    let mut s = Session::at(mailbox, NOW, 0);
+    s.view.folder = inbox;
+    let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+    let idle = |s: &mut Session, seconds: i64| {
+        for t in 0..seconds {
+            // (The count kept is made again: as after half a minute.)
+            let _ = (waiting_to_go(s, first), waiting_to_go(s, other), waiting_to_go_looked(s, first), waiting_to_go_looked(s, other));
+            s.rows();
+            s.folder_counts();
+            if t % 5 == 0 {
+                s.look_at_mail();
+            }
+            s.put_mail_away(1);
+        }
+    };
+    idle(&mut s, 120);
+    let all = s.mailbox.messages.chunks().len();
+    assert!(all >= 5 && open(&s) <= 1, "{} of {all} in memory whole", open(&s));
+    idle(&mut s, 30);
+    assert!(open(&s) <= 1, "{} of {all}", open(&s));
+}

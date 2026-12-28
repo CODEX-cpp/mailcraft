@@ -462,6 +462,13 @@ impl Chunk {
         }
     }
 
+    /// Its messages, for a question asked of all the mail again and again (what waits to go, what is
+    /// in the Outbox): one never packed isn't taken for read by it, or it would never be put away.
+    /// Packed, only a chunk that may hold an answer is asked, which is read as any other.
+    pub(crate) fn asked(&self) -> &Held {
+        if self.away.is_none() { &self.held } else { self }
+    }
+
     /// Notes whether it was read since the last look.
     pub(crate) fn look(&self) {
         let one_more = |count: &AtomicU8, most: u8| {

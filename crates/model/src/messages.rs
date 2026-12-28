@@ -105,17 +105,17 @@ impl Messages {
 
     /// The messages that have `what`, in order of id: chunks put away with none are passed over.
     pub fn with(&self, what: Trait) -> impl Iterator<Item = &crate::Mail> {
-        self.chunks.values().filter(move |c| c.may_have(what)).flat_map(|c| c.values()).filter(move |m| what.of(m))
+        self.chunks.values().filter(move |c| c.may_have(what)).flat_map(|c| c.asked().values()).filter(move |m| what.of(m))
     }
 
     /// The messages in `folder`, in order of id: chunks put away with none are passed over.
     pub fn in_folder(&self, folder: Id) -> impl Iterator<Item = &crate::Mail> {
-        self.chunks.values().filter(move |c| c.may_be_in(folder)).flat_map(|c| c.values()).filter(move |m| m.folder == folder)
+        self.chunks.values().filter(move |c| c.may_be_in(folder)).flat_map(|c| c.asked().values()).filter(move |m| m.folder == folder)
     }
 
     /// The messages of `account`, in order of id: chunks put away with none are passed over.
     pub fn of_account(&self, account: Id) -> impl Iterator<Item = &crate::Mail> {
-        self.chunks.values().filter(move |c| c.may_be_of(account)).flat_map(|c| c.values()).filter(move |m| m.account == account)
+        self.chunks.values().filter(move |c| c.may_be_of(account)).flat_map(|c| c.asked().values()).filter(move |m| m.account == account)
     }
 
     /// The messages after `from` (all: `None`) that can hold content brought into memory, in order
