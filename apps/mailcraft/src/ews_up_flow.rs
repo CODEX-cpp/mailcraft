@@ -262,7 +262,7 @@ fn send_receive(app: &mut MailApp, params: Value) -> Value {
 }
 
 fn here(app: &MailApp, account: Id, subject: &str) -> Option<Id> {
-    app.session.mailbox.messages.of_account(account).find(|m| m.account == account && m.subject == subject).map(|m| m.id)
+    app.session.mailbox.messages.values().find(|m| m.account == account && m.subject == subject).map(|m| m.id)
 }
 
 fn first_run(app: &mut MailApp, account: Id) {

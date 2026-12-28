@@ -12,13 +12,21 @@ fn name(n: u64) -> ContentRef {
 }
 
 fn message(id: Id) -> Message {
-    let mut m =
-        Message { id, account: 1, folder: id % 5, subject: format!("Subject {id}"), date: id as i64, read: id % 2 == 0, ..Message::default() };
+    let mut m = Message {
+        id,
+        account: 1,
+        folder: id % 5,
+        subject: format!("Subject {id}"),
+        date: id as i64,
+        read: id.is_multiple_of(2),
+        ..Message::default()
+    };
     m.from.email = format!("someone{}@example.com", id % 9).into();
-    m.kept = (id % 3 == 0).then(|| Box::new(KeptBody { text: Some(name(id)), html: Some(name(id + 1)), text_hash: id, ..Default::default() }));
-    m.header_block.kept = (id % 2 == 0).then(|| name(id + 2));
-    m.rule_alert = id % 11 == 0;
-    if id % 7 == 0 {
+    m.kept =
+        (id.is_multiple_of(3)).then(|| Box::new(KeptBody { text: Some(name(id)), html: Some(name(id + 1)), text_hash: id, ..Default::default() }));
+    m.header_block.kept = (id.is_multiple_of(2)).then(|| name(id + 2));
+    m.rule_alert = id.is_multiple_of(11);
+    if id.is_multiple_of(7) {
         m.attachments =
             vec![Attachment::new("a.txt", "text/plain", Vec::new()), Attachment { kept: Some(name(id)), ..Attachment::new("b", "x/y", Vec::new()) }];
     }

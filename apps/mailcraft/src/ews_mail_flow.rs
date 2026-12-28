@@ -151,7 +151,7 @@ fn until(app: &mut MailApp, done: &dyn Fn(&MailApp) -> bool) {
 }
 
 fn here(app: &MailApp, account: Id, subject: &str) -> Option<(Id, Id, bool)> {
-    app.session.mailbox.messages.of_account(account).find(|m| m.account == account && m.subject == subject).map(|m| (m.id, m.folder, m.unfetched))
+    app.session.mailbox.messages.values().find(|m| m.account == account && m.subject == subject).map(|m| (m.id, m.folder, m.unfetched))
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn the_window_reads_an_exchange_account_and_fetches_what_is_opened_or_answered_w
 
     // In the background, the rest of the Inbox.
     app.session.sync_progress.full_paused = false;
-    until(&mut app, &|app| app.session.mailbox.messages.in_folder(inbox).filter(|m| m.folder == inbox).all(|m| !m.unfetched));
+    until(&mut app, &|app| app.session.mailbox.messages.values().filter(|m| m.folder == inbox).all(|m| !m.unfetched));
 }
 
 #[test]

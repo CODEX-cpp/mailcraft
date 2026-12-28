@@ -36,8 +36,8 @@ fn a_stamp_holds_nothing_and_is_never_taken_for_another() {
 #[test]
 fn what_a_message_names_is_known_while_anything_holds_it() {
     let r = |n: u8| ContentRef { sha256: [n; 32], len: 5 };
-    let mut m = Message::default();
-    m.kept = Some(Box::new(crate::KeptBody { text: Some(r(1)), ..Default::default() }));
+    let kept = Some(Box::new(crate::KeptBody { text: Some(r(1)), ..Default::default() }));
+    let mut m = Message { kept, ..Message::default() };
     m.header_block.kept = Some(r(2));
     let mut m = Mail::new(m);
     let was = m.stamp_named();
