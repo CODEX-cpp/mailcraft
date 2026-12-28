@@ -13933,8 +13933,9 @@ msgstr "לא נשמר"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "לא נשמר: לא ניתן לקרוא חלק מתיבת הדואר, ולכן העותק הזה לא יהיה שלם, ו-“{name}” כבר קיים. שמרו אותו בשם אחר"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21939,10 +21940,11 @@ msgstr "הודעות השיחות בתיקיות אחרות נשארות במק�
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "העותק אינו שלם: לא ניתן היה לקרוא קובץ {n} של תיבת הדואר"
+msgstr[1] "העותק אינו שלם: לא ניתן היה לקרוא {n} קבצים של תיבת הדואר"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23185,6 +23187,12 @@ msgstr "השרת לא ציין היכן נמצאים לוחות השנה או א
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "השרת לא שלח את ההודעות. יש לנסות שוב בעוד מספר דקות."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "השרת לא קיבל את השינוי עבור {name}{why}: המצב חזר כפי שהוא בשרת, ומה שנשמר רק במחשב הזה עדיין שמור בו."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29673,8 +29681,9 @@ msgstr "רק הודעה שנשלחה בעבר ניתנת לשליחה חוזרת
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "רק חלק מ-“{subject}” נמצא במחשב זה, ולכן לא ניתן לערוך אותו"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -34046,10 +34055,11 @@ msgstr[1] "{n} הודעות נשארות במקום שאליו הועברו: ה�
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הודעה {n} שעדיין יש לשלוח או להעלות מעוכבת בעותק"
+msgstr[1] "{n} הודעות שעדיין יש לשלוח או להעלות מעוכבות בעותק"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

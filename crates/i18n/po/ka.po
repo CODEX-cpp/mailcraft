@@ -13933,8 +13933,9 @@ msgstr "არ არის შენახული"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "არ არის შენახული: საფოსტო ყუთის ნაწილის წაკითხვა ვერ ხერხდება, ამიტომ ეს ასლი სრული არ იქნებოდა, „{name}“ კი უკვე არსებობს. შეინახეთ სხვა სახელით"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21938,10 +21939,11 @@ msgstr "მიმოწერების წერილები სხვა 
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ასლი სრული არ არის: საფოსტო ყუთის წაუკითხავი ფაილი: {n}"
+msgstr[1] "ასლი სრული არ არის: საფოსტო ყუთის წაუკითხავი ფაილი: {n}"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23183,6 +23185,12 @@ msgstr "სერვერმა არ თქვა, სად არის თ
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "სერვერმა წერილები არ გააგზავნა. რამდენიმე წუთში ისევ სცადეთ."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "სერვერმა არ მიიღო ცვლილება {name}{why}: ის ისევ ისეთია, როგორიც სერვერზეა, ხოლო რაც მხოლოდ ამ კომპიუტერში ინახებოდა, კვლავ აქ არის."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29671,8 +29679,9 @@ msgstr "ხელახლა მხოლოდ თქვენ მიერ �
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "ამ კომპიუტერზე „{subject}“ მხოლოდ ნაწილობრივ არის, ამიტომ მისი რედაქტირება შეუძლებელია"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -34044,10 +34053,11 @@ msgstr[1] "წერილები ({n}) იქ რჩება, სადა�
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ასლში შეჩერებულია ჯერ გასაგზავნი ან ასატვირთი წერილი: {n}"
+msgstr[1] "ასლში შეჩერებულია ჯერ გასაგზავნი ან ასატვირთი წერილი: {n}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

@@ -13936,8 +13936,9 @@ msgstr "Kaydedilmedi"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "Kaydedilmedi: posta kutusunun bir bölümü okunamıyor, bu yüzden bu kopya eksik olurdu ve “{name}” zaten var. Başka bir adla kaydedin"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21942,10 +21943,11 @@ msgstr "Görüşmelerin diğer klasörlerdeki iletileri oldukları yerde kalır.
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Kopya tam değil: posta kutusunun {n} dosyası okunamadı"
+msgstr[1] "Kopya tam değil: posta kutusunun {n} dosyası okunamadı"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23188,6 +23190,12 @@ msgstr "Sunucu takvimlerinizin veya kişilerinizin nerede olduğunu söylemedi. 
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Sunucu iletileri göndermedi. Birkaç dakika sonra yeniden deneyin."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Sunucu {name} üzerindeki değişikliği kabul etmedi{why}: kişi yeniden sunucudaki hâline döndü; yalnızca bu bilgisayarda tutulanlar yerinde duruyor."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29672,8 +29680,9 @@ msgstr "yalnızca sizin gönderdiğiniz bir ileti yeniden gönderilebilir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "“{subject}” iletisinin yalnızca bir bölümü bu bilgisayarda, bu yüzden düzenlenemez"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -34044,10 +34053,11 @@ msgstr[1] "{n} ileti taşındıkları yerde kalıyor: Dijital imzalı veya Şifr
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Henüz gönderilecek veya yüklenecek {n} ileti kopyada bekletiliyor"
+msgstr[1] "Henüz gönderilecek veya yüklenecek {n} ileti kopyada bekletiliyor"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

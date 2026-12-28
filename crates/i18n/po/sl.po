@@ -13986,8 +13986,9 @@ msgstr "Ni shranjeno"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "Ni shranjeno: dela poštnega predala ni mogoče prebrati, zato ta kopija ne bi bila popolna, »{name}« pa že obstaja. Shranite jo pod drugim imenom"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -22014,12 +22015,13 @@ msgstr "Sporočila pogovorov v drugih mapah ostanejo, kjer so."
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Kopija ni popolna: {n} datoteke poštnega predala ni bilo mogoče prebrati"
+msgstr[1] "Kopija ni popolna: {n} datotek poštnega predala ni bilo mogoče prebrati"
+msgstr[2] "Kopija ni popolna: {n} datotek poštnega predala ni bilo mogoče prebrati"
+msgstr[3] "Kopija ni popolna: {n} datotek poštnega predala ni bilo mogoče prebrati"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23268,6 +23270,12 @@ msgstr "Strežnik ni povedal, kje so vaši koledarji ali stiki. Vnesite naslov s
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Strežnik ni poslal sporočil. Čez nekaj minut poskusite znova."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Strežnik ni sprejel spremembe za {name}{why}: spet je tako, kot ga ima strežnik, kar je bilo shranjeno samo v tem računalniku, pa je še vedno tu."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29812,8 +29820,9 @@ msgstr "ponovno je mogoče poslati samo sporočilo, ki je šlo od vas"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "v tem računalniku je samo del sporočila »{subject}«, zato ga ni mogoče urejati"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -34363,12 +34372,13 @@ msgstr[3] "{n} sporočil ostane tam, kamor so bila premaknjena: digitalno so pod
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "{n} sporočilo, ki ga je treba še poslati ali naložiti, je v kopiji zadržano"
+msgstr[1] "{n} sporočili, ki ju je treba še poslati ali naložiti, sta v kopiji zadržani"
+msgstr[2] "{n} sporočila, ki jih je treba še poslati ali naložiti, so v kopiji zadržana"
+msgstr[3] "{n} sporočil, ki jih je treba še poslati ali naložiti, je v kopiji zadržanih"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

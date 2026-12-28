@@ -3727,13 +3727,15 @@ pub(crate) fn save_single_with(
     // (A copy of the mailbox holds nothing of its online archives either, #1818.)
     let on_disk = mailbox.for_disk();
     let mut st = lock(&shared.state);
+    // (Told once: a link that leads elsewhere by the end is asked about where this is written.)
+    let target = resolve(path);
     // (An encrypted mailbox is never written over in the clear.)
-    match vault_of(&resolve(path)) {
+    match vault_of(&target) {
         Ok(None) => {}
         Ok(Some(_)) => return Err(format!("{}: an encrypted mailbox is kept there; save the copy under another name", path.display())),
         Err(e) => return Err(format!("{}: {e}", path.display())),
     }
-    let mut file = AtomicFile::create(&resolve(path)).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut file = AtomicFile::create(&target).map_err(|e| format!("{}: {e}", path.display()))?;
     // (A message `load` brings is as the mailbox in memory has it: one whose move into an online
     // archive the server hasn't made is written where `for_disk` put it back, #1834 review.)
     let placed = |id: Id| -> Result<Arc<Message>, String> {
@@ -3748,7 +3750,7 @@ pub(crate) fn save_single_with(
         }
     };
     let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
-    replaces(&resolve(path)).map_err(|e| format!("{}: {e}", path.display()))?;
+    replaces(&target).map_err(|e| format!("{}: {e}", path.display()))?;
     file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
     // still waiting to be written has had its turn.

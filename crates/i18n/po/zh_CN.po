@@ -13902,8 +13902,9 @@ msgstr "未保存"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "未保存：无法读取邮箱的一部分，因此此副本将不完整，并且“{name}”已存在。请用其他名称保存"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21890,9 +21891,10 @@ msgstr "这些会话在其他文件夹中的邮件仍保留在原处。"
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
+msgstr[0] "副本不完整：无法读取邮箱的 {n} 个文件"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23132,6 +23134,12 @@ msgstr "服务器没有说明您的日历或联系人在哪里。请输入服务
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "服务器未发送邮件。请几分钟后重试。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "服务器未接受对 {name}{why} 的更改：它已恢复为服务器上的样子，仅保存在此计算机上的内容仍然保留。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29591,8 +29599,9 @@ msgstr "只能重新发送您自己发出的邮件"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "此计算机上只有“{subject}”的一部分，因此无法编辑"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -33875,9 +33884,10 @@ msgstr[0] "有 {n} 封邮件仍保留在移入的位置：它们经过数字签�
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
+msgstr[0] "{n} 封仍待发送或上传的邮件在副本中被暂缓"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

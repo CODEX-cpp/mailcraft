@@ -13908,8 +13908,9 @@ msgstr "未保存"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "保存されていません: メールボックスの一部を読み取れないため、このコピーは不完全になります。また、「{name}」は既に存在します。別の名前で保存してください"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21903,9 +21904,10 @@ msgstr "スレッドの他のフォルダーにあるメッセージはそのま
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
+msgstr[0] "コピーは不完全です: メールボックスのファイル {n} 件を読み取れませんでした"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23145,6 +23147,12 @@ msgstr "サーバーが予定表や連絡先の場所を示しませんでした
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "サーバーがメッセージを送信しませんでした。数分後にもう一度お試しください。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "サーバーが {name}への変更を受け付けませんでした{why}。サーバー上の内容に戻っています。このコンピューターにのみ保存されていたものは、そのまま残っています。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29596,8 +29604,9 @@ msgstr "再送信できるのは、自分が送信したメッセージのみで
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "「{subject}」の一部しかこのコンピューターにないため、編集できません"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -33880,9 +33889,10 @@ msgstr[0] "デジタル署名または暗号化されたメッセージ {n} 通�
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
+msgstr[0] "これから送信またはアップロードするメッセージ {n} 通は、コピーでは保留されています"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

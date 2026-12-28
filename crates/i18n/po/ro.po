@@ -13955,8 +13955,9 @@ msgstr "Nesalvat"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "Nesalvat: o parte a cutiei poștale nu poate fi citită, așa că această copie nu ar fi completă, iar „{name}” există deja. Salvați-o cu alt nume"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21971,11 +21972,12 @@ msgstr "Mesajele conversațiilor din alte dosare rămân unde sunt."
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Copia nu este completă: {n} fișier al cutiei poștale nu a putut fi citit"
+msgstr[1] "Copia nu este completă: {n} fișiere ale cutiei poștale nu au putut fi citite"
+msgstr[2] "Copia nu este completă: {n} de fișiere ale cutiei poștale nu au putut fi citite"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23221,6 +23223,12 @@ msgstr "Serverul nu a spus unde sunt calendarele sau contactele dvs. Introduceț
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "Serverul nu a trimis mesajele. Încercați din nou peste câteva minute."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "Serverul nu a acceptat modificarea pentru {name}{why}: este din nou cum îl are serverul, iar ce era păstrat doar pe acest computer este în continuare aici."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29735,8 +29743,9 @@ msgstr "doar un mesaj trimis de dvs. poate fi retrimis"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "doar o parte din „{subject}” se află pe acest computer, așa că nu poate fi editat"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -34196,11 +34205,12 @@ msgstr[2] "{n} de mesaje rămân unde au fost mutate: sunt semnate digital sau c
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "{n} mesaj care mai trebuie trimis sau încărcat este reținut în copie"
+msgstr[1] "{n} mesaje care mai trebuie trimise sau încărcate sunt reținute în copie"
+msgstr[2] "{n} de mesaje care mai trebuie trimise sau încărcate sunt reținute în copie"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

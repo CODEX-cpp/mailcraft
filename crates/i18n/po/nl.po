@@ -13534,8 +13534,9 @@ msgstr "Niet opgeslagen"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
+#, fuzzy
 msgid "Not saved: some of the mailbox can't be read, so this copy would not be complete, and “{name}” is already there. Save it under another name"
-msgstr ""
+msgstr "Niet opgeslagen: een deel van het postvak kan niet worden gelezen, dus deze kopie zou niet volledig zijn, en “{name}” bestaat al. Sla de kopie op onder een andere naam"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt crates/ui-egui/src/people_view.rs
@@ -21346,10 +21347,11 @@ msgstr "De berichten van de gesprekken in andere mappen blijven waar ze zijn."
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "The copy is not complete: {n} file of the mailbox couldn't be read"
 msgid_plural "The copy is not complete: {n} files of the mailbox couldn't be read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "De kopie is niet volledig: {n} bestand van het postvak kon niet worden gelezen"
+msgstr[1] "De kopie is niet volledig: {n} bestanden van het postvak konden niet worden gelezen"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -22590,6 +22592,12 @@ msgstr "De server zei niet waar uw agenda's of contactpersonen staan. Typ het ad
 #, fuzzy
 msgid "The server didn't send the messages. Try again in a few minutes."
 msgstr "De server heeft de berichten niet verzonden. Probeer het over een paar minuten opnieuw."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The server didn't take the change to {name}{why}: it is as the server has it again, and what was kept only on this computer still is."
+msgstr "De server heeft de wijziging aan {name}{why} niet geaccepteerd: het contact is weer zoals de server het heeft, en wat alleen op deze computer werd bewaard, is er nog."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -29017,8 +29025,9 @@ msgstr "alleen een bericht dat u hebt verzonden, kan opnieuw worden verzonden"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "only a part of “{subject}” is on this computer, so it can't be edited"
-msgstr ""
+msgstr "slechts een deel van “{subject}” staat op deze computer, dus het kan niet worden bewerkt"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -33379,10 +33388,11 @@ msgstr[1] "{n} berichten blijven waar die zijn verplaatst: die zijn digitaal ond
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} message still to be sent or uploaded is held back in the copy"
 msgid_plural "{n} messages still to be sent or uploaded are held back in the copy"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} bericht dat nog moet worden verzonden of geüpload, wordt in de kopie vastgehouden"
+msgstr[1] "{n} berichten die nog moeten worden verzonden of geüpload, worden in de kopie vastgehouden"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
