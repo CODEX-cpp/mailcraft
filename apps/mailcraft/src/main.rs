@@ -232,6 +232,9 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            // With the desktop's token from the start that was handed over, the main window may
+            // come forward where Focus alone isn't allowed (Wayland, #1059).
+            activate(frame, asked.token);
         }
         // The menu bar's choices run before the frame's own work (macOS).
         #[cfg(target_os = "macos")]
@@ -1088,11 +1091,13 @@ fn favorites_refusal(refusal: mailcraft_net::oauth::FavoritesRefusal) -> String 
 }
 
 /// Microsoft Graph's run, with what is to go Digitally signed signed first (#30): what can't be
-/// is held and never sent unsigned.
+/// is held and never sent unsigned. Stopped meanwhile, nothing that was to be signed goes.
 fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
-    let mut unsigned = signing::sign_outbox(&mut request.outbox);
+    let cancel = request.cancel.clone();
+    let stopped = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let mut unsigned = signing::sign_outbox(&mut request.outbox, &stopped);
     // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
-    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &|| false)).unwrap_or_default());
+    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &stopped)).unwrap_or_default());
     let mut out = mailcraft_host::graph::graph(request);
     out.unsigned.extend(unsigned);
     out
@@ -1361,8 +1366,8 @@ fn services(
     let goa_ctx = ctx.clone();
     let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
-    let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cancel = sync_cancel.clone();
+    let sync_cancel = mailcraft_ui_egui::run_stop::RunStop::default();
+    let runs = sync_cancel.clone();
     let idle_ctx = tasks_ctx.clone();
     // The host: what the platform gives the program, held by the threads that run its jobs. The
     // desktop's platform asks the window, by message, for what only the window may do.
@@ -1394,8 +1399,8 @@ fn services(
         sync: Some(Box::new(move |request| {
             use std::sync::atomic::Ordering;
             let (tx, rx) = std::sync::mpsc::sync_channel(8);
-            let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
-            cancel.store(false, Ordering::Relaxed);
+            // (A flag of its own: a run called off that still waits for a key stays called off.)
+            let (wake, cancel) = (sync_ctx.clone(), runs.begin());
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
                 // What is to go Digitally signed is signed first; what can't be is held (#30).
                 let mut deliver = |piece| {
@@ -2064,6 +2069,12 @@ fn main() -> eframe::Result {
     // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
+    // An Intel Mac's Metal compiler can't build wgpu's indirect-call validation shaders, which loses the
+    // device before a window opens (#1485). MailCraft makes no indirect calls to validate.
+    graphics::configure_indirect_validation(
+        &mut options,
+        graphics::skips_indirect_validation(cfg!(target_os = "macos"), cfg!(target_arch = "x86_64")),
+    );
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);

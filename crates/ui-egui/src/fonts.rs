@@ -413,7 +413,7 @@ impl Store {
     /// of its own with the window's fonts behind it for the letters it lacks. egui takes them in
     /// at the start of the next pass, for which a repaint is asked. (The fonts given are egui's
     /// own with these added: after the first frame, `theme::install_fonts_preferring`, only
-    /// `theme::set_japanese_preferred` and `fallback_fonts` change them, and they too keep what
+    /// `theme::set_cjk_preferred` and `fallback_fonts` change them, and they too keep what
     /// they find.)
     fn install(&mut self, ctx: &egui::Context) {
         // While the fonts installed here are being looked at again, nothing is known about which

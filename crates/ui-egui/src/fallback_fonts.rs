@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use egui::{FontData, FontDefinitions, FontFamily, Galley, Shape};
 
-use crate::theme::{FALLBACK_FONT_CAP, FALLBACK_FONTS_CAP, FALLBACK_FONTS_MAX, find_font_files, read_font};
+use crate::theme::{FALLBACK_FONT_CAP, FALLBACK_FONTS_CAP, FALLBACK_FONTS_MAX, find_font_files, read_font, regular_weight};
 
 /// The names the fallback faces are registered under begin with this; their place follows.
 pub(crate) const PREFIX: &str = "SystemFallback";
@@ -171,7 +171,7 @@ impl<'a> Search<'a> {
                     let Some(face) = self.faces.get_mut(at) else { break };
                     match read_font(&face.path, self.cap) {
                         Some(bytes) => {
-                            out.insert(at, Arc::new(FontData::from_owned(bytes)));
+                            out.insert(at, Arc::new(regular_weight(FontData::from_owned(bytes))));
                             break;
                         }
                         // Gone since it was looked at: it has nothing any more.
@@ -181,7 +181,7 @@ impl<'a> Search<'a> {
                     let Some(bytes) = self.next_face() else { break };
                     let at = self.faces.len().saturating_sub(1);
                     if self.faces.last().is_some_and(|face| face.has(*c)) {
-                        out.insert(at, Arc::new(FontData::from_owned(bytes)));
+                        out.insert(at, Arc::new(regular_weight(FontData::from_owned(bytes))));
                         break;
                     }
                 }
@@ -436,7 +436,7 @@ impl egui::Plugin for Fallbacks {
 /// Every fallback face there is under `dirs`, by its place.
 pub(crate) fn all(dirs: &[PathBuf], groups: &[&[&str]], cap: u64) -> Vec<Arc<FontData>> {
     let mut search = Search::new(dirs, groups, cap);
-    std::iter::from_fn(|| search.next_face()).map(|bytes| Arc::new(FontData::from_owned(bytes))).collect()
+    std::iter::from_fn(|| search.next_face()).map(|bytes| Arc::new(regular_weight(FontData::from_owned(bytes)))).collect()
 }
 
 #[cfg(test)]
