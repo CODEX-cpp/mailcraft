@@ -576,7 +576,8 @@ const MAX_RUN_FOLDERS: usize = 4_096;
 /// server said are gone from a folder this run read go, and no other.
 fn sweep_read(mb: &mut mailcraft_model::Mailbox, account: Id, read: &std::collections::HashSet<String>, down: &mut graph_down::Down) {
     let before = mb.messages.len();
-    mb.messages.retain(|_, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone && read.contains(s.folder.as_str()))));
+    let gone = |m: &mailcraft_model::Mail| m.account == account && m.server.as_ref().is_some_and(|s| s.gone && read.contains(s.folder.as_str()));
+    mb.messages.remove_with(mailcraft_model::messages::Trait::Gone, gone);
     down.removed += before - mb.messages.len();
 }
 
@@ -817,8 +818,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         if result.whole && !archive {
             // (Of what is gone, a draft that waits to go up stays, as this computer's; and a message
             // put back after a refused copy is one run nearer to being any other: not counted.)
-            let swept = |m: &mailcraft_model::Message| m.returned > 0 || m.server.as_ref().is_some_and(|s| s.gone);
-            to_save |= s.mailbox.messages.of_account(account).any(|m| m.account == account && swept(m));
+            to_save |= s.mailbox.messages.with(mailcraft_model::messages::Trait::Gone).any(|m| m.account == account);
             graph_down::sweep(&mut s.mailbox, account, None, &mut down);
         } else if archive_clean {
             // Only what the folders this run read said is gone goes: a mark left in a folder

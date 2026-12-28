@@ -172,7 +172,7 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
     let kept: Vec<&String> = mb.clear_markers.iter().filter(|c| c.account == account).map(|c| &c.marker).collect();
     let of_messages = mb
         .messages
-        .values()
+        .with(mailcraft_model::messages::Trait::Draft)
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now))
         .filter_map(|m| m.server_draft.as_ref().map(|sd| &sd.marker))
         .filter(|marker| !kept.contains(marker));
@@ -256,7 +256,7 @@ pub fn clear_copies_done(
     let marker = &looked.marker;
     let ids: Vec<Id> = mb
         .messages
-        .values()
+        .with(mailcraft_model::messages::Trait::Draft)
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now) && m.server_draft.as_ref().is_some_and(|sd| sd.marker == *marker))
         .map(|m| m.id)
         .collect();
@@ -264,12 +264,7 @@ pub fn clear_copies_done(
     // The server's copy a message knew of was one of them: it has none now (nothing is taken away
     // when it goes, which would take the copy out of Deleted Items for good). Whether its own look
     // or the mailbox's list found it (#2222).
-    let had_one: Vec<Id> = mb
-        .messages
-        .values()
-        .filter(|m| m.account == account && m.server.as_ref().is_some_and(|server| looked.taken.contains(&server.id)))
-        .map(|m| m.id)
-        .collect();
+    let had_one: Vec<Id> = looked.taken.iter().flat_map(|id| mb.messages.on_server(account, id)).map(|m| m.id).collect();
     for id in had_one {
         if let Ok(m) = mb.message_mut(id) {
             m.server = None;
@@ -346,7 +341,7 @@ fn clear_copy_of_one_sent(mb: &mut Mailbox, account: Id, done: &DraftDone, lang:
     if done.id.is_empty() || marker.is_empty() {
         return false;
     }
-    let Some(sent) = mb.messages.values().find(|m| {
+    let Some(sent) = mb.messages.with(mailcraft_model::messages::Trait::Draft).find(|m| {
         m.account == account
             && m.server_draft.as_ref().is_some_and(|sd| sd.marker == *marker)
             && (m.encrypt == Some(true) || m.encrypt_with.is_some() || m.local_only)
@@ -422,12 +417,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
     }
     if !done.id.is_empty() {
         // Come down meanwhile (its make's answer was lost, and the delta brought it): that is this one.
-        let twins: Vec<Id> = mb
-            .messages
-            .values()
-            .filter(|o| o.account == account && o.id != change.message && o.server.as_ref().is_some_and(|s| s.id == done.id))
-            .map(|o| o.id)
-            .collect();
+        let twins: Vec<Id> = mb.messages.on_server(account, &done.id).filter(|o| o.id != change.message).map(|o| o.id).collect();
         for twin in twins {
             let _ = mb.forget_message(twin);
         }

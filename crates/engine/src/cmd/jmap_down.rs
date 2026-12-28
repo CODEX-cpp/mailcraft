@@ -95,19 +95,18 @@ pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: us
 pub(crate) fn fetch_queue(mb: &Mailbox, account: Id, most: usize, passed_over: &HashSet<(Id, String)>) -> Vec<String> {
     let Some(inbox) = mb.folder_of_kind(account, FolderKind::Inbox) else { return Vec::new() };
     let limit = mb.account(account).and_then(|a| a.download_in_full.limit());
-    let mut newest: Vec<&Message> = mb
-        .messages
-        .values()
-        .map(mailcraft_model::Mail::as_ref)
-        .filter(|m| m.account == account && m.folder == inbox && m.server.as_ref().is_some_and(|s| !s.gone && is_id(&s.id)))
-        .collect();
-    newest.sort_unstable_by_key(|m| Reverse((m.received, m.id)));
+    // (By what is known of each, so that the mail put away isn't unpacked for every batch, #2883.)
+    let mut newest: Vec<mailcraft_model::messages::Known> =
+        mb.messages.known().filter(|k| k.account == account && k.folder == inbox && k.server.is_some() && !k.gone).collect();
+    newest.sort_unstable_by_key(|k| Reverse((k.received(), k.id)));
     newest
         .into_iter()
         .take(BACKGROUND_NEWEST)
+        .filter(|k| k.to_fetch)
+        .filter_map(|k| mb.message(k.id))
         .filter(|m| super::graph_down::still_to_fetch(mb, m) && !m.incomplete)
         .filter_map(|m| m.server.as_ref())
-        .filter(|s| limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))
+        .filter(|s| is_id(&s.id) && limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))
         .take(most)
         .map(|s| s.id.clone())
         .collect()
@@ -388,13 +387,13 @@ pub(crate) fn sweep(mb: &mut Mailbox, account: Id, read: &HashSet<String>, down:
         return;
     }
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    for m in mb.messages.values_mut() {
+    for m in mb.messages.with_mut(mailcraft_model::messages::Trait::Gone) {
         if (Some(m.folder) == outbox || draft_here(m)) && swept(m, account, read) {
             mailcraft_model::Mail::make_mut(m).server = None;
         }
     }
     let before = mb.messages.len();
-    mb.messages.retain(|_, m| !swept(m, account, read));
+    mb.messages.remove_with(mailcraft_model::messages::Trait::Gone, |m| swept(m, account, read));
     down.removed = down.removed.saturating_add(before.saturating_sub(mb.messages.len()));
 }
 
@@ -414,7 +413,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     }
     let listed: HashSet<&str> = listing.folders.iter().map(|f| f.id.as_str()).collect();
     let only_here: HashSet<Id> =
-        mb.messages.of_account(account).filter(|m| m.account == account && (m.server.is_none() || draft_here(m))).map(|m| m.folder).collect();
+        mb.messages.known().filter(|k| k.account == account && (k.server.is_none() || (k.draft && !k.unfetched))).map(|k| k.folder).collect();
     // The folders whose mailbox is gone, by the id the server gave the mailbox; and which of them stay.
     let mut dropped: HashMap<String, Id> = HashMap::new();
     let mut kept: HashSet<Id> = HashSet::new();

@@ -288,7 +288,12 @@ impl Session {
                 ids.sort_unstable();
                 mb.messages.get_sorted(&ids).collect()
             }
-            None => mb.messages.values().collect(),
+            None => {
+                let mut out: Vec<&mailcraft_model::Mail> =
+                    mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).flat_map(|f| mb.messages.in_folder(f.id)).collect();
+                out.sort_unstable_by_key(|m| m.id);
+                out
+            }
         };
         // (What waits for Undo Send isn't delayed mail: the bar says so.)
         for m in outboxed.into_iter().filter(|m| m.send_at.is_some() && Some(m.id) != self.undo_send && waits_in_outbox(self, m)) {

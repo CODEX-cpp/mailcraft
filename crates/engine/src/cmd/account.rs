@@ -1648,16 +1648,16 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let mut known: HashMap<Id, Vec<u32>> = HashMap::new();
     let mut outbox = Vec::new();
     let clock = s.now();
-    for m in s.mailbox.messages.of_account(account) {
+    for m in outbox_folder.into_iter().flat_map(|f| s.mailbox.messages.in_folder(f)) {
         // Only what was queued with Send goes; a message moved here is held until Send Again (#607).
         // (Never a preview: it would go out as the message, #653. Opening it fetches the rest.)
         // (Not what waits for its Send time, #950.)
-        if Some(m.folder) == outbox_folder && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
+        if m.account == account && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
             outbox.push(m.as_ref().clone());
         }
-        if m.uid != 0 {
-            known.entry(m.folder).or_default().push(m.uid);
-        }
+    }
+    for k in s.mailbox.messages.known().filter(|k| k.account == account && k.uid != 0) {
+        known.entry(k.folder).or_default().push(k.uid);
     }
     // What waits to be moved or deleted on the server is there still: known, so that it doesn't
     // come down again. The account's folders by the mailbox they follow, the first of each,
@@ -1744,7 +1744,7 @@ fn gmail_moves(s: &Session, account: Id) -> Vec<GmailMove> {
     }
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox);
     mb.messages
-        .values()
+        .with(mailcraft_model::messages::Trait::GmailMove)
         .filter(|m| m.account == account && Some(m.folder) == inbox)
         .filter_map(|m| m.gmail_move_waiting().map(|category| GmailMove { message: m.id, id: m.gmail_id, category }))
         .take(MAX_GMAIL_MOVES)
@@ -1784,7 +1784,7 @@ fn gmail_refused(mb: &mut Mailbox, account: Id, (refused, unsent): (&[GmailMove]
     if !refused.is_empty() {
         // The account's moves waiting, by Gmail's id: the copies here of one Gmail message.
         let mut copies: HashMap<u64, Vec<(Id, mailcraft_model::GmailCategory)>> = HashMap::new();
-        for m in mb.messages.of_account(account).filter(|m| m.account == account && m.gmail_id != 0) {
+        for m in mb.messages.with(mailcraft_model::messages::Trait::GmailMove).filter(|m| m.account == account && m.gmail_id != 0) {
             if let Some(category) = m.gmail_move_waiting() {
                 copies.entry(m.gmail_id).or_default().push((m.id, category));
             }
@@ -2648,14 +2648,15 @@ struct OnServer {
     /// The Message-IDs of the account's mail in its folders, as the run first needs them
     /// ([`OnServer::had`]), and as its later pieces have them from the first
     /// ([`crate::Session::run_had`]); none of what the owner sent or is writing.
-    had: Option<HashSet<u64>>,
+    had: Option<HashSet<std::num::NonZeroU64>>,
 }
 
 impl OnServer {
     fn of(mb: &Mailbox, account: Id) -> OnServer {
-        let by_uid = mb.messages.of_account(account).filter(|m| m.account == account && m.uid != 0).map(|m| ((m.folder, m.uid), m.id)).collect();
+        let by_uid = mb.messages.known().filter(|k| k.account == account && k.uid != 0).map(|k| ((k.folder, k.uid), k.id)).collect();
         let by_remote = mb.folders.iter().filter(|f| f.account == account && !f.remote.is_empty()).map(|f| (f.remote.clone(), f.id)).collect();
-        let returned = mb.messages.of_account(account).filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
+        let returned =
+            mb.messages.with(mailcraft_model::messages::Trait::Gone).filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
         OnServer { by_uid, by_remote, expected: HashMap::new(), leaving: HashSet::new(), returned, had: None }
     }
 
@@ -2670,13 +2671,14 @@ impl OnServer {
 
     /// Work out `expected` and `leaving`, once the finished changes are taken in.
     fn expect(&mut self, mb: &Mailbox, account: Id) {
-        for m in mb.messages.of_account(account).filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
+        for m in mb.messages.with(mailcraft_model::messages::Trait::Unnumbered).filter(|m| m.account == account && m.synced.is_some()) {
             self.expected.entry(m.folder).or_default().push(m.id);
         }
         // The copy of a sent message waiting to go up is looked for in Sent Items, wherever the
         // message is here now: moved on meanwhile, it follows the copy ([`matched`], #2657).
         if let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent) {
-            let taken = mb.messages.of_account(account).filter(|m| m.account == account && m.uid == 0 && sent_copy(&m.placed)).map(|m| m.id);
+            let taken =
+                mb.messages.with(mailcraft_model::messages::Trait::Unnumbered).filter(|m| m.account == account && sent_copy(&m.placed)).map(|m| m.id);
             for id in waiting_sent_copies(mb, account).into_iter().chain(taken.collect::<Vec<_>>()) {
                 let expected = self.expected.entry(sent_items).or_default();
                 if mb.message(id).is_some_and(|m| m.account == account && m.uid == 0) && !expected.contains(&id) {
@@ -3412,7 +3414,7 @@ fn moved_in_for_good(mb: &mut Mailbox, account: Id) {
 /// The `Message-ID`s of `account`'s mail outside Sent Items, Drafts and the Outbox: what it had,
 /// should one of them turn up in the Inbox as new, moved there on another device (#566). By
 /// [`mailcraft_model::messages::name_hash`], and without unpacking the mail put away.
-pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<u64> {
+pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<std::num::NonZeroU64> {
     let kept_out = |f: &&Folder| matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox);
     let theirs: HashSet<Id> = mb.folders.iter().filter(|f| !kept_out(f)).map(|f| f.id).collect();
     let known = mb.messages.chunks().values().flat_map(|chunk| chunk.known());
@@ -3947,7 +3949,7 @@ fn adopt_listed(
             .collect()
     };
     let has_mail: HashSet<Id> = if listed.iter().any(|f| f.holds_only) {
-        mb.messages.of_account(account).filter(|m| m.account == account).map(|m| m.folder).collect()
+        mb.messages.known().filter(|k| k.account == account).map(|k| k.folder).collect()
     } else {
         HashSet::new()
     };

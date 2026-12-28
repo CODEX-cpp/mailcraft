@@ -24,7 +24,7 @@ const SHIFT: u32 = 10;
 /// How many consecutive ids a chunk holds.
 pub const CHUNK: u64 = 1 << SHIFT;
 
-pub use crate::chunk::{Chunk, ChunkStamp, Known, Trait, name_hash};
+pub use crate::chunk::{AtHand, Chunk, ChunkStamp, Known, Trait, name_hash};
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT
@@ -59,6 +59,10 @@ impl PartialEq for Originals {
 }
 
 impl Eq for Originals {}
+
+fn of_server_folder(m: &crate::Message, account: Id, folder: &str) -> bool {
+    m.account == account && m.server.as_ref().is_some_and(|s| s.folder == *folder)
+}
 
 /// A message that differs between two maps ([`Messages::changes`]): as it was, and as it is.
 /// `None` for one that isn't there.
@@ -106,6 +110,61 @@ impl Messages {
     /// The messages that have `what`, in order of id: chunks put away with none are passed over.
     pub fn with(&self, what: Trait) -> impl Iterator<Item = &crate::Mail> {
         self.chunks.values().filter(move |c| c.may_have(what)).flat_map(|c| c.asked().values()).filter(move |m| what.of(m))
+    }
+
+    /// The messages that have `what`, to change: chunks with none stay as they are, and put away.
+    pub fn with_mut(&mut self, what: Trait) -> impl Iterator<Item = &mut crate::Mail> {
+        self.values_mut_if(move |c| c.may_have(what) && (c.asked().values().any(|m| what.of(m)))).filter(move |m| what.of(m))
+    }
+
+    /// The messages of `account` its server has in its folder `server_folder`, to change: chunks
+    /// with none stay as they are, and put away.
+    pub fn in_server_folder_mut<'a>(&'a mut self, account: Id, server_folder: &'a str) -> impl Iterator<Item = &'a mut crate::Mail> {
+        let name = Some(name_hash(server_folder));
+        self.values_mut_if(move |c| match c.at_hand() {
+            AtHand::Known(known) => known.iter().any(|k| k.account == account && k.server_folder == name),
+            AtHand::Whole(held) => held.values().any(|m| of_server_folder(m, account, server_folder)),
+        })
+        .filter(move |m| of_server_folder(m, account, server_folder))
+    }
+
+    /// Every message of the chunks `wanted` says yes to, to change.
+    fn values_mut_if(&mut self, wanted: impl Fn(&Chunk) -> bool) -> impl Iterator<Item = &mut crate::Mail> {
+        let stale = &mut self.originals.stale;
+        self.chunks
+            .iter_mut()
+            .filter(move |(key, c)| {
+                let wanted = wanted(c);
+                if wanted {
+                    stale.insert(**key);
+                }
+                wanted
+            })
+            .flat_map(|(_, c)| Chunk::make_mut(c).values_mut())
+    }
+
+    /// Takes away the messages that have `what` and that `gone` says yes to: chunks put away with
+    /// none aren't unpacked.
+    pub fn remove_with(&mut self, what: Trait, gone: impl Fn(&crate::Mail) -> bool) {
+        let gone: Vec<Id> = self.with(what).filter(|m| gone(m)).map(|m| m.id).collect();
+        for id in gone {
+            self.remove(&id);
+        }
+    }
+
+    /// What is known of every message, in order of id, no chunk unpacked for it.
+    pub fn known(&self) -> impl Iterator<Item = Known> {
+        self.chunks.values().flat_map(|c| c.known())
+    }
+
+    /// The messages of `account` that its server has as `name`, in order of id: only their chunks
+    /// are unpacked.
+    pub fn on_server<'a>(&'a self, account: Id, name: &'a str) -> impl Iterator<Item = &'a crate::Mail> {
+        let hash = Some(name_hash(name));
+        self.known()
+            .filter(move |k| k.account == account && k.server == hash)
+            .filter_map(|k| self.get(&k.id))
+            .filter(move |m| m.server.as_ref().is_some_and(|s| s.id == name))
     }
 
     /// The messages in `folder`, in order of id: chunks put away with none are passed over.

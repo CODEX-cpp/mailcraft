@@ -207,12 +207,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
         (MessageOutcome::Done { folder, .. }, Some(made)) => {
             let folder = if folder.is_empty() { change.to.clone() } else { folder.clone() };
             // Come down meanwhile (its make's answer was lost, and the delta brought it): this is it.
-            let twins: Vec<Id> = mb
-                .messages
-                .values()
-                .filter(|o| o.account == account && o.id != id && o.server.as_ref().is_some_and(|s| s.id == made))
-                .map(|o| o.id)
-                .collect();
+            let twins: Vec<Id> = mb.messages.on_server(account, &made).filter(|o| o.id != id).map(|o| o.id).collect();
             for twin in twins {
                 let _ = mb.forget_message(twin);
             }

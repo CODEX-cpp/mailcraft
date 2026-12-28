@@ -114,3 +114,16 @@ fn a_message_is_within_as_it_was_before_the_folder_was_looked_up_by_id() {
     }
     assert!(inside > 100 && outside > 100, "{inside} within, {outside} outside");
 }
+
+/// What is known of a message put away answers as the message does (#2883).
+#[test]
+fn a_message_put_away_is_within_as_it_is_in_memory() {
+    let mb = mailbox();
+    let window = OfflineWindow::of(&mb, NOW);
+    let known: Vec<Known> = mb.messages.known().collect();
+    assert_eq!(known.len(), mb.messages.len());
+    for (k, m) in known.iter().zip(mb.messages.values()) {
+        assert_eq!((k.id, window.within_known(k)), (m.id, window.within(m)), "in folder {}", m.folder);
+        assert_eq!((k.received(), k.uid, k.gone), (m.received, m.uid, m.server.as_ref().is_some_and(|s| s.gone)));
+    }
+}

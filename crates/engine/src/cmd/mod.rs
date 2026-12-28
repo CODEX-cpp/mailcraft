@@ -187,6 +187,8 @@ mod keys_tests;
 mod leave_compose_tests;
 pub mod mail;
 #[cfg(test)]
+mod mail_away_tests;
+#[cfg(test)]
 mod message_summary_tests;
 #[cfg(test)]
 mod moves_between_accounts_tests;

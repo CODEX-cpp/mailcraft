@@ -989,6 +989,21 @@ impl Message {
         self.held_unsent = false;
     }
 
+    /// Whether it stays whole on this computer whatever its age ([`crate::OfflineWindow::within`]):
+    /// something of it is only here, or isn't settled with its server.
+    pub fn kept_whole(&self) -> bool {
+        self.draft
+            || !self.held.is_empty()
+            || self.incomplete
+            || self.moving_out.is_some()
+            || self.server_draft.is_some()
+            // Put back after a refused copy (#451): the server may not have it any more, and what is
+            // here may become all there is of it.
+            || self.not_downloaded > 0
+            || self.refetch
+            || self.returned > 0
+    }
+
     /// Whether it isn't fetched and never will be: too large to take ([`Message::not_downloaded`]), of
     /// an account whose server knows it by an id (#3129). An IMAP message with that mark may be asked
     /// for again: its server says anew how large it is.

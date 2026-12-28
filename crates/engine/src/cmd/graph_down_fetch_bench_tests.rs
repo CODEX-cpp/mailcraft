@@ -99,7 +99,7 @@ fn fetch_bench() {
         });
         // (Without the walk for messages being moved out, which #2596 makes cheap.)
         let of_account = median_ms(|| {
-            std::hint::black_box(fetch_queue_of_account(&mb, account, 25, NOW, &|_| false, None));
+            std::hint::black_box(fetch_queue_of_account(&mb, account, 25, NOW, &HashSet::new(), None));
         });
         let window = median_ms(|| {
             std::hint::black_box(OfflineWindow::of(&mb, NOW));

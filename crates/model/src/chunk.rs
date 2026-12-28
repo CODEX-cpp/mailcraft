@@ -21,6 +21,7 @@
 use std::collections::BTreeMap;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{Read, Write};
+use std::num::NonZeroU64;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak};
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::mail_handle::Life;
 use crate::sync::RemoteFlags;
+use crate::time::Timestamp;
 use crate::{ContentRef, Id, KeptBody, Mail, Message, Stamp};
 
 /// The messages of a chunk by id.
@@ -123,6 +125,12 @@ pub enum Trait {
     Waiting = 128,
     /// It is read, flagged or answered here otherwise than its IMAP server last said.
     Flags = 256,
+    /// Its server gave no conversation for it, and is still to be asked.
+    Threadless = 512,
+    /// It was moved to another of Gmail's categories, which Gmail hasn't heard of.
+    GmailMove = 1024,
+    /// It is, or is to be, in a mailbox of its IMAP server's, whose number for it isn't known.
+    Unnumbered = 2048,
 }
 
 impl Trait {
@@ -138,23 +146,58 @@ impl Trait {
             Trait::Refetch => m.refetch,
             Trait::Waiting => m.stale || m.rules_waiting.is_some(),
             Trait::Flags => m.synced.is_some_and(|base| RemoteFlags { draft: base.draft, ..RemoteFlags::of(m, base.uid) } != base),
+            Trait::Threadless => m.server.as_ref().is_some_and(|s| s.thread.is_empty() && !s.thread_asked),
+            Trait::GmailMove => m.gmail_move_waiting().is_some(),
+            Trait::Unnumbered => m.uid == 0 && (m.synced.is_some() || !m.placed.is_empty()),
         }
     }
 
-    const ALL: [Trait; 9] =
-        [Trait::FollowUp, Trait::Snooze, Trait::Sending, Trait::MovingOut, Trait::Gone, Trait::Draft, Trait::Refetch, Trait::Waiting, Trait::Flags];
+    const ALL: [Trait; 12] = [
+        Trait::FollowUp,
+        Trait::Snooze,
+        Trait::Sending,
+        Trait::MovingOut,
+        Trait::Gone,
+        Trait::Draft,
+        Trait::Refetch,
+        Trait::Waiting,
+        Trait::Flags,
+        Trait::Threadless,
+        Trait::GmailMove,
+        Trait::Unnumbered,
+    ];
 }
 
-/// What new mail is matched to a message by, known without unpacking it ([`Chunk::known`]).
+/// What is asked of every message over and over, known without unpacking it ([`Chunk::known`]): what
+/// new mail is matched to it by, and whether it is one to fetch.
 #[derive(Clone, Copy, Debug)]
 pub struct Known {
     pub id: Id,
     pub account: Id,
     pub folder: Id,
     /// Its server's id for it and its `Message-ID`, by [`name_hash`].
-    pub server: Option<u64>,
-    pub message_id: Option<u64>,
+    pub server: Option<NonZeroU64>,
+    pub message_id: Option<NonZeroU64>,
+    /// The folder its server has it in, by [`name_hash`].
+    pub server_folder: Option<NonZeroU64>,
+    /// How large its server says it is.
+    pub size: u64,
+    /// When it was received, or else sent ([`Known::received`]).
+    pub age: Timestamp,
     pub draft: bool,
+    /// It has no received date: `age` is when it was sent.
+    unreceived: bool,
+    /// Only its headers are here.
+    pub unfetched: bool,
+    /// So, and it may be fetched ([`Message::never_coming`], a draft's change waiting to go up).
+    pub to_fetch: bool,
+    /// Its server no longer has it.
+    pub gone: bool,
+    /// Its number in its folder's mailbox (0: none).
+    pub uid: u32,
+    /// Something of it is only here, or not settled: it is kept whole whatever its age
+    /// ([`Message::kept_whole`]).
+    pub kept_whole: bool,
 }
 
 impl Known {
@@ -164,17 +207,38 @@ impl Known {
             account: m.account,
             folder: m.folder,
             server: m.server.as_ref().map(|s| name_hash(&s.id)),
+            server_folder: m.server.as_ref().map(|s| name_hash(&s.folder)),
+            size: m.server.as_ref().map_or(0, |s| s.size),
+            age: if m.received != 0 { m.received } else { m.date },
+            unreceived: m.received == 0,
+            unfetched: m.unfetched,
+            to_fetch: m.unfetched && !m.never_coming() && !m.server_draft.as_ref().is_some_and(|d| d.pending),
+            gone: m.server.as_ref().is_some_and(|s| s.gone),
+            uid: m.uid,
+            kept_whole: m.kept_whole(),
             message_id: (!m.message_id.is_empty()).then(|| name_hash(&m.message_id)),
             draft: m.draft,
         }
     }
+
+    /// When it was received (0: it doesn't say).
+    pub fn received(&self) -> Timestamp {
+        if self.unreceived { 0 } else { self.age }
+    }
+}
+
+/// A chunk's messages as they are at hand ([`Chunk::at_hand`]).
+pub enum AtHand<'a> {
+    /// Put away: what is known of each.
+    Known(&'a [Known]),
+    Whole(&'a Held),
 }
 
 /// `name` as a number that stands for it while the program runs. (Its key is made anew at each
 /// start: nobody who writes a message can make its name come out as another's.)
-pub fn name_hash(name: &str) -> u64 {
+pub fn name_hash(name: &str) -> NonZeroU64 {
     static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
-    KEY.hash_one(name)
+    NonZeroU64::new(KEY.hash_one(name)).unwrap_or(NonZeroU64::MIN)
 }
 
 /// What is known of a chunk's messages without unpacking them.
@@ -215,7 +279,7 @@ impl ChunkStamp {
 #[serde(default)]
 struct Outside {
     #[serde(skip_serializing_if = "Option::is_none")]
-    body: Option<Body>,
+    body: Option<Names>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     files: Vec<Option<Name>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -229,7 +293,7 @@ struct Outside {
 type Name = ([u8; 32], u64);
 
 #[derive(Default, Serialize, Deserialize)]
-struct Body {
+struct Names {
     names: [Option<Name>; 3],
     failed: bool,
     text_hash: u64,
@@ -248,7 +312,7 @@ impl Outside {
         let files =
             if m.attachments.iter().any(|a| a.kept.is_some()) { m.attachments.iter().map(|a| a.kept.map(name)).collect() } else { Vec::new() };
         Outside {
-            body: m.kept.as_deref().map(|k| Body {
+            body: m.kept.as_deref().map(|k| Names {
                 names: [k.text, k.html, k.hidden].map(|r| r.map(name)),
                 failed: k.failed,
                 text_hash: k.text_hash,
@@ -512,6 +576,15 @@ impl Chunk {
             None => (None, Some(&self.held)),
         };
         packed.into_iter().flat_map(|k| k.iter().copied()).chain(held.into_iter().flat_map(|h| h.values().map(|m| Known::of(m))))
+    }
+
+    /// Its messages, or what is known of them when it was put away, for a question asked of all the
+    /// mail again and again: it isn't unpacked, nor taken for read.
+    pub fn at_hand(&self) -> AtHand<'_> {
+        match &self.away {
+            Some(away) => AtHand::Known(&away.about.known),
+            None => AtHand::Whole(&self.held),
+        }
     }
 
     /// Notes whether it was read since the last look.

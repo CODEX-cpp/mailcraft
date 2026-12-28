@@ -23,8 +23,9 @@
 //!   first: what the complete new listing brings is kept, and the rest goes at the end of the run.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::num::NonZeroU64;
 
-use mailcraft_model::messages::{ChunkStamp, Trait, name_hash};
+use mailcraft_model::messages::{AtHand, ChunkStamp, Trait, name_hash};
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
@@ -36,7 +37,7 @@ pub struct ServerIndex {
     /// By account and server id: each mailbox names its messages by itself, so two mailboxes
     /// (an account and a shared mailbox opened through it) may use the same id for two messages.
     /// (The server id by [`name_hash`]: what is found is looked at before it is believed.)
-    ids: HashMap<(Id, u64), Id>,
+    ids: HashMap<(Id, NonZeroU64), Id>,
     /// How many messages the mailbox had when this was last right: anything else that added or
     /// removed one makes it walk again.
     count: usize,
@@ -125,7 +126,7 @@ pub struct Down {
     /// The `Message-ID`s of the mail an account had before a run's new mail
     /// ([`super::account::message_ids`]), found once for the run when new mail comes into the
     /// Inbox or Junk E-mail, and kept for its later pieces ([`Down::of_run`]).
-    had: Option<(Id, HashSet<u64>)>,
+    had: Option<(Id, HashSet<NonZeroU64>)>,
 }
 
 impl Down {
@@ -230,13 +231,14 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> = index.moving.of(mb, account);
     if page.afresh {
-        for m in mb.messages.values_mut() {
-            if m.account == account
-                && m.server.as_ref().is_some_and(|s| s.folder == page.folder && !s.gone)
+        for m in mb.messages.in_server_folder_mut(account, &page.folder) {
+            if m.server.as_ref().is_some_and(|s| !s.gone)
                 && let Some(s) = mailcraft_model::Mail::make_mut(m).server.as_mut()
             {
                 s.gone = true;
             }
+        }
+        for m in mb.messages.with_mut(Trait::MovingOut) {
             // Being moved out of the account: still in that folder only if the listing has it (#451).
             // Until the listing has ended, it may be in a page to come (#30): `listing`.
             if m.moving_out.as_ref().is_some_and(|out| out.account == account && out.folder == page.folder && !out.left)
@@ -479,7 +481,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     }
     // A listing afresh that ended without a copy being moved out: it left that folder (#30).
     if page.caught_up {
-        for m in mb.messages.values_mut() {
+        for m in mb.messages.with_mut(Trait::MovingOut) {
             if m.moving_out.as_ref().is_some_and(|out| out.account == account && out.folder == page.folder && out.listing)
                 && let Some(out) = mailcraft_model::Mail::make_mut(m).moving_out.as_mut()
             {
@@ -763,7 +765,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
     // But for a draft saved here that waits to go up: it is made on the server anew (S26); and
     // for what waits in the Outbox, or is held there (R3.4.2): it stays, for the owner to see.
     let outbox = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox);
-    for m in mb.messages.values_mut() {
+    for m in mb.messages.with_mut(Trait::Gone) {
         let keeps = (m.draft && m.server_draft.as_ref().is_some_and(|d| d.pending)) || Some(m.folder) == outbox;
         let waits = m.account == account && keeps && m.server.as_ref().is_some_and(|s| s.gone);
         if waits {
@@ -777,7 +779,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
     // Put back after a refused copy, and gone from the server since: kept here instead (#451).
     let returned: Vec<Id> = mb
         .messages
-        .of_account(account)
+        .with(Trait::Gone)
         .filter(|m| m.account == account && m.returned > 0 && m.server.as_ref().is_some_and(|s| s.gone))
         .map(|m| m.id)
         .collect();
@@ -790,7 +792,7 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
     // nothing. Without a window, or inside it, gone is gone: the server deleted or moved it.
     let unsent: Vec<Id> = mb
         .messages
-        .values()
+        .with(Trait::Gone)
         .filter(|m| {
             let received = if m.received != 0 { m.received } else { m.date };
             m.account == account
@@ -808,11 +810,11 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
         }
     }
     let before = mb.messages.len();
-    mb.messages.retain(|_, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone)));
+    mb.messages.remove_with(Trait::Gone, |m| m.account == account && m.server.as_ref().is_some_and(|s| s.gone));
     down.removed += before - mb.messages.len();
     // What was put back after a refused copy and is still there once every folder was read (or
     // passed over, its counts the same): one run nearer to being the server's message as any other.
-    for m in mb.messages.values_mut() {
+    for m in mb.messages.with_mut(Trait::Gone) {
         if m.account == account && m.returned > 0 {
             mailcraft_model::Mail::make_mut(m).returned -= 1;
         }
@@ -826,7 +828,8 @@ fn moved_from_sent(mb: &Mailbox, account: Id, message_id: &str) -> Option<Id> {
     let moved = |m: &&mailcraft_model::Mail| {
         m.sent_moved_from == Some(account) && m.account != account && m.message_id == message_id && m.server.is_none() && m.uid == 0
     };
-    mb.messages.values().find(moved).map(|m| m.id)
+    let name = Some(name_hash(message_id));
+    mb.messages.known().filter(|k| k.message_id == name).filter_map(|k| mb.messages.get(&k.id)).find(moved).map(|m| m.id)
 }
 
 /// The message being moved out of `account` whose server copy is `id`.
@@ -877,13 +880,12 @@ pub fn fetch_queue_passing_over(
     // once they are whole here (S19).
     let mut out: Vec<String> = mb
         .messages
-        .values()
-        // (Only a message being moved out matters here: tested first, as it is rare.)
-        .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
+        .with(Trait::MovingOut)
+        .filter(|m| (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
         .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
         .take(most)
         .collect();
-    out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip, after));
+    out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &passed, after));
     out
 }
 
@@ -892,27 +894,37 @@ fn fetch_queue_of_account(
     account: Id,
     most: usize,
     now: Timestamp,
-    skip: &dyn Fn(&str) -> bool,
+    passed: &HashSet<&str>,
     after: Option<(Timestamp, Id)>,
 ) -> Vec<String> {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
-    // This walks every message of the mailbox, again for each batch, on the window's thread
-    // (#2594): only cheap tests per message. The Outboxes are found once ([`still_to_fetch`] finds
-    // a message's folder by a walk over the folders), and the window, which hashes the message's
-    // folder on the server, is asked last.
+    let known_passed: HashSet<NonZeroU64> = passed.iter().map(|id| name_hash(id)).collect();
+    // This goes over every message of the mailbox, again for each batch, on the window's thread
+    // (#2594): only cheap tests per message, and of the mail put away, what is known of it: a long
+    // download would have it all unpacked every few seconds (#2883). The Outboxes are found once
+    // ([`still_to_fetch`] finds a message's folder by a walk over the folders), and the window,
+    // which hashes the message's folder on the server, is asked last.
     let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-    let mut waiting: Vec<(i64, &str)> = mb
-        .messages
-        .values()
-        .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
-        .filter_map(|m| {
-            m.server
-                .as_ref()
-                .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
-                .map(|s| (m.received, s.id.as_str()))
-        })
-        .collect();
+    let small = |size: u64| limit.is_none_or(|limit| size <= limit);
+    let mut waiting: Vec<(i64, Id)> = Vec::new();
+    for chunk in mb.messages.chunks().values() {
+        match chunk.at_hand() {
+            AtHand::Known(known) => waiting.extend(
+                known
+                    .iter()
+                    .filter(|k| k.account == account && k.to_fetch && !outboxes.contains(&k.folder) && Some((k.age, k.id)) > after)
+                    .filter(|k| !k.gone && small(k.size) && k.server.is_some_and(|id| !known_passed.contains(&id)) && window.within_known(k))
+                    .map(|k| (k.received(), k.id)),
+            ),
+            AtHand::Whole(held) => waiting.extend(
+                held.values()
+                    .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
+                    .filter(|m| m.server.as_ref().is_some_and(|s| !s.gone && small(s.size) && !passed.contains(s.id.as_str())) && window.within(m))
+                    .map(|m| (m.received, m.id)),
+            ),
+        }
+    }
     let most = most.min(waiting.len());
     if most == 0 {
         return Vec::new();
@@ -923,7 +935,7 @@ fn fetch_queue_of_account(
         waiting.truncate(most);
     }
     waiting.sort_by_key(|w| std::cmp::Reverse(w.0));
-    waiting.into_iter().map(|(_, id)| id.to_string()).collect()
+    waiting.into_iter().filter_map(|(_, id)| mb.message(id)?.server.as_ref().map(|s| s.id.clone())).collect()
 }
 
 /// How many messages of `account` are kept in full here, and how many of them are still to be
@@ -946,12 +958,24 @@ pub fn full_counts(mb: &Mailbox, account: Id, now: Timestamp) -> FullCounts {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
     let mut counts = FullCounts::default();
-    for m in mb.messages.of_account(account).filter(|m| m.account == account && (m.server.is_some() || m.unfetched) && window.within(m)) {
+    let large = |size: u64| limit.is_some_and(|limit| size > limit);
+    let mut count = |to_fetch: bool, size: u64| {
         counts.all = counts.all.saturating_add(1);
-        if still_to_fetch(mb, m) {
-            let size = m.server.as_ref().map_or(0, |s| s.size);
-            counts.waiting = counts.waiting.saturating_add(1);
-            counts.large = counts.large.saturating_add(usize::from(limit.is_some_and(|limit| size > limit)));
+        counts.waiting = counts.waiting.saturating_add(usize::from(to_fetch));
+        counts.large = counts.large.saturating_add(usize::from(to_fetch && large(size)));
+    };
+    // (Of the mail put away, by what is known of it: this is asked after each batch, #2883.)
+    let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
+    for chunk in mb.messages.chunks().values() {
+        match chunk.at_hand() {
+            AtHand::Known(known) => known
+                .iter()
+                .filter(|k| k.account == account && (k.server.is_some() || k.unfetched) && window.within_known(k))
+                .for_each(|k| count(k.to_fetch && !outboxes.contains(&k.folder), k.size)),
+            AtHand::Whole(held) => held
+                .values()
+                .filter(|m| m.account == account && (m.server.is_some() || m.unfetched) && window.within(m))
+                .for_each(|m| count(waits_to_be_fetched(m, &outboxes), m.server.as_ref().map_or(0, |s| s.size))),
         }
     }
     counts

@@ -1763,7 +1763,7 @@ pub struct Session {
     /// kept for the run's later pieces, so that a second copy of one message in a later piece is
     /// as new as the first (#566). Let go of with the run's last piece (an Inbox pass's: its own),
     /// a run that ends without it ([`Session::end_run_unfinished`]), an undo, or another mailbox.
-    pub(crate) run_had: std::collections::HashMap<Id, std::collections::HashSet<u64>>,
+    pub(crate) run_had: std::collections::HashMap<Id, std::collections::HashSet<std::num::NonZeroU64>>,
     /// Messages of Microsoft and JMAP accounts the server wouldn't give whole this session (or, for
     /// JMAP, said it no longer has), by account and server id: the background passes them over
     /// (opening one still asks). Never saved.
