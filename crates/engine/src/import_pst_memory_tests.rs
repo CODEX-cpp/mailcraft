@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mailcraft_model::{Mailbox, Message};
+use mailcraft_model::Mailbox;
 use mailcraft_pst::test_writer::{self as w, AttachSpec, FileSpec, FolderSpec, Layout, MessageSpec};
 use mailcraft_pst::{Encryption, Format, PS_PUBLIC_STRINGS};
 use mailcraft_time::{Date, DateTime, Timestamp};

@@ -242,7 +242,7 @@ fn packs(m: &Message) -> bool {
 }
 
 fn long(m: &Message) -> bool {
-    m.body.text.len().saturating_add(m.body.html.as_ref().map_or(0, |h| h.len())).max(m.hidden_text.len()) > LONG
+    m.body.text.len().max(m.body.html.as_ref().map_or(0, |h| h.len())).max(m.hidden_text.len()) > LONG
 }
 
 impl Pack {

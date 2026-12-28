@@ -7,7 +7,6 @@
 //! without a command or a new revision, another mailbox put in its place), the next turn still
 //! finds it.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use mailcraft_model::messages::CHUNK;

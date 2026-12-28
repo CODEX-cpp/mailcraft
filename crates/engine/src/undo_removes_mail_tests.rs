@@ -4,8 +4,6 @@
 //! the messages it deletes for good (#473).
 //! A refused undo or redo leaves the undo and redo stacks as they were (#767).
 
-use std::sync::Arc;
-
 use mailcraft_model::{FolderKind, Id};
 use serde_json::json;
 

@@ -13,7 +13,6 @@
 //! all: every message looked at (as before) 31 ms; asked again 0.015 ms; after one message changed
 //! 0.15 ms (medians of nine).
 
-use std::sync::Arc;
 use std::time::Instant;
 
 use mailcraft_model::{Account, Address, Body, Mailbox, Message};

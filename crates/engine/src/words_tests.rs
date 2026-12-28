@@ -4,7 +4,6 @@
 //! another version, or junk (R6.2).
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use mailcraft_model::{Address, Attachment, Body, Message, words};
 

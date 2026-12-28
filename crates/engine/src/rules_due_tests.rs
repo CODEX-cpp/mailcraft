@@ -3,8 +3,6 @@
 //! What [`RulesDue`] keeps of the map of messages, chunk by chunk (#2142): when a whole chunk goes,
 //! and whether any message has a snooze, against the walk through them all that it stands for.
 
-use std::sync::Arc;
-
 use mailcraft_model::messages::CHUNK;
 use mailcraft_model::{Id, Mailbox, Message, Messages, RulesWaiting, Snooze};
 use proptest::prelude::*;

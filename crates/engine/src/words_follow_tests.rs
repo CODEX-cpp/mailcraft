@@ -4,8 +4,6 @@
 //! would leave in it: messages come, go and change in several chunks at once, an earlier copy of
 //! them is put back, as Undo does, and the background writes an older version of one.
 
-use std::sync::Arc;
-
 use mailcraft_model::messages::CHUNK;
 use mailcraft_model::{Body, Mailbox, Message, Messages};
 use proptest::prelude::*;

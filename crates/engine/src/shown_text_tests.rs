@@ -3,7 +3,6 @@
 //! What an agent, search and a meeting made from a message read of it is what the reading pane
 //! shows: its HTML as text, else its text part. Never a text part beside HTML that the owner
 //! isn't shown, which a sender can make say anything.
-use std::sync::Arc;
 
 use mailcraft_model::{Attachment, Body, Id};
 use mailcraft_time::{Date, DateTime};
