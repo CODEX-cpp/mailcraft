@@ -774,6 +774,7 @@ impl Chunk {
     }
 
     /// The bytes it takes packed (0: it isn't).
+    #[cfg(test)]
     pub fn packed_len(&self) -> usize {
         self.away.as_ref().map_or(0, |a| a.pack.packed.len())
     }

@@ -47,7 +47,7 @@ pub struct ServerIndex {
 
 /// The messages with a [`Message::moving_out`], by the chunk of the map of messages they are in: a
 /// page looks again only into the chunks changed since the one before it, as
-/// [`crate::rules_due`] does (each chunk is held weakly there for the same reason).
+/// [`crate::rules_due`] does (each chunk is known again by its stamp there too).
 #[derive(Debug, Default)]
 struct MovingOut {
     chunks: BTreeMap<Id, (ChunkStamp, Vec<(Id, String)>)>,

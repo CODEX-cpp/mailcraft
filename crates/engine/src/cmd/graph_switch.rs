@@ -282,7 +282,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         })
         .collect();
     let unsure = |m: &mailcraft_model::Message| m.uid == 0 && (waits.contains(&m.id) || sent_copy(&m.placed));
-    for m in mb.messages.of_account(account).filter(|m| m.account == account) {
+    for m in mb.messages.of_account(account) {
         if on_imap(m) && !unsure(m) {
             drop.push(m.id);
         } else if leaving.contains(&m.folder) || Some(m.folder) == outbox {

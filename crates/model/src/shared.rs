@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Words that many messages say alike ([`Shared`]), such as the server's id of
-//! the folder a message is in, or the name and address of who wrote it. Each is kept in memory once, however many messages have it
-//! (#2883): in a mailbox of 77,000 messages the ids of its folders alone took 9 MB.
+//! Words that many messages say alike ([`Shared`]), such as the server's id of the folder a message
+//! is in, or the name and address of who wrote it. Each is kept in memory once, however many
+//! messages have it (#2883).
 
 use std::collections::HashSet;
 use std::ops::Deref;

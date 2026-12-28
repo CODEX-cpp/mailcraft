@@ -46,7 +46,7 @@ pub(super) fn counts(s: &Session, account: Id) -> (usize, usize) {
 
 /// [`message_changes`], and the drafts waiting to go. The messages are walked chunk by chunk
 /// (`Messages::chunks`), and what each chunk held for `account` is kept
-/// ([`WalkMemo`]): a chunk that is the same allocation as at the last walk holds the same messages,
+/// ([`WalkMemo`]): a chunk with the stamp it had at the last walk holds the same messages,
 /// so its count is the one found then, and one that held no change isn't looked into again (#2594:
 /// the count is asked after every change to the mailbox, and walked every message each time).
 fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, usize) {
@@ -229,7 +229,7 @@ pub(crate) struct WalkMemo {
 }
 
 impl WalkMemo {
-    /// What is known of `account`'s chunks as they are now: of each that is the same allocation as
+    /// What is known of `account`'s chunks as they are now: of each with the stamp it had
     /// when it was walked under the same `context`. The rest is forgotten.
     fn known(&self, account: Id, context: WalkContext, chunks: &BTreeMap<Id, Arc<Chunk>>) -> HashMap<Id, Found> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);

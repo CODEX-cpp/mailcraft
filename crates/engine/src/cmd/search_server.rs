@@ -292,8 +292,7 @@ pub fn apply(s: &mut Session, result: GraphSearchResult) -> CmdResult {
         }
     };
     // What this mailbox has here already: shown once, among the local results.
-    let here: HashSet<&str> =
-        mb.messages.of_account(account).filter(|m| m.account == account).filter_map(|m| m.server.as_ref().map(|s| s.id.as_str())).collect();
+    let here: HashSet<&str> = mb.messages.of_account(account).filter_map(|m| m.server.as_ref().map(|s| s.id.as_str())).collect();
     let held: HashSet<&str> = s.server_search.results.iter().filter(|r| r.account == account).map(|r| r.found.server.id.as_str()).collect();
     let local = s.search_query().for_server().local;
     let mut taken: Vec<ServerResult> = Vec::new();

@@ -6,8 +6,8 @@
 //! in ([`crate::cmd::with_rule_work`]) looks again only into the chunks changed since (#2142):
 //! with nothing changed, at no message at all.
 //!
-//! Each chunk is held weakly, as the sender warnings hold theirs: one that is the same allocation
-//! as the one looked into holds the same messages, and one changed since is another allocation,
+//! Each chunk is known again by its stamp ([`ChunkStamp`]): one with the stamp of the one looked
+//! into holds the same messages, put away in between or not, and one changed since has another,
 //! whatever changed it (a command, mail from a server, content brought in or let go of, an undo,
 //! another mailbox put in its place, a host's own change to [`crate::Session::mailbox`]). None of
 //! those has to say so, as it would for what is kept by [`crate::Session::rev`].
@@ -23,7 +23,7 @@ use mailcraft_model::{Id, Messages};
 
 #[derive(Default)]
 pub(crate) struct RulesDue {
-    /// Per chunk: the chunk as it was looked into, held weakly, and its messages here whole whose
+    /// Per chunk: the stamp of the chunk as it was looked into, and its messages here whole whose
     /// rules wait, in order of id.
     chunks: BTreeMap<Id, (ChunkStamp, Vec<Id>)>,
     /// The chunks of those above that hold a message with a snooze, waiting or come back.
