@@ -3872,9 +3872,8 @@ thread_local! {
 /// writing it reads all the mail.
 fn undamaged() -> Result<(), String> {
     #[cfg(test)]
-    match TEST_DAMAGED_AT.replace(TEST_DAMAGED_AT.get().saturating_sub(1)) {
-        1 => return Err("damaged".into()),
-        _ => {}
+    if TEST_DAMAGED_AT.replace(TEST_DAMAGED_AT.get().saturating_sub(1)) == 1 {
+        return Err("damaged".into());
     }
     if mailcraft_model::messages::memory_damaged() {
         return Err("part of the mail in memory was damaged; nothing is saved until MailCraft is started again".into());
