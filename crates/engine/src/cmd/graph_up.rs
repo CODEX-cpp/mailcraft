@@ -584,11 +584,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
         MessageChange::Copy { copy, id, to, to_folder, .. } => {
             let to_name = folder_name(mb, account, to, *to_folder);
             mb.queued.retain(|q| !matches!(q, Queued::CopyMessage { account: a, copy: c, .. } if *a == account && c == copy));
-            let source = mb
-                .messages
-                .of_account(account)
-                .find(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == *id))
-                .and_then(|m| m.server.clone());
+            let source = mb.messages.of_account(account).find(|m| m.server.as_ref().is_some_and(|s| s.id == *id)).and_then(|m| m.server.clone());
             match &done.outcome {
                 MessageOutcome::Done { folder, id: made, .. } if !made.is_empty() => {
                     let folder = if folder.is_empty() { to.clone() } else { folder.clone() };

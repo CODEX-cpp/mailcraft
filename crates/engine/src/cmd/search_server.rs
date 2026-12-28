@@ -359,12 +359,7 @@ pub fn open(s: &mut Session, index: usize) -> Result<Id, CmdError> {
         None => {
             let server_id = result.found.server.id.clone();
             // Brought here meanwhile (a run, or opened before): that one.
-            let there = s
-                .mailbox
-                .messages
-                .of_account(account)
-                .find(|m| m.account == account && m.server.as_ref().is_some_and(|sv| sv.id == server_id))
-                .map(|m| m.id);
+            let there = s.mailbox.messages.of_account(account).find(|m| m.server.as_ref().is_some_and(|sv| sv.id == server_id)).map(|m| m.id);
             match there {
                 Some(id) => id,
                 None => {
