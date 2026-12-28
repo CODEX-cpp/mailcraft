@@ -516,6 +516,29 @@ fn the_backup_before_a_switch_to_graph_holds_what_is_only_on_disk() {
     assert!(crate::io::read_mailbox(&fs::read(&backup).unwrap()).unwrap() == mb);
 }
 
+/// What is still to be sent or uploaded waits in the backup as it does in the mailbox: nothing of it
+/// is lost, so nothing of it is held back.
+#[test]
+fn the_backup_before_a_switch_to_graph_holds_nothing_back() {
+    let mut mb = on_microsoft_imap(24);
+    let (text, file) = text_and_file(&mb);
+    let account = mb.accounts[0].id;
+    let of_kind = |kind| mb.folder_of_kind(account, kind).unwrap();
+    let (outbox, drafts) = (of_kind(mailcraft_model::FolderKind::Outbox), of_kind(mailcraft_model::FolderKind::Drafts));
+    mb.message_mut(file).unwrap().folder = outbox;
+    let m = mb.message_mut(text).unwrap();
+    (m.folder, m.draft) = (drafts, true);
+    m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mark".into(), pending: true, saves: 1, ..Default::default() });
+    let tmp = Temp::new("graph-backup-goes");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let s = session_at(&path);
+    let (target, copy) = crate::cmd::graph_switch::prepare_backup(&s, account).unwrap();
+    save_copy(&path, &target, &copy).unwrap();
+    assert!(crate::io::read_mailbox(&fs::read(&target).unwrap()).unwrap() == mb);
+}
+
 #[test]
 fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
     let mb = on_microsoft_imap(24);
