@@ -100,3 +100,37 @@ fn the_looked_at_count_is_the_count_through_a_change() {
     });
     assert_eq!((after, calls.get()), (5, 2));
 }
+
+/// The count made again every half a minute, for any kind of account, doesn't unpack the mail put
+/// away in memory: it would never stay so (#2883).
+#[test]
+fn counting_again_leaves_the_mail_put_away() {
+    use mailcraft_model::sync::RemoteFlags;
+    use mailcraft_model::{AccountKind, Mailbox, Message};
+    for kind in [AccountKind::Imap, AccountKind::Exchange, AccountKind::Microsoft] {
+        let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+        let (account, inbox) = (mailbox.accounts[0].id, mailbox.inbox().unwrap());
+        mailbox.accounts[0].kind = kind;
+        for i in 1..=3_000u32 {
+            let mut m = Message { folder: inbox, subject: format!("Message {i}"), uid: i, read: i % 2 == 0, ..Message::default() };
+            m.synced = Some(RemoteFlags::of(&m, i));
+            mailbox.add_message(m).unwrap();
+        }
+        let mut s = Session::at(mailbox, NOW, 0);
+        let put_away = |s: &mut Session| {
+            s.look_at_mail();
+            s.look_at_mail();
+            while s.put_mail_away(usize::MAX) {}
+        };
+        let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+        put_away(&mut s);
+        assert_eq!(open(&s), 0, "{kind:?}");
+        // (The first count of a server's changes reads each chunk once and keeps what it found.)
+        let first = waiting_to_go(&s, account);
+        put_away(&mut s);
+        for _ in 0..3 {
+            assert_eq!(waiting_to_go(&s, account), first, "{kind:?}");
+        }
+        assert_eq!(open(&s), 0, "{kind:?}: counted without unpacking the mail");
+    }
+}

@@ -2037,7 +2037,8 @@ fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<Remo
             }
         }
     }
-    for m in mb.messages.values() {
+    // (Asked again and again while nothing changes: mail put away with nothing to say stays so.)
+    for m in mb.messages.with(mailcraft_model::messages::Trait::Flags) {
         let Some(base) = m.synced.filter(|base| m.uid != 0 && base.uid == m.uid && m.account == account) else { continue };
         let Some([read, flagged, answered]) = flag_changes(m, base) else { continue };
         let Some(folder) = folders.get(&m.folder).copied().filter(followed) else { continue };

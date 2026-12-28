@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use serde::{Deserialize, Serialize};
 
 use crate::mail_handle::Life;
+use crate::sync::RemoteFlags;
 use crate::{ContentRef, Id, KeptBody, Mail, Message, Stamp};
 
 /// The messages of a chunk by id.
@@ -119,6 +120,8 @@ pub enum Trait {
     Refetch = 64,
     /// Rules wait for it, or its content was found out of date.
     Waiting = 128,
+    /// It is read, flagged or answered here otherwise than its IMAP server last said.
+    Flags = 256,
 }
 
 impl Trait {
@@ -133,17 +136,18 @@ impl Trait {
             Trait::Draft => m.draft || m.server_draft.is_some(),
             Trait::Refetch => m.refetch,
             Trait::Waiting => m.stale || m.rules_waiting.is_some(),
+            Trait::Flags => m.synced.is_some_and(|base| RemoteFlags { draft: base.draft, ..RemoteFlags::of(m, base.uid) } != base),
         }
     }
 
-    const ALL: [Trait; 8] =
-        [Trait::FollowUp, Trait::Snooze, Trait::Sending, Trait::MovingOut, Trait::Gone, Trait::Draft, Trait::Refetch, Trait::Waiting];
+    const ALL: [Trait; 9] =
+        [Trait::FollowUp, Trait::Snooze, Trait::Sending, Trait::MovingOut, Trait::Gone, Trait::Draft, Trait::Refetch, Trait::Waiting, Trait::Flags];
 }
 
 /// What is known of a chunk's messages without unpacking them.
 #[derive(Default)]
 struct About {
-    traits: u8,
+    traits: u16,
     /// In order.
     folders: Box<[Id]>,
     accounts: Box<[Id]>,
@@ -153,7 +157,7 @@ impl About {
     fn of(held: &Held) -> About {
         let sorted = |of: fn(&Message) -> Id| held.values().map(|m| of(m)).collect::<std::collections::BTreeSet<Id>>().into_iter().collect();
         About {
-            traits: Trait::ALL.into_iter().filter(|t| held.values().any(|m| t.of(m))).fold(0, |all, t| all | t as u8),
+            traits: Trait::ALL.into_iter().filter(|t| held.values().any(|m| t.of(m))).fold(0, |all, t| all | t as u16),
             folders: sorted(|m| m.folder),
             accounts: sorted(|m| m.account),
         }
@@ -402,7 +406,7 @@ impl Chunk {
 
     /// Whether one of its messages may have `what`, asked without unpacking it.
     pub fn may_have(&self, what: Trait) -> bool {
-        self.away.as_ref().is_none_or(|a| a.about.traits & what as u8 != 0)
+        self.away.as_ref().is_none_or(|a| a.about.traits & what as u16 != 0)
     }
 
     /// Whether one of its messages may be in `folder`, asked without unpacking it.
@@ -469,11 +473,10 @@ impl Chunk {
         }
     }
 
-    /// Whether it is to be put away: nobody read it between the last looks (one is enough for a
-    /// chunk that is packed already, and only let go of), or it was in memory long enough.
+    /// Whether it is to be put away: nobody read it between the last two looks, or it was in
+    /// memory long enough.
     fn is_due(&self) -> bool {
-        let idle = if self.away.is_some() { 1 } else { IDLE };
-        self.unread.load(Ordering::Relaxed) >= idle || self.looks.load(Ordering::Relaxed) >= LONGEST
+        self.unread.load(Ordering::Relaxed) >= IDLE || self.looks.load(Ordering::Relaxed) >= LONGEST
     }
 
     /// The same chunk with its messages packed, when nobody read it between the last two looks,

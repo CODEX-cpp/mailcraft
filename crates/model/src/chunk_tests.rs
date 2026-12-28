@@ -220,8 +220,4 @@ fn mail_read_over_and_over_is_put_away_all_the_same() {
     }
     assert!(!messages.put_away(usize::MAX).is_empty());
     assert!(messages.chunks().values().all(|c| c.is_away()));
-    // Read once and left alone, it goes at the next look: it is packed already.
-    assert_eq!(messages.values().count(), 1000);
-    messages.look();
-    assert!(!messages.put_away(usize::MAX).is_empty());
 }
