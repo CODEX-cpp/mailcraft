@@ -45,8 +45,8 @@ const SLICE: usize = 256;
 /// unread is packed.
 const LOOK: f64 = 5.0;
 
-/// Seconds between two looks at the most: while they find nothing to pack, each waits twice as
-/// long as the one before.
+/// Seconds between two looks at the most: while all the mail is packed, each waits twice as long
+/// as the one before.
 const LOOK_MOST: f64 = 60.0;
 
 /// The chunks being packed on another thread.
@@ -167,15 +167,14 @@ pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     }
     if now >= app.out_of_sight.mail_look {
         app.session.look_at_mail();
-        app.out_of_sight.mail_look = now + LOOK.max(app.out_of_sight.mail_wait) * 1000.0;
-        app.out_of_sight.mail_wait = (LOOK.max(app.out_of_sight.mail_wait) * 2.0).min(LOOK_MOST);
+        app.out_of_sight.mail_wait = if app.session.mail_left_open() { LOOK } else { (LOOK.max(app.out_of_sight.mail_wait) * 2.0).min(LOOK_MOST) };
+        app.out_of_sight.mail_look = now + app.out_of_sight.mail_wait * 1000.0;
         app.out_of_sight.mail_next = Some(now);
     }
     if app.out_of_sight.mail_next.is_some_and(|at| now >= at) {
         let packing = app.session.mail_to_pack(1);
         app.out_of_sight.mail_next = None;
         if !packing.is_empty() {
-            app.out_of_sight.mail_wait = LOOK;
             pack(app, ctx, packing, now);
         }
     }

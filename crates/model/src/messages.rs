@@ -257,6 +257,11 @@ impl Messages {
         self.chunks.values().for_each(|c| c.look());
     }
 
+    /// Whether a chunk is in memory whole that may be put away, now or later.
+    pub fn any_left_open(&self) -> bool {
+        self.chunks.values().any(|c| c.is_left_open())
+    }
+
     /// [`Messages::look`] at the chunks that aren't those of `other` too.
     pub fn look_apart_from(&self, other: &Messages) {
         for (key, chunk) in &self.chunks {

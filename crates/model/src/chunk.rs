@@ -683,6 +683,11 @@ impl Chunk {
         self.unread.load(Ordering::Relaxed) >= IDLE
     }
 
+    /// Whether it is in memory whole and may be put away once nobody reads it.
+    pub(crate) fn is_left_open(&self) -> bool {
+        !self.is_away() && !self.refused.load(Ordering::Relaxed)
+    }
+
     /// Whether [`Chunk::put_away`] has something to do.
     pub(crate) fn is_to_put_away(&self) -> bool {
         self.is_due() && !self.is_away()

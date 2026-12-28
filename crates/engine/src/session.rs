@@ -4580,6 +4580,11 @@ impl Session {
         }
     }
 
+    /// Whether looking again soon ([`Session::look_at_mail`]) may find mail to pack.
+    pub fn mail_left_open(&self) -> bool {
+        std::iter::once(&self.mailbox).chain(self.history.iter().chain(&self.redo).map(|step| &step.mailbox)).any(|mb| mb.messages.any_left_open())
+    }
+
     /// Packs in memory `most` chunks of the mail nobody read between the last two looks
     /// ([`mailcraft_model::messages::Chunk`]), in the mailbox and in the copies of it kept to undo
     /// to alike. Whether there may be more. Nothing of what the mailbox says changes, and what
