@@ -1200,7 +1200,11 @@ impl Loaded {
 
     fn is(&self, mailbox: &Mailbox) -> bool {
         self.messages.len() == mailbox.messages.len()
-            && self.messages.iter().zip(&mailbox.messages).all(|((id, was), (now, m))| id == now && was.is(m))
+            && mailbox.messages.chunks().values().all(|chunk| {
+                let was =
+                    |id: Id| self.messages.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|at| self.messages.get(at)).map(|(_, was)| was);
+                chunk.is_away_as(was) || chunk.iter().all(|(id, m)| was(*id).is_some_and(|w| w.is(m)))
+            })
             && Loaded::rest(mailbox) == Some(self.rest)
     }
 }
@@ -4628,7 +4632,9 @@ fn pack_live(dir: &Path, d: Option<&Disk>, mailbox: &Mailbox, pinned: &[Ref]) ->
     for (r, at) in d.into_iter().flat_map(|d| d.messages.values()).filter_map(|m| m.parts.packed()) {
         count(r, Some(at));
     }
-    for m in mailbox.messages.values() {
+    // (Mail put away as the file has it was counted with the file's; it isn't unpacked for this.)
+    let as_filed = |id: Id| d.and_then(|d| d.messages.get(&id)).map(|w| &w.entry.of);
+    for m in mailbox.messages.chunks().values().filter(|c| !c.is_away_as(as_filed)).flat_map(|c| c.values()) {
         if let Some(r) = m.header_block.kept.filter(|_| m.header_block.data.is_empty()).map(|r| Ref::from_model(&r)) {
             count(r, pack::find(dir, &r.hash));
         }

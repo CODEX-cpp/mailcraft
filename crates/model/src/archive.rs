@@ -241,7 +241,7 @@ impl Mailbox {
         let archives = self.archives();
         let holds = |id: &Id| archives.contains(id);
         let anything = self.folders.iter().any(|f| holds(&f.account))
-            || self.messages.values().any(|m| holds(&m.account))
+            || archives.iter().any(|id| self.messages.of_account(*id).next().is_some())
             || self.pending.iter().any(|p| holds(&p.account()))
             || self.queued.iter().any(|q| holds(&q.account()))
             || self.accounts.iter().any(|a| a.is_archive() && a.ews.as_ref().is_some_and(|e| *e != EwsServer::default()));
