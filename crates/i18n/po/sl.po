@@ -29805,6 +29805,11 @@ msgid "only a message you sent can be sent again"
 msgstr "ponovno je mogoče poslati samo sporočilo, ki je šlo od vas"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "only a part of “{subject}” is on this computer, so it can't be edited"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/graph_send.rs
 msgid "only a part of “{subject}” is on this computer, so it can't be sent"
 msgstr ""

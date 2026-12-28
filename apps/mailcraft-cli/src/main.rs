@@ -764,8 +764,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
             for (id, params) in cmds {
                 let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
                 whole = whole.and(whole_copy(&id, &r));
-                if print {
-                    print_json(&json!({"command": id, "result": r}))?;
+                if print && let Err(e) = print_json(&json!({"command": id, "result": r})) {
+                    // (Nobody reading what is printed is no error; a copy that isn't whole still is.)
+                    return whole.and(Err(e));
                 }
             }
             if let Some(out) = arg_value(&rest, "--save") {

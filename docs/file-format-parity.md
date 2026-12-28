@@ -45,7 +45,8 @@ keeps its name and type and is empty (the format has no mark of its own for that
 server still has it whole is downloaded again by whoever opens the copy. Such a copy is only written
 under a new name: it never replaces a file that is there, which may be the last whole copy. What was
 still to be sent, uploaded or moved to another account and lost something is held back in the copy
-(`held`), so that it never goes out without it or takes a whole one's place; the CLI ends with an
+(`held`), so that it never goes out without it or takes a whole one's place, and it and any draft that
+lost something can't be opened there to be written on; the CLI ends with an
 error status after writing a copy that is not complete. The mailbox copied is not
 changed, and saving a mailbox where it is kept goes on naming what couldn't be read.
 

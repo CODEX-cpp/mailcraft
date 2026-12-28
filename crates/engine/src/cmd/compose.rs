@@ -1306,9 +1306,20 @@ fn has_its_text(m: &Message) -> Result<(), CmdError> {
     Ok(())
 }
 
+/// Whether message `m`, a draft or one in the Outbox, is all here to be written again: not one that
+/// lost a file in a copy of a mailbox (#3329), which would go, or replace its server's copy, with an
+/// empty one.
+pub(super) fn is_all_here(m: &Message) -> Result<(), CmdError> {
+    if m.incomplete {
+        return Err(failed!("only a part of “{subject}” is on this computer, so it can't be edited", subject = subject_of(m)));
+    }
+    Ok(())
+}
+
 fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     let mut m = source_message(s, v)?;
     has_its_text(&m)?;
+    is_all_here(&m)?;
     // A message waiting in the Outbox for its Send time is taken out of the queue to be changed
     // (#950): it goes only when Send is pressed again, with its time kept. One held because it
     // couldn't go as it was, before anything of it went (#1686), is taken out the same way, so a

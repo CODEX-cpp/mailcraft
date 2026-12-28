@@ -719,8 +719,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
             m.from = there.from.clone();
         }
         m.stale = true;
-        // (Too large before; what it is now is found out by asking, #3129.)
-        m.not_downloaded = 0;
+        // (Too large before, or without a file it lost; what it is now is found out by asking, #3129.)
+        (m.not_downloaded, m.incomplete) = (0, false);
         m.attachments_on_server = there.has_attachments.unwrap_or(m.attachments_on_server);
         if let Some(sd) = m.server_draft.as_mut() {
             sd.synced = None;

@@ -3784,10 +3784,10 @@ impl Session {
     ///
     /// The copy doesn't name what is missing, so nothing there tells it from the message: one that
     /// was to be sent, or to go up as a draft, is marked in what the file keeps, which every
-    /// version goes by. In an Outbox it is held, with only a part of it here
-    /// ([`Message::only_a_part_here`]), so that Send Again refuses it too; a draft no longer waits
-    /// to go up; one moved or copied out of another account is only a part too, so that it is put on
-    /// no server and its original stays where it is.
+    /// version goes by, as one with only a part of it here ([`Message::incomplete`]): Send Again
+    /// and Open Draft refuse it, it is put on no server, and the original of one moved or copied out
+    /// of another account stays where it is. In an Outbox it is held too, and a draft no longer
+    /// waits to go up.
     pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<Arc<Message>, CmdError> {
         let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
         let goes = self.goes(m);
@@ -3832,18 +3832,15 @@ impl Session {
     fn mark_part_in_copy(&self, copy: &mut Message) -> bool {
         let state = |m: &Message| (m.incomplete, m.held.is_empty(), m.server_draft.as_ref().is_some_and(|d| d.pending));
         let was = state(copy);
+        copy.incomplete = true;
         if self.in_outbox(copy) {
-            copy.incomplete = true;
             // (One handed to a server already is held by the next run, which says that it may have
             // gone; one held for another reason keeps that.)
             if !copy.sending && (copy.held.is_empty() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
                 copy.held = crate::cmd::graph_send::UNREADABLE_COPY_HELD.to_string();
             }
-        } else {
-            copy.incomplete |= self.replaces_another(copy);
-            if let Some(draft) = copy.server_draft.as_mut() {
-                draft.pending = false;
-            }
+        } else if let Some(draft) = copy.server_draft.as_mut() {
+            draft.pending = false;
         }
         state(copy) != was
     }
@@ -3959,7 +3956,7 @@ impl Session {
     /// `gaps`, for the copy to say so, and reads there as at opening: the notice in place of the
     /// text, an attachment by its name with nothing in it, and a message its server still has whole
     /// is downloaded again by whoever opens the copy. One that goes ([`Session::goes`]) is marked as
-    /// [`Session::loaded_for_copy`] marks it. The mailbox itself is as it was. Never for
+    /// [`Session::loaded_for_copy`] marks it, and any other draft as only a part. The mailbox itself is as it was. Never for
     /// saving the mailbox where it is kept: there what can't be read stays named.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn message_for_copy(&self, id: Id, gaps: &CopyGaps) -> Result<Arc<Message>, CmdError> {
@@ -4022,7 +4019,10 @@ impl Session {
             return Ok(Arc::new(copy));
         }
         let kind = self.mailbox.account(copy.account).map(|a| a.kind);
-        crate::cmd::mail::check_again::content_lost(kind, &mut copy);
+        // (A draft no server gives again would be written on, and sent, with an empty file.)
+        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+            copy.incomplete |= copy.draft;
+        }
         Ok(Arc::new(copy))
     }
 

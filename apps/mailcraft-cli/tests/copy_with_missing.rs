@@ -6,7 +6,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use mailcraft_engine::Session;
 use mailcraft_model::{Attachment, Mailbox, Message};
@@ -77,6 +77,12 @@ fn a_copy_without_a_file_says_so_and_fails_and_never_replaces_a_whole_one() {
         assert!(!fine && said.contains(not_whole), "{way}: {said}");
         assert!(Path::new(&new).is_file(), "{way}");
     }
+    // Whoever reads what `run --print` prints may have gone: the copy is no less incomplete.
+    let args = ["run", "--file", &home, "--cmd", &save_as(&name("closed.mailcraft")), "--print"];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains(not_whole), "{out:?}");
     // What comes after it is done all the same.
     let (first, last) = (name("first.mailcraft"), name("last.mailcraft"));
     let (fine, said) = says(&["run", "--file", &home, "--cmd", &save_as(&first), "--save", &last]);

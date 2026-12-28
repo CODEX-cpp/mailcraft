@@ -610,7 +610,8 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
-    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
+    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19). Also what lost
+    /// its text or a file in a copy of the mailbox (#3329): a draft, or one that was still to go.
     #[serde(skip_serializing_if = "is_false")]
     pub incomplete: bool,
     /// Some of its header fields, recipients (To, Cc) or categories were left out as it was read,

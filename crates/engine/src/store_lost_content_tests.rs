@@ -372,6 +372,7 @@ fn a_copy_that_is_not_whole_never_replaces_a_file() {
     }
     let good = fs::read(&copy).unwrap();
     lose(&path, &mb, text, file);
+    clear_cache();
     let there = files(&tmp.0);
     let e = s.run("file.saveAs", &json!({"path": copy})).unwrap_err().to_string();
     assert!(e.contains("“copy.mailcraft” is already there"), "{e}");
