@@ -47,3 +47,50 @@ fn a_search_looks_at_what_a_walk_over_every_message_finds_in_view_in_its_order()
         }
     }
 }
+
+/// The list of a folder is the same of mail put away in memory, and one arranged by date or
+/// importance leaves it put away: it is worked out again at each change (#2883).
+#[test]
+fn a_list_is_the_same_of_mail_put_away_and_leaves_it_so() {
+    use crate::{Filter, SortBy};
+    use mailcraft_model::{FlagStatus, FolderKind, Importance, Mailbox, Message};
+    let mut mb = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    let (account, inbox) = (mb.accounts[0].id, mb.inbox().unwrap());
+    let sent = mb.folder_of_kind(account, FolderKind::Sent).unwrap();
+    for i in 0..4_000i64 {
+        let m = Message {
+            account,
+            folder: if i % 7 == 0 { sent } else { inbox },
+            subject: format!("Topic {}", i % 900),
+            received: if i % 13 == 0 { 0 } else { 1_791_000_000 - i * 5_000 },
+            date: 1_791_000_000 - i * 5_000,
+            read: i % 3 != 0,
+            flag: [FlagStatus::None, FlagStatus::Flagged, FlagStatus::Complete][(i % 5).min(2) as usize],
+            importance: [Importance::Normal, Importance::High, Importance::Low][(i % 11).min(2) as usize],
+            pinned: i % 500 == 0,
+            unfetched: i % 2 == 0,
+            ..Message::default()
+        };
+        mb.add_message(m).unwrap();
+    }
+    let mut s = Session::at(mb, 1_791_993_600, 0);
+    s.view.folder = inbox;
+    for sort in [SortBy::Date, SortBy::Importance, SortBy::Size, SortBy::From] {
+        for filter in [Filter::All, Filter::Unread, Filter::Flagged, Filter::Attachments, Filter::ToMe] {
+            for conversations in [true, false] {
+                (s.view.sort, s.view.filter, s.view.conversations) = (sort, filter, conversations);
+                let whole = crate::list::rows(&s);
+                // (The conversations are read once and kept.)
+                s.look_at_mail();
+                s.look_at_mail();
+                while s.put_mail_away(usize::MAX) {}
+                let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+                assert_eq!(open(&s), 0);
+                let rows = crate::list::rows(&s);
+                let light = matches!(sort, SortBy::Date | SortBy::Importance) && matches!(filter, Filter::All | Filter::Unread | Filter::Flagged);
+                assert!(!light || open(&s) == 0, "{sort:?} {filter:?} {conversations}: {} opened", open(&s));
+                assert_eq!(rows, whole, "{sort:?} {filter:?} {conversations}");
+            }
+        }
+    }
+}

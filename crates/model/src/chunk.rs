@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::mail_handle::Life;
 use crate::sync::RemoteFlags;
 use crate::time::Timestamp;
-use crate::{ContentRef, FlagStatus, GmailCategory, Id, KeptBody, Mail, Message, Stamp};
+use crate::{ContentRef, FlagStatus, GmailCategory, Id, Importance, KeptBody, Mail, Message, Stamp};
 
 /// The messages of a chunk by id.
 pub type Held = BTreeMap<Id, Mail>;
@@ -217,6 +217,9 @@ pub struct Known {
     /// When it was received, or else sent ([`Known::received`]).
     pub age: Timestamp,
     pub gmail_category: Option<GmailCategory>,
+    pub flag: FlagStatus,
+    pub importance: Importance,
+    pub pinned: bool,
     pub read: bool,
     pub draft: bool,
     /// It has no received date: `age` is when it was sent.
@@ -252,6 +255,9 @@ impl Known {
             kept_whole: m.kept_whole(),
             message_id: (!m.message_id.is_empty()).then(|| name_hash(&m.message_id)),
             gmail_category: m.gmail_category,
+            flag: m.flag,
+            importance: m.importance,
+            pinned: m.pinned,
             read: m.read,
             draft: m.draft,
         }
@@ -268,6 +274,12 @@ pub enum AtHand<'a> {
     /// Put away: what is known of each.
     Known(&'a [Known]),
     Whole(&'a Held),
+}
+
+/// One message as it is at hand ([`Chunk::one_at_hand`]).
+pub enum OneAtHand<'a> {
+    Known(&'a Known),
+    Whole(&'a Mail),
 }
 
 /// `name` as a number that stands for it while the program runs. (Its key is made anew at each
@@ -640,7 +652,7 @@ impl Chunk {
     /// Its messages, for a question asked of all the mail again and again (what waits to go, what is
     /// in the Outbox): one never packed isn't taken for read by it, or it would never be put away.
     /// Packed, only a chunk that may hold an answer is asked, which is read as any other.
-    pub(crate) fn asked(&self) -> &Held {
+    pub fn asked(&self) -> &Held {
         if self.away.is_none() { &self.held } else { self }
     }
 
@@ -659,6 +671,14 @@ impl Chunk {
         match &self.away {
             Some(away) => AtHand::Known(&away.about.known),
             None => AtHand::Whole(&self.held),
+        }
+    }
+
+    /// [`Chunk::at_hand`], of the message `id`.
+    pub fn one_at_hand(&self, id: Id) -> Option<OneAtHand<'_>> {
+        match self.at_hand() {
+            AtHand::Known(known) => known.binary_search_by_key(&id, |k| k.id).ok().and_then(|at| known.get(at)).map(OneAtHand::Known),
+            AtHand::Whole(held) => held.get(&id).map(OneAtHand::Whole),
         }
     }
 

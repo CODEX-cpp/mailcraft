@@ -24,7 +24,7 @@ const SHIFT: u32 = 10;
 /// How many consecutive ids a chunk holds.
 pub const CHUNK: u64 = 1 << SHIFT;
 
-pub use crate::chunk::{AtHand, Chunk, ChunkStamp, Known, Trait, memory_damaged, name_hash};
+pub use crate::chunk::{AtHand, Chunk, ChunkStamp, Known, OneAtHand, Trait, memory_damaged, name_hash};
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT
@@ -325,6 +325,11 @@ impl Messages {
 
     pub fn get(&self, id: &Id) -> Option<&crate::Mail> {
         self.chunks.get(&chunk_of(*id)).and_then(|c| c.get(id))
+    }
+
+    /// The message `id` as it is at hand, without unpacking it or counting as reading it.
+    pub fn one_at_hand(&self, id: Id) -> Option<OneAtHand<'_>> {
+        self.chunks.get(&chunk_of(id)).and_then(|c| c.one_at_hand(id))
     }
 
     pub fn contains_key(&self, id: &Id) -> bool {

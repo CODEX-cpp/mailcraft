@@ -66,7 +66,7 @@ impl MovingOut {
                 self.chunks.insert(*key, (chunk.stamp(), Vec::new()));
                 continue;
             }
-            let moving = chunk.values().filter_map(|m| m.moving_out.as_ref().map(|out| (out.account, out.id.clone()))).collect();
+            let moving = chunk.asked().values().filter_map(|m| m.moving_out.as_ref().map(|out| (out.account, out.id.clone()))).collect();
             self.chunks.insert(*key, (chunk.stamp(), moving));
         }
         self.chunks.values().flat_map(|(_, moving)| moving).filter(|(of, _)| *of == account).map(|(_, id)| id.clone()).collect()
