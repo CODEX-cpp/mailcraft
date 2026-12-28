@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use egui::FontFamily;
 
-use super::{Cjk, FALLBACK_FACES, FALLBACK_FONTS_MAX, GEORGIAN_FACES, SystemFont, font_definitions, font_definitions_with, is_font, with_extra_face};
+use super::{Cjk, FALLBACK_FACES, FALLBACK_FONTS_MAX, GEORGIAN_FACES, SystemFont, font_definitions_with, is_font, with_extra_face};
 
 /// A font that is certainly one: the bundled Inter, standing in for a system's face.
 const A_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
