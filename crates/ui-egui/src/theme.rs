@@ -1065,6 +1065,27 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// Some letters of the script the system's locale is written in, when the interface's own fonts
+/// lack it: the owner's mail is likely in it, whatever the interface's language, and its face is
+/// then there from the first frame.
+pub fn letters_of_locale(locale: Option<&str>) -> &'static str {
+    let language = locale.unwrap_or_default().split(['-', '_', '.', '@']).next().unwrap_or_default().to_ascii_lowercase();
+    match language.as_str() {
+        "zh" => "中文國",
+        "ja" => "日本かな",
+        "ko" => "한국어",
+        "th" => "ไทย",
+        "hi" | "mr" | "ne" => "हिन्दी",
+        "bn" => "বাংলা",
+        "ta" => "தமிழ்",
+        "ar" | "fa" | "ur" => "العربية",
+        "he" | "iw" | "yi" => "עברית",
+        "ka" => "ქართული",
+        "hy" => "հայերեն",
+        _ => "",
+    }
+}
+
 /// [`install_fonts`], with the face of `region` in front of the fallbacks (the interface is in
 /// that language, #1870, #3358: [`prefer_cjk`]).
 ///

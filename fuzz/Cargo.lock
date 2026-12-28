@@ -1969,6 +1969,7 @@ dependencies = [
 name = "mailcraft-model"
 version = "0.20.0-rc.1"
 dependencies = [
+ "flate2",
  "mailcraft-charset",
  "mailcraft-html",
  "mailcraft-i18n",
@@ -1978,12 +1979,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "unicode-segmentation",
  "zeroize",
 ]
 
 [[package]]
 name = "mailcraft-names"
 version = "0.20.0-rc.1"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "mailcraft-net"

@@ -431,6 +431,8 @@ fn mail_nobody_reads_is_put_away_and_the_window_leaves_it_so() {
     for _ in 0..40 {
         now += 5_000.0;
         put_mail_away(harness.state_mut(), &ctx, now);
+        // (Packed on a thread of its own.)
+        std::thread::sleep(std::time::Duration::from_millis(50));
         harness.run_steps(2);
     }
     let open = |harness: &egui_kittest::Harness<'static, MailApp>| {

@@ -7490,7 +7490,8 @@ impl MailApp {
         if self.styled {
             theme::set_cjk_preferred(ctx, region);
         } else {
-            theme::install_fonts_preferring(ctx, region, self.language().native_name());
+            let letters = theme::letters_of_locale(self.services.system_locale.as_deref());
+            theme::install_fonts_preferring(ctx, region, &format!("{}{letters}", self.language().native_name()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // On macOS Command+Q goes through the native Quit menu item. On other desktop

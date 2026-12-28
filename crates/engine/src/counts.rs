@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
+use mailcraft_model::messages::AtHand;
 use mailcraft_model::{GmailCategory, Id, Mailbox};
 
 use crate::Session;
@@ -82,14 +83,19 @@ impl FolderCounts {
         let mut folders: HashMap<Id, InFolder> = HashMap::with_capacity(mb.folders.len());
         let mut accounts: HashMap<Id, Held> = HashMap::with_capacity(mb.accounts.len());
         let mut gmail: HashMap<(Id, GmailCategory), Held> = HashMap::new();
-        mb.messages.wake(None);
-        for m in mb.messages.values() {
-            let f = folders.entry(m.folder).or_default();
-            f.held.add(m.read);
-            f.ids.push(m.id);
-            accounts.entry(m.account).or_default().add(m.read);
-            if let Some(category) = m.gmail_category {
-                gmail.entry((m.folder, category)).or_default().add(m.read);
+        let mut count = |id: Id, (account, folder): (Id, Id), read: bool, category: Option<GmailCategory>| {
+            let f = folders.entry(folder).or_default();
+            f.held.add(read);
+            f.ids.push(id);
+            accounts.entry(account).or_default().add(read);
+            if let Some(category) = category {
+                gmail.entry((folder, category)).or_default().add(read);
+            }
+        };
+        for chunk in mb.messages.chunks().values() {
+            match chunk.at_hand() {
+                AtHand::Known(known) => known.iter().for_each(|k| count(k.id, (k.account, k.folder), k.read, k.gmail_category)),
+                AtHand::Whole(held) => held.values().for_each(|m| count(m.id, (m.account, m.folder), m.read, m.gmail_category)),
             }
         }
         FolderCounts { folders, accounts, gmail, messages: mb.messages.len() }

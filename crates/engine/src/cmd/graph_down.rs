@@ -204,7 +204,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // only in this folder; never one placed here from elsewhere that waits for its upload.
     let mut sent_waiting: Vec<(String, Id)> = if sent_items {
         mb.messages
-            .values()
+            .with(Trait::SentClear)
             .filter(|m| {
                 m.account == account && m.server.is_none() && !m.draft && !m.sending && m.held.is_empty() && !m.message_id.is_empty() && m.sent_clear
             })
@@ -1224,7 +1224,7 @@ pub(crate) fn gone_with_folders(s: &mut crate::Session, account: Id, listing: &m
     let gone: Vec<Id> = s
         .mailbox
         .messages
-        .values()
+        .with(Trait::MovingOut)
         .filter(|m| m.moving_out.as_ref().is_some_and(|out| out.account == account && out.listing && !listed.contains(out.folder.as_str())))
         .map(|m| m.id)
         .collect();

@@ -818,3 +818,27 @@ fn a_message_whose_block_is_gone_keeps_its_signatures() {
         assert_eq!(back.message(*id).unwrap().header_values("DKIM-Signature").count(), 2, "{:?}", m.header_block);
     }
 }
+
+/// Signatures that don't fit the block with its other lines stay on the message, and the file is
+/// written no more at each opening for them; nor is it for a line taken off a message.
+#[test]
+fn a_message_that_cannot_be_made_lighter_is_not_written_at_every_opening() {
+    let tmp = Temp::new("headers-heavy");
+    let path = tmp.file();
+    let mut mb = before_2883(&path);
+    let id = *mb.messages.keys().next().unwrap();
+    let m = mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap());
+    let filler: Vec<_> = (0..260).map(|at| mailcraft_model::HeaderLine { at, name: "X-Filler".into(), value: "f".repeat(1000) }).collect();
+    m.header_block = mailcraft_model::HeaderBlock::of(&filler);
+    let all = m.all_headers();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    let now = fs::read(&path).unwrap();
+    for _ in 0..2 {
+        clear_cache();
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(fs::read(&path).unwrap() == now, "written again");
+    }
+    assert_eq!(whole(&path).message(id).unwrap().all_headers(), all);
+}

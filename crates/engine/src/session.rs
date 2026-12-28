@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use mailcraft_model::messages::Packing;
 use mailcraft_model::shown::{ShownIds, shown_ids};
 use mailcraft_model::{AccountChoice, Attachment, Category, ContentRef, Id, Importance, Mailbox, Message, RichBody};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
@@ -38,13 +39,17 @@ pub const SEARCH_WORK: u64 = 64 << 20;
 /// How long a search waits at most for a word index let go of to be read again
 /// ([`Session::let_go_of_words`]); past it, it is answered as while the index is being built.
 #[cfg(not(target_arch = "wasm32"))]
-const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(1500);
+const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
 /// was used longest ago and is safely on disk goes back to being named only (8 MB: a long download
 /// holds this and the batch just taken, #2883).
 pub const LOADED_MAX: u64 = 8 << 20;
+
+/// [`LOADED_MAX`] for a host that keeps no word index ([`Session::index_words`]), whose searches
+/// read the bodies themselves.
+const LOADED_UNINDEXED: u64 = 128 << 20;
 
 /// The largest calendar part (an invitation's `.ics`) read from a message: one past it is left
 /// where it is, unread.
@@ -2304,7 +2309,7 @@ impl Session {
             rules_unread_by: Vec::new(),
             due_rules: Default::default(),
             search_time: SEARCH_TIME,
-            loaded_budget: LOADED_MAX,
+            loaded_budget: LOADED_UNINDEXED,
             resident: std::collections::VecDeque::new(),
             resident_bytes: 0,
             display_failed: std::collections::HashSet::new(),
@@ -3345,10 +3350,13 @@ impl Session {
         }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
-            _ => crate::words::Words::open(
-                &path,
-                self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
-            ),
+            _ => {
+                self.mailbox.messages.wake(None);
+                crate::words::Words::open(
+                    &path,
+                    self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
+                )
+            }
         };
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
@@ -4564,6 +4572,7 @@ impl Session {
 
     /// Notes which mail was read since the last look, for [`Session::put_mail_away`].
     pub fn look_at_mail(&self) {
+        mailcraft_model::shared::forget_unused();
         self.mailbox.messages.look();
         // (A chunk the mailbox has too was looked at there: its copies are the same one.)
         for step in self.history.iter().chain(&self.redo) {
@@ -4576,14 +4585,33 @@ impl Session {
     /// to alike. Whether there may be more. Nothing of what the mailbox says changes, and what
     /// needs a message unpacks it by itself.
     pub fn put_mail_away(&mut self, most: usize) -> bool {
+        let mut packing = self.mail_to_pack(most);
+        packing.pack();
+        self.adopt_packed(&packing);
+        !packing.is_empty()
+    }
+
+    /// The chunks [`Session::put_mail_away`] would pack, for another thread to do it
+    /// ([`Packing::pack`]) while the mailbox goes on being used; [`Session::adopt_packed`] then
+    /// puts them in place.
+    pub fn mail_to_pack(&self, most: usize) -> Packing {
         // (What a running command holds is about to be read again.)
         if self.swaps.is_some() {
-            return false;
+            return Packing::default();
         }
         // (What only a step still has as it was is put away there.)
+        let steps = self.history.iter().chain(&self.redo).map(|step| &step.mailbox.messages);
+        std::iter::once(&self.mailbox.messages).chain(steps).map(|m| m.to_pack(most)).find(|p| !p.is_empty()).unwrap_or_default()
+    }
+
+    /// Puts in place what was packed, where the mail didn't change meanwhile. How many chunks.
+    pub fn adopt_packed(&mut self, packing: &Packing) -> usize {
+        if self.swaps.is_some() {
+            return 0;
+        }
         let steps = self.history.iter_mut().chain(self.redo.iter_mut()).map(|step| &mut step.mailbox.messages);
-        let away = std::iter::once(&mut self.mailbox.messages).chain(steps).map(|m| m.put_away(most)).find(|away| !away.is_empty());
-        let Some(away) = away else { return false };
+        let away = std::iter::once(&mut self.mailbox.messages).chain(steps).map(|m| m.adopt(packing)).find(|away| !away.is_empty());
+        let Some(away) = away else { return 0 };
         self.mailbox.messages.follow(&away);
         for step in self.history.iter_mut().chain(self.redo.iter_mut()) {
             step.mailbox.messages.follow(&away);
@@ -4591,7 +4619,16 @@ impl Session {
         if let Some(seen) = &mut self.counts_seen {
             seen.follow(&away);
         }
-        true
+        away.len()
+    }
+
+    /// Whether the word index has a file to be read back from once it is let go of
+    /// ([`Session::let_go_of_words`]): an encrypted mailbox's is only in memory.
+    pub fn words_come_back(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.path.as_ref().is_some_and(|path| crate::store::keeps_words(&crate::store::words_file(path)));
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// Let go of the content brought into messages, from the message after `from` (from the

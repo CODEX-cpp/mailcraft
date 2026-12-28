@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The header lines that stay on a message ([`HeaderLines`]): a list of `(name, value)` in what
-//! it does and how it is written, held as one piece of text. A mailbox keeps them for every
-//! message, and as a list of pairs of strings each line took two pieces of memory of its own and
-//! 48 bytes beside them (#2883).
+//! it does and how it is written, held as one piece of text: a mailbox keeps them for every
+//! message (#2883).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -84,6 +83,11 @@ impl<'a> Iterator for Iter<'a> {
 impl HeaderLines {
     pub fn iter(&self) -> Iter<'_> {
         Iter(self.0.as_deref().unwrap_or(""))
+    }
+
+    /// About how much they take in memory.
+    pub(crate) fn text_len(&self) -> usize {
+        self.0.len()
     }
 
     pub fn is_empty(&self) -> bool {

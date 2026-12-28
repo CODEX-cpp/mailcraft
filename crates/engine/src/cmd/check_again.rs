@@ -155,7 +155,7 @@ pub(crate) fn source_copy(mb: &Mailbox, id: Id) -> Option<(Id, bool)> {
 /// move called off), with no copy of its own on a server. Let go of, so that Check again may be
 /// asked, and so that it waits for nothing.
 pub(crate) fn settle(mb: &mut Mailbox) {
-    let stale: Vec<Id> = mb.messages.values().filter(|m| stale(mb, m)).map(|m| m.id).collect();
+    let stale: Vec<Id> = mb.messages.with(mailcraft_model::messages::Trait::Original).filter(|m| stale(mb, m)).map(|m| m.id).collect();
     for id in stale {
         if let Ok(m) = mb.message_mut(id) {
             (m.original_wanted, m.refetch) = (false, false);

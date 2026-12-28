@@ -21,6 +21,11 @@ impl<T> Rare<T> {
         self.0.take().and_then(|kept| *kept)
     }
 
+    /// What is there, to change it (`Option::as_mut`, without making room for what isn't there).
+    pub fn as_mut(&mut self) -> Option<&mut T> {
+        self.0.as_deref_mut().and_then(Option::as_mut)
+    }
+
     /// What is there.
     pub fn into_option(self) -> Option<T> {
         self.0.and_then(|kept| *kept)

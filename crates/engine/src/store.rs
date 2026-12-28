@@ -1178,8 +1178,8 @@ fn release(live: &mut HashMap<Digest, u32>, parts: &Parts, gone: &mut HashSet<Di
     }
 }
 
-/// A mailbox as it was opened, to know it again without keeping it: its messages by where they
-/// are in memory (a message that changes moves, see [`Entry`]), the rest by its SHA-256.
+/// A mailbox as it was opened, to know it again without keeping it: its messages by their
+/// stamps (a message that changes has another, see [`Entry`]), the rest by its SHA-256.
 struct Loaded {
     messages: Vec<(Id, mailcraft_model::Stamp)>,
     rest: Digest,
@@ -2181,10 +2181,18 @@ pub fn open_with(path: &Path, progress: &OpenProgress) -> Result<Opened, String>
 /// opened and closed without a change would otherwise put them there again at every opening.
 pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, String> {
     let old = crate::store_before::format_on_disk(path).is_some_and(|f| f < INDEX_VERSION);
-    let opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
-    let old = old || lock(&shared(path).state).disk.as_ref().is_some_and(|d| d.lightened);
-    if old && let Err(e) = save(path, &opened.mailbox) {
+    let launch = Launch { checks_later: true, rows: Some(OPENING_ROWS), as_it_is: false };
+    let mut opened = open_as(path, progress, launch)?;
+    let lightened = lock(&shared(path).state).disk.as_ref().is_some_and(|d| d.lightened);
+    if (old || lightened)
+        && let Err(e) = save(path, &opened.mailbox)
+    {
         log::warn!("{}: couldn't be written in this version's format yet ({e}); it opens as it is", path.display());
+        // (Its lines moved for less memory alone, #2883: without that it is still added to a
+        // change at a time, where there is no room to write it whole.)
+        if lightened {
+            opened = open_as(path, progress, Launch { as_it_is: true, ..launch })?;
+        }
     }
     // (What a change of its encryption, cut short, left beside it is told, and stays.)
     convert::look_beside(path);
@@ -2200,6 +2208,8 @@ struct Launch {
     /// Bodies are brought into memory only for this many of the Inbox's newest messages (within
     /// the budget); `None`: for the newest mail of the whole mailbox, as far as the budget goes.
     rows: Option<usize>,
+    /// Its header lines stay where the file has them ([`lighten`]).
+    as_it_is: bool,
 }
 
 /// The Inbox's newest messages whose bodies a window brings in as it opens a mailbox: more than
@@ -2490,23 +2500,37 @@ fn read_beside(pack: &Mutex<pack::Writer>, at: pack::Loc, r: &Ref) -> Option<Vec
 
 /// A message read from a file a version before #2883 wrote, which kept signatures nothing asks for
 /// on it: they are put with its other lines, its block brought in from its pack for that
-/// ([`stash_block`] then puts it away again). One whose block can't be read stays as it is.
+/// with a new one written in its place. One whose block can't be read, or written, stays as it is.
 fn lighten((parsed, fp): (Parsed, Fp), pack: Option<&Mutex<pack::Writer>>) -> (Parsed, Fp) {
     let (mut m, mut wire) = match parsed {
         Parsed::Message(m, wire) => (m, wire),
         other => return (other, fp),
     };
     if let Some(pack) = pack
-        && !mailcraft_model::headers::stay_as_split(&m.headers)
+        && mailcraft_model::headers::hold_idle_signature(&m.headers)
         && let Some(named) = wire.as_ref().and_then(|w| w.header_wire())
         && let (Some(at), Some(r)) = (named.at, parse_ref(&named.name()))
         && let Some(block) = read_beside(pack, at, &r).and_then(|bytes| mailcraft_model::HeaderBlock::read(&bytes))
     {
-        let m = mailcraft_model::Mail::make_mut(&mut m);
-        m.header_block = block;
-        m.split_headers();
-        if let Some(w) = &mut wire {
-            w.headers = None;
+        let mut light = (*m).clone();
+        light.header_block = block;
+        light.split_headers();
+        let data = &light.header_block.data;
+        // (One with no room in its block for them would be written anew at every opening.)
+        if mailcraft_model::headers::hold_idle_signature(&light.headers) || data.len() <= BLOCK_INLINE_MAX {
+            return (Parsed::Message(m, wire), fp);
+        }
+        // Its lines are only named otherwise once they are written: until then the message names
+        // the pack that has them.
+        let r = Ref::of(data);
+        match lock(pack).place(&r, Some(data)) {
+            Ok(Some(at)) => {
+                light.header_block = mailcraft_model::HeaderBlock { data: Arc::default(), kept: Some(r.to_model()) };
+                m = mailcraft_model::Mail::new(light);
+                wire.get_or_insert_default().headers = Some(HeaderWire { hash: r.hash.hex(), len: r.len, at: Some(at) });
+            }
+            Ok(None) => {}
+            Err(e) => log::warn!("a message's signatures couldn't be put with its other header lines ({e}); they stay with it"),
         }
     }
     (Parsed::Message(m, wire), fp)
@@ -2592,7 +2616,10 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     // that only reads it (the command line, an agent) puts nothing beside it, and holds the
     // blocks as before.
     let stash_dir = Some(blob_dir(file)).filter(|dir| {
-        launch.rows.is_some() && !fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) && (make_dir(dir).is_ok() || dir.is_dir())
+        launch.rows.is_some()
+            && !launch.as_it_is
+            && !fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink())
+            && (dir.is_dir() || (old && make_dir(dir).is_ok()))
     });
     let stash = stash_dir.as_deref().map(|dir| Mutex::new(pack::Writer::stashing(dir)));
     let mut items: Vec<(Key, index::Item)> = replayed.items.into_iter().collect();
@@ -2862,6 +2889,19 @@ pub fn body_budget() -> u64 {
     }
 }
 
+/// [`body_budget`] for a host that keeps no word index (the command line, a phone): its searches
+/// read the bodies, so more of them are kept in memory, [`content_ceiling`] at the most.
+fn unindexed_body_budget() -> u64 {
+    #[cfg(test)]
+    if TEST_BUDGET.get() > 0 {
+        return body_budget();
+    }
+    match DEVICE_BUDGET.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => content_ceiling(),
+        device => device.min(content_ceiling()),
+    }
+}
+
 /// The engine's own budget, whatever the device says: a sixteenth of the machine's memory,
 /// [`FALLBACK_BUDGET`] when that can't be read, and never more than [`MAX_CONTENT`]. The newest
 /// mail gets it; the rest is read when it is wanted.
@@ -2930,12 +2970,12 @@ thread_local! {
 const MIN_JSON_ITEMS: usize = 250_000;
 
 /// Most items (messages, contacts, events, tasks, accounts, folders and categories) a mailbox is
-/// read with from JSON: what [`body_budget`] allows four times over at the least a kilobyte an item,
+/// read with from JSON: what [`content_ceiling`] allows four times over at the least a kilobyte an item,
 /// and never fewer than [`MIN_JSON_ITEMS`],
 /// which a one-line `{}` message already costs. A file with more is refused while it is read, not
 /// after it has used the memory.
 pub(crate) fn max_json_items() -> usize {
-    usize::try_from(body_budget().saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
+    usize::try_from(content_ceiling().saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
 }
 
 /// Bytes of parsed values (every list element, map entry and compound value of the mailbox, at any
@@ -3188,7 +3228,7 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
     // file can name the same large content for a million bodies.
     let mut slots: Vec<(Ref, u32)> = Vec::new();
     let mut index: HashMap<Ref, usize> = HashMap::new();
-    let mut budget = body_budget();
+    let mut budget = if launch.rows.is_some() { body_budget() } else { unindexed_body_budget() };
     let mut uncounted: HashMap<Digest, u32> = HashMap::new();
     // `want` borrows the slots it fills: it lives in a block of its own, which ends the borrow.
     let plan = {
@@ -3817,6 +3857,10 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
     st.ahead = None;
     if seq < st.newest {
         return Ok(Saved { unchanged: true, ..Saved::default() });
+    }
+    // What is in memory is less than the mailbox: never written over the file that has it all.
+    if mailcraft_model::messages::memory_damaged() {
+        return Err(format!("{}: part of the mail in memory was damaged; nothing is saved until MailCraft is started again", path.display()));
     }
     // (Nothing of an online archive is written: it is read from its server while connected, #1818.
     // Worked out only for a save that writes, #1834 review.)

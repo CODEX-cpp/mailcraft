@@ -129,6 +129,13 @@ pub fn stay_as_split(headers: &HeaderLines) -> bool {
     })
 }
 
+/// Whether `headers` hold a signature nothing asks for ([`split`] leaves none on a message whose
+/// block has room for it).
+pub fn hold_idle_signature(headers: &HeaderLines) -> bool {
+    let one_click = offers_one_click(headers.iter().map(|(name, _)| name));
+    headers.iter().any(|(name, _)| idle_signature(name, one_click))
+}
+
 /// Whether a message with lines of these names offers to be left in one click (RFC 8058).
 fn offers_one_click<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
     names.any(|name| name.eq_ignore_ascii_case("List-Unsubscribe-Post"))

@@ -1652,11 +1652,13 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         // Only what was queued with Send goes; a message moved here is held until Send Again (#607).
         // (Never a preview: it would go out as the message, #653. Opening it fetches the rest.)
         // (Not what waits for its Send time, #950.)
-        if m.account == account && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
+        if m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
             outbox.push(m.as_ref().clone());
         }
     }
-    for k in s.mailbox.messages.known().filter(|k| k.account == account && k.uid != 0) {
+    // (By the folder, whatever account a message says it is of: the server has it there.)
+    let its: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.account == account).map(|f| f.id).collect();
+    for k in s.mailbox.messages.known().filter(|k| k.uid != 0 && its.contains(&k.folder)) {
         known.entry(k.folder).or_default().push(k.uid);
     }
     // What waits to be moved or deleted on the server is there still: known, so that it doesn't

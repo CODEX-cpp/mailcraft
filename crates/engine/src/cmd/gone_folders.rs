@@ -157,7 +157,8 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     let mut by_message_id: HashMap<&str, Vec<Id>> = HashMap::new();
     let mut held: HashMap<Id, Vec<Id>> = HashMap::new();
     // (Every message in a gone folder, whatever account it says it is of.)
-    for m in mb.messages.values() {
+    let in_these = mb.messages.known().filter(|k| holds_copies.contains_key(&k.folder) || gone.contains(&k.folder));
+    for m in in_these.filter_map(|k| mb.messages.get(&k.id)) {
         if let Some(remote) = holds_copies.get(&m.folder)
             && m.uid != 0
             && !waiting.contains(&m.id)

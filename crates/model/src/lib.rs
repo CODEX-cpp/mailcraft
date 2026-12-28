@@ -80,7 +80,7 @@ pub mod sender_warnings;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
-mod shared;
+pub mod shared;
 pub mod shown;
 mod sign_in_wait;
 pub mod signature;

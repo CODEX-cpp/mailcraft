@@ -15,6 +15,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 const MAX_WORDS: usize = 65_536;
 /// Most bytes of a word that is looked for among the others.
 const MAX_WORD: usize = 512;
+/// Words there are at least before those no message has any more are looked for.
+const FEW: usize = 1024;
 /// How many words are turned away between two looks for those no message has any more.
 const LOOK_AGAIN: usize = 4096;
 
@@ -25,6 +27,8 @@ pub struct Shared(Arc<str>);
 #[derive(Default)]
 struct Pool {
     words: HashSet<Arc<str>>,
+    /// How many words there may be before those nobody has are let go of.
+    look_at: usize,
     turned_away: usize,
 }
 
@@ -36,24 +40,42 @@ impl Pool {
         let word: Arc<str> = text.into();
         if self.words.len() >= MAX_WORDS {
             if self.turned_away == 0 {
-                self.words.retain(|w| Arc::strong_count(w) > 1);
+                self.forget_unused();
             }
             self.turned_away = (self.turned_away + 1) % LOOK_AGAIN;
+        }
+        if self.words.len() >= self.look_at.max(FEW) {
+            self.forget_unused();
         }
         if self.words.len() < MAX_WORDS {
             self.words.insert(word.clone());
         }
         word
     }
+
+    fn forget_unused(&mut self) {
+        self.words.retain(|w| Arc::strong_count(w) > 1);
+        self.look_at = self.words.len().saturating_mul(2);
+    }
+}
+
+fn pool() -> std::sync::MutexGuard<'static, Pool> {
+    static POOL: OnceLock<Mutex<Pool>> = OnceLock::new();
+    POOL.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Lets go of the words nothing has any more: what a message or an account that is gone said
+/// doesn't stay in memory for its sake.
+pub fn forget_unused() {
+    pool().forget_unused();
 }
 
 impl Shared {
     pub fn new(text: &str) -> Shared {
-        static POOL: OnceLock<Mutex<Pool>> = OnceLock::new();
         if text.is_empty() || text.len() > MAX_WORD {
             return Shared(text.into());
         }
-        Shared(POOL.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner).word(text))
+        Shared(pool().word(text))
     }
 
     pub fn as_str(&self) -> &str {
@@ -170,3 +192,7 @@ impl<'de> Deserialize<'de> for Shared {
         String::deserialize(d).map(Shared::from)
     }
 }
+
+#[cfg(test)]
+#[path = "shared_tests.rs"]
+mod tests;

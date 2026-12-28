@@ -242,8 +242,7 @@ struct Key {
 }
 
 struct Entry {
-    /// The message the blocks were made from. Keeping it keeps its address its own: a message
-    /// that is edited is a new one.
+    /// The message the blocks were made from. A message that is edited is a new one.
     message: mailcraft_model::Mail,
     place: Place,
     doc: Arc<Doc>,

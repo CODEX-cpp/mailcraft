@@ -45,6 +45,13 @@ const SLICE: usize = 256;
 /// unread is packed.
 const LOOK: f64 = 5.0;
 
+/// Seconds between two looks at the most: while they find nothing to pack, each waits twice as
+/// long as the one before.
+const LOOK_MOST: f64 = 60.0;
+
+/// The chunks being packed on another thread.
+type Packed = std::sync::mpsc::Receiver<mailcraft_model::messages::Packing>;
+
 /// Milliseconds between one chunk packed and the next, so that no frame waits for two.
 const NEXT_CHUNK: f64 = 100.0;
 
@@ -69,6 +76,9 @@ pub struct OutOfSight {
     /// When the next look at which mail was read is due, and the next chunk to pack.
     mail_look: f64,
     mail_next: Option<f64>,
+    /// How long the next look waits, in seconds, past [`LOOK`].
+    mail_wait: f64,
+    packing: Option<Packed>,
 }
 
 impl OutOfSight {
@@ -131,8 +141,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         if app.out_of_sight.since.is_some() && !app.session.view.search.trim().is_empty() {
             app.session.wake_words();
         }
-        let OutOfSight { searched, mail_look, mail_next, .. } = app.out_of_sight;
-        app.out_of_sight = OutOfSight { searched, mail_look, mail_next, ..OutOfSight::default() };
+        let OutOfSight { searched, mail_look, mail_next, mail_wait, packing, .. } = std::mem::take(&mut app.out_of_sight);
+        app.out_of_sight = OutOfSight { searched, mail_look, mail_next, mail_wait, packing, ..OutOfSight::default() };
         unsearched(app, ctx, crate::now_ms());
         return;
     }
@@ -144,17 +154,66 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 /// by itself when something reads it. A Send/Receive or a save that goes over all of it
 /// has it unpacked meanwhile, and doesn't keep it so.
 pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
+    if let Some(packing) = &app.out_of_sight.packing {
+        match packing.try_recv() {
+            Ok(packed) => {
+                app.session.adopt_packed(&packed);
+                (app.out_of_sight.packing, app.out_of_sight.mail_next) = (None, Some(now + NEXT_CHUNK));
+            }
+            // (The thread asks for a repaint once it is done.)
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => app.out_of_sight.packing = None,
+        }
+    }
     if now >= app.out_of_sight.mail_look {
         app.session.look_at_mail();
-        app.out_of_sight.mail_look = now + LOOK * 1000.0;
+        app.out_of_sight.mail_look = now + LOOK.max(app.out_of_sight.mail_wait) * 1000.0;
+        app.out_of_sight.mail_wait = (LOOK.max(app.out_of_sight.mail_wait) * 2.0).min(LOOK_MOST);
         app.out_of_sight.mail_next = Some(now);
     }
     if app.out_of_sight.mail_next.is_some_and(|at| now >= at) {
-        let more = app.session.put_mail_away(1);
-        app.out_of_sight.mail_next = more.then_some(now + NEXT_CHUNK);
+        let packing = app.session.mail_to_pack(1);
+        app.out_of_sight.mail_next = None;
+        if !packing.is_empty() {
+            app.out_of_sight.mail_wait = LOOK;
+            pack(app, ctx, packing, now);
+        }
     }
-    let due = app.out_of_sight.mail_next.unwrap_or(app.out_of_sight.mail_look).min(app.out_of_sight.mail_look);
-    ctx.request_repaint_after(std::time::Duration::from_secs_f64(((due - now) / 1000.0).clamp(0.02, LOOK)));
+    if app.out_of_sight.packing.is_none() {
+        let due = app.out_of_sight.mail_next.unwrap_or(app.out_of_sight.mail_look).min(app.out_of_sight.mail_look);
+        crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(((due - now) / 1000.0).clamp(0.02, LOOK_MOST)));
+    }
+}
+
+/// Packs on a thread of its own, so that no frame waits for it; here where there are none (the
+/// browser, or a system that gives no more).
+fn pack(app: &mut MailApp, ctx: &egui::Context, packing: mailcraft_model::messages::Packing, now: f64) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (send, receive) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let started = std::thread::Builder::new().name("pack-mail".into()).spawn(move || {
+            let mut packing = packing;
+            packing.pack();
+            let _ = send.send(packing);
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        });
+        match started {
+            Ok(_) => app.out_of_sight.packing = Some(receive),
+            Err(e) => {
+                log::warn!("mail can't be packed in memory now: {e}");
+                app.out_of_sight.mail_next = Some(now + LOOK_MOST * 1000.0);
+            }
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        let mut packing = packing;
+        packing.pack();
+        app.session.adopt_packed(&packing);
+        app.out_of_sight.mail_next = Some(now + NEXT_CHUNK);
+    }
 }
 
 /// The window in sight, at the time `now`: the word index goes once nothing was searched for
@@ -166,6 +225,12 @@ pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
         return;
     }
     if app.session.word_index() == mailcraft_engine::WordIndex::Off {
+        return;
+    }
+    // (One that is only in memory would be built again from every message.)
+    if !app.session.words_come_back() {
+        app.out_of_sight.searched = Some(now);
+        crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(UNSEARCHED));
         return;
     }
     let since = *app.out_of_sight.searched.get_or_insert(now);

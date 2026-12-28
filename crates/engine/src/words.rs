@@ -1532,11 +1532,12 @@ impl Words {
         }
     }
 
-    /// Wait for the background to finish, `most` at the longest: a search that brings back an index
-    /// let go of is answered from it, rather than from the messages one by one (#2883).
+    /// Wait for the index's file to be read, `most` at the longest: a search that brings back an
+    /// index let go of is answered from it, rather than from the messages one by one (#2883). (What
+    /// came since is read into it afterwards.)
     pub fn wait_at_most(&mut self, most: std::time::Duration) {
         let began = std::time::Instant::now();
-        while self.thread.as_ref().is_some_and(|t| !t.is_finished()) && began.elapsed() < most {
+        while self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.lock().is_none() && began.elapsed() < most {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }

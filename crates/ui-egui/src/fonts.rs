@@ -526,7 +526,7 @@ const COUSINS: [(&str, &[&str]); 17] = [
     ("courier new", &["liberation mono", "cousine"]),
     ("verdana", &["dejavu sans"]),
     ("courier", &["courier new", "liberation mono", "cousine"]),
-    ("geneva", &["verdana"]),
+    ("geneva", &["verdana", "dejavu sans"]),
     ("carlito", &["calibri"]),
     ("calibri", &["carlito"]),
     ("helvetica", &["arial", "liberation sans", "arimo"]),

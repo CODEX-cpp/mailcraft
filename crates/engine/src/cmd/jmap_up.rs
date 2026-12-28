@@ -29,6 +29,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use mailcraft_model::messages::{AtHand, Chunk, Known, Trait, name_hash};
 use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapMailResult, JmapOutcome, MAX_SENDS, SendOutcome, ServerMessage};
 use mailcraft_model::{FlagStatus, FolderKind, Id, Mailbox, Message, Queued};
 
@@ -70,7 +71,17 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
     };
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let mailboxes = mailboxes_of(mb, account);
-    for m in mb.messages.of_account(account).filter(|m| m.account == account && Some(m.folder) != outbox) {
+    // (Mail put away is unpacked only where a message has something to say: this is asked over and
+    // over while a window is open, #2883.)
+    let names: HashMap<Id, _> = mailboxes.iter().map(|(folder, mailbox)| (*folder, name_hash(mailbox))).collect();
+    let moved =
+        |k: &Known| k.account == account && k.server.is_some() && !k.gone && names.get(&k.folder).is_some_and(|name| Some(*name) != k.server_folder);
+    let may_have = |c: &Chunk| match c.at_hand() {
+        AtHand::Known(known) => c.may_be_of(account) && (c.may_have(Trait::Marks) || known.iter().any(moved)),
+        AtHand::Whole(_) => true,
+    };
+    let messages = mb.messages.asked_of(may_have);
+    for m in messages.filter(|m| m.account == account && Some(m.folder) != outbox) {
         let Some(server) = m.server.as_ref().filter(|server| !server.gone && is_id(&server.id)) else { continue };
         if let Some(keywords) = keywords_of(m, server) {
             note(&|| keywords.clone());

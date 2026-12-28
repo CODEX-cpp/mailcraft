@@ -69,8 +69,18 @@ pub(crate) fn is_id(id: &str) -> bool {
 /// the mailboxes `only` names, when it names some (a run that reads a few).
 pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: usize) -> Vec<JmapKnown> {
     let wanted = |mailbox: &str| only.is_none_or(|only| only.iter().any(|id| id == mailbox));
+    // The newest of each mailbox, by what is known of each message: only those are read (#2883).
+    let mut newest: HashMap<_, Vec<(i64, Id)>> = HashMap::new();
+    for k in mb.messages.known().filter(|k| k.account == account && k.server.is_some()) {
+        newest.entry(k.server_folder).or_default().push((k.received(), k.id));
+    }
+    let mut ids: Vec<Id> = Vec::new();
+    for mut there in newest.into_values() {
+        there.sort_unstable_by_key(|&at| Reverse(at));
+        ids.extend(there.into_iter().take(most).map(|(_, id)| id));
+    }
     let mut by_mailbox: HashMap<&str, Vec<(i64, Id, &str)>> = HashMap::new();
-    for m in mb.messages.of_account(account).filter(|m| m.account == account) {
+    for m in ids.into_iter().filter_map(|id| mb.message(id)) {
         let Some(server) = m.server.as_ref() else { continue };
         if is_id(&server.id) && is_id(&server.folder) && wanted(server.folder.as_str()) {
             by_mailbox.entry(server.folder.as_str()).or_default().push((m.received, m.id, server.id.as_str()));
@@ -101,9 +111,11 @@ pub(crate) fn fetch_queue(mb: &Mailbox, account: Id, most: usize, passed_over: &
     newest.sort_unstable_by_key(|k| Reverse((k.received(), k.id)));
     newest
         .into_iter()
+        .filter_map(|k| Some((k, mb.message(k.id)?)))
+        .filter(|(_, m)| m.server.as_ref().is_some_and(|s| is_id(&s.id)))
         .take(BACKGROUND_NEWEST)
-        .filter(|k| k.to_fetch)
-        .filter_map(|k| mb.message(k.id))
+        .filter(|(k, _)| k.to_fetch)
+        .map(|(_, m)| m)
         .filter(|m| super::graph_down::still_to_fetch(mb, m) && !m.incomplete)
         .filter_map(|m| m.server.as_ref())
         .filter(|s| is_id(&s.id) && limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))

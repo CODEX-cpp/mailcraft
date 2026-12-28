@@ -23,7 +23,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{Read, Write};
 use std::num::NonZeroU64;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak};
 
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::mail_handle::Life;
 use crate::sync::RemoteFlags;
 use crate::time::Timestamp;
-use crate::{ContentRef, Id, KeptBody, Mail, Message, Stamp};
+use crate::{ContentRef, FlagStatus, GmailCategory, Id, KeptBody, Mail, Message, Stamp};
 
 /// The messages of a chunk by id.
 pub type Held = BTreeMap<Id, Mail>;
@@ -46,6 +46,14 @@ const IDLE: u8 = 2;
 /// How many looks a chunk stays in memory whole at the most, read or not: something that goes over
 /// all of the mail every few seconds has it unpacked again, and doesn't keep it so.
 pub(crate) const LONGEST: u8 = 12;
+
+/// The most looks [`LONGEST`] grows to for a chunk that is read again each time it was put away
+/// though it was being read: twenty minutes' worth.
+const LONGEST_EVER: u8 = 240;
+
+/// A message with more than this beside its texts (addresses, header lines, references) stays as
+/// it is: a thousand of them are packed and compared at once, whoever wrote them.
+const HEAVY: usize = 16 * 1024;
 
 /// A body this long in memory was brought in from disk to be read, and is let go of by itself: it
 /// is kept beside, as one, never packed (and unpacked for every copy).
@@ -64,8 +72,13 @@ pub struct Chunk {
     base: Option<Base>,
     /// How many times [`Chunk::look`] found it unread since somebody last read it, up to [`IDLE`].
     unread: AtomicU8,
-    /// How many times it was looked at in memory whole, up to [`LONGEST`].
+    /// How many times it was looked at in memory whole, up to `longest`.
     looks: AtomicU8,
+    /// How many of those it stays at the most: [`LONGEST`], and longer each time it is put away
+    /// for that alone, so that what is on screen isn't unpacked every minute.
+    longest: u8,
+    /// Packing it was tried, and can't be done: not again until it changes.
+    refused: AtomicBool,
 }
 
 /// Messages packed together.
@@ -131,6 +144,14 @@ pub enum Trait {
     GmailMove = 1024,
     /// It is, or is to be, in a mailbox of its IMAP server's, whose number for it isn't known.
     Unnumbered = 2048,
+    /// It is flagged, or was and is complete.
+    Flagged = 4096,
+    /// It was sent as MIME, and the server's copy hasn't come down.
+    SentClear = 8192,
+    /// The bytes it came as are asked for.
+    Original = 16_384,
+    /// It is read, flagged, answered or forwarded here otherwise than its server last said.
+    Marks = 32_768,
 }
 
 impl Trait {
@@ -148,11 +169,18 @@ impl Trait {
             Trait::Flags => m.synced.is_some_and(|base| RemoteFlags { draft: base.draft, ..RemoteFlags::of(m, base.uid) } != base),
             Trait::Threadless => m.server.as_ref().is_some_and(|s| s.thread.is_empty() && !s.thread_asked),
             Trait::GmailMove => m.gmail_move_waiting().is_some(),
+            Trait::Flagged => m.flag != FlagStatus::None,
+            Trait::SentClear => m.sent_clear && m.server.is_none(),
+            Trait::Original => m.original_wanted,
+            Trait::Marks => m.server.as_ref().is_some_and(|s| {
+                let flagged = |flag| flag == FlagStatus::Flagged;
+                (m.read, flagged(m.flag), m.answered, m.forwarded) != (s.read.unwrap_or(false), flagged(s.flag), s.answered, s.forwarded)
+            }),
             Trait::Unnumbered => m.uid == 0 && (m.synced.is_some() || !m.placed.is_empty()),
         }
     }
 
-    const ALL: [Trait; 12] = [
+    const ALL: [Trait; 16] = [
         Trait::FollowUp,
         Trait::Snooze,
         Trait::Sending,
@@ -165,6 +193,10 @@ impl Trait {
         Trait::Threadless,
         Trait::GmailMove,
         Trait::Unnumbered,
+        Trait::Flagged,
+        Trait::SentClear,
+        Trait::Original,
+        Trait::Marks,
     ];
 }
 
@@ -184,6 +216,8 @@ pub struct Known {
     pub size: u64,
     /// When it was received, or else sent ([`Known::received`]).
     pub age: Timestamp,
+    pub gmail_category: Option<GmailCategory>,
+    pub read: bool,
     pub draft: bool,
     /// It has no received date: `age` is when it was sent.
     unreceived: bool,
@@ -217,6 +251,8 @@ impl Known {
             uid: m.uid,
             kept_whole: m.kept_whole(),
             message_id: (!m.message_id.is_empty()).then(|| name_hash(&m.message_id)),
+            gmail_category: m.gmail_category,
+            read: m.read,
             draft: m.draft,
         }
     }
@@ -244,7 +280,7 @@ pub fn name_hash(name: &str) -> NonZeroU64 {
 /// What is known of a chunk's messages without unpacking them.
 #[derive(Default)]
 struct About {
-    traits: u16,
+    traits: u32,
     /// In order.
     folders: Box<[Id]>,
     accounts: Box<[Id]>,
@@ -256,7 +292,7 @@ impl About {
     fn of(held: &Held) -> About {
         let sorted = |of: fn(&Message) -> Id| held.values().map(|m| of(m)).collect::<std::collections::BTreeSet<Id>>().into_iter().collect();
         About {
-            traits: Trait::ALL.into_iter().filter(|t| held.values().any(|m| t.of(m))).fold(0, |all, t| all | t as u16),
+            traits: Trait::ALL.into_iter().filter(|t| held.values().any(|m| t.of(m))).fold(0, |all, t| all | t as u32),
             folders: sorted(|m| m.folder),
             accounts: sorted(|m| m.account),
             known: held.values().map(|m| Known::of(m)).collect(),
@@ -347,12 +383,36 @@ fn packs(m: &Message) -> bool {
         && !m.original_bytes().is_some()
         && !m.sending
         && m.encrypt_with.is_none()
+        && m.encrypt != Some(true)
         && !m.sealed_draft
+        && m.blind_copies.is_empty()
         && !long(m)
+        && beside_texts(m) <= HEAVY
+}
+
+/// About how much `m` holds beside its texts.
+fn beside_texts(m: &Message) -> usize {
+    let people = [&m.to, &m.cc, &m.bcc, &m.reply_to].into_iter().map(|list| list.len()).fold(0, usize::saturating_add);
+    let lines = m.headers.text_len();
+    people.saturating_mul(64).saturating_add(lines).saturating_add(m.header_block.data.len()).saturating_add(m.read_header.len())
 }
 
 fn long(m: &Message) -> bool {
     m.body.text.len().max(m.body.html.as_ref().map_or(0, |h| h.len())).max(m.hidden_text.len()) > LONG
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A message that comes back from a pack otherwise than it was.
+    pub(crate) static TEST_ODD: std::cell::Cell<Id> = const { std::cell::Cell::new(0) };
+}
+
+static DAMAGED: AtomicBool = AtomicBool::new(false);
+
+/// Whether messages put away couldn't be read back, which only memory gone bad explains: what is
+/// in memory is then less than the mailbox, and is never written over its file.
+pub fn memory_damaged() -> bool {
+    DAMAGED.load(Ordering::Relaxed)
 }
 
 impl Pack {
@@ -363,7 +423,11 @@ impl Pack {
         if let Some(back) = last.upgrade() {
             return back;
         }
-        let back = Arc::new(self.unpack().unwrap_or_default());
+        let back = Arc::new(self.unpack().unwrap_or_else(|| {
+            // Its messages are in the mailbox's file, which is written no more ([`memory_damaged`]).
+            DAMAGED.store(true, Ordering::Relaxed);
+            Held::new()
+        }));
         *last = Arc::downgrade(&back);
         back
     }
@@ -378,6 +442,10 @@ impl Pack {
         let back = messages.into_iter().zip(&self.lives).map(|((mut m, outside), (id, life))| {
             outside.put(&mut m);
             m.fit();
+            #[cfg(test)]
+            if TEST_ODD.get() == *id {
+                m.subject = "odd".into();
+            }
             (*id, Mail::again(life.clone(), m))
         });
         Some(back.collect())
@@ -417,29 +485,26 @@ impl Away {
         let json = serde_json::to_vec(&written).ok()?;
         let mut packer = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(3));
         packer.write_all(&json).ok()?;
-        let pack = Pack {
+        let mut pack = Pack {
             packed: packer.finish().ok()?.into_boxed_slice(),
             len: json.len(),
             lives: go.iter().map(|(id, m)| (**id, m.life())).collect(),
             back: Mutex::default(),
         };
         let back = pack.unpack()?;
-        let mut away = Away {
-            pack: Arc::new(pack),
-            about: About::of(held),
-            loose: stay.into_iter().map(|(id, m)| (*id, m.clone())).collect(),
-            gone: Vec::new(),
-        };
         let odd: Vec<Id> = go.iter().filter(|(id, m)| back.get(*id).is_none_or(|b| b.as_ref() != m.as_ref())).map(|(id, _)| **id).collect();
-        if odd.is_empty() {
-            return Some(away);
-        }
         if odd.len() > go.len() / 8 {
             return None;
         }
-        // Those that don't come back the same are kept beside, over what the packed ones say.
-        away.loose.extend(odd.iter().filter_map(|id| held.get(id).map(|m| (*id, m.clone()))));
-        Some(away)
+        // Those that don't come back the same are kept beside, over what the packed ones say; and
+        // the pack isn't of them as they are, so that it is never taken for them, now or once the
+        // chunk is packed again over it ([`Away::over`]).
+        for (_, life) in pack.lives.iter_mut().filter(|(id, _)| odd.contains(id)) {
+            *life = Arc::default();
+        }
+        let mut loose: Held = stay.into_iter().map(|(id, m)| (*id, m.clone())).collect();
+        loose.extend(odd.iter().filter_map(|id| held.get(id).map(|m| (*id, m.clone()))));
+        Some(Away { pack: Arc::new(pack), about: About::of(held), loose, gone: Vec::new() })
     }
 
     fn open(&self) -> Open {
@@ -460,7 +525,17 @@ impl Away {
 
 impl Chunk {
     pub(crate) fn new(held: Held) -> Chunk {
-        Chunk { life: Arc::default(), held, away: None, unpacked: OnceLock::new(), base: None, unread: AtomicU8::new(0), looks: AtomicU8::new(0) }
+        Chunk {
+            life: Arc::default(),
+            held,
+            away: None,
+            unpacked: OnceLock::new(),
+            base: None,
+            unread: AtomicU8::new(0),
+            looks: AtomicU8::new(0),
+            longest: LONGEST,
+            refused: AtomicBool::new(false),
+        }
     }
 
     /// To know this state of the chunk again, put away meanwhile or not.
@@ -477,7 +552,7 @@ impl Chunk {
     pub(crate) fn make_mut(this: &mut Arc<Chunk>) -> &mut Held {
         let own = Arc::make_mut(this);
         own.life = Arc::default();
-        (*own.unread.get_mut(), *own.looks.get_mut()) = (0, 0);
+        (*own.unread.get_mut(), *own.looks.get_mut(), *own.refused.get_mut()) = (0, 0, false);
         if let Some(away) = own.away.take() {
             let open = own.unpacked.take().unwrap_or_else(|| away.open());
             own.held = open.held;
@@ -506,7 +581,7 @@ impl Chunk {
 
     /// Whether one of its messages may have `what`, asked without unpacking it.
     pub fn may_have(&self, what: Trait) -> bool {
-        self.away.as_ref().is_none_or(|a| a.about.traits & what as u16 != 0)
+        self.away.as_ref().is_none_or(|a| a.about.traits & what as u32 != 0)
     }
 
     /// Whether one of its messages may be in `folder`, asked without unpacking it.
@@ -594,34 +669,48 @@ impl Chunk {
         };
         one_more(&self.unread, IDLE);
         if !self.is_away() {
-            one_more(&self.looks, LONGEST);
+            one_more(&self.looks, self.longest);
         }
     }
 
     /// Whether it is to be put away: nobody read it between the last two looks, or it was in
     /// memory long enough.
     fn is_due(&self) -> bool {
-        self.unread.load(Ordering::Relaxed) >= IDLE || self.looks.load(Ordering::Relaxed) >= LONGEST
+        !self.refused.load(Ordering::Relaxed) && (self.is_idle() || self.looks.load(Ordering::Relaxed) >= self.longest)
+    }
+
+    fn is_idle(&self) -> bool {
+        self.unread.load(Ordering::Relaxed) >= IDLE
+    }
+
+    /// Whether [`Chunk::put_away`] has something to do.
+    pub(crate) fn is_to_put_away(&self) -> bool {
+        self.is_due() && !self.is_away()
     }
 
     /// The same chunk with its messages packed, when nobody read it between the last two looks,
     /// and they can be.
     pub(crate) fn put_away(&self) -> Option<Chunk> {
-        if !self.is_due() || self.is_away() {
+        if !self.is_to_put_away() {
             return None;
         }
         let away = match &self.away {
             Some(away) => away.clone(),
             None => {
                 let little = self.base.as_ref().and_then(|b| Away::over(&self.held, &b.pack));
-                Arc::new(little.or_else(|| Away::of(&self.held))?)
+                let Some(away) = little.or_else(|| Away::of(&self.held)) else {
+                    self.refused.store(true, Ordering::Relaxed);
+                    return None;
+                };
+                Arc::new(away)
             }
         };
         Some(self.as_away(away))
     }
 
     fn as_away(&self, away: Arc<Away>) -> Chunk {
-        Chunk { life: self.life.clone(), away: Some(away), unread: AtomicU8::new(IDLE), ..Chunk::new(Held::new()) }
+        let longest = if self.is_idle() { LONGEST } else { self.longest.saturating_mul(4).min(LONGEST_EVER) };
+        Chunk { life: self.life.clone(), away: Some(away), unread: AtomicU8::new(IDLE), longest, ..Chunk::new(Held::new()) }
     }
 
     /// The same chunk put away as what differs from `other`, another state of it put away, when
@@ -666,7 +755,7 @@ impl Clone for Chunk {
             }
             _ => (Held::clone(self), self.base()),
         };
-        Chunk { life: self.life.clone(), base, ..Chunk::new(held) }
+        Chunk { life: self.life.clone(), base, longest: self.longest, ..Chunk::new(held) }
     }
 }
 

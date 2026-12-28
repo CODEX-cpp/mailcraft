@@ -91,6 +91,11 @@ pub(crate) struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
+    /// This walk from its beginning.
+    fn again(&self) -> Search<'a> {
+        Search::new(&self.dirs, self.groups, self.cap).with_emoji(self.emoji_names)
+    }
+
     pub(crate) fn new(dirs: &[PathBuf], groups: &'a [&'a [&'a str]], cap: u64) -> Search<'a> {
         Search { dirs: dirs.to_vec(), groups, cap, found: None, next: 0, total: 0, faces: Vec::new(), emoji_names: &[], emoji: None }
     }
@@ -291,8 +296,11 @@ pub(crate) fn install_with(ctx: &egui::Context, fonts: &mut FontDefinitions, tex
         text.chars().filter(|c| !c.is_ascii() && !draws_nothing(*c) && !other_faces_have(fonts, &FontFamily::Proportional, *c)).collect();
     let faces = search.faces_for(&wanted, &[]);
     add(fonts, &faces);
-    ctx.add_plugin(Fallbacks { search: Some(search), faces, wanted, ..Default::default() });
+    ctx.add_plugin(Fallbacks { spare: Some(search.again()), search: Some(search), faces, wanted, ..Default::default() });
 }
+
+/// Reading threads that may fail before no more are started.
+const MOST_FAILED: u8 = 3;
 
 /// What a reading thread brings back: the walk, and the faces it read.
 type Read = (Search<'static>, BTreeMap<usize, Arc<FontData>>);
@@ -301,6 +309,9 @@ type Read = (Search<'static>, BTreeMap<usize, Arc<FontData>>);
 struct Fallbacks {
     /// The walk; a reading thread has it while it reads.
     search: Option<Search<'static>>,
+    /// The walk from its beginning, for when a reading thread ends without giving it back.
+    spare: Option<Search<'static>>,
+    failed: u8,
     /// (In a lock because a plugin has to be `Sync`.)
     reading: Option<Mutex<Receiver<Read>>>,
     /// The faces given to egui.
@@ -366,7 +377,18 @@ impl Fallbacks {
             }
             Err(TryRecvError::Empty) => {}
             // The thread ended without an answer: the letters it looked for stay boxes.
-            Err(TryRecvError::Disconnected) => self.reading = None,
+            Err(TryRecvError::Disconnected) => {
+                self.reading = None;
+                self.start_again();
+            }
+        }
+    }
+
+    /// The walk went with its thread: another is begun for the letters still to come.
+    fn start_again(&mut self) {
+        self.failed = self.failed.saturating_add(1);
+        if self.failed < MOST_FAILED {
+            self.search = self.spare.as_ref().map(Search::again);
         }
     }
 
@@ -384,15 +406,23 @@ impl Fallbacks {
             return;
         }
         let (send, receive) = std::sync::mpsc::channel();
-        let (ctx, window) = (ctx.clone(), ctx.viewport_id());
+        let repaint = ctx.clone();
+        // (Every window: which of them shows the letters isn't known here.)
+        let windows: Vec<egui::ViewportId> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
         let started = std::thread::Builder::new().name("fallback-fonts".into()).spawn(move || {
             let faces = search.faces_for_both(&emoji, wanted, &have);
             let _ = send.send((search, faces));
-            ctx.request_repaint_of(window);
+            for window in windows {
+                repaint.request_repaint_of(window);
+            }
+            repaint.request_repaint_of(egui::ViewportId::ROOT);
         });
         match started {
             Ok(_) => self.reading = Some(Mutex::new(receive)),
-            Err(e) => log::warn!("couldn't start reading the fallback fonts: {e}"),
+            Err(e) => {
+                log::warn!("couldn't start reading the fallback fonts: {e}");
+                self.start_again();
+            }
         }
     }
 }

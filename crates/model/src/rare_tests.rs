@@ -79,3 +79,12 @@ fn a_message_that_is_fitted_says_the_same() {
     assert_eq!(m, before);
     assert!(m.to.capacity() < 64 && m.subject.capacity() < 500);
 }
+
+#[test]
+fn asking_to_change_what_is_not_there_makes_no_room_for_it() {
+    let mut nothing: crate::Rare<u64> = None.into();
+    assert!(nothing.as_mut().is_none() && nothing.is_none());
+    let mut some: crate::Rare<u64> = Some(1).into();
+    *some.as_mut().unwrap() = 2;
+    assert_eq!(some, Some(2));
+}

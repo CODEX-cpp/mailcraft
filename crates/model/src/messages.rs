@@ -24,7 +24,7 @@ const SHIFT: u32 = 10;
 /// How many consecutive ids a chunk holds.
 pub const CHUNK: u64 = 1 << SHIFT;
 
-pub use crate::chunk::{AtHand, Chunk, ChunkStamp, Known, Trait, name_hash};
+pub use crate::chunk::{AtHand, Chunk, ChunkStamp, Known, Trait, memory_damaged, name_hash};
 
 fn chunk_of(id: Id) -> Id {
     id >> SHIFT
@@ -59,6 +59,23 @@ impl PartialEq for Originals {
 }
 
 impl Eq for Originals {}
+
+/// Chunks being packed on another thread ([`Messages::to_pack`]).
+#[derive(Default)]
+pub struct Packing(Vec<(Id, Arc<Chunk>, Option<Arc<Chunk>>)>);
+
+impl Packing {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Packs them. The map they are of goes on being read and changed.
+    pub fn pack(&mut self) {
+        for (_, chunk, packed) in &mut self.0 {
+            *packed = chunk.put_away().map(Arc::new);
+        }
+    }
+}
 
 fn of_server_folder(m: &crate::Message, account: Id, folder: &str) -> bool {
     m.account == account && m.server.as_ref().is_some_and(|s| s.folder == *folder)
@@ -152,6 +169,14 @@ impl Messages {
         }
     }
 
+    /// Takes away the messages of the accounts `gone` says yes to: chunks with none aren't unpacked.
+    pub fn remove_of(&mut self, gone: impl Fn(Id) -> bool) {
+        let gone: Vec<Id> = self.known().filter(|k| gone(k.account)).map(|k| k.id).collect();
+        for id in gone {
+            self.remove(&id);
+        }
+    }
+
     /// What is known of every message, in order of id, no chunk unpacked for it.
     pub fn known(&self) -> impl Iterator<Item = Known> {
         self.chunks.values().flat_map(|c| c.known())
@@ -165,6 +190,12 @@ impl Messages {
             .filter(move |k| k.account == account && k.server == hash)
             .filter_map(|k| self.get(&k.id))
             .filter(move |m| m.server.as_ref().is_some_and(|s| s.id == name))
+    }
+
+    /// The messages of the chunks `wanted` says yes to, in order of id: for a question asked of all
+    /// the mail again and again.
+    pub fn asked_of(&self, wanted: impl Fn(&Chunk) -> bool) -> impl Iterator<Item = &crate::Mail> {
+        self.chunks.values().filter(move |c| wanted(c)).flat_map(|c| c.asked().values())
     }
 
     /// The messages in `folder`, in order of id: chunks put away with none are passed over.
@@ -235,15 +266,33 @@ impl Messages {
         }
     }
 
+    /// Up to `most` chunks to be put away, for another thread to pack ([`Packing::pack`]) and
+    /// [`Messages::adopt`] to put in their place.
+    pub fn to_pack(&self, most: usize) -> Packing {
+        Packing(self.chunks.iter().filter(|(_, c)| c.is_to_put_away()).take(most).map(|(key, c)| (*key, c.clone(), None)).collect())
+    }
+
+    /// Puts in place the chunks another thread packed, those that didn't change meanwhile. What was
+    /// put away, for the copies of the map ([`Messages::follow`]).
+    pub fn adopt(&mut self, packing: &Packing) -> PutAway {
+        let mut out = PutAway::default();
+        for (key, was, packed) in &packing.0 {
+            let (Some(chunk), Some(packed)) = (self.chunks.get_mut(key), packed) else { continue };
+            // (One read since it was looked at last is read by somebody now: it waits.)
+            if Chunk::same(chunk, was) && chunk.is_to_put_away() {
+                *chunk = packed.clone();
+                out.0.insert(*key, packed.clone());
+            }
+        }
+        out
+    }
+
     /// Puts away the chunks nobody read between the last two looks, `most` of them at the most
     /// ([`Chunk`]). What was put away, for the copies of the map kept to undo to
     /// ([`Messages::follow`]).
     pub fn put_away(&mut self, most: usize) -> PutAway {
         let mut out = PutAway::default();
-        for (key, chunk) in &mut self.chunks {
-            if out.0.len() >= most {
-                break;
-            }
+        for (key, chunk) in self.chunks.iter_mut().filter(|(_, c)| c.is_to_put_away()).take(most) {
             if let Some(packed) = chunk.put_away() {
                 *chunk = Arc::new(packed);
                 out.0.insert(*key, chunk.clone());
@@ -505,6 +554,11 @@ pub struct Replaced {
 pub struct PutAway(BTreeMap<Id, Arc<Chunk>>);
 
 impl PutAway {
+    /// How many chunks.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

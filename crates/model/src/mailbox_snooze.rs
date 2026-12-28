@@ -331,7 +331,7 @@ impl Mailbox {
             .collect();
         let mut out = Settled::default();
         let mut fix: Vec<(Id, Option<Snooze>)> = Vec::new();
-        for m in self.messages.values() {
+        for m in self.messages.with(crate::messages::Trait::Snooze) {
             let Some(s) = *m.snooze else { continue };
             let in_snoozed = self.snoozed_folder(m.account) == Some(m.folder);
             match (s.waiting(), in_snoozed) {

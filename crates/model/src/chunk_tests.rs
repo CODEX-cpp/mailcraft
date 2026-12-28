@@ -238,3 +238,114 @@ fn questions_asked_again_and_again_dont_keep_mail_from_being_put_away() {
     ask(&messages);
     assert!(all_away(&messages), "asked without being unpacked");
 }
+
+/// A message that doesn't come back as it was is read from beside the pack, however often its
+/// chunk is changed and packed again.
+#[test]
+fn a_message_that_does_not_come_back_the_same_is_never_read_from_the_pack() {
+    let mut messages = mailbox(1000);
+    crate::chunk::TEST_ODD.set(500);
+    for id in [100, 101, 102] {
+        assert!(!away(&mut messages).is_empty() && all_away(&messages));
+        assert_eq!(**messages.get(&500).unwrap(), message(500));
+        Mail::make_mut(messages.get_mut(&id).unwrap()).read ^= true;
+        assert_eq!(**messages.get(&500).unwrap(), message(500));
+    }
+    crate::chunk::TEST_ODD.set(0);
+}
+
+/// Mail with thousands of addresses or lines stays as it is: it isn't packed by the hundred.
+#[test]
+fn heavy_mail_is_not_packed_and_a_chunk_that_cannot_be_is_not_tried_again() {
+    let mut messages = mailbox(1000);
+    for id in 1..=1000 {
+        let m = Mail::make_mut(messages.get_mut(&id).unwrap());
+        m.to = (0..2000).map(|n| crate::Address { email: format!("a{n}@example.org").into(), ..Default::default() }).collect();
+    }
+    assert!(away(&mut messages).is_empty());
+    assert!(messages.to_pack(usize::MAX).is_empty(), "not tried again as it is");
+    for id in 1..=1000 {
+        Mail::make_mut(messages.get_mut(&id).unwrap()).to = Vec::new();
+    }
+    assert!(!away(&mut messages).is_empty(), "once it changed it is");
+}
+
+/// What another thread packed is taken in only where nothing changed meanwhile.
+#[test]
+fn what_was_packed_meanwhile_is_not_put_over_what_changed() {
+    let mut messages = mailbox(3000);
+    (messages.look(), messages.look());
+    let mut packing = messages.to_pack(usize::MAX);
+    let packing = std::thread::spawn(move || {
+        packing.pack();
+        packing
+    })
+    .join()
+    .unwrap();
+    Mail::make_mut(messages.get_mut(&1).unwrap()).subject = "Changed".into();
+    let all = messages.chunks().len();
+    assert_eq!(messages.adopt(&packing).len(), all - 1);
+    assert_eq!(messages.get(&1).unwrap().subject, "Changed");
+    assert!(messages.values().skip(1).all(|m| **m == message(m.id)));
+}
+
+#[test]
+fn many_threads_read_one_chunk_put_away() {
+    let mut messages = mailbox(1000);
+    assert!(!away(&mut messages).is_empty());
+    let messages = &messages;
+    std::thread::scope(|scope| {
+        for from in 0..8u64 {
+            scope.spawn(move || {
+                (1..=1000).for_each(|n| assert_eq!(messages.get(&((n + from * 97) % 1000 + 1)).unwrap().id, (n + from * 97) % 1000 + 1))
+            });
+        }
+    });
+}
+
+/// Each question asked of the mail put away is answered as by the mail itself.
+#[test]
+fn every_trait_is_answered_alike_put_away_or_not() {
+    use crate::FlagStatus;
+    use crate::messages::Trait;
+    use crate::sync::ServerMessage;
+    let server = || ServerMessage { id: "S".into(), folder: "F".into(), thread: "T".into(), ..Default::default() };
+    let changes: Vec<(Trait, fn(&mut Message))> = vec![
+        (Trait::Flagged, |m| m.flag = FlagStatus::Complete),
+        (Trait::SentClear, |m| (m.sent_clear, m.server) = (true, Default::default())),
+        (Trait::Original, |m| m.original_wanted = true),
+        (Trait::Sending, |m| m.sending = true),
+        (Trait::Gone, |m| m.server.as_mut().unwrap().gone = true),
+        (Trait::Threadless, |m| m.server.as_mut().unwrap().thread = String::new()),
+        (Trait::Marks, |m| m.read = !m.server.as_ref().unwrap().read.unwrap_or(false)),
+        (Trait::Marks, |m| m.answered = true),
+        (Trait::Marks, |m| m.forwarded = true),
+    ];
+    for (what, change) in changes {
+        let mut messages = mailbox(3000);
+        for id in 1..=3000 {
+            let m = Mail::make_mut(messages.get_mut(&id).unwrap());
+            (m.server, m.uid, m.read) = (Some(server()).into(), 1, false);
+        }
+        change(Mail::make_mut(messages.get_mut(&1500).unwrap()));
+        assert!(messages.with(what).any(|m| m.id == 1500), "{what:?} in memory");
+        assert!(!away(&mut messages).is_empty());
+        let mut other = messages.clone();
+        assert!(messages.with(what).any(|m| m.id == 1500), "{what:?} put away");
+        assert!(other.with_mut(what).any(|m| m.id == 1500), "{what:?} to change");
+        let mut other = messages.clone();
+        other.remove_with(what, |m| m.id == 1500);
+        assert!(!other.contains_key(&1500) && other.len() == 2999, "{what:?} to take away");
+    }
+}
+
+#[test]
+fn the_messages_of_an_account_are_taken_away_without_unpacking_the_others() {
+    let mut messages = mailbox(5000);
+    Mail::make_mut(messages.get_mut(&3000).unwrap()).account = 9;
+    let _ = away(&mut messages);
+    let all = messages.chunks().len();
+    messages.remove_of(|account| account == 9);
+    assert!(messages.len() == 4999 && !messages.contains_key(&3000));
+    assert!(messages.chunks().values().filter(|c| c.is_away()).count() >= all - 1);
+}
