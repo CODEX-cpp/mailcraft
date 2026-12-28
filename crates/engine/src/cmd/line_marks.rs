@@ -10,7 +10,7 @@
 //! marks alone becomes what it says now. A path (`C:\reports`) stays, and nothing is guessed. An
 //! event whose document isn't kept is asked for again; a contact without its card is anyway
 //! ([`super::dav_contacts`]). Of a subscribed calendar nothing is kept: its file is asked for once
-//! more, whatever its server says of it having changed ([`mailcraft_ical::READER`]).
+//! more, whatever its server says of it having changed ([`super::calendar_subscribed`]).
 //!
 //! **No change of the owner's.** The mailbox's items are put right in place: nothing is noted for a
 //! server. Where a change waits to be sent, the server's copy it was made on is put right with it, so
@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactField};
-use mailcraft_model::remote::{EventChange, EventChangeKind};
+use mailcraft_model::remote::EventChangeKind;
 use mailcraft_model::{Contact, DavChange, Event, Id, Mailbox, Origin, PostalAddress, origin_of};
 
 use super::dav_sync::{keyed, raw, resource_of, tidy};
@@ -127,14 +127,14 @@ fn put_sent(card: &mut Contact, right: &[ContactField], was: &Contact, now: &Con
         if !f.differs(card, was) {
             f.copy(now, card);
         } else if *f == ContactField::Addresses {
-            // (Which part of an address, as it was read and as it is read now.)
-            let mut marks = Vec::new();
-            for (mut was, mut now) in was.addresses.iter().cloned().zip(now.addresses.iter().cloned()) {
-                marks.extend(address(&mut was).into_iter().zip(address(&mut now)).enumerate().map(|(i, (was, now))| (i, was.clone(), now.clone())));
-            }
-            for (i, part) in card.addresses.iter_mut().flat_map(|a| address(a).into_iter().enumerate()) {
-                if let Some((.., now)) = marks.iter().find(|(at, was, now)| *at == i && was == part && only_marks(was, now)) {
-                    part.clone_from(now);
+            // (An address the owner added went as new text, marks and all.)
+            let from = mailcraft_vcard::kept_addresses(&was.addresses, &card.addresses);
+            for (sent, at) in card.addresses.iter_mut().zip(from).filter_map(|(a, at)| Some((a, at?))) {
+                let (Some(mut was), Some(mut now)) = (was.addresses.get(at).cloned(), now.addresses.get(at).cloned()) else { continue };
+                for ((part, was), now) in address(sent).into_iter().zip(address(&mut was)).zip(address(&mut now)) {
+                    if part == was && only_marks(was, now) {
+                        part.clone_from(now);
+                    }
                 }
             }
         }
@@ -225,6 +225,29 @@ fn put_event(e: &mut Event, was: &Event, now: &Event, sent: bool) -> bool {
     any
 }
 
+/// [`put_event`] for event `id` and all that is noted of a change of it that waits.
+fn put_event_and_changes(mailbox: &mut Mailbox, id: Id, was: &Event, now: &Event) {
+    if let Ok(e) = mailbox.event_mut(id) {
+        put_event(e, was, now, false);
+    }
+    for change in mailbox.event_changes.iter_mut().filter(|c| c.event == id) {
+        if let Some(base) = change.base.as_deref_mut() {
+            put_event(base, was, now, false);
+        }
+        for e in &mut change.tried {
+            put_event(e, was, now, true);
+        }
+    }
+}
+
+/// The server's version `theirs` of event `id` came, for which the change at `at` waits: what that
+/// was made on is put right from it where no document was kept to do so by.
+pub(super) fn put_waiting(mailbox: &mut Mailbox, id: Id, at: usize, theirs: &Event) {
+    if let Some(base) = mailbox.event_changes.get(at).and_then(|c| c.base.as_deref()).filter(|b| marked_event(b)).cloned() {
+        put_event_and_changes(mailbox, id, &base, theirs);
+    }
+}
+
 /// The events of the document kept for `href`, by the names they are kept under.
 fn document(s: &Session, file: &Path, account: Id, href: &str) -> Option<HashMap<String, Event>> {
     let raw = raw::read(file, account, href, "")?;
@@ -261,18 +284,7 @@ fn events(s: &mut Session) -> usize {
             continue;
         }
         done = done.saturating_add(1);
-        if let Ok(e) = s.mailbox.event_mut(id) {
-            put_event(e, &was, now, false);
-        }
-        let of_it = |c: &&mut EventChange| c.event == id;
-        for change in s.mailbox.event_changes.iter_mut().filter(of_it) {
-            if let Some(base) = change.base.as_deref_mut() {
-                put_event(base, &was, now, false);
-            }
-            for e in &mut change.tried {
-                put_event(e, &was, now, true);
-            }
-        }
+        put_event_and_changes(&mut s.mailbox, id, &was, now);
         // (Whoever took the marks out by hand has nothing left to send.)
         let Some(here) = s.mailbox.event(id).cloned() else { continue };
         let offset_at = super::remote::offset_of(s);
