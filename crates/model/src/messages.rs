@@ -185,11 +185,15 @@ impl Messages {
         out
     }
 
-    /// Puts away in this copy of the map what was in another, where the two share it.
+    /// Puts away in this copy of the map what was in another, where the two share it or differ
+    /// little.
     pub fn follow(&mut self, away: &PutAway) {
         for (key, packed) in &away.0 {
-            if let Some(chunk) = self.chunks.get_mut(key).filter(|c| Chunk::same(c, packed)) {
+            let Some(chunk) = self.chunks.get_mut(key) else { continue };
+            if Chunk::same(chunk, packed) {
                 *chunk = packed.clone();
+            } else if let Some(beside) = chunk.put_away_beside(packed) {
+                *chunk = Arc::new(beside);
             }
         }
     }
@@ -377,7 +381,7 @@ impl Messages {
         own.insert(id, new.clone());
         let after = match live.chunks.get(&key) {
             Some(theirs) if same_chunk(&own, theirs) => theirs.clone(),
-            _ => Arc::new(Chunk::new(own)),
+            _ => Arc::new(chunk.changed(own)),
         };
         done.chunks.push((id, chunk.clone(), after.clone()));
         *chunk = after;

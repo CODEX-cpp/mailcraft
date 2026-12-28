@@ -12,12 +12,17 @@
 //! are let go of: one that doesn't come back the same stays in memory as it is, as does one that
 //! holds a file's bytes. An unpacked message is the same state of it as before ([`Mail::stamp`]),
 //! so nothing worked out from it is out of date.
+//!
+//! **What copies of a mailbox share stays shared.** The copies kept to undo to differ from it in
+//! a few messages each: a chunk that changed little since it was packed, or since another copy of
+//! it was, is that pack with its few messages beside it ([`Away::over`]), and what is unpacked for
+//! one is what the others read.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +39,10 @@ const FEWEST: usize = 64;
 /// have been read a moment before.
 const IDLE: u8 = 2;
 
+/// A body this long in memory was brought in from disk to be read, and is let go of by itself: it
+/// is kept beside, as one, never packed (and unpacked for every copy).
+const LONG: usize = 1024;
+
 /// The messages of one chunk of consecutive ids ([`crate::Messages::chunks`]), read as a map.
 pub struct Chunk {
     /// What the copies of the chunk share, packed or not ([`ChunkStamp`]).
@@ -42,20 +51,46 @@ pub struct Chunk {
     held: Held,
     away: Option<Arc<Away>>,
     /// What was put away, once somebody read it again.
-    unpacked: OnceLock<Held>,
+    unpacked: OnceLock<Open>,
+    /// The pack `held` came from, when it changed since.
+    base: Option<Base>,
     /// How many times [`Chunk::look`] found it unread since somebody last read it, up to [`IDLE`].
     unread: AtomicU8,
 }
 
-/// The messages of a chunk, packed.
-struct Away {
+/// Messages packed together.
+struct Pack {
     packed: Box<[u8]>,
     /// How long it is unpacked.
     len: usize,
+    /// In order.
     lives: Vec<(Id, Arc<Life>)>,
-    about: About,
-    /// The messages that can't be packed.
+    /// What was unpacked of it last, while anybody holds it.
+    back: Mutex<Weak<Held>>,
+}
+
+/// The messages of a chunk put away: those of a pack but for a few.
+struct Away {
+    pack: Arc<Pack>,
+    /// The messages that can't be packed, or changed since the pack was made.
     loose: Held,
+    /// The pack's messages the chunk hasn't, in order.
+    gone: Vec<Id>,
+    about: About,
+}
+
+/// A pack, and what was unpacked of it: held so that every copy of the chunk reads the same.
+#[derive(Clone)]
+struct Base {
+    pack: Arc<Pack>,
+    #[expect(dead_code, reason = "held for the copies that read the pack after this one: `Pack::back`")]
+    back: Arc<Held>,
+}
+
+/// A chunk put away, read again.
+struct Open {
+    held: Held,
+    back: Arc<Held>,
 }
 
 /// Something a message may have that is asked of all mail over and over, though few have it: a
@@ -198,43 +233,29 @@ impl Outside {
 /// Whether `m` holds nothing that packing would make a second copy of, or lose sight of: the
 /// bytes of a file, or the place the host hands an Encrypted message back in.
 fn packs(m: &Message) -> bool {
-    m.attachments.iter().all(|a| a.data.is_empty()) && !m.original_bytes().is_some() && !m.sending && m.encrypt_with.is_none() && !m.sealed_draft
+    m.attachments.iter().all(|a| a.data.is_empty())
+        && !m.original_bytes().is_some()
+        && !m.sending
+        && m.encrypt_with.is_none()
+        && !m.sealed_draft
+        && !long(m)
 }
 
-impl Away {
-    fn of(held: &Held) -> Option<Away> {
-        let (go, stay): (Vec<_>, Vec<_>) = held.iter().partition(|(_, m)| packs(m));
-        if go.len() < FEWEST {
-            return None;
-        }
-        let written: Vec<(&Message, Outside)> = go.iter().map(|(_, m)| (m.as_ref(), Outside::of(m))).collect();
-        let json = serde_json::to_vec(&written).ok()?;
-        let mut packer = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(3));
-        packer.write_all(&json).ok()?;
-        let mut away = Away {
-            packed: packer.finish().ok()?.into_boxed_slice(),
-            len: json.len(),
-            about: About::of(held),
-            lives: go.iter().map(|(id, m)| (**id, m.life())).collect(),
-            loose: stay.into_iter().map(|(id, m)| (*id, m.clone())).collect(),
-        };
-        let back = away.unpack()?;
-        let odd: Vec<Id> = go.iter().filter(|(id, m)| back.get(*id).is_none_or(|b| b.as_ref() != m.as_ref())).map(|(id, _)| **id).collect();
-        if odd.is_empty() {
-            return Some(away);
-        }
-        if odd.len() > go.len() / 8 {
-            return None;
-        }
-        // Those that don't come back the same are kept beside, over what the packed ones say.
-        away.loose.extend(odd.iter().filter_map(|id| held.get(id).map(|m| (*id, m.clone()))));
-        Some(away)
-    }
+fn long(m: &Message) -> bool {
+    m.body.text.len().saturating_add(m.body.html.as_ref().map_or(0, |h| h.len())) > LONG
+}
 
-    /// Its messages again. (The very bytes that were unpacked and compared when it was put away:
-    /// there is no reason left for it to fail.)
-    fn back(&self) -> Held {
-        self.unpack().unwrap_or_default()
+impl Pack {
+    /// Its messages again. (The very bytes that were unpacked and compared when it was made: there
+    /// is no reason left for it to fail.)
+    fn back(&self) -> Arc<Held> {
+        let mut last = self.back.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(back) = last.upgrade() {
+            return back;
+        }
+        let back = Arc::new(self.unpack().unwrap_or_default());
+        *last = Arc::downgrade(&back);
+        back
     }
 
     fn unpack(&self) -> Option<Held> {
@@ -249,15 +270,87 @@ impl Away {
             m.fit();
             (*id, Mail::again(life.clone(), m))
         });
-        let mut held: Held = back.collect();
+        Some(back.collect())
+    }
+
+    fn life(&self, id: Id) -> Option<&Arc<Life>> {
+        self.lives.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|at| self.lives.get(at)).map(|(_, life)| life)
+    }
+}
+
+impl Away {
+    /// `held` as `pack` with what differs from it beside, when that is little.
+    fn over(held: &Held, pack: &Arc<Pack>) -> Option<Away> {
+        let most = pack.lives.len() / 8;
+        let mut loose = Held::new();
+        let mut changed = 0usize;
+        for (id, m) in held {
+            if pack.life(*id).is_some_and(|life| Arc::ptr_eq(life, &m.life())) {
+                continue;
+            }
+            changed = changed.saturating_add(usize::from(packs(m)));
+            if changed > most {
+                return None;
+            }
+            loose.insert(*id, m.clone());
+        }
+        let gone: Vec<Id> = pack.lives.iter().map(|(id, _)| *id).filter(|id| !held.contains_key(id)).collect();
+        (gone.len().saturating_add(changed) <= most).then(|| Away { pack: pack.clone(), about: About::of(held), loose, gone })
+    }
+
+    fn of(held: &Held) -> Option<Away> {
+        let (go, stay): (Vec<_>, Vec<_>) = held.iter().partition(|(_, m)| packs(m));
+        if go.len() < FEWEST {
+            return None;
+        }
+        let written: Vec<(&Message, Outside)> = go.iter().map(|(_, m)| (m.as_ref(), Outside::of(m))).collect();
+        let json = serde_json::to_vec(&written).ok()?;
+        let mut packer = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(3));
+        packer.write_all(&json).ok()?;
+        let pack = Pack {
+            packed: packer.finish().ok()?.into_boxed_slice(),
+            len: json.len(),
+            lives: go.iter().map(|(id, m)| (**id, m.life())).collect(),
+            back: Mutex::default(),
+        };
+        let back = pack.unpack()?;
+        let mut away = Away {
+            pack: Arc::new(pack),
+            about: About::of(held),
+            loose: stay.into_iter().map(|(id, m)| (*id, m.clone())).collect(),
+            gone: Vec::new(),
+        };
+        let odd: Vec<Id> = go.iter().filter(|(id, m)| back.get(*id).is_none_or(|b| b.as_ref() != m.as_ref())).map(|(id, _)| **id).collect();
+        if odd.is_empty() {
+            return Some(away);
+        }
+        if odd.len() > go.len() / 8 {
+            return None;
+        }
+        // Those that don't come back the same are kept beside, over what the packed ones say.
+        away.loose.extend(odd.iter().filter_map(|id| held.get(id).map(|m| (*id, m.clone()))));
+        Some(away)
+    }
+
+    fn open(&self) -> Open {
+        let back = self.pack.back();
+        let mut held = Held::clone(&back);
+        self.gone.iter().for_each(|id| {
+            held.remove(id);
+        });
         held.extend(self.loose.iter().map(|(id, m)| (*id, m.clone())));
-        Some(held)
+        Open { held, back }
+    }
+
+    /// The messages that are as the pack has them.
+    fn packed(&self) -> impl Iterator<Item = &(Id, Arc<Life>)> {
+        self.pack.lives.iter().filter(|(id, _)| !self.loose.contains_key(id) && self.gone.binary_search(id).is_err())
     }
 }
 
 impl Chunk {
     pub(crate) fn new(held: Held) -> Chunk {
-        Chunk { life: Arc::default(), held, away: None, unpacked: OnceLock::new(), unread: AtomicU8::new(0) }
+        Chunk { life: Arc::default(), held, away: None, unpacked: OnceLock::new(), base: None, unread: AtomicU8::new(0) }
     }
 
     /// To know this state of the chunk again, put away meanwhile or not.
@@ -276,9 +369,24 @@ impl Chunk {
         own.life = Arc::default();
         *own.unread.get_mut() = 0;
         if let Some(away) = own.away.take() {
-            own.held = own.unpacked.take().unwrap_or_else(|| away.back());
+            let open = own.unpacked.take().unwrap_or_else(|| away.open());
+            own.held = open.held;
+            own.base = Some(Base { pack: away.pack.clone(), back: open.back });
         }
         &mut own.held
+    }
+
+    /// Another state of the chunk, of the messages `held`.
+    pub(crate) fn changed(&self, held: Held) -> Chunk {
+        Chunk { base: self.base(), ..Chunk::new(held) }
+    }
+
+    /// The pack its messages in memory came from, with them.
+    fn base(&self) -> Option<Base> {
+        match (&self.away, self.unpacked.get()) {
+            (Some(away), Some(open)) => Some(Base { pack: away.pack.clone(), back: open.back.clone() }),
+            _ => self.base.clone(),
+        }
     }
 
     /// Whether its messages are packed, and not in memory besides.
@@ -305,9 +413,8 @@ impl Chunk {
     pub fn ids(&self) -> Vec<Id> {
         match &self.away {
             Some(away) if self.is_away() => {
-                let mut ids: Vec<Id> = away.lives.iter().map(|(id, _)| *id).chain(away.loose.keys().copied()).collect();
+                let mut ids: Vec<Id> = away.packed().map(|(id, _)| *id).chain(away.loose.keys().copied()).collect();
                 ids.sort_unstable();
-                ids.dedup();
                 ids
             }
             _ => self.keys().copied().collect(),
@@ -319,8 +426,7 @@ impl Chunk {
     pub fn is_away_as<'a>(&self, of: impl Fn(Id) -> Option<&'a Stamp>) -> bool {
         self.is_away()
             && self.away.as_ref().is_some_and(|a| {
-                a.lives.iter().filter(|(id, _)| !a.loose.contains_key(id)).all(|(id, life)| of(*id).is_some_and(|s| s.is_of(life)))
-                    && a.loose.iter().all(|(id, m)| of(*id).is_some_and(|s| s.is(m)))
+                a.packed().all(|(id, life)| of(*id).is_some_and(|s| s.is_of(life))) && a.loose.iter().all(|(id, m)| of(*id).is_some_and(|s| s.is(m)))
             })
     }
 
@@ -332,7 +438,7 @@ impl Chunk {
     /// Whether message `id` is in it, asked without unpacking it.
     pub fn has(&self, id: Id) -> bool {
         match &self.away {
-            Some(away) => away.lives.binary_search_by_key(&id, |(id, _)| *id).is_ok() || away.loose.contains_key(&id),
+            Some(away) => away.loose.contains_key(&id) || (away.pack.life(id).is_some() && away.gone.binary_search(&id).is_err()),
             None => self.held.contains_key(&id),
         }
     }
@@ -350,14 +456,31 @@ impl Chunk {
         }
         let away = match &self.away {
             Some(away) => away.clone(),
-            None => Arc::new(Away::of(&self.held)?),
+            None => {
+                let little = self.base.as_ref().and_then(|b| Away::over(&self.held, &b.pack));
+                Arc::new(little.or_else(|| Away::of(&self.held))?)
+            }
         };
-        Some(Chunk { life: self.life.clone(), held: Held::new(), away: Some(away), unpacked: OnceLock::new(), unread: AtomicU8::new(IDLE) })
+        Some(self.as_away(away))
+    }
+
+    fn as_away(&self, away: Arc<Away>) -> Chunk {
+        Chunk { life: self.life.clone(), away: Some(away), unread: AtomicU8::new(IDLE), ..Chunk::new(Held::new()) }
+    }
+
+    /// The same chunk put away as what differs from `other`, another state of it put away, when
+    /// that is little and nobody read it between the last two looks.
+    pub(crate) fn put_away_beside(&self, other: &Chunk) -> Option<Chunk> {
+        if self.unread.load(Ordering::Relaxed) < IDLE || self.away.is_some() {
+            return None;
+        }
+        let pack = &other.away.as_ref()?.pack;
+        Some(self.as_away(Arc::new(Away::over(&self.held, pack)?)))
     }
 
     /// The bytes it takes packed (0: it isn't).
     pub fn packed_len(&self) -> usize {
-        self.away.as_ref().map_or(0, |a| a.packed.len())
+        self.away.as_ref().map_or(0, |a| a.pack.packed.len())
     }
 }
 
@@ -370,7 +493,7 @@ impl Deref for Chunk {
             self.unread.store(0, Ordering::Relaxed);
         }
         match &self.away {
-            Some(away) => self.unpacked.get_or_init(|| away.back()),
+            Some(away) => &self.unpacked.get_or_init(|| away.open()).held,
             None => &self.held,
         }
     }
@@ -380,11 +503,14 @@ impl Deref for Chunk {
 impl Clone for Chunk {
     fn clone(&self) -> Chunk {
         // (One put away is unpacked for the copy alone: whoever holds it still doesn't read it.)
-        let held = match &self.away {
-            Some(away) if self.is_away() => away.back(),
-            _ => Held::clone(self),
+        let (held, base) = match &self.away {
+            Some(away) if self.is_away() => {
+                let open = away.open();
+                (open.held, Some(Base { pack: away.pack.clone(), back: open.back }))
+            }
+            _ => (Held::clone(self), self.base()),
         };
-        Chunk { life: self.life.clone(), ..Chunk::new(held) }
+        Chunk { life: self.life.clone(), base, ..Chunk::new(held) }
     }
 }
 

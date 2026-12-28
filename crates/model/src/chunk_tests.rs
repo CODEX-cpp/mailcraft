@@ -167,3 +167,37 @@ fn what_is_asked_of_all_mail_passes_over_what_is_put_away() {
     messages.wake(None);
     assert!(messages.values().map(|m| m.id).eq(1..=5000));
 }
+
+#[test]
+fn copies_that_differ_little_share_what_is_packed_and_what_is_read_of_it() {
+    let mut now = mailbox(3000);
+    let mut steps = Vec::new();
+    for id in 1..=20 {
+        steps.push(now.clone());
+        Mail::make_mut(now.get_mut(&id).unwrap()).read ^= true;
+    }
+    let before: Vec<Messages> = steps.clone();
+    let first = now.chunks().keys().next().copied().unwrap();
+    let idle = |m: &Messages| {
+        m.look();
+        m.look();
+    };
+    idle(&now);
+    steps.iter().for_each(idle);
+    let packed = now.put_away(usize::MAX);
+    steps.iter_mut().for_each(|s| s.follow(&packed));
+    assert!(steps.iter().all(|s| s.chunks().values().all(|c| c.is_away())), "each step is put away beside the mailbox");
+    // Read again, all read one copy of what none of them changed.
+    let shared = now.get(&500).unwrap();
+    assert!(steps.iter().all(|s| std::ptr::eq(s.get(&500).unwrap().as_ref(), shared.as_ref())));
+    assert!(steps.iter().zip(&before).all(|(a, b)| a == b), "each step is as it was");
+    // One message taken away and one changed since: the same pack, with those beside it.
+    now.remove(&40);
+    Mail::make_mut(now.get_mut(&41).unwrap()).read ^= true;
+    let was: Vec<(Id, Mail)> = now.iter().map(|(id, m)| (*id, m.clone())).collect();
+    idle(&now);
+    assert!(!now.put_away(usize::MAX).is_empty());
+    assert!(now.chunks()[&first].is_away());
+    assert!(!now.contains_key(&40) && now.contains_key(&41) && now.ids().eq(was.iter().map(|(id, _)| *id)));
+    assert!(now.iter().map(|(id, m)| (*id, m.clone())).eq(was));
+}
