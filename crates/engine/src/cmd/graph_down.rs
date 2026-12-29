@@ -175,12 +175,12 @@ impl Down {
 /// isn't there to go back to, and one moved back into the account is made there again (#2181 review).
 fn gone_from_this_computer(mb: &mut Mailbox, page: &MessagePage) {
     let removed: HashSet<&str> = page.removed.iter().map(String::as_str).collect();
-    let local: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
-    if removed.is_empty() || local.is_empty() {
+    if removed.is_empty() {
         return;
     }
     let named = |m: &Message| m.server.as_ref().is_some_and(|s| !s.gone && s.folder == page.folder && removed.contains(s.id.as_str()));
-    let found: Vec<Id> = mb.messages.values().filter(|m| local.contains(&m.account) && named(m)).map(|m| m.id).collect();
+    let here = |m: &Message| mb.account(m.account).is_some_and(|a| a.kind == AccountKind::Local);
+    let found: Vec<Id> = mb.messages.values().filter(|m| named(m) && here(m)).map(|m| m.id).collect();
     for id in found {
         if let Ok(m) = mb.message_mut(id)
             && let Some(s) = m.server.as_mut()
