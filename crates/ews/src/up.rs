@@ -643,17 +643,32 @@ impl<E: HttpExchange> Run<'_, E> {
 
     async fn place_into(&mut self, folder: &str, ups: &[&PlaceUp], piece: &mut EwsMailResult) -> Result<(), Asked> {
         let done = |up: &PlaceUp, outcome: MessageOutcome| PlaceDone { change: up.without_data(), outcome };
-        let made = |saved: &Saved| MessageOutcome::Done { categories: None, flag: None, folder: folder.to_owned(), id: saved.id.clone() };
+        let made = |at: &str, saved: &Saved| MessageOutcome::Done { categories: None, flag: None, folder: at.to_owned(), id: saved.id.clone() };
         // (Tried too often already: refused, and put back where it was. Only once the server is
         // known not to have it, or can't be asked: never one it may have made.)
         let unanswered = MessageOutcome::Refused { status: PLACE_UNANSWERED };
-        // What an earlier run made whose answer was lost, found by its marker: that is it.
-        let markers: Vec<String> = ups.iter().map(|up| up.marker.clone()).filter(|marker| !marker.is_empty()).collect();
-        let mut found: HashMap<String, Saved> = HashMap::new();
-        for chunk in markers.chunks(PLACE_FIND) {
-            let find = FindPlaced::new(folder, chunk.to_vec());
+        // What an earlier run made whose answer was lost, found by its marker: that is it. In the
+        // folder it goes to, and in those it was to go to before it was moved on here.
+        let mut places: Vec<(&str, Vec<String>)> = vec![(folder, Vec::new())];
+        for up in ups.iter().filter(|up| !up.marker.is_empty()) {
+            for at in std::iter::once(folder).chain(up.past.iter().map(String::as_str).filter(|at| *at != folder)) {
+                match places.iter_mut().find(|(have, _)| *have == at) {
+                    Some((_, markers)) => markers.push(up.marker.clone()),
+                    None => places.push((at, vec![up.marker.clone()])),
+                }
+            }
+        }
+        let mut found: HashMap<String, (&str, Saved)> = HashMap::new();
+        for (at, chunk) in places.iter().flat_map(|(at, markers)| markers.chunks(PLACE_FIND).map(move |chunk| (*at, chunk))) {
+            let find = FindPlaced::new(at, chunk.to_vec());
             match self.ask(&find.element(), &|reply| find.answer(reply)).await {
-                Ok(list) => found.extend(list),
+                Ok(list) => {
+                    for (marker, saved) in list {
+                        found.entry(marker).or_insert((at, saved));
+                    }
+                }
+                // (A folder it was to go to before, gone since: it isn't there.)
+                Err(Asked::Code(ResponseCode::FolderNotFound)) if at != folder => {}
                 Err(Asked::Code(ResponseCode::FolderNotFound)) => {
                     piece.placed.extend(ups.iter().map(|up| done(up, MessageOutcome::Gone)));
                     return Ok(());
@@ -676,8 +691,8 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let mut items: Vec<(&PlaceUp, PlacedItem)> = Vec::new();
         for up in ups {
-            if let Some(saved) = found.get(&up.marker) {
-                piece.placed.push(done(up, made(saved)));
+            if let Some((at, saved)) = found.get(&up.marker) {
+                piece.placed.push(done(up, made(at, saved)));
                 continue;
             }
             if up.tries >= MAX_PLACE_TRIES {
@@ -717,7 +732,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Ok(answers) => {
                     for ((up, _), answer) in batch.iter().zip(answers) {
                         let outcome = match answer {
-                            Ok(saved) => made(&saved),
+                            Ok(saved) => made(folder, &saved),
                             Err(ResponseCode::FolderNotFound) => MessageOutcome::Gone,
                             // Busy for this one while the others were made: it is not refused, and is
                             // left for the next run, which looks for it by its marker before it asks again.

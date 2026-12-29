@@ -41,7 +41,7 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, copy, tries, .. } = queued else { continue };
+        let Queued::PlaceMessage { account: a, message, marker, copy, tries, past, .. } = queued else { continue };
         if *a != account {
             continue;
         }
@@ -69,6 +69,7 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
                 if mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
                     up.whole = Some(Box::new(m.as_ref().clone()));
                     up.tries = *tries;
+                    up.past = past.clone();
                 }
                 out.push(up);
             }
@@ -240,7 +241,8 @@ pub fn place_done(
                 flag_start: flag.start,
                 flag_due: flag.due,
                 flag_completed: flag.completed,
-                categories: change.categories.clone(),
+                // (Whether that server read them in the MIME isn't known: they go up after, too.)
+                categories: if exchange { Vec::new() } else { change.categories.clone() },
                 importance: change.importance,
                 ..Default::default()
             });

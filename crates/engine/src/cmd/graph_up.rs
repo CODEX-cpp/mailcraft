@@ -659,6 +659,10 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             }
             // Removed, gone already, or refused: either way the copy here is the one there is.
             m.moving_out = None;
+            // On this computer since, it named that copy as the one it goes back to (#2181 review).
+            if m.account != account && !matches!(done.outcome, MessageOutcome::Refused { .. }) && m.server.as_ref().is_some_and(|s| s.id == *id) {
+                m.server = None;
+            }
             if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
                 let subject = m.subject.clone();
                 refusals.note(Kind::MovedOut, why, &subject, None);

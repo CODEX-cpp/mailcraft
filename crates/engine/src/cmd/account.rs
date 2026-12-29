@@ -3078,7 +3078,16 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && let Some(m) = mb.message_mut(*id).ok().filter(|m| fresh(m))
         {
             m.placed = marker.clone();
-            mb.queued.push(Queued::PlaceMessage { account, message: *id, marker: marker.clone(), copy: false, from: None, tries: 0, stored: false });
+            mb.queued.push(Queued::PlaceMessage {
+                account,
+                message: *id,
+                marker: marker.clone(),
+                copy: false,
+                from: None,
+                tries: 0,
+                stored: false,
+                past: Vec::new(),
+            });
         }
     }
     // A Digitally signed one keeps the signed bytes it went as, which its copy goes up as: unless

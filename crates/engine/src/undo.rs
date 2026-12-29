@@ -2042,6 +2042,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 from: None,
                 tries: 0,
                 stored: false,
+                past: Vec::new(),
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });

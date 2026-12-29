@@ -1535,8 +1535,18 @@ pub enum Queued {
         /// still looked for by its marker ([`Message::placed`]), never forgotten (#2657 review).
         #[serde(default, skip_serializing_if = "is_false")]
         stored: bool,
+        /// Into an Exchange server account: the folders there (their server ids) it was to be made
+        /// in before it was moved on in the account. A make whose answer was lost, or that the
+        /// program closed on, may have left it in one of them: it is looked for there too, and not
+        /// made a second time (#2181 review).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        past: Vec<String>,
     },
 }
+
+/// Most folders a message that waits to be made on a server is looked for in besides the one it
+/// goes to ([`Queued::PlaceMessage`]'s `past`): the last ones.
+const MAX_PLACE_PAST: usize = 4;
 
 /// The copy a [`Queued::DeleteMessage`] keeps, as a file has it: to be fetched again, whatever it
 /// holds (#793). A file written by 0.5.0 up to #793 kept the copy without the text and files it
@@ -3596,6 +3606,7 @@ impl Mailbox {
             self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
+        self.place_moved_on(id, account);
         // Moved within its account, a message whose copy of what was sent was given up on stays
         // given up on: the copy, should it come down in Sent Items, is known by its marker, and
         // the message follows it there; no change waits for a copy that may never come (#2657
@@ -3612,6 +3623,26 @@ impl Mailbox {
         moved_on(m);
         self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
+    }
+
+    /// `id` moves on within the Exchange server account `account` while it waits to be made there:
+    /// the folder it leaves is one it may have been made in already ([`Queued::PlaceMessage`]).
+    fn place_moved_on(&mut self, id: Id, account: Id) {
+        let Some(m) = self.message(id).filter(|m| m.account == account && m.server.is_none()) else { return };
+        if !self.account(account).is_some_and(|a| a.kind == AccountKind::Exchange) {
+            return;
+        }
+        let Some(left) = self.folder(m.folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).filter(|s| !s.is_empty()) else { return };
+        for q in &mut self.queued {
+            if let Queued::PlaceMessage { account: a, message, past, .. } = q
+                && (*a, *message) == (account, id)
+            {
+                past.retain(|p| *p != left);
+                past.push(left.clone());
+                let over = past.len().saturating_sub(MAX_PLACE_PAST);
+                past.drain(..over);
+            }
+        }
     }
 
     /// What IMAP servers are to be told of moving `id` into `folder` of `account` (whose server
@@ -3846,7 +3877,7 @@ impl Mailbox {
         let marker = self.place_marker(id, "");
         let marker = self.sent_copy_marker(id, account, marker);
         let stored = sent_copy_back_marker(&marker);
-        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None, tries: 0, stored });
+        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None, tries: 0, stored, past: Vec::new() });
     }
 
     /// The marker `id` goes up to `account` with: `marker`, unless it is the message, or a copy of
@@ -4088,7 +4119,13 @@ impl Mailbox {
             && self.keeps_changes_for_server(to_account)
             && m.server.as_ref().is_some_and(on_its_server)
         {
+            // Its server may have lost it meanwhile (deleted by another program): whole here, it is
+            // then kept rather than go with it.
+            let whole = !m.only_a_part_here();
             self.place_called_off(id, to_account, waits);
+            if whole {
+                self.message_mut(id)?.returned = crate::RETURNED_LISTINGS;
+            }
             return Ok(false);
         }
         // (A sent message back in the Exchange server account whose copy of it is still to be listed
@@ -4097,7 +4134,10 @@ impl Mailbox {
             if !self.placed_into(from_account, to_account) {
                 return Err(invalid(BETWEEN_MAILBOXES));
             }
-            let source = m.server.clone().filter(|s| !s.gone && !s.id.is_empty());
+            // (What a message on this computer was on a server once isn't where it comes from: no run
+            // of this computer's would ever take it away there.)
+            let here = self.account(from_account).is_some_and(|a| a.kind == AccountKind::Local);
+            let source = m.server.clone().filter(|s| !here && !s.gone && !s.id.is_empty());
             let first = self.original_elsewhere(id, waits);
             // Not fetched yet out of a Microsoft account whose server has it, into an IMAP account:
             // that account's run fetches it whole before anything else, and its copy goes once it
@@ -4134,7 +4174,16 @@ impl Mailbox {
             crate::auth_results::forget_stamps(m);
             m.lies_in(folder, to_account, uid, synced);
             let stored = sent_copy_back_marker(&marker);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: id, marker, copy: false, from, tries: 0, stored });
+            self.queued.push(Queued::PlaceMessage {
+                account: to_account,
+                message: id,
+                marker,
+                copy: false,
+                from,
+                tries: 0,
+                stored,
+                past: Vec::new(),
+            });
             return Ok(true);
         }
         if !self.is_graph(from_account) {
@@ -4252,7 +4301,16 @@ impl Mailbox {
             let marker = self.place_marker(new, &source);
             let marker = self.sent_copy_marker(new, to_account, marker);
             let stored = sent_copy_back_marker(&marker);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: new, marker, copy: true, from: None, tries: 0, stored });
+            self.queued.push(Queued::PlaceMessage {
+                account: to_account,
+                message: new,
+                marker,
+                copy: true,
+                from: None,
+                tries: 0,
+                stored,
+                past: Vec::new(),
+            });
             return Ok(new);
         }
         if from_account != to_account && self.puts_on_server(to_account) {
