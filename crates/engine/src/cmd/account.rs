@@ -1796,6 +1796,8 @@ pub fn sign_in_identity(a: &Account) -> String {
             cloud_recheck: _,
             archive_recheck: _,
             archive_asked: _,
+            // (How its connection may be encrypted: no part of who signs in there.)
+            older_encryption: _,
         } = server;
         (url.trim(), user(username), lower(trusted))
     });
