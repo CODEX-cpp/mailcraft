@@ -57,6 +57,10 @@ pub struct OutOfSight {
     done: bool,
     /// When a search was last in the box, or something was at work, the window in sight.
     searched: Option<f64>,
+    /// [`mailcraft_engine::Session::searches`] at the last look.
+    searches: u64,
+    /// The search box had the keyboard at the last frame ([`search_box`]).
+    in_box: bool,
 }
 
 impl OutOfSight {
@@ -118,7 +122,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         if app.out_of_sight.since.is_some() && !app.session.view.search.trim().is_empty() {
             app.session.wake_words();
         }
-        app.out_of_sight = OutOfSight { searched: app.out_of_sight.searched, ..OutOfSight::default() };
+        let OutOfSight { searched, searches, in_box, .. } = std::mem::take(&mut app.out_of_sight);
+        app.out_of_sight = OutOfSight { searched, searches, in_box, ..OutOfSight::default() };
         unsearched(app, ctx, crate::now_ms());
         return;
     }
@@ -126,23 +131,43 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     tick_at(app, ctx, now, after());
 }
 
+/// Once a frame with the search box shown: when it is given the keyboard, the word index left on disk
+/// is read back, so that it is there once something was typed.
+pub(crate) fn search_box(app: &mut MailApp, focused: bool) {
+    if focused && !app.out_of_sight.in_box {
+        app.session.wake_words();
+        app.out_of_sight.searched = None;
+    }
+    app.out_of_sight.in_box = focused;
+}
+
 /// The window in sight, at the time `now`: the word index goes once nothing was searched for
 /// [`UNSEARCHED`] seconds, and the next search brings it back (#3547). A search left in the box
 /// keeps it.
 pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
-    if !app.session.view.search.trim().is_empty() {
-        app.out_of_sight.searched = Some(now);
-        return;
+    // (An agent's searches count too: the index would be read back for each of them.)
+    let searches = app.session.searches();
+    if !app.session.view.search.trim().is_empty() || searches != app.out_of_sight.searches {
+        (app.out_of_sight.searched, app.out_of_sight.searches) = (Some(now), searches);
+        if !app.session.view.search.trim().is_empty() {
+            return;
+        }
     }
     if app.session.word_index() == mailcraft_engine::WordIndex::Off {
+        // (Back in memory, it stays its time from then.)
+        app.out_of_sight.searched = None;
+        return;
+    }
+    if !app.session.words_come_back() {
+        // (One that is only in memory stays: it would be built again from every message.)
         return;
     }
     let since = *app.out_of_sight.searched.get_or_insert(now);
     let left = UNSEARCHED - (now - since) / 1000.0;
     if left > 0.0 {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(UNSEARCHED) + 0.5));
-    } else if busy(app).is_some() || !app.session.words_come_back() || !app.session.let_go_of_words() {
-        // (One that is only in memory stays: it would be built again from every message. Mail that is coming is read into it as it comes.)
+    } else if busy(app).is_some() || !app.session.let_go_of_words() {
+        // (Mail that is coming is read into it as it comes.)
         app.out_of_sight.searched = Some(now);
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(UNSEARCHED));
     }

@@ -44,6 +44,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
+use mailcraft_model::messages::Chunk;
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{Id, Mailbox, Message, words};
 
@@ -1397,6 +1398,10 @@ struct Shared {
     total: AtomicUsize,
     /// The background is reading (its file, or messages).
     building: AtomicBool,
+    /// The chunks of the mailbox the background found the file to hold as they are, with how many
+    /// messages of each, for the next [`Words::in_step`] not to look into them. Locked only with
+    /// `index` held.
+    whole: std::sync::Mutex<Vec<(Id, Weak<Chunk>, usize)>>,
     /// Stop at the next message.
     cancel: AtomicBool,
     /// Counts the times the background finished: what was searched before may be answered
@@ -1442,18 +1447,40 @@ impl Words {
     /// The word index of the mailbox file at `mailbox`, read from beside it in the background,
     /// and then `messages` it hasn't got as they are read into it, newest first. A file that
     /// can't be used is thrown away and the index starts empty.
+    #[cfg(test)]
     pub fn open(mailbox: &Path, messages: Vec<Arc<Message>>) -> Words {
+        let mut words = Words::unread(mailbox);
+        words.build(move |_, _| messages, true);
+        words
+    }
+
+    /// The word index of the mailbox `mb` kept at `mailbox`, read from beside it in the background,
+    /// and then the messages it hasn't got as they are read into it, newest first. A file that
+    /// can't be used is thrown away and the index starts empty. The background compares the file
+    /// with the mailbox too, a chunk of mail at a time, before the index answers: whoever asks for it
+    /// ([`Words::in_step`]) goes over what changed since alone (#3548 review).
+    pub fn open_of(mailbox: &Path, mb: &Mailbox) -> Words {
+        let mut words = Words::unread(mailbox);
+        words.archives = mb.online_archives();
+        let (messages, archives) = (mb.messages.clone(), words.archives.clone());
+        words.build(move |index, shared| missing_from(index, &messages, &archives, shared), true);
+        words
+    }
+
+    /// One nothing is read of yet.
+    fn unread(mailbox: &Path) -> Words {
         let shared = Arc::new(Shared {
             index: std::sync::Mutex::new(None),
             done: AtomicUsize::new(0),
-            total: AtomicUsize::new(messages.len()),
+            total: AtomicUsize::new(0),
+            whole: std::sync::Mutex::new(Vec::new()),
             building: AtomicBool::new(true),
             cancel: AtomicBool::new(false),
             finished: AtomicU64::new(0),
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let mut words = Words {
+        Words {
             mailbox: mailbox.to_path_buf(),
             shared,
             thread: None,
@@ -1462,20 +1489,19 @@ impl Words {
             left: 1,
             held: ChunkFollower::default(),
             archives: Vec::new(),
-        };
-        words.build(messages, true);
-        words
+        }
     }
 
-    /// Read `messages` into the index on the background's thread (its file first, `open`).
-    fn build(&mut self, messages: Vec<Arc<Message>>, open: bool) {
+    /// Read the messages `of` gives into the index on the background's thread (its file first,
+    /// `open`; `of` is asked once it is read, before anybody else sees it).
+    fn build(&mut self, of: impl FnOnce(&mut Index, &Shared) -> Vec<Arc<Message>> + Send + 'static, open: bool) {
         let shared = self.shared.clone();
         let mailbox = self.mailbox.clone();
         shared.done.store(0, Ordering::Relaxed);
-        shared.total.store(messages.len(), Ordering::Relaxed);
+        shared.total.store(0, Ordering::Relaxed);
         shared.building.store(true, Ordering::Relaxed);
         let work = move || {
-            build(&shared, &mailbox, messages, open);
+            build(&shared, &mailbox, of, open);
             shared.building.store(false, Ordering::Relaxed);
             shared.finished.fetch_add(1, Ordering::Relaxed);
         };
@@ -1574,11 +1600,18 @@ impl Words {
             self.stepped = true;
             let mut went = false;
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
-            let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+            let archives: Vec<Id> = mb.online_archives();
             if first || archives != self.archives {
                 self.held.clear();
-                self.archives = archives;
             }
+            // What the background found the file to hold, of the chunks that are as they were.
+            let whole = std::mem::take(&mut *lock(&self.shared.whole));
+            for (key, stamp, here) in whole.into_iter().filter(|_| archives == self.archives) {
+                if let Some(chunk) = mb.messages.chunks().get(&key).filter(|c| std::ptr::eq(stamp.as_ptr(), Arc::as_ptr(c))) {
+                    self.held.keep(chunk, here);
+                }
+            }
+            self.archives = archives;
             // What the background wrote since, as it had it: not known to be as it is now.
             for id in std::mem::take(&mut *lock(&self.shared.written)) {
                 self.held.look_again(id);
@@ -1672,7 +1705,7 @@ impl Words {
         }
         if !later.is_empty() {
             self.wait();
-            self.build(later, false);
+            self.build(move |_, _| later, false);
         }
         self.left = out.left;
         out
@@ -1693,24 +1726,64 @@ impl Drop for Words {
     }
 }
 
+/// The messages of `messages` that `index`, just read from its file, hasn't got as they are; the
+/// chunks it holds whole are noted for [`Words::in_step`].
+fn missing_from(index: &mut Index, messages: &mailcraft_model::Messages, archives: &[Id], shared: &Shared) -> Vec<Arc<Message>> {
+    let mut missing = Vec::new();
+    let mut whole = Vec::new();
+    for (key, chunk) in messages.chunks() {
+        if shared.cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let (mut here, before) = (0usize, missing.len());
+        for m in chunk.values().filter(|m| !archives.contains(&m.account)) {
+            if index.current(m.id, fingerprint(m)) {
+                index.note_seen(m);
+                here = here.saturating_add(1);
+            } else {
+                missing.push(m.clone());
+            }
+        }
+        if missing.len() == before {
+            whole.push((*key, Arc::downgrade(chunk), here));
+        }
+    }
+    *lock(&shared.whole) = whole;
+    missing
+}
+
 /// Whether the word index in `file` may stay there unread until somebody searches: it is a whole
-/// file of this version, holds the words of no message that is gone from `mb` (nor of an online
-/// archive's), and lacks few that are in it. Only which messages it holds is read of it. One that
+/// file of this version, holds the words of no message that is gone from `messages`, is another now
+/// than it was then (a file taken off it, a draft since Encrypted) or lies in an online archive
+/// (`archives`), and lacks few that are in it. Its words themselves aren't read. The mail is gone
+/// over: for a thread of its own. One that
 /// isn't so is to be read and brought in step at once, as it always was: what went is taken off
 /// the disk, and a build cut short goes on.
-pub fn keeps_well(file: &Path, mb: &Mailbox) -> bool {
+pub fn keeps_well(file: &Path, messages: &mailcraft_model::Messages, archives: &[Id]) -> bool {
     let Ok(f) = std::fs::File::open(file) else { return false };
     let Some(len) = f.metadata().ok().map(|m| m.len()).filter(|len| *len <= MAX_FILE) else { return false };
     let Some(held) = ids_in(&mut std::io::BufReader::with_capacity(1 << 16, f), len) else { return false };
-    let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
-    // (In order of id.)
-    let here: Vec<Id> = mb.messages.values().filter(|m| !archives.contains(&m.account)).map(|m| m.id).collect();
-    held.iter().all(|id| here.binary_search(id).is_ok()) && here.len().saturating_sub(held.len()) <= READ_NOW_MOST
+    let here = messages.values().filter(|k| !archives.contains(&k.account)).count();
+    let lacking = here.saturating_sub(held.len());
+    if lacking > READ_NOW_MOST || held.len() > here || !held.keys().all(|id| messages.contains_key(id)) {
+        return false;
+    }
+    let mut same = 0usize;
+    for chunk in messages.chunks().values() {
+        for m in chunk.values() {
+            let Some(fp) = held.get(&m.id) else { continue };
+            if archives.contains(&m.account) || *fp != fingerprint(m) {
+                return false;
+            }
+            same = same.saturating_add(1);
+        }
+    }
+    same == held.len()
 }
 
-/// The messages alive in a word index of `len` bytes, its words and where they are passed over;
+/// The messages alive in a word index of `len` bytes, each by its fingerprint there, its words and where they are passed over;
 /// `None` for one that isn't whole, or not of this version.
-fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: u64) -> Option<std::collections::HashSet<Id>> {
+fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: u64) -> Option<std::collections::HashMap<Id, u64>> {
     use std::io::Read as _;
     let mut head = [0u8; HEADER_LEN as usize];
     r.read_exact(&mut head).ok()?;
@@ -1718,7 +1791,7 @@ fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: 
         return None;
     }
     let mut left = len.checked_sub(HEADER_LEN)?;
-    let mut slots: Vec<(Id, bool)> = Vec::new();
+    let mut slots: Vec<(Id, u64, bool)> = Vec::new();
     let mut payload = Vec::new();
     while left > 0 {
         let mut frame = [0u8; 5];
@@ -1729,9 +1802,9 @@ fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: 
         if size > MAX_RECORD {
             return None;
         }
-        // (Of a message's record, its id alone.)
+        // (Of a message's record, its id and its fingerprint alone.)
         let wanted = match kind {
-            DOC => 8,
+            DOC => 16,
             KILL | SLOTS => size,
             WORDS | POSTINGS => 0,
             _ => return None,
@@ -1746,16 +1819,16 @@ fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: 
         r.seek_relative(rest).ok()?;
         let mut at = 0;
         match kind {
-            DOC => slots.push((u64_at(&payload, &mut at)?, true)),
+            DOC => slots.push((u64_at(&payload, &mut at)?, u64_at(&payload, &mut at)?, true)),
             KILL => {
                 for _ in 0..varint(&payload, &mut at)? {
-                    slots.get_mut(usize::try_from(varint(&payload, &mut at)?).ok()?)?.1 = false;
+                    slots.get_mut(usize::try_from(varint(&payload, &mut at)?).ok()?)?.2 = false;
                 }
             }
             SLOTS => {
                 for _ in 0..varint(&payload, &mut at)? {
-                    let (id, _, alive) = (u64_at(&payload, &mut at)?, u64_at(&payload, &mut at)?, byte_at(&payload, &mut at)?);
-                    slots.push((id, alive == 1));
+                    let (id, fp, alive) = (u64_at(&payload, &mut at)?, u64_at(&payload, &mut at)?, byte_at(&payload, &mut at)?);
+                    slots.push((id, fp, alive == 1));
                 }
             }
             _ => {}
@@ -1764,7 +1837,7 @@ fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: 
             return None;
         }
     }
-    Some(slots.into_iter().filter(|(_, alive)| *alive).map(|(id, _)| id).collect())
+    Some(slots.into_iter().filter(|(_, _, alive)| *alive).map(|(id, fp, _)| (id, fp)).collect())
 }
 
 /// The index in `file`, or an empty one in its place when it can't be used.
@@ -1783,14 +1856,22 @@ fn open_or_new(file: &Path) -> Index {
     }
 }
 
-/// The background's work: the file read (`open`), then each of `messages` the index hasn't got as
+/// The background's work: the file read (`open`), then each of the messages `of` gives the index hasn't got as
 /// it is read into it, newest first, a batch at a time. Only one body is in memory at a time, and
 /// the content cache is left alone.
-fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open: bool) {
-    if open {
-        let index = open_or_new(&crate::store::words_file(mailbox));
+fn build(shared: &Shared, mailbox: &Path, of: impl FnOnce(&mut Index, &Shared) -> Vec<Arc<Message>>, open: bool) {
+    let mut messages = if open {
+        let mut index = open_or_new(&crate::store::words_file(mailbox));
+        let messages = of(&mut index, shared);
         *lock(&shared.index) = Some(index);
-    }
+        messages
+    } else {
+        match lock(&shared.index).as_mut() {
+            Some(index) => of(index, shared),
+            None => return,
+        }
+    };
+    shared.total.store(messages.len(), Ordering::Relaxed);
     messages.sort_by_key(|m| std::cmp::Reverse((crate::list::when(m), m.id)));
     let reader = crate::store::Reader::new(mailbox);
     let mut rest = messages.into_iter();

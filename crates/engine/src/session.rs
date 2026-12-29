@@ -2129,6 +2129,12 @@ pub struct Session {
     /// [`Session::wake_words`].
     #[cfg(not(target_arch = "wasm32"))]
     words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
+    /// How many times the word index was asked by a search ([`Session::searches`]).
+    searches: u64,
+    /// Whether the index left on disk may stay there, being looked at on a thread of its own
+    /// ([`Session::leave_words_on_disk`]), and the mailbox file it is of.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_check: Option<(std::path::PathBuf, std::thread::JoinHandle<bool>)>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2400,6 +2406,9 @@ impl Session {
             words: None,
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
+            searches: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_check: None,
         };
         s.view.date = s.today();
         s.normalize();
@@ -3411,6 +3420,9 @@ impl Session {
             self.words_parked = None;
             return;
         };
+        if search {
+            self.searches = self.searches.wrapping_add(1);
+        }
         let mut back = false;
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
@@ -3425,10 +3437,7 @@ impl Session {
         }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
-            _ => crate::words::Words::open(
-                &path,
-                self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
-            ),
+            _ => crate::words::Words::open_of(&path, &self.mailbox),
         };
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
@@ -3639,17 +3648,46 @@ impl Session {
     /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
     /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
     /// message and takes tens of megabytes (#3547). One that isn't on disk yet, wasn't finished, or holds
-    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]).
+    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]): that is
+    /// found out on a thread of its own, and [`Session::words_checked`] takes it in.
     pub fn leave_words_on_disk(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.words.is_none()
             && self.words_parked.is_none()
             && self.view.search.trim().is_empty()
             && self.words_come_back()
-            && self.path.as_ref().is_some_and(|path| crate::words::keeps_well(&crate::store::words_file(path), &self.mailbox))
+            && let Some(path) = self.path.clone()
         {
-            let _ = self.let_go_of_words();
+            let (file, messages, archives) = (crate::store::words_file(&path), self.mailbox.messages.clone(), self.mailbox.online_archives());
+            let check = move || crate::words::keeps_well(&file, &messages, &archives);
+            // (Without a thread for it, the index is read as ever.)
+            if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check)
+                && self.let_go_of_words()
+            {
+                self.words_check = Some((path, check));
+            }
         }
+    }
+
+    /// Takes in whether the word index left on disk may stay there ([`Session::leave_words_on_disk`]):
+    /// one that may not is read and brought in step now. Whether that is known yet.
+    pub fn words_checked(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((path, check)) = self.words_check.take() {
+            if !check.is_finished() {
+                self.words_check = Some((path, check));
+                return false;
+            }
+            if !check.join().unwrap_or(false) && self.path.as_ref() == Some(&path) {
+                self.wake_words();
+            }
+        }
+        true
+    }
+
+    /// Counts the searches the word index was asked to answer, the owner's and an agent's.
+    pub fn searches(&self) -> u64 {
+        self.searches
     }
 
     /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.

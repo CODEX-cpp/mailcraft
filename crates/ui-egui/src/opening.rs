@@ -321,6 +321,9 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
         // (A window with nothing to do draws no more frames by itself.)
         ctx.request_repaint();
     }
+    if !app.session.words_checked() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
     let opening = app.session.openings();
     // Another mailbox took the place of the one these are about: they are dropped unread.
     if app.later.parts.as_ref().is_some_and(|(_, _, of)| *of != opening) {

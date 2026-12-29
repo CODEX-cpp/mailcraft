@@ -4,7 +4,6 @@
 //! another version, or junk (R6.2).
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use mailcraft_model::{Address, Attachment, Body, Message, words};
 
@@ -299,10 +298,10 @@ fn a_message_counts_its_words_up_to_the_limit() {
 #[test]
 fn a_message_seen_is_known_by_itself_until_it_is_replaced() {
     let mut index = Index::new(None);
-    let m = Arc::new(messages().remove(0));
+    let m = std::sync::Arc::new(messages().remove(0));
     index.insert(Doc::of(&m, &m.body.text), Some(&m));
     assert!(index.seen(&m));
-    let copy = Arc::new(Message::clone(&m));
+    let copy = std::sync::Arc::new(Message::clone(&m));
     assert!(!index.seen(&copy));
     index.note_seen(&copy);
     assert!(index.seen(&copy) && !index.seen(&m));
@@ -671,6 +670,8 @@ mod in_step {
         let mut s = session(&path);
         s.leave_words_on_disk();
         let _ = s.rows();
+        looked_at(&mut s);
+        let _ = s.rows();
         assert_eq!(s.word_index(), crate::WordIndex::Off);
         let meeting = id_of(&s, "Meeting");
         assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
@@ -678,6 +679,17 @@ mod in_step {
         assert_eq!(s.word_index(), crate::WordIndex::Complete);
         s.leave_words_on_disk();
         assert_eq!(s.word_index(), crate::WordIndex::Complete, "in use already");
+    }
+
+    /// Whether the index left on disk may stay there is known, and taken in.
+    fn looked_at(s: &mut Session) {
+        for _ in 0..5_000 {
+            if s.words_checked() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("the look at the index never ended");
     }
 
     #[test]
@@ -691,6 +703,7 @@ mod in_step {
         let opened = |path: &std::path::Path| {
             let mut s = session(path);
             s.leave_words_on_disk();
+            looked_at(&mut s);
             let _ = s.rows();
             s.word_index() != crate::WordIndex::Off
         };
@@ -714,6 +727,7 @@ mod in_step {
         assert!(holds(&file));
         let mut s = session(&path);
         s.leave_words_on_disk();
+        looked_at(&mut s);
         s.wait_for_word_index();
         assert!(!holds(&file));
         drop(s);
