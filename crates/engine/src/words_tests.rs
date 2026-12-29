@@ -680,6 +680,46 @@ mod in_step {
     }
 
     #[test]
+    fn an_index_that_doesnt_keep_well_is_read_as_the_mailbox_opens() {
+        let tmp = Temp::new("keeps");
+        let (path, _, work) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |file: &std::path::Path| std::fs::read(file).unwrap().windows(11).any(|w| w == b"nightingale");
+        assert_eq!(finds(&mut session(&path), "nightingale").len(), 1);
+        let whole = std::fs::read(&file).unwrap();
+        let opened = |path: &std::path::Path| {
+            let mut s = session(path);
+            s.leave_words_on_disk();
+            let _ = s.rows();
+            s.word_index() != crate::WordIndex::Off
+        };
+        assert!(!opened(&path));
+        // Cut short, of another version, or with a record of no kind there is.
+        let mut other = whole.clone();
+        other[8] ^= 1;
+        let mut odd = whole.clone();
+        odd.extend([0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0, 0]);
+        for bad in [whole[..whole.len() - 3].to_vec(), whole[..9].to_vec(), Vec::new(), other, odd] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(opened(&path));
+        }
+        // An account removed where no index is kept: its words go without a search.
+        std::fs::write(&file, whole).unwrap();
+        let mut cli = session(&path);
+        cli.index_words = false;
+        cli.run("account.remove", &json!({"id": work})).unwrap();
+        cli.run("file.save", &json!({})).unwrap();
+        drop(cli);
+        assert!(holds(&file));
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        s.wait_for_word_index();
+        assert!(!holds(&file));
+        drop(s);
+        assert!(!opened(&path), "in step again");
+    }
+
+    #[test]
     fn let_go_of_words_parks_until_search_account_removal_path_change_or_wake() {
         let tmp = Temp::new("parked");
         let (path, _, work) = kept(&tmp);

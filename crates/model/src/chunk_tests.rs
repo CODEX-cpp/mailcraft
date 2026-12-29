@@ -424,3 +424,26 @@ fn a_message_is_read_by_itself_and_many_unpack_their_chunk() {
     let _ = away(&mut copy);
     assert!(copy.get(&2100).is_none() && copy.get(&2101).is_some());
 }
+
+#[test]
+fn a_message_taken_away_is_held_by_nothing_packed() {
+    let mut messages = mailbox(3000);
+    let _ = away(&mut messages);
+    assert!(messages.get(&1500).is_some());
+    let stamp = messages.stamps_named().find(|(id, _)| *id == 1500).unwrap().1;
+    assert!(stamp.alive());
+    messages.remove(&1500);
+    assert!(!stamp.alive(), "not by the pack, nor as read by itself");
+    let _ = away(&mut messages);
+    assert!(messages.get(&1500).is_none() && messages.len() == 2999 && all_away(&messages));
+}
+
+#[test]
+fn many_small_files_keep_a_message_out_of_the_pack() {
+    let mut messages = mailbox(3000);
+    let file = Attachment { name: "a.txt".into(), data: std::sync::Arc::new(vec![7; 1000]), ..Default::default() };
+    Mail::make_mut(messages.get_mut(&1500).unwrap()).attachments = vec![file; 500];
+    let _ = away(&mut messages);
+    let chunk = messages.chunks().values().find(|c| c.has(1500)).unwrap();
+    assert!(chunk.is_away() && chunk.beside().contains_key(&1500));
+}

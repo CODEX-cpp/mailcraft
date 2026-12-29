@@ -423,7 +423,14 @@ fn packs(m: &Message) -> bool {
 fn beside_texts(m: &Message) -> usize {
     let people = [&m.to, &m.cc, &m.bcc, &m.reply_to].into_iter().map(|list| list.len()).fold(0, usize::saturating_add);
     let lines = m.headers.text_len();
-    people.saturating_mul(64).saturating_add(lines).saturating_add(m.header_block.data.len()).saturating_add(m.read_header.len())
+    // (Any number of small files, each with its names.)
+    let file = |a: &crate::Attachment| [a.data.len(), a.name.len(), a.mime.len(), a.content_id.len(), 64].into_iter().fold(0, usize::saturating_add);
+    let files = m.attachments.iter().map(file).fold(0, usize::saturating_add);
+    files
+        .saturating_add(people.saturating_mul(64))
+        .saturating_add(lines)
+        .saturating_add(m.header_block.data.len())
+        .saturating_add(m.read_header.len())
 }
 
 fn long(m: &Message) -> bool {
@@ -639,7 +646,20 @@ impl Chunk {
 
     /// Its messages, to change: another state of the chunk, in memory whole.
     pub(crate) fn make_mut(this: &mut Arc<Chunk>) -> &mut Held {
+        &mut Chunk::own(this).held
+    }
+
+    /// [`Chunk::make_mut`], to take messages away: what was packed or read of them isn't kept to
+    /// pack the others with, or they would be held here still (and their files on disk with them).
+    pub(crate) fn make_less(this: &mut Arc<Chunk>) -> &mut Held {
+        let own = Chunk::own(this);
+        own.base = None;
+        &mut own.held
+    }
+
+    fn own(this: &mut Arc<Chunk>) -> &mut Chunk {
         let own = Arc::make_mut(this);
+        own.singles = Default::default();
         own.life = Arc::default();
         (*own.unread.get_mut(), *own.looks.get_mut(), *own.refused.get_mut()) = (0, 0, false);
         if let Some(away) = own.away.take() {
@@ -647,7 +667,7 @@ impl Chunk {
             own.held = open.held;
             own.base = Some(Base { pack: away.pack.clone(), back: open.back });
         }
-        &mut own.held
+        own
     }
 
     /// Another state of the chunk, of the messages `held`.

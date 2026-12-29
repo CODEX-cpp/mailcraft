@@ -405,7 +405,7 @@ impl Messages {
             return None;
         }
         self.originals.stale.insert(key);
-        let shared = Chunk::make_mut(chunk);
+        let shared = Chunk::make_less(chunk);
         let was = shared.remove(id);
         if shared.is_empty() {
             self.chunks.remove(&key);
@@ -462,7 +462,7 @@ impl Messages {
                 continue;
             }
             self.originals.stale.insert(*key);
-            let own = Chunk::make_mut(chunk);
+            let own = Chunk::make_less(chunk);
             for id in &gone {
                 own.remove(id);
             }

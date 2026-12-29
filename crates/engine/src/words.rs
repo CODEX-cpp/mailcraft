@@ -1693,6 +1693,80 @@ impl Drop for Words {
     }
 }
 
+/// Whether the word index in `file` may stay there unread until somebody searches: it is a whole
+/// file of this version, holds the words of no message that is gone from `mb` (nor of an online
+/// archive's), and lacks few that are in it. Only which messages it holds is read of it. One that
+/// isn't so is to be read and brought in step at once, as it always was: what went is taken off
+/// the disk, and a build cut short goes on.
+pub fn keeps_well(file: &Path, mb: &Mailbox) -> bool {
+    let Ok(f) = std::fs::File::open(file) else { return false };
+    let Some(len) = f.metadata().ok().map(|m| m.len()).filter(|len| *len <= MAX_FILE) else { return false };
+    let Some(held) = ids_in(&mut std::io::BufReader::with_capacity(1 << 16, f), len) else { return false };
+    let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+    let mut here: Vec<Id> = mb.messages.chunks().values().flat_map(|c| c.known()).filter(|k| !archives.contains(&k.account)).map(|k| k.id).collect();
+    here.sort_unstable();
+    held.iter().all(|id| here.binary_search(id).is_ok()) && here.len().saturating_sub(held.len()) <= READ_NOW_MOST
+}
+
+/// The messages alive in a word index of `len` bytes, its words and where they are passed over;
+/// `None` for one that isn't whole, or not of this version.
+fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: u64) -> Option<std::collections::HashSet<Id>> {
+    use std::io::Read as _;
+    let mut head = [0u8; HEADER_LEN as usize];
+    r.read_exact(&mut head).ok()?;
+    if head != header() {
+        return None;
+    }
+    let mut left = len.checked_sub(HEADER_LEN)?;
+    let mut slots: Vec<(Id, bool)> = Vec::new();
+    let mut payload = Vec::new();
+    while left > 0 {
+        let mut frame = [0u8; 5];
+        r.read_exact(&mut frame).ok()?;
+        let [a, b, c, d, kind] = frame;
+        let size = u32::from_le_bytes([a, b, c, d]);
+        left = left.checked_sub(FRAME)?.checked_sub(u64::from(size))?;
+        if size > MAX_RECORD {
+            return None;
+        }
+        // (Of a message's record, its id alone.)
+        let wanted = match kind {
+            DOC => 8,
+            KILL | SLOTS => size,
+            WORDS | POSTINGS => 0,
+            _ => return None,
+        };
+        if wanted > size {
+            return None;
+        }
+        payload.clear();
+        payload.resize(usize::try_from(wanted).ok()?, 0);
+        r.read_exact(&mut payload).ok()?;
+        let rest = i64::from(size.checked_sub(wanted)?).checked_add(8)?;
+        r.seek_relative(rest).ok()?;
+        let mut at = 0;
+        match kind {
+            DOC => slots.push((u64_at(&payload, &mut at)?, true)),
+            KILL => {
+                for _ in 0..varint(&payload, &mut at)? {
+                    slots.get_mut(usize::try_from(varint(&payload, &mut at)?).ok()?)?.1 = false;
+                }
+            }
+            SLOTS => {
+                for _ in 0..varint(&payload, &mut at)? {
+                    let (id, _, alive) = (u64_at(&payload, &mut at)?, u64_at(&payload, &mut at)?, byte_at(&payload, &mut at)?);
+                    slots.push((id, alive == 1));
+                }
+            }
+            _ => {}
+        }
+        if slots.len() > MAX_SLOTS {
+            return None;
+        }
+    }
+    Some(slots.into_iter().filter(|(_, alive)| *alive).map(|(id, _)| id).collect())
+}
+
 /// The index in `file`, or an empty one in its place when it can't be used.
 fn open_or_new(file: &Path) -> Index {
     // (An encrypted mailbox's is built anew each time the mailbox is opened, in memory.)
