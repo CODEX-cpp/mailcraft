@@ -521,7 +521,7 @@ impl Transport {
     }
 
     /// [`Transport::stream`], once: on `held`, a new connection not signed in yet, or one of its own.
-    /// `taken` is told once that the server took the sign-in, as soon as a `200` begins to come, with
+    /// `taken` is told once that the server took the sign-in, as soon as the head of a `200` has come, with
     /// the certificate of the connection, which comes back beside the answer too.
     #[allow(clippy::too_many_arguments)]
     fn stream_once(
@@ -560,21 +560,17 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        let mut begun = false;
-        let mut piece = |bytes: &[u8]| {
-            if !std::mem::replace(&mut begun, true) {
+        // (Not with its first bytes: they may be long in coming, or never come.)
+        let mut head = |status: u16| {
+            if status == 200 {
                 taken(certificate.as_deref());
             }
-            on_data(bytes)
         };
-        let answer = connection.send_streaming(&ask, poll, total, stop, &mut piece).map(Self::response).map_err(|error| {
+        let answer = connection.send_streaming(&ask, poll, total, stop, &mut head, on_data).map(Self::response).map_err(|error| {
             // A wait that `stop` ended, or that ran out its time, is the caller's own doing: no word of the server's,
             // and nothing to warn of.
             if mailcraft_net::https::is_too_slow(&error) { TransportError::Other } else { self.judged_for(error, request) }
         })?;
-        if !begun && answer.status() == 200 {
-            taken(certificate.as_deref());
-        }
         Ok((answer, certificate))
     }
 

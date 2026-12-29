@@ -221,6 +221,38 @@ fn a_watch_that_meets_one_stray_refusal_after_another_goes_on() {
     }
 }
 
+/// A stream that is taken and then breaks off before any of it has come was taken all the same: the
+/// next stray refusal doesn't cost the password.
+#[test]
+fn a_stream_that_ends_after_its_head_was_taken() {
+    for mode in MODES {
+        let (server, known) = (serve(mode), Arc::<SignIns>::default());
+        server.misbehaves.lock().unwrap().chunked = true;
+        let (transport, request) = transport(&server, &known);
+        assert_eq!(transport.send(&request).unwrap().status(), 200);
+        let long = Duration::from_secs(20);
+        // The one more try after a stray refusal, cut off; then another stray refusal.
+        {
+            let mut m = server.misbehaves.lock().unwrap();
+            (m.stray, m.cut_after_head) = (1, true);
+        }
+        assert!(transport.stream(&request, long, long, &|| false, &mut |_| true).is_err());
+        assert_eq!(refused(&server), 1);
+        {
+            let mut m = server.misbehaves.lock().unwrap();
+            (m.stray, m.cut_after_head) = (1, false);
+        }
+        assert_eq!(listen(&transport, &request, &mut || {}), 200);
+        assert_eq!(refused(&server), 1);
+        // The test server knows a wrong password there too.
+        if mode == Mode::Basic {
+            let wrong = Secret::basic("ada", "an invented password").unwrap();
+            let request = HttpRequest::soap(request.url(), &wrong, "<x/>".into()).unwrap();
+            assert_eq!(listen(&transport, &request, &mut || {}), 401);
+        }
+    }
+}
+
 /// Whether somebody is trying the sign-in of `request` just now.
 fn known_is_being_tried(known: &Arc<SignIns>, request: &HttpRequest) -> bool {
     known.is_trying(&known.asking(request.url(), request.field("authorization").unwrap()))

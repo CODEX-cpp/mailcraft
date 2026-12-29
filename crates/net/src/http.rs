@@ -527,14 +527,16 @@ impl<R: Read> Read for Ticking<'_, R> {
 /// ends the body, or `total` from the request has gone by. The stream is to wait only a short time
 /// for any one read (the caller sets it); each time a read waits out that time, `tick` says
 /// whether to go on (it is where the caller looks at the clock and at whether it was told to
-/// stop). Any other answer is read whole, as [`exchange`] reads it. The connection is not
-/// fit for another request afterwards.
+/// stop). Any other answer is read whole, as [`exchange`] reads it. Either way `on_head` is told its
+/// status once the head is here, before any of its body. The connection is not fit for another
+/// request afterwards.
 pub(crate) fn exchange_streaming<S: Read + Write>(
     stream: &mut S,
     url: &Url,
     request: &Request<'_>,
     total: Duration,
     tick: &mut dyn FnMut() -> bool,
+    on_head: &mut dyn FnMut(u16),
     on_data: &mut dyn FnMut(&[u8]) -> bool,
 ) -> Result<Reply, NetError> {
     let (started, head_patience) = write_request(stream, url, request, true)?;
@@ -562,6 +564,7 @@ pub(crate) fn exchange_streaming<S: Read + Write>(
         etag: head.etag.clone(),
         date: head.date,
     };
+    on_head(head.status);
     if head.status != 200 || !head.chunked {
         reply.body = read_body(&mut reader, &head, request.max_body.min(MAX_LARGE_BODY))?.0;
         return Ok(reply);

@@ -240,13 +240,15 @@ impl Connection {
     /// the server to speak is `poll` at a time; after each, and after each read that brings bytes,
     /// `stop` is looked at (`true` ends the
     /// wait: the call ends with an error that the caller, who set the flag, knows). Any other
-    /// answer is whole, as `send` gives it. The connection can't be used again.
+    /// answer is whole, as `send` gives it. `on_head` is told the status as soon as it is known,
+    /// before any of the body has come. The connection can't be used again.
     pub fn send_streaming(
         &mut self,
         request: &Request<'_>,
         poll: Duration,
         total: Duration,
         stop: &dyn Fn() -> bool,
+        on_head: &mut dyn FnMut(u16),
         on_data: &mut dyn FnMut(&[u8]) -> bool,
     ) -> Result<Response, NetError> {
         if !self.open {
@@ -269,7 +271,7 @@ impl Connection {
         self.stream.wait_for_news(poll, total).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
         let started = std::time::Instant::now();
         let mut tick = || !stop() && started.elapsed() < total;
-        let reply = http::exchange_streaming(&mut self.stream, &url, &http_request, total, &mut tick, on_data)?;
+        let reply = http::exchange_streaming(&mut self.stream, &url, &http_request, total, &mut tick, on_head, on_data)?;
         Ok(response(reply))
     }
 }

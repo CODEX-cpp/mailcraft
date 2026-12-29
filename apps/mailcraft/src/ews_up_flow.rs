@@ -60,6 +60,8 @@ pub(crate) struct Misbehaviour {
     pub(crate) refused: usize,
     /// Answers in chunks, as `GetStreamingEvents` is answered.
     pub(crate) chunked: bool,
+    /// Such an answer ends after its head, with none of its body.
+    pub(crate) cut_after_head: bool,
 }
 
 impl Misbehaviour {
@@ -228,9 +230,20 @@ fn connection(
             write_answer(&mut stream, 401, &offered, b"", true)?;
             continue;
         }
-        if misbehaves.lock().unwrap().chunked {
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<x/>\r\n4\r\n<y/>\r\n0\r\n\r\n")?;
+        // (The stand-in looks at Basic itself, which such an answer doesn't get to.)
+        let (chunked, cut) = {
+            let m = misbehaves.lock().unwrap();
+            (m.chunked, m.cut_after_head)
+        };
+        if chunked && mode == Mode::Basic && authorization != standin.state().authorization {
+            write_answer(&mut stream, 401, &offered, b"", false)?;
+            return Ok(());
+        }
+        if chunked {
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+            if !cut {
+                stream.write_all(b"4\r\n<x/>\r\n4\r\n<y/>\r\n0\r\n\r\n")?;
+            }
             return stream.flush();
         }
         let secret = if mode == Mode::Basic { Secret::new(&authorization) } else { Secret::new(&standin.state().authorization) };

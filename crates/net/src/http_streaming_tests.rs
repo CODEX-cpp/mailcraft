@@ -81,7 +81,7 @@ fn run(
 ) -> (Vec<String>, Result<Reply, NetError>, Vec<u8>) {
     let mut script = Script::new(steps);
     let mut pieces: Vec<String> = Vec::new();
-    let result = exchange_streaming(&mut script, &url(), &ask(), Duration::from_secs(60), &mut tick, &mut |bytes: &[u8]| {
+    let result = exchange_streaming(&mut script, &url(), &ask(), Duration::from_secs(60), &mut tick, &mut |_| {}, &mut |bytes: &[u8]| {
         pieces.push(String::from_utf8_lossy(bytes).into_owned());
         keep_going(pieces.len())
     });
@@ -140,6 +140,7 @@ fn what_has_arrived_of_a_chunk_is_handed_over_before_the_chunk_is_whole() {
             at_wait.push(seen.get());
             true
         },
+        &mut |_| {},
         &mut |bytes: &[u8]| {
             pieces.push(String::from_utf8_lossy(bytes).into_owned());
             seen.set(pieces.len());
@@ -203,7 +204,7 @@ fn a_server_that_takes_the_request_and_says_nothing_is_given_up_on_at_the_reques
     let mut script = Script::quiet();
     let request = Request { patience: Duration::from_millis(30), ..ask() };
     // (`tick` says "go on" for ever: it is the patience of the request that ends the wait.)
-    let result = exchange_streaming(&mut script, &url(), &request, Duration::from_secs(3600), &mut || true, &mut |_| true);
+    let result = exchange_streaming(&mut script, &url(), &request, Duration::from_secs(3600), &mut || true, &mut |_| {}, &mut |_| true);
     assert!(is_too_slow(&result.unwrap_err()));
 }
 
@@ -256,7 +257,7 @@ fn a_server_that_drips_bytes_without_a_wait_is_still_stopped_at_once() {
         asked == 1
     };
     let mut pieces = Vec::new();
-    let result = exchange_streaming(&mut script, &url(), &ask(), Duration::from_secs(60), &mut tick, &mut |bytes: &[u8]| {
+    let result = exchange_streaming(&mut script, &url(), &ask(), Duration::from_secs(60), &mut tick, &mut |_| {}, &mut |bytes: &[u8]| {
         pieces.push(bytes.to_vec());
         true
     });
@@ -280,7 +281,7 @@ fn a_head_that_finishes_as_its_patience_ends_does_not_end_the_stream() {
         true
     };
     let mut pieces = Vec::new();
-    let result = exchange_streaming(&mut script, &url(), &request, Duration::from_secs(60), &mut tick, &mut |bytes: &[u8]| {
+    let result = exchange_streaming(&mut script, &url(), &request, Duration::from_secs(60), &mut tick, &mut |_| {}, &mut |bytes: &[u8]| {
         pieces.push(bytes.to_vec());
         true
     });
