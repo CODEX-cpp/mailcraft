@@ -18,7 +18,7 @@
 //!
 //! **A refusal** of a sign-in this server took before is tried once more on a new connection, before
 //! the run says that the password was turned down ([`crate::ews_known_sign_in`], which says why
-//! nobody is locked out by that).
+//! nobody is locked out by that, and what a run does that is refused while another one tries).
 //!
 //! **A connection that closes** is opened again and signed in again, but only for a request that
 //! is the same however often it is made (a read, a set of a property): a request that makes or
@@ -65,7 +65,7 @@ use mailcraft_ui_egui::check_names::EwsResolveJob;
 use mailcraft_ui_egui::ews_calendar::EwsCalendarJob;
 use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 
-use crate::ews_known_sign_in::{Asked, Refusal, SignIns, Trial};
+use crate::ews_known_sign_in::{Asked, Next, Refusal, SignIns, Trial, Waiting};
 
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
@@ -137,6 +137,8 @@ pub(crate) struct Transport {
     asked: AtomicU32,
     /// The sign-ins servers took before.
     known: Arc<SignIns>,
+    /// How the one more try ends that this run was refused beside, or made itself.
+    waiting: Mutex<Waiting>,
     /// The certificates that connections show, one after another, the last one from then on: the
     /// loopback server has none.
     #[cfg(test)]
@@ -164,6 +166,7 @@ impl Transport {
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
             known: crate::ews_known_sign_in::of_this_run(),
+            waiting: Mutex::default(),
             #[cfg(test)]
             shows: Mutex::default(),
         }
@@ -188,6 +191,13 @@ impl Transport {
     /// [`Transport::shown`] of `connection`.
     fn certificate_of(&self, connection: &Connection, url: &str) -> Option<Vec<u8>> {
         self.shown(url, connection.end_point_hash())
+    }
+
+    /// For `account`: what a run of it waited to hear of its sign-in, its next one hears.
+    #[must_use]
+    pub(crate) fn of_account(mut self, account: mailcraft_model::Id) -> Self {
+        self.waiting = Mutex::new(Waiting::of(account));
+        self
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -222,6 +232,11 @@ impl Transport {
     /// One more request asked ([`Transport::requests_asked`]).
     fn count_request(&self) {
         let _ = self.asked.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
+    }
+
+    /// The owner of `account` is told that the password was turned down, and asked for it.
+    pub(crate) fn told(&self, account: mailcraft_model::Id) {
+        self.known.told(account);
     }
 
     /// Why the sign-in could not be had, when that stopped the run.
@@ -292,6 +307,16 @@ impl Transport {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        match self.next(&asked) {
+            Next::Send => {}
+            Next::Settle(trial) => {
+                let answer = self.send_once(&mut state, request)?;
+                self.over(trial, &state, &answer);
+                return Ok(answer);
+            }
+            Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
+            Next::Wait => return Err(TransportError::Unreachable),
+        }
         let answer = self.send_once(&mut state, request)?;
         if answer.status() == 401 {
             let basic = state.scheme != Some(Scheme::Ntlm);
@@ -310,14 +335,33 @@ impl Transport {
         state.signed_now && answer.status() == 200
     }
 
+    /// What goes for `asked`, before anything of it is sent.
+    fn next(&self, asked: &Asked) -> Next {
+        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(&self.known, asked)
+    }
+
+    /// `trial` was answered with `answer`, which may say nothing of the password.
+    fn over(&self, trial: Trial, state: &SignIn, answer: &HttpResponse) {
+        if answer.status() == 401 && self.auth_problem().is_none() {
+            trial.refused();
+        } else if Self::says_taken(state, answer) {
+            trial.taken();
+        }
+    }
+
     /// The one more try of a request answered 401 on a connection that showed `certificate`, if it
     /// is to be had; `None` when the refusal counts. A refusal that says nothing (another run is
-    /// trying the same sign-in) is no answer.
+    /// trying the same sign-in) is no answer. Either way nothing more is sent before it is known how
+    /// the try ended.
     fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
         if self.auth_problem().is_some() {
             return Ok(None);
         }
-        match self.known.refused(asked, certificate, basic, Instant::now()) {
+        let refusal = self.known.refused(asked, certificate, basic, Instant::now());
+        if !matches!(refusal, Refusal::Counts) {
+            self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(&self.known, asked);
+        }
+        match refusal {
             Refusal::Counts => Ok(None),
             // (The server did nothing with the request.)
             Refusal::Unclear => Err(TransportError::Unreachable),
@@ -357,11 +401,7 @@ impl Transport {
             };
             connection.send_within(&ask, patience_for(request)).map(Self::response).map_err(|error| self.judged_for(error, request))?
         };
-        if answer.status() == 401 {
-            trial.refused();
-        } else if Self::says_taken(state, &answer) {
-            trial.taken();
-        }
+        self.over(trial, state, &answer);
         Ok(answer)
     }
 
@@ -490,6 +530,12 @@ impl Transport {
     ) -> Result<HttpResponse, TransportError> {
         self.count_request();
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        match self.next(&asked) {
+            Next::Send => {}
+            Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
+            // (A stream is never the first request, which alone may settle it.)
+            Next::Settle(_) | Next::Wait => return Err(TransportError::Unreachable),
+        }
         // (Taken when the answer begins: it may go on for half an hour.)
         let mut taken = |certificate: Option<&[u8]>| {
             if let Some(certificate) = certificate {
@@ -514,7 +560,7 @@ impl Transport {
             }
         };
         let (again, _) = self.stream_once(request, Some(connection), poll, total, stop, &mut taken, on_data)?;
-        if let Some(trial) = trial.filter(|_| again.status() == 401) {
+        if let Some(trial) = trial.filter(|_| again.status() == 401 && self.auth_problem().is_none()) {
             trial.refused();
         }
         Ok(again)
@@ -881,7 +927,7 @@ pub(crate) fn run_mail_following(
         Ok(client) => client,
         Err(why) => return emit(mailcraft_ews::failed_run(request, why)),
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let mut lap = Lap::start(transport.requests_asked());
     crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
@@ -890,6 +936,9 @@ pub(crate) fn run_mail_following(
         // How it signed in: File › Info says so.
         if let Some(scheme) = transport.scheme_name() {
             scheme.clone_into(&mut piece.signed_in_with);
+        }
+        if piece.auth_refused {
+            transport.told(request.account);
         }
         emit(piece);
     }));
@@ -918,7 +967,7 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
     settled_fetch(result, transport.problem().as_ref(), transport.auth_problem())
@@ -984,7 +1033,7 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let run = crate::block_on::block_on(mailcraft_ews::automatic_replies(
         &client,
         &transport,
@@ -993,7 +1042,11 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
         cancel,
         &mut |ms| wait(cancel, ms.min(MOST_RESOLVE_WAIT_MS)),
     ));
-    auto_replies_result(out, request.change.is_some(), run, transport.problem().as_ref(), transport.auth_problem())
+    let out = auto_replies_result(out, request.change.is_some(), run, transport.problem().as_ref(), transport.auth_problem());
+    if out.auth_refused {
+        transport.told(request.account);
+    }
+    out
 }
 
 /// How a job of the automatic replies that failed begins its line: a change that never went, or
@@ -1045,7 +1098,7 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     for text in request.texts.iter().take(MAX_RESOLVE_TEXTS) {
         let Some(lookup) = ResolveNames::new(text) else { continue };
         let mut tries = 0u8;
@@ -1072,6 +1125,9 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
             Err(error) => {
                 out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
                 out.error = Some(resolve_words(&error, transport.problem().as_ref(), transport.auth_problem()));
+                if out.auth_refused {
+                    transport.told(request.account);
+                }
                 return out;
             }
         }
@@ -1103,7 +1159,7 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     // Whether the account's own entry may still be looked up by its address, for its
     // organisation: when the address book was read without one (now, or the generation held,
     // which the server publishes still), or the server's own answer says it can't be had. Not
@@ -1261,12 +1317,15 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
             };
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, request, cancel, &mut pause));
     let mut result = settled_directory(result, transport.problem().as_ref(), transport.auth_problem());
     if let Some(scheme) = transport.scheme_name() {
         scheme.clone_into(&mut result.signed_in_with);
+    }
+    if result.auth_refused {
+        transport.told(request.account);
     }
     result
 }

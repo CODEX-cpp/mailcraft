@@ -58,6 +58,8 @@ pub(crate) struct Misbehaviour {
     pub(crate) changed: bool,
     /// How many sign-ins with a password this server refused for either reason.
     pub(crate) refused: usize,
+    /// The refusal of this number gets no answer: the connection is dropped, once.
+    pub(crate) silent_at: Option<usize>,
     /// Answers in chunks, as `GetStreamingEvents` is answered.
     pub(crate) chunked: bool,
     /// Such an answer ends after its head, with none of its body.
@@ -75,6 +77,15 @@ impl Misbehaviour {
         let refuses = stray || self.changed;
         self.refused += usize::from(refuses);
         refuses
+    }
+
+    /// Whether the refusal just counted is never sent.
+    fn is_silent(&mut self) -> bool {
+        let silent = self.silent_at == Some(self.refused);
+        if silent {
+            self.silent_at = None;
+        }
+        silent
     }
 }
 
@@ -190,6 +201,9 @@ fn connection(
         let mut proceed = mode == Mode::Basic;
         match mode {
             Mode::Basic if !authorization.is_empty() && misbehaves.lock().unwrap().refuses(&body) => {
+                if misbehaves.lock().unwrap().is_silent() {
+                    return Ok(());
+                }
                 write_answer(&mut stream, 401, &offered, b"", false)?;
                 return Ok(());
             }
@@ -211,6 +225,9 @@ fn connection(
                     if verifies(PASSWORD, "ada", "CORP", &negotiate, &challenge, token) && !misbehaves.lock().unwrap().refuses(&body) {
                         signed_in = true;
                     } else {
+                        if misbehaves.lock().unwrap().is_silent() {
+                            return Ok(());
+                        }
                         write_answer(&mut stream, 401, &offered, b"", true)?;
                         continue;
                     }

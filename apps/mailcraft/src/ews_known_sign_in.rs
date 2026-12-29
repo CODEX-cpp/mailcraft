@@ -13,8 +13,14 @@
 //!   another password here, and starts with nothing.
 //! - A password that really is refused now goes out once more than it did, in all: every run of every
 //!   account with the same server, user name and password shares that one try. A run refused while
-//!   another tries, or by an answer older than that try, sends nothing and forgets nothing: it
-//!   ends as one that couldn't reach the server.
+//!   another tries, or by an answer older than that try, forgets nothing, and before it sends anything
+//!   more it looks at how the try ended ([`Waiting`]). The password was taken: it goes on. It was
+//!   turned down: that is its answer too, and nothing is sent. The try is still under way, or came
+//!   to nothing (no connection, no answer): it sends nothing, and ends as one that couldn't reach
+//!   the server. So does the run that made a try that came to nothing.
+//! - That holds for the account's next run as well, until it was told of a refusal
+//!   ([`SignIns::told`]). After a try that came to nothing, the first request of the next run of any
+//!   of them is sent, and what it is answered holds for all of them.
 //! - The next try needs a sign-in taken after the last one, and after every refusal since: what the
 //!   last try itself was answered will do, unless another run was refused meanwhile. A request
 //!   whose answer comes little by little is taken when the answer begins. With Basic, a server may
@@ -41,6 +47,8 @@ const BASIC_WINDOW: Duration = Duration::from_secs(30 * 60);
 /// The most sign-ins kept, and addresses for each: far more than anybody has.
 const MOST_KNOWN: usize = 256;
 const MOST_ADDRESSES: usize = 16;
+/// The most accounts kept that wait to hear of one sign-in.
+const MOST_WAITING: usize = 64;
 
 /// The sign-ins of this run of the program.
 pub(crate) fn of_this_run() -> Arc<SignIns> {
@@ -83,6 +91,13 @@ struct Known {
     refused: u64,
     /// The tries with Basic in the last half hour.
     basic: Vec<Instant>,
+    /// When the last try began, when the sign-in was last taken, and when it was last turned down
+    /// (a refusal that counts).
+    began: u64,
+    taken: u64,
+    turned_down: u64,
+    /// The accounts that wait to hear how a try ended, and when that one began.
+    waiting: Vec<(u64, u64)>,
 }
 
 #[derive(Default)]
@@ -127,6 +142,7 @@ impl SignIns {
     /// The server took the sign-in of `asked`, showing `certificate`.
     pub(crate) fn taken(&self, asked: &Asked, certificate: &[u8]) {
         let mut kept = self.kept();
+        let now = kept.now.saturating_add(1);
         if !kept.known.contains_key(&asked.sign_in) && kept.known.len() >= MOST_KNOWN {
             return;
         }
@@ -136,6 +152,8 @@ impl SignIns {
             return;
         }
         known.good = true;
+        known.taken = now;
+        known.waiting.clear();
         if let Some((_, shown)) = known.addresses.iter_mut().find(|(address, _)| *address == asked.address) {
             if shown != certificate {
                 *shown = certificate.to_vec();
@@ -143,6 +161,7 @@ impl SignIns {
         } else if known.addresses.len() < MOST_ADDRESSES {
             known.addresses.push((asked.address.clone(), certificate.to_vec()));
         }
+        kept.now = now;
     }
 
     /// The server, showing `certificate` (none: unknown), refused the sign-in of `asked`, sent with
@@ -165,7 +184,7 @@ impl SignIns {
         known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
         if !known.good || !same || (basic && known.basic.len() >= MOST_BASIC_TRIES) {
             known.good = false;
-            known.refused = now;
+            (known.refused, known.turned_down) = (now, now);
             kept.now = now;
             return Refusal::Counts;
         }
@@ -175,9 +194,113 @@ impl SignIns {
             known.basic.push(at);
         }
         let certificate = shown.clone();
-        let began = kept.now;
+        known.began = now.saturating_sub(1);
+        let began = known.began;
         drop(kept);
         Refusal::TryOnce(Trial { known: self.clone(), sign_in: asked.sign_in, certificate, began, became: Became::Nothing })
+    }
+
+    /// `asked`, of `account`, waits to hear how the last try of its sign-in ends: when that began.
+    fn wait(&self, asked: &Asked, account: Option<u64>) -> Option<u64> {
+        let mut kept = self.kept();
+        let known = kept.known.get_mut(&asked.sign_in)?;
+        let began = known.began;
+        // (Taken since: the account's next run has nothing to hear.)
+        if let Some(account) = account.filter(|_| known.taken <= began) {
+            known.waiting.retain(|(other, _)| *other != account);
+            if known.waiting.len() < MOST_WAITING {
+                known.waiting.push((account, began));
+            }
+        }
+        Some(began)
+    }
+
+    /// Since when `account` waits to hear of the sign-in of `asked`, if it does.
+    fn waits(&self, asked: &Asked, account: u64) -> Option<u64> {
+        self.kept().known.get(&asked.sign_in)?.waiting.iter().find(|(other, _)| *other == account).map(|(_, since)| *since)
+    }
+
+    /// What goes for `asked`, which waits to hear of a try that began at `since`. With `settles` it
+    /// may be the one that is sent when that try came to nothing.
+    fn next(self: &Arc<Self>, asked: &Asked, since: u64, settles: bool) -> Next {
+        let mut kept = self.kept();
+        let now = kept.now;
+        let Some(known) = kept.known.get_mut(&asked.sign_in) else { return Next::Send };
+        if known.trying {
+            return Next::Wait;
+        }
+        if known.taken > since.max(known.turned_down) {
+            return Next::Send;
+        }
+        if known.turned_down > since {
+            return Next::TurnedDown;
+        }
+        // (An address the sign-in was never taken at would settle nothing for the others.)
+        let shown = known.addresses.iter().find(|(address, _)| *address == asked.address).filter(|_| settles);
+        let Some((_, shown)) = shown else { return Next::Wait };
+        let certificate = shown.clone();
+        (known.trying, known.good, known.began) = (true, false, now);
+        drop(kept);
+        Next::Settle(Trial { known: self.clone(), sign_in: asked.sign_in, certificate, began: now, became: Became::Nothing })
+    }
+
+    /// The owner of `account` is told that its password was turned down, and asked for it: what is
+    /// typed then, the same one too, is sent.
+    pub(crate) fn told(&self, account: u64) {
+        for known in self.kept().known.values_mut() {
+            known.waiting.retain(|(other, _)| *other != account);
+        }
+    }
+}
+
+/// What goes for a request ([`Waiting::next`]).
+pub(crate) enum Next {
+    /// It is sent.
+    Send,
+    /// It is sent, and what it is answered holds for everybody who waits.
+    Settle(Trial),
+    /// The password was turned down meanwhile: that is the answer, and nothing is sent.
+    TurnedDown,
+    /// Nobody knows yet whether the password is right: nothing is sent.
+    Wait,
+}
+
+/// What one run, or the watch, of an account waits to hear, once its sign-in was refused and that
+/// did not count: how the one more try ended. (Not whether a refusal is worth a try again, which
+/// may stay "no" for long after a try that was taken.)
+#[derive(Default)]
+pub(crate) struct Waiting {
+    /// Whose it is; none for an account that isn't set up yet.
+    account: Option<u64>,
+    /// A request was made.
+    begun: bool,
+    /// The sign-in, and when the try began.
+    since: Option<(u64, u64)>,
+}
+
+impl Waiting {
+    pub(crate) fn of(account: u64) -> Self {
+        Self { account: Some(account), ..Self::default() }
+    }
+
+    /// `asked` was refused, which didn't count or is about to be tried once more.
+    pub(crate) fn begin(&mut self, known: &SignIns, asked: &Asked) {
+        self.since = known.wait(asked, self.account).map(|since| (asked.sign_in, since));
+    }
+
+    /// What goes for `asked`, before anything of it is sent. The first request looks at what an
+    /// earlier run of the account waited for, and is the only one that may settle it.
+    pub(crate) fn next(&mut self, known: &Arc<SignIns>, asked: &Asked) -> Next {
+        let first = !std::mem::replace(&mut self.begun, true);
+        if let Some(account) = self.account.filter(|_| first) {
+            self.since = known.waits(asked, account).map(|since| (asked.sign_in, since));
+        }
+        let Some((_, since)) = self.since.filter(|(sign_in, _)| *sign_in == asked.sign_in) else { return Next::Send };
+        let next = known.next(asked, since, first);
+        if matches!(next, Next::Send) {
+            self.since = None;
+        }
+        next
     }
 }
 
@@ -226,9 +349,13 @@ impl Drop for Trial {
         if let Some(known) = kept.known.get_mut(&self.sign_in) {
             known.trying = false;
             if self.became == Became::Refused {
-                known.refused = now;
+                (known.refused, known.turned_down) = (now, now);
             } else {
                 known.tried = now;
+                if self.became == Became::Taken {
+                    known.taken = now;
+                    known.waiting.clear();
+                }
                 known.good = self.became == Became::Taken && known.refused <= self.began;
             }
         }

@@ -148,4 +148,79 @@ fn what_is_kept_has_a_limit() {
         take(&known, &format!("https://mail.example.org/{page}"), "Basic 1");
     }
     assert!(known.kept().known.values().all(|sign_in| sign_in.addresses.len() <= MOST_ADDRESSES));
+    take(&known, URL, "Basic 1");
+    let Refusal::TryOnce(_trial) = refuse(&known, URL, "Basic 1") else { panic!("it is tried") };
+    for account in 0..=MOST_WAITING as u64 {
+        Waiting::of(account).begin(&known, &known.asking(URL, "Basic 1"));
+    }
+    assert!(known.kept().known.values().all(|sign_in| sign_in.waiting.len() <= MOST_WAITING));
+}
+
+/// Two accounts refused while a third tries, and that try.
+fn two_that_wait(known: &Arc<SignIns>) -> ([Waiting; 2], Trial) {
+    take(known, URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(known, URL, ADA) else { panic!("it is tried") };
+    let mut both = [Waiting::of(1), Waiting::of(2)];
+    for waiting in &mut both {
+        assert!(matches!(waiting.next(known, &known.asking(URL, ADA)), Next::Send), "it waits for nothing yet");
+        assert!(matches!(refuse(known, URL, ADA), Refusal::Unclear));
+        waiting.begin(known, &known.asking(URL, ADA));
+        assert!(matches!(waiting.next(known, &known.asking(URL, ADA)), Next::Wait));
+    }
+    (both, trial)
+}
+
+#[test]
+fn who_waits_goes_on_once_the_try_was_taken() {
+    let known = known();
+    let ([mut one, _], trial) = two_that_wait(&known);
+    trial.taken();
+    // (Though a refusal now counts: others were refused while it was tried.)
+    assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::Send));
+    assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::Send));
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+}
+
+#[test]
+fn who_waits_is_told_of_a_refusal_once() {
+    let known = known();
+    let ([mut one, _], trial) = two_that_wait(&known);
+    trial.refused();
+    for _ in 0..2 {
+        assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+        assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+    }
+    // Another password goes, and so does an account that wasn't waiting.
+    assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, "Basic YWRhOmNoYW5nZWQ=")), Next::Send));
+    assert!(matches!(Waiting::of(3).next(&known, &known.asking(URL, ADA)), Next::Send));
+    // The owner of the second is asked, and types the same one again.
+    known.told(2);
+    assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::Send));
+    assert!(matches!(Waiting::of(1).next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+    // The server takes it: nobody waits any more.
+    take(&known, URL, ADA);
+    assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::Send));
+    assert!(matches!(Waiting::of(1).next(&known, &known.asking(URL, ADA)), Next::Send));
+}
+
+#[test]
+fn a_try_that_came_to_nothing_is_settled_by_one_request_of_a_later_run() {
+    let known = known();
+    let ([mut one, mut two], trial) = two_that_wait(&known);
+    drop(trial);
+    // Not in the runs that were refused, nor at an address the sign-in was never taken at.
+    assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::Wait));
+    assert!(matches!(Waiting::of(1).next(&known, &known.asking("https://mail.example.org/OAB/oab.xml", ADA)), Next::Wait));
+    for _ in 0..2 {
+        // One at a time; one that comes to nothing too leaves it to the next.
+        let mut later = Waiting::of(1);
+        let Next::Settle(trial) = later.next(&known, &known.asking(URL, ADA)) else { panic!("it is sent") };
+        assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::Wait));
+        drop(trial);
+        assert!(matches!(later.next(&known, &known.asking(URL, ADA)), Next::Wait));
+    }
+    let Next::Settle(trial) = Waiting::of(2).next(&known, &known.asking(URL, ADA)) else { panic!("it is sent") };
+    trial.refused();
+    assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+    assert!(matches!(two.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
 }

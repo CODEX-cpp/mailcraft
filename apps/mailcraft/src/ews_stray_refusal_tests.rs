@@ -3,8 +3,12 @@
 //! One refusal of a password that is right (#2325), as a load-balanced Exchange server gives now
 //! and then: through the window, the host's runner and the loopback server of [`crate::ews_up_flow`],
 //! which counts every sign-in it refused. And a password that is no longer right: it goes out once
-//! more than it did, and no more often.
+//! more than it did, and no more often, however many accounts sign in with it.
 
+use std::sync::Barrier;
+
+use mailcraft_model::Id;
+use mailcraft_model::sync::EwsDirectoryRequest;
 use serde_json::json;
 
 use super::*;
@@ -215,8 +219,12 @@ fn a_watch_that_meets_one_stray_refusal_after_another_goes_on() {
         server.misbehaves.lock().unwrap().changed = true;
         assert_eq!(listen(&transport, &request, &mut || {}), 401);
         assert_eq!(refused(&server), if mode == Mode::Ntlm { 2 } else { 1 });
-        // Whoever is still about gets no try.
+        // Asked again, the one whose own try was refused is told so, with nothing sent.
         assert_eq!(listen(&transport, &request, &mut || {}), 401);
+        assert_eq!(refused(&server), if mode == Mode::Ntlm { 0 } else { 1 });
+        // Whoever else is still about gets no try.
+        let (other, request) = self::transport(&server, &known);
+        assert_eq!(other.send(&request).unwrap().status(), 401);
         assert_eq!(refused(&server), 1);
     }
 }
@@ -275,5 +283,178 @@ fn a_stream_refused_once_is_asked_for_once_more() {
             let answer = transport.stream(&request, long, long, &|| false, &mut |_| true).unwrap();
             assert_eq!((answer.status() == 401, refused(&server)), (changed, if changed { 2 } else { 1 }));
         }
+    }
+}
+
+/// The last piece of a whole Send/Receive of `account`, on a thread as the window runs it: the
+/// mail, the calendar and the contacts, the conversations, the signature and the online archive.
+fn whole_run(server: &Server, account: Id) -> EwsMailResult {
+    let (email, url, username) = (format!("account{account}@example.org"), server.url.clone(), USER.to_owned());
+    let directory = EwsDirectoryRequest {
+        account,
+        email: email.clone(),
+        url: url.clone(),
+        username: username.clone(),
+        calendars: true,
+        contacts: true,
+        from: 1_791_993_600,
+        to: 1_792_080_000,
+        ..Default::default()
+    };
+    let request = EwsMailRequest {
+        account,
+        email,
+        url,
+        username,
+        list_folders: true,
+        directory: Some(Box::new(directory)),
+        threads: vec!["an-invented-id".into()],
+        signature: true,
+        probe_archive: true,
+        ..Default::default()
+    };
+    let mut last = None;
+    run_mail_with(&request, PASSWORD, &AtomicBool::new(false), &mut |piece| last = Some(piece));
+    let last = last.unwrap();
+    assert!(!last.partial);
+    last
+}
+
+/// `server` with a password it took from the accounts 1, 2 and 3 and no longer takes, and the one
+/// more try of a fourth account, under way.
+fn while_another_tries(mode: Mode) -> (Server, Trial) {
+    let server = serve(mode);
+    for account in 1..=3 {
+        let went = whole_run(&server, account);
+        assert!(went.errors.is_empty() && !went.auth_refused, "{:?}", went.errors);
+    }
+    server.misbehaves.lock().unwrap().changed = true;
+    let known = crate::ews_known_sign_in::of_this_run();
+    let asked = known.asking(&server.url, Secret::basic(USER, PASSWORD).unwrap().expose());
+    let Refusal::TryOnce(trial) = known.refused(&asked, Some(b"".as_slice()), false, Instant::now()) else { panic!("it is tried") };
+    (server, trial)
+}
+
+#[test]
+fn a_whole_run_refused_while_another_tries_sends_the_password_once() {
+    for mode in MODES {
+        let (server, trial) = while_another_tries(mode);
+        let went = whole_run(&server, 1);
+        assert_eq!(refused(&server), 1, "nothing after the first refusal, the calendar's part included");
+        assert!(!went.auth_refused && !went.whole && !went.errors.is_empty(), "{went:?}");
+        // Nor in its next round, with the try still under way.
+        assert!(!whole_run(&server, 1).auth_refused);
+        assert_eq!(refused(&server), 0);
+        // The try was refused: the next round is told so, and sends nothing for it.
+        trial.refused();
+        assert!(whole_run(&server, 1).auth_refused);
+        assert_eq!(refused(&server), 0);
+        // Told once: the same password typed again is sent, and an account that wasn't waiting sends its own.
+        for account in [1, 2] {
+            assert!(whole_run(&server, account).auth_refused);
+            assert_eq!(refused(&server), 1);
+        }
+    }
+}
+
+#[test]
+fn a_run_refused_while_another_tries_is_told_how_that_ended() {
+    for mode in MODES {
+        for stream in [false, true] {
+            let (server, trial) = while_another_tries(mode);
+            let known = crate::ews_known_sign_in::of_this_run();
+            let (transport, request) = transport(&server, &known);
+            assert_eq!(transport.send(&request).unwrap_err(), TransportError::Unreachable);
+            assert_eq!(refused(&server), 1);
+            let long = Duration::from_secs(20);
+            let again = || match stream {
+                true => transport.stream(&request, long, long, &|| false, &mut |_| true),
+                false => transport.send(&request),
+            };
+            assert_eq!(again().unwrap_err(), TransportError::Unreachable, "still under way");
+            trial.refused();
+            assert_eq!(again().unwrap().status(), 401);
+            assert_eq!(again().unwrap().status(), 401);
+            assert_eq!(refused(&server), 0, "said without sending");
+        }
+    }
+}
+
+#[test]
+fn after_a_try_that_came_to_nothing_one_request_settles_it_for_all() {
+    for mode in MODES {
+        let (server, trial) = while_another_tries(mode);
+        for account in 1..=3 {
+            assert!(!whole_run(&server, account).auth_refused);
+        }
+        assert_eq!(refused(&server), 3);
+        // (The connection of the one more try failed.)
+        drop(trial);
+        for account in 1..=3 {
+            assert!(whole_run(&server, account).auth_refused);
+        }
+        assert_eq!(refused(&server), 1, "the first of them asked, and the others were told");
+    }
+}
+
+#[test]
+fn a_run_whose_own_try_lost_its_answer_sends_nothing_more() {
+    for mode in MODES {
+        let server = serve(mode);
+        assert!(whole_run(&server, 1).errors.is_empty());
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.changed, misbehaves.silent_at) = (true, Some(2));
+        }
+        assert!(!whole_run(&server, 1).auth_refused);
+        assert_eq!(refused(&server), 2, "the refusal, and the try whose answer was lost");
+        assert!(whole_run(&server, 1).auth_refused);
+        assert_eq!(refused(&server), 1);
+    }
+}
+
+#[test]
+fn after_a_try_that_worked_the_others_go_on_by_themselves() {
+    for mode in MODES {
+        let (server, trial) = while_another_tries(mode);
+        for account in 1..=3 {
+            assert!(!whole_run(&server, account).auth_refused);
+        }
+        let known = crate::ews_known_sign_in::of_this_run();
+        let (transport, request) = transport(&server, &known);
+        assert_eq!(transport.send(&request).unwrap_err(), TransportError::Unreachable);
+        assert_eq!(refused(&server), 4);
+        // Right after all.
+        server.misbehaves.lock().unwrap().changed = false;
+        trial.taken();
+        assert_ne!(transport.send(&request).unwrap().status(), 401, "nor is one that goes on for long held up for ever");
+        for account in 1..=3 {
+            let went = whole_run(&server, account);
+            assert!(went.errors.is_empty() && !went.auth_refused, "{:?}", went.errors);
+        }
+        assert_eq!(refused(&server), 0);
+    }
+}
+
+#[test]
+fn three_accounts_with_one_sign_in_share_the_one_more_try() {
+    for mode in MODES {
+        let server = serve(mode);
+        for account in 1..=3 {
+            assert!(whole_run(&server, account).errors.is_empty());
+        }
+        server.misbehaves.lock().unwrap().changed = true;
+        let together = Barrier::new(3);
+        // Each goes on, round after round, until the owner is asked for the password.
+        std::thread::scope(|threads| {
+            for account in 1..=3 {
+                let (server, together) = (&server, &together);
+                threads.spawn(move || {
+                    together.wait();
+                    assert!((0..200).any(|_| whole_run(server, account).auth_refused));
+                });
+            }
+        });
+        assert_eq!(refused(&server), 4, "one for each, and the one more try");
     }
 }
