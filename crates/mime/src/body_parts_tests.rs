@@ -385,8 +385,18 @@ fn a_footer_that_is_inside_every_word_is_looked_for_no_longer_than_is_allowed() 
 fn hidden_words_that_another_parts_style_sheet_shows_are_there() {
     let first = "<style>.x{display:block!important}</style><p>First</p>";
     let secret = named("text/html", "ATT00001.htm", "attachment", "<p class=\"x\" style=\"display:none\">Secret</p>");
-    let m = read(&multi("mixed", "b", &[&format!("Content-Type: text/html\n\n{first}"), &secret]));
+    let first = format!("Content-Type: text/html\n\n{first}");
+    let m = read(&multi("mixed", "b", &[&first, &secret]));
+    assert_eq!(shown(&m), "First Secret");
     assert!(names(&m).is_empty() && !m.hidden_text.contains("Secret"), "{:?}", names(&m));
+    // The text of the message has them too, though a plain part has a text of its own.
+    let m = read(&multi("mixed", "b", &[&first, &secret, &plain("Footer")]));
+    assert_eq!(shown(&m), "First Secret Footer");
+    assert_eq!(m.body.text.split_whitespace().collect::<Vec<_>>(), ["First", "Secret", "Footer"]);
+    assert!(names(&m).is_empty() && m.hidden_text.trim().is_empty());
+    // While they stay hidden, the text is the parts' own.
+    let m = read(&multi("mixed", "b", &[&html("First"), &secret, &plain("Footer  x")]));
+    assert!(m.body.text.contains("Footer  x") && !m.body.text.contains("Secret") && m.hidden_text.contains("Secret"));
 }
 
 #[test]
