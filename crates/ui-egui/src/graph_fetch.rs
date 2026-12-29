@@ -567,7 +567,7 @@ impl MailApp {
                     && self.jmap_secret(account).is_some_and(|held| held == *used)
                     && self.signer(account) == signer
                 {
-                    self.jmap_secret_refused(account);
+                    self.jmap_secret_refused(account, Some(&used));
                 }
                 return;
             }
