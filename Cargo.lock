@@ -3575,7 +3575,6 @@ dependencies = [
  "mailcraft-openpgp",
  "mailcraft-proto",
  "mailcraft-smime",
- "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-ui-egui",
  "muda",

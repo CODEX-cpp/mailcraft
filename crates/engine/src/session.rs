@@ -39,8 +39,13 @@ pub const SEARCH_WORK: u64 = 64 << 20;
 
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
-/// was used longest ago and is safely on disk goes back to being named only (128 MB).
-pub const LOADED_MAX: u64 = 128 << 20;
+/// was used longest ago and is safely on disk goes back to being named only (8 MB: a long download
+/// holds this and the batch just taken, #3547).
+pub const LOADED_MAX: u64 = 8 << 20;
+
+/// [`LOADED_MAX`] for a host that keeps no word index ([`Session::index_words`]), whose searches
+/// read the bodies themselves.
+const LOADED_UNINDEXED: u64 = 128 << 20;
 
 /// The largest calendar part (an invitation's `.ics`) read from a message: one past it is left
 /// where it is, unread.
@@ -2024,6 +2029,9 @@ pub struct Session {
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
     pub loaded_budget: u64,
+    /// Messages shown besides the selected ones (in windows of their own, in one being written):
+    /// their content stays, whatever the budget. The host says which.
+    pub shown_apart: std::collections::HashSet<Id>,
     /// Messages content was brought into, the longest unused first, with the bytes each took.
     resident: std::collections::VecDeque<(Id, u64)>,
     resident_bytes: u64,
@@ -2366,7 +2374,8 @@ impl Session {
             rules_unread_by: Vec::new(),
             due_rules: Default::default(),
             search_time: SEARCH_TIME,
-            loaded_budget: LOADED_MAX,
+            loaded_budget: LOADED_UNINDEXED,
+            shown_apart: Default::default(),
             resident: std::collections::VecDeque::new(),
             resident_bytes: 0,
             display_failed: std::collections::HashSet::new(),
@@ -3409,7 +3418,7 @@ impl Session {
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
-            // command working the list out again): only a new one brings it back (#2883 review).
+            // command working the list out again): only a new one brings it back (#3547 review).
             let search = search && *searched != self.view.search;
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
@@ -3572,7 +3581,7 @@ impl Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             // (Not held back by a search's `search_pass`: that is kept until the list changes,
-            // and the index reads no message into memory; #2883 review.)
+            // and the index reads no message into memory; #3547 review.)
             if self.swaps.is_some() {
                 return false;
             }
@@ -3597,7 +3606,7 @@ impl Session {
                 }
             }
             // The index of a mailbox open before (another opened by a command since) is dropped
-            // as it is: nothing of this mailbox goes into its file (#2883 review).
+            // as it is: nothing of this mailbox goes into its file (#3547 review).
             if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
                 if words.building() {
                     self.words = Some(words);
@@ -4755,7 +4764,8 @@ impl Session {
 
     /// Let go of content brought into messages, the longest unused first, until what is kept is
     /// within [`Session::loaded_budget`]. Only what the mailbox file names as it is, and so is
-    /// on disk, goes (`store::evictable`); a message shown or picked (or `keep`) stays, and so
+    /// on disk, goes (`store::evictable`); a message shown ([`Session::shown_apart`]) or picked (or
+    /// `keep`) stays, and so
     /// does one that can't go yet (changed since the last save, or the file busy being written):
     /// it keeps its place in the line and is tried again at a later load. A few tries a load.
     fn evict(&mut self, keep: Id) {
@@ -4780,7 +4790,8 @@ impl Session {
                     self.resident_bytes = self.resident_bytes.saturating_sub(bytes);
                     continue;
                 };
-                let lean = if id == keep || self.sel.messages.contains(&id) { None } else { crate::store::evictable(&path, id, m) };
+                let shown = id == keep || self.sel.messages.contains(&id) || self.shown_apart.contains(&id);
+                let lean = if shown { None } else { crate::store::evictable(&path, id, m) };
                 // A search under way has what it is looking for matched first: its body is
                 // about to be named only, and the list reads it after this.
                 // Within what is left of its budget: one it can't say of is left to the list,

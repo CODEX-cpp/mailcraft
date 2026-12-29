@@ -145,6 +145,7 @@ fn unlock(path: &std::path::Path) -> Result<(), String> {
 /// keeps it, with its messages' content in the folder `<file>.blobs` beside it.
 fn open(path: &str) -> Result<Session, String> {
     unlock(std::path::Path::new(path))?;
+    mailcraft_engine::store::searches_read_bodies();
     let opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
     // Whatever of it couldn't be read: damaged saves left out, missing content.
     if let Some(notice) = opened.notice() {
