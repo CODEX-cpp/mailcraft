@@ -254,7 +254,7 @@ fn a_calendar_read_full_of_problems_stays_within_the_cap() {
 fn a_secure_connection_with_no_suite_in_common_is_told_in_the_transport_s_own_words() {
     const CBC: &str = "the server offers only older encryption (CBC suites) that MailCraft doesn't use; \
                        its administrator can turn on the AES-GCM suites";
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     let failed = NetError::Tls { host: "mail.example.org".into(), reason: CBC.into() };
     assert_eq!(transport.judged(failed), TransportError::Tls);
     assert_eq!(transport.tls_problem().as_deref(), Some(CBC), "the reason is kept, not dropped");
