@@ -245,6 +245,22 @@ fn a_connection_the_server_closes_mid_answer_is_closed() {
     assert!(is_closed(&result.unwrap_err()));
 }
 
+/// The refusal is in the head: a body that breaks off, or is more than is read, doesn't hide it.
+#[test]
+fn a_401_whose_body_breaks_off_is_still_a_401() {
+    for body in ["Content-Length: 1\r\n\r\n", "Transfer-Encoding: chunked\r\n\r\n5\r\nab", "Content-Length: 99999999999\r\n\r\n"] {
+        let answer = format!("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\n{body}");
+        let (_, streamed, _) = run(vec![say(&answer)], || true, |_| true);
+        let (whole, reusable) = exchange(&mut Script::new(vec![say(&answer)]), &url(), &ask(), true).unwrap();
+        for reply in [streamed.unwrap(), whole] {
+            assert_eq!((reply.status, reply.challenges.len(), reply.body.len()), (401, 1, 0), "{body}");
+        }
+        assert!(!reusable, "nothing more is asked on that connection");
+    }
+    let (_, other, _) = run(vec![say("HTTP/1.1 500 No\r\nContent-Length: 1\r\n\r\n")], || true, |_| true);
+    assert!(other.is_err());
+}
+
 #[test]
 fn a_server_that_drips_bytes_without_a_wait_is_still_stopped_at_once() {
     // A server that never lets a read wait out its time: the caller's stop is looked at after each read.

@@ -944,7 +944,16 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
 }
 
 /// The body of an answer whose head is `head`, and whether it ended where the answer said it would.
+/// A refused sign-in (401) is one whatever becomes of its body: one that can't be read whole is
+/// left out, so that no caller takes the refusal for a lost connection and sends the password again.
 fn read_body<R: Read>(reader: &mut Reader<'_, R>, head: &Head, max_body: usize) -> Result<(Vec<u8>, bool), NetError> {
+    match read_whole_body(reader, head, max_body) {
+        Err(_) if head.status == 401 => Ok((Vec::new(), false)),
+        read => read,
+    }
+}
+
+fn read_whole_body<R: Read>(reader: &mut Reader<'_, R>, head: &Head, max_body: usize) -> Result<(Vec<u8>, bool), NetError> {
     Ok(if matches!(head.status, 204 | 304) {
         (Vec::new(), true)
     } else if head.chunked {
