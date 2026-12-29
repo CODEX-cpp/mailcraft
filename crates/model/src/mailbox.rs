@@ -1541,7 +1541,25 @@ pub enum Queued {
         /// made a second time (#2181 review).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         past: Vec<String>,
+        /// Out of a folder on this computer, where it was put from an Exchange server account: what
+        /// that server has of it still. Refused, or moved back before it is made, it is that
+        /// message again, and isn't made there a second time beside it (#2181 review).
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient_or_default")]
+        was: Option<Box<crate::sync::ServerMessage>>,
     },
+}
+
+impl Queued {
+    /// A message that waits to be made may have been made already in the folder `left` (its server's
+    /// id), which it was moved out of here.
+    pub fn may_be_made_in(&mut self, left: &str) {
+        if let Queued::PlaceMessage { past, .. } = self {
+            past.retain(|p| p != left);
+            past.push(left.to_owned());
+            let over = past.len().saturating_sub(MAX_PLACE_PAST);
+            past.drain(..over);
+        }
+    }
 }
 
 /// Most folders a message that waits to be made on a server is looked for in besides the one it
@@ -3634,13 +3652,10 @@ impl Mailbox {
         }
         let Some(left) = self.folder(m.folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).filter(|s| !s.is_empty()) else { return };
         for q in &mut self.queued {
-            if let Queued::PlaceMessage { account: a, message, past, .. } = q
+            if let Queued::PlaceMessage { account: a, message, .. } = q
                 && (*a, *message) == (account, id)
             {
-                past.retain(|p| *p != left);
-                past.push(left.clone());
-                let over = past.len().saturating_sub(MAX_PLACE_PAST);
-                past.drain(..over);
+                q.may_be_made_in(&left);
             }
         }
     }
@@ -3906,7 +3921,17 @@ impl Mailbox {
         let marker = self.place_marker(id, "");
         let marker = self.sent_copy_marker(id, account, marker);
         let stored = sent_copy_back_marker(&marker);
-        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None, tries: 0, stored, past: Vec::new() });
+        self.queued.push(Queued::PlaceMessage {
+            account,
+            message: id,
+            marker,
+            copy: false,
+            from: None,
+            tries: 0,
+            stored,
+            past: Vec::new(),
+            was: None,
+        });
     }
 
     /// The marker `id` goes up to `account` with: `marker`, unless it is the message, or a copy of
@@ -4045,6 +4070,10 @@ impl Mailbox {
             || self.pending.iter().any(|p| matches!(p, Pending::Move { message, .. } if *message == id) && p.account() != m.account);
         if protected && held {
             self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
+            // (Nor is it that copy any more, wherever it goes: moved back there, it is made anew.)
+            if let Ok(m) = self.message_mut(id) {
+                m.server = None;
+            }
             return;
         }
         if let Ok(m) = self.message_mut(id) {
@@ -4090,6 +4119,29 @@ impl Mailbox {
         // account's holds it (#607).
         if self.sends_from(folder) {
             return Err(invalid(INTO_OUTBOX));
+        }
+        // Put on this computer from an Exchange server account, then into this one, whose server hasn't
+        // got it yet: back on this computer, or in the account it came from, it is what that server has
+        // ([`Queued::PlaceMessage`]'s `was`).
+        let was = self.queued.iter().filter(|_| waits.may()).find_map(|q| match q {
+            Queued::PlaceMessage { message, was, .. } if *message == id => was.clone(),
+            _ => None,
+        });
+        let its_folder = |s: &crate::sync::ServerMessage| {
+            self.folders.iter().any(|f| f.account == to_account && f.server.as_ref().is_some_and(|at| at.id == s.folder))
+        };
+        if let Some(was) = was.clone().filter(|s| m.server.is_none() && m.moving_out.is_none() && !s.gone) {
+            let there = self.keeps_changes_for_server(to_account) && its_folder(&was);
+            if there || self.account(to_account).is_some_and(|a| a.kind == AccountKind::Local) {
+                let whole = !m.only_a_part_here();
+                self.place_called_off(id, to_account, waits);
+                let m = self.message_mut(id)?;
+                m.server = Some(*was);
+                if there && whole {
+                    m.returned = crate::RETURNED_LISTINGS;
+                }
+                return Ok(false);
+            }
         }
         // Of an IMAP account's message that is only its headers and preview here (#653), what
         // would go is not the message: it is downloaded when it is opened.
@@ -4167,6 +4219,7 @@ impl Mailbox {
             // of this computer's would ever take it away there.)
             let here = self.account(from_account).is_some_and(|a| a.kind == AccountKind::Local);
             let source = m.server.clone().filter(|s| !here && !s.gone && !s.id.is_empty());
+            let was = if here { m.server.clone().filter(|s| !s.gone && !s.id.is_empty()).map(Box::new) } else { was };
             let first = self.original_elsewhere(id, waits);
             // Not fetched yet out of a Microsoft account whose server has it, into an IMAP account:
             // that account's run fetches it whole before anything else, and its copy goes once it
@@ -4212,6 +4265,7 @@ impl Mailbox {
                 tries: 0,
                 stored,
                 past: Vec::new(),
+                was,
             });
             return Ok(true);
         }
@@ -4339,6 +4393,7 @@ impl Mailbox {
                 tries: 0,
                 stored,
                 past: Vec::new(),
+                was: None,
             });
             return Ok(new);
         }

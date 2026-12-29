@@ -261,6 +261,7 @@ fn anything_still_owed_to_the_server_keeps_the_folder_as_it_is() {
                 tries: 0,
                 stored: false,
                 past: Vec::new(),
+                was: None,
             }),
             // A copy made there, waiting to go up.
             2 => r.s.mailbox.queued.push(Queued::CopyMessage { account, id: "x".into(), to: "Old".into(), copy: m, marker: "x".into() }),
@@ -905,6 +906,7 @@ fn a_folder_a_waiting_placing_may_put_its_message_back_in_stays() {
         tries: 0,
         stored: false,
         past: Vec::new(),
+        was: None,
     });
     r.gone_twice();
     assert!(r.untouched());

@@ -422,9 +422,10 @@ fn a_message_deleted_there_meanwhile_is_made_again_when_it_comes_back() {
 /// back to the folder it came from, and waits for no server to let go of it.
 #[test]
 fn a_message_from_this_computer_the_second_server_refuses_goes_back_to_its_folder_here() {
-    let (mut s, _, a, _) = setup();
+    let (mut s, first, a, _) = setup();
     let other = second(&mut s);
     let m = s.mailbox.message_mut(a).unwrap();
+    let inbox = m.folder;
     m.unfetched = false;
     m.body = Body { text: "The kickoff, all of it.".into(), html: None };
     let kept = kept_here(&mut s);
@@ -437,6 +438,65 @@ fn a_message_from_this_computer_the_second_server_refuses_goes_back_to_its_folde
     let done = PlaceDone { change: asked.places[0].without_data(), outcome: MessageOutcome::Refused { status: 400 } };
     apply_ews_mail(&mut s, EwsMailResult { placed: vec![done], partial: true, ..theirs(other) }).unwrap();
     assert_eq!(s.mailbox.message(a).unwrap().folder, kept);
+    // Back there it is what the first server has still, and isn't made a second time.
+    s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+    assert_eq!(s.mailbox.message(a).unwrap().server.as_ref().map(|x| x.id.as_str()), Some("A1"));
+    assert!(ews_mail_request(&s, first, false).unwrap().places.is_empty());
+    // Nor when it is moved on before the second server was given it, by way of this computer or not.
+    for by in [Some(kept), None] {
+        s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+        s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+        assert_eq!(ews_mail_request(&s, other, false).unwrap().places.len(), 1);
+        for to in by.into_iter().chain([inbox]) {
+            s.run("mail.move", &json!({"ids": [a], "folder": to})).unwrap();
+        }
+        assert_eq!(s.mailbox.message(a).unwrap().server.as_ref().map(|x| x.id.as_str()), Some("A1"), "{by:?}");
+        assert!(ews_mail_request(&s, first, false).unwrap().places.is_empty() && s.mailbox.queued.is_empty(), "{by:?}");
+    }
+}
+
+/// A folder its server lists afresh names nothing it lost: what was moved out of it to this computer
+/// is made anew when it is moved back, also while it waits for another server.
+#[test]
+fn a_message_of_a_folder_listed_afresh_is_made_again_when_it_comes_back() {
+    for waits in [false, true] {
+        let (mut s, first, a, _) = setup();
+        let other = second(&mut s);
+        let m = s.mailbox.message_mut(a).unwrap();
+        m.unfetched = false;
+        m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+        let (inbox, was_in) = (m.folder, m.server.as_ref().unwrap().folder.clone());
+        let kept = kept_here(&mut s);
+        s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+        if waits {
+            let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+            s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+        }
+        let page = EwsMessagePage { folder: was_in, afresh: true, last: true, state: "S9".into(), ..Default::default() };
+        apply_ews_mail(&mut s, EwsMailResult { pages: vec![page], partial: true, ..piece(first) }).unwrap();
+        s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+        assert_eq!(ews_mail_request(&s, first, false).unwrap().places.len(), 1, "waits: {waits}");
+    }
+}
+
+/// An Encrypted or signed message on its way from one server to another, taken to this computer and
+/// back: the copy the second one is told to delete isn't what it is there.
+#[test]
+fn a_protected_message_moved_back_isnt_the_copy_being_deleted() {
+    let (mut s, _, other, a, filed) = moved_into_filed();
+    let kept = kept_here(&mut s);
+    let asked = ews_mail_request(&s, other, false).unwrap();
+    let done = PlaceDone { change: asked.places[0].without_data(), outcome: made("G5", "NEW1") };
+    apply_ews_mail(&mut s, EwsMailResult { placed: vec![done], partial: true, ..theirs(other) }).unwrap();
+    s.mailbox.message_mut(a).unwrap().original =
+        Some(mailcraft_model::Original { data: std::sync::Arc::new(b"Subject: Kickoff\r\n\r\nThe kickoff, all of it.\r\n".to_vec()), kept: None });
+    for to in [kept, filed] {
+        s.run("mail.move", &json!({"ids": [a], "folder": to})).unwrap();
+    }
+    let m = s.mailbox.message(a).unwrap();
+    assert!(m.server.is_none() && m.moving_out.is_some());
+    assert!(s.mailbox.queued.iter().any(|q| matches!(q, mailcraft_model::Queued::DeleteMessage { id, .. } if id == "NEW1")));
+    assert!(s.mailbox.queued.iter().any(|q| matches!(q, mailcraft_model::Queued::PlaceMessage { message, .. } if *message == a)));
 }
 
 /// #2181 review: moved on to another folder of the account before it was made there, a message is
@@ -449,6 +509,12 @@ fn a_message_moved_on_before_it_is_made_names_the_folder_it_was_to_go_to() {
     let asked = ews_mail_request(&s, other, false).unwrap();
     let [up] = asked.places.as_slice() else { panic!("{:?}", asked.places) };
     assert_eq!((up.to.as_str(), up.past.as_slice()), ("G1", ["G5".to_string()].as_slice()));
+    // Undone, it may be in the folder it was moved on to.
+    s.run("edit.undo", &json!({})).unwrap();
+    let asked = ews_mail_request(&s, other, false).unwrap();
+    let [up] = asked.places.as_slice() else { panic!("{:?}", asked.places) };
+    assert_eq!(up.to, "G5");
+    assert!(up.past.contains(&"G1".to_string()), "{:?}", up.past);
 }
 
 /// A category goes up after the copy is made, as the flag does: a server that read none in the

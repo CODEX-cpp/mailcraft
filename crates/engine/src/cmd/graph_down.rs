@@ -171,16 +171,24 @@ impl Down {
     }
 }
 
-/// The messages moved to a folder on this computer that name a copy `page` says left its folder: it
-/// isn't there to go back to, and one moved back into the account is made there again (#2181 review).
+/// The messages moved to a folder on this computer that name a copy `page` says left its folder, or
+/// may no longer be there (the folder is listed afresh, and lists it as another): it isn't there to go
+/// back to, and one moved back into the account is made there again (#2181 review).
 fn gone_from_this_computer(mb: &mut Mailbox, page: &MessagePage) {
     let removed: HashSet<&str> = page.removed.iter().map(String::as_str).collect();
-    if removed.is_empty() {
+    if removed.is_empty() && !page.afresh {
         return;
     }
-    let named = |m: &Message| m.server.as_ref().is_some_and(|s| !s.gone && s.folder == page.folder && removed.contains(s.id.as_str()));
+    let left = |s: &ServerMessage| !s.gone && s.folder == page.folder && (page.afresh || removed.contains(s.id.as_str()));
     let here = |m: &Message| mb.account(m.account).is_some_and(|a| a.kind == AccountKind::Local);
-    let found: Vec<Id> = mb.messages.values().filter(|m| named(m) && here(m)).map(|m| m.id).collect();
+    let found: Vec<Id> = mb.messages.values().filter(|m| m.server.as_ref().is_some_and(left) && here(m)).map(|m| m.id).collect();
+    for q in &mut mb.queued {
+        if let mailcraft_model::Queued::PlaceMessage { was, .. } = q
+            && was.as_deref().is_some_and(left)
+        {
+            *was = None;
+        }
+    }
     for id in found {
         if let Ok(m) = mb.message_mut(id)
             && let Some(s) = m.server.as_mut()

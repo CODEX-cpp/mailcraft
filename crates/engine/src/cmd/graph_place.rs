@@ -212,11 +212,10 @@ pub fn place_done(
         // Made, but which one isn't said: found by its marker next time.
         return false;
     }
-    let (copy, from) = match mb.queued.get(entry) {
-        Some(Queued::PlaceMessage { copy, from, .. }) => (*copy, *from),
-        _ => (false, None),
+    let (copy, from, was) = match mb.queued.remove(entry) {
+        Queued::PlaceMessage { copy, from, was, .. } => (copy, from, was),
+        _ => (false, None, None),
     };
-    mb.queued.remove(entry);
     let to_name = folder_name(mb, account, &change.to, change.to_folder);
     match (&done.outcome, made) {
         (MessageOutcome::Done { folder, .. }, Some(made)) => {
@@ -241,8 +240,9 @@ pub fn place_done(
                 flag_start: flag.start,
                 flag_due: flag.due,
                 flag_completed: flag.completed,
-                // (Whether that server read them in the MIME isn't known: they go up after, too.)
-                categories: if exchange { Vec::new() } else { change.categories.clone() },
+                // (Whether that server read them in the MIME isn't known: they go up after, too, or what
+                // was changed since.)
+                categories: if exchange && m.categories == change.categories { Vec::new() } else { change.categories.clone() },
                 importance: change.importance,
                 ..Default::default()
             });
@@ -261,6 +261,7 @@ pub fn place_done(
                 _ => refusals.note(if copy { Kind::Copy } else { Kind::Move }, why, &subject, to_name),
             }
             put_back(mb, id, copy, from);
+            its_servers_again(mb, id, was);
             true
         }
     }
@@ -283,17 +284,20 @@ fn place_refused_line(lang: mailcraft_i18n::Lang, copy: bool, large: bool, subje
 /// folder (`going`, of the account it waits for and the message): it has no copy there, so it
 /// goes back to where it came from (#451).
 pub(crate) fn put_back_waiting(mb: &mut Mailbox, going: impl Fn(&Mailbox, Id, Id) -> bool) {
-    let waiting: Vec<(Id, bool, Option<Id>)> = mb
+    let waiting: Vec<_> = mb
         .queued
         .iter()
         .filter_map(|q| match q {
-            Queued::PlaceMessage { account, message, copy, from, .. } if going(mb, *account, *message) => Some((*message, *copy, *from)),
+            Queued::PlaceMessage { account, message, copy, from, was, .. } if going(mb, *account, *message) => {
+                Some((*message, *copy, *from, was.clone()))
+            }
             _ => None,
         })
         .collect();
-    for (message, copy, from) in waiting {
+    for (message, copy, from, was) in waiting {
         mb.queued.retain(|q| !matches!(q, Queued::PlaceMessage { message: other, .. } if *other == message));
         put_back(mb, message, copy, from);
+        its_servers_again(mb, message, was);
     }
 }
 
@@ -391,6 +395,18 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
 pub(crate) fn put_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
     goes_back(mb, id, copy, from);
     mb.hold_if_in_outbox(id);
+}
+
+/// A message put back in its folder on this computer is again what the Exchange server account it
+/// came from has (`was`, [`Queued::PlaceMessage`]): moved back there, it isn't made a second time.
+pub(crate) fn its_servers_again(mb: &mut Mailbox, id: Id, was: Option<Box<ServerMessage>>) {
+    let here = |m: &mailcraft_model::Message| mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local);
+    if was.is_some()
+        && mb.message(id).is_some_and(|m| m.server.is_none() && m.moving_out.is_none() && here(m))
+        && let Ok(m) = mb.message_mut(id)
+    {
+        m.server = was.map(|s| *s);
+    }
 }
 
 fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {

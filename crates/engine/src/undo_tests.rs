@@ -165,6 +165,7 @@ fn an_undo_while_many_messages_wait_to_go_onto_an_imap_server_is_quick() {
             tries: 0,
             stored: false,
             past: Vec::new(),
+            was: None,
         });
     }
     s.mailbox_changed();
