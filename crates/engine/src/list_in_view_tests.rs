@@ -132,8 +132,8 @@ fn a_list_is_the_same_of_mail_put_away_and_leaves_it_so() {
         assert!(sizes.len() > 8, "the views, filters and categories list different mail: {sizes:?}");
         for (case, whole) in cases.iter().zip(&whole) {
             look(&mut s, *case);
-            s.look_at_mail();
-            s.look_at_mail();
+            s.look_at_mail(1);
+            s.look_at_mail(1);
             while s.put_mail_away(usize::MAX) {}
             assert_eq!(open(&s), 0);
             let now = said(&s);
@@ -157,8 +157,8 @@ fn a_kept_message_stays_in_the_list_of_mail_put_away() {
     mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).read = true;
     let whole = said(&s);
     assert!(whole.1.contains(&id), "kept");
-    s.look_at_mail();
-    s.look_at_mail();
+    s.look_at_mail(1);
+    s.look_at_mail(1);
     while s.put_mail_away(usize::MAX) {}
     assert!(said(&s) == whole);
     assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));

@@ -358,3 +358,69 @@ fn a_change_not_yet_told_is_counted_after_content_is_let_go_of() {
     s.mailbox_changed();
     assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox), "after letting go of content");
 }
+
+/// Two messages in windows of their own hold more than the budget together: neither puts the other
+/// out, whichever is drawn (#3548 review). Closed, they go as any other.
+#[test]
+fn messages_shown_in_windows_do_not_put_each_other_out() {
+    let tmp = Temp::new("shown-apart");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    s.loaded_budget = 1;
+    s.sel.messages = vec![kept[2]];
+    s.shown_apart = kept[..2].iter().copied().collect();
+    for _ in 0..3 {
+        for id in &kept[..3] {
+            s.load_where(*id, |_| true).unwrap();
+        }
+        assert!(kept[..3].iter().all(|id| !s.mailbox.message(*id).unwrap().body_is_kept()));
+    }
+    s.shown_apart.clear();
+    s.load_where(kept[3], |_| true).unwrap();
+    assert!(kept[..2].iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
+}
+
+/// Mail put away, then opened, changed, saved, let go of, opened again from the file and undone is
+/// the mail it was (#3548 review); and a message thinned leaves its files with the next save.
+#[test]
+fn packed_mail_is_saved_let_go_of_undone_and_thinned_as_any_other() {
+    let tmp = Temp::new("packed-round");
+    let path = tmp.file();
+    let mb = mailbox(200);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let put_away = |s: &mut Session| {
+        s.look_at_mail(1);
+        s.look_at_mail(1);
+        while s.put_mail_away(usize::MAX) {}
+        assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
+    };
+    put_away(&mut s);
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    s.loaded_budget = 1;
+    for id in &kept[..5] {
+        put_away(&mut s);
+        s.load_where(*id, |_| true).unwrap();
+        s.run("mail.flag", &json!({"id": id})).unwrap();
+    }
+    put_away(&mut s);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let read = whole(&path);
+    for (id, m) in mb.messages.iter() {
+        let now = read.message(*id).unwrap();
+        assert_eq!((&now.subject, &now.body, now.flag != m.flag), (&m.subject, &m.body, kept[..5].contains(id)));
+    }
+    while s.can_undo() {
+        put_away(&mut s);
+        s.run("edit.undo", &json!({})).unwrap();
+    }
+    for (id, m) in mb.messages.iter() {
+        assert_eq!((s.mailbox.message(*id).unwrap().flag, text_of(&s, *id)), (m.flag, m.body.text.clone()));
+    }
+}

@@ -856,6 +856,16 @@ fn damage_found_while_saving_leaves_the_file_as_it_was() {
     }
     save(&path, &mb).unwrap();
     assert_eq!(whole(&path).messages.len(), mb.messages.len());
+    // And while only what changed is added to it.
+    let was = fs::read(&path).unwrap();
+    let mut changed = mb.clone();
+    let id = *mb.messages.keys().next().unwrap();
+    changed.message_mut(id).unwrap().subject = "Changed".into();
+    TEST_DAMAGED_AT.set(2);
+    assert!(save(&path, &changed).is_err() && fs::read(&path).unwrap() == was);
+    TEST_DAMAGED_AT.set(0);
+    save(&path, &changed).unwrap();
+    assert_eq!(whole(&path).message(id).unwrap().subject, "Changed");
 }
 
 /// Where there is no room to write the file whole, it opens as it is and nothing is left beside it.

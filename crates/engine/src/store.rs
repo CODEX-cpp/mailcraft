@@ -3005,10 +3005,14 @@ pub fn set_device_budget(bytes: Option<u64>) {
 /// How many bytes of bodies a mailbox brings into memory when it opens: the engine's own budget
 /// ([`engine_body_budget`]), or what the device allows ([`set_device_budget`]) when that is lower.
 pub fn body_budget() -> u64 {
-    let engine = engine_body_budget();
+    within_device(engine_body_budget())
+}
+
+/// `bytes`, or what the device allows ([`set_device_budget`]) when that is lower.
+fn within_device(bytes: u64) -> u64 {
     match DEVICE_BUDGET.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => engine,
-        device => device.min(engine),
+        0 => bytes,
+        device => device.min(bytes),
     }
 }
 
@@ -3103,7 +3107,7 @@ pub(crate) fn max_json_items() -> usize {
     if TEST_ITEMS.get() > 0 {
         return TEST_ITEMS.get();
     }
-    let most = content_ceiling();
+    let most = within_device(content_ceiling());
     #[cfg(test)]
     let most = if TEST_BUDGET.get() > 0 { TEST_BUDGET.get() } else { most };
     usize::try_from(most.saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
@@ -4567,6 +4571,8 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
         }
         chunk.iter().try_for_each(|(id, m)| each(id, m))?;
     }
+    // (Mail unpacked for it that couldn't be read back isn't among what was written.)
+    undamaged()?;
     for id in &gone {
         index::delete(&mut group, (Coll::Message, *id)).map_err(io_error)?;
         records = records.saturating_add(1);
@@ -5478,7 +5484,8 @@ fn named_by_kept_aside(file: &Path) -> Option<(HashSet<Digest>, HashSet<u32>)> {
 /// ([`forget_due`]), the files go at once, rather than with the sweep hours later; unless the
 /// mailbox file still names them (another message keeps the same file), a file kept aside does,
 /// or a message held in memory that the server can't give again does (an Undo step of local
-/// mail: a Microsoft account's mail that an Undo brings back keeps the content it has now).
+/// mail: a Microsoft account's mail that an Undo brings back keeps the content it has now): then
+/// they go with the first save after the last such message is let go of.
 ///
 /// At most [`MAX_FORGETTING`] names are kept waiting at once; the number that didn't fit is
 /// returned, and those files are left to the sweep (which removes what nothing names, hours
@@ -5690,11 +5697,16 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     }
     // Without knowing what the file names, nothing goes: the sweep looks again later.
     let Some((mut named, known)) = named_now(&st, &file) else { return swept };
+    // What only something held here names is asked about again at the next save: the Undo step that
+    // has it may be gone by then.
+    let filed = named.clone();
     // What can't be fetched again: anything but a message its server has (by its id there).
     let own = |n: &mailcraft_model::Named| !n.on_server;
     named.extend(st.pins.kept_where(own));
     named.extend(lock(&shared.held).kept_where(own));
     named.extend(lock(&shared.ahead).keys().copied());
+    let held_here = due_refs.iter().filter(|r| named.contains(&r.hash) && !filed.contains(&r.hash));
+    lock(&shared.forgetting).extend(held_here.map(|r| (rev, *r)));
     let dir = blob_dir(&file);
     // A header block in a pack that nothing names any more has its bytes written over where they
     // are (#1376): the space comes back with the next fresh pack, the lines go now. Only when what

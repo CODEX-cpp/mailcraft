@@ -129,7 +129,9 @@ impl Known {
             let mut sent: Vec<Sent> = Vec::new();
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
             // for it, or Send would let a lookalike in it go unasked (#1747).
-            for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
+            // (Put away with nothing that went out, it isn't unpacked.)
+            let some = self.outgoing.iter().any(|f| chunk.may_be_in(*f));
+            for m in some.then(|| chunk.values()).into_iter().flatten().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
                 // (One that changed stays in `was`: what it went to before is forgotten at the end,
                 // once what every message goes to now is counted.)
                 if was.get(&m.id).is_some_and(|s| s.message.is(m))

@@ -113,6 +113,7 @@ pub fn rows(app: &MailApp, kind: PickKind, query: &str) -> Vec<(Id, String, Stri
     let q = query.trim();
     match kind {
         PickKind::Message => {
+            mb.messages.wake(None);
             let mut v: Vec<&mailcraft_model::Message> = mb
                 .messages
                 .values()

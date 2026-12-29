@@ -118,8 +118,8 @@ fn counting_again_leaves_the_mail_put_away() {
         }
         let mut s = Session::at(mailbox, NOW, 0);
         let put_away = |s: &mut Session| {
-            s.look_at_mail();
-            s.look_at_mail();
+            s.look_at_mail(1);
+            s.look_at_mail(1);
             while s.put_mail_away(usize::MAX) {}
         };
         let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
@@ -164,7 +164,7 @@ fn a_window_left_alone_has_its_mail_put_away() {
             s.rows();
             s.folder_counts();
             if t % 5 == 0 {
-                s.look_at_mail();
+                s.look_at_mail(1);
             }
             s.put_mail_away(1);
         }
@@ -190,8 +190,8 @@ fn new_mail_is_matched_to_mail_put_away() {
         last = mailbox.add_message(Message { folder: inbox, message_id: format!("m{i}@example.org"), server, ..Message::default() }).unwrap();
     }
     let mut s = Session::at(mailbox, NOW, 0);
-    s.look_at_mail();
-    s.look_at_mail();
+    s.look_at_mail(1);
+    s.look_at_mail(1);
     while s.put_mail_away(usize::MAX) {}
     let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
     let mut index = ServerIndex::default();
@@ -201,4 +201,53 @@ fn new_mail_is_matched_to_mail_put_away() {
     assert_eq!(open(&s), 0, "none unpacked");
     assert_eq!(index.find(&s.mailbox, account, "S3000"), Some(last));
     assert_eq!(open(&s), 0, "the one looked at is read by itself");
+}
+
+/// The first count, too, unpacks only the mail that may have a change to send, and says the same
+/// (#3548 review); so do the rules that wait.
+#[test]
+fn the_first_count_unpacks_only_mail_with_something_to_send() {
+    use mailcraft_model::sync::ServerMessage;
+    use mailcraft_model::{AccountKind, FlagStatus, Importance, Mailbox, Message, ServerFolder};
+    type Change = fn(&mut Message);
+    let changes: [(Change, usize); 6] = [
+        (|_| (), 0),
+        (|m| m.read = false, 1),
+        (|m| m.flag = FlagStatus::Flagged, 1),
+        (|m| m.categories = vec!["Travel".to_string()].into(), 1),
+        (|m| m.importance = Importance::High, 1),
+        (|m| m.folder = 0, 1),
+    ];
+    for kind in [AccountKind::Exchange, AccountKind::Microsoft] {
+        for (n, (change, waiting)) in changes.iter().enumerate() {
+            let mut mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+            let (account, inbox) = (mailbox.accounts[0].id, mailbox.inbox().unwrap());
+            mailbox.accounts[0].kind = kind;
+            mailbox.folder_mut(inbox).unwrap().server = Some(ServerFolder { id: "F1".into(), ..Default::default() });
+            let other = mailbox.add_folder(account, None, "Kept").unwrap();
+            mailbox.folder_mut(other).unwrap().server = Some(ServerFolder { id: "F2".into(), ..Default::default() });
+            for i in 1..=3_000u32 {
+                let server = Some(ServerMessage { id: format!("S{i}"), folder: "F1".into(), read: Some(true), ..Default::default() });
+                let mut m = Message { folder: inbox, read: true, server, subject: format!("Message {i}"), ..Message::default() };
+                if i == 2_500 {
+                    change(&mut m);
+                    m.folder = if m.folder == 0 { other } else { inbox };
+                }
+                mailbox.add_message(m).unwrap();
+            }
+            let mut s = Session::at(mailbox, NOW, 0);
+            let whole = crate::cmd::graph_up::message_changes(&s, account, usize::MAX);
+            assert_eq!(whole.1, *waiting, "{kind:?}, change {n}");
+            s.walk_memo = Default::default();
+            s.look_at_mail(1);
+            s.look_at_mail(1);
+            while s.put_mail_away(usize::MAX) {}
+            let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+            assert_eq!(open(&s), 0);
+            assert_eq!(crate::cmd::graph_up::message_changes(&s, account, usize::MAX), whole, "{kind:?}, change {n}");
+            assert_eq!(open(&s), *waiting, "{kind:?}, change {n}: the others stay packed");
+            assert!(crate::rules_due::RulesDue::default().of(&s.mailbox.messages).is_empty());
+            assert_eq!(open(&s), *waiting);
+        }
+    }
 }

@@ -793,3 +793,27 @@ fn header_pack_bench() {
         disk >> 10
     );
 }
+
+/// What only an Undo step still holds stays on disk, and goes with the first save after that step
+/// is let go of: not with the sweep hours later.
+#[test]
+fn content_an_undo_step_held_goes_once_the_step_is_gone() {
+    let mut mb = with_exchange_headers(3);
+    let tmp = Temp::new("pack-forget-held");
+    let path = tmp.file();
+    let id = *mb.messages.keys().next().unwrap();
+    mb.message_mut(id).unwrap().server = None;
+    save(&path, &mb).unwrap();
+    // (As it is opened, its content left on disk: what is whole in memory needs no file.)
+    let mut mb = with_budget(1, || open(&path)).unwrap().mailbox;
+    let names = content_names(id, mb.messages.get(&id).unwrap());
+    let step = mb.clone();
+    mb.messages.remove(&id);
+    forget_when_saved(&path, 1, names);
+    save(&path, &mb).unwrap();
+    assert_eq!(forget_due(&path, 1).removed, 0, "the step has it");
+    drop(step);
+    save(&path, &mb).unwrap();
+    assert!(forget_due(&path, 2).removed >= 1);
+    assert_eq!(forget_due(&path, 3).removed, 0);
+}

@@ -2035,6 +2035,9 @@ pub struct Session {
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
     pub loaded_budget: u64,
+    /// Messages shown besides the selected ones (in windows of their own, in one being written):
+    /// their content stays, whatever the budget. The host says which.
+    pub shown_apart: std::collections::HashSet<Id>,
     /// Messages content was brought into, the longest unused first, with the bytes each took.
     resident: std::collections::VecDeque<(Id, u64)>,
     resident_bytes: u64,
@@ -2077,8 +2080,9 @@ pub struct Session {
     /// window offers nothing. On, nothing is sent until the owner gives an account a server.
     /// Never saved.
     pub dav_enabled: bool,
-    /// Whether changes may go up to calendar and contacts servers (#209 D6, D9): off unless the desktop app is
-    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    /// Whether this session may send changes to calendar and contacts servers at all (#209 D6, D9):
+    /// each account's own word comes on top. Ask [`Session::sends_calendar_changes`] and
+    /// [`Session::sends_contact_changes`], not this. Never saved.
     pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
@@ -2134,6 +2138,12 @@ pub struct Session {
     /// [`Session::wake_words`].
     #[cfg(not(target_arch = "wasm32"))]
     words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
+    /// How many times the word index was asked by a search ([`Session::searches`]).
+    searches: u64,
+    /// Whether the index left on disk may stay there, being looked at on a thread of its own
+    /// ([`Session::leave_words_on_disk`]), and the mailbox file it is of.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_check: Option<(std::path::PathBuf, std::thread::JoinHandle<bool>)>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2377,6 +2387,7 @@ impl Session {
             due_rules: Default::default(),
             search_time: SEARCH_TIME,
             loaded_budget: LOADED_UNINDEXED,
+            shown_apart: Default::default(),
             resident: std::collections::VecDeque::new(),
             resident_bytes: 0,
             display_failed: std::collections::HashSet::new(),
@@ -2405,6 +2416,9 @@ impl Session {
             words: None,
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
+            searches: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_check: None,
         };
         s.view.date = s.today();
         s.normalize();
@@ -2412,20 +2426,33 @@ impl Session {
         s
     }
 
-    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
-    /// unless it is `0`, and written to only when it is `1`.
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: `0`
+    /// turns them off, `read` has them read only, whatever the accounts say. Not set (or `1`, which
+    /// earlier versions wanted for it), each account's own word decides what is sent. (Anything else is
+    /// taken for `read`: a misspelt one sends nothing.)
     pub fn switch_dav(&mut self, said: Option<&str>) {
-        let said = said.map(str::trim);
-        self.dav_enabled = said != Some("0");
-        self.dav_writes = said == Some("1");
+        let said = said.map(str::trim).unwrap_or_default();
+        self.dav_enabled = said != "0";
+        self.dav_writes = matches!(said, "" | "1");
     }
 
-    /// Whether a change made here may be sent to a calendar or contacts server (#209 D6, D9). The
-    /// one place this is decided: whatever lets a server's calendar or address book be changed, or
-    /// puts a change in a request, asks here and never `dav_enabled`, which only says that they
-    /// are read.
-    pub fn dav_writes_on(&self) -> bool {
+    /// Whether this session sends changes to calendar and contacts servers at all, for an account
+    /// whose owner lets it ([`Session::switch_dav`]).
+    pub fn dav_may_send(&self) -> bool {
         self.dav_enabled && self.dav_writes
+    }
+
+    /// Whether a change made here in a calendar of the account's calendar server is sent there
+    /// (#209 D6): the owner said so for this account. The one place this is decided, with
+    /// [`Session::sends_contact_changes`]: whatever lets a server's calendar be changed, or puts a change in
+    /// a request, asks here and never `dav_enabled`, which only says that they are read.
+    pub fn sends_calendar_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_calendars == Some(true))
+    }
+
+    /// [`Session::sends_calendar_changes`] for the address books of the account's contacts server (D9).
+    pub fn sends_contact_changes(&self, account: Id) -> bool {
+        self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_contacts == Some(true))
     }
 
     /// A session on an empty mailbox with one local account.
@@ -3026,8 +3053,15 @@ impl Session {
     /// Whether a search begun now has run past [`Session::search_time`] (never, in the browser,
     /// which has no clock to time it by; nor when the deadline is past what the clock can say).
     pub(crate) fn search_clock(&self) -> impl Fn() -> bool + use<> {
+        self.clock_of(self.search_time)
+    }
+
+    /// Whether `time` has passed since this was called (never, in the browser).
+    pub(crate) fn clock_of(&self, time: std::time::Duration) -> impl Fn() -> bool + use<> {
+        #[cfg(target_arch = "wasm32")]
+        let _ = time;
         #[cfg(not(target_arch = "wasm32"))]
-        let deadline = std::time::Instant::now().checked_add(self.search_time);
+        let deadline = std::time::Instant::now().checked_add(time);
         #[cfg(not(target_arch = "wasm32"))]
         let out = move || deadline.is_some_and(|d| std::time::Instant::now() >= d);
         #[cfg(target_arch = "wasm32")]
@@ -3376,8 +3410,14 @@ impl Session {
     }
 
     /// The key the message list is kept under ([`Session::rows`]).
+    /// What is in memory of the messages counts only where the list turns on it: in a search, and where
+    /// it goes by who has attachments. Else opening one message after another, each brought in and
+    /// another let go of, would work out the whole list each time (#3548 review).
     fn list_key(&self) -> String {
-        format!("{}|{}", self.loads, self.shown_key())
+        let reads = !self.view.search.trim().is_empty()
+            || self.view.filter == crate::session::Filter::Attachments
+            || self.view.sort == crate::session::SortBy::Attachments;
+        format!("{}|{}", if reads { self.loads } else { 0 }, self.shown_key())
     }
 
     /// [`Session::list_key`] but for the content brought into memory or let go of. Which
@@ -3403,6 +3443,9 @@ impl Session {
             self.words_parked = None;
             return;
         };
+        if search {
+            self.searches = self.searches.wrapping_add(1);
+        }
         let mut back = false;
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
@@ -3417,13 +3460,7 @@ impl Session {
         }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
-            _ => {
-                self.mailbox.messages.wake(None);
-                crate::words::Words::open(
-                    &path,
-                    self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
-                )
-            }
+            _ => crate::words::Words::open_of(&path, &self.mailbox),
         };
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
@@ -3634,17 +3671,46 @@ impl Session {
     /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
     /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
     /// message and takes tens of megabytes (#2883). One that isn't on disk yet, wasn't finished, or holds
-    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]).
+    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]): that is
+    /// found out on a thread of its own, and [`Session::words_checked`] takes it in.
     pub fn leave_words_on_disk(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.words.is_none()
             && self.words_parked.is_none()
             && self.view.search.trim().is_empty()
             && self.words_come_back()
-            && self.path.as_ref().is_some_and(|path| crate::words::keeps_well(&crate::store::words_file(path), &self.mailbox))
+            && let Some(path) = self.path.clone()
         {
-            let _ = self.let_go_of_words();
+            let (file, messages, archives) = (crate::store::words_file(&path), self.mailbox.messages.clone(), self.mailbox.online_archives());
+            let check = move || crate::words::keeps_well(&file, &messages, &archives);
+            // (Without a thread for it, the index is read as ever.)
+            if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check)
+                && self.let_go_of_words()
+            {
+                self.words_check = Some((path, check));
+            }
         }
+    }
+
+    /// Takes in whether the word index left on disk may stay there ([`Session::leave_words_on_disk`]):
+    /// one that may not is read and brought in step now. Whether that is known yet.
+    pub fn words_checked(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((path, check)) = self.words_check.take() {
+            if !check.is_finished() {
+                self.words_check = Some((path, check));
+                return false;
+            }
+            if !check.join().unwrap_or(false) && self.path.as_ref() == Some(&path) {
+                self.wake_words();
+            }
+        }
+        true
+    }
+
+    /// Counts the searches the word index was asked to answer, the owner's and an agent's.
+    pub fn searches(&self) -> u64 {
+        self.searches
     }
 
     /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.
@@ -4356,7 +4422,7 @@ impl Session {
     pub fn take_bodies(&mut self, bodies: Vec<BodyRead>) -> usize {
         // ponytail: each message taken is a new Arc, so the first save prepares it again on the
         // saver's thread (its record, and the hash of a body over 1 KB): up to the budget's bodies,
-        // 256 MB, once, off the window's thread, as `load_where` has always done (0.32 s for
+        // once, off the window's thread, as `load_where` has always done (0.32 s for
         // 11,617 bodies in `store_bench_tests.rs`, which a close waits for when the first change
         // comes just before it). Re-point the file's entries at the new messages if that matters.
         let mut took = 0;
@@ -4770,18 +4836,29 @@ impl Session {
                     top = top.max(*id);
                     self.resident.push_back((*id, now));
                     self.resident_bytes = self.resident_bytes.saturating_add(now);
-                    self.evict(*id);
                 }
+            }
+            // (Once for all of them: until a save has written them none can go, and asking of each at
+            // each one taken in would read the disk over and over.)
+            if let Some(last) = ids.last() {
+                self.evict_up_to(*last, ids.len().saturating_add(EVICT_TRIES));
             }
         }
     }
 
     /// Let go of content brought into messages, the longest unused first, until what is kept is
     /// within [`Session::loaded_budget`]. Only what the mailbox file names as it is, and so is
-    /// on disk, goes (`store::evictable`); a message shown or picked (or `keep`) stays, and so
+    /// on disk, goes (`store::evictable`); a message shown ([`Session::shown_apart`]) or picked (or
+    /// `keep`) stays, and so
     /// does one that can't go yet (changed since the last save, or the file busy being written):
     /// it keeps its place in the line and is tried again at a later load. A few tries a load.
     fn evict(&mut self, keep: Id) {
+        self.evict_up_to(keep, EVICT_TRIES);
+    }
+
+    /// [`Session::evict`], of `most` messages at the most, given up on once [`EVICT_TRIES`] in a row
+    /// can't go.
+    fn evict_up_to(&mut self, keep: Id, most: usize) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(path) = self.path.clone() else { return };
@@ -4794,8 +4871,9 @@ impl Session {
             // letting go changes nothing they count.
             let seen = self.counts_seen.take();
             let counted = self.counts_caught_up(seen);
-            let mut tries = self.resident.len().min(EVICT_TRIES);
-            while self.resident_bytes > self.loaded_budget && tries > 0 {
+            let mut tries = self.resident.len().min(most);
+            let mut stayed = 0usize;
+            while self.resident_bytes > self.loaded_budget && tries > 0 && stayed < EVICT_TRIES {
                 tries -= 1;
                 let Some((id, bytes)) = self.resident.pop_front() else { break };
                 let Some(m) = self.mailbox.messages.get(&id) else {
@@ -4803,7 +4881,8 @@ impl Session {
                     self.resident_bytes = self.resident_bytes.saturating_sub(bytes);
                     continue;
                 };
-                let lean = if id == keep || self.sel.messages.contains(&id) { None } else { crate::store::evictable(&path, id, m) };
+                let shown = id == keep || self.sel.messages.contains(&id) || self.shown_apart.contains(&id);
+                let lean = if shown { None } else { crate::store::evictable(&path, id, m) };
                 // A search under way has what it is looking for matched first: its body is
                 // about to be named only, and the list reads it after this.
                 // Within what is left of its budget: one it can't say of is left to the list,
@@ -4827,8 +4906,12 @@ impl Session {
                             self.resident.push_back((id, left));
                         }
                         self.loads += 1;
+                        stayed = 0;
                     }
-                    None => self.resident.push_back((id, bytes)),
+                    None => {
+                        self.resident.push_back((id, bytes));
+                        stayed = stayed.saturating_add(1);
+                    }
                 }
             }
             if counted {
@@ -4836,7 +4919,7 @@ impl Session {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        let _ = keep;
+        let _ = (keep, most);
     }
 
     /// Messages `ids` have no content in memory any more (they went back to their headers and
@@ -4854,18 +4937,23 @@ impl Session {
     }
 
     /// Notes which mail was read since the last look, for [`Session::put_mail_away`].
-    pub fn look_at_mail(&self) {
+    /// The last look was `waited` times the shortest wait ago.
+    pub fn look_at_mail(&self, waited: u8) {
         mailcraft_model::shared::forget_unused();
-        self.mailbox.messages.look();
+        self.mailbox.messages.look_after(waited);
         // (A chunk the mailbox has too was looked at there: its copies are the same one.)
         for step in self.history.iter().chain(&self.redo) {
-            step.mailbox.messages.look_apart_from(&self.mailbox.messages);
+            step.mailbox.messages.look_apart_from(&self.mailbox.messages, waited);
         }
     }
 
-    /// Whether looking again soon ([`Session::look_at_mail`]) may find mail to pack.
-    pub fn mail_left_open(&self) -> bool {
-        std::iter::once(&self.mailbox).chain(self.history.iter().chain(&self.redo).map(|step| &step.mailbox)).any(|mb| mb.messages.any_left_open())
+    /// How much mail (in chunks, those of the Undo steps too) looking again
+    /// ([`Session::look_at_mail`]) may find to pack.
+    pub fn mail_left_open(&self) -> usize {
+        std::iter::once(&self.mailbox)
+            .chain(self.history.iter().chain(&self.redo).map(|step| &step.mailbox))
+            .map(|mb| mb.messages.left_open())
+            .fold(0, usize::saturating_add)
     }
 
     /// Packs in memory `most` chunks of the mail nobody read between the last two looks
@@ -6189,9 +6277,9 @@ impl Session {
         let then = &step.mailbox.messages;
         self.mailbox
             .messages
-            .iter()
-            .filter(|(id, m)| m.draft && then.get(id).is_none_or(|t| !mailcraft_model::Mail::same(t, m) && t != *m))
-            .map(|(id, _)| *id)
+            .with(mailcraft_model::messages::Trait::Draft)
+            .filter(|m| m.draft && then.get(&m.id).is_none_or(|t| !mailcraft_model::Mail::same(t, m) && t != *m))
+            .map(|m| m.id)
             .collect()
     }
 
@@ -6216,7 +6304,7 @@ impl Session {
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
         let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
-        let taken = now.messages.keys().filter(|k| !back.messages.contains_key(k)).copied().collect();
+        let taken = now.messages.ids().filter(|k| !back.messages.contains_key(k)).collect();
         let categories_gone = |now: &[Category], to: &[Category]| -> Vec<String> {
             now.iter().filter(|c| !to.iter().any(|t| t.name.to_lowercase() == c.name.to_lowercase())).map(|c| c.name.to_lowercase()).collect()
         };

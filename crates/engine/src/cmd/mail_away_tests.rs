@@ -60,8 +60,8 @@ fn session() -> (Session, Vec<(AccountKind, Id, Id)>) {
 }
 
 fn put_all_away(s: &mut Session) {
-    s.look_at_mail();
-    s.look_at_mail();
+    s.look_at_mail(1);
+    s.look_at_mail(1);
     while s.put_mail_away(usize::MAX) {}
     assert_eq!(open(s), 0);
 }
@@ -165,4 +165,22 @@ fn a_folder_listed_afresh_is_taken_alike() {
     }
     assert!(s.mailbox.messages == plain.mailbox.messages);
     assert!(s.mailbox.messages.values().filter(|m| m.account == account).all(|m| m.server.as_ref().is_none_or(|s| s.gone)));
+}
+
+/// Undo and Redo leave the mail put away but for what they change (#3548 review).
+#[test]
+fn undo_and_redo_leave_the_mail_put_away() {
+    let (mut s, accounts) = session();
+    let id = s.mailbox.messages.keys().copied().nth(10).unwrap();
+    let was = s.mailbox.message(id).unwrap().flag;
+    s.run("mail.flag", &serde_json::json!({"id": id})).unwrap();
+    let flagged = s.mailbox.message(id).unwrap().flag;
+    assert_ne!(was, flagged);
+    for (command, now) in [("edit.undo", was), ("edit.redo", flagged)] {
+        put_all_away(&mut s);
+        s.run(command, &serde_json::json!({})).unwrap();
+        assert!(open(&s) <= 1, "{command}: {} of {} unpacked", open(&s), s.mailbox.messages.chunks().len());
+        assert_eq!(s.mailbox.message(id).unwrap().flag, now, "{command}");
+    }
+    assert_eq!(s.mailbox.messages.len(), EACH * accounts.len());
 }

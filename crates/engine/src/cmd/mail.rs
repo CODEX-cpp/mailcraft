@@ -1067,7 +1067,10 @@ fn mark_all_read(s: &mut Session, v: &Value) -> CmdResult {
     // Without a folder named, the list in view's: every account's of a kind, when it shows them
     // (#625), each message marked in its own account.
     let folders = named.is_none().then(|| crate::unified::in_view(s)).flatten().unwrap_or_else(|| vec![folder]);
-    let ids: Vec<Id> = folders.iter().flat_map(|f| s.mailbox.messages_in(*f)).filter(|m| !m.read).map(|m| m.id).collect();
+    let ids: Vec<Id> = {
+        let unread_in = |f: Id| s.mailbox.messages.all_at_hand().filter(move |m| m.folder() == f && !m.read()).map(|m| m.id());
+        folders.iter().flat_map(|f| unread_in(*f)).collect()
+    };
     for id in &ids {
         s.mailbox.message_mut(*id)?.read = true;
     }
@@ -1276,7 +1279,7 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.message(id).is_some_and(|m| m.unfetched && (!m.original_wanted || m.stale)) {
         return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
     }
-    let m = s.mailbox.message_mut(id)?;
+    let m = s.mailbox.message_to_empty(id)?;
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
     // message elsewhere never brings it back. Its Digital signature can't check without it.

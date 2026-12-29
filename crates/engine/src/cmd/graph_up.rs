@@ -23,7 +23,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use mailcraft_model::messages::{Chunk, ChunkStamp};
+use mailcraft_model::messages::{AtHand, Chunk, ChunkStamp, Known, Trait, name_hash};
 use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};
 use mailcraft_model::{AccountKind, FlagStatus, Folder, FolderKind, Id, Mailbox, Message, Queued};
 use mailcraft_time::{DateTime, Timestamp};
@@ -76,6 +76,21 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
             noted.count = noted.count.saturating_add(f.changes);
             drafts = drafts.saturating_add(f.drafts);
             continue;
+        }
+        // (Mail put away is unpacked only where a message may have something to say.)
+        if let AtHand::Known(all) = chunk.at_hand() {
+            let mut moved = |k: &Known| {
+                k.account == account && k.server.is_some() && !k.gone && {
+                    let to = destinations.entry(k.folder).or_insert_with(|| destination(mb, account, k.folder)).as_ref();
+                    to.is_some_and(|(to, _)| Some(name_hash(to)) != k.server_folder)
+                }
+            };
+            let of_it = chunk.may_be_of(account) && (chunk.may_have(Trait::Edited) || chunk.may_have(Trait::Draft) || all.iter().any(&mut moved));
+            if !of_it && !chunk.may_have(Trait::MovingOut) {
+                moving_out.remove(key);
+                found.push((*key, chunk.stamp(), Found::default()));
+                continue;
+            }
         }
         let mut here = Found::default();
         for m in chunk.values() {
@@ -584,7 +599,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
         MessageChange::Copy { copy, id, to, to_folder, .. } => {
             let to_name = folder_name(mb, account, to, *to_folder);
             mb.queued.retain(|q| !matches!(q, Queued::CopyMessage { account: a, copy: c, .. } if *a == account && c == copy));
-            let source = mb.messages.of_account(account).find(|m| m.server.as_ref().is_some_and(|s| s.id == *id)).and_then(|m| m.server.clone());
+            let source = mb.messages.on_server(account, id).next().and_then(|m| m.server.clone());
             match &done.outcome {
                 MessageOutcome::Done { folder, id: made, .. } if !made.is_empty() => {
                     let folder = if folder.is_empty() { to.clone() } else { folder.clone() };
@@ -684,7 +699,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
 pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box<Message>>, there: Option<&GraphMessage>) -> String {
     let subject = kept.as_ref().map(|m| m.subject.clone()).or_else(|| there.map(|t| t.subject.clone())).unwrap_or_default();
     // Back already (it came down again meanwhile): nothing to do.
-    if mb.messages.of_account(account).any(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)) {
+    if mb.messages.on_server(account, id).next().is_some() {
         return subject;
     }
     let there = there.filter(|t| t.server.id == id);

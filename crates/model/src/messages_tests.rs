@@ -25,6 +25,10 @@ enum Op {
     RemoveFirst,
     Copy,
     Clear,
+    /// The map's chunks are put away, and its copies follow (#3548 review).
+    PutAway,
+    /// A message is emptied ([`Messages::get_to_empty`]).
+    Empty(Id),
 }
 
 fn id() -> impl Strategy<Value = Id> {
@@ -40,6 +44,8 @@ fn op() -> impl Strategy<Value = Op> {
         1 => Just(Op::RemoveFirst),
         1 => Just(Op::Copy),
         1 => Just(Op::Clear),
+        3 => Just(Op::PutAway),
+        1 => id().prop_map(Op::Empty),
     ]
 }
 
@@ -77,9 +83,15 @@ fn changes_of(before: &BTreeMap<Id, crate::Mail>, after: &BTreeMap<Id, crate::Ma
 
 proptest! {
     #[test]
-    fn the_chunked_map_does_what_a_btreemap_does(ops in proptest::collection::vec(op(), 0..80)) {
+    fn the_chunked_map_does_what_a_btreemap_does(filled in any::<bool>(), ops in proptest::collection::vec(op(), 0..80)) {
         let mut map = Messages::new();
         let mut model = BTreeMap::new();
+        // (Enough of them in a chunk to be packed.)
+        for id in (0..200).filter(|_| filled) {
+            let m = message(id, "there before");
+            map.insert(id, m.clone());
+            model.insert(id, m);
+        }
         let mut copies: Vec<(Messages, BTreeMap<Id, crate::Mail>)> = Vec::new();
         for op in ops {
             match op {
@@ -106,6 +118,20 @@ proptest! {
                 Op::Clear => {
                     map.clear();
                     model.clear();
+                }
+                Op::PutAway => {
+                    map.look();
+                    map.look();
+                    copies.iter().for_each(|(copy, _)| (copy.look(), copy.look()).0);
+                    let away = map.put_away(usize::MAX);
+                    copies.iter_mut().for_each(|(copy, _)| copy.follow(&away));
+                    let packs = |c: &crate::messages::Chunk| c.count() >= 64;
+                    prop_assert!(map.chunks().values().all(|c| c.is_away() == packs(c)), "what can be packed is");
+                }
+                Op::Empty(id) => {
+                    let ours = map.get_to_empty(&id).map(|m| crate::Mail::make_mut(m).subject.clear());
+                    let theirs = model.get_mut(&id).map(|m| crate::Mail::make_mut(m).subject.clear());
+                    prop_assert_eq!(ours, theirs);
                 }
             }
             same(&map, &model);

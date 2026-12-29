@@ -177,10 +177,16 @@ impl Messages {
 
     /// Takes away the messages of the accounts `gone` says yes to: chunks with none aren't unpacked.
     pub fn remove_of(&mut self, gone: impl Fn(Id) -> bool) {
-        let gone: Vec<Id> = self.known().filter(|k| gone(k.account)).map(|k| k.id).collect();
+        let gone: Vec<Id> = self.all_at_hand().filter(|m| gone(m.account())).map(|m| m.id()).collect();
         for id in gone {
             self.remove(&id);
         }
+    }
+
+    /// Every message as it is at hand, in order of id: no chunk is unpacked for it, nor taken for
+    /// read.
+    pub fn all_at_hand(&self) -> impl Iterator<Item = OneAtHand<'_>> {
+        self.chunks.values().flat_map(|c| c.each_of_them())
     }
 
     /// What is known of every message, in order of id, no chunk unpacked for it.
@@ -192,10 +198,13 @@ impl Messages {
     /// are unpacked.
     pub fn on_server<'a>(&'a self, account: Id, name: &'a str) -> impl Iterator<Item = &'a crate::Mail> {
         let hash = Some(name_hash(name));
-        self.known()
-            .filter(move |k| k.account == account && k.server == hash)
-            .filter_map(|k| self.get(&k.id))
-            .filter(move |m| m.server.as_ref().is_some_and(|s| s.id == name))
+        let has = move |m: &crate::Mail| m.account == account && m.server.as_ref().is_some_and(|s| s.id == name);
+        self.all_at_hand()
+            .filter_map(move |m| match m {
+                OneAtHand::Known(k) => (k.account == account && k.server == hash).then(|| self.get(&k.id)).flatten(),
+                OneAtHand::Whole(m) => Some(m),
+            })
+            .filter(move |m| has(m))
     }
 
     /// The messages of the chunks `wanted` says yes to, in order of id: for a question asked of all
@@ -291,19 +300,25 @@ impl Messages {
 
     /// Notes which chunks were read since the last look, for [`Messages::put_away`].
     pub fn look(&self) {
-        self.chunks.values().for_each(|c| c.look());
+        self.look_after(1);
     }
 
-    /// Whether a chunk is in memory whole that may be put away, now or later.
-    pub fn any_left_open(&self) -> bool {
-        self.chunks.values().any(|c| c.is_left_open())
+    /// [`Messages::look`], after a wait `waited` times the shortest: what was in memory all along
+    /// counts as looked at so many times.
+    pub fn look_after(&self, waited: u8) {
+        self.chunks.values().for_each(|c| c.look(waited));
     }
 
-    /// [`Messages::look`] at the chunks that aren't those of `other` too.
-    pub fn look_apart_from(&self, other: &Messages) {
+    /// How many chunks are in memory whole that may be put away, now or later.
+    pub fn left_open(&self) -> usize {
+        self.chunks.values().filter(|c| c.is_left_open()).count()
+    }
+
+    /// [`Messages::look_after`] at the chunks that aren't those of `other` too.
+    pub fn look_apart_from(&self, other: &Messages, waited: u8) {
         for (key, chunk) in &self.chunks {
             if !other.chunks.get(key).is_some_and(|c| Arc::ptr_eq(c, chunk)) {
-                chunk.look();
+                chunk.look(waited);
             }
         }
     }
@@ -392,6 +407,15 @@ impl Messages {
         }
         self.originals.stale.insert(chunk_of(*id));
         Chunk::make_mut(chunk).get_mut(id)
+    }
+
+    /// [`Messages::get_mut`], to take from the message what it holds: how it was isn't kept to pack
+    /// its chunk with, so that its files on disk can go with the next save.
+    pub fn get_to_empty(&mut self, id: &Id) -> Option<&mut crate::Mail> {
+        let key = chunk_of(*id);
+        let chunk = self.chunks.get_mut(&key).filter(|c| c.has(*id))?;
+        self.originals.stale.insert(key);
+        Chunk::make_less(chunk).get_mut(id)
     }
 
     pub fn insert(&mut self, id: Id, message: crate::Mail) -> Option<crate::Mail> {

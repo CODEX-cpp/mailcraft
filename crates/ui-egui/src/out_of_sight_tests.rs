@@ -401,6 +401,18 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Waits for what is being packed on a thread of its own, and takes it in.
+fn packed(app: &mut MailApp, ctx: &egui::Context, now: f64) {
+    for _ in 0..3_000 {
+        if app.out_of_sight.packing.is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        put_mail_away(app, ctx, now);
+    }
+    panic!("not packed in time");
+}
+
 /// Mail put away stays so while the window goes on drawing: nothing it does by itself, frame
 /// after frame, reads all of the mail.
 #[test]
@@ -431,8 +443,7 @@ fn mail_nobody_reads_is_put_away_and_the_window_leaves_it_so() {
     for _ in 0..40 {
         now += 5_000.0;
         put_mail_away(harness.state_mut(), &ctx, now);
-        // (Packed on a thread of its own.)
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        packed(harness.state_mut(), &ctx, now);
         harness.run_steps(2);
     }
     let open = |harness: &egui_kittest::Harness<'static, MailApp>| {
@@ -452,4 +463,34 @@ fn mail_nobody_reads_is_put_away_and_the_window_leaves_it_so() {
         }
     }
     assert!(open(&harness).0 <= opened + 1, "{:?}", open(&harness));
+}
+
+/// A window left alone, whose list reads its mail at each frame, looks for mail to pack less and
+/// less often (#3548 review), and soon again once more mail was read.
+#[test]
+fn looks_with_nothing_to_pack_come_further_apart() {
+    let (mut harness, _) = window();
+    let ctx = harness.ctx.clone();
+    let mut now = crate::now_ms();
+    let mut waits = Vec::new();
+    for _ in 0..80 {
+        let app = harness.state_mut();
+        // (As a frame does.)
+        assert!(app.session.mailbox.messages.values().count() > 0);
+        now = app.out_of_sight.mail_look.max(now) + 1.0;
+        put_mail_away(app, &ctx, now);
+        waits.push((app.out_of_sight.mail_look - now) / 1000.0);
+        packed(app, &ctx, now);
+    }
+    // (Mail in memory for long is packed though it is read, less and less often: the looks are soon
+    // again then.)
+    let far = waits.iter().rev().take(40).filter(|w| **w >= 59.0).count();
+    assert!(waits[0] <= 5.1 && far >= 25, "{waits:?}");
+    let app = harness.state_mut();
+    app.out_of_sight.mail_open = 0;
+    if app.session.mail_left_open() > 0 {
+        now = app.out_of_sight.mail_look + 1.0;
+        put_mail_away(app, &ctx, now);
+        assert!(app.out_of_sight.mail_look - now <= 5_100.0);
+    }
 }

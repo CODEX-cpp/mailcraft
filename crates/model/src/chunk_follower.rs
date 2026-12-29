@@ -95,8 +95,8 @@ impl<T> ChunkFollower<T> {
     /// Keeps `value`, worked out from every message of `chunk`, until the chunk changes.
     pub fn keep(&mut self, chunk: &Arc<Chunk>, value: T) {
         // (No chunk of a map is ever empty.)
-        if let Some((id, _)) = chunk.first_key_value() {
-            self.kept.insert(Messages::chunk_key(*id), (chunk.stamp(), value));
+        if let Some(id) = chunk.first_id() {
+            self.kept.insert(Messages::chunk_key(id), (chunk.stamp(), value));
         }
     }
 

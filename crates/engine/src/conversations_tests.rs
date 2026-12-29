@@ -366,8 +366,8 @@ fn mail_put_away_stays_so_while_its_conversations_are_worked_out() {
         s.mailbox.add_message(Message { folder: inboxes[0], subject, message_id, in_reply_to, ..Default::default() }).unwrap();
     }
     let built = ThreadIndex::build(s.mailbox.messages.values().map(|m| m.as_ref()));
-    s.look_at_mail();
-    s.look_at_mail();
+    s.look_at_mail(1);
+    s.look_at_mail(1);
     while s.put_mail_away(usize::MAX) {}
     // (The last few messages are too few to be packed.)
     let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();

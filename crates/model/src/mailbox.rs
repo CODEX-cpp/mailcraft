@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::messages::Messages;
+use crate::messages::{Messages, Trait};
 use bulk::Removal;
 
 #[path = "mailbox_bulk.rs"]
@@ -1839,6 +1839,10 @@ pub struct Mailbox {
     /// server is yet to be told, oldest first ([`crate::remote_reminders::ReminderAction`], #2860).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub reminder_actions: Vec<crate::remote_reminders::ReminderAction>,
+    /// What became of changes a calendar or contacts server didn't take, in the words the owner was
+    /// told, until the owner clears them ([`crate::DavSaid`], #209).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub dav_said: Vec<crate::DavSaid>,
     /// To-dos deleted here that a Microsoft account's server (To Do) is yet to be told about,
     /// oldest first ([`crate::TaskGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -2074,6 +2078,7 @@ impl Default for Mailbox {
             pending: Vec::new(),
             event_changes: Vec::new(),
             reminder_actions: Vec::new(),
+            dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             shared_task_lists: BTreeMap::new(),
@@ -2187,10 +2192,14 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
 /// goes up as any other. Nor is what Send decided of its Digital signature its own any more
 /// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
+/// Only a draft is written again: the HTML signature kept beside any other goes (#1652).
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
     m.unsigned_at_send = false;
+    if !m.draft {
+        m.signature = None;
+    }
     if into_outbox {
         if m.held.is_empty() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
@@ -2417,6 +2426,7 @@ impl Mailbox {
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.reminder_actions.retain(|action| !going.contains(&action.account));
+        self.dav_said.retain(|said| !going.contains(&said.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
         // The clear copies still looked for in its Drafts: nothing looks for them now, and each
@@ -3338,6 +3348,13 @@ impl Mailbox {
         self.messages.get_mut(&id).map(crate::Mail::make_mut).ok_or(not_found("message", id))
     }
 
+    /// [`Mailbox::message_mut`], to take from the message what it held (its text now Encrypted, a file
+    /// removed): how it was isn't kept in memory to pack its neighbours with, only in the copies of
+    /// the mailbox that are to have it, such as an Undo step.
+    pub fn message_to_empty(&mut self, id: Id) -> Result<&mut Message, ModelError> {
+        self.messages.get_to_empty(&id).map(crate::Mail::make_mut).ok_or(not_found("message", id))
+    }
+
     /// Message `id` has been sent: the original it answers or forwards ([`Message::answers`]) is
     /// marked replied or forwarded now, and so is each other one a forward of several forwards
     /// (#360); `id` no longer waits to do so (#154). Nothing for a message that answers nothing,
@@ -3374,11 +3391,11 @@ impl Mailbox {
     }
 
     pub fn count(&self, folder: Id) -> usize {
-        self.messages_in(folder).count()
+        self.messages.all_at_hand().filter(|m| m.folder() == folder).count()
     }
 
     pub fn unread_count(&self, folder: Id) -> usize {
-        self.messages_in(folder).filter(|m| !m.read).count()
+        self.messages.all_at_hand().filter(|m| m.folder() == folder && !m.read()).count()
     }
 
     /// The number a folder shows beside its name: unread messages, or everything for Drafts and
@@ -3496,7 +3513,7 @@ impl Mailbox {
         }
         let tree: HashSet<Id> = self.subtree(id).into_iter().collect();
         self.folders.iter().any(|g| tree.contains(&g.id) && g.server.is_some())
-            || self.messages.values().any(|m| tree.contains(&m.folder) && m.server.is_some())
+            || self.messages.all_at_hand().any(|m| tree.contains(&m.folder()) && m.on_server())
     }
 
     /// Whether emptying the folder `id` would take a folder that holds what a JMAP account's
@@ -5717,13 +5734,13 @@ impl Mailbox {
         // not a change the rules that acted may have read, so it keeps what waits (#566).
         let unchanged: Vec<Id> = self
             .messages
-            .values()
+            .with(Trait::Waiting)
             .filter(|m| m.rules_waiting.as_ref().and_then(|w| w.marked.as_ref()).is_some_and(|then| *then == crate::Marks::of(m)))
             .map(|m| m.id)
             .collect();
         let named_by_rules: Vec<Id> = self
             .messages
-            .values()
+            .with(Trait::Waiting)
             .filter(|m| m.rules_waiting.as_ref().is_some_and(|w| w.categorized.iter().any(|name| same_category(name, from))) && m.has_category(from))
             .map(|m| m.id)
             .collect();
@@ -5880,7 +5897,7 @@ impl Mailbox {
             Some((account, others)) => !others && uses(*account),
             None => uses(0),
         };
-        for m in self.messages.values_mut().filter(|m| !m.categories.is_empty() && uses(m.account)) {
+        for m in self.messages.with_mut(Trait::Categorized).filter(|m| uses(m.account)) {
             f(&mut crate::Mail::make_mut(m).categories);
         }
         // Mail set aside with a folder its server no longer lists comes back as it is now (#2400).
@@ -6028,7 +6045,8 @@ impl Mailbox {
         let mut found = HashSet::new();
         // (The owner's own items: a change of the list rewrites no other mailbox's.)
         let outboxes: HashSet<Id> = self.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-        let messages = self.messages.values().filter_map(|m| {
+        // (One whose categories are those there leaves none.)
+        let messages = self.messages.with(Trait::Edited).filter_map(|m| {
             let there = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty())?;
             (m.account == owner && !outboxes.contains(&m.folder)).then_some((there.categories.as_slice(), m.categories.as_slice()))
         });
@@ -7296,7 +7314,7 @@ impl Mailbox {
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
                 let m = crate::Mail::make_mut(m);
-                (m.draft, m.server_draft) = (false, None.into());
+                m.no_longer_draft();
             }
         }
         // What is kept about the server's copies must hang together: a UID names one message of

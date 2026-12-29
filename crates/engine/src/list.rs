@@ -531,10 +531,15 @@ impl SavedSearchUnread {
     }
 }
 
+/// The longest a saved search's count reads bodies from disk: it is worked out as the window draws,
+/// again at each change of the mailbox. (What it read is read again from memory, `store::CACHE_MAX`.)
+const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
-/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
-/// or that the session's search budget runs out on, ends the count as undecided
+/// saved search doesn't keep. A body kept on disk is read there to tell, not brought into memory,
+/// for [`COUNT_READS`] at the most in all. A message whose body can't be read in that time, or that
+/// the session's search budget runs out on, ends the count as undecided
 /// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
 /// more bodies are searched for a number the row won't show.
 /// `None` for a search that needs a folder and has none (its folder was removed: a click searches
@@ -548,14 +553,28 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSea
     }
     let (everywhere, folders) = folders_of(s, vec![folder], scope);
     let out_of_time = s.search_clock();
+    let reads_out = s.clock_of(COUNT_READS);
     let _pass = mailcraft_model::shown::remembered::pass();
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
-    let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
+    // (Which are unread is known without unpacking any.)
+    let all = if everywhere { Brief::outside(&s.mailbox, &folders) } else { Brief::in_folders(s, &folders) };
+    let mut unread: Vec<Id> = all.iter().filter(|m| !m.read).map(|m| m.id).collect();
+    unread.sort_unstable();
+    s.mailbox.messages.wake(Some(&unread));
+    let unread = s.mailbox.messages.get_sorted(&unread);
     let mut found = 0;
     for m in unread {
         let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
-        match query.matches_within(m, offset, |_| None, read) {
+        let mut hit = query.matches_within(m, offset, |_| None, read);
+        if hit.is_none() && m.body_is_kept() && !reads_out() {
+            // (One that can't be read stays undecided.)
+            hit = s
+                .loaded_message_where(m.id, |_| false)
+                .ok()
+                .and_then(|m| query.matches_within(&m, offset, |_| None, |need| Read::within(&m, need, &mut budget)));
+        }
+        match hit {
             Some(true) => found += 1,
             Some(false) => {}
             None => return Some(SavedSearchUnread::Undecided),

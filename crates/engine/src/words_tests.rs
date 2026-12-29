@@ -670,6 +670,8 @@ mod in_step {
         let mut s = session(&path);
         s.leave_words_on_disk();
         let _ = s.rows();
+        looked_at(&mut s);
+        let _ = s.rows();
         assert_eq!(s.word_index(), crate::WordIndex::Off);
         let meeting = id_of(&s, "Meeting");
         assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
@@ -677,6 +679,17 @@ mod in_step {
         assert_eq!(s.word_index(), crate::WordIndex::Complete);
         s.leave_words_on_disk();
         assert_eq!(s.word_index(), crate::WordIndex::Complete, "in use already");
+    }
+
+    /// Whether the index left on disk may stay there is known, and taken in.
+    fn looked_at(s: &mut Session) {
+        for _ in 0..5_000 {
+            if s.words_checked() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("the look at the index never ended");
     }
 
     #[test]
@@ -690,6 +703,7 @@ mod in_step {
         let opened = |path: &std::path::Path| {
             let mut s = session(path);
             s.leave_words_on_disk();
+            looked_at(&mut s);
             let _ = s.rows();
             s.word_index() != crate::WordIndex::Off
         };
@@ -713,6 +727,7 @@ mod in_step {
         assert!(holds(&file));
         let mut s = session(&path);
         s.leave_words_on_disk();
+        looked_at(&mut s);
         s.wait_for_word_index();
         assert!(!holds(&file));
         drop(s);

@@ -96,6 +96,41 @@ fn the_index_follows_each_change_as_a_look_at_every_message_would() {
     as_a_look_at_every_message_leaves(&words, &mb, "an archive");
 }
 
+/// An index read back from its file is compared with the mailbox by the background: the first step
+/// looks into the chunks changed since alone (#3548 review), and ends as a look at every message.
+#[test]
+fn an_index_read_back_is_in_step_but_for_what_changed_since() {
+    let temp = Temp::new("step-back");
+    let path = temp.file().with_extension("");
+    let (mut mb, _) = mailbox(5_000);
+    let none = |m: &Message, _: &mut mailcraft_model::shown::ShownBudget<'_>| Some(m.body.text.clone());
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    assert_eq!(words.progress(), None);
+    words.in_step(&mb, &none);
+    as_a_look_at_every_message_leaves(&words, &mb, "made");
+    drop(words);
+    let file = crate::store::words_file(&path);
+    assert!(keeps_well(&file, &mb.messages, &[]));
+
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    assert_eq!(lock(&words.shared.whole).len(), mb.messages.chunks().len());
+    let id = mb.messages.keys().nth(2_500).copied().unwrap();
+    let gone = mb.messages.keys().nth(10).copied().unwrap();
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
+    mb.messages.remove(&gone);
+    let step = words.in_step(&mb, &none);
+    assert_eq!((step.read, step.removed), (1, 1));
+    as_a_look_at_every_message_leaves(&words, &mb, "read back");
+    drop(words);
+    assert!(keeps_well(&file, &mb.messages, &[]));
+    // A message whose words the file has as they were (a text since Encrypted, a file taken off it).
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
+    assert!(!keeps_well(&file, &mb.messages, &[]));
+    assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
+}
+
 #[test]
 #[ignore]
 fn words_step_bench() {
@@ -156,7 +191,7 @@ fn a_message_the_background_writes_after_its_chunk_was_held_is_looked_at_again()
     words.shared.building.store(false, Ordering::Relaxed);
     assert!(words.held.contains_key(&mailcraft_model::Messages::chunk_key(id)));
     // The background then writes what it had.
-    build(&words.shared, &file, vec![mailcraft_model::Mail::new(had)], false);
+    build(&words.shared, &file, move |_, _| vec![mailcraft_model::Mail::new(had)], false);
     let step = words.in_step(&mb, &none);
     assert_eq!(step.read, 1, "the message is read again as it is");
     as_a_look_at_every_message_leaves(&words, &mb, "after the background wrote an older version");

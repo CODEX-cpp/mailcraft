@@ -468,3 +468,67 @@ fn a_draft_that_waits_for_its_words_is_to_be_fetched_put_away_or_not() {
     assert!(!away(&mut messages).is_empty());
     assert_eq!(asked(&messages), [1400], "put away");
 }
+
+/// A message emptied is held as it was by nobody once no copy of the map has it so, though its
+/// chunk was packed: its files on disk can go with the next save (#3548 review).
+#[test]
+fn a_message_emptied_leaves_nothing_of_how_it_was() {
+    let mail = |id: Id| crate::Mail::new(Message { id, subject: format!("Message {id}"), ..Default::default() });
+    let mut messages: crate::Messages = (1..=500).map(|id| (id, mail(id))).collect();
+    messages.look();
+    messages.look();
+    assert!(!messages.put_away(usize::MAX).is_empty());
+    let (seven, eight) = (messages.get(&7).unwrap().stamp(), messages.get(&8).unwrap().stamp());
+    let step = messages.clone();
+    crate::Mail::make_mut(messages.get_to_empty(&7).unwrap()).subject.clear();
+    assert!(seven.alive(), "a step to undo to has it still");
+    drop(step);
+    assert!(!seven.alive() && eight.alive());
+    assert!(messages.get_to_empty(&501).is_none());
+}
+
+/// A pack still used, by a copy that follows it or by the chunk it was made of, holds no message
+/// that no copy shows any more: changed, replaced or taken away, how it was is let go of, and
+/// its files on disk with it.
+#[test]
+fn a_pack_still_used_holds_no_message_as_it_was() {
+    let stamp = |messages: &Messages, id: Id| messages.get(&id).unwrap().stamp();
+    for how in 0..3 {
+        // (A step to undo to that shows the message otherwise, put away over the mailbox's pack.)
+        let mut messages = mailbox(3000);
+        let mut step = messages.clone();
+        let earlier = stamp(&step, 1500);
+        Mail::make_mut(messages.get_mut(&1500).unwrap()).subject = "Now".into();
+        let now = stamp(&messages, 1500);
+        step.look();
+        step.look();
+        let packed = away(&mut messages);
+        step.follow(&packed);
+        drop(packed);
+        assert!(all_away(&step) && step.get(&1500).unwrap().subject == "Subject 1500");
+        match how {
+            0 => drop(messages.remove(&1500)),
+            1 => Mail::make_mut(messages.get_mut(&1500).unwrap()).subject = "Later".into(),
+            _ => drop(messages.insert(1500, Mail::new(message(1500)))),
+        }
+        assert!(!now.alive() && earlier.alive(), "way {how}: the step's pack held it");
+        let _ = away(&mut messages);
+        assert!(!now.alive() && all_away(&messages), "way {how}");
+        assert_eq!(messages.get(&1500).map(|m| m.subject.clone()), [None, Some("Later".into()), Some("Subject 1500".into())][how]);
+        assert_eq!((messages.len(), step.len()), (if how == 0 { 2999 } else { 3000 }, 3000));
+        drop(step);
+        assert!(!earlier.alive());
+    }
+}
+
+/// Mail read all the time is put away after as long however far apart the looks are.
+#[test]
+fn a_longer_wait_between_looks_counts_for_as_long() {
+    let mut messages = mailbox(1000);
+    for _ in 0..2 {
+        assert!(messages.put_away(usize::MAX).is_empty());
+        messages.look_after(6);
+        assert_eq!(messages.values().count(), 1000);
+    }
+    assert!(!messages.put_away(usize::MAX).is_empty());
+}

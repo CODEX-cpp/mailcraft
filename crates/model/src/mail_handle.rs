@@ -251,11 +251,6 @@ impl Mail {
         Arc::unwrap_or_clone(this.message)
     }
 
-    /// Whether `life` is that of this state.
-    pub(crate) fn is_in(&self, life: &Life) -> bool {
-        Life::same(&self.life, life)
-    }
-
     /// What the copies of this state share, to give it back to the message taken out again.
     pub(crate) fn life(&self) -> Life {
         self.life.clone()
@@ -264,6 +259,11 @@ impl Mail {
     /// The message as it was when `life` was taken from it.
     pub(crate) fn again(life: Life, message: Message) -> Mail {
         Mail { life, message: Arc::new(message) }
+    }
+
+    /// [`Mail::again`], in the memory `message` is in already.
+    pub(crate) fn sharing(life: Life, message: Arc<Message>) -> Mail {
+        Mail { life, message }
     }
 
     /// The same state of the message, in memory of its own.

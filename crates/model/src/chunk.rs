@@ -10,13 +10,15 @@
 //! **Nothing may be lost by it.** What the file's form leaves out (where content is on disk) is
 //! packed beside it, and what was packed is unpacked and compared with the messages before they
 //! are let go of: one that doesn't come back the same stays in memory as it is, as does one that
-//! holds a file's bytes. An unpacked message is the same state of it as before ([`Mail::stamp`]),
+//! holds the bytes of a file longer than [`SMALL_FILE`]. An unpacked message is the same state of it as before ([`Mail::stamp`]),
 //! so nothing worked out from it is out of date.
 //!
 //! **What copies of a mailbox share stays shared.** The copies kept to undo to differ from it in
 //! a few messages each: a chunk that changed little since it was packed, or since another copy of
 //! it was, is that pack with its few messages beside it ([`Away::over`]), and what is unpacked for
-//! one is what the others read.
+//! one is what the others read. A pack holds none of its messages as they were: each copy holds those
+//! it shows, so that one changed or taken away is let go of (its files on disk too) once no copy
+//! has it, though the pack it was in is still used.
 
 use std::collections::BTreeMap;
 use std::hash::{BuildHasher, RandomState};
@@ -43,7 +45,8 @@ const FEWEST: usize = 64;
 /// have been read a moment before.
 const IDLE: u8 = 2;
 
-/// How many looks a chunk stays in memory whole at the most, read or not: something that goes over
+/// How many looks (a longer wait between two counts for as many as it is long) a chunk stays in memory
+/// whole at the most, read or not: something that goes over
 /// all of the mail every few seconds has it unpacked again, and doesn't keep it so.
 pub(crate) const LONGEST: u8 = 12;
 
@@ -51,8 +54,9 @@ pub(crate) const LONGEST: u8 = 12;
 /// though it was being read.
 const LONGEST_EVER: u8 = 240;
 
-/// A message with more than this beside its texts (addresses, header lines, references) stays as
-/// it is: a thousand of them are packed and compared at once, whoever wrote them.
+/// A message with more than this beside its body (addresses, header lines, references, small files, its
+/// signature) stays as it is, never packed: a thousand of them are packed, compared and unpacked at once,
+/// whoever wrote them.
 const HEAVY: usize = 16 * 1024;
 
 /// A body this long in memory was brought in from disk to be read, and is let go of by itself: it
@@ -83,7 +87,7 @@ pub struct Chunk {
     base: Option<Base>,
     /// How many times [`Chunk::look`] found it unread since somebody last read it, up to [`IDLE`].
     unread: AtomicU8,
-    /// How many times it was looked at in memory whole, up to `longest`.
+    /// For how many looks' time it was in memory whole, up to `longest`.
     looks: AtomicU8,
     /// How many of those it stays at the most: [`LONGEST`], and longer each time it is put away
     /// for that alone, so that what is on screen isn't unpacked every minute.
@@ -97,21 +101,25 @@ struct Pack {
     packed: Box<[u8]>,
     /// How long it is unpacked.
     len: usize,
-    /// In order.
-    lives: Vec<(Id, Life)>,
+    /// The state of each when it was packed, in order: known again, and held by whoever shows it
+    /// ([`Away::shown`]).
+    lives: Vec<(Id, Stamp)>,
     /// Where each ends in what is unpacked ([`Pack::one`]).
     ends: Box<[u32]>,
     /// What was unpacked of it last, while anybody holds it.
-    back: Mutex<Weak<Held>>,
+    back: Mutex<Weak<Unpacked>>,
 }
+
+/// The messages of a pack as they were unpacked, none of them held as a state of the message.
+type Unpacked = BTreeMap<Id, Arc<Message>>;
 
 /// The messages of a chunk put away: those of a pack but for a few.
 struct Away {
     pack: Arc<Pack>,
     /// The messages that can't be packed, or changed since the pack was made.
     loose: Held,
-    /// The pack's messages the chunk hasn't, in order.
-    gone: Vec<Id>,
+    /// The messages that are as the pack has them, in order.
+    shown: Box<[(Id, Life)]>,
     about: About,
 }
 
@@ -120,13 +128,13 @@ struct Away {
 struct Base {
     pack: Arc<Pack>,
     #[expect(dead_code, reason = "held for the copies that read the pack after this one: `Pack::back`")]
-    back: Arc<Held>,
+    back: Arc<Unpacked>,
 }
 
 /// A chunk put away, read again.
 struct Open {
     held: Held,
-    back: Arc<Held>,
+    back: Arc<Unpacked>,
 }
 
 /// Something a message may have that is asked of all mail over and over, though few have it: a
@@ -174,6 +182,14 @@ pub enum Trait {
     Categories = 262_144,
     /// Sent from Drafts here, it may be yet to be listed among what was sent (#1175).
     Filing = 524_288,
+    /// Its marks, its flag's dates, its categories or its importance are other here than its
+    /// Microsoft 365 or Exchange server last said (at the least: one asked may have nothing to say).
+    Edited = 1_048_576,
+    /// It was downloaded with characters that couldn't be read, and not again yet
+    /// ([`Message::holds_unreadable`]).
+    Unreadable = 2_097_152,
+    /// It has categories.
+    Categorized = 4_194_304,
 }
 
 impl Trait {
@@ -202,11 +218,19 @@ impl Trait {
                 let flagged = |flag| flag == FlagStatus::Flagged;
                 (m.read, flagged(m.flag), m.answered, m.forwarded) != (s.read.unwrap_or(false), flagged(s.flag), s.answered, s.forwarded)
             }),
+            Trait::Edited => m.server.as_ref().is_some_and(|s| {
+                m.read != s.read.unwrap_or(false)
+                    || (m.flag, m.importance) != (s.flag, s.importance)
+                    || (m.flag == FlagStatus::Flagged && m.flag_due != s.flag_due)
+                    || m.categories[..] != s.categories[..]
+            }),
+            Trait::Unreadable => m.uid != 0 && !m.refetch && !m.refetched && m.holds_unreadable(),
+            Trait::Categorized => !m.categories.is_empty(),
             Trait::Unnumbered => m.uid == 0 && (m.synced.is_some() || !m.placed.is_empty()),
         }
     }
 
-    const ALL: [Trait; 20] = [
+    const ALL: [Trait; 23] = [
         Trait::FollowUp,
         Trait::Snooze,
         Trait::Sending,
@@ -227,6 +251,9 @@ impl Trait {
         Trait::ForwardedMark,
         Trait::Categories,
         Trait::Filing,
+        Trait::Edited,
+        Trait::Unreadable,
+        Trait::Categorized,
     ];
 }
 
@@ -315,6 +342,60 @@ pub enum AtHand<'a> {
 pub enum OneAtHand<'a> {
     Known(&'a Known),
     Whole(&'a Mail),
+}
+
+impl OneAtHand<'_> {
+    pub fn id(&self) -> Id {
+        match self {
+            OneAtHand::Known(k) => k.id,
+            OneAtHand::Whole(m) => m.id,
+        }
+    }
+
+    pub fn account(&self) -> Id {
+        match self {
+            OneAtHand::Known(k) => k.account,
+            OneAtHand::Whole(m) => m.account,
+        }
+    }
+
+    pub fn folder(&self) -> Id {
+        match self {
+            OneAtHand::Known(k) => k.folder,
+            OneAtHand::Whole(m) => m.folder,
+        }
+    }
+
+    pub fn read(&self) -> bool {
+        match self {
+            OneAtHand::Known(k) => k.read,
+            OneAtHand::Whole(m) => m.read,
+        }
+    }
+
+    pub fn draft(&self) -> bool {
+        match self {
+            OneAtHand::Known(k) => k.draft,
+            OneAtHand::Whole(m) => m.draft,
+        }
+    }
+
+    /// Whether its server has it, or had it.
+    pub fn on_server(&self) -> bool {
+        match self {
+            OneAtHand::Known(k) => k.server.is_some(),
+            OneAtHand::Whole(m) => m.server.is_some(),
+        }
+    }
+
+    /// Whether its `Message-ID` is `name`, whose [`name_hash`] is `hash`.
+    pub fn has_message_id(&self, name: &str, hash: NonZeroU64) -> bool {
+        match self {
+            OneAtHand::Known(k) if name.is_empty() => k.message_id.is_none(),
+            OneAtHand::Known(k) => k.message_id == Some(hash),
+            OneAtHand::Whole(m) => m.message_id == name,
+        }
+    }
 }
 
 /// `name` as a number that stands for it while the program runs. (Its key is made anew at each
@@ -444,7 +525,10 @@ fn beside_texts(m: &Message) -> usize {
     // (Any number of small files, each with its names.)
     let file = |a: &crate::Attachment| [a.data.len(), a.name.len(), a.mime.len(), a.content_id.len(), 64].into_iter().fold(0, usize::saturating_add);
     let files = m.attachments.iter().map(file).fold(0, usize::saturating_add);
+    let references = m.references.iter().map(|r| r.len().saturating_add(24)).fold(0, usize::saturating_add);
     files
+        .saturating_add(references)
+        .saturating_add(m.signature.as_ref().map_or(0, |s| s.html.len()))
         .saturating_add(people.saturating_mul(64))
         .saturating_add(lines)
         .saturating_add(m.header_block.data.len())
@@ -472,7 +556,7 @@ pub fn memory_damaged() -> bool {
 impl Pack {
     /// Its messages again. (The very bytes that were unpacked and compared when it was made: there
     /// is no reason left for it to fail.)
-    fn back(&self) -> Arc<Held> {
+    fn back(&self) -> Arc<Unpacked> {
         let mut last = self.back.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(back) = last.upgrade() {
             return back;
@@ -480,7 +564,7 @@ impl Pack {
         let back = Arc::new(self.unpack().unwrap_or_else(|| {
             // Its messages are in the mailbox's file, which is written no more ([`memory_damaged`]).
             DAMAGED.store(true, Ordering::Relaxed);
-            Held::new()
+            Unpacked::new()
         }));
         *last = Arc::downgrade(&back);
         back
@@ -491,30 +575,29 @@ impl Pack {
         self.back.lock().unwrap_or_else(PoisonError::into_inner).strong_count() > 0
     }
 
-    fn unpack(&self) -> Option<Held> {
+    fn unpack(&self) -> Option<Unpacked> {
         let mut json = Vec::with_capacity(self.len);
         flate2::read::DeflateDecoder::new(&*self.packed).take(self.len as u64).read_to_end(&mut json).ok()?;
         let messages: Vec<(Message, Outside)> = serde_json::from_slice(&json).ok()?;
         if messages.len() != self.lives.len() {
             return None;
         }
-        Some(messages.into_iter().zip(&self.lives).map(|((m, outside), (id, life))| (*id, Self::again(m, outside, life))).collect())
+        Some(messages.into_iter().zip(&self.lives).map(|((m, outside), (id, _))| (*id, Arc::new(Self::again(m, outside)))).collect())
     }
 
-    fn again(mut m: Message, outside: Outside, life: &Life) -> Mail {
+    fn again(mut m: Message, outside: Outside) -> Message {
         outside.put(&mut m);
         m.fit();
         #[cfg(test)]
         if TEST_ODD.get() == m.id {
             m.subject = "odd".into();
         }
-        Mail::again(life.clone(), m)
+        m
     }
 
     /// The message `id` alone, unpacked no further than where it ends.
-    fn one(&self, id: Id) -> Option<Mail> {
+    fn one(&self, id: Id) -> Option<Message> {
         let at = self.lives.binary_search_by_key(&id, |(id, _)| *id).ok()?;
-        let (_, life) = self.lives.get(at)?;
         let end = usize::try_from(*self.ends.get(at)?).ok()?;
         // (Past the `[` or the `,` before it.)
         let start = match at.checked_sub(1) {
@@ -524,11 +607,12 @@ impl Pack {
         let mut json = Vec::with_capacity(end.min(self.len));
         flate2::read::DeflateDecoder::new(&*self.packed).take(end as u64).read_to_end(&mut json).ok()?;
         let (m, outside): (Message, Outside) = serde_json::from_slice(json.get(start..end)?).ok()?;
-        Some(Self::again(m, outside, life))
+        Some(Self::again(m, outside))
     }
 
-    fn life(&self, id: Id) -> Option<&Life> {
-        self.lives.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|at| self.lives.get(at)).map(|(_, life)| life)
+    /// The state message `id` was packed in.
+    fn stamp(&self, id: Id) -> Option<&Stamp> {
+        self.lives.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|at| self.lives.get(at)).map(|(_, stamp)| stamp)
     }
 }
 
@@ -537,9 +621,11 @@ impl Away {
     fn over(held: &Held, pack: &Arc<Pack>) -> Option<Away> {
         let most = pack.lives.len() / 8;
         let mut loose = Held::new();
+        let mut shown = Vec::with_capacity(held.len());
         let mut changed = 0usize;
         for (id, m) in held {
-            if pack.life(*id).is_some_and(|life| m.is_in(life)) {
+            if pack.stamp(*id).is_some_and(|stamp| stamp.is(m)) {
+                shown.push((*id, m.life()));
                 continue;
             }
             changed = changed.saturating_add(usize::from(packs(m)));
@@ -548,8 +634,8 @@ impl Away {
             }
             loose.insert(*id, m.clone());
         }
-        let gone: Vec<Id> = pack.lives.iter().map(|(id, _)| *id).filter(|id| !held.contains_key(id)).collect();
-        (gone.len().saturating_add(changed) <= most).then(|| Away { pack: pack.clone(), about: About::of(held), loose, gone })
+        let gone = pack.lives.iter().filter(|(id, _)| !held.contains_key(id)).count();
+        (gone.saturating_add(changed) <= most).then(|| Away { pack: pack.clone(), about: About::of(held), loose, shown: shown.into_boxed_slice() })
     }
 
     fn of(held: &Held) -> Option<Away> {
@@ -571,41 +657,45 @@ impl Away {
         let mut pack = Pack {
             packed: packer.finish().ok()?.into_boxed_slice(),
             len: json.len(),
-            lives: go.iter().map(|(id, m)| (**id, m.life())).collect(),
+            lives: go.iter().map(|(id, m)| (**id, m.stamp())).collect(),
             ends: ends.into_boxed_slice(),
             back: Mutex::default(),
         };
         let back = pack.unpack()?;
-        let odd: Vec<Id> = go.iter().filter(|(id, m)| back.get(*id).is_none_or(|b| b.as_ref() != m.as_ref())).map(|(id, _)| **id).collect();
+        let odd: Vec<Id> = go.iter().filter(|(id, m)| back.get(*id).is_none_or(|b| **b != ***m)).map(|(id, _)| **id).collect();
         if odd.len() > go.len() / 8 {
             return None;
         }
         // Those that don't come back the same are kept beside, over what the packed ones say; and
         // the pack isn't of them as they are, so that it is never taken for them, now or once the
         // chunk is packed again over it ([`Away::over`]).
-        for (_, life) in pack.lives.iter_mut().filter(|(id, _)| odd.contains(id)) {
-            *life = Life::new();
+        for (_, stamp) in pack.lives.iter_mut().filter(|(id, _)| odd.contains(id)) {
+            *stamp = Stamp::default();
         }
+        let shown = go.iter().filter(|(id, _)| !odd.contains(id)).map(|(id, m)| (**id, m.life())).collect();
         // (Copied: where they are they lie among those let go of, and a few in each page would keep
         // the room of all of them.)
         let mut loose: Held = stay.into_iter().map(|(id, m)| (*id, m.moved())).collect();
         loose.extend(odd.iter().filter_map(|id| held.get(id).map(|m| (*id, m.moved()))));
-        Some(Away { pack: Arc::new(pack), about: About::of(held), loose, gone: Vec::new() })
+        Some(Away { pack: Arc::new(pack), about: About::of(held), loose, shown })
     }
 
     fn open(&self) -> Open {
         let back = self.pack.back();
-        let mut held = Held::clone(&back);
-        self.gone.iter().for_each(|id| {
-            held.remove(id);
-        });
+        let mut held: Held = self.shown.iter().filter_map(|(id, life)| back.get(id).map(|m| (*id, Mail::sharing(life.clone(), m.clone())))).collect();
         held.extend(self.loose.iter().map(|(id, m)| (*id, m.clone())));
         Open { held, back }
     }
 
-    /// The messages that are as the pack has them.
-    fn packed(&self) -> impl Iterator<Item = &(Id, Life)> {
-        self.pack.lives.iter().filter(|(id, _)| !self.loose.contains_key(id) && self.gone.binary_search(id).is_err())
+    /// The message `id` as the chunk holds it, when it is as the pack has it.
+    fn life(&self, id: Id) -> Option<&Life> {
+        self.shown.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|at| self.shown.get(at)).map(|(_, life)| life)
+    }
+
+    /// The message `id` alone, read by itself ([`Pack::one`]).
+    fn one(&self, id: Id) -> Option<Mail> {
+        let life = self.life(id)?;
+        self.pack.one(id).map(|m| Mail::again(life.clone(), m))
     }
 }
 
@@ -643,8 +733,8 @@ impl Chunk {
     /// The stamp of each of its messages, with what it names, in order of id. It is unpacked only
     /// for those whose names aren't known.
     pub(crate) fn stamps_named(&self) -> Vec<(Id, Stamp)> {
-        if let Some(away) = self.away.as_ref().filter(|a| self.is_away() && a.packed().all(|(_, life)| life.is_named())) {
-            let packed = away.packed().map(|(id, life)| (*id, life.stamp()));
+        if let Some(away) = self.away.as_ref().filter(|a| self.is_away() && a.shown.iter().all(|(_, life)| life.is_named())) {
+            let packed = away.shown.iter().map(|(id, life)| (*id, life.stamp()));
             let mut all: Vec<(Id, Stamp)> = packed.chain(away.loose.iter().map(|(id, m)| (*id, m.stamp_named()))).collect();
             all.sort_unstable_by_key(|(id, _)| *id);
             return all;
@@ -667,8 +757,8 @@ impl Chunk {
         &mut Chunk::own(this).held
     }
 
-    /// [`Chunk::make_mut`], to take messages away: what was packed or read of them isn't kept to
-    /// pack the others with, or they would be held here still (and their files on disk with them).
+    /// [`Chunk::make_mut`], to take messages away, or what they hold: what was packed or read of them
+    /// isn't kept to pack the others with, or their bytes would stay in memory with it.
     pub(crate) fn make_less(this: &mut Arc<Chunk>) -> &mut Held {
         let own = Chunk::own(this);
         own.base = None;
@@ -733,16 +823,21 @@ impl Chunk {
     /// How many messages it holds, asked without unpacking it.
     pub fn count(&self) -> usize {
         match &self.away {
-            Some(away) => away.packed().count().saturating_add(away.loose.len()),
+            Some(away) => away.shown.len().saturating_add(away.loose.len()),
             None => self.held.len(),
         }
+    }
+
+    /// Its first id, asked without unpacking it.
+    pub fn first_id(&self) -> Option<Id> {
+        self.each_of_them().next().map(|m| m.id())
     }
 
     /// Its ids in order, asked without unpacking it.
     pub fn ids(&self) -> Vec<Id> {
         match &self.away {
             Some(away) if self.is_away() => {
-                let mut ids: Vec<Id> = away.packed().map(|(id, _)| *id).chain(away.loose.keys().copied()).collect();
+                let mut ids: Vec<Id> = away.shown.iter().map(|(id, _)| *id).chain(away.loose.keys().copied()).collect();
                 ids.sort_unstable();
                 ids
             }
@@ -755,7 +850,8 @@ impl Chunk {
     pub fn is_away_as<'a>(&self, of: impl Fn(Id) -> Option<&'a Stamp>) -> bool {
         self.is_away()
             && self.away.as_ref().is_some_and(|a| {
-                a.packed().all(|(id, life)| of(*id).is_some_and(|s| s.is_of(life))) && a.loose.iter().all(|(id, m)| of(*id).is_some_and(|s| s.is(m)))
+                a.shown.iter().all(|(id, life)| of(*id).is_some_and(|s| s.is_of(life)))
+                    && a.loose.iter().all(|(id, m)| of(*id).is_some_and(|s| s.is(m)))
             })
     }
 
@@ -792,7 +888,7 @@ impl Chunk {
                     if away.pack.is_back() {
                         break;
                     }
-                    let Some(m) = away.pack.one(id) else { break };
+                    let Some(m) = away.one(id) else { break };
                     single.get_or_init(|| (id, m))
                 }
             };
@@ -806,7 +902,7 @@ impl Chunk {
     /// Whether message `id` is in it, asked without unpacking it.
     pub fn has(&self, id: Id) -> bool {
         match &self.away {
-            Some(away) => away.loose.contains_key(&id) || (away.pack.life(id).is_some() && away.gone.binary_search(&id).is_err()),
+            Some(away) => away.loose.contains_key(&id) || away.life(id).is_some(),
             None => self.held.contains_key(&id),
         }
     }
@@ -834,6 +930,16 @@ impl Chunk {
             Some(away) => AtHand::Known(&away.about.known),
             None => AtHand::Whole(&self.held),
         }
+    }
+
+    /// [`Chunk::at_hand`], one message after another, in order of id.
+    pub fn each_of_them(&self) -> impl Iterator<Item = OneAtHand<'_>> {
+        let (known, held) = match self.at_hand() {
+            AtHand::Known(known) => (Some(known), None),
+            AtHand::Whole(held) => (None, Some(held)),
+        };
+        let known = known.into_iter().flatten().map(OneAtHand::Known);
+        known.chain(held.into_iter().flat_map(|h| h.values()).map(OneAtHand::Whole))
     }
 
     /// [`Chunk::at_hand`], of the message `id`.
@@ -869,14 +975,15 @@ impl Chunk {
         }
     }
 
-    /// Notes whether it was read since the last look.
-    pub(crate) fn look(&self) {
-        let one_more = |count: &AtomicU8, most: u8| {
-            let _ = count.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < most).then(|| n.saturating_add(1)));
+    /// Notes whether it was read since the last look, `waited` times the shortest wait between two
+    /// ago.
+    pub(crate) fn look(&self, waited: u8) {
+        let more = |count: &AtomicU8, by: u8, most: u8| {
+            let _ = count.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < most).then(|| n.saturating_add(by).min(most)));
         };
-        one_more(&self.unread, IDLE);
+        more(&self.unread, 1, IDLE);
         if !self.is_away() {
-            one_more(&self.looks, self.longest);
+            more(&self.looks, waited.max(1), self.longest);
         }
     }
 

@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mailcraft_model::messages::ChunkStamp;
+use mailcraft_model::messages::{ChunkStamp, Trait};
 use mailcraft_model::{Id, Messages};
 
 #[derive(Default)]
@@ -66,13 +66,19 @@ impl RulesDue {
             if self.chunks.get(key).is_some_and(|(seen, _)| seen.is(chunk)) {
                 continue;
             }
+            self.checked = self.checked.saturating_add(chunk.count() as u64);
+            // (Mail put away none of which waits stays so.)
+            if !chunk.may_have(Trait::Waiting) && !chunk.may_have(Trait::Snooze) {
+                self.snoozed.remove(key);
+                self.chunks.insert(*key, (chunk.stamp(), Vec::new()));
+                continue;
+            }
             let due = chunk.iter().filter(|(_, m)| m.rules_due()).map(|(id, _)| *id).collect();
             if chunk.values().any(|m| m.snooze.is_some()) {
                 self.snoozed.insert(*key);
             } else {
                 self.snoozed.remove(key);
             }
-            self.checked = self.checked.saturating_add(chunk.len() as u64);
             self.chunks.insert(*key, (chunk.stamp(), due));
         }
     }

@@ -1391,7 +1391,16 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     let unsent = super::dav_contacts::unsent(&s.mailbox, id, &books_dropped);
+    // The owner's yes to changing what is on its calendar and contacts servers was for the name it
+    // signed in with: another is asked about (#209).
+    let elsewhere = a.dav.as_ref().zip(before.dav.as_ref()).is_some_and(|(now, was)| was.is_another_place(&was_address, now, &a.email));
+    if let Some(dav) = a.dav.as_mut().filter(|_| elsewhere) {
+        (dav.send_calendars, dav.send_contacts) = (None, None);
+    }
     *s.mailbox.account_mut(id)? = a;
+    if elsewhere {
+        super::dav_contacts::rights_follow(s, id);
+    }
     if !books_dropped.is_empty() {
         s.mailbox.keep_dav_as_own(id, &books_dropped);
         super::dav_contacts::forget_cards(s, id);
@@ -1915,6 +1924,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             // run's start. It goes with the next run, which records it first, #2425.)
             (!unrecorded || decided.encrypt_with.is_none()).then_some(decided)
         })
+        .map(super::compose::without_draft_marks)
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
     // (On a device that can't hold a whole mailbox all of it does, [`SyncRequest::device`].)
@@ -3010,7 +3020,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
             // Sent: it isn't to be signed again (its signed copy is the server's, #30).
-            if let Ok(m) = mb.message_mut(*id) {
+            if let Ok(m) = mb.message_to_empty(*id) {
                 // (Encrypted at Send, and what it went as isn't here: the run's slot for it was lost,
                 // as with a copy of the message read again from the file. Never kept in the clear.
                 // One the run Encrypted under the account's setting was recorded as to be Encrypted
@@ -3049,8 +3059,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             if mb.message(*id).is_some_and(|m| m.draft)
                 && let Ok(m) = mb.message_mut(*id)
             {
-                m.draft = false;
-                m.server_draft = None.into();
+                m.no_longer_draft();
             }
             // A reminder "after so many days" counts them from now that it has gone (#948).
             mb.follow_up_sent(*id, now);

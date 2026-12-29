@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU64;
 
 use super::mail::check_again;
-use mailcraft_model::messages::{AtHand, ChunkStamp, Trait, name_hash};
+use mailcraft_model::messages::{AtHand, ChunkStamp, OneAtHand, Trait, name_hash};
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
@@ -730,8 +730,10 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // What was sent may not be what was last seen of the draft: it is fetched afresh.
     let sent = m.draft && there.draft == Some(false) && !m.server_draft.as_ref().is_some_and(|d| d.pending);
     if sent {
-        m.draft = false;
-        m.server_draft = None.into();
+        m.no_longer_draft();
+    } else if !m.draft && there.draft == Some(false) {
+        // (One queued here whose answer was lost, and which went: nothing to write it again with, #1652.)
+        m.signature = None;
     }
     // And the other way: one taken for sent because it was new to this mailbox in Sent Items (a
     // draft another program moved there, or in an account added fresh) is a draft again once the
@@ -814,9 +816,13 @@ fn awaiting_sent_items(mb: &Mailbox, account: Id, now: Timestamp) -> HashSet<Id>
     let here = |m: &Message| m.account == account && Some(m.folder) == sent && m.server.is_some();
     let waits = |m: &&mailcraft_model::Mail| {
         let Some((id, left)) = awaited(m) else { return false };
-        let twin = |o: &mailcraft_model::Mail| o.id != m.id && (o.message_id == *id || awaited(o).is_some_and(|(other, _)| other == id));
-        (0..SENT_LISTED_WITHIN).contains(&now.saturating_sub(left))
-            && !sent.is_some_and(|sent| mb.messages.in_folder(sent).filter(|m| here(m)).any(twin))
+        if !(0..SENT_LISTED_WITHIN).contains(&now.saturating_sub(left)) {
+            return false;
+        }
+        let hash = name_hash(id);
+        let listed = |o: &OneAtHand<'_>| o.account() == account && Some(o.folder()) == sent && o.on_server();
+        !mb.messages.all_at_hand().any(|o| o.id() != m.id && listed(&o) && o.has_message_id(id, hash))
+            && !mb.messages.with(Trait::Filing).any(|o| o.id != m.id && here(o) && awaited(o).is_some_and(|(other, _)| other == id))
     };
     mb.messages.with(Trait::Filing).filter(|m| here(m)).filter(waits).map(|m| m.id).collect()
 }

@@ -45,9 +45,13 @@ const SLICE: usize = 256;
 /// unread is packed.
 const LOOK: f64 = 5.0;
 
-/// Seconds between two looks at the most: while all the mail is packed, each waits twice as long
+/// Seconds between two looks at the most: while there is nothing to pack, each waits twice as long
 /// as the one before.
 const LOOK_MOST: f64 = 60.0;
+
+/// How many looks in a row may find the same mail in memory with nothing to pack before they wait
+/// longer: what is on screen is read by each frame, the one a look draws too.
+const LOOKS_IDLE: u8 = 3;
 
 /// The chunks being packed on another thread.
 type Packed = std::sync::mpsc::Receiver<mailcraft_model::messages::Packing>;
@@ -73,12 +77,20 @@ pub struct OutOfSight {
     done: bool,
     /// When a search was last in the box, or something was at work, the window in sight.
     searched: Option<f64>,
+    /// [`mailcraft_engine::Session::searches`] at the last look.
+    searches: u64,
+    /// The search box had the keyboard at the last frame ([`search_box`]).
+    in_box: bool,
     /// When the next look at which mail was read is due, and the next chunk to pack.
-    mail_look: f64,
+    pub(crate) mail_look: f64,
     mail_next: Option<f64>,
     /// How long the next look waits, in seconds, past [`LOOK`].
     mail_wait: f64,
-    packing: Option<Packed>,
+    /// How much mail the last look found in memory whole, and how many looks in a row found as
+    /// much with nothing packed between them.
+    pub(crate) mail_open: usize,
+    mail_idle: u8,
+    pub(crate) packing: Option<Packed>,
 }
 
 impl OutOfSight {
@@ -134,6 +146,7 @@ fn kept(app: &MailApp) -> HashSet<Id> {
 /// let go of what is kept only to show things quickly again, a slice at a time. Coming back into
 /// sight starts the wait again.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    app.session.shown_apart = kept(app);
     put_mail_away(app, ctx, crate::now_ms());
     if !window_out_of_sight(ctx, app.window_hidden) {
         // Back in sight, a search left in the box is worked out from the index again; without one
@@ -141,8 +154,10 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         if app.out_of_sight.since.is_some() && !app.session.view.search.trim().is_empty() {
             app.session.wake_words();
         }
-        let OutOfSight { searched, mail_look, mail_next, mail_wait, packing, .. } = std::mem::take(&mut app.out_of_sight);
-        app.out_of_sight = OutOfSight { searched, mail_look, mail_next, mail_wait, packing, ..OutOfSight::default() };
+        let OutOfSight { searched, searches, in_box, mail_look, mail_next, mail_wait, mail_open, mail_idle, packing, .. } =
+            std::mem::take(&mut app.out_of_sight);
+        app.out_of_sight =
+            OutOfSight { searched, searches, in_box, mail_look, mail_next, mail_wait, mail_open, mail_idle, packing, ..OutOfSight::default() };
         unsearched(app, ctx, crate::now_ms());
         return;
     }
@@ -157,7 +172,9 @@ pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     if let Some(packing) = &app.out_of_sight.packing {
         match packing.try_recv() {
             Ok(packed) => {
-                app.session.adopt_packed(&packed);
+                if app.session.adopt_packed(&packed) > 0 {
+                    app.out_of_sight.mail_idle = 0;
+                }
                 (app.out_of_sight.packing, app.out_of_sight.mail_next) = (None, Some(now + NEXT_CHUNK));
             }
             // (The thread asks for a repaint once it is done.)
@@ -166,8 +183,15 @@ pub(crate) fn put_mail_away(app: &mut MailApp, ctx: &egui::Context, now: f64) {
         }
     }
     if now >= app.out_of_sight.mail_look {
-        app.session.look_at_mail();
-        app.out_of_sight.mail_wait = if app.session.mail_left_open() { LOOK } else { (LOOK.max(app.out_of_sight.mail_wait) * 2.0).min(LOOK_MOST) };
+        // (The most a wait is of the shortest: a dozen.)
+        let waited = (app.out_of_sight.mail_wait / LOOK).clamp(1.0, 100.0) as u8;
+        app.session.look_at_mail(waited);
+        let open = app.session.mail_left_open();
+        let same = open <= app.out_of_sight.mail_open;
+        app.out_of_sight.mail_idle = if same { app.out_of_sight.mail_idle.saturating_add(1) } else { 0 };
+        app.out_of_sight.mail_open = open;
+        let soon = open > 0 && app.out_of_sight.mail_idle <= LOOKS_IDLE;
+        app.out_of_sight.mail_wait = if soon { LOOK } else { (LOOK.max(app.out_of_sight.mail_wait) * 2.0).min(LOOK_MOST) };
         app.out_of_sight.mail_look = now + app.out_of_sight.mail_wait * 1000.0;
         app.out_of_sight.mail_next = Some(now);
     }
@@ -226,23 +250,43 @@ fn pack(app: &mut MailApp, ctx: &egui::Context, packing: mailcraft_model::messag
     }
 }
 
+/// Once a frame with the search box shown: when it is given the keyboard, the word index left on disk
+/// is read back, so that it is there once something was typed.
+pub(crate) fn search_box(app: &mut MailApp, focused: bool) {
+    if focused && !app.out_of_sight.in_box {
+        app.session.wake_words();
+        app.out_of_sight.searched = None;
+    }
+    app.out_of_sight.in_box = focused;
+}
+
 /// The window in sight, at the time `now`: the word index goes once nothing was searched for
 /// [`UNSEARCHED`] seconds, and the next search brings it back (#2883). A search left in the box
 /// keeps it.
 pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
-    if !app.session.view.search.trim().is_empty() {
-        app.out_of_sight.searched = Some(now);
-        return;
+    // (An agent's searches count too: the index would be read back for each of them.)
+    let searches = app.session.searches();
+    if !app.session.view.search.trim().is_empty() || searches != app.out_of_sight.searches {
+        (app.out_of_sight.searched, app.out_of_sight.searches) = (Some(now), searches);
+        if !app.session.view.search.trim().is_empty() {
+            return;
+        }
     }
     if app.session.word_index() == mailcraft_engine::WordIndex::Off {
+        // (Back in memory, it stays its time from then.)
+        app.out_of_sight.searched = None;
+        return;
+    }
+    if !app.session.words_come_back() {
+        // (One that is only in memory stays: it would be built again from every message.)
         return;
     }
     let since = *app.out_of_sight.searched.get_or_insert(now);
     let left = UNSEARCHED - (now - since) / 1000.0;
     if left > 0.0 {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(UNSEARCHED) + 0.5));
-    } else if busy(app).is_some() || !app.session.words_come_back() || !app.session.let_go_of_words() {
-        // (One that is only in memory stays: it would be built again from every message. Mail that is coming is read into it as it comes.)
+    } else if busy(app).is_some() || !app.session.let_go_of_words() {
+        // (Mail that is coming is read into it as it comes.)
         app.out_of_sight.searched = Some(now);
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(UNSEARCHED));
     }

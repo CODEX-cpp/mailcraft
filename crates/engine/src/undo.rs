@@ -38,6 +38,7 @@ use std::sync::Arc;
 
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::keywords::ServerKeywords;
+use mailcraft_model::messages::Trait;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
 use mailcraft_model::{
@@ -539,7 +540,7 @@ impl Said {
 /// `account`'s messages, by Message-ID, that `mb` keeps as sent, waiting for their server's copy to
 /// be listed ([`mailcraft_model::Message::sent_clear`]).
 fn kept_as_sent(mb: &Mailbox) -> HashSet<(Id, &str)> {
-    mb.messages.values().filter(|m| m.sent_clear && m.server.is_none()).map(|m| (m.account, m.message_id.as_str())).collect()
+    mb.messages.with(Trait::SentClear).map(|m| (m.account, m.message_id.as_str())).collect()
 }
 
 /// The sent copies to delete when listed (#2211) after an undo or redo to `out` from `now`. They are
@@ -565,9 +566,9 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     let waiting: HashSet<(Id, &str)> = now.sent_copies_unwanted.iter().map(|(a, id, _)| (*a, id.as_str())).collect();
     let used_up: Vec<Id> = out
         .messages
-        .values()
+        .with(Trait::SentClear)
         // (Deleted for good, or moved to another account: #2952 review.)
-        .filter(|m| m.sent_clear && m.server.is_none() && now.message(m.id).is_none_or(|n| n.account != m.account))
+        .filter(|m| now.message(m.id).is_none_or(|n| n.account != m.account))
         .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
         .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
         .map(|m| m.id)
@@ -617,9 +618,23 @@ fn categories_answer_stays(accounts: &mut [mailcraft_model::Account], now: &Mail
     }
 }
 
+/// Whether changes go to an account's calendar and contacts servers (#209) is the owner's word, and
+/// no step: an undo never turns sending on again, nor off. Where it brings back another server, or
+/// another name that signs in, the answer there is now was not for it: the owner is asked.
+pub(crate) fn dav_sending_stays(accounts: &mut [mailcraft_model::Account], now: &Mailbox) {
+    for a in accounts {
+        let Some(account) = now.account(a.id) else { continue };
+        if let (Some(was), Some(is)) = (a.dav.as_mut(), account.dav.as_ref()) {
+            let same = !is.is_another_place(&account.email, was, &a.email);
+            (was.send_calendars, was.send_contacts) = if same { (is.send_calendars, is.send_contacts) } else { (None, None) };
+            was.no_answer_without_a_home();
+        }
+    }
+}
+
 /// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
 /// their servers said they take mail at ([`server_addresses_stay`]) and the owner's answer about
-/// categories ([`categories_answer_stays`]), both of which the undo leaves.
+/// categories ([`categories_answer_stays`]) and sending ([`dav_sending_stays`]), which the undo leaves.
 pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     if to.accounts == now.accounts {
         return false;
@@ -627,6 +642,7 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
     let mut restored = to.accounts.clone();
     server_addresses_stay(&mut restored, now);
     categories_answer_stays(&mut restored, now);
+    dav_sending_stays(&mut restored, now);
     restored != now.accounts
 }
 
@@ -638,6 +654,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     out.ids_after(now);
     servers_word_stays(&mut out, now);
     categories_answer_stays(&mut out.accounts, now);
+    dav_sending_stays(&mut out.accounts, now);
     server_addresses_stay(&mut out.accounts, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
@@ -653,6 +670,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut reminders = now.reminder_actions.clone();
     reminders.retain(|action| out.account(action.account).is_some());
     out.reminder_actions = reminders;
+    // What the owner was told of changes a calendar server didn't take is no step to undo (#209).
+    out.dav_said = now.dav_said.iter().filter(|said| out.account(said.account).is_some()).cloned().collect();
     // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
     // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
     // accounts the undo takes away, whose mail goes with them, and the categories the change
@@ -699,7 +718,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     messages(&mut out, touched, now, &g, &mut said);
     // A folder the change made, not on the server, that something still lies in stays.
     for f in dropped {
-        if out.messages.values().any(|m| m.folder == f.id) || out.folders.iter().any(|o| o.parent == Some(f.id)) {
+        if out.messages.in_folder(f.id).next().is_some() || out.folders.iter().any(|o| o.parent == Some(f.id)) {
             out.folders.push(f);
         }
     }
@@ -1181,7 +1200,8 @@ fn given_by_a_rule_since(out: &Mailbox, touched: &Touched, now: &Mailbox, name: 
         .filter(|a| now.category_list_owner(*a).is_none() && now.rules.iter().any(|r| r.is_for(*a) && r.actions.iter().any(gives)))
         .collect();
     !accounts.is_empty()
-        && now.messages.values().any(|m| {
+        // (What is the same in both has no category more.)
+        && now.messages.changes(&out.messages).into_iter().filter_map(|(_, _, m)| m).any(|m| {
             accounts.contains(&m.account)
                 && !touched.changed_messages.contains(&m.id)
                 && m.has_category(name)
@@ -1675,11 +1695,11 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
     out.folders = kept;
     out.folders.retain(|f| !gone.contains(&f.account));
     if !gone.is_empty() {
-        out.messages.retain(|_, m| !gone.contains(&m.account));
+        out.messages.remove_of(|a| gone.contains(&a));
     }
     // A folder the change made that something still lies in stays.
     for f in made.into_iter().filter(|f| !gone.contains(&f.account)) {
-        if out.messages.values().any(|m| m.folder == f.id) || out.folders.iter().any(|o| o.parent == Some(f.id)) {
+        if out.messages.in_folder(f.id).next().is_some() || out.folders.iter().any(|o| o.parent == Some(f.id)) {
             out.folders.push(f);
         }
     }
@@ -1729,7 +1749,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
     }
     // The messages awaiting their copy, by the mailbox and Message-ID.
     let mut awaiting: HashMap<(Id, String, String), Vec<Id>> = HashMap::new();
-    for m in out.messages.values().filter(|m| m.uid == 0 && m.synced.is_some() && m.placed.is_empty() && !m.message_id.is_empty()) {
+    for m in out.messages.with(Trait::Unnumbered).filter(|m| m.uid == 0 && m.synced.is_some() && m.placed.is_empty() && !m.message_id.is_empty()) {
         if let Some(f) = folders.get(&m.folder).filter(|f| f.account == m.account) {
             awaiting.entry((m.account, f.remote.clone(), m.message_id.clone())).or_default().push(m.id);
         }
@@ -2109,6 +2129,7 @@ fn fields(t: &Message, a: &Message, c: &mailcraft_model::Mail, now: &Mailbox, g:
     }
     // (With its parts, whether they are its own, #1520.)
     back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, sealed_listing, in_reply_to, references);
+    back!(signature);
     // The body goes back as one with where it is kept and what the sender hid (#688): a body only
     // brought in from disk while the change ran differs from the one there before, which named
     // its text on disk; put back without that name, it would be no text at all.
@@ -2162,7 +2183,8 @@ fn tidy(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
     let homeless: Vec<Id> = if now.folders.iter().all(|f| folders.contains(&f.id)) {
         out.messages.changes(&now.messages).into_iter().filter_map(|(_, _, m)| m).filter(|m| lies_nowhere(m)).map(|m| m.id).collect()
     } else {
-        out.messages.values().filter(|m| lies_nowhere(m)).map(|m| m.id).collect()
+        let nowhere = out.messages.all_at_hand().filter(|m| !folders.contains(&m.folder())).map(|m| m.id());
+        nowhere.filter(|id| out.messages.get(id).is_some_and(|m| lies_nowhere(m))).collect()
     };
     for id in homeless {
         let Some(m) = out.messages.get(&id) else { continue };
