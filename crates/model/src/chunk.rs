@@ -165,6 +165,8 @@ pub enum Trait {
     Original = 16_384,
     /// It is read, flagged, answered or forwarded here otherwise than its server last said.
     Marks = 32_768,
+    /// It is kept with the bytes it came as.
+    AsItCame = 65_536,
 }
 
 impl Trait {
@@ -185,6 +187,7 @@ impl Trait {
             Trait::Flagged => m.flag != FlagStatus::None,
             Trait::SentClear => m.sent_clear && m.server.is_none(),
             Trait::Original => m.original_wanted,
+            Trait::AsItCame => m.has_original(),
             Trait::Marks => m.server.as_ref().is_some_and(|s| {
                 let flagged = |flag| flag == FlagStatus::Flagged;
                 (m.read, flagged(m.flag), m.answered, m.forwarded) != (s.read.unwrap_or(false), flagged(s.flag), s.answered, s.forwarded)
@@ -193,7 +196,7 @@ impl Trait {
         }
     }
 
-    const ALL: [Trait; 16] = [
+    const ALL: [Trait; 17] = [
         Trait::FollowUp,
         Trait::Snooze,
         Trait::Sending,
@@ -210,6 +213,7 @@ impl Trait {
         Trait::SentClear,
         Trait::Original,
         Trait::Marks,
+        Trait::AsItCame,
     ];
 }
 
@@ -688,6 +692,14 @@ impl Chunk {
         }
     }
 
+    /// How many messages it holds, asked without unpacking it.
+    pub fn count(&self) -> usize {
+        match &self.away {
+            Some(away) => away.packed().count().saturating_add(away.loose.len()),
+            None => self.held.len(),
+        }
+    }
+
     /// Its ids in order, asked without unpacking it.
     pub fn ids(&self) -> Vec<Id> {
         match &self.away {
@@ -707,6 +719,16 @@ impl Chunk {
             && self.away.as_ref().is_some_and(|a| {
                 a.packed().all(|(id, life)| of(*id).is_some_and(|s| s.is_of(life))) && a.loose.iter().all(|(id, m)| of(*id).is_some_and(|s| s.is(m)))
             })
+    }
+
+    /// Its messages, for one that goes over all the mail once: put away, they are unpacked for it
+    /// alone and let go of with what this gives, and it isn't taken for read.
+    pub fn passing(&self) -> Passing<'_> {
+        match (&self.away, self.unpacked.get()) {
+            (None, _) => Passing::Held(&self.held),
+            (Some(_), Some(open)) => Passing::Held(&open.held),
+            (Some(away), None) => Passing::Unpacked(away.open().held),
+        }
     }
 
     /// Unpacks it, for one about to read it: on another thread than the one that waits.
@@ -879,6 +901,23 @@ impl Chunk {
     #[cfg(test)]
     pub fn packed_len(&self) -> usize {
         self.away.as_ref().map_or(0, |a| a.pack.packed.len())
+    }
+}
+
+/// The messages of a chunk while somebody goes over them ([`Chunk::passing`]).
+pub enum Passing<'a> {
+    Held(&'a Held),
+    Unpacked(Held),
+}
+
+impl Deref for Passing<'_> {
+    type Target = Held;
+
+    fn deref(&self) -> &Held {
+        match self {
+            Passing::Held(held) => held,
+            Passing::Unpacked(held) => held,
+        }
     }
 }
 

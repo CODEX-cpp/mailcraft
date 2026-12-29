@@ -157,7 +157,7 @@ pub use shared::Shared;
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
-pub use thread_index::{Joined, ThreadIndex, ThreadKey};
+pub use thread_index::{Joined, Linked, ThreadIndex, ThreadKey};
 pub use zimbra_server::ZimbraServer;
 
 /// An item's identity inside one mailbox. 0 means "not assigned yet".

@@ -359,6 +359,8 @@ fn every_trait_is_answered_alike_put_away_or_not() {
         (Trait::Flagged, |m| m.flag = FlagStatus::Complete),
         (Trait::SentClear, |m| (m.sent_clear, m.server) = (true, Default::default())),
         (Trait::Original, |m| m.original_wanted = true),
+        (Trait::AsItCame, |m| m.original = Some(crate::Original { data: std::sync::Arc::new(vec![1; 10]), ..Default::default() }).into()),
+        (Trait::AsItCame, |m| m.original = Some(crate::Original { kept: Some(name(1)), ..Default::default() }).into()),
         (Trait::Sending, |m| m.sending = true),
         (Trait::Gone, |m| m.server.as_mut().unwrap().gone = true),
         (Trait::Threadless, |m| m.server.as_mut().unwrap().thread = String::new()),
