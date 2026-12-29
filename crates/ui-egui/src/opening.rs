@@ -601,7 +601,7 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
                 tl!("Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."),
                 &[("place", &to.display().to_string())],
             ),
-            tl!("MailCraft starts with an empty mailbox that is kept nowhere, and begins nothing there."),
+            tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
         ),
         Some(Trouble::Stopped) | None => (
             tl!("Your mailbox couldn't be opened"),

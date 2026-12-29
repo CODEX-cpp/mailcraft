@@ -2016,7 +2016,7 @@ pub fn left_behind(path: &Path) -> Vec<PathBuf> {
 /// far as `<file>.converting` and the mailbox file agree that it is spare, and all that the mailbox
 /// names is in its own folder: else an error, and nothing is removed. What is still there.
 pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
-    let file = &resolve(path);
+    let file = &standing(path)?;
     let ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
     let shared = shared(path);
     let _held = lock(&shared.state);
@@ -2046,7 +2046,7 @@ pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
 /// Whether [`remove_left`] would remove what is left beside the mailbox at `path`, as far as can be told
 /// beforehand: a window offers it only then. (It reads the mailbox file through.)
 pub fn removable(path: &Path) -> bool {
-    let file = &resolve(path);
+    let Ok(file) = &standing(path) else { return false };
     vault_of(file).is_ok() && Marker::read(file).is_some_and(|marker| marker.standing(file).is_some() && is_complete(file, &marker.without))
 }
 
@@ -2056,7 +2056,7 @@ const ASIDE: &str = ".aside-";
 /// The owner said that the folders left beside the mailbox at `path` ([`left_behind`]) are to be moved
 /// aside: each is renamed where it is, and nothing is removed but `<file>.converting`. Their new names.
 pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
-    let file = &resolve(path);
+    let file = &standing(path)?;
     let _ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
     let shared = shared(path);
     let _held = lock(&shared.state);

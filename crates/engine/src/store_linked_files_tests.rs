@@ -30,6 +30,7 @@ fn can_link(target: &Path, at: &Path) -> bool {
 }
 
 /// Another name for the file `target` (a hard link).
+#[cfg(unix)]
 fn named_too(target: &Path, at: &Path) {
     let _ = fs::remove_file(at);
     fs::hard_link(target, at).unwrap();
@@ -608,7 +609,9 @@ fn a_mailbox_whose_folder_was_exchanged_is_kept_elsewhere() {
 /// elsewhere are encrypted with its own.
 #[test]
 fn a_look_takes_no_key_from_an_open_mailbox() {
-    for (how, there) in [(Exchanged::Led, false), (Exchanged::Led, true), (Exchanged::Aside, false), (Exchanged::Aside, true), (Exchanged::Gone, false)] {
+    for (how, there) in
+        [(Exchanged::Led, false), (Exchanged::Led, true), (Exchanged::Aside, false), (Exchanged::Aside, true), (Exchanged::Gone, false)]
+    {
         let why = format!("{how:?}, another encrypted there: {there}");
         let t = Temp::new(&format!("own-key-{how:?}-{there}"));
         let (key, other) = (Sealed::new(), Sealed::new());
@@ -619,7 +622,12 @@ fn a_look_takes_no_key_from_an_open_mailbox() {
         crate::cmd::file::servers_in(&serde_json::json!({"path": path.to_string_lossy()}));
         let _ = convert::left_behind(&path);
         let _ = is_locked(&path);
-        assert!(crate::cmd::file::servers_in(&serde_json::json!({"path": path.to_string_lossy()})) != "(the file can't be read)", "{why}: it can be looked at");
+        assert!(
+            crate::cmd::file::servers_in(&serde_json::json!({"path": path.to_string_lossy()})) != "(the file can't be read)",
+            "{why}: it can be looked at"
+        );
+        assert_eq!(sealed_id(&path).unwrap(), Some(key.id), "{why}: it says its own");
+        assert!(!convert::removable(&path) && convert::remove_left(&path).is_err() && convert::set_aside(&path).is_err(), "{why}");
         // A document that comes in now.
         crate::dav_raw::Store::open(&path, 5).keep("/cal/a.ics", "\"1\"", SECRETS[0], 0, &HashMap::new);
         crate::dav_raw::settle();
@@ -712,7 +720,9 @@ fn a_first_save_follows_no_link_put_there_since() {
 fn a_link_that_leads_nowhere_is_no_free_name() {
     let t = Temp::new("own-free");
     let path = t.file();
-    let name = |n: u32| crate::cmd::graph_switch::backup_path(&path, "2026-10-16").filter(|p| n == 0 || *p != t.0.join("mailbox (backup 2026-10-16).mailcraft"));
+    let name = |n: u32| {
+        crate::cmd::graph_switch::backup_path(&path, "2026-10-16").filter(|p| n == 0 || *p != t.0.join("mailbox (backup 2026-10-16).mailcraft"))
+    };
     let first = name(0).unwrap();
     if !can_link(&t.0.join("nowhere"), &first) {
         return;
@@ -904,7 +914,8 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                     }
                     let at = done.unwrap_or_else(|e| panic!("{why}: {e}"));
                     let real = fs::canonicalize(at.parent().unwrap()).unwrap();
-                    let unsaved_beside = *name == "unsaved" && how != Some(Exchanged::Gone) && how.is_some() && (cfg!(unix) || how == Some(Exchanged::Led));
+                    let unsaved_beside =
+                        *name == "unsaved" && how != Some(Exchanged::Gone) && how.is_some() && (cfg!(unix) || how == Some(Exchanged::Led));
                     let at_home = *own || unsaved_beside;
                     assert_eq!(real == fs::canonicalize(new.parent().unwrap()).unwrap(), !at_home, "{why}: {}", at.display());
                     chosen_anew(&at);
@@ -922,7 +933,8 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                         assert_eq!(opened.unavailable, 0, "{why}");
                         load_all(&at, &mut opened.mailbox).unwrap_or_else(|e| panic!("{why}: {e}"));
                     }
-                    let content = |m: &Arc<Message>| !m.body.text.is_empty() && m.body.html.is_some() && m.attachments.iter().all(|a| !a.data.is_empty());
+                    let content =
+                        |m: &Arc<Message>| !m.body.text.is_empty() && m.body.html.is_some() && m.attachments.iter().all(|a| !a.data.is_empty());
                     assert_eq!(opened.mailbox.messages.values().all(content), whole, "{why}: its content");
                 }
             }

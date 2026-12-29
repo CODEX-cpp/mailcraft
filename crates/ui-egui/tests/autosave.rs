@@ -700,7 +700,8 @@ fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
         assert!(mailbox.messages.get(&id).unwrap().read && mailbox.messages.len() == app.session.mailbox.messages.len(), "{why}");
         // The next start.
         let prefs = app.prefs_to_keep();
-        let mut next = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
+        let mut next =
+            MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
         next.apply_prefs(prefs);
         let said = next.kept_unsaved_notice().unwrap();
         assert!(said.contains(&*kept.file_name().unwrap().to_string_lossy()), "{said}");

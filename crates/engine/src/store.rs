@@ -289,6 +289,10 @@ fn header_of(file: &Path) -> Result<Option<Option<seal::Header>>, String> {
 /// The id of the encrypted mailbox at `path`, by which a host knows its key ([`seal::MailboxKeys`]);
 /// `None` when it isn't encrypted, or isn't there.
 pub fn sealed_id(path: &Path) -> Result<Option<seal::MailboxId>, String> {
+    // (Of the open one, whatever is at its name now.)
+    if is_elsewhere(path) {
+        return Ok(own_vault(path)?.map(|vault| vault.id()));
+    }
     Ok(header_of(&resolve(path))?.flatten().map(|head| head.id))
 }
 

@@ -92,3 +92,53 @@ fn a_category_isn_t_renamed_or_removed_meanwhile() {
     assert_eq!(s.mailbox.event_changes.len(), 1);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// With the mailbox's own folder exchanged for another, a change that waits goes on waiting and nothing is done in
+/// the other folder; where its folder is found again it goes up from there; and it goes along to where the
+/// mailbox is kept from then on.
+#[test]
+fn a_change_that_waits_goes_along_to_where_the_mailbox_is_kept() {
+    for (name, found) in [("beside", true), ("away", false)] {
+        let (mut s, id, e, was) = theirs_kept(&format!("exchanged-{name}"));
+        crate::dav_raw::settle();
+        // (In a folder of the test's own: the system's temporary one may hold any number of others.)
+        let root = was.with_file_name(format!("{}-root", was.file_name().unwrap().to_string_lossy()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        let dir = root.join("mail");
+        std::fs::rename(&was, &dir).unwrap();
+        let file = dir.join("mailbox.mailcraft");
+        s.path = Some(file.clone());
+        s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+        crate::dav_raw::settle();
+        s.run("file.save", &json!({})).unwrap();
+        let (other, far, kept) = (root.join("other"), root.join("far"), root.join("kept"));
+        for d in [&other, &far, &kept] {
+            std::fs::create_dir(d).unwrap();
+        }
+        let theirs = other.join(crate::store::dav_dir(&file).file_name().unwrap()).join(id.to_string());
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::write(theirs.join("a".repeat(64)), "theirs").unwrap();
+        // (In another folder than before it isn't looked for.)
+        let went = if found { root.join("moved") } else { far.join("moved") };
+        std::fs::rename(&dir, &went).unwrap();
+        std::os::unix::fs::symlink(&other, &dir).unwrap();
+        assert!(s.run("file.save", &json!({})).is_err());
+        assert_eq!(updates(&mut s, id).len(), usize::from(found), "{name}");
+        let said = apply(&mut s, id, None, vec![read(vec![], false, true, "t2")]);
+        assert_eq!((said["kept"].clone(), s.mailbox.event_changes.len()), (json!([]), 1), "{name}: not given up");
+        crate::dav_raw::drop_all(&s.mailbox_place().unwrap(), 99);
+        crate::dav_raw::drop_all(&s.mailbox_place().unwrap(), if found { 99 } else { id });
+        crate::dav_raw::settle();
+        assert_eq!(std::fs::read(theirs.join("a".repeat(64))).unwrap(), b"theirs", "{name}");
+        if !found {
+            std::fs::remove_file(&dir).unwrap();
+            std::fs::rename(&went, &dir).unwrap();
+            assert_eq!(updates(&mut s, id).len(), 1, "back again");
+        }
+        s.run("file.save", &json!({"path": kept.join("new.mailcraft").to_string_lossy()})).unwrap();
+        let up = updates(&mut s, id);
+        assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Meins") && up[0].body.contains("X-APPLE-TRAVEL-ADVISORY-BEHAVIOR"), "{name}: {up:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

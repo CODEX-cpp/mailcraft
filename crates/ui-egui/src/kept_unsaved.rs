@@ -25,12 +25,17 @@ impl MailApp {
     pub fn kept_unsaved_notice(&self) -> Option<String> {
         let kept = self.ui.kept_unsaved.as_ref().filter(|kept| self.session.path.as_deref() != Some(&*kept.path))?;
         let said = crate::i18n::fmt(
-            tl!("When MailCraft last closed, your mailbox couldn't be saved in its place. All of it was kept as {file}."),
+            tl!("When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."),
             &[("file", &kept.path.display().to_string())],
         );
         let n = kept.missing;
         let missing = (n > 0).then(|| {
-            tln!(n, "{n} part of a message couldn't be read from its old folder and is missing.", "{n} parts of messages couldn't be read from its old folder and are missing.")
+            let said = tln!(
+                n,
+                "{n} part of a message couldn't be read from the mailbox's content folder",
+                "{n} parts of messages couldn't be read from the mailbox's content folder"
+            );
+            format!("{}.", said.trim_end_matches('.'))
         });
         Some([Some(said), missing].into_iter().flatten().collect::<Vec<_>>().join(" "))
     }
@@ -43,7 +48,7 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
         app.ui.kept_unsaved = None;
         return;
     };
-    let buttons = [("keptUnsavedOpen", tl!("Open It"), true), ("keptUnsavedOk", tl!("OK"), false)];
+    let buttons = [("keptUnsavedOpen", tl!("Open"), true), ("keptUnsavedOk", tl!("OK"), false)];
     crate::updates::bar(app, ui, "kept_unsaved", &said, &buttons, |app, pressed| {
         let path = app.ui.kept_unsaved.as_ref().map(|kept| kept.path.to_string_lossy().into_owned());
         let _ = match path {
