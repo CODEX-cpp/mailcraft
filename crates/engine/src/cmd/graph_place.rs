@@ -295,6 +295,45 @@ pub(crate) fn put_back_waiting(mb: &mut Mailbox, going: impl Fn(&Mailbox, Id, Id
     }
 }
 
+/// The messages `ids` of `account`'s server, moved into another account before they were downloaded,
+/// that the server wouldn't give just now: counted against each, and one refused too often goes back
+/// to where that server has it, for it can't be made on the other. Which of `ids` still wait, to be
+/// asked for again, and what the owner is told of the others.
+pub(crate) fn not_given(mb: &mut Mailbox, account: Id, ids: &[String], lang: mailcraft_i18n::Lang) -> (HashSet<String>, Vec<String>) {
+    let (mut again, mut said) = (HashSet::new(), Vec::new());
+    for server in ids {
+        let Some(id) = super::graph_down::moving_out(mb, account, server) else { continue };
+        let Some(m) = mb.message(id).filter(|m| m.unfetched) else { continue };
+        let (subject, folder) = (m.subject.clone(), m.folder);
+        let tries = mb.queued.iter_mut().find_map(|q| match q {
+            Queued::PlaceMessage { message, copy: false, tries, .. } if *message == id => Some(tries),
+            _ => None,
+        });
+        let Some(tries) = tries else { continue };
+        *tries = tries.saturating_add(1);
+        if *tries < mailcraft_model::sync::MAX_PLACE_TRIES {
+            again.insert(server.clone());
+            continue;
+        }
+        let to = mb.folder(folder).map(|f| f.name.clone()).unwrap_or_default();
+        said.push(place_refused_line(lang, false, false, &subject, &to));
+        put_back_waiting(mb, |_, _, message| message == id);
+    }
+    (again, said)
+}
+
+/// `id`, moved before it was downloaded, is here whole now: the tries counted for its download
+/// ([`not_given`]) don't count against its making.
+pub(crate) fn given(mb: &mut Mailbox, id: Id) {
+    for q in &mut mb.queued {
+        if let Queued::PlaceMessage { message, tries, .. } = q
+            && *message == id
+        {
+            *tries = 0;
+        }
+    }
+}
+
 /// Mail moved into accounts that are about to go (`going`) whose original another account's
 /// server still has, waiting for the copy to be safe where it went (#451): once it is on the
 /// account's server, the original goes as it would have; until then, or when the account is one

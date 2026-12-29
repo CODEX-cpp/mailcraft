@@ -4798,6 +4798,7 @@ impl Mailbox {
         // is no new mail of the owner's, and theirs leave it alone (#2276).
         let ruled = if now { self.rules_owner(account) } else { account };
         let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).filter(|r| among(r)).cloned().collect();
+        let ran_now: std::collections::HashSet<Id> = order.iter().map(|r| r.id).collect();
         // What the pane shows of its body, worked out once for the rules that read it, within
         // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
         // wait, in order, for a later turn ([`Mailbox::run_rules_due`]), and run then as they
@@ -4811,8 +4812,16 @@ impl Mailbox {
                     let rules = order.iter().map(|r| crate::RuleWaiting { rule: r.id, ..Default::default() }).collect();
                     let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
                     let marked = Some(crate::Marks::of(m));
-                    m.rules_waiting =
-                        Some(Box::new(crate::RulesWaiting { folder: m.folder, rules, marked, binned, deferred: true, found, ..Default::default() }));
+                    m.rules_waiting = Some(Box::new(crate::RulesWaiting {
+                        folder: m.folder,
+                        rules,
+                        marked,
+                        binned,
+                        deferred: true,
+                        found,
+                        asked: now,
+                        ..Default::default()
+                    }));
                 }
                 return (ran, problems);
             }
@@ -4907,6 +4916,11 @@ impl Mailbox {
                 break;
             }
         }
+        let in_order: Vec<Id> = if now && !waiting.is_empty() {
+            self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).map(|r| r.id).collect()
+        } else {
+            Vec::new()
+        };
         // Moved out of the account, it didn't arrive where it is now.
         let binned = !waiting.is_empty() && self.in_deleted_items(id);
         // (Taken to change only when there is something to put on it: a message the rules left
@@ -4923,14 +4937,39 @@ impl Mailbox {
                 // (Found or renumbered mail keeps that: a copy it waits to make isn't made again as new.)
                 let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
                 let folder = m.folder;
+                // (Run Rules Now with some of its rules, All accounts' say: the others that waited
+                // since it came wait on as they did, in the order the rules run, and only those run
+                // now are the owner's.)
+                let earlier = m.rules_waiting.take().filter(|w| now && w.folder == folder);
+                let mut others: Vec<crate::RuleWaiting> = Vec::new();
+                let (mut all_asked, mut was_found) = (now, found);
+                if let Some(earlier) = earlier {
+                    others = earlier.rules.into_iter().filter(|w| !ran_now.contains(&w.rule)).collect();
+                    if !others.is_empty() {
+                        for w in &mut others {
+                            w.asked |= earlier.asked;
+                        }
+                        for w in &mut waiting {
+                            w.asked = true;
+                        }
+                        (all_asked, was_found) = (false, earlier.found);
+                        for name in &earlier.categorized {
+                            if m.has_category(name) && categorized.len() < MAX_CATEGORIES {
+                                note_category(&mut categorized, name);
+                            }
+                        }
+                    }
+                }
+                waiting.extend(others);
+                waiting.sort_by_key(|w| in_order.iter().position(|r| *r == w.rule));
                 m.rules_waiting = Some(Box::new(crate::RulesWaiting {
                     folder,
                     rules: waiting,
                     marked,
                     categorized,
                     binned,
-                    found,
-                    asked: now,
+                    found: was_found,
+                    asked: all_asked,
                     ..Default::default()
                 }));
             }
@@ -4987,7 +5026,11 @@ impl Mailbox {
         for wait in waiting.rules.iter().take(MAX_RULES) {
             let asked = waiting.asked || wait.asked;
             let Some(m) = self.message(id).filter(|m| m.account == account) else { break };
-            let Some(mut rule) = self.rules.iter().find(|r| r.id == wait.rule && r.is_for(account)).cloned() else { continue };
+            // (Asked for by the owner, over an online archive's mail too: its owner's rules, #2276.)
+            let ruled = if asked { self.rules_owner(account) } else { account };
+            let Some(mut rule) = self.rules.iter().find(|r| r.id == wait.rule && r.is_for(ruled)).cloned() else { continue };
+            // (What the owner runs is done in full, on mail found too.)
+            let found = found && !asked;
             if let Some(server) = rule.server.as_ref().filter(|s| !asked && !s.id.is_empty()) {
                 rule.enabled = server.synced_enabled;
             }
@@ -5102,14 +5145,18 @@ impl Mailbox {
     fn rules_to_tell(&self, m: &Message) -> Vec<&Rule> {
         let mut out = Vec::new();
         let Some(waiting) = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account)) else { return out };
+        let owner = self.rules_owner(m.account);
         let order: Vec<&Rule> = if waiting.deferred {
-            self.rules_in_order(m.account).into_iter().filter_map(|i| self.rules.get(i)).collect()
+            self.rules_in_order(if waiting.asked { owner } else { m.account }).into_iter().filter_map(|i| self.rules.get(i)).collect()
         } else {
-            waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
+            let of = |w: &crate::RuleWaiting| if waiting.asked || w.asked { owner } else { m.account };
+            waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(of(w)))).collect()
         };
+        let asked = |rule: &Rule| waiting.asked || waiting.rules.iter().any(|w| w.rule == rule.id && w.asked);
         for rule in order {
-            // (One its server has is on as the server last had it, as when it runs.)
-            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+            // (One its server has is on as the server last had it, as when it runs; one the owner
+            // ran, as it is here.)
+            if !rule.server.as_ref().filter(|s| !asked(rule) && !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
                 continue;
             }
             let zone = crate::Matching::default().zone;
@@ -5134,7 +5181,7 @@ impl Mailbox {
         if !waiting.deferred {
             return self.run_waiting_rules(id, clock);
         }
-        let (folder, found, binned) = (waiting.folder, waiting.found, waiting.binned);
+        let (folder, found, binned, asked) = (waiting.folder, waiting.found, waiting.binned, waiting.asked);
         let deleted = self.in_deleted_items(id);
         let Ok(m) = self.message_mut(id) else { return Vec::new() };
         let held = m.rules_waiting.take();
@@ -5143,7 +5190,11 @@ impl Mailbox {
         if m.folder != folder || (deleted && !binned) {
             return Vec::new();
         }
-        let ran = self.rules_on(id, if found { Ruling::Found } else { Ruling::Arriving }, clock).0;
+        // (Run Rules Now runs them as then, and those it ran alone.)
+        let ran = match held.as_deref() {
+            Some(held) if asked => self.rules_on_among(id, Ruling::Now, clock, &|r| held.rules.iter().any(|w| w.rule == r.id)).0,
+            _ => self.rules_on(id, if found { Ruling::Found } else { Ruling::Arriving }, clock).0,
+        };
         // (Read once more when there was no time: the list it had stays, as it was.)
         if let Ok(m) = self.message_mut(id)
             && m.rules_waiting.as_ref().is_some_and(|w| w.deferred)
@@ -5164,18 +5215,22 @@ impl Mailbox {
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
         let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
-        if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
+        let how = self.rule_matching(&rule, account, clock.zone);
+        let fetched_first = m.unfetched && self.keeps_changes_for_server(account);
+        // One that can't tell before the message is downloaded waits for it too.
+        let undecided = fetched_first && rule.undecided_in(m, &how);
+        if !undecided && !rule.matches_in(m, &how) {
             return false;
         }
         // One that takes it into another account waits whole for a message not downloaded yet, as
         // with all the rules run ([`Mailbox::rules_on`]): refused, it would leave its marks alone.
-        let waits = m.unfetched
-            && self.keeps_changes_for_server(account)
-            && rule.actions.iter().any(|a| match a {
-                Action::CopyTo(f) => self.folder(*f).is_some_and(|f| f.account != account),
-                Action::MoveTo(f) => self.move_waits(m, *f),
-                _ => false,
-            });
+        let waits = undecided
+            || fetched_first
+                && rule.actions.iter().any(|a| match a {
+                    Action::CopyTo(f) => self.folder(*f).is_some_and(|f| f.account != account),
+                    Action::MoveTo(f) => self.move_waits(m, *f),
+                    _ => false,
+                });
         if waits {
             let binned = self.in_deleted_items(id);
             if let Ok(m) = self.message_mut(id) {

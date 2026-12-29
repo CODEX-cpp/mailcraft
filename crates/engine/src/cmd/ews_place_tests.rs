@@ -303,3 +303,61 @@ fn a_message_moved_to_this_computer_and_back_is_its_servers_again() {
         }
     }
 }
+
+/// A message listed only, moved into a second Exchange account before it was downloaded: the
+/// session, the first account, the second, the message and the Inbox it was in.
+fn moved_before_its_download() -> (Session, Id, Id, Id, Id) {
+    let (mut s, first, a, _) = setup();
+    let other = second(&mut s);
+    let inbox = s.mailbox.message(a).unwrap().folder;
+    s.mailbox.message_mut(a).unwrap().unfetched = true;
+    let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+    s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+    assert!(s.mailbox.message(a).unwrap().moving_out.is_some());
+    (s, first, other, a, inbox)
+}
+
+fn brought(s: &Session, account: Id) -> mailcraft_model::sync::GraphFetchResult {
+    let email = s.mailbox.account(account).unwrap().email.clone();
+    mailcraft_model::sync::GraphFetchResult { account, email, ..Default::default() }
+}
+
+/// #3453 review: gone from its server before it could be downloaded, one moved into another account
+/// can't be made there nor go back: it doesn't wait for good.
+#[test]
+fn a_message_moved_before_its_download_and_gone_since_doesnt_wait_for_good() {
+    let (mut s, first, other, a, _) = moved_before_its_download();
+    let result = mailcraft_model::sync::GraphFetchResult { missing: vec!["A1".into()], ..brought(&s, first) };
+    super::apply_ews_fetch(&mut s, result).unwrap();
+    assert!(s.mailbox.message(a).is_none());
+    assert!(!s.mailbox.queued.iter().any(|q| matches!(q, mailcraft_model::Queued::PlaceMessage { .. })));
+    assert!(ews_mail_request(&s, other, false).unwrap().places.is_empty());
+}
+
+/// #3453 review: one its server won't give is asked for again a few times, then goes back, said; one
+/// given meanwhile starts its making with no try counted.
+#[test]
+fn a_message_moved_before_its_download_goes_back_when_its_server_wont_give_it() {
+    let (mut s, first, _, a, inbox) = moved_before_its_download();
+    let failed = |s: &Session| mailcraft_model::sync::GraphFetchResult { failed: vec!["A1".into()], ..brought(s, first) };
+    for n in 1..=mailcraft_model::sync::MAX_PLACE_TRIES {
+        assert_eq!(s.mailbox.message(a).unwrap().account == first, false, "try {n}");
+        let result = failed(&s);
+        let said = super::apply_ews_fetch(&mut s, result).unwrap();
+        let last = n == mailcraft_model::sync::MAX_PLACE_TRIES;
+        assert_eq!(said["errors"].as_array().map(Vec::len), Some(usize::from(last)), "{said}");
+        assert_eq!(s.graph_unfetchable.contains(&(first, "A1".to_string())), last);
+    }
+    let m = s.mailbox.message(a).unwrap();
+    assert_eq!((m.account, m.folder, m.server.as_ref().map(|x| x.id.as_str())), (first, inbox, Some("A1")));
+    assert!(m.moving_out.is_none());
+
+    let (mut s, first, other, _, _) = moved_before_its_download();
+    let result = mailcraft_model::sync::GraphFetchResult { failed: vec!["A1".into()], ..brought(&s, first) };
+    super::apply_ews_fetch(&mut s, result).unwrap();
+    let mime = b"From: ada@example.org\r\nSubject: Kickoff\r\n\r\nThe kickoff, all of it.\r\n".to_vec();
+    let whole = mailcraft_model::sync::GraphFetched { id: "A1".into(), mime };
+    let result = mailcraft_model::sync::GraphFetchResult { fetched: vec![whole], ..brought(&s, first) };
+    super::apply_ews_fetch(&mut s, result).unwrap();
+    assert_eq!(ews_mail_request(&s, other, false).unwrap().places[0].tries, 0);
+}

@@ -162,6 +162,11 @@ fn mail_a_rule_the_owner_ran_waits_for_comes_first() {
     let queue = fetch_queue(&mb, first, 10_000, NOW);
     assert_eq!(queue.first(), Some(&id(&mb, old)));
     assert!(queue.len() > 1 && before.iter().filter(|i| **i != id(&mb, old)).eq(queue.iter().skip(1)), "the rest as before");
+    // One rule among those that wait, run alone, is enough.
+    let one = mailcraft_model::RuleWaiting { rule: 1, asked: true, ..Default::default() };
+    let rules = vec![mailcraft_model::RuleWaiting { rule: 2, ..Default::default() }, one];
+    mb.message_mut(old).unwrap().rules_waiting = Some(Box::new(mailcraft_model::RulesWaiting { folder: inbox, rules, ..Default::default() }));
+    assert_eq!(fetch_queue(&mb, first, 10_000, NOW).first(), Some(&id(&mb, old)));
     for (asked, folder) in [(false, inbox), (true, inbox + 1)] {
         mb.message_mut(old).unwrap().rules_waiting = waits(asked, folder);
         assert!(!fetch_queue(&mb, first, 10_000, NOW).contains(&id(&mb, old)));

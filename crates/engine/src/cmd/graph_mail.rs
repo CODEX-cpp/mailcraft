@@ -384,6 +384,9 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // that it is here whole (#566), a Microsoft account's and an Exchange server account's alike
     // (and a JMAP account's, whose runs don't yet put new mail through the rules as it arrives).
     // Those a rule shows a desktop alert for now are named, for the window to show it.
+    for id in taken.iter().filter(|id| s.mailbox.message(**id).is_some_and(|m| m.moving_out.is_some())).copied().collect::<Vec<_>>() {
+        super::graph_place::given(&mut s.mailbox, id);
+    }
     let clock = s.rule_clock();
     let alerted = |s: &Session, id: Id| s.mailbox.message(id).is_some_and(|m| m.rule_alert);
     let mut alerts = Vec::new();
@@ -409,8 +412,15 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // Gone before it could be fetched: a message being moved out of the account stays as it is.
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);
     // Refused although there: not asked for again in the background this session.
-    s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
-    if taken + incomplete > 0 {
+    // (One moved into another account waits for it there: it is asked for a few times more, and goes
+    // back then, said.)
+    let lang = s.interface_language;
+    let (again, said) = super::graph_place::not_given(&mut s.mailbox, account, &result.failed, lang);
+    s.graph_unfetchable.extend(result.failed.iter().filter(|id| !again.contains(*id)).take(1_000).map(|id| (account, id.clone())));
+    let (mut errors, went_back) = (result.errors, !(said.is_empty() && again.is_empty()));
+    errors.extend(said.iter().cloned());
+    s.graph_said.entry(account).or_default().extend(said);
+    if taken + incomplete > 0 || went_back {
         s.mailbox_changed();
     }
     let now = s.now();
@@ -418,7 +428,7 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     s.sync_progress.counted_as(&s.mailbox, account, counts, now);
     let graph_down::FullCounts { all, waiting, large } = counts;
     Ok(
-        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": result.errors, "offline": result.offline, "busyFor": result.busy_for, "alerts": alerts}),
+        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": errors, "offline": result.offline, "busyFor": result.busy_for, "alerts": alerts}),
     )
 }
 

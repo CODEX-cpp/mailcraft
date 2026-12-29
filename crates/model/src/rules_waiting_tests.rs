@@ -584,3 +584,76 @@ fn a_copy_within_an_imap_account_waits_for_the_whole_message_on_a_device() {
         assert_eq!(mb.messages_in(kept).count(), usize::from(limits.is_some()) + 1);
     }
 }
+
+/// #3453 review: one rule run alone that can't tell before the message is downloaded (it reads its
+/// text) waits for it, as with all the rules run, and is the owner's.
+#[test]
+fn a_rule_run_alone_that_cant_tell_yet_waits_for_the_download() {
+    for says in ["About the invoice", "Something else"] {
+        let reads = Rule { conditions: vec![Condition::BodyContains(words("invoice"))], actions: vec![Action::MarkRead], ..Default::default() };
+        let (mut mb, inbox, _) = mailbox(vec![reads]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+        let id = listed(&mut mb, inbox);
+        assert!(!mb.run_rule(id, 1, &clock()));
+        assert!(mb.message(id).unwrap().rules_waiting.as_ref().is_some_and(|w| w.wanted()));
+        fetched(&mut mb, id, says);
+        mb.run_waiting_rules(id, &clock());
+        let m = mb.message(id).unwrap();
+        assert_eq!((m.read, m.rules_waiting.is_none()), (says.contains("invoice"), true), "{says}");
+    }
+}
+
+/// #3453 review: Run Rules Now of the rules for every account leaves the account's own that wait
+/// since the message came waiting, as they did.
+#[test]
+fn all_accounts_rules_run_now_keep_the_accounts_own_that_wait() {
+    let reads = |word: &str, action| Rule { conditions: vec![Condition::BodyContains(words(word))], actions: vec![action], ..Default::default() };
+    let (mut mb, inbox, kept) = mailbox(vec![reads("report", Action::MarkRead), reads("report", Action::Flag)]);
+    let a = mb.accounts[0].id;
+    mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+    let copies = Rule { id: 3, enabled: true, account: a, actions: vec![Action::CopyTo(kept)], ..reads("report", Action::Flag) };
+    (mb.rules[0].account, mb.rules[1].account) = (a, 0);
+    mb.rules.push(copies);
+    let id = listed(&mut mb, inbox);
+    mb.message_mut(id).unwrap().body.text.clear();
+    mb.apply_rules_found(id, &clock());
+    mb.apply_rules(id, &clock());
+    let waiting = |mb: &Mailbox| {
+        let w = mb.message(id).unwrap().rules_waiting.clone().unwrap();
+        (w.asked, w.rules.iter().map(|r| (r.rule, r.asked)).collect::<Vec<_>>())
+    };
+    assert_eq!(waiting(&mb), (false, vec![(2, false), (1, false), (3, false)]));
+    mb.run_rules_among(id, |r| r.account == 0, &clock());
+    assert_eq!(waiting(&mb), (false, vec![(2, true), (1, false), (3, false)]));
+    fetched(&mut mb, id, "About the report");
+    assert_eq!(mb.run_rules_due(id, &clock()).len(), 3);
+    let m = mb.message(id).unwrap();
+    assert!(m.read && m.flag != FlagStatus::None && mb.messages_in(kept).count() == 1);
+}
+
+/// #3453 review: an online archive's mail has its owner's rules once it is downloaded, when the owner
+/// ran them on it.
+#[test]
+fn rules_run_now_on_an_archives_mail_act_once_it_is_downloaded() {
+    for alone in [true, false] {
+        let reads = Rule { conditions: vec![Condition::BodyContains(words("report"))], actions: vec![Action::MarkRead], ..Default::default() };
+        let (mut mb, _, _) = mailbox(vec![reads]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+        mb.rules[0].account = a;
+        let archive = mb.add_archive(a).unwrap();
+        let folder = mb.add_folder(archive, None, "Old mail").unwrap();
+        let id = listed(&mut mb, folder);
+        mb.message_mut(id).unwrap().account = archive;
+        if alone {
+            mb.run_rule(id, 1, &clock());
+        } else {
+            mb.run_rules(id, true, &clock());
+        }
+        assert!(mb.message(id).unwrap().rules_waiting.is_some(), "alone: {alone}");
+        fetched(&mut mb, id, "About the report");
+        mb.run_rules_due(id, &clock());
+        assert!(mb.message(id).unwrap().read, "alone: {alone}");
+    }
+}
