@@ -284,7 +284,7 @@ impl Known {
             age: if m.received != 0 { m.received } else { m.date },
             unreceived: m.received == 0,
             unfetched: m.unfetched,
-            to_fetch: m.unfetched && !m.never_coming() && !m.server_draft.as_ref().is_some_and(|d| d.pending),
+            to_fetch: m.unfetched && !m.never_coming() && !m.change_waits(),
             gone: m.server.as_ref().is_some_and(|s| s.gone),
             uid: m.uid,
             kept_whole: m.kept_whole(),

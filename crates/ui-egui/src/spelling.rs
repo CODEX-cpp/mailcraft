@@ -74,7 +74,7 @@ pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
 fn read_ahead() {
     static BEGUN: std::sync::Once = std::sync::Once::new();
     BEGUN.call_once(|| {
-        // The browser has no threads: the list is read at the first check there.
+        // The browser has no threads: its page reads the list after its first frame.
         #[cfg(not(target_arch = "wasm32"))]
         if let Err(e) = std::thread::Builder::new().name("spelling".into()).spawn(|| {
             let _ = mailcraft_spell::en_us();

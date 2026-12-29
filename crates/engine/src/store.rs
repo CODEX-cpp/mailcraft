@@ -2820,7 +2820,11 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     }
     // Put away before anything is noted of each message: what is noted would otherwise lie among
     // what reading them took, and keep the room of all of it (#2883).
-    mailbox.messages.settle();
+    // Only for a window, which packs again what was read of it (`Session::put_mail_away`): anywhere
+    // else what is read would stay unpacked beside its pack, which takes more than no pack at all.
+    if launch.checks_later {
+        mailbox.messages.settle();
+    }
     let unfinished = match replayed.tail {
         Tail::Bytes(n) => {
             log::warn!(

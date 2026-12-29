@@ -1016,6 +1016,31 @@ impl Message {
         self.unfetched && self.not_downloaded > 0 && (self.server.is_some() || self.moving_out.is_some())
     }
 
+    /// Whether this draft has changes its server hasn't: they wait to go up, the server refused them,
+    /// or it was saved here in an account whose drafts don't go up (no saves are counted there), which
+    /// leaves it without the header lines it came with.
+    pub fn draft_changed_here(&self) -> bool {
+        let sd = self.server_draft.as_ref();
+        let came = self.hops_kept || !self.headers.is_empty() || !self.header_block.is_empty();
+        let refused = |was: &crate::sync::DraftState| {
+            let same_files = was.attachments.iter().map(|a| &a.name).eq(self.attachments.iter().map(|a| &a.name));
+            !same_files || (&was.subject, &was.to, &was.cc, &was.bcc) != (&self.subject, &self.to, &self.cc, &self.bcc)
+        };
+        sd.is_some_and(|sd| sd.pending || (sd.saves > 0 && sd.synced.as_ref().is_some_and(refused))) || (!came && sd.is_none_or(|sd| sd.saves == 0))
+    }
+
+    /// Whether this draft, changed here, waits for its server's words alone (its own were lost, #3255):
+    /// the rest of it is its owner's, and stays.
+    pub fn wants_words(&self) -> bool {
+        self.draft && self.unfetched && self.server_draft.as_ref().is_some_and(|sd| sd.earlier) && self.draft_changed_here()
+    }
+
+    /// Whether this message has a change of the owner's waiting to go up that what is fetched would
+    /// undo.
+    pub fn change_waits(&self) -> bool {
+        self.server_draft.as_ref().is_some_and(|d| d.pending) && !self.wants_words()
+    }
+
     /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it
     /// has not come. The one test every run asks before it sends from an Outbox, so that nothing
     /// delayed goes early, whatever the account; a clock set back only makes it wait longer.

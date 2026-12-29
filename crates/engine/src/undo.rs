@@ -1506,7 +1506,7 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
             && let Some(t) = out.messages.get_mut(id)
         {
             let t = mailcraft_model::Mail::make_mut(t);
-            (t.categories, t.forwarded, t.keywords) = (categories.into(), forwarded, keywords);
+            (t.categories, t.forwarded, t.keywords) = (categories, forwarded, keywords);
         }
     }
 }

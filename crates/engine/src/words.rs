@@ -1574,7 +1574,7 @@ impl Words {
             self.stepped = true;
             let mut went = false;
             let mut left: Vec<(&mailcraft_model::Mail, u64)> = Vec::new();
-            let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+            let archives: Vec<Id> = mb.online_archives();
             if first || archives != self.archives {
                 self.held.clear();
                 self.archives = archives;
@@ -1702,7 +1702,7 @@ pub fn keeps_well(file: &Path, mb: &Mailbox) -> bool {
     let Ok(f) = std::fs::File::open(file) else { return false };
     let Some(len) = f.metadata().ok().map(|m| m.len()).filter(|len| *len <= MAX_FILE) else { return false };
     let Some(held) = ids_in(&mut std::io::BufReader::with_capacity(1 << 16, f), len) else { return false };
-    let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+    let archives: Vec<Id> = mb.online_archives();
     let mut here: Vec<Id> = mb.messages.chunks().values().flat_map(|c| c.known()).filter(|k| !archives.contains(&k.account)).map(|k| k.id).collect();
     here.sort_unstable();
     held.iter().all(|id| here.binary_search(id).is_ok()) && here.len().saturating_sub(held.len()) <= READ_NOW_MOST

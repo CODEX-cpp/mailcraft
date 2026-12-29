@@ -452,3 +452,19 @@ fn many_small_files_keep_a_message_out_of_the_pack() {
     let chunk = messages.chunks().values().find(|c| c.has(1500)).unwrap();
     assert!(chunk.is_away() && chunk.beside().contains_key(&1500));
 }
+
+/// A draft whose words were lost while a change of it waits to go up is fetched for its words
+/// alone (#3255), put away or not; one whose words are here still isn't.
+#[test]
+fn a_draft_that_waits_for_its_words_is_to_be_fetched_put_away_or_not() {
+    let mut messages = mailbox(3000);
+    for (id, earlier) in [(1400, true), (1500, false)] {
+        let m = Mail::make_mut(messages.get_mut(&id).unwrap());
+        (m.draft, m.unfetched) = (true, true);
+        m.server_draft = Some(crate::sync::ServerDraft { pending: true, earlier, ..Default::default() }).into();
+    }
+    let asked = |messages: &Messages| messages.known().filter(|k| k.to_fetch).map(|k| k.id).collect::<Vec<_>>();
+    assert_eq!(asked(&messages), [1400], "in memory");
+    assert!(!away(&mut messages).is_empty());
+    assert_eq!(asked(&messages), [1400], "put away");
+}

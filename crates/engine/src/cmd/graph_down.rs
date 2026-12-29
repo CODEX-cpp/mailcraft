@@ -1362,7 +1362,7 @@ fn waits_to_be_fetched(m: &Message, outboxes: &[Id]) -> bool {
 /// Whether `m`, not fetched, has a change of the owner's waiting to go up that what is fetched would
 /// undo.
 fn change_waits(m: &Message) -> bool {
-    m.server_draft.as_ref().is_some_and(|d| d.pending) && !check_again::wants_words(m)
+    m.change_waits()
 }
 
 /// Back to its headers and `preview` (#143): what [`take_fetched_as`] brought in goes, and the
