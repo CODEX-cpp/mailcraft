@@ -102,7 +102,7 @@ pub(super) fn by_mail(s: &Session, invitation: &Invitation) -> bool {
 /// Take away the copies on this computer of meetings the server of `account` shows by now: those
 /// answered here by mail ([`by_mail`]) before it did. A copy is known by the `UID` (as Exchange
 /// may write it, [`matches_uid`]), the organizer, and the answer the account's owner gave
-/// ([`answered_only_in`]). The server's says when the meeting is; nothing is sent, and the answer
+/// ([`answered_only_in`]). A series here goes only for a series there. The server's says when the meeting is; nothing is sent, and the answer
 /// stays noted on the invitation. Returns how many went.
 fn merge_copies(s: &mut Session, account: Id) -> usize {
     let Some(me) = s.mailbox.account(account).map(|a| a.email.trim().to_owned()).filter(|me| !me.is_empty()) else { return 0 };
@@ -124,7 +124,11 @@ fn merge_copies(s: &mut Session, account: Id) -> usize {
         .map(Arc::as_ref)
         .filter(|event| event.origin.account == account && event.origin.guest && answered_there(s, event) && in_own_calendar(s, event))
         .collect();
-    let there = |copy: &&Event| shown.iter().any(|event| matches_uid(s, event, copy.uid.trim(), account) && same_organizer(event, copy));
+    // (Exchange gives one date of a series the `UID` of the series: that one isn't the series.)
+    let whole = |event: &Event, copy: &Event| copy.recurrence.is_none() || event.recurrence.is_some();
+    let there = |copy: &&Event| {
+        shown.iter().any(|event| matches_uid(s, event, copy.uid.trim(), account) && same_organizer(event, copy) && whole(event, copy))
+    };
     let gone: Vec<Id> = copies.into_iter().filter(there).filter(|copy| answered_only_in(s, copy, account)).map(|copy| copy.id).collect();
     for id in &gone {
         let _ = s.mailbox.remove_event(*id);

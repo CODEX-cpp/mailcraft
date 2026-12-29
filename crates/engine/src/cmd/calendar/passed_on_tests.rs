@@ -3,7 +3,7 @@
 //! An invitation somebody passed on as a file (#3465): answered in every kind of account, and in
 //! one whose server keeps its calendar only once that server was asked and hasn't got the meeting.
 
-use mailcraft_model::remote::{EventsDownload, RemoteEvent};
+use mailcraft_model::remote::{EventsDownload, RemoteEvent, RemoteEventKind};
 use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ServerMessage};
 use mailcraft_model::{Account, AccountKind, Address, Attendee, EwsServer, FolderKind, Id, JmapServer, Message, Response};
 use mailcraft_time::{Date, DateTime, Timestamp};
@@ -316,6 +316,34 @@ fn the_copy_here_goes_when_the_server_has_the_meeting_after_all() {
             assert!(s.mailbox.event_changes.is_empty() && remote::event_upload(&s, account).unwrap().ops.is_empty(), "{kind:?}");
             assert!(s.mailbox.clone().repair().is_empty());
         }
+    }
+}
+
+/// Exchange gives one date of a series the `UID` of the series: a server that has only that one,
+/// for its organizer added the owner to it, hasn't got the rest.
+#[test]
+fn one_date_on_the_server_never_takes_the_place_of_the_series_here() {
+    for (kind, uid) in SERVED.into_iter().flat_map(|kind| [(kind, UID), (kind, EXCHANGE_UID)]) {
+        let (mut s, account) = session(kind);
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&["cy@example.org"], "RRULE:FREQ=WEEKLY;COUNT=6\r\n"));
+        remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+        let copy = respond(&mut s, message, "accept").unwrap()["event"].as_u64().unwrap();
+        let series = s.mailbox.event(copy).unwrap().clone();
+        assert!(series.origin.is_local() && series.recurrence.is_some(), "{kind:?}");
+        for _ in 0..2 {
+            remote::apply_events(&mut s, &whole(account, vec![on_server(uid, at(22, 14))])).unwrap();
+            assert_eq!(s.mailbox.event(copy).map(|e| e.recurrence.clone()), Some(series.recurrence.clone()), "{kind:?} {uid}");
+        }
+        // The whole series is there after all: that one is it.
+        let master = RemoteEvent {
+            id: "g-9".into(),
+            kind: RemoteEventKind::SeriesMaster,
+            recurrence: series.recurrence.clone(),
+            ..on_server(uid, at(15, 14))
+        };
+        remote::apply_events(&mut s, &whole(account, vec![master])).unwrap();
+        assert!(s.mailbox.event(copy).is_none(), "{kind:?} {uid}");
+        assert!(meetings(&s).iter().any(|e| e.origin.id == "g-9" && e.recurrence.is_some()), "{kind:?} {uid}");
     }
 }
 
