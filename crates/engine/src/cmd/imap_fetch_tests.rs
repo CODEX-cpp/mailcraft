@@ -476,7 +476,7 @@ fn a_changed_draft_that_lost_its_words_is_fetched_in_the_background() {
     (m.draft, m.unfetched, m.body) = (true, true, Body::default());
     let subject = m.subject.clone();
     m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, earlier: true, saves: 1, ..Default::default() }).into();
-    m.to = vec![mailcraft_model::Address::new("Cy", "cy@example.org")].into();
+    m.to = vec![mailcraft_model::Address::new("Cy", "cy@example.org")];
     let request = super::imap_fetch::imap_fetch_request(&s, account, None, 10).unwrap();
     assert_eq!(request.ids, [key(1)]);
     let fetched = vec![GraphFetched { id: key(1), mime: mime("Day 1") }];
