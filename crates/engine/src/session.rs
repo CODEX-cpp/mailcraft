@@ -3564,6 +3564,21 @@ impl Session {
         }
     }
 
+    /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
+    /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
+    /// message and takes tens of megabytes (#2883). One that isn't on disk yet is made as ever.
+    pub fn leave_words_on_disk(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words.is_none()
+            && self.words_parked.is_none()
+            && self.view.search.trim().is_empty()
+            && self.words_come_back()
+            && self.path.as_ref().is_some_and(|path| crate::store::words_file(path).is_file())
+        {
+            let _ = self.let_go_of_words();
+        }
+    }
+
     /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.
     /// Invalidates the cached list only when transitioning from parked to awake so visible frames
     /// do not rebuild the list unnecessarily.

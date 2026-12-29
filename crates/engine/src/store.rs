@@ -83,6 +83,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::io::{BackgroundSave, ContentSource, MAX_FILE, MAX_MAILBOX_JSON, OpenProgress, SaveProgress, SaveReport, SaveStage};
 
+#[path = "store_by_id.rs"]
+mod by_id;
 #[path = "store_convert.rs"]
 pub mod convert;
 #[path = "store_export.rs"]
@@ -1061,29 +1063,65 @@ enum Slot {
 /// message (#2883).
 #[derive(Clone, Debug, Default)]
 struct Stowed {
-    pieces: Box<[(Slot, Part)]>,
+    /// Its pieces are `n` from `from` on: those of all the messages of an opening lie together.
+    pieces: Arc<[(Slot, Part)]>,
+    from: u32,
+    n: u32,
     headers_at: Option<pack::Loc>,
 }
 
 impl Stowed {
     fn of(parts: &Parts) -> Stowed {
+        Stowed::all(std::iter::once(parts)).pop().unwrap_or_default()
+    }
+
+    /// Those of many messages, in one piece of memory.
+    fn all<'a>(all: impl Iterator<Item = &'a Parts>) -> Vec<Stowed> {
+        let mut pieces: Vec<(Slot, Part)> = Vec::new();
+        let ranges: Vec<(usize, Option<pack::Loc>)> = all
+            .map(|parts| {
+                Stowed::put(parts, &mut pieces);
+                (pieces.len(), parts.headers_at)
+            })
+            .collect();
+        let pieces: Arc<[(Slot, Part)]> = pieces.into();
+        let mut from = 0usize;
+        let stowed = ranges.into_iter().map(|(end, headers_at)| {
+            let n = end.saturating_sub(from);
+            let start = std::mem::replace(&mut from, end);
+            match (u32::try_from(start), u32::try_from(n)) {
+                (Ok(from), Ok(n)) => Stowed { pieces: pieces.clone(), from, n, headers_at },
+                // (More than four thousand million pieces: past what a file may hold.)
+                _ => Stowed { pieces: pieces.get(start..end).unwrap_or_default().into(), from: 0, n: u32::MAX, headers_at },
+            }
+        });
+        stowed.collect()
+    }
+
+    fn pieces(&self) -> &[(Slot, Part)] {
+        let from = usize::try_from(self.from).unwrap_or(usize::MAX);
+        let end = from.saturating_add(usize::try_from(self.n).unwrap_or(usize::MAX)).min(self.pieces.len());
+        self.pieces.get(from..end).unwrap_or_default()
+    }
+
+    fn put(parts: &Parts, pieces: &mut Vec<(Slot, Part)>) {
         let files = parts.attachments.iter().enumerate().filter_map(|(i, p)| Some((Slot::Attachment(u16::try_from(i).ok()?), (*p)?)));
         let one = |slot: Slot, p: Option<Part>| p.map(|p| (slot, p));
-        let pieces = one(Slot::Text, parts.text)
-            .into_iter()
-            .chain(one(Slot::Html, parts.html))
-            .chain(one(Slot::Hidden, parts.hidden))
-            .chain(one(Slot::Original, parts.original))
-            .chain(one(Slot::Headers, parts.headers))
-            .chain(files)
-            .collect();
-        Stowed { pieces, headers_at: parts.headers_at }
+        pieces.extend(
+            one(Slot::Text, parts.text)
+                .into_iter()
+                .chain(one(Slot::Html, parts.html))
+                .chain(one(Slot::Hidden, parts.hidden))
+                .chain(one(Slot::Original, parts.original))
+                .chain(one(Slot::Headers, parts.headers))
+                .chain(files),
+        );
     }
 
     /// The parts again (without the attachments after the last one that is kept outside).
     fn parts(&self) -> Parts {
         let mut parts = Parts { headers_at: self.headers_at, ..Parts::default() };
-        for (slot, p) in &self.pieces {
+        for (slot, p) in self.pieces() {
             match slot {
                 Slot::Text => parts.text = Some(*p),
                 Slot::Html => parts.html = Some(*p),
@@ -1102,13 +1140,13 @@ impl Stowed {
     /// The header block, when it is in a pack.
     fn packed(&self) -> Option<(Ref, pack::Loc)> {
         let at = self.headers_at?;
-        self.pieces.iter().find(|(slot, _)| *slot == Slot::Headers).map(|(_, p)| (p.r, at))
+        self.pieces().iter().find(|(slot, _)| *slot == Slot::Headers).map(|(_, p)| (p.r, at))
     }
 }
 
 /// What the mailbox file in this form says, as last read or written here.
 struct Disk {
-    messages: BTreeMap<Id, Msg>,
+    messages: by_id::ById<Msg>,
     contacts: BTreeMap<Id, Entry<Contact>>,
     events: BTreeMap<Id, Entry<Event>>,
     tasks: BTreeMap<Id, Entry<Task>>,
@@ -1131,7 +1169,7 @@ struct Disk {
 impl Disk {
     fn new(rest: (Fp, u64)) -> Disk {
         Disk {
-            messages: BTreeMap::new(),
+            messages: by_id::ById::default(),
             contacts: BTreeMap::new(),
             events: BTreeMap::new(),
             tasks: BTreeMap::new(),
@@ -1194,7 +1232,7 @@ impl Loaded {
     }
 
     fn of(mailbox: &Mailbox) -> Option<Loaded> {
-        let messages = mailbox.messages.iter().map(|(id, m)| (*id, m.stamp_named())).collect();
+        let messages = mailbox.messages.stamps_named().collect();
         Some(Loaded { messages, rest: Loaded::rest(mailbox)? })
     }
 
@@ -1297,7 +1335,7 @@ impl Pins {
     }
 
     /// [`Pins::kept`], of the messages `which` chooses.
-    fn kept_where(&mut self, which: impl Fn(&mailcraft_model::Named) -> bool) -> HashSet<Digest> {
+    fn kept_where(&mut self, which: impl Fn(&mailcraft_model::Named<'_>) -> bool) -> HashSet<Digest> {
         self.held.retain(|w| w.alive());
         self.after_tidy = self.held.len();
         let mut out = HashSet::new();
@@ -2710,6 +2748,9 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         );
         forget_how_far_fetched(&mut mailbox);
     }
+    // Put away before anything is noted of each message: what is noted would otherwise lie among
+    // what reading them took, and keep the room of all of it (#2883).
+    mailbox.messages.settle();
     let unfinished = match replayed.tail {
         Tail::Bytes(n) => {
             log::warn!(
@@ -2731,20 +2772,16 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         item.filter(|_| trusted).map_or_else(Weak::new, Arc::downgrade)
     }
     // (Built in one go: a map filled an item after another in order is left half empty.)
+    let stamps: HashMap<Id, mailcraft_model::Stamp> = if trusted { mailbox.messages.stamps_named().collect() } else { HashMap::new() };
     let mut known = Vec::with_capacity(mailbox.messages.len());
+    let mut stowed_of: Vec<Parts> = Vec::with_capacity(mailbox.messages.len());
     for (key, fp, size) in records {
         disk.live = disk.live.saturating_add(size);
         let id = key.1;
         match key.0 {
             Coll::Message => {
-                let parts = parts.remove(&id).map(|p| Stowed::of(&p)).unwrap_or_default();
-                known.push((
-                    id,
-                    Msg {
-                        entry: MsgEntry { of: mailbox.messages.get(&id).filter(|_| trusted).map(|m| m.stamp_named()).unwrap_or_default(), fp, size },
-                        parts,
-                    },
-                ));
+                stowed_of.push(parts.remove(&id).unwrap_or_default());
+                known.push((id, MsgEntry { of: stamps.get(&id).cloned().unwrap_or_default(), fp, size }));
             }
             Coll::Contact => {
                 disk.contacts.insert(id, Entry { of: of(mailbox.contacts.get(&id), trusted), fp, size });
@@ -2757,7 +2794,9 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
             }
         }
     }
-    disk.messages = known.into_iter().collect();
+    let stowed = Stowed::all(stowed_of.iter());
+    drop((stowed_of, stamps));
+    disk.messages = known.into_iter().zip(stowed).map(|((id, entry), parts)| (id, Msg { entry, parts })).collect();
     // The content it names, counted by its parts.
     st.live.clear();
     for m in disk.messages.values() {
@@ -4294,7 +4333,7 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
     let (mut group, chain) = index::Log::appended(Vec::new(), vault.as_deref().zip(d.chain.as_ref())).map_err(io_error)?;
     let mut records = 0u32;
     let (mut wanted, mut messages, mut relink) = (HashMap::new(), Vec::new(), Vec::new());
-    let gone: Vec<Id> = d.messages.keys().copied().filter(|id| !mailbox.messages.contains_key(id)).collect();
+    let gone: Vec<Id> = d.messages.keys().filter(|id| !mailbox.messages.contains_key(id)).collect();
     let mut each = |id: &'m Id, m: &'m mailcraft_model::Mail| -> Result<(), String> {
         let was = d.messages.get(id);
         progress.step();
@@ -4749,7 +4788,7 @@ impl Keep {
 /// ([`Pins`]).
 fn pin_replaced(st: &mut State, prior: Option<&Disk>, opened: Option<&Loaded>, mailbox: &Mailbox) {
     let same = |id: &Id, of: &mailcraft_model::Stamp| mailbox.messages.get(id).is_some_and(|m| of.is(m));
-    for (id, m) in prior.map(|d| &d.messages).into_iter().flatten() {
+    for (id, m) in prior.into_iter().flat_map(|d| d.messages.iter()) {
         if !same(id, &m.entry.of) {
             st.pins.add(&m.entry.of);
         }

@@ -252,6 +252,37 @@ impl Messages {
         });
     }
 
+    /// Puts away at once, on a few threads, the messages just read from a file, which nobody has a
+    /// stamp of yet. What is known of each from then on is made as the rest goes, and lies together.
+    pub fn settle(&mut self) {
+        const EACH: usize = 4;
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(self.chunks.len() / EACH);
+        let next = std::sync::Mutex::new(self.chunks.values_mut());
+        let work = || {
+            loop {
+                let one = next.lock().unwrap_or_else(std::sync::PoisonError::into_inner).next();
+                let Some(chunk) = one else { return };
+                // (A copy of the map that shares it keeps it as it is.)
+                if let Some(own) = Arc::get_mut(chunk) {
+                    let settled = std::mem::replace(own, Chunk::new(Default::default())).settled();
+                    *own = settled;
+                }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 1..threads {
+                // (One that can't be started leaves its share to the others.)
+                let _ = std::thread::Builder::new().name("mail".into()).spawn_scoped(scope, work);
+            }
+            work();
+        });
+    }
+
+    /// The stamp of every message with what it names ([`crate::Mail::stamp_named`]), in order of id.
+    pub fn stamps_named(&self) -> impl Iterator<Item = (Id, crate::Stamp)> {
+        self.chunks.values().flat_map(|c| c.stamps_named())
+    }
+
     /// Notes which chunks were read since the last look, for [`Messages::put_away`].
     pub fn look(&self) {
         self.chunks.values().for_each(|c| c.look());
@@ -324,7 +355,7 @@ impl Messages {
     }
 
     pub fn get(&self, id: &Id) -> Option<&crate::Mail> {
-        self.chunks.get(&chunk_of(*id)).and_then(|c| c.get(id))
+        self.chunks.get(&chunk_of(*id)).and_then(|c| c.one(*id))
     }
 
     /// The message `id` as it is at hand, without unpacking it or counting as reading it.
@@ -510,7 +541,7 @@ impl Messages {
             self.originals.stale.insert(key);
             return true;
         }
-        if !chunk.get(&id).is_some_and(|m| crate::Mail::same(m, old)) {
+        if !chunk.one(id).is_some_and(|m| crate::Mail::same(m, old)) {
             return false;
         }
         let mut own = crate::chunk::Held::clone(chunk);

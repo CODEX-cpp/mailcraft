@@ -281,7 +281,8 @@ impl MailApp {
     }
 
     /// Start the word index of the mailbox's file ([`mailcraft_engine::Session::index_words`])
-    /// once the window has drawn its first frames with the mailbox.
+    /// once the window has drawn its first frames with the mailbox: made then where there is none,
+    /// read once something is searched for where there is.
     pub fn index_words_later(&mut self) {
         self.session.index_words = false;
         self.later.words_in = Some(WORDS_AFTER_FRAMES);
@@ -313,6 +314,7 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
         if *frames == 0 {
             app.later.words_in = None;
             app.session.index_words = true;
+            app.session.leave_words_on_disk();
             app.session.loaded_budget = mailcraft_engine::LOADED_MAX;
         } else {
             *frames -= 1;

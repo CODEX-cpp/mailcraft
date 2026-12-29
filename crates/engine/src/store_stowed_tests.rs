@@ -33,5 +33,15 @@ fn parts_come_back_as_they_were_stowed() {
 
 #[test]
 fn a_message_with_no_content_outside_costs_little() {
-    assert!(size_of::<Msg>() <= 72, "{}", size_of::<Msg>());
+    // (Nor in memory of its own: that of an opening's messages lies together.)
+    assert!(size_of::<Msg>() <= 88, "{}", size_of::<Msg>());
+}
+
+#[test]
+fn the_parts_of_many_messages_lie_together_and_come_back_each_its_own() {
+    let text = |n: u8| Parts { text: part(n, false), html: part(n, n.is_multiple_of(2)), ..Parts::default() };
+    let all: Vec<Parts> = (0..50).map(|n| if n % 3 == 0 { Parts::default() } else { text(n) }).collect();
+    let stowed = Stowed::all(all.iter());
+    assert_eq!(stowed.iter().map(Stowed::parts).collect::<Vec<_>>(), all);
+    assert!(stowed.iter().all(|s| Arc::ptr_eq(&s.pieces, &stowed[0].pieces)));
 }

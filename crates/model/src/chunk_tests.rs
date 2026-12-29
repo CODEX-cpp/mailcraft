@@ -32,7 +32,7 @@ fn message(id: Id) -> Message {
     }
     if id == 20 {
         // Its bytes are in memory: it stays there.
-        m.attachments = vec![Attachment::new("c.txt", "text/plain", b"held".to_vec())];
+        m.attachments = vec![Attachment::new("c.txt", "text/plain", vec![b'h'; 2000])];
     }
     m
 }
@@ -76,7 +76,7 @@ fn mail_put_away_comes_back_as_it_was() {
 fn what_was_read_since_stays_in_memory() {
     let mut messages = mailbox(3000);
     let _ = away(&mut messages);
-    assert_eq!(messages.get(&5).unwrap().subject, "Subject 5");
+    assert!((5..15).all(|id| messages.get(&id).unwrap().subject == format!("Subject {id}")), "many of one chunk");
     messages.look();
     assert!(messages.put_away(usize::MAX).is_empty(), "read a moment ago");
     assert_eq!(messages.chunks().values().filter(|c| !c.is_away()).count(), 1);
@@ -146,6 +146,48 @@ fn a_file_in_memory_is_not_copied() {
 }
 
 #[test]
+fn a_short_file_is_packed_with_its_message() {
+    let mut messages: Messages = (1..=1500u64)
+        .map(|id| {
+            let attachments = vec![Attachment::new("a.txt", "text/plain", vec![id as u8; id as usize % 1024])];
+            (id, Mail::new(Message { attachments, ..message(id) }))
+        })
+        .collect();
+    let was: Vec<Mail> = messages.values().cloned().collect();
+    let _ = away(&mut messages);
+    assert!(messages.chunks().values().all(|c| c.is_away() && c.beside().is_empty()));
+    assert!(messages.values().zip(&was).all(|(m, was)| m.attachments[0].data == was.attachments[0].data && Mail::same(m, was)));
+}
+
+#[test]
+fn mail_just_read_is_put_away_at_once_and_each_message_ends_by_itself() {
+    let was = mailbox(5000);
+    let mut messages: Messages = was.values().map(|m| (m.id, Mail::new(Message::clone(m)))).collect();
+    messages.settle();
+    assert!(all_away(&messages));
+    let mut stamps: std::collections::BTreeMap<Id, crate::Stamp> = messages.stamps_named().collect();
+    assert!(all_away(&messages), "the stamps are known without unpacking it");
+    assert_eq!(stamps.keys().copied().collect::<Vec<_>>(), (1..=5000).collect::<Vec<_>>());
+    for (id, m) in &was {
+        let named = |n: &crate::Named<'_>| (n.content.to_vec(), n.block, n.on_server);
+        assert_eq!(stamps[id].with_named(named), m.stamp_named().with_named(named), "message {id}");
+    }
+    assert!(messages == was);
+    assert!(messages.values().all(|m| stamps[&m.id].is(m)));
+    // One changed and one gone: theirs end, and no other.
+    Mail::make_mut(messages.get_mut(&1500).unwrap()).read = true;
+    messages.remove(&1501);
+    let ended: Vec<Id> = {
+        // (What was unpacked of them is held while the chunk stays unpacked.)
+        let _ = away(&mut messages);
+        stamps.retain(|_, s| !s.alive());
+        stamps.into_keys().collect()
+    };
+    assert!(ended.iter().all(|id| [1500, 1501].contains(id)), "{ended:?}");
+    drop(messages);
+}
+
+#[test]
 fn it_takes_far_less_packed() {
     let mut messages = mailbox(1024);
     let _ = away(&mut messages);
@@ -196,7 +238,9 @@ fn copies_that_differ_little_share_what_is_packed_and_what_is_read_of_it() {
     steps.iter_mut().for_each(|s| s.follow(&packed));
     assert!(steps.iter().all(|s| s.chunks().values().all(|c| c.is_away())), "each step is put away beside the mailbox");
     // Read again, all read one copy of what none of them changed.
-    let shared = now.get(&500).unwrap();
+    let whole = |m: &Messages| m.chunks()[&first][&500].clone();
+    let shared = whole(&now);
+    assert!(steps.iter().all(|s| std::ptr::eq(whole(s).as_ref(), shared.as_ref())));
     assert!(steps.iter().all(|s| std::ptr::eq(s.get(&500).unwrap().as_ref(), shared.as_ref())));
     assert!(steps.iter().zip(&before).all(|(a, b)| a == b), "each step is as it was");
     // One message taken away and one changed since: the same pack, with those beside it.
@@ -349,4 +393,32 @@ fn the_messages_of_an_account_are_taken_away_without_unpacking_the_others() {
     messages.remove_of(|account| account == 9);
     assert!(messages.len() == 4999 && !messages.contains_key(&3000));
     assert!(messages.chunks().values().filter(|c| c.is_away()).count() >= all - 1);
+}
+
+#[test]
+fn a_message_is_read_by_itself_and_many_unpack_their_chunk() {
+    let was = mailbox(3000);
+    let mut messages = was.clone();
+    let _ = away(&mut messages);
+    // The first and the last of a chunk, one in between and one kept beside.
+    for id in [1024, 2047, 1500, 1024, 2047] {
+        let m = messages.get(&id).unwrap();
+        assert!(*m == *was.get(&id).unwrap() && Mail::same(m, was.get(&id).unwrap()));
+        assert_eq!((m.kept.is_some(), m.header_block.kept), (id % 3 == 0, message(id).header_block.kept));
+    }
+    assert!(messages.get(&20).is_some() && messages.get(&5000).is_none());
+    assert!(all_away(&messages), "a few messages don't unpack a thousand");
+    for id in 1024..1034 {
+        assert_eq!(messages.get(&id).unwrap().subject, format!("Subject {id}"));
+    }
+    assert_eq!(messages.chunks().values().filter(|c| !c.is_away()).count(), 1);
+    // Changed and taken away after it was read by itself.
+    let mut copy = was.clone();
+    let _ = away(&mut copy);
+    assert_eq!(copy.get(&2100).unwrap().subject, "Subject 2100");
+    Mail::make_mut(copy.get_mut(&2100).unwrap()).subject = "Changed".into();
+    assert_eq!(copy.get(&2100).unwrap().subject, "Changed");
+    copy.remove(&2100);
+    let _ = away(&mut copy);
+    assert!(copy.get(&2100).is_none() && copy.get(&2101).is_some());
 }

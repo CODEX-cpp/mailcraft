@@ -200,5 +200,5 @@ fn new_mail_is_matched_to_mail_put_away() {
     assert!(ids.len() == 3_000 && ids.contains(&mailcraft_model::messages::name_hash("m7@example.org")));
     assert_eq!(open(&s), 0, "none unpacked");
     assert_eq!(index.find(&s.mailbox, account, "S3000"), Some(last));
-    assert_eq!(open(&s), 1, "the one looked at");
+    assert_eq!(open(&s), 0, "the one looked at is read by itself");
 }
