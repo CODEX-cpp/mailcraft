@@ -322,21 +322,22 @@ fn a_change_that_waits_is_never_given_up_for_marks() {
     }
 }
 
-/// A line break the server's side took out or added is a change of theirs, not a mark: the owner's
-/// goes with the ETag it was made on, for the server to say that both changed (412).
+/// A line break the server's side took out or added is a change of theirs, not a mark: a change that
+/// waits for its ETag wasn't made on that version, so the owner is told, and nothing goes over it.
 #[test]
 fn a_line_break_changed_on_the_server_is_no_mark() {
     for (n, theirs) in ["Bring slides and tea\\r\\n", "Bring slides\\r\\n\\r\\nand tea\\r\\n", "Bring slidesand tea\\r\\n"].into_iter().enumerate() {
         let mut d = desk(&format!("breaks-{n}"));
         let e = d.event();
-        d.s.run("calendar.edit", &json!({"id": e, "description": "Bring slides\\r\nand cake\\r\n"})).unwrap();
-        // (Its document isn't kept, so nothing is put right at opening.)
+        d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
+        d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
+        d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
         crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
         d.open();
         let from = PLAN.lines().find(|l| l.starts_with("DESCRIPTION:")).unwrap();
-        d.read(false, "\"2\"", &PLAN.replace(from, &format!("DESCRIPTION:{theirs}")));
-        let base = d.s.mailbox.event_changes[0].base.clone().unwrap();
-        assert_eq!((base.description.as_str(), base.origin.change_key.as_str()), ("Bring slides\\r\nand tea\\r\n", "\"1\""), "{theirs}");
+        let said = d.read(false, "\"2\"", &PLAN.replace(from, &format!("DESCRIPTION:{theirs}")));
+        assert_eq!((&said["kept"], d.s.mailbox.event_changes.len()), (&json!(["Plan"]), 0), "{theirs}: {said}");
+        assert_eq!(d.s.mailbox.event(e).unwrap().title, "Plan", "{theirs}");
     }
 }
 
