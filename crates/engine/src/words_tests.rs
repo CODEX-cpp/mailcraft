@@ -656,6 +656,30 @@ mod in_step {
     }
 
     #[test]
+    fn a_mailbox_just_opened_leaves_its_word_index_on_disk_until_a_search() {
+        let tmp = Temp::new("left");
+        let (path, _, _) = kept(&tmp);
+        // Not on disk yet: it is made as ever.
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        drop(s);
+        assert!(crate::store::words_file(&path).is_file());
+
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        let _ = s.rows();
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        let meeting = id_of(&s, "Meeting");
+        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        s.leave_words_on_disk();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete, "in use already");
+    }
+
+    #[test]
     fn let_go_of_words_parks_until_search_account_removal_path_change_or_wake() {
         let tmp = Temp::new("parked");
         let (path, _, work) = kept(&tmp);

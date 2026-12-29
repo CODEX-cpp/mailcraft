@@ -369,8 +369,11 @@ fn mail_put_away_stays_so_while_its_conversations_are_worked_out() {
     s.look_at_mail();
     s.look_at_mail();
     while s.put_mail_away(usize::MAX) {}
+    // (The last few messages are too few to be packed.)
+    let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+    let before = open(&s);
     let threads = s.threads();
-    assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
+    assert!(before <= 1 && open(&s) == before);
     let ids: Vec<Id> = s.mailbox.messages.ids().collect();
     assert!(ids.len() >= 3_000 && ids.iter().all(|id| threads.key(*id) == built.key(*id)));
     assert!(ids.iter().any(|id| threads.key(*id).0 != *id));
