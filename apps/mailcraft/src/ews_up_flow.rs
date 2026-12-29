@@ -36,7 +36,7 @@ pub(crate) enum Mode {
 
 /// What the server does to a connection, to see what the program does about it.
 #[derive(Default)]
-struct Misbehaviour {
+pub(crate) struct Misbehaviour {
     /// A connection is closed (the answer says so) after this many requests of the real run.
     close_after: Option<usize>,
     /// The first request of this operation is done, and its answer is never sent: the connection
@@ -50,6 +50,28 @@ struct Misbehaviour {
     close_after_first_answer: bool,
     /// The operations of the service this server answered, in order.
     served_ops: Vec<String>,
+    /// So many sign-ins with the right password are refused, as by one of several servers behind a
+    /// load balancer (#2325); with `stray_of`, only with a request of that operation (Basic).
+    pub(crate) stray: usize,
+    pub(crate) stray_of: Option<&'static str>,
+    /// The password is no longer the right one.
+    pub(crate) changed: bool,
+    /// How many sign-ins with a password this server refused for either reason.
+    pub(crate) refused: usize,
+}
+
+impl Misbehaviour {
+    /// Whether a sign-in, with `body`, is refused though the password was right.
+    fn refuses(&mut self, body: &[u8]) -> bool {
+        let here = self.stray_of.is_none_or(|operation| String::from_utf8_lossy(body).contains(operation));
+        let stray = self.stray > 0 && here;
+        if stray {
+            self.stray -= 1;
+        }
+        let refuses = stray || self.changed;
+        self.refused += usize::from(refuses);
+        refuses
+    }
 }
 
 pub(crate) struct Server {
@@ -59,7 +81,7 @@ pub(crate) struct Server {
     /// How many connections were accepted, and the schemes of the `Authorization` fields seen.
     connections: Arc<AtomicUsize>,
     pub(crate) schemes: Arc<Mutex<Vec<String>>>,
-    misbehaves: Arc<Mutex<Misbehaviour>>,
+    pub(crate) misbehaves: Arc<Mutex<Misbehaviour>>,
 }
 
 impl Drop for Server {
@@ -163,6 +185,10 @@ fn connection(
         };
         let mut proceed = mode == Mode::Basic;
         match mode {
+            Mode::Basic if !authorization.is_empty() && misbehaves.lock().unwrap().refuses(&body) => {
+                write_answer(&mut stream, 401, &offered, b"", false)?;
+                return Ok(());
+            }
             Mode::Basic => {}
             Mode::Kerberos => {
                 write_answer(&mut stream, 401, &offered, b"", true)?;
@@ -178,7 +204,7 @@ fn connection(
                         write_answer(&mut stream, 401, &[format!("NTLM {text}")], b"", true)?;
                         continue;
                     }
-                    if verifies(PASSWORD, "ada", "CORP", &negotiate, &challenge, token) {
+                    if verifies(PASSWORD, "ada", "CORP", &negotiate, &challenge, token) && !misbehaves.lock().unwrap().refuses(&body) {
                         signed_in = true;
                     } else {
                         write_answer(&mut stream, 401, &offered, b"", true)?;
@@ -235,7 +261,7 @@ fn connection(
     }
 }
 
-fn window(server: &Server) -> (MailApp, Id) {
+pub(crate) fn window(server: &Server) -> (MailApp, Id) {
     let session = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
     let mut app = MailApp::new(session, Services::default());
     app.autosave = false;
@@ -248,7 +274,7 @@ fn window(server: &Server) -> (MailApp, Id) {
     (app, added["id"].as_u64().unwrap())
 }
 
-fn send_receive(app: &mut MailApp, params: Value) -> Value {
+pub(crate) fn send_receive(app: &mut MailApp, params: Value) -> Value {
     let started = app.execute("ui.sync", params).unwrap();
     for _ in 0..6_000 {
         app.poll_sync();
@@ -261,16 +287,16 @@ fn send_receive(app: &mut MailApp, params: Value) -> Value {
     panic!("the run didn't end");
 }
 
-fn here(app: &MailApp, account: Id, subject: &str) -> Option<Id> {
+pub(crate) fn here(app: &MailApp, account: Id, subject: &str) -> Option<Id> {
     app.session.mailbox.messages.values().find(|m| m.account == account && m.subject == subject).map(|m| m.id)
 }
 
-fn first_run(app: &mut MailApp, account: Id) {
+pub(crate) fn first_run(app: &mut MailApp, account: Id) {
     send_receive(app, json!({"account": account, "password": PASSWORD}));
     assert!(app.session.sync_status.starts_with("Up to date"), "{}", app.session.sync_status);
 }
 
-fn write_and_send(app: &mut MailApp, account: Id, subject: &str) {
+pub(crate) fn write_and_send(app: &mut MailApp, account: Id, subject: &str) {
     app.run("mail.new", json!({"account": account, "to": "zoe@example.org", "subject": subject})).unwrap();
     app.run("compose.send", json!({})).unwrap();
 }

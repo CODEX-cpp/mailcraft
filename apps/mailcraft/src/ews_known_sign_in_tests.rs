@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! When a refused sign-in is tried once more (#2325), and that it never is more often than that.
+
+use super::*;
+
+const URL: &str = "https://mail.example.org/EWS/Exchange.asmx";
+const ADA: &str = "Basic YWRhOmludmVudGVk";
+const CERTIFICATE: &[u8] = b"one certificate";
+
+fn known() -> Arc<SignIns> {
+    Arc::default()
+}
+
+fn take(known: &SignIns, url: &str, authorization: &str) {
+    known.taken(&known.asking(url, authorization), CERTIFICATE);
+}
+
+/// A sign-in refused over NTLM just after it was asked.
+fn refuse(known: &Arc<SignIns>, url: &str, authorization: &str) -> Refusal {
+    known.refused(&known.asking(url, authorization), Some(CERTIFICATE), false, Instant::now())
+}
+
+#[test]
+fn only_a_sign_in_that_was_taken_is_tried_once_more() {
+    let known = known();
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "never taken");
+    take(&known, URL, ADA);
+    // Another password or user name, server, port, scheme or address of the same server.
+    assert!(matches!(refuse(&known, URL, "Basic YWRhOmNoYW5nZWQ="), Refusal::Counts));
+    for url in [
+        "https://other.example.org/EWS/Exchange.asmx",
+        "https://mail.example.org:444/EWS/Exchange.asmx",
+        "http://mail.example.org/EWS/Exchange.asmx",
+        "https://mail.example.org/OAB/oab.xml",
+    ] {
+        assert!(matches!(refuse(&known, url, ADA), Refusal::Counts), "{url}");
+    }
+    // None of these took anything from it, and the letters of an address don't matter.
+    let Refusal::TryOnce(trial) = refuse(&known, "https://MAIL.example.org/ews/exchange.asmx", ADA) else { panic!("it is tried") };
+    trial.refused();
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "refused twice in a row: it counts");
+    // Taken again (the owner typed the same one once more): as at first.
+    take(&known, URL, ADA);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::TryOnce(_)));
+}
+
+#[test]
+fn everybody_refused_at_once_shares_the_one_try() {
+    let known = known();
+    take(&known, URL, ADA);
+    let runs: Vec<Asked> = (0..4).map(|_| known.asking(URL, ADA)).collect();
+    let refused = |asked: &Asked| known.refused(asked, Some(CERTIFICATE), false, Instant::now());
+    let Refusal::TryOnce(trial) = refused(&runs[0]) else { panic!("the first is tried") };
+    assert!(matches!(refused(&runs[1]), Refusal::Unclear), "while it is tried");
+    drop(trial);
+    assert!(matches!(refused(&runs[2]), Refusal::Unclear), "asked before the try that was taken");
+    // What was taken before the try doesn't earn another one; what is taken after it does.
+    known.taken(&runs[3], CERTIFICATE);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+    take(&known, URL, ADA);
+    let late = known.asking(URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("tried again") };
+    trial.refused();
+    assert!(matches!(refused(&late), Refusal::Counts), "the password was turned down for everybody");
+    // An old answer doesn't make it good again.
+    known.taken(&late, CERTIFICATE);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+}
+
+#[test]
+fn a_try_that_came_to_nothing_is_not_made_again() {
+    let known = known();
+    take(&known, URL, ADA);
+    // (The connection failed: the try is dropped.)
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::TryOnce(_)));
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+}
+
+#[test]
+fn a_server_with_another_certificate_never_gets_the_try() {
+    for certificate in [None, Some(b"another certificate".as_slice())] {
+        let known = known();
+        take(&known, URL, ADA);
+        assert!(matches!(known.refused(&known.asking(URL, ADA), certificate, false, Instant::now()), Refusal::Counts));
+        assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "and nobody after it");
+    }
+    let known = known();
+    take(&known, URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("it is tried") };
+    assert!(trial.same_server(Some(CERTIFICATE)) && !trial.same_server(None) && !trial.same_server(Some(b"another certificate")));
+}
+
+#[test]
+fn with_basic_there_are_no_more_than_three_refusals_in_half_an_hour() {
+    // One server of two takes the password from memory, the other refuses it: every other answer
+    // is a refusal, for as long as the first remembers.
+    let known = known();
+    let start = Instant::now();
+    let round = |basic: bool, minutes: u64| {
+        take(&known, URL, ADA);
+        known.refused(&known.asking(URL, ADA), Some(CERTIFICATE), basic, start + Duration::from_secs(minutes * 60))
+    };
+    assert!(matches!(round(true, 0), Refusal::TryOnce(_)));
+    assert!(matches!(round(true, 10), Refusal::TryOnce(_)));
+    assert!(matches!(round(true, 29), Refusal::Counts));
+    assert!(matches!(round(true, 30), Refusal::TryOnce(_)), "the first is half an hour ago");
+    assert!(matches!(round(true, 31), Refusal::Counts));
+    // An NTLM server asks its directory each time: what it takes sets the count back.
+    assert!((31..60).all(|minutes| matches!(round(false, minutes), Refusal::TryOnce(_))));
+}
+
+#[test]
+fn what_is_kept_has_a_limit() {
+    let known = known();
+    for user in 0..=MOST_KNOWN {
+        take(&known, URL, &format!("Basic {user}"));
+    }
+    assert_eq!(known.kept().known.len(), MOST_KNOWN);
+    assert!(matches!(refuse(&known, URL, "Basic 0"), Refusal::TryOnce(_)));
+    for page in 0..=MOST_ADDRESSES {
+        take(&known, &format!("https://mail.example.org/{page}"), "Basic 1");
+    }
+    assert!(known.kept().known.values().all(|sign_in| sign_in.addresses.len() <= MOST_ADDRESSES));
+}
