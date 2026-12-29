@@ -65,7 +65,7 @@ use mailcraft_ui_egui::check_names::EwsResolveJob;
 use mailcraft_ui_egui::ews_calendar::EwsCalendarJob;
 use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 
-use crate::ews_known_sign_in::{Refusal, SignIns, Trial};
+use crate::ews_known_sign_in::{Asked, Refusal, SignIns, Trial};
 
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
@@ -118,14 +118,8 @@ struct SignIn {
     /// The last answer was to a request that carried the sign-in itself, and not to one on a
     /// connection signed in before.
     signed_now: bool,
-    /// The certificate the first request's connection showed ([`certificate_of`]).
+    /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
-}
-
-/// What stands for the certificate of `connection`: its hash, nothing for a connection to this
-/// machine that has none, `None` for a certificate that can't be told by one.
-fn certificate_of(connection: &Connection, url: &str) -> Option<Vec<u8>> {
-    if url.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://")) { connection.end_point_hash() } else { Some(Vec::new()) }
 }
 
 /// One HTTPS exchange after another with the server of one account.
@@ -143,6 +137,10 @@ pub(crate) struct Transport {
     asked: AtomicU32,
     /// The sign-ins servers took before.
     known: Arc<SignIns>,
+    /// The certificates that connections show, one after another, the last one from then on: the
+    /// loopback server has none.
+    #[cfg(test)]
+    shows: Mutex<Vec<Vec<u8>>>,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -166,7 +164,30 @@ impl Transport {
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
             known: crate::ews_known_sign_in::of_this_run(),
+            #[cfg(test)]
+            shows: Mutex::default(),
         }
+    }
+
+    /// What stands for the certificate shown on a connection to `url`: its `hash`, nothing for a
+    /// connection to this machine that has none, `None` for a certificate that can't be told by one.
+    fn shown(&self, url: &str, hash: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        #[cfg(test)]
+        {
+            let mut shows = self.shows.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(first) = shows.first().cloned() {
+                if shows.len() > 1 {
+                    shows.remove(0);
+                }
+                return Some(first);
+            }
+        }
+        if url.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://")) { hash } else { Some(Vec::new()) }
+    }
+
+    /// [`Transport::shown`] of `connection`.
+    fn certificate_of(&self, connection: &Connection, url: &str) -> Option<Vec<u8>> {
+        self.shown(url, connection.end_point_hash())
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -259,34 +280,44 @@ impl Transport {
         mailcraft_net::https::send_with(&ask, patience_for(request)).map_err(|error| self.judged_for(error, request))
     }
 
+    /// `request` signed in with Basic, on a connection of its own.
+    fn over_basic(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        state.certificate = None;
+        let mut answer = self.alone(request, true)?;
+        state.certificate = self.shown(request.url(), answer.end_point_hash.take());
+        Ok(Self::response(answer))
+    }
+
     /// One request, signed in. A refusal is tried once more when this server took the sign-in before.
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
         let answer = self.send_once(&mut state, request)?;
         if answer.status() == 401 {
-            let Some(trial) = self.one_more(&asked, &state)? else { return Ok(answer) };
+            let basic = state.scheme != Some(Scheme::Ntlm);
+            let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
             return self.send_again(&mut state, request, trial, answer);
         }
-        self.note_taken(&asked, &state, &answer);
+        if let Some(certificate) = state.certificate.as_deref().filter(|_| Self::says_taken(&state, &answer)) {
+            self.known.taken(&asked, certificate);
+        }
         Ok(answer)
     }
 
-    /// Remembers a sign-in that the server took with `answer`. (An answer on a connection signed in
+    /// Whether `answer` says that the server took the sign-in. (One on a connection signed in
     /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
-    fn note_taken(&self, asked: &crate::ews_known_sign_in::Asked, state: &SignIn, answer: &HttpResponse) {
-        if let Some(certificate) = state.certificate.as_deref().filter(|_| state.signed_now && answer.status() == 200) {
-            self.known.taken(asked, certificate);
-        }
+    fn says_taken(state: &SignIn, answer: &HttpResponse) -> bool {
+        state.signed_now && answer.status() == 200
     }
 
-    /// The one more try of a request answered 401, if it is to be had; `None` when the refusal
-    /// counts. A refusal that says nothing (another run is trying the same sign-in) is no answer.
-    fn one_more(&self, asked: &crate::ews_known_sign_in::Asked, state: &SignIn) -> Result<Option<Trial>, TransportError> {
+    /// The one more try of a request answered 401 on a connection that showed `certificate`, if it
+    /// is to be had; `None` when the refusal counts. A refusal that says nothing (another run is
+    /// trying the same sign-in) is no answer.
+    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
         if self.auth_problem().is_some() {
             return Ok(None);
         }
-        match self.known.refused(asked, state.certificate.as_deref(), state.scheme != Some(Scheme::Ntlm), Instant::now()) {
+        match self.known.refused(asked, certificate, basic, Instant::now()) {
             Refusal::Counts => Ok(None),
             // (The server did nothing with the request.)
             Refusal::Unclear => Err(TransportError::Unreachable),
@@ -302,7 +333,8 @@ impl Transport {
     fn send_again(&self, state: &mut SignIn, request: &HttpRequest, trial: Trial, refused: HttpResponse) -> Result<HttpResponse, TransportError> {
         state.connection = None;
         let mut connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
-        if !trial.same_server(certificate_of(&connection, request.url()).as_deref()) {
+        let certificate = self.certificate_of(&connection, request.url());
+        if !trial.same_server(certificate.as_deref()) {
             trial.refused();
             return Ok(refused);
         }
@@ -327,9 +359,8 @@ impl Transport {
         };
         if answer.status() == 401 {
             trial.refused();
-        } else {
-            drop(trial);
-            self.note_taken(&self.known.asking(request.url(), request.field("authorization").unwrap_or_default()), state, &answer);
+        } else if Self::says_taken(state, &answer) {
+            trial.taken();
         }
         Ok(answer)
     }
@@ -338,7 +369,7 @@ impl Transport {
         // (Basic signs in with every request; NTLM says it itself.)
         state.signed_now = state.scheme != Some(Scheme::Ntlm);
         match state.scheme {
-            Some(Scheme::Basic) => self.alone(request, true).map(Self::response),
+            Some(Scheme::Basic) => self.over_basic(state, request),
             Some(Scheme::Ntlm) => self.over_ntlm(state, request),
             None => {
                 // The first request goes with no credential: the server says how to sign in. It goes
@@ -357,16 +388,15 @@ impl Transport {
                     max_response: request.max_response_bytes(),
                     trusted: &self.trusted,
                 };
-                state.certificate = certificate_of(&probe, request.url());
                 let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
-                    return self.alone(request, true).map(Self::response);
+                    return self.over_basic(state, request);
                 }
                 match auth::choose(&answer.challenges) {
                     Ok(Scheme::Basic) => {
                         state.scheme = Some(Scheme::Basic);
-                        self.alone(request, true).map(Self::response)
+                        self.over_basic(state, request)
                     }
                     Ok(Scheme::Ntlm) => {
                         state.scheme = Some(Scheme::Ntlm);
@@ -460,23 +490,30 @@ impl Transport {
     ) -> Result<HttpResponse, TransportError> {
         self.count_request();
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
-        let answer = self.stream_once(request, None, poll, total, stop, on_data)?;
+        // (Taken when the answer begins: it may go on for half an hour.)
+        let mut taken = |certificate: Option<&[u8]>| {
+            if let Some(certificate) = certificate {
+                self.known.taken(&asked, certificate);
+            }
+        };
+        let (answer, certificate) = self.stream_once(request, None, poll, total, stop, &mut taken, on_data)?;
         if answer.status() != 401 {
             return Ok(answer);
         }
-        let trial = self.one_more(&asked, &self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))?;
-        let Some(trial) = trial else { return Ok(answer) };
+        let basic = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme != Some(Scheme::Ntlm);
+        let Some(trial) = self.one_more(&asked, certificate.as_deref(), basic)? else { return Ok(answer) };
         let connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
-        if !trial.same_server(certificate_of(&connection, request.url()).as_deref()) {
+        if !trial.same_server(self.certificate_of(&connection, request.url()).as_deref()) {
             trial.refused();
             return Ok(answer);
         }
-        // (The try is over with the first piece of the answer, not with the stream.)
         let mut trial = Some(trial);
-        let again = self.stream_once(request, Some(connection), poll, total, stop, &mut |bytes| {
-            trial = None;
-            on_data(bytes)
-        })?;
+        let mut taken = |_: Option<&[u8]>| {
+            if let Some(trial) = trial.take() {
+                trial.taken();
+            }
+        };
+        let (again, _) = self.stream_once(request, Some(connection), poll, total, stop, &mut taken, on_data)?;
         if let Some(trial) = trial.filter(|_| again.status() == 401) {
             trial.refused();
         }
@@ -484,6 +521,9 @@ impl Transport {
     }
 
     /// [`Transport::stream`], once: on `held`, a new connection not signed in yet, or one of its own.
+    /// `taken` is told once that the server took the sign-in, as soon as a `200` begins to come, with
+    /// the certificate of the connection, which comes back beside the answer too.
+    #[allow(clippy::too_many_arguments)]
     fn stream_once(
         &self,
         request: &HttpRequest,
@@ -491,8 +531,9 @@ impl Transport {
         poll: Duration,
         total: Duration,
         stop: &dyn Fn() -> bool,
+        taken: &mut dyn FnMut(Option<&[u8]>),
         on_data: &mut dyn FnMut(&[u8]) -> bool,
-    ) -> Result<HttpResponse, TransportError> {
+    ) -> Result<(HttpResponse, Option<Vec<u8>>), TransportError> {
         let scheme = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme;
         let (mut connection, third) = match scheme {
             Some(Scheme::Basic) => match held {
@@ -503,11 +544,12 @@ impl Transport {
                 let Some(credentials) = &self.ntlm else { return Err(TransportError::Other) };
                 match self.ntlm_open(credentials, request, held, true)? {
                     Ok((connection, secret)) => (connection, Some(secret)),
-                    Err(answer) => return Ok(answer),
+                    Err(answer) => return Ok((answer, None)),
                 }
             }
             None => return Err(TransportError::Other),
         };
+        let certificate = self.certificate_of(&connection, request.url());
         let authorization = third.as_ref().map(Secret::expose).or_else(|| request.field("authorization"));
         let fields = Self::fields(request, authorization);
         let ask = mailcraft_net::https::Request {
@@ -518,11 +560,22 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        connection.send_streaming(&ask, poll, total, stop, on_data).map(Self::response).map_err(|error| {
+        let mut begun = false;
+        let mut piece = |bytes: &[u8]| {
+            if !std::mem::replace(&mut begun, true) {
+                taken(certificate.as_deref());
+            }
+            on_data(bytes)
+        };
+        let answer = connection.send_streaming(&ask, poll, total, stop, &mut piece).map(Self::response).map_err(|error| {
             // A wait that `stop` ended, or that ran out its time, is the caller's own doing: no word of the server's,
             // and nothing to warn of.
             if mailcraft_net::https::is_too_slow(&error) { TransportError::Other } else { self.judged_for(error, request) }
-        })
+        })?;
+        if !begun && answer.status() == 200 {
+            taken(certificate.as_deref());
+        }
+        Ok((answer, certificate))
     }
 
     /// A request on the held connection, opened and signed in when there is none. A connection that
@@ -543,11 +596,12 @@ impl Transport {
             let fresh = probe || !open;
             let mut third: Option<Secret> = None;
             if fresh {
-                state.unsigned = false;
+                (state.unsigned, state.certificate) = (false, None);
                 let held = state.connection.take().filter(|_| probe);
                 match self.ntlm_open(credentials, request, held, state.no_other)? {
                     Ok((connection, secret)) => {
                         third = Some(secret);
+                        state.certificate = self.certificate_of(&connection, request.url());
                         state.connection = Some(connection);
                     }
                     // That answer is the run's.

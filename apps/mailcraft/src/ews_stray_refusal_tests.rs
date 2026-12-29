@@ -130,14 +130,100 @@ fn a_server_that_shows_another_certificate_is_not_sent_the_password_again() {
         taken(&known, &request, b"the one it had");
         assert_eq!(first.send(&request).unwrap().status(), 401);
         assert_eq!(refused(&server), 1);
-        // Another one on the new connection.
+        // Another one on the new connection, for a request and for a stream.
         let (second, request) = transport(&server, &known);
+        let shows = || vec![b"the one it had".to_vec(), b"another".to_vec()];
         taken(&known, &request, b"the one it had");
-        second.sign_in.lock().unwrap().scheme = Some(if mode == Mode::Ntlm { Scheme::Ntlm } else { Scheme::Basic });
-        second.sign_in.lock().unwrap().certificate = Some(b"the one it had".to_vec());
+        *second.shows.lock().unwrap() = shows();
         assert_eq!(second.send(&request).unwrap().status(), 401);
         assert_eq!(refused(&server), 1);
+        taken(&known, &request, b"the one it had");
+        *second.shows.lock().unwrap() = shows();
+        assert_eq!(listen(&second, &request, &mut || {}), 401);
+        assert_eq!(refused(&server), 1);
     }
+}
+
+/// The status of a stream asked for with `request`; `begun` is called at its first piece.
+fn listen(transport: &Transport, request: &HttpRequest, begun: &mut dyn FnMut()) -> u16 {
+    let (long, mut first) = (Duration::from_secs(20), true);
+    let answer = transport.stream(request, long, long, &|| false, &mut |_| {
+        if std::mem::take(&mut first) {
+            begun();
+        }
+        true
+    });
+    answer.unwrap().status()
+}
+
+/// Whether the next refusal of `request` on a connection that shows `certificate` is worth a try,
+/// which the server then takes.
+fn worth_a_try(known: &Arc<SignIns>, request: &HttpRequest, certificate: &[u8]) -> bool {
+    let asked = known.asking(request.url(), request.field("authorization").unwrap());
+    match known.refused(&asked, Some(certificate), false, Instant::now()) {
+        Refusal::TryOnce(trial) => {
+            trial.taken();
+            true
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn the_certificate_that_counts_is_the_one_the_password_went_to() {
+    for mode in MODES {
+        for stream in [false, true] {
+            let (server, known) = (serve(mode), Arc::<SignIns>::default());
+            server.misbehaves.lock().unwrap().chunked = true;
+            let (transport, request) = transport(&server, &known);
+            // The connections before this one, the one that learned how to sign in too, showed another.
+            {
+                let mut state = transport.sign_in.lock().unwrap();
+                state.scheme = Some(if mode == Mode::Ntlm { Scheme::Ntlm } else { Scheme::Basic });
+                state.certificate = Some(b"an earlier one".to_vec());
+            }
+            *transport.shows.lock().unwrap() = vec![b"its own".to_vec()];
+            let status = if stream { listen(&transport, &request, &mut || {}) } else { transport.send(&request).unwrap().status() };
+            assert_eq!(status, 200);
+            assert!(worth_a_try(&known, &request, b"its own"), "{stream}");
+            assert!(!worth_a_try(&known, &request, b"an earlier one"), "{stream}");
+        }
+    }
+}
+
+#[test]
+fn a_watch_that_meets_one_stray_refusal_after_another_goes_on() {
+    for mode in MODES {
+        let (server, known) = (serve(mode), Arc::<SignIns>::default());
+        server.misbehaves.lock().unwrap().chunked = true;
+        let (transport, request) = transport(&server, &known);
+        assert_eq!(transport.send(&request).unwrap().status(), 200);
+        // Nothing but streams from here on, as the background watch has it. The first is taken as
+        // soon as it begins.
+        let mut at_once = false;
+        assert_eq!(listen(&transport, &request, &mut || at_once = worth_a_try(&known, &request, b"")), 200);
+        assert!(at_once);
+        for _ in 0..2 {
+            server.misbehaves.lock().unwrap().stray = 1;
+            let mut at_once = false;
+            assert_eq!(listen(&transport, &request, &mut || at_once = !known_is_being_tried(&known, &request)), 200);
+            assert!(at_once, "the try is over when the stream begins");
+            assert_eq!(refused(&server), 1);
+        }
+        // The password is changed: NTLM's directory took it a moment ago, and gets the refusal and
+        // the one more try. With Basic the two tries of the half hour are used up: three in all.
+        server.misbehaves.lock().unwrap().changed = true;
+        assert_eq!(listen(&transport, &request, &mut || {}), 401);
+        assert_eq!(refused(&server), if mode == Mode::Ntlm { 2 } else { 1 });
+        // Whoever is still about gets no try.
+        assert_eq!(listen(&transport, &request, &mut || {}), 401);
+        assert_eq!(refused(&server), 1);
+    }
+}
+
+/// Whether somebody is trying the sign-in of `request` just now.
+fn known_is_being_tried(known: &Arc<SignIns>, request: &HttpRequest) -> bool {
+    known.is_trying(&known.asking(request.url(), request.field("authorization").unwrap()))
 }
 
 #[test]

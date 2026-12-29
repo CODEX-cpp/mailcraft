@@ -15,10 +15,13 @@
 //!   account with the same server, user name and password shares that one try. A run refused while
 //!   another tries, or by an answer older than that try, sends nothing and forgets nothing: it
 //!   ends as one that couldn't reach the server.
-//! - The next try needs a sign-in taken after the last. With Basic, a server may take one from
-//!   memory without asking its directory, so there it is [`MOST_BASIC_TRIES`] in half an hour too.
+//! - The next try needs a sign-in taken after the last one, and after every refusal since: what the
+//!   last try itself was answered will do, unless another run was refused meanwhile. A request
+//!   whose answer comes little by little is taken when the answer begins. With Basic, a server may
+//!   take a sign-in from memory without asking its directory, so there it is
+//!   [`MOST_BASIC_TRIES`] in half an hour too, whatever was taken in between.
 //! - It never goes where the sign-in wasn't taken: another server, another address of this one, or
-//!   one that shows another certificate.
+//!   one that shows another certificate than the connection did that the sign-in was taken on.
 //!
 //! What is kept is a number made of the server, the user name and the password with a key of this run
 //! of the program, in memory alone: neither the password nor the name can be read from it, and
@@ -74,7 +77,8 @@ struct Known {
     addresses: Vec<(String, Vec<u8>)>,
     /// It is being tried once more.
     trying: bool,
-    /// When the last such try was over without a refusal, and when the last refusal counted.
+    /// When the last such try was over without a refusal, and when the last refusal came that no
+    /// try followed.
     tried: u64,
     refused: u64,
     /// The tries with Basic in the last half hour.
@@ -109,11 +113,15 @@ impl SignIns {
     /// A request to `url` with `authorization` (the Basic credential: the user name and the password,
     /// however the server is signed in to) is about to go.
     pub(crate) fn asking(&self, url: &str, authorization: &str) -> Asked {
-        let url = url.to_ascii_lowercase();
-        let host = url.find("://").map_or(0, |at| at.saturating_add(3));
-        let end = url.get(host..).and_then(|rest| rest.find('/')).map_or(url.len(), |at| host.saturating_add(at));
-        let (server, address) = url.split_at_checked(end).unwrap_or((&url, ""));
-        Asked { sign_in: self.key.hash_one((server, authorization)), address: address.to_owned(), began: self.kept().now }
+        // (No request goes to an address that isn't one.)
+        let (server, address) = mailcraft_net::https::server_and_path(url).unwrap_or_else(|| (url.to_owned(), String::new()));
+        Asked { sign_in: self.key.hash_one((server, authorization)), address: address.to_ascii_lowercase(), began: self.kept().now }
+    }
+
+    /// Whether the sign-in of `asked` is being tried once more just now.
+    #[cfg(test)]
+    pub(crate) fn is_trying(&self, asked: &Asked) -> bool {
+        self.kept().known.get(&asked.sign_in).is_some_and(|known| known.trying)
     }
 
     /// The server took the sign-in of `asked`, showing `certificate`.
@@ -147,6 +155,11 @@ impl SignIns {
         let Some((_, shown)) = known.addresses.iter().find(|(address, _)| *address == asked.address) else { return Refusal::Counts };
         let same = certificate == Some(shown.as_slice());
         if known.trying || asked.began < known.tried {
+            // (One more refusal at the directory all the same: no other try before the sign-in is
+            // taken again.)
+            known.good = false;
+            known.refused = now;
+            kept.now = now;
             return Refusal::Unclear;
         }
         known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
@@ -162,18 +175,31 @@ impl SignIns {
             known.basic.push(at);
         }
         let certificate = shown.clone();
+        let began = kept.now;
         drop(kept);
-        Refusal::TryOnce(Trial { known: self.clone(), sign_in: asked.sign_in, certificate, refused: false })
+        Refusal::TryOnce(Trial { known: self.clone(), sign_in: asked.sign_in, certificate, began, became: Became::Nothing })
     }
 }
 
-/// The one more try of a sign-in. It is over when this is dropped, whatever became of it.
+/// What became of the one more try.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Became {
+    /// No answer, or one that says nothing of the password.
+    Nothing,
+    Taken,
+    Refused,
+}
+
+/// The one more try of a sign-in. It is over when this is dropped, whatever became of it, and what
+/// did is noted in the same step: nobody else's answer comes between.
 pub(crate) struct Trial {
     known: Arc<SignIns>,
     sign_in: u64,
     /// The certificate the server showed when it took the sign-in.
     certificate: Vec<u8>,
-    refused: bool,
+    /// What had happened when it began.
+    began: u64,
+    became: Became,
 }
 
 impl Trial {
@@ -184,7 +210,12 @@ impl Trial {
 
     /// The server refused it again: the password was turned down.
     pub(crate) fn refused(mut self) {
-        self.refused = true;
+        self.became = Became::Refused;
+    }
+
+    /// The server took it: the next refusal is worth a try again, unless there was one meanwhile.
+    pub(crate) fn taken(mut self) {
+        self.became = Became::Taken;
     }
 }
 
@@ -194,10 +225,11 @@ impl Drop for Trial {
         let now = kept.next();
         if let Some(known) = kept.known.get_mut(&self.sign_in) {
             known.trying = false;
-            if self.refused {
+            if self.became == Became::Refused {
                 known.refused = now;
             } else {
                 known.tried = now;
+                known.good = self.became == Became::Taken && known.refused <= self.began;
             }
         }
     }

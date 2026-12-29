@@ -85,6 +85,9 @@ pub struct Response {
     pub dav: Vec<String>,
     /// `ETag`, as written; none when it was longer than a token should be.
     pub etag: Option<String>,
+    /// From [`send`] and [`send_with`], whose connection nobody else sees: the hash of the
+    /// certificate the server showed on it, as [`Connection::end_point_hash`] says it.
+    pub end_point_hash: Option<Vec<u8>>,
 }
 
 impl std::fmt::Debug for Response {
@@ -120,7 +123,9 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
     }
     let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
     match http::request_with(&url, &http_request, Some(config)) {
-        Ok(reply) => Ok(response(reply)),
+        Ok((reply, certificate)) => {
+            Ok(Response { end_point_hash: certificate.and_then(|certificate| cert::end_point_hash(&certificate)), ..response(reply) })
+        }
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
         Err(other) => Err(other),
@@ -393,7 +398,17 @@ fn response(reply: http::Reply) -> Response {
         content_type: reply.content_type,
         dav: reply.dav,
         etag: reply.etag,
+        end_point_hash: None,
     }
+}
+
+/// The server and the path of an address: the server written one way whatever the address says of
+/// it (`https://Mail.example.org` and `https://mail.example.org:443` are one), the path as it is.
+/// None for an address no request goes to.
+pub fn server_and_path(url: &str) -> Option<(String, String)> {
+    let url = Url::parse(url).ok()?;
+    let (secure, host, port) = url.server();
+    Some((format!("{}://[{host}]:{port}", if secure { "https" } else { "http" }), url.path))
 }
 
 /// Whether an error of [`send`] says that the answer didn't come in the time it had.

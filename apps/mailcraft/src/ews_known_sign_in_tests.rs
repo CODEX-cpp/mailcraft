@@ -37,7 +37,9 @@ fn only_a_sign_in_that_was_taken_is_tried_once_more() {
         assert!(matches!(refuse(&known, url, ADA), Refusal::Counts), "{url}");
     }
     // None of these took anything from it, and the letters of an address don't matter.
-    let Refusal::TryOnce(trial) = refuse(&known, "https://MAIL.example.org/ews/exchange.asmx", ADA) else { panic!("it is tried") };
+    // Nor does the usual port, written out: one server, and one try for all of them.
+    let Refusal::TryOnce(trial) = refuse(&known, "https://MAIL.example.org:443/ews/exchange.asmx", ADA) else { panic!("it is tried") };
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Unclear));
     trial.refused();
     assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "refused twice in a row: it counts");
     // Taken again (the owner typed the same one once more): as at first.
@@ -65,6 +67,30 @@ fn everybody_refused_at_once_shares_the_one_try() {
     assert!(matches!(refused(&late), Refusal::Counts), "the password was turned down for everybody");
     // An old answer doesn't make it good again.
     known.taken(&late, CERTIFICATE);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+}
+
+#[test]
+fn a_try_that_was_taken_earns_the_next_unless_somebody_was_refused_meanwhile() {
+    let known = known();
+    take(&known, URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("it is tried") };
+    trial.taken();
+    // Taken: the next one is tried too. This time another run is refused while it is.
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("tried again") };
+    let before = known.asking(URL, ADA);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Unclear));
+    trial.taken();
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "refused since the last that was surely taken");
+    // Nor does an answer from before that refusal earn it, and one from after does.
+    known.taken(&before, CERTIFICATE);
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
+    take(&known, URL, ADA);
+    let late = known.asking(URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("tried again") };
+    trial.taken();
+    // The same for a refusal that comes only after the try, to a request from before it.
+    assert!(matches!(known.refused(&late, Some(CERTIFICATE), false, Instant::now()), Refusal::Unclear));
     assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
 }
 

@@ -58,6 +58,8 @@ pub(crate) struct Misbehaviour {
     pub(crate) changed: bool,
     /// How many sign-ins with a password this server refused for either reason.
     pub(crate) refused: usize,
+    /// Answers in chunks, as `GetStreamingEvents` is answered.
+    pub(crate) chunked: bool,
 }
 
 impl Misbehaviour {
@@ -225,6 +227,11 @@ fn connection(
         if proceed && body.is_empty() && mode == Mode::Ntlm {
             write_answer(&mut stream, 401, &offered, b"", true)?;
             continue;
+        }
+        if misbehaves.lock().unwrap().chunked {
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<x/>\r\n4\r\n<y/>\r\n0\r\n\r\n")?;
+            return stream.flush();
         }
         let secret = if mode == Mode::Basic { Secret::new(&authorization) } else { Secret::new(&standin.state().authorization) };
         let request = HttpRequest::soap(url, &secret, String::from_utf8_lossy(&body).into_owned()).unwrap();

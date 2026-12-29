@@ -121,12 +121,18 @@ impl Url {
     /// Whether `other` is the same server spoken to in the same way: the same host, the same
     /// port, encrypted or not alike. What is sent to the one (a token) may then go to the other.
     pub(crate) fn same_server(&self, other: &Url) -> bool {
-        let port = |url: &Url| match (url.port, url.secure) {
+        self.server() == other.server()
+    }
+
+    /// The server alone, written one way however the address says it: encrypted or not, the host
+    /// in small letters, and the port, the usual one too.
+    pub(crate) fn server(&self) -> (bool, String, u16) {
+        let port = match (self.port, self.secure) {
             (0, true) => 443,
             (0, false) => 80,
             (port, _) => port,
         };
-        self.secure == other.secure && self.host.eq_ignore_ascii_case(&other.host) && port(self) == port(other)
+        (self.secure, self.host.to_ascii_lowercase(), port)
     }
 }
 
@@ -367,14 +373,20 @@ fn send(url: &Url, method: &str, headers: &[(&str, &str)], body: Option<&str>, p
 /// request going out and the answer coming back. Only a body too large to go up in that time
 /// at the slowest speed that is put up with gets more.
 pub(crate) fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetError> {
-    request_with(url, request, None)
+    request_with(url, request, None).map(|(reply, _)| reply)
 }
 
-/// [`request`] over a connection whose TLS settings are `tls` (`None`: the usual ones).
-pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<std::sync::Arc<rustls::ClientConfig>>) -> Result<Reply, NetError> {
+/// [`request`] over a connection whose TLS settings are `tls` (`None`: the usual ones), with the
+/// certificate the server showed on it (its DER; none when it isn't TLS).
+pub(crate) fn request_with(
+    url: &Url,
+    request: &Request<'_>,
+    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+) -> Result<(Reply, Option<Vec<u8>>), NetError> {
     check_method(request.method)?;
     let mut stream = connect_with(url, request.patience, tls)?;
-    exchange(&mut stream, url, request, false).map(|(reply, _)| reply)
+    let (reply, _) = exchange(&mut stream, url, request, false)?;
+    Ok((reply, stream.server_certificate()))
 }
 
 /// A method is a short word in capitals, and nothing else is sent as one.
