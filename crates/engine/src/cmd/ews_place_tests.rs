@@ -204,3 +204,42 @@ fn a_message_too_large_for_the_server_goes_back_and_is_said() {
     let said = format!("{:?}", s.graph_said);
     assert!(said.contains("Couldn't move 'Kickoff' to Filed: it is too large for the server to take."), "{said}");
 }
+
+/// #2181 review: moved to On this computer and back into its account, a message is the one its
+/// server still has: nothing is made there a second time, whether it is whole here or not.
+#[test]
+fn a_message_moved_to_this_computer_and_back_is_its_servers_again() {
+    for whole in [true, false] {
+        let (mut s, first, a, _) = setup();
+        let m = s.mailbox.message_mut(a).unwrap();
+        m.unfetched = !whole;
+        if whole {
+            m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+        }
+        let mail = s.mailbox.messages.len();
+        let inbox = s.mailbox.message(a).unwrap().folder;
+        let projects = s.mailbox.folder_by_server(first, "F5").unwrap();
+        let local = s.mailbox.local_account();
+        let kept = s.mailbox.add_folder(local, None, "Kept").unwrap();
+        for back in [inbox, projects] {
+            s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+            assert_eq!(s.mailbox.message(a).unwrap().account, local, "whole: {whole}");
+            let asked = ews_mail_request(&s, first, false).unwrap();
+            assert!(asked.places.is_empty() && asked.messages.is_empty(), "whole: {whole}: {:?}", asked.messages);
+
+            s.run("mail.move", &json!({"ids": [a], "folder": back})).unwrap();
+            let m = s.mailbox.message(a).unwrap();
+            assert_eq!((m.account, m.folder, m.unfetched), (first, back, !whole));
+            assert_eq!(m.server.as_ref().map(|x| x.id.as_str()), Some("A1"), "whole: {whole}");
+            assert!(m.moving_out.is_none() && s.mailbox.messages.len() == mail);
+            let asked = ews_mail_request(&s, first, false).unwrap();
+            assert!(asked.places.is_empty(), "whole: {whole}: made a second time: {:?}", asked.places);
+            // Into another folder than its server has it in, it is moved there by its own id.
+            match asked.messages.as_slice() {
+                [] => assert_eq!(back, inbox),
+                [MessageChange::Move { id, to, .. }] => assert_eq!((id.as_str(), to.as_str(), back), ("A1", "F5", projects)),
+                other => panic!("whole: {whole}: {other:?}"),
+            }
+        }
+    }
+}
