@@ -611,6 +611,31 @@ mod in_step {
         assert!(s.rows().iter().any(|r| r.members.contains(&budget)), "found all the same");
     }
 
+    /// #3547: mail deleted while its words were left on the disk unread (by the command line, say)
+    /// takes them with it, also when no list is drawn: the window opened hidden.
+    #[test]
+    fn words_of_mail_gone_since_leave_the_disk_with_no_list_drawn() {
+        let tmp = Temp::new("hidden");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        let rota = id_of(&s, "Rota");
+        assert_eq!(finds(&mut s, "nightingale"), [rota]);
+        drop(s);
+        let mut mb = crate::store::open(&path).unwrap().mailbox;
+        mb.messages.remove(&rota);
+        crate::store::save(&path, &mb).unwrap();
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        while !s.words_checked() {
+            std::thread::yield_now();
+        }
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words(), "as the window's look out of sight does");
+        let words = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(!words.windows(11).any(|w| w == b"nightingale"));
+        assert!(words.windows(7).any(|w| w == b"zymurgy"), "the others stay");
+    }
+
     #[test]
     fn removing_an_account_takes_its_words_off_the_disk() {
         let tmp = Temp::new("account");

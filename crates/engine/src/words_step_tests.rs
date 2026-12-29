@@ -125,10 +125,22 @@ fn an_index_read_back_is_in_step_but_for_what_changed_since() {
     as_a_look_at_every_message_leaves(&words, &mb, "read back");
     drop(words);
     assert!(keeps_well(&file, &mb.messages, &[]));
+    assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
     // A message whose words the file has as they were (a text since Encrypted, a file taken off it).
     std::sync::Arc::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
     assert!(!keeps_well(&file, &mb.messages, &[]));
-    assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
+    // Read then, the words it had leave the disk, whether it is read in at once or by the background,
+    // and whether or not a search came while the background was at it.
+    let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+    assert!(holds(b"week2500"), "the words it had");
+    let mut words = Words::open_of(&path, &mb);
+    words.in_step(&mb, &none);
+    words.wait();
+    words.in_step(&mb, &none);
+    assert!(words.complete() && !holds(b"week2500") && holds(b"week2501"));
+    as_a_look_at_every_message_leaves(&words, &mb, "without what it was");
+    drop(words);
+    assert!(keeps_well(&file, &mb.messages, &[]));
 }
 
 #[test]
@@ -191,7 +203,7 @@ fn a_message_the_background_writes_after_its_chunk_was_held_is_looked_at_again()
     words.shared.building.store(false, Ordering::Relaxed);
     assert!(words.held.contains_key(&mailcraft_model::Messages::chunk_key(id)));
     // The background then writes what it had.
-    build(&words.shared, &file, move |_, _| vec![std::sync::Arc::new(had)], false);
+    build(&words.shared, &file, move |_| vec![std::sync::Arc::new(had)], false);
     let step = words.in_step(&mb, &none);
     assert_eq!(step.read, 1, "the message is read again as it is");
     as_a_look_at_every_message_leaves(&words, &mb, "after the background wrote an older version");

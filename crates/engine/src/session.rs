@@ -3736,6 +3736,8 @@ impl Session {
             }
             if !check.join().unwrap_or(false) && self.path.as_ref() == Some(&path) {
                 self.wake_words();
+                // (Here, not at the next list: with the window out of sight none is drawn.)
+                self.words_in_step(false);
             }
         }
         true

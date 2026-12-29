@@ -1410,6 +1410,11 @@ struct Shared {
     total: AtomicUsize,
     /// The background is reading (its file, or messages).
     building: AtomicBool,
+    /// The background has compared the file with the mailbox (or won't).
+    compared: AtomicBool,
+    /// The file holds what a message was before it changed while the file was closed: those words
+    /// are to leave the disk at the next [`Words::in_step`] with the background done.
+    replaced: AtomicBool,
     /// The chunks of the mailbox the background found the file to hold as they are, with how many
     /// messages of each, for the next [`Words::in_step`] not to look into them. Locked only with
     /// `index` held.
@@ -1462,20 +1467,21 @@ impl Words {
     #[cfg(test)]
     pub fn open(mailbox: &Path, messages: Vec<Arc<Message>>) -> Words {
         let mut words = Words::unread(mailbox);
-        words.build(move |_, _| messages, true);
+        words.build(move |_| messages, true);
         words
     }
 
     /// The word index of the mailbox `mb` kept at `mailbox`, read from beside it in the background,
     /// and then the messages it hasn't got as they are read into it, newest first. A file that
     /// can't be used is thrown away and the index starts empty. The background compares the file
-    /// with the mailbox too, a chunk of mail at a time, before the index answers: whoever asks for it
-    /// ([`Words::in_step`]) goes over what changed since alone (#3548 review).
+    /// with the mailbox too, a chunk of mail at a time: whoever asks for the index once that is done
+    /// ([`Words::in_step`]) goes over what changed since alone (#3548 review), and who asks before is
+    /// answered all the same, by going over it.
     pub fn open_of(mailbox: &Path, mb: &Mailbox) -> Words {
         let mut words = Words::unread(mailbox);
         words.archives = mb.online_archives();
         let (messages, archives) = (mb.messages.clone(), words.archives.clone());
-        words.build(move |index, shared| missing_from(index, &messages, &archives, shared), true);
+        words.build(move |shared| missing_from(&messages, &archives, shared), true);
         words
     }
 
@@ -1487,6 +1493,8 @@ impl Words {
             total: AtomicUsize::new(0),
             whole: std::sync::Mutex::new(Vec::new()),
             building: AtomicBool::new(true),
+            compared: AtomicBool::new(false),
+            replaced: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             finished: AtomicU64::new(0),
             written: std::sync::Mutex::new(Vec::new()),
@@ -1508,8 +1516,8 @@ impl Words {
     }
 
     /// Read the messages `of` gives into the index on the background's thread (its file first,
-    /// `open`; `of` is asked once it is read, before anybody else sees it).
-    fn build(&mut self, of: impl FnOnce(&mut Index, &Shared) -> Vec<Arc<Message>> + Send + 'static, open: bool) {
+    /// `open`; `of` is asked once it is read).
+    fn build(&mut self, of: impl FnOnce(&Shared) -> Vec<Arc<Message>> + Send + 'static, open: bool) {
         let shared = self.shared.clone();
         let mailbox = self.worker_mailbox.clone();
         shared.done.store(0, Ordering::Relaxed);
@@ -1567,7 +1575,7 @@ impl Words {
     /// Whether the index holds every message of the mailbox as it was when it was last brought
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
-        !self.building() && self.left == 0 && self.lock().is_some()
+        !self.building() && self.left == 0 && !self.shared.replaced.load(Ordering::Relaxed) && self.lock().is_some()
     }
 
     /// Ask the worker to stop without joining it.
@@ -1586,12 +1594,12 @@ impl Words {
         }
     }
 
-    /// Wait for the index's file to be read, `most` at the longest: a search that brings back an
+    /// Wait for the index's file to be read and compared with the mailbox, `most` at the longest: a search that brings back an
     /// index let go of is answered from it, rather than from the messages one by one (#3547). (What
     /// came since is read into it afterwards.)
     pub fn wait_at_most(&mut self, most: std::time::Duration) {
         let began = std::time::Instant::now();
-        while self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.lock().is_none() && began.elapsed() < most {
+        while self.thread.as_ref().is_some_and(|t| !t.is_finished()) && !self.shared.compared.load(Ordering::Relaxed) && began.elapsed() < most {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
@@ -1677,6 +1685,9 @@ impl Words {
                     index.remove(id);
                 }
             }
+            if first && left.iter().any(|(m, _)| index.slot_of(m.id).is_some()) {
+                self.shared.replaced.store(true, Ordering::Relaxed);
+            }
             if building || left.len() > READ_NOW_MOST {
                 for (m, _) in &left {
                     if index.slot_of(m.id).is_some() {
@@ -1725,7 +1736,10 @@ impl Words {
             }
             // Mail gone while the file was closed: its words leave the disk now, as an account
             // removed here does, not only once enough has been taken out.
-            if gone_account || (first && went) || index.wants_compacting() {
+            // So do those of a message that was another then (a draft since Encrypted, a file taken off
+            // it), once what it is now has been read in.
+            let replaced = !building && self.shared.replaced.swap(false, Ordering::Relaxed);
+            if gone_account || (first && went) || replaced || index.wants_compacting() {
                 index.compact();
             } else {
                 index.flush();
@@ -1733,7 +1747,7 @@ impl Words {
         }
         if !later.is_empty() {
             self.wait();
-            self.build(move |_, _| later, false);
+            self.build(move |_| later, false);
         }
         self.left = out.left;
         out
@@ -1754,21 +1768,28 @@ impl Drop for Words {
     }
 }
 
-/// The messages of `messages` that `index`, just read from its file, hasn't got as they are; the
-/// chunks it holds whole are noted for [`Words::in_step`].
-fn missing_from(index: &mut Index, messages: &mailcraft_model::Messages, archives: &[Id], shared: &Shared) -> Vec<Arc<Message>> {
+/// The messages of `messages` that the index, just read from its file, hasn't got as they are; the
+/// chunks it holds whole are noted for [`Words::in_step`]. The index is held for a chunk at a time,
+/// and not while the mail is worked on: a search meanwhile is answered.
+fn missing_from(messages: &mailcraft_model::Messages, archives: &[Id], shared: &Shared) -> Vec<Arc<Message>> {
     let mut missing = Vec::new();
     let mut whole = Vec::new();
     for (key, chunk) in messages.chunks() {
         if shared.cancel.load(Ordering::Relaxed) {
             break;
         }
+        let marked: Vec<(&Arc<Message>, u64)> = chunk.values().filter(|m| !archives.contains(&m.account)).map(|m| (m, fingerprint(m))).collect();
+        let mut guard = lock(&shared.index);
+        let Some(index) = guard.as_mut() else { break };
         let (mut here, before) = (0usize, missing.len());
-        for m in chunk.values().filter(|m| !archives.contains(&m.account)) {
-            if index.current(m.id, fingerprint(m)) {
+        for (m, fp) in marked {
+            if index.current(m.id, fp) {
                 index.note_seen(m);
                 here = here.saturating_add(1);
             } else {
+                if index.slot_of(m.id).is_some() {
+                    shared.replaced.store(true, Ordering::Relaxed);
+                }
                 missing.push(m.clone());
             }
         }
@@ -1776,6 +1797,7 @@ fn missing_from(index: &mut Index, messages: &mailcraft_model::Messages, archive
             whole.push((*key, Arc::downgrade(chunk), here));
         }
     }
+    let _held = lock(&shared.index);
     *lock(&shared.whole) = whole;
     missing
 }
@@ -1889,18 +1911,13 @@ fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
 /// The background's work: the file read (`open`), then each of the messages `of` gives the index hasn't got as
 /// it is read into it, newest first, a batch at a time. Only one body is in memory at a time, and
 /// the content cache is left alone.
-fn build(shared: &Shared, mailbox: &Path, of: impl FnOnce(&mut Index, &Shared) -> Vec<Arc<Message>>, open: bool) {
-    let mut messages = if open {
-        let Some(mut index) = open_or_new(&crate::store::words_file(mailbox), &shared.cancel) else { return };
-        let messages = of(&mut index, shared);
+fn build(shared: &Shared, mailbox: &Path, of: impl FnOnce(&Shared) -> Vec<Arc<Message>>, open: bool) {
+    if open {
+        let Some(index) = open_or_new(&crate::store::words_file(mailbox), &shared.cancel) else { return };
         *lock(&shared.index) = Some(index);
-        messages
-    } else {
-        match lock(&shared.index).as_mut() {
-            Some(index) => of(index, shared),
-            None => return,
-        }
-    };
+    }
+    let mut messages = of(shared);
+    shared.compared.store(true, Ordering::Relaxed);
     shared.total.store(messages.len(), Ordering::Relaxed);
     if shared.cancel.load(Ordering::Relaxed) {
         return;
