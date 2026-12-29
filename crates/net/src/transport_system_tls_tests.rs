@@ -145,11 +145,10 @@ const WRONG: &str = "\
      0OoebFY5p0AUfgO5kPayPHgPISlkAnaRpx5DQfTlm09A5P4m0A03s6E8XzBnZkOILhoG1TXoye5UI6eQpMjWlaAfAkn1g3JIiKEtOW14K65BufJauvL72NZ0\
      aq/Mgakjiw==";
 
-/// A check of a certificate that takes any, or none, and counts how often it was asked.
+/// A check of a certificate that takes any, and counts how often it was asked.
 #[cfg(windows)]
 #[derive(Debug)]
 struct Check {
-    takes: bool,
     asked: AtomicUsize,
 }
 
@@ -164,7 +163,7 @@ impl ServerCertVerifier for Check {
         _: rustls::pki_types::UnixTime,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
         self.asked.fetch_add(1, Ordering::SeqCst);
-        if self.takes { Ok(rustls::client::danger::ServerCertVerified::assertion()) } else { Err(rustls::CertificateError::UnknownIssuer.into()) }
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
     }
 
     fn verify_tls12_signature(
@@ -217,20 +216,19 @@ fn impostor(mut peer: TcpStream) {
 }
 
 /// #2934 review: whoever cuts two connections and answers the third with older encryption brings no
-/// question up: not with a certificate that is the wrong one, nor with one the check takes but whose
-/// key they haven't (the server's own can be shown by anybody).
+/// question up, not even with a certificate the check would take (the server's own can be shown by
+/// anybody): without its key the handshake never ends, and the certificate is looked at only then.
 #[cfg(windows)]
 #[test]
 fn somebody_on_the_network_can_not_bring_the_question_up() {
-    for takes in [false, true] {
-        let (server, connections) = serving(|n, peer| if n < 2 { drop(peer) } else { impostor(peer) });
-        let (config, _) = crate::tls::pinned_config(None).unwrap();
-        let check = Arc::new(Check { takes, asked: AtomicUsize::new(0) });
-        let patience = Patience { handshake: Duration::from_secs(10), ..Patience::default() };
-        let ended = open_with(&server, Service::Http, &patience, Some(Tls::new(config, check.clone(), OlderEncryption::Ask)));
-        assert!(matches!(ended, Err(NetError::Tls { .. })), "takes: {takes}");
-        assert_eq!((settled(&connections), check.asked.load(Ordering::SeqCst)), (3, 1), "takes: {takes}: the certificate was looked at");
-    }
+    let (server, connections) = serving(|n, peer| if n < 2 { drop(peer) } else { impostor(peer) });
+    let (config, _) = crate::tls::pinned_config(None).unwrap();
+    let check = Arc::new(Check { asked: AtomicUsize::new(0) });
+    let patience = Patience { handshake: Duration::from_secs(10), ..Patience::default() };
+    let ended = open_with(&server, Service::Http, &patience, Some(Tls::new(config, check.clone(), OlderEncryption::Ask)));
+    assert!(matches!(ended, Err(NetError::Tls { .. })), "the owner is asked nothing");
+    assert_eq!(settled(&connections), 3, "the system's TLS was tried");
+    assert_eq!(check.asked.load(Ordering::SeqCst), 0, "the handshake never came to its end");
 }
 
 /// A watched read of a system TLS connection lets Schannel read the socket once (#1881): a
