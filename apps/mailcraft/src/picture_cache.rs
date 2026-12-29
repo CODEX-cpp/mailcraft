@@ -48,7 +48,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mailcraft_engine::store::{Digest, create_private_dir_all, create_private_replacing, make_private};
+use mailcraft_engine::store::{Digest, create_private_dir_all, create_private_replacing, make_private, open_own};
 
 /// The folder's name, in the settings folder.
 pub const FOLDER: &str = "pictures.cache";
@@ -438,7 +438,7 @@ impl Cache {
         let there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == bytes.len() as u64);
         if there(&file) {
             // Its time is renewed, so that a tidying doesn't take it for forgotten.
-            let _ = fs::OpenOptions::new().write(true).open(&file).and_then(|f| f.set_modified(SystemTime::now()));
+            let _ = open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now()));
             return Ok(());
         }
         // For the owner alone, as the mailbox is: what was read is nobody else's business.
@@ -646,14 +646,8 @@ fn open_plain_waiting(path: &Path, max: u64) -> Option<fs::File> {
 
 /// Open `path` for reading when it is a plain file (not a link) of no more than `max` bytes.
 fn open_plain(path: &Path, max: u64) -> Option<fs::File> {
-    let meta = fs::symlink_metadata(path).ok()?;
-    if !meta.file_type().is_file() || meta.len() > max {
-        return None;
-    }
-    let file = fs::File::open(path).ok()?;
-    // What was opened is what was looked at: a plain file still.
-    file.metadata().ok().filter(|meta| meta.is_file() && meta.len() <= max)?;
-    Some(file)
+    let file = open_own(path, |o| o.read(true)).ok()?;
+    file.metadata().is_ok_and(|meta| meta.len() <= max).then_some(file)
 }
 
 /// The cache as the window knows it ([`mailcraft_ui_egui::PictureCache`]).

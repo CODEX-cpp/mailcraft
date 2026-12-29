@@ -89,9 +89,7 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     }
     if fs::hard_link(path, &kept).is_err() {
         let part = named(path, BEFORE, &format!("{version}.part")).ok_or_else(|| io::Error::other("no name"))?;
-        let copied =
-            fs::copy(path, &part).and_then(|_| fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|()| fs::rename(&part, &kept));
-        if let Err(e) = copied {
+        if let Err(e) = copy(path, &part, &kept) {
             let _ = fs::remove_file(&part);
             return Err(e);
         }
@@ -111,6 +109,15 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
         }
     }
     Ok(Some(kept))
+}
+
+/// Copy the file at `path` to `kept`, whole or not at all: to `part`, renamed once it is on the disk.
+pub(crate) fn copy(path: &Path, part: &Path, kept: &Path) -> io::Result<()> {
+    let mut out = crate::store::create_private_replacing(part)?;
+    io::copy(&mut fs::File::open(path)?, &mut out)?;
+    out.sync_all()?;
+    drop(out);
+    fs::rename(part, kept)
 }
 
 /// The files beside the mailbox file `path` whose names go on from its own with `what`.

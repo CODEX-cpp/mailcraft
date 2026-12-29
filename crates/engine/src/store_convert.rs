@@ -711,7 +711,12 @@ const VOID: &str = "void";
 
 impl Marker {
     fn read(file: &Path) -> Option<Marker> {
-        let from = crate::io::regular_file(&beside(file, CONVERTING)).ok()?;
+        let at = beside(file, CONVERTING);
+        let Ok(from) = open_own(&at, |o| o.read(true)) else {
+            // (A link in its place says nothing that can be believed, and is never written through.)
+            let is_link = fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink());
+            return is_link.then(|| Marker { broken: true, ..Marker::default() });
+        };
         let mut input = std::io::BufReader::new(from.take(MARKER_MAX));
         let mut out = Marker::default();
         let (mut bytes, mut seen, mut first) = (Vec::new(), 0u64, true);
@@ -755,7 +760,7 @@ impl Marker {
 
     /// Add `lines`, on the disk before this returns.
     fn add(file: &Path, lines: &str) -> std::io::Result<()> {
-        let mut out = fs::OpenOptions::new().append(true).open(beside(file, CONVERTING))?;
+        let mut out = open_own(&beside(file, CONVERTING), |o| o.append(true))?;
         out.write_all(lines.as_bytes())?;
         out.sync_all()
     }

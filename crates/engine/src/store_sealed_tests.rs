@@ -15,6 +15,9 @@ mod tidy;
 #[path = "store_linked_tests.rs"]
 mod linked;
 
+#[path = "store_linked_files_tests.rs"]
+mod linked_files;
+
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [
     "Zanzibar-subject",

@@ -135,7 +135,7 @@ pub(super) fn refresh(dir: &Path, named: Option<u32>, at: HashMap<Digest, Loc>) 
 /// unavailable, which the reads say, and a save that failed for it would fail every time.
 fn sync_pack(dir: &Path, n: u32) -> std::io::Result<()> {
     let Some(file) = name(n).map(|name| dir.join(name)) else { return Ok(()) };
-    match fs::OpenOptions::new().append(true).open(&file) {
+    match super::open_own(&file, |o| o.append(true)) {
         Ok(f) => f.sync_data()?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             log::warn!("{}: a pack of header lines is gone", dir.display());
@@ -242,29 +242,18 @@ pub(super) fn read_at_or_why(dir: &Path, loc: Loc, r: &Ref) -> std::io::Result<O
 /// not of its not being there.
 fn open_pack(file: &Path) -> std::io::Result<Option<(fs::File, u64)>> {
     let gone = |e: std::io::Error| if e.kind() == std::io::ErrorKind::NotFound { Ok(None) } else { Err(e) };
-    #[cfg(windows)]
-    let opened = {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        // FILE_FLAG_OPEN_REPARSE_POINT: a link opens as itself, and then isn't a plain file.
-        match fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(file) {
-            Ok(f) => f,
-            Err(e) => return gone(e),
+    match fs::symlink_metadata(file) {
+        Ok(m) if m.file_type().is_file() => {}
+        Ok(_) => return Ok(None),
+        Err(e) => return gone(e),
+    }
+    match super::open_own(file, |o| o.read(true)) {
+        Ok(f) => {
+            let len = f.metadata()?.len();
+            Ok(Some((f, len)))
         }
-    };
-    #[cfg(not(windows))]
-    let opened = {
-        match fs::symlink_metadata(file) {
-            Ok(m) if m.file_type().is_file() => {}
-            Ok(_) => return Ok(None),
-            Err(e) => return gone(e),
-        }
-        match fs::File::open(file) {
-            Ok(f) => f,
-            Err(e) => return gone(e),
-        }
-    };
-    let meta = opened.metadata()?;
-    Ok(meta.file_type().is_file().then_some((opened, meta.len())))
+        Err(e) => gone(e),
+    }
 }
 
 /// The block `r` from `loc` in the open pack `file` (of that length): `None` when it isn't
@@ -322,7 +311,7 @@ pub(super) fn wipe(dir: &Path, refs: &[Ref]) -> Vec<Ref> {
         if !matches!(super::kind_within(dir, &path), Ok(Some(kind)) if kind.is_file()) {
             continue;
         }
-        let Ok(f) = fs::OpenOptions::new().read(true).write(true).open(&path) else { continue };
+        let Ok(f) = super::open_own(&path, |o| o.read(true).write(true)) else { continue };
         let Ok(on_disk) = f.metadata().map(|m| m.len()) else { continue };
         let mut file = (f, on_disk);
         let mut here = Vec::new();
@@ -521,14 +510,14 @@ impl Writer {
                 Ok(_) => return Err(std::io::Error::other("something that isn't a pack has its name")),
                 Err(_) => false,
             };
-            let mut open = fs::OpenOptions::new();
             // Appending only, never reading as well: some file systems refuse one handle both for
             // a file that is there (a Cryptomator vault, #1871). What is written is read back
             // through a handle of its own ([`Writer::append`]).
-            open.append(true).create(!there);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-            let f = open.open(&file)?;
+            let f = super::open_own(&file, |open| {
+                #[cfg(unix)]
+                std::os::unix::fs::OpenOptionsExt::mode(open, 0o600);
+                open.append(true).create(!there)
+            })?;
             self.created = !there;
             self.file = Some(f);
             return Ok(n);
@@ -544,12 +533,13 @@ impl Writer {
                 continue;
             }
             let file = self.dir.join(name(n).ok_or_else(|| std::io::Error::other("no such pack"))?);
-            let mut open = fs::OpenOptions::new();
-            open.append(true).create_new(true);
-            // Mail is private: nobody else on the machine reads it.
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-            match open.open(&file) {
+            let made = super::open_own(&file, |open| {
+                // Mail is private: nobody else on the machine reads it.
+                #[cfg(unix)]
+                std::os::unix::fs::OpenOptionsExt::mode(open, 0o600);
+                open.append(true).create_new(true)
+            });
+            match made {
                 Ok(f) => {
                     (self.pack, self.file, self.created) = (Some(n), Some(f), true);
                     return Ok(n);

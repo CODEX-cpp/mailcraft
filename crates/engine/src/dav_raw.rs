@@ -219,10 +219,7 @@ const MAX_STORED: u64 = (MAX_RAW + 2 * NAME + 1) as u64 + EXTRA;
 
 /// Opens `file` to be read when it is a plain file: nothing else is waited for, nor followed.
 fn open_plain(file: &Path) -> std::io::Result<std::fs::File> {
-    if !std::fs::symlink_metadata(file)?.is_file() {
-        return Err(std::io::Error::other("not a plain file"));
-    }
-    std::fs::File::open(file)
+    crate::store::open_own(file, |o| o.read(true))
 }
 
 /// Whether `file` is named as a document is on disk, or as one being written ([`write_cached`]): so
@@ -329,6 +326,15 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
     let mut name = link.file_name().unwrap_or_default().to_os_string();
     name.push(".dav");
     let (from, to) = (link.with_file_name(name), crate::store::dav_dir(file));
+    // (What a run that stopped half way left, in either form, also where nothing is to be brought any more.)
+    let half = crate::store::half_brought(file);
+    if half.iter().any(|dir| std::fs::symlink_metadata(dir).is_ok())
+        && let Ok(_ours) = crate::mailbox_lock::share(file)
+    {
+        for dir in &half {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
     if from == to || !matches!(root_state(&from), Ok(Root::Folder)) {
         return;
     }
@@ -337,10 +343,7 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
         Ok(Root::Folder) => Ok(()),
         Ok(Root::Missing) if vault.is_none() && std::fs::rename(&from, &to).is_ok() => return,
         Ok(Root::Missing) => {
-            let mut part = to.clone().into_os_string();
-            part.push(".bringing");
-            let part = PathBuf::from(part);
-            // (What a run that stopped half way left, too.)
+            let part = crate::store::bringing(&to);
             let clear = || std::fs::remove_dir_all(&part).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
             let made = clear().and_then(|()| copy_all(&from, &part, None, vault)).and_then(|()| match root_state(&part)? {
                 Root::Missing => Ok(()),

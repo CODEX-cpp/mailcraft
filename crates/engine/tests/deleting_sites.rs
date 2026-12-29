@@ -5,8 +5,14 @@
 //! `store::remove_within`, which looks at every step on the way to it
 //! (`crates/engine/src/store_linked_tests.rs` runs each of those ways).
 //!
-//! It counts calls written out (`fs::remove_file(…)`) and no more: it doesn't see a file renamed over
-//! another (`fs::rename`), one written over, or a function that removes handed on by its name.
+//! So is every place that opens or writes a file by its name itself: a file beside a mailbox, or in its
+//! folders, that is written into where it is goes through `store::open_own`, which opens a plain file and
+//! never a link (`crates/engine/src/store_linked_files_tests.rs`); a new one is made by
+//! `store::create_private` or `store::write_atomic`.
+//!
+//! It counts calls written out (`fs::remove_file(…)`, `OpenOptions::new(…)`) and no more: it doesn't see a
+//! file renamed over another (`fs::rename`, which takes a link's place and never follows it), or a function
+//! handed on by its name.
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +23,11 @@ const REMOVING: &[(&str, usize, &str)] = &[
         9,
         "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied",
     ),
-    ("crates/engine/src/dav_raw.rs", 6, "the temporary just written; the whole folder of an account let go of or brought, itself looked at"),
+    (
+        "crates/engine/src/dav_raw.rs",
+        7,
+        "the temporary just written; what was brought half way, by name; the whole folder of an account let go of or brought, itself looked at",
+    ),
     ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
     ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
@@ -42,6 +52,27 @@ const REMOVING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/update_flow.rs", 3, "a test"),
 ];
 
+/// What opens or writes a file by its name, following a link.
+const OPENS: &[&str] =
+    &["OpenOptions::new(", "OpenOptions::default(", "File::options(", "File::create(", "File::create_new(", "fs::write(", "fs::copy("];
+
+/// The file, how many calls of [`OPENS`] it has outside its tests, and why each needs no `store::open_own`.
+const OPENING: &[(&str, usize, &str)] = &[
+    ("crates/engine/src/store.rs", 2, "open_own itself, and create_private (a new file, never through a link)"),
+    ("crates/engine/src/import_pst.rs", 1, "the import's report beside the mailbox, a new file only"),
+    ("crates/engine/src/io.rs", 1, "reads a file named from outside"),
+    ("crates/engine/src/mark.rs", 3, "a file saved where the owner said, or a new one; the mark on it"),
+    ("crates/net/src/update_download.rs", 1, "the download, in the folder of updates in MailCraft's own data"),
+    ("apps/mailcraft/src/control_server.rs", 1, "the key file, a new file only"),
+    ("apps/mailcraft/src/desktop_icons.rs", 1, "the desktop's icons, a new file only"),
+    ("apps/mailcraft/src/install.rs", 1, "a probe where the program is, a new file only"),
+    ("apps/mailcraft/src/opened_files.rs", 1, "an opened attachment in the temporary folder, a new file only"),
+    ("apps/mailcraft/src/recent_attachments.rs", 1, "reads a shortcut of Windows'"),
+    ("apps/mailcraft/src/self_update.rs", 7, "the program itself and its updates, where it is installed or in folders made for them"),
+    // A test, in a file of its own that isn't called so.
+    ("apps/mailcraft/src/favorites_organisation_flow.rs", 1, "a test"),
+];
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (path, name) = (e.path(), e.file_name().to_string_lossy().to_string());
@@ -55,21 +86,33 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The calls in `text` that remove something, up to its inline tests (which are its last part).
-fn removing(text: &str) -> usize {
+/// The calls in `text` that remove something.
+const REMOVES: &[&str] = &["fs::remove_file(", "fs::remove_dir(", "fs::remove_dir_all("];
+
+/// How many of `calls` are in `text`, up to its inline tests (which are its last part).
+fn count(text: &str, calls: &[&str]) -> usize {
     let inline = |lines: &[&str]| {
         lines.first() == Some(&"#[cfg(test)]")
             && lines.iter().skip(1).find(|l| !l.starts_with("#[")).is_some_and(|l| l.starts_with("mod ") && l.ends_with('{'))
     };
     let lines: Vec<&str> = text.lines().collect();
     let end = (0..lines.len()).find(|n| inline(&lines[*n..])).unwrap_or(lines.len());
-    let calls =
-        |l: &&str| ["remove_file", "remove_dir", "remove_dir_all"].iter().map(|call| l.matches(&format!("fs::{call}(")).count()).sum::<usize>();
-    lines[..end].iter().filter(|l| !l.trim_start().starts_with("//")).map(calls).sum()
+    // (`AtomicFile::create` makes a new file.)
+    let in_line = |l: &&str| calls.iter().map(|call| l.replace("AtomicFile::create(", "").matches(call).count()).sum::<usize>();
+    lines[..end].iter().filter(|l| !l.trim_start().starts_with("//")).map(in_line).sum()
 }
 
 #[test]
 fn every_place_that_removes_something_is_listed() {
+    all_listed(REMOVES, REMOVING, "In a mailbox's folders use store::remove_within");
+}
+
+#[test]
+fn every_place_that_opens_a_file_to_write_is_listed() {
+    all_listed(OPENS, OPENING, "Beside a mailbox and in its folders use store::open_own, or store::create_private for a new file");
+}
+
+fn all_listed(calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let mut files = Vec::new();
     for top in ["crates", "apps"] {
@@ -80,16 +123,13 @@ fn every_place_that_removes_something_is_listed() {
     assert!(files.len() > 100, "the sources were found");
     let mut found: Vec<(String, usize)> = files
         .iter()
-        .map(|f| (f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), removing(&std::fs::read_to_string(f).unwrap())))
+        .map(|f| (f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), count(&std::fs::read_to_string(f).unwrap(), calls)))
         .filter(|(_, n)| *n > 0)
         .collect();
-    let mut listed: Vec<(String, usize)> = REMOVING.iter().map(|(f, n, _)| (f.to_string(), *n)).collect();
+    let mut listed: Vec<(String, usize)> = list.iter().map(|(f, n, _)| (f.to_string(), *n)).collect();
     found.sort();
     listed.sort();
     let new: Vec<_> = found.iter().filter(|f| !listed.contains(f)).collect();
     let old: Vec<_> = listed.iter().filter(|f| !found.contains(f)).collect();
-    assert!(
-        new.is_empty() && old.is_empty(),
-        "removals by file now: {new:?}; listed: {old:?}. In a mailbox's folders use store::remove_within; else say here why it can only be MailCraft's own"
-    );
+    assert!(new.is_empty() && old.is_empty(), "by file now: {new:?}; listed: {old:?}. {instead}; else say here why it can only be MailCraft's own");
 }

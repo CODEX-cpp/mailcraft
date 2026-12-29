@@ -330,6 +330,48 @@ proptest::proptest! {
     }
 }
 
+/// The index in use is written into its own file only: with a link in its place it goes on in memory, what
+/// the link leads to stays as it is, and nothing is made where it leads nowhere.
+#[test]
+fn a_link_in_the_place_of_the_file_in_use_is_not_written_through() {
+    for theirs in [Some(String::new()), Some("short".to_string()), Some("a long one ".repeat(5_000)), None] {
+        let tmp = Temp::new("linked");
+        let (file, elsewhere) = (tmp.file(), tmp.0.join("theirs.txt"));
+        let mut index = filled(Some(file.clone()));
+        index.flush();
+        assert!(std::fs::metadata(&file).unwrap().len() > HEADER_LEN);
+        if let Some(theirs) = &theirs {
+            std::fs::write(&elsewhere, theirs).unwrap();
+        }
+        std::fs::remove_file(&file).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+        // (Where this user may make one.)
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&elsewhere, &file).is_err() {
+            return;
+        }
+        let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+        index.insert(Doc::of(&m, &m.body.text), None);
+        index.flush();
+        assert_eq!(std::fs::read_to_string(&elsewhere).ok(), theirs);
+        assert_eq!(found(&index, "ferry", words::ALL), [9]);
+        assert_eq!(found(&index, "budget", words::ALL), [1, 2]);
+        // Nor is it read from there: what is no plain file is no index.
+        if theirs.is_some() {
+            std::fs::remove_file(&elsewhere).unwrap();
+            filled(Some(elsewhere.clone())).flush();
+        }
+        let theirs = std::fs::read(&elsewhere).ok();
+        assert!(Index::open(&file).is_err());
+        // Written whole, it takes the link's place.
+        index.compact();
+        assert_eq!(std::fs::read(&elsewhere).ok(), theirs);
+        assert!(std::fs::symlink_metadata(&file).unwrap().is_file());
+        assert_eq!(found(&Index::open(&file).unwrap(), "ferry", words::ALL), [9]);
+    }
+}
+
 // ---- kept in step with a session's mailbox ----
 
 mod in_step {

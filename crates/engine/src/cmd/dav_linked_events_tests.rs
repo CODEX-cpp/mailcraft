@@ -64,9 +64,10 @@ fn the_folder_that_is_in_the_way_is_named() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A category renamed here is not noted for an event whose document can't be looked at.
+/// A category isn't renamed or removed while the document of an event that carries it can't be looked at:
+/// its server would never hear of it.
 #[test]
-fn a_category_renamed_meanwhile_begins_no_change() {
+fn a_category_isn_t_renamed_or_removed_meanwhile() {
     let (mut s, id, _, dir) = theirs_kept("linked-category");
     s.run("category.set", &json!({"name": "Rot", "color": "#ff0000"})).unwrap();
     let doc = event("c", 4, "C").replace("SUMMARY", "CATEGORIES:Rot\r\nSUMMARY");
@@ -75,12 +76,19 @@ fn a_category_renamed_meanwhile_begins_no_change() {
     crate::dav_raw::settle();
     std::fs::rename(&documents, dir.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(dir.join("elsewhere"), &documents).unwrap();
-    s.run("category.rename", &json!({"from": "Rot", "to": "Blau"})).unwrap();
-    assert!(s.mailbox.event_changes.is_empty(), "{:?}", s.mailbox.event_changes);
-    // With the folder back, one is.
+    s.run("category.set", &json!({"name": "Leer", "color": "#00ff00"})).unwrap();
+    for (command, params) in [("category.rename", json!({"from": "Rot", "to": "Blau"})), ("category.remove", json!({"name": "Rot"}))] {
+        let refused = s.run(command, &params).unwrap_err().to_string();
+        assert!(refused.contains("Put a folder back in its place") && refused.contains(&documents.display().to_string()), "{refused}");
+        assert!(s.mailbox.events.values().any(|e| e.categories == ["Rot"]) && s.mailbox.event_changes.is_empty());
+        assert!(s.mailbox.categories_of(id).iter().any(|c| c.name == "Rot"));
+    }
+    // One no such event carries is.
+    s.run("category.rename", &json!({"from": "Leer", "to": "Voll"})).unwrap();
+    // With the folder back, so is that one, and its server is told.
     std::fs::remove_file(&documents).unwrap();
     std::fs::rename(dir.join("elsewhere"), &documents).unwrap();
-    s.run("category.rename", &json!({"from": "Blau", "to": "Grau"})).unwrap();
+    s.run("category.rename", &json!({"from": "Rot", "to": "Grau"})).unwrap();
     assert_eq!(s.mailbox.event_changes.len(), 1);
     let _ = std::fs::remove_dir_all(dir);
 }

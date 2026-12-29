@@ -202,6 +202,16 @@ pub fn dav_dir(path: &Path) -> PathBuf {
     beside(path, if seal::of_file(path).is_some() { SEALED_DAV } else { PLAIN_DAV })
 }
 
+/// Where the documents of the folder `dir` are brought into before it has its name.
+pub(crate) fn bringing(dir: &Path) -> PathBuf {
+    beside(dir, ".bringing")
+}
+
+/// [`bringing`], of both forms, for the mailbox `file`.
+pub(crate) fn half_brought(file: &Path) -> [PathBuf; 2] {
+    [PLAIN_DAV, SEALED_DAV].map(|end| bringing(&beside(&resolve(file), end)))
+}
+
 /// Where the word index of the mailbox file at `path` is kept: `<file>.words` beside the file it
 /// stands for ([`crate::words`]). An encrypted mailbox has none: its index is kept in memory alone
 /// ([`keeps_words`]).
@@ -345,6 +355,7 @@ pub fn parts_beside(path: &Path) -> Vec<PathBuf> {
     let file = resolve(path);
     let mut out: Vec<PathBuf> =
         [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV, WORDS, convert::CONVERTING, convert::NOTE].iter().map(|end| beside(&file, end)).collect();
+    out.extend(half_brought(&file));
     out.extend(convert::moved_aside(&file, &[PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV]));
     out
 }
@@ -1430,6 +1441,34 @@ pub(crate) fn create_private(path: &Path) -> std::io::Result<fs::File> {
     open.open(path)
 }
 
+/// Open `file`, one of ours that is found by its name, in the way `how` says: only ever a plain file, and
+/// never through a link. What was opened is looked at, not what has the name a moment before or after.
+/// Every file of ours that is written into where it is, is opened by this (`tests/deleting_sites.rs`).
+pub fn open_own(file: &Path, how: impl FnOnce(&mut fs::OpenOptions) -> &mut fs::OpenOptions) -> std::io::Result<fs::File> {
+    let mut open = fs::OpenOptions::new();
+    how(&mut open);
+    // (Nor is a pipe waited for.)
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut open, libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    // FILE_FLAG_OPEN_REPARSE_POINT: a link opens as itself, and then isn't a plain file.
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut open, 0x0020_0000);
+    let opened = open.open(file)?;
+    let meta = opened.metadata()?;
+    if !meta.file_type().is_file() {
+        return Err(std::io::Error::other("not a plain file"));
+    }
+    // FILE_ATTRIBUTE_REPARSE_POINT on a plain file: one a cloud drive or a disk that keeps files once
+    // gives the bytes of, which only the ordinary way of opening asks for.
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        drop(opened);
+        std::os::windows::fs::OpenOptionsExt::custom_flags(&mut open, 0);
+        return open.open(file);
+    }
+    Ok(opened)
+}
+
 /// A new file for its owner only, at a name something may have been left at (by a run that
 /// stopped halfway): that is removed first, and never written through.
 pub fn create_private_replacing(path: &Path) -> std::io::Result<fs::File> {
@@ -1703,7 +1742,7 @@ fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result
         fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored) && (!doubted || get_loose(dir, r).is_some())
     };
     if there(&file) {
-        let renewed = fs::OpenOptions::new().write(true).open(&file).and_then(|f| f.set_modified(SystemTime::now()));
+        let renewed = open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now()));
         if renewed.is_ok() {
             return Ok(false);
         }
@@ -1873,7 +1912,7 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
             }
             continue;
         }
-        own_sub(&dst, &sub).map_err(|e| format!("{}: {e}", sub.display()))?;
+        own_sub(&dst, &sub).map_err(|e| format!("{}: {e}", if folder_within(&dst, &dst).is_err() { &dst } else { &sub }.display()))?;
         if fs::hard_link(&from_file, &to_file).is_err() {
             let mut out = AtomicFile::create(&to_file).map_err(|e| format!("{}: {e}", to_file.display()))?;
             let mut input = fs::File::open(&from_file).map_err(|e| format!("{}: {e}", from_file.display()))?;
@@ -1969,16 +2008,9 @@ impl Folders {
 
 /// Open `file` for reading if it is a plain file; a link is never followed.
 fn open_plain(file: &Path) -> Option<(fs::File, u64)> {
-    #[cfg(windows)]
-    let opened = {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        // FILE_FLAG_OPEN_REPARSE_POINT: a link opens as itself, and then isn't a plain file.
-        fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(file).ok()?
-    };
-    #[cfg(not(windows))]
-    let opened = fs::symlink_metadata(file).ok().filter(|m| m.file_type().is_file()).and_then(|_| fs::File::open(file).ok())?;
-    let meta = opened.metadata().ok()?;
-    meta.file_type().is_file().then_some((opened, meta.len()))
+    let opened = open_own(file, |o| o.read(true)).ok()?;
+    let len = opened.metadata().ok()?.len();
+    Some((opened, len))
 }
 
 /// The content `r` from under `dir`, if it is there and is what its name says: a header block from
@@ -4535,6 +4567,7 @@ fn write_content(st: &mut State, path: &Path, wanted: &HashMap<Ref, &[u8]>, save
                 log::warn!("content file {name}: refused or removed by a virus scanner as it was written ({e}); that part is left out");
             }
             Some(Err(_)) | None if live.contains_key(&r.hash) => {}
+            Some(Err(e)) if folder_within(&dir, &dir).is_err() => return Err(format!("{}: {e}", dir.display())),
             Some(Err(e)) => return Err(format!("content file {}: {e}", disk_name(&dir, &r.hash).map(|n| n.hex()).unwrap_or_default())),
             None => return Err("the content couldn't be written".into()),
         }
@@ -4573,7 +4606,7 @@ fn refused_by_scanner(dir: &Path, r: &Ref, e: &std::io::Error) -> bool {
 /// disk. A write that fails is taken back as far as it can be (what is left of it is closed by
 /// no commit, and isn't read).
 fn append(path: &Path, at: u64, group: &[u8]) -> std::io::Result<()> {
-    let mut f = fs::OpenOptions::new().append(true).open(path)?;
+    let mut f = open_own(path, |o| o.append(true))?;
     if f.metadata()?.len() != at {
         return Err(std::io::Error::other("the mailbox file changed while it was being saved"));
     }

@@ -197,7 +197,7 @@ fn write_json(path: &Path, value: &Value) -> io::Result<()> {
     let mut part = path.as_os_str().to_os_string();
     part.push(".part");
     let part = PathBuf::from(part);
-    fs::write(&part, value.to_string())?;
+    io::Write::write_all(&mut mailcraft_engine::store::create_private_replacing(&part)?, value.to_string().as_bytes())?;
     fs::rename(&part, path)
 }
 
@@ -328,7 +328,7 @@ pub fn window_is_there(folders: &Folders) {
 
 fn open_running(folders: &Folders) -> io::Result<File> {
     mailcraft_engine::store::create_private_dir_all(&folders.root)?;
-    fs::OpenOptions::new().create(true).truncate(false).write(true).open(folders.running())
+    mailcraft_engine::store::open_own(&folders.running(), |o| o.create(true).truncate(false).write(true))
 }
 
 /// The file that says a window is there, for as long as it is kept: only ever with its lock.
@@ -368,7 +368,7 @@ static HELD: OnceLock<File> = OnceLock::new();
 
 fn open_lock(folders: &Folders) -> io::Result<File> {
     mailcraft_engine::store::create_private_dir_all(&folders.root)?;
-    fs::OpenOptions::new().create(true).truncate(false).write(true).open(folders.lock())
+    mailcraft_engine::store::open_own(&folders.lock(), |o| o.create(true).truncate(false).write(true))
 }
 
 /// The update lock, waited for for at most `most` and had until what this answers is dropped:

@@ -180,7 +180,7 @@ fn write_blob(dir: &Path, r: &Ref, bytes: &[u8]) -> std::io::Result<()> {
     }
     let (_, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
     let there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == r.len);
-    if there(&file) && fs::OpenOptions::new().write(true).open(&file).and_then(|f| f.set_modified(SystemTime::now())).is_ok() {
+    if there(&file) && super::open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now())).is_ok() {
         return Ok(());
     }
     let mut tries = 0;
