@@ -115,7 +115,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"result": EventsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": EventOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "modified"?: seconds, "error"?: string, "retryAfter"?: seconds}]} — answers {"done", "refused", "failed", "denied", "waiting", "unverified" (changes the server said it took that no download has shown yet), "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyEvents", "Apply Downloaded Calendar", "Send / Receive", apply_events_command)
             .pure()
-            .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent]} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
+            .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent], "readAt"?: seconds (when the host started reading it; without it, it can't say that a meeting isn't there)} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyContacts", "Apply Downloaded Contacts", "Send / Receive", apply_contacts_command)
             .pure()
             .params(r#"{"download": ContactsDownload} — what a host brought of one contacts folder from the account's server: {"account": number, "email"?: string, "complete": bool, "contacts": [RemoteContact], "folder"?: {"id": string (none: the main one), "name", "parent"?: string, "owner"?: {"mailbox": address} | {"person": address}, "writable": bool} (none: the account's own main folder), "gone"?: [string] (contacts the server deleted), "delta"?: string (where its list of changes is read up to)} — a contact changed here keeps the fields the owner changed (field by field), and one deleted there that was changed here is made again"#),
@@ -3847,7 +3847,7 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     }
     // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
     if download.unchanged {
-        super::calendar::passed_on::note_read(s, download);
+        super::calendar::passed_on::taken_in(s, download);
         return Ok(Merged::default());
     }
     let (offset_at, now) = (offset_of(s), s.now());
@@ -3866,11 +3866,7 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
         // Not through `run` when the host calls this, so say it here: what is shown is out of date.
         s.mailbox_changed();
     }
-    super::calendar::passed_on::note_read(s, download);
-    // (A meeting answered by mail before its server had it is there once from now on.)
-    if merged.added > 0 {
-        super::calendar::passed_on::merge_copies(s, download.account);
-    }
+    super::calendar::passed_on::taken_in(s, download);
     Ok(merged)
 }
 

@@ -132,9 +132,10 @@ fn arrived(s: &mut Session, account: Id, from: &str, ics: &str) -> Id {
     id
 }
 
-/// What the account's server has in its main calendar from the 1st to the 31st, all of it.
+/// What the account's server has in its main calendar from the 1st to the 31st, all of it, asked
+/// for just now.
 fn whole(account: Id, events: Vec<RemoteEvent>) -> EventsDownload {
-    EventsDownload { account, email: ME.into(), from: at(1, 0), to: at(31, 0), complete: true, events, ..Default::default() }
+    EventsDownload { account, email: ME.into(), from: at(1, 0), to: at(31, 0), complete: true, read_at: now(), events, ..Default::default() }
 }
 
 /// The meeting as a server has it, the owner a guest.
@@ -215,11 +216,9 @@ fn an_invitation_passed_on_as_a_file_is_answered_in_every_kind_of_account() {
 fn the_server_is_asked_first() {
     for kind in SERVED {
         let (mut s, account) = session(kind);
-        let earlier = EventsDownload { calendar: String::new(), ..whole(account, Vec::new()) };
-        s.clock.now = Some(now() - 7_200);
         // Asked before the message came: what the server did with it since isn't known.
-        remote::apply_events(&mut s, &earlier).unwrap();
-        s.clock.now = Some(now());
+        let earlier = || EventsDownload { read_at: now() - 7_200, ..whole(account, Vec::new()) };
+        remote::apply_events(&mut s, &earlier()).unwrap();
         let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
         let waits = |s: &mut Session, when: &str| {
             assert_eq!(said(s, message)["blocked"], "calendar", "{kind:?}, {when}");
@@ -234,6 +233,10 @@ fn the_server_is_asked_first() {
             ("up to its start", EventsDownload { to: at(15, 14), ..empty() }),
             ("not all there is", EventsDownload { complete: false, ..empty() }),
             ("busy times only", EventsDownload { free_busy: true, ..empty() }),
+            ("asked before it came, and here only now", earlier()),
+            ("the same, with nothing changed", EventsDownload { unchanged: true, ..earlier() }),
+            ("not saying when it was asked", EventsDownload { read_at: 0, ..empty() }),
+            ("asked in the future", EventsDownload { read_at: now() + 60, ..empty() }),
         ] {
             remote::apply_events(&mut s, &download).unwrap();
             waits(&mut s, when);
@@ -241,6 +244,9 @@ fn the_server_is_asked_first() {
         remote::apply_events(&mut s, &empty()).unwrap();
         let info = said(&mut s, message);
         assert_eq!((&info["blocked"], &info["answerable"]), (&Value::Null, &json!(true)), "{kind:?}");
+        // One asked for earlier, that was longer on its way, takes nothing back.
+        remote::apply_events(&mut s, &earlier()).unwrap();
+        assert!(said(&mut s, message)["blocked"].is_null(), "{kind:?}");
     }
 }
 
@@ -301,7 +307,11 @@ fn the_copy_here_goes_when_the_server_has_the_meeting_after_all() {
             let here: Vec<_> = meetings(&s).into_iter().filter(|e| e.origin.id != "g-2").collect();
             let [there] = here.as_slice() else { panic!("{kind:?} {uid}: {here:?}") };
             assert_eq!((there.origin.id.as_str(), there.start.to_timestamp(0)), ("g-1", start), "{kind:?}: the server's, at its time");
-            // One answer was given, and one stays sent.
+            // One answer was given, and one stays sent. It stays said on the message, though the
+            // server doesn't know of it, and no second one goes out from there.
+            let info = said(&mut s, message);
+            assert_eq!((&info["answered"]["response"], &info["blocked"]), (&json!("accepted"), &json!("mismatch")), "{kind:?}: {info}");
+            assert!(respond(&mut s, message, "decline").is_err(), "{kind:?}");
             assert_eq!(outbox(&s, account).len(), 1, "{kind:?}");
             assert!(s.mailbox.event_changes.is_empty() && remote::event_upload(&s, account).unwrap().ops.is_empty(), "{kind:?}");
             assert!(s.mailbox.clone().repair().is_empty());
@@ -321,13 +331,55 @@ fn a_copy_that_is_another_meeting_or_another_accounts_stays() {
     assert!(s.mailbox.event(copy).is_some());
 
     // Answered in an account of another address, and on this one's server too: both were invited.
-    let (mut s, account) = session(AccountKind::Exchange);
-    let other = s.run("account.add", &json!({"email": "ada@example.net", "incoming": {"host": "imap.example.net"}})).unwrap()["id"].as_u64().unwrap();
-    let message = arrived(&mut s, other, "bo@example.org", &meeting(&["ada@example.net", ME], ""));
-    let copy = respond(&mut s, message, "accept").unwrap()["event"].as_u64().unwrap();
-    assert_eq!(s.mailbox.event(copy).unwrap().attendees.iter().filter(|who| who.response == Response::Accepted).count(), 1);
-    remote::apply_events(&mut s, &whole(account, vec![on_server(UID, at(15, 14))])).unwrap();
-    assert!(s.mailbox.event(copy).is_some() && meetings(&s).len() == 2);
+    // (The second time the invitation says that this one's owner accepted: not from here.)
+    for (listed, accepted) in [("NEEDS-ACTION", 1), ("ACCEPTED", 2)] {
+        let (mut s, account) = session(AccountKind::Exchange);
+        let added = s.run("account.add", &json!({"email": "ada@example.net", "incoming": {"host": "imap.example.net"}})).unwrap();
+        let ics =
+            meeting(&["ada@example.net", ME], "").replace(&format!("NEEDS-ACTION;RSVP=TRUE:mailto:{ME}"), &format!("{listed};RSVP=TRUE:mailto:{ME}"));
+        let message = arrived(&mut s, added["id"].as_u64().unwrap(), "bo@example.org", &ics);
+        let copy = respond(&mut s, message, "accept").unwrap()["event"].as_u64().unwrap();
+        assert_eq!(s.mailbox.event(copy).unwrap().attendees.iter().filter(|who| who.response == Response::Accepted).count(), accepted);
+        remote::apply_events(&mut s, &whole(account, vec![on_server(UID, at(15, 14))])).unwrap();
+        assert!(s.mailbox.event(copy).is_some() && meetings(&s).len() == 2, "{listed}");
+    }
+}
+
+#[test]
+fn the_copy_here_goes_when_the_server_says_the_uid_later() {
+    for kind in SERVED {
+        let (mut s, account) = session(kind);
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+        remote::apply_events(&mut s, &whole(account, vec![on_server("", at(15, 14))])).unwrap();
+        respond(&mut s, message, "accept").unwrap();
+        assert_eq!(meetings(&s).len(), 2, "{kind:?}: nothing says that it is the same");
+        let known = RemoteEvent { change_key: "ck-2".into(), ..on_server(UID, at(15, 14)) };
+        remote::apply_events(&mut s, &whole(account, vec![known])).unwrap();
+        let here = meetings(&s);
+        assert!(matches!(here.as_slice(), [only] if only.origin.id == "g-1"), "{kind:?}: {here:?}");
+    }
+}
+
+#[test]
+fn a_copy_an_undo_brings_back_goes_at_the_next_read() {
+    for (kind, unchanged) in SERVED.into_iter().flat_map(|kind| [(kind, false), (kind, true)]) {
+        let (mut s, account) = session(kind);
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+        remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+        let copy = respond(&mut s, message, "accept").unwrap()["event"].as_u64().unwrap();
+        s.run("calendar.reminder", &json!({"id": copy, "minutes": 5})).unwrap();
+        let there = || whole(account, vec![on_server(UID, at(15, 14))]);
+        remote::apply_events(&mut s, &there()).unwrap();
+        assert!(s.mailbox.event(copy).is_none() && meetings(&s).len() == 1, "{kind:?}");
+        s.run("edit.undo", &json!({})).unwrap();
+        assert!(s.mailbox.event(copy).is_some() && meetings(&s).len() == 2, "{kind:?}: the undo brings it back");
+        // The next read brings nothing new, or says that nothing changed.
+        let next = if unchanged { EventsDownload { unchanged, events: Vec::new(), ..there() } } else { there() };
+        remote::apply_events(&mut s, &next).unwrap();
+        let here = meetings(&s);
+        assert!(matches!(here.as_slice(), [only] if only.origin.id == "g-1"), "{kind:?} {unchanged}: {here:?}");
+        assert_eq!(outbox(&s, account).len(), 1, "{kind:?}");
+    }
 }
 
 #[test]

@@ -16,8 +16,9 @@ use std::sync::Arc;
 use mailcraft_model::remote::EventsDownload;
 use mailcraft_model::{Event, Id, Response};
 use mailcraft_time::Timestamp;
+use serde_json::json;
 
-use super::{Invitation, answered_there, in_own_calendar, is_mine, matches_uid, remote, same_organizer};
+use super::{Invitation, answered_there, in_own_calendar, is_mine, matches_uid, noted_answer, read, remote, same_organizer};
 use crate::Session;
 
 /// Most stretches of a calendar remembered as read.
@@ -30,7 +31,7 @@ pub(crate) struct DaysRead {
     /// [`Session::restored`]): an undo may have taken out what a read brought.
     version: (u64, u64),
     email: String,
-    /// From, up to (not with), and when.
+    /// From, up to (not with), and when the read of it started.
     stretches: Vec<(Timestamp, Timestamp, Timestamp)>,
 }
 
@@ -38,24 +39,36 @@ fn version(s: &Session) -> (u64, u64) {
     (s.openings(), s.restored())
 }
 
+/// What a server has in a stretch of a calendar was taken in, or nothing in it changed: the
+/// stretch counts as read, and a meeting answered by mail before its server had it is there once
+/// from now on. (Looked for each time: the server may have said the meeting's `UID` only now, and
+/// an undo may have brought back a copy that was taken away.)
+pub(crate) fn taken_in(s: &mut Session, download: &EventsDownload) {
+    note_read(s, download);
+    merge_copies(s, download.account);
+}
+
 /// Note that the server's answer about a stretch of a calendar was taken in. Only of an account's
-/// main calendar, where a server puts the meetings the owner is invited to, and only an answer
-/// that says all there is in it.
-pub(crate) fn note_read(s: &mut Session, download: &EventsDownload) {
-    if !download.calendar.trim().is_empty() || download.free_busy || !(download.complete || download.unchanged) {
+/// main calendar, where a server puts the meetings the owner is invited to, only an answer
+/// that says all there is in it, and only one that says when it was asked for: a message that came
+/// while it was on its way may be about a meeting the server got since.
+fn note_read(s: &mut Session, download: &EventsDownload) {
+    let started = download.read_at;
+    if !download.calendar.trim().is_empty() || download.free_busy || !(download.complete || download.unchanged) || !(1..=s.now()).contains(&started) {
         return;
     }
     let Some(email) = s.mailbox.account(download.account).map(|a| a.email.trim().to_lowercase()) else { return };
-    let (at, now) = (version(s), s.now());
+    let at = version(s);
     let read = s.calendar_days_read.entry(download.account).or_default();
     if read.version != at || read.email != email {
         *read = DaysRead { version: at, email, stretches: Vec::new() };
     }
-    read.stretches.retain(|(from, to, _)| !(download.from <= *from && *to <= download.to));
+    // (One asked for later stays, also when this one was longer on its way.)
+    read.stretches.retain(|(from, to, when)| !(download.from <= *from && *to <= download.to && *when <= started));
     if read.stretches.len() >= MAX_STRETCHES {
         read.stretches.remove(0);
     }
-    read.stretches.push((download.from, download.to, now));
+    read.stretches.push((download.from, download.to, started));
     s.calendar_reads = s.calendar_reads.wrapping_add(1);
 }
 
@@ -88,10 +101,10 @@ pub(super) fn by_mail(s: &Session, invitation: &Invitation) -> bool {
 
 /// Take away the copies on this computer of meetings the server of `account` shows by now: those
 /// answered here by mail ([`by_mail`]) before it did. A copy is known by the `UID` (as Exchange
-/// may write it, [`matches_uid`]), the organizer, and the answer the account's owner gave in it. The
-/// server's says when the meeting is; nothing is sent, and the answer stays noted on the
-/// invitation. Returns how many went.
-pub(crate) fn merge_copies(s: &mut Session, account: Id) -> usize {
+/// may write it, [`matches_uid`]), the organizer, and the answer the account's owner gave
+/// ([`answered_only_in`]). The server's says when the meeting is; nothing is sent, and the answer
+/// stays noted on the invitation. Returns how many went.
+fn merge_copies(s: &mut Session, account: Id) -> usize {
     let Some(me) = s.mailbox.account(account).map(|a| a.email.trim().to_owned()).filter(|me| !me.is_empty()) else { return 0 };
     let answered_here = |event: &&Event| {
         event.origin.is_local()
@@ -112,7 +125,7 @@ pub(crate) fn merge_copies(s: &mut Session, account: Id) -> usize {
         .filter(|event| event.origin.account == account && event.origin.guest && answered_there(s, event) && in_own_calendar(s, event))
         .collect();
     let there = |copy: &&Event| shown.iter().any(|event| matches_uid(s, event, copy.uid.trim(), account) && same_organizer(event, copy));
-    let gone: Vec<Id> = copies.into_iter().filter(there).map(|copy| copy.id).collect();
+    let gone: Vec<Id> = copies.into_iter().filter(there).filter(|copy| answered_only_in(s, copy, account)).map(|copy| copy.id).collect();
     for id in &gone {
         let _ = s.mailbox.remove_event(*id);
         if s.sel.event == Some(*id) {
@@ -124,4 +137,22 @@ pub(crate) fn merge_copies(s: &mut Session, account: Id) -> usize {
         s.mailbox_changed();
     }
     gone.len()
+}
+
+/// Whether the meeting on this computer is there because it was answered in `account`, and in no
+/// other: an answer that stands in its list of people may have come with the invitation. The
+/// answer is noted on the message it was given to ([`noted_answer`]); when that message is gone, nobody
+/// can tell, and the meeting stays.
+fn answered_only_in(s: &Session, copy: &Event, account: Id) -> bool {
+    let mut here = false;
+    for message in s.mailbox.messages.values().filter(|m| noted_answer(s, m).is_some_and(|(answer, _)| answer != Response::Declined)) {
+        let Ok(invitation) = read(s, &json!({"message": message.id})) else { continue };
+        if invitation.own_uid().trim().eq_ignore_ascii_case(copy.uid.trim()) && same_organizer(&invitation.event, copy) {
+            if invitation.account != account {
+                return false;
+            }
+            here = true;
+        }
+    }
+    here
 }

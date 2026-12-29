@@ -37,6 +37,7 @@ fn exchange() -> (MailApp, Exchange, u64) {
                 to: request.to,
                 complete: true,
                 events,
+                read_at: request.read_at,
                 ..Default::default()
             };
             let _ = tx.send(EwsDirectoryResult { account: request.account, email: OWNER.into(), events: vec![download], ..Default::default() });
@@ -93,6 +94,9 @@ fn an_exchange_server_is_asked_for_the_meeting_and_then_it_can_be_answered() {
     let here = events(harness.state(), "Design review");
     assert!(matches!(here.as_slice(), [only] if only.origin.id == "g-7"), "{here:?}");
     assert_eq!(outbox(harness.state(), account).len(), 1);
+    // What was answered stays said, and it isn't asked again.
+    assert!(says(&harness, "Accepted on") && !says(&harness, "You haven't answered this invitation yet."));
+    assert!(ANSWERS.iter().all(|kind| hit(&harness, kind, request).is_none()));
 }
 
 #[test]
@@ -135,8 +139,11 @@ fn one_from_its_organizer_waits_and_look_again_asks_an_exchange_server() {
 #[test]
 fn a_microsoft_account_answers_one_its_server_has_not_got() {
     let (mut app, server, account) = microsoft(Vec::new());
-    // It comes ten minutes after the calendar was last read.
+    // It comes five minutes after the calendar was last read.
+    server.lock().unwrap().read_at = NOW;
+    sync(&mut app);
     app.session.clock.now = Some(NOW + 600);
+    server.lock().unwrap().read_at = NOW + 600;
     let request = deliver(&mut app, account, vec![Message { received: NOW + 300, ..from_cy(&Meeting::default()) }])[0];
     assert_eq!(app.execute("calendar.invitation", json!({"message": request})).unwrap()["blocked"], "calendar");
     let mut harness = window(app, (1280.0, 900.0));

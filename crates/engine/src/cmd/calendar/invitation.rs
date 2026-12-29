@@ -893,8 +893,12 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     // One shown from a calendar that is only read (#1072) is not changed by an answer from here:
     // what it lists may be from before, so the note says what the owner answered.
     let only_shown = on_calendar.is_some_and(|on_calendar| only_read(s, on_calendar));
+    // Nor is one that somebody passed on (#3465): answered by mail before the server had the
+    // meeting, it can't be answered from this message any more, and the note is what was said.
+    let mailed = |on_calendar: &Event| answered_there(s, on_calendar) && !from_its_organizer(s, &invitation, on_calendar);
     let answer = match (listed_answer, noted) {
         (_, Some((noted, at))) if only_shown => Some((noted, Some(at))),
+        (Some(Response::None), Some((noted, at))) if on_calendar.is_some_and(mailed) => Some((noted, Some(at))),
         (Some(Response::None), _) => None,
         (Some(said), Some((noted, at))) if said == noted => Some((said, Some(at))),
         (Some(said), _) => Some((said, None)),
