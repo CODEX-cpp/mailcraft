@@ -2789,10 +2789,14 @@ pub fn set_device_budget(bytes: Option<u64>) {
 /// How many bytes of bodies a mailbox brings into memory when it opens: the engine's own budget
 /// ([`engine_body_budget`]), or what the device allows ([`set_device_budget`]) when that is lower.
 pub fn body_budget() -> u64 {
-    let engine = engine_body_budget();
+    within_device(engine_body_budget())
+}
+
+/// `bytes`, or what the device allows ([`set_device_budget`]) when that is lower.
+fn within_device(bytes: u64) -> u64 {
     match DEVICE_BUDGET.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => engine,
-        device => device.min(engine),
+        0 => bytes,
+        device => device.min(bytes),
     }
 }
 
@@ -2887,7 +2891,7 @@ pub(crate) fn max_json_items() -> usize {
     if TEST_ITEMS.get() > 0 {
         return TEST_ITEMS.get();
     }
-    let most = content_ceiling();
+    let most = within_device(content_ceiling());
     #[cfg(test)]
     let most = if TEST_BUDGET.get() > 0 { TEST_BUDGET.get() } else { most };
     usize::try_from(most.saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)

@@ -3038,8 +3038,15 @@ impl Session {
     /// Whether a search begun now has run past [`Session::search_time`] (never, in the browser,
     /// which has no clock to time it by; nor when the deadline is past what the clock can say).
     pub(crate) fn search_clock(&self) -> impl Fn() -> bool + use<> {
+        self.clock_of(self.search_time)
+    }
+
+    /// Whether `time` has passed since this was called (never, in the browser).
+    pub(crate) fn clock_of(&self, time: std::time::Duration) -> impl Fn() -> bool + use<> {
+        #[cfg(target_arch = "wasm32")]
+        let _ = time;
         #[cfg(not(target_arch = "wasm32"))]
-        let deadline = std::time::Instant::now().checked_add(self.search_time);
+        let deadline = std::time::Instant::now().checked_add(time);
         #[cfg(not(target_arch = "wasm32"))]
         let out = move || deadline.is_some_and(|d| std::time::Instant::now() >= d);
         #[cfg(target_arch = "wasm32")]
@@ -3388,8 +3395,14 @@ impl Session {
     }
 
     /// The key the message list is kept under ([`Session::rows`]).
+    /// What is in memory of the messages counts only where the list turns on it: in a search, and where
+    /// it goes by who has attachments. Else opening one message after another, each brought in and
+    /// another let go of, would work out the whole list each time (#3548 review).
     fn list_key(&self) -> String {
-        format!("{}|{}", self.loads, self.shown_key())
+        let reads = !self.view.search.trim().is_empty()
+            || self.view.filter == crate::session::Filter::Attachments
+            || self.view.sort == crate::session::SortBy::Attachments;
+        format!("{}|{}", if reads { self.loads } else { 0 }, self.shown_key())
     }
 
     /// [`Session::list_key`] but for the content brought into memory or let go of. Which
@@ -4342,7 +4355,7 @@ impl Session {
     pub fn take_bodies(&mut self, bodies: Vec<BodyRead>) -> usize {
         // ponytail: each message taken is a new Arc, so the first save prepares it again on the
         // saver's thread (its record, and the hash of a body over 1 KB): up to the budget's bodies,
-        // 256 MB, once, off the window's thread, as `load_where` has always done (0.32 s for
+        // once, off the window's thread, as `load_where` has always done (0.32 s for
         // 11,617 bodies in `store_bench_tests.rs`, which a close waits for when the first change
         // comes just before it). Re-point the file's entries at the new messages if that matters.
         let mut took = 0;
@@ -4756,8 +4769,12 @@ impl Session {
                     top = top.max(*id);
                     self.resident.push_back((*id, now));
                     self.resident_bytes = self.resident_bytes.saturating_add(now);
-                    self.evict(*id);
                 }
+            }
+            // (Once for all of them: until a save has written them none can go, and asking of each at
+            // each one taken in would read the disk over and over.)
+            if let Some(last) = ids.last() {
+                self.evict_up_to(*last, ids.len().saturating_add(EVICT_TRIES));
             }
         }
     }
@@ -4769,6 +4786,12 @@ impl Session {
     /// does one that can't go yet (changed since the last save, or the file busy being written):
     /// it keeps its place in the line and is tried again at a later load. A few tries a load.
     fn evict(&mut self, keep: Id) {
+        self.evict_up_to(keep, EVICT_TRIES);
+    }
+
+    /// [`Session::evict`], of `most` messages at the most, given up on once [`EVICT_TRIES`] in a row
+    /// can't go.
+    fn evict_up_to(&mut self, keep: Id, most: usize) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(path) = self.path.clone() else { return };
@@ -4781,8 +4804,9 @@ impl Session {
             // letting go changes nothing they count.
             let seen = self.counts_seen.take();
             let counted = self.counts_caught_up(seen);
-            let mut tries = self.resident.len().min(EVICT_TRIES);
-            while self.resident_bytes > self.loaded_budget && tries > 0 {
+            let mut tries = self.resident.len().min(most);
+            let mut stayed = 0usize;
+            while self.resident_bytes > self.loaded_budget && tries > 0 && stayed < EVICT_TRIES {
                 tries -= 1;
                 let Some((id, bytes)) = self.resident.pop_front() else { break };
                 let Some(m) = self.mailbox.messages.get(&id) else {
@@ -4815,8 +4839,12 @@ impl Session {
                             self.resident.push_back((id, left));
                         }
                         self.loads += 1;
+                        stayed = 0;
                     }
-                    None => self.resident.push_back((id, bytes)),
+                    None => {
+                        self.resident.push_back((id, bytes));
+                        stayed = stayed.saturating_add(1);
+                    }
                 }
             }
             if counted {
@@ -4824,7 +4852,7 @@ impl Session {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        let _ = keep;
+        let _ = (keep, most);
     }
 
     /// Messages `ids` have no content in memory any more (they went back to their headers and

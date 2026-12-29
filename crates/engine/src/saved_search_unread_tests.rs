@@ -88,7 +88,7 @@ fn a_body_kept_on_disk_leaves_the_count_undecided_not_lower() {
     let fav = saved("quillwort", "everywhere", s.view.folder);
     assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Found(1)));
     keep_on_disk(&mut s, id);
-    // The body isn't brought back for a count: the message is neither found nor taken for no match.
+    // It can't be read: the message is neither found nor taken for no match.
     assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Undecided));
 }
 
@@ -109,4 +109,26 @@ fn a_search_for_attachments_past_its_budget_leaves_the_count_undecided() {
     assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Undecided));
     s.search_work = html;
     assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Found(1)));
+}
+
+/// A body the window keeps on disk is read there for the count (#3548 review): it isn't brought into
+/// memory for it, and the count is what it was while the body was.
+#[test]
+fn a_body_that_can_be_read_from_disk_is_counted() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-saved-count-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("m.mailcraft");
+    let mut s = session();
+    let id = body_only(&mut s, "quillwort");
+    let long = "Nothing to see here. ".repeat(200);
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).body.text.push_str(&long);
+    crate::store::save(&path, &s.mailbox).unwrap();
+    s.path = Some(path.clone());
+    let lean = crate::store::evictable(&path, id, s.mailbox.messages.get(&id).unwrap()).unwrap();
+    assert!(lean.body_is_kept() && lean.body.text.is_empty());
+    s.mailbox.messages.insert(id, std::sync::Arc::new(lean));
+    assert_eq!(saved_search_unread(&s, &saved("quillwort", "everywhere", s.view.folder)), Some(SavedSearchUnread::Found(1)));
+    assert!(s.mailbox.message(id).unwrap().body.text.is_empty(), "not brought into memory");
+    let _ = std::fs::remove_dir_all(&dir);
 }
