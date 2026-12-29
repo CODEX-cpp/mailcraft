@@ -192,7 +192,8 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   (they call a format-3 file not a mailbox); a file that begins as ours but in a form newer than
   this program reads is said to be from a newer MailCraft. A self-contained single file is still what the browser, exports
   and `file.saveAs` use. Everything is in memory while the app runs, which is the next limit
-  (R6.1, see `docs/gaps.md`). An account of a kind this program doesn't know (one a newer
+  (R6.1, see `docs/gaps.md`). The window lets go of the word index after two minutes
+  without a search, and the next search reads it back from its file (#3547). An account of a kind this program doesn't know (one a newer
   MailCraft added: `AccountKind::Unknown`) doesn't stop the file from opening: only what says
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going

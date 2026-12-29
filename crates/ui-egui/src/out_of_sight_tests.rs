@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Address, Attachment, Body, Mailbox, Message};
 use serde_json::json;
 
-use crate::out_of_sight::{AFTER, tick_at, wait_from, window_out_of_sight};
+use crate::out_of_sight::{AFTER, UNSEARCHED, tick_at, unsearched, wait_from, window_out_of_sight};
 use crate::reading::images::Pictures;
 use crate::{MailApp, Services};
 
@@ -182,7 +182,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
-    // Coming back into sight resets out_of_sight and wakes the word index.
+    // Coming back into sight resets out_of_sight and wakes the word index for a search in the box.
     assert!(app.session.let_go_of_words());
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
     let mut raw = egui::RawInput::default();
@@ -192,9 +192,26 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     );
     let _ = ctx.run_logic(&raw, |ctx| crate::out_of_sight::tick(&mut app, ctx));
     assert!(!app.out_of_sight.done());
-    app.session.view.search.clear();
     let _ = app.session.rows();
     app.session.wait_for_word_index();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    // In sight, it goes once nothing was searched for a while, and not while something is in the box.
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 100_000.0);
+    unsearched(&mut app, &ctx, 100_000.0 + 2.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    app.session.view.search.clear();
+    unsearched(&mut app, &ctx, 100_000.0 + 2.5 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    unsearched(&mut app, &ctx, 100_000.0 + 3.1 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    let _ = app.session.rows();
+    unsearched(&mut app, &ctx, 100_000.0 + 9.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "it stays away");
+    // The next search is answered from it, whole, at once.
+    app.session.view.search = "zymurgy".into();
+    assert_eq!(app.session.rows().iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -255,7 +272,7 @@ fn out_of_sight_clears_content_cache_after_word_index_maintenance() {
 }
 
 /// An account removed while the window stays out of sight has its words taken off the disk then,
-/// not once the window is back (#2883 review).
+/// not once the window is back (#3547 review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
@@ -314,7 +331,7 @@ fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
 }
 
 /// A search left in the box, answered while out of sight without the index (bodies read for it),
-/// holds nothing back: an account removed then still has its words taken off the disk (#2883
+/// holds nothing back: an account removed then still has its words taken off the disk (#3547
 /// review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]

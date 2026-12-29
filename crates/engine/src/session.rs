@@ -37,6 +37,11 @@ const SEARCH_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 // lean: one figure for every machine; measure the rate as it reads if slow machines need less.
 pub const SEARCH_WORK: u64 = 64 << 20;
 
+/// How long a search waits at most for a word index let go of to be read again
+/// ([`Session::let_go_of_words`]); past it, it is answered as while the index is being built.
+#[cfg(not(target_arch = "wasm32"))]
+const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
 /// was used longest ago and is safely on disk goes back to being named only (128 MB).
@@ -3406,15 +3411,17 @@ impl Session {
             self.words_parked = None;
             return;
         };
+        let mut back = false;
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
-            // command working the list out again): only a new one brings it back (#2883 review).
+            // command working the list out again): only a new one brings it back (#3547 review).
             let search = search && *searched != self.view.search;
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
             }
             self.words_parked = None;
+            back = search;
         }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
@@ -3423,6 +3430,11 @@ impl Session {
                 self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
             ),
         };
+        // Brought back for this search: its file is read in a fraction of a second, and without it
+        // the search would read the messages themselves, for longer.
+        if back {
+            words.wait_at_most(WORDS_BACK);
+        }
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
@@ -3572,7 +3584,7 @@ impl Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             // (Not held back by a search's `search_pass`: that is kept until the list changes,
-            // and the index reads no message into memory; #2883 review.)
+            // and the index reads no message into memory; #3547 review.)
             if self.swaps.is_some() {
                 return false;
             }
@@ -3597,7 +3609,7 @@ impl Session {
                 }
             }
             // The index of a mailbox open before (another opened by a command since) is dropped
-            // as it is: nothing of this mailbox goes into its file (#2883 review).
+            // as it is: nothing of this mailbox goes into its file (#3547 review).
             if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
                 if words.building() {
                     self.words = Some(words);
@@ -3621,6 +3633,22 @@ impl Session {
         #[cfg(target_arch = "wasm32")]
         {
             true
+        }
+    }
+
+    /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
+    /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
+    /// message and takes tens of megabytes (#3547). One that isn't on disk yet, wasn't finished, or holds
+    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]).
+    pub fn leave_words_on_disk(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words.is_none()
+            && self.words_parked.is_none()
+            && self.view.search.trim().is_empty()
+            && self.words_come_back()
+            && self.path.as_ref().is_some_and(|path| crate::words::keeps_well(&crate::store::words_file(path), &self.mailbox))
+        {
+            let _ = self.let_go_of_words();
         }
     }
 
@@ -4828,6 +4856,15 @@ impl Session {
             !goes
         });
         self.resident_bytes = self.resident_bytes.saturating_sub(freed);
+    }
+
+    /// Whether the word index has a file to be read back from once it is let go of
+    /// ([`Session::let_go_of_words`]): an encrypted mailbox's is only in memory.
+    pub fn words_come_back(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.path.as_ref().is_some_and(|path| crate::store::keeps_words(&crate::store::words_file(path)));
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// Let go of the content brought into messages, from the message after `from` (from the

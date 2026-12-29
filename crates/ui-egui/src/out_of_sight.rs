@@ -18,6 +18,9 @@
 //! ([`MailApp::logic`]) and asks for the logic to run again when the time is up. A texture let go
 //! of leaves the graphics card at the next frame painted.
 //!
+//! With the window in sight only the word index goes, once nothing was searched for
+//! [`UNSEARCHED`] seconds ([`unsearched`]).
+//!
 //! `MAILCRAFT_FLUSH_AFTER_SECS` sets another wait, in seconds (for measuring,
 //! `docs/control-protocol.md`).
 
@@ -29,6 +32,9 @@ use crate::MailApp;
 
 /// Seconds the main window is out of sight before memory is let go of.
 pub const AFTER: f64 = 180.0;
+
+/// Seconds without a search after which the word index goes, the window in sight.
+pub const UNSEARCHED: f64 = 120.0;
 
 /// Messages let go of in one run of the logic: the rest in the next runs.
 const SLICE: usize = 256;
@@ -49,6 +55,8 @@ pub struct OutOfSight {
     bodies_done: bool,
     /// Everything was let go of since the window went out of sight.
     done: bool,
+    /// When a search was last in the box, or something was at work, the window in sight.
+    searched: Option<f64>,
 }
 
 impl OutOfSight {
@@ -105,12 +113,39 @@ fn kept(app: &MailApp) -> HashSet<Id> {
 /// sight starts the wait again.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     if !window_out_of_sight(ctx, app.window_hidden) {
-        app.out_of_sight = OutOfSight::default();
-        app.session.wake_words();
+        // Back in sight, a search left in the box is worked out from the index again; without one
+        // the index stays away until something is searched for.
+        if app.out_of_sight.since.is_some() && !app.session.view.search.trim().is_empty() {
+            app.session.wake_words();
+        }
+        app.out_of_sight = OutOfSight { searched: app.out_of_sight.searched, ..OutOfSight::default() };
+        unsearched(app, ctx, crate::now_ms());
         return;
     }
     let now = crate::now_ms();
     tick_at(app, ctx, now, after());
+}
+
+/// The window in sight, at the time `now`: the word index goes once nothing was searched for
+/// [`UNSEARCHED`] seconds, and the next search brings it back (#3547). A search left in the box
+/// keeps it.
+pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
+    if !app.session.view.search.trim().is_empty() {
+        app.out_of_sight.searched = Some(now);
+        return;
+    }
+    if app.session.word_index() == mailcraft_engine::WordIndex::Off {
+        return;
+    }
+    let since = *app.out_of_sight.searched.get_or_insert(now);
+    let left = UNSEARCHED - (now - since) / 1000.0;
+    if left > 0.0 {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(UNSEARCHED) + 0.5));
+    } else if busy(app).is_some() || !app.session.words_come_back() || !app.session.let_go_of_words() {
+        // (One that is only in memory stays: it would be built again from every message. Mail that is coming is read into it as it comes.)
+        app.out_of_sight.searched = Some(now);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(UNSEARCHED));
+    }
 }
 
 /// [`tick`] at the time `now` (in milliseconds) with a wait of `wait` seconds, the window out of
@@ -118,7 +153,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 pub(crate) fn tick_at(app: &mut MailApp, ctx: &egui::Context, now: f64, wait: f64) {
     if app.out_of_sight.done {
         // What came back since is let go of again: an account removed has its words taken off
-        // the disk now, not once the window is back (#2883 review).
+        // the disk now, not once the window is back (#3547 review).
         if app.session.word_index() == mailcraft_engine::WordIndex::Off && app.session.let_go_of_words() {
             return;
         }
