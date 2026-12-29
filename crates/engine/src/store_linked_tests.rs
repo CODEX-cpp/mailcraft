@@ -18,7 +18,9 @@ type LinkTo = fn(&Path, &Path) -> bool;
 /// A junction. (The standard library has no stable call that makes one.)
 #[cfg(windows)]
 fn junction(target: &Path, at: &Path) -> bool {
-    std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(at).arg(target).output().is_ok_and(|o| o.status.success())
+    // (`mklink` takes a `/` in a path for the start of a switch.)
+    let native = |path: &Path| path.components().collect::<PathBuf>();
+    std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(native(at)).arg(native(target)).output().is_ok_and(|o| o.status.success())
 }
 
 /// What may stand in a folder's place here: on Windows always a junction, and a link where this user may
@@ -444,5 +446,22 @@ fn a_file_in_the_place_of_a_folder_of_content_only_goes_from_a_folder_of_its_own
             assert_eq!(put(&dir, &r, b"content").is_ok(), own);
             assert_eq!(sub.is_file(), !own);
         }
+    }
+}
+
+/// Letting go of an account whose folder is a link takes the link, and nothing it leads to.
+#[test]
+fn a_link_in_an_accounts_place_goes_with_the_account() {
+    for (kind, make) in links() {
+        let t = Temp::new(&format!("linked-account-{kind}"));
+        let theirs = somebody_elses(&t);
+        let before = there(&theirs);
+        let root = dav_dir(&t.file());
+        fs::create_dir(&root).unwrap();
+        assert!(make(&theirs, &root.join("5")), "{kind}");
+        dav_raw::drop_all(&t.file(), ACCOUNT);
+        dav_raw::settle();
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "{kind}");
+        assert!(there(&theirs) == before, "{kind}");
     }
 }

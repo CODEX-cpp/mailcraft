@@ -850,7 +850,8 @@ pub fn place(mailbox_file: &Path) -> PathBuf {
 /// and forgetting a refusal it has now made good.
 fn remove_folder(mailbox: &Path, dir: PathBuf) {
     let removed = match std::fs::symlink_metadata(&dir) {
-        Ok(m) if !m.is_dir() => std::fs::remove_file(&dir),
+        // (On Windows a link to a folder is removed as a folder is.)
+        Ok(m) if !m.is_dir() => std::fs::remove_file(&dir).or_else(|e| std::fs::remove_dir(&dir).map_err(|_| e)),
         _ => std::fs::remove_dir_all(&dir),
     };
     match removed {

@@ -17,7 +17,7 @@ const REMOVING: &[(&str, usize, &str)] = &[
         9,
         "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied",
     ),
-    ("crates/engine/src/dav_raw.rs", 5, "the temporary just written; the whole folder of an account let go of or brought, itself looked at"),
+    ("crates/engine/src/dav_raw.rs", 6, "the temporary just written; the whole folder of an account let go of or brought, itself looked at"),
     ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
     ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
