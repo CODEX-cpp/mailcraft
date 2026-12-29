@@ -316,3 +316,20 @@ fn a_look_for_markers_that_fails_is_counted_and_one_tried_too_often_is_refused()
         result.placed
     );
 }
+
+/// #2181 review: a make whose answer was lost, and the message moved on to another folder of the
+/// account before the next run, is found where it was made and not made a second time.
+#[test]
+fn a_message_moved_on_after_a_lost_answer_is_found_where_it_was_made() {
+    let standin = StandIn::new();
+    let filed = standin.state().add_folder("Filed");
+    let projects = standin.state().add_folder("Projects");
+    let losing = Losing { inner: &standin, operation: "CreateItem", lost: Cell::new(1) };
+    run_with(&losing, &EwsMailRequest { places: vec![place(1, &filed, "One", "a", false)], ..base() });
+    let moved_on = PlaceUp { past: vec!["no such folder".into(), filed.clone()], ..place(1, &projects, "One", "a", false) };
+    let result = run(&standin, &EwsMailRequest { places: vec![moved_on], ..base() });
+    let [done] = result.placed.as_slice() else { panic!("{:?}", result.placed) };
+    let MessageOutcome::Done { folder, .. } = &done.outcome else { panic!("{:?}", done.outcome) };
+    assert_eq!((folder, created(&standin)), (&filed, 1));
+    assert_eq!(standin.state().items.len(), 1);
+}

@@ -171,6 +171,25 @@ impl Down {
     }
 }
 
+/// The messages moved to a folder on this computer that name a copy `page` says left its folder: it
+/// isn't there to go back to, and one moved back into the account is made there again (#2181 review).
+fn gone_from_this_computer(mb: &mut Mailbox, page: &MessagePage) {
+    let removed: HashSet<&str> = page.removed.iter().map(String::as_str).collect();
+    let local: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
+    if removed.is_empty() || local.is_empty() {
+        return;
+    }
+    let named = |m: &Message| m.server.as_ref().is_some_and(|s| !s.gone && s.folder == page.folder && removed.contains(s.id.as_str()));
+    let found: Vec<Id> = mb.messages.values().filter(|m| local.contains(&m.account) && named(m)).map(|m| m.id).collect();
+    for id in found {
+        if let Ok(m) = mb.message_mut(id)
+            && let Some(s) = m.server.as_mut()
+        {
+            s.gone = true;
+        }
+    }
+}
+
 /// Take in one page of a folder's delta, with its link. A page for a folder this mailbox doesn't
 /// have (yet) is passed over, and so is its link: it comes again.
 pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &MessagePage, down: &mut Down) {
@@ -253,6 +272,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
         }
     }
+    gone_from_this_computer(mb, page);
     for id in &page.removed {
         mb.release_refused_copy(account, id);
         let Some(m) = index.find(mb, account, id) else {

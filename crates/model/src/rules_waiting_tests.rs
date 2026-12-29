@@ -645,7 +645,10 @@ fn rules_run_now_on_an_archives_mail_act_once_it_is_downloaded() {
         let archive = mb.add_archive(a).unwrap();
         let folder = mb.add_folder(archive, None, "Old mail").unwrap();
         let id = listed(&mut mb, folder);
-        mb.message_mut(id).unwrap().account = archive;
+        let m = mb.message_mut(id).unwrap();
+        m.account = archive;
+        // (Its preview says nothing: only the download can tell.)
+        m.body.text.clear();
         if alone {
             mb.run_rule(id, 1, &clock());
         } else {

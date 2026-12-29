@@ -97,6 +97,10 @@ pub struct PlaceUp {
     /// [`MAX_PLACE_TRIES`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub tries: u8,
+    /// Other folders of an Exchange server it may have been made in already, before it was moved on
+    /// here: looked for there too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<String>,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -134,6 +138,7 @@ impl PlaceUp {
             attachments: m.attachments.iter().map(AttachmentUp::of).collect(),
             whole: None,
             tries: 0,
+            past: Vec::new(),
         }
     }
 
