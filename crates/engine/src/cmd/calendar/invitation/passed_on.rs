@@ -13,12 +13,12 @@
 
 use std::sync::Arc;
 
-use mailcraft_model::remote::EventsDownload;
-use mailcraft_model::{Event, Id, Response};
+use mailcraft_model::remote::{EventsDownload, MAX_EVENTS};
+use mailcraft_model::{Attendee, Event, Id, Response};
 use mailcraft_time::Timestamp;
 use serde_json::json;
 
-use super::{Invitation, answered_there, in_own_calendar, is_mine, matches_uid, noted_answer, read, remote, same_organizer};
+use super::{Invitation, MAX_INVITED, answered_there, in_own_calendar, is_mine, matches_uid, noted_answer, read, remote, same_organizer};
 use crate::Session;
 
 /// Most stretches of a calendar remembered as read.
@@ -50,11 +50,13 @@ pub(crate) fn taken_in(s: &mut Session, download: &EventsDownload) {
 
 /// Note that the server's answer about a stretch of a calendar was taken in. Only of an account's
 /// main calendar, where a server puts the meetings the owner is invited to, only an answer
-/// that says all there is in it, and only one that says when it was asked for: a message that came
-/// while it was on its way may be about a meeting the server got since.
+/// that says all there is in it (and is taken in whole: not one of more than [`MAX_EVENTS`]), and only
+/// one that says when it was asked for: a message that came while it was on its way may be about a
+/// meeting the server got since.
 fn note_read(s: &mut Session, download: &EventsDownload) {
     let started = download.read_at;
-    if !download.calendar.trim().is_empty() || download.free_busy || !(download.complete || download.unchanged) || !(1..=s.now()).contains(&started) {
+    let whole = (download.complete && download.events.len() <= MAX_EVENTS) || download.unchanged;
+    if !download.calendar.trim().is_empty() || download.free_busy || !whole || !(1..=s.now()).contains(&started) {
         return;
     }
     let Some(email) = s.mailbox.account(download.account).map(|a| a.email.trim().to_lowercase()) else { return };
@@ -73,13 +75,14 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
 }
 
 /// Whether the server of `account` was asked about the moment `at` since `came`. (Not for a message
-/// that doesn't say when it came.)
+/// that doesn't say when it came. Both are whole seconds: a read that began in the second the message
+/// came may have begun before it.)
 fn read_since(s: &Session, account: Id, at: Timestamp, came: Timestamp) -> bool {
     let (Some(read), Some(owner)) = (s.calendar_days_read.get(&account), s.mailbox.account(account)) else { return false };
     came > 0
         && read.version == version(s)
         && owner.email.trim().to_lowercase() == read.email
-        && read.stretches.iter().any(|(from, to, when)| *from <= at && at < *to && *when >= came)
+        && read.stretches.iter().any(|(from, to, when)| *from <= at && at < *to && *when > came)
 }
 
 /// Whether an invitation to an account whose server keeps its calendar is answered by mail all the
@@ -91,7 +94,7 @@ pub(super) fn by_mail(s: &Session, invitation: &Invitation) -> bool {
     let Some(organizer) = event.organizer.as_ref().filter(|who| who.is_valid() && !is_mine(s, who)) else { return false };
     let Some(message) = s.mailbox.message(invitation.message) else { return false };
     let from = message.from.email.trim();
-    let starts = mailcraft_model::zoned::instant_at(event.start, &remote::offset_of(s));
+    let starts = event.instants(&remote::offset_of(s)).0;
     invitation.method == "REQUEST"
         && invitation.instance.is_none()
         && !from.is_empty()
@@ -102,15 +105,20 @@ pub(super) fn by_mail(s: &Session, invitation: &Invitation) -> bool {
 /// Take away the copies on this computer of meetings the server of `account` shows by now: those
 /// answered here by mail ([`by_mail`]) before it did. A copy is known by the `UID` (as Exchange
 /// may write it, [`matches_uid`]), the organizer, and the answer the account's owner gave
-/// ([`answered_only_in`]). A series here goes only for a series there. The server's says when the meeting is; nothing is sent, and the answer
-/// stays noted on the invitation. Returns how many went.
+/// ([`answered_only_in`]). A series here goes only for a series there. The server's says when the
+/// meeting is; nothing is sent, and the answer stays noted on the invitation. Returns how many went.
 fn merge_copies(s: &mut Session, account: Id) -> usize {
     let Some(me) = s.mailbox.account(account).map(|a| a.email.trim().to_owned()).filter(|me| !me.is_empty()) else { return 0 };
+    // (The owner's answer stands in the list of people, unless that was full without the owner.)
+    let answers = |event: &Event| {
+        let mine = |who: &Attendee| who.response != Response::None && who.address.email.trim().eq_ignore_ascii_case(&me);
+        event.attendees.len() >= MAX_INVITED || event.attendees.iter().any(mine)
+    };
     let answered_here = |event: &&Event| {
         event.origin.is_local()
             && !event.uid.trim().is_empty()
             && event.organizer.as_ref().is_some_and(|who| who.is_valid() && !is_mine(s, who))
-            && event.attendees.iter().any(|who| who.response != Response::None && who.address.email.trim().eq_ignore_ascii_case(&me))
+            && answers(event)
             && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed())
     };
     let copies: Vec<&Event> = s.mailbox.events.values().map(Arc::as_ref).filter(answered_here).collect();

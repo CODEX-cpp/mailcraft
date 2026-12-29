@@ -37,6 +37,8 @@ const MAX_PARTS: usize = 8;
 const MAX_CONFLICTS: usize = 20;
 /// How many of the people invited are named, of each kind, and how much of the day is listed.
 const MAX_PEOPLE: usize = 60;
+/// Most people a meeting has here, the owner included.
+const MAX_INVITED: usize = 500;
 const MAX_DAY: usize = 40;
 /// The longest a meeting's `UID` may be: what a server keeps of one (`model::remote::MAX_KEY`).
 /// A longer one is no name to know a meeting by.
@@ -176,7 +178,7 @@ fn tidy(mut event: Event, offset_at: &dyn Fn(Timestamp) -> i32) -> (Event, Optio
         who.address = person(&who.address);
     }
     event.attendees.retain(|who| !who.address.name.is_empty() || !who.address.email.is_empty());
-    event.attendees.truncate(500);
+    event.attendees.truncate(MAX_INVITED);
     event.reminder_minutes = event.reminder_minutes.map(|minutes| minutes.min(40_320));
     // How the organizer files it is not how the owner does.
     event.categories.clear();
@@ -1174,7 +1176,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
             let invited = event.attendees.len();
             if let Some(who) = event.attendees.iter_mut().find(|who| me(who)) {
                 who.response = response;
-            } else if invited < 500 {
+            } else if invited < MAX_INVITED {
                 event.attendees.push(Attendee { address: owner.address(), optional: false, response });
             }
             event.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };

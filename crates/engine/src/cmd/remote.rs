@@ -3847,6 +3847,7 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     }
     // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
     if download.unchanged {
+        owner(&s.mailbox, download.account, &download.email)?;
         super::calendar::passed_on::taken_in(s, download);
         return Ok(Merged::default());
     }

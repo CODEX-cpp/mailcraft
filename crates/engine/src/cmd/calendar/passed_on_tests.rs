@@ -231,6 +231,7 @@ fn the_server_is_asked_first() {
         for (when, download) in [
             ("other days", EventsDownload { from: at(16, 0), ..empty() }),
             ("up to its start", EventsDownload { to: at(15, 14), ..empty() }),
+            ("asked in the second it came", EventsDownload { read_at: now() - 3_600, ..empty() }),
             ("not all there is", EventsDownload { complete: false, ..empty() }),
             ("busy times only", EventsDownload { free_busy: true, ..empty() }),
             ("asked before it came, and here only now", earlier()),
@@ -248,6 +249,42 @@ fn the_server_is_asked_first() {
         remote::apply_events(&mut s, &earlier()).unwrap();
         assert!(said(&mut s, message)["blocked"].is_null(), "{kind:?}");
     }
+}
+
+/// Of an answer of more events than are taken in, the rest isn't known to be missing.
+#[test]
+fn an_answer_too_long_to_take_in_whole_says_nothing_of_what_is_missing() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+    let event = |n: usize| RemoteEvent { id: format!("g-{n}"), ..on_server(&format!("uid-other-{n}"), at(20, 9)) };
+    let download = whole(account, (0..=mailcraft_model::remote::MAX_EVENTS).map(event).collect());
+    remote::apply_events(&mut s, &download).unwrap();
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+}
+
+#[test]
+fn an_unchanged_answer_for_another_address_is_refused() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    remote::apply_events(&mut s, &EventsDownload { read_at: now() - 7_200, ..whole(account, Vec::new()) }).unwrap();
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+    let unchanged = || EventsDownload { complete: false, unchanged: true, ..whole(account, Vec::new()) };
+    assert!(remote::apply_events(&mut s, &EventsDownload { email: "earlier@example.org".into(), ..unchanged() }).is_err());
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+    remote::apply_events(&mut s, &unchanged()).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
+}
+
+/// In London 01:30 comes twice on the 25th: half past midnight UTC, and an hour later.
+#[test]
+fn a_meeting_in_the_hour_the_clocks_show_twice_is_asked_about_at_its_own_time() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+    let ics = meeting(&[ME], "").replace("20261015T140000Z", "20261025T013000Z").replace("20261015T150000Z", "20261025T014500Z");
+    let message = arrived(&mut s, account, "cy@example.org", &ics);
+    remote::apply_events(&mut s, &EventsDownload { to: at(25, 1), ..whole(account, Vec::new()) }).unwrap();
+    assert_eq!(said(&mut s, message)["blocked"], "calendar", "only the first 01:30 was asked about");
+    remote::apply_events(&mut s, &EventsDownload { from: at(25, 1), ..whole(account, Vec::new()) }).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
 }
 
 #[test]
@@ -317,6 +354,20 @@ fn the_copy_here_goes_when_the_server_has_the_meeting_after_all() {
             assert!(s.mailbox.clone().repair().is_empty());
         }
     }
+}
+
+/// With as many people as a meeting has here, the owner isn't added to them.
+#[test]
+fn the_copy_of_a_meeting_full_of_other_people_goes_too() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let people: Vec<String> = (0..500).map(|n| format!("guest{n}@example.org")).collect();
+    let people: Vec<&str> = people.iter().map(String::as_str).collect();
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&people, ""));
+    remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+    respond(&mut s, message, "accept").unwrap();
+    remote::apply_events(&mut s, &whole(account, vec![on_server(UID, at(15, 14))])).unwrap();
+    let here: Vec<_> = meetings(&s).into_iter().map(|e| e.origin.id).collect();
+    assert_eq!(here, ["g-1"]);
 }
 
 /// Exchange gives one date of a series the `UID` of the series: a server that has only that one,
