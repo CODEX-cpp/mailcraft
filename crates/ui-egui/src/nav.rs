@@ -1136,47 +1136,57 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
 }
 
+/// How often a saved search whose count ran out of time is counted, and the seconds between two.
+const COUNT_TRIES: u8 = 8;
+const COUNT_AGAIN: f64 = 1.0;
+
 /// What a saved search's row shows beside its name: the unread mail it finds
-/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the day, the first day of the week, the zone dates are searched in
 /// or the search changes, not at every frame. One search is counted a frame: the others show what
 /// they last counted and are counted in the frames after, so marking a message read never counts
-/// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
-/// the search budget ran out) shows no number rather than one lower than the list: it is kept
-/// under its key only so the search isn't counted again every frame, and is counted again when
-/// the key changes, as when bodies come back into memory.
+/// every saved search at once. A count that met a message it couldn't decide (its body
+/// wasn't read from disk in the time there is, or the search budget ran out) shows no number rather
+/// than one lower than the list, and is tried again [`COUNT_TRIES`] times at the most, a second apart:
+/// what was read is at hand then. (Opening a message changes nothing of it: the bodies in memory
+/// aren't in the key.)
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
-    let key = format!(
-        "{}|{}|{}|{:?}|{}|{}|{}|{}",
-        s.rev(),
-        s.loads(),
-        s.today().to_days(),
-        s.prefs.week_start,
-        s.zone_key(),
-        fav.scope,
-        fav.folder,
-        fav.query
-    );
+    let key = format!("{}|{}|{:?}|{}|{}|{}|{}", s.rev(), s.today().to_days(), s.prefs.week_start, s.zone_key(), fav.scope, fav.folder, fav.query);
     let slot = egui::Id::unique(("saved_search_unread", fav.id));
-    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
-    if let Some((kept, count)) = &kept
+    // (The count, how often it was tried, and when it is to be tried again.)
+    let kept = ctx.data(|d| d.get_temp::<(String, Count, u8, Option<f64>)>(slot));
+    let now = ctx.input(|i| i.time);
+    let mut tries = 0;
+    if let Some((kept, count, tried, again)) = &kept
         && *kept == key
     {
-        return *count;
+        match again {
+            Some(at) if now >= *at => tries = *tried,
+            Some(at) => {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64((at - now).clamp(0.02, COUNT_AGAIN)));
+                return *count;
+            }
+            None => return *count,
+        }
     }
     let frame = ctx.cumulative_frame_nr();
     let counted = egui::Id::unique("saved_search_counted_in_frame");
     if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
         ctx.request_repaint();
-        return kept.map_or(Count::Nothing, |(_, count)| count);
+        return kept.map_or(Count::Nothing, |(_, count, ..)| count);
     }
     ctx.data_mut(|d| d.insert_temp(counted, frame));
-    let count = match mailcraft_engine::list::saved_search_unread(s, fav).and_then(|n| n.found()) {
+    let unread = mailcraft_engine::list::saved_search_unread(s, fav);
+    let count = match unread.and_then(|n| n.found()) {
         Some(n) if n > 0 => Count::Unread(n),
         _ => Count::Nothing,
     };
-    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    tries = tries.saturating_add(1);
+    let again = (unread.is_some_and(|n| n.found().is_none()) && tries < COUNT_TRIES).then_some(now + COUNT_AGAIN);
+    if again.is_some() {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(COUNT_AGAIN));
+    }
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count, tries, again)));
     count
 }
 

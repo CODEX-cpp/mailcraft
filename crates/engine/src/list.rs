@@ -427,8 +427,9 @@ impl SavedSearchUnread {
 }
 
 /// The longest a saved search's count reads bodies from disk: it is worked out as the window draws,
-/// again at each change of the mailbox. (What it read is read again from memory, `store::CACHE_MAX`.)
-const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(100);
+/// again at each change of the mailbox, and a few times more when this wasn't enough. (What it read is
+/// read again from memory, `store::CACHE_MAX`: each time gets further.)
+const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(30);
 
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
