@@ -364,6 +364,32 @@ fn a_footer_is_not_taken_for_a_part_of_a_word() {
 }
 
 #[test]
+fn a_footer_that_begins_inside_a_place_it_is_not_at_is_found() {
+    let rich = multi("mixed", "m", &[&html("ba a a"), &plain("a a")]);
+    let m = read(&multi("alternative", "a", &[&plain("ba a a"), &rich]));
+    assert_eq!(m.body.text.trim_end(), "ba a a");
+}
+
+/// However often it stands inside words, the look for it comes to an end soon.
+#[test]
+fn a_footer_that_is_inside_every_word_is_looked_for_no_longer_than_is_allowed() {
+    let said = "x".repeat(400_000);
+    let rich = multi("mixed", "m", &[&html("First"), &plain(&"x".repeat(200_000))]);
+    let begun = std::time::Instant::now();
+    let m = read(&multi("alternative", "a", &[&plain(&said), &rich]));
+    assert!(m.body.text.starts_with(&said) && m.body.text.len() > 600_000);
+    assert!(begun.elapsed().as_secs() < 20, "{:?}", begun.elapsed());
+}
+
+#[test]
+fn hidden_words_that_another_parts_style_sheet_shows_are_there() {
+    let first = "<style>.x{display:block!important}</style><p>First</p>";
+    let secret = named("text/html", "ATT00001.htm", "attachment", "<p class=\"x\" style=\"display:none\">Secret</p>");
+    let m = read(&multi("mixed", "b", &[&format!("Content-Type: text/html\n\n{first}"), &secret]));
+    assert!(names(&m).is_empty() && !m.hidden_text.contains("Secret"), "{:?}", names(&m));
+}
+
+#[test]
 fn names_that_exchange_gives() {
     for (name, media_type) in [("ATT00001.htm", "text/html"), ("att00012.HTML", "text/html"), ("ATT1234567.txt", "text/plain")] {
         assert!(is_exchange_name(name, media_type), "{name}");

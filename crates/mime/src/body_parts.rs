@@ -148,10 +148,21 @@ impl Pieces {
     /// word. `None` when it isn't there, or there is no room left to look so far ([`MAX_SEARCHED`]).
     fn after<'a>(&mut self, text: &'a str, part: &str, words: bool) -> Option<&'a str> {
         let room = text.floor_char_boundary(MAX_SEARCHED.saturating_sub(self.searched));
-        let end = text.get(..room).and_then(|t| {
-            let mut ends = t.match_indices(part).map(|(at, _)| (at, at.saturating_add(part.len())));
-            ends.find(|(at, end)| !words || !(in_word(text, *at) || in_word(text, *end))).map(|(_, end)| end)
-        });
+        let looked = text.get(..room).unwrap_or_default();
+        let (mut from, mut end) = (0usize, None);
+        while let Some(at) = looked.get(from..).and_then(|t| t.find(part)).map(|at| from.saturating_add(at)) {
+            let after = at.saturating_add(part.len());
+            if !words || !(in_word(text, at) || in_word(text, after)) {
+                end = Some(after);
+                break;
+            }
+            // (The next may begin inside this one. Each look costs `part` over again, which counts.)
+            from = looked.ceil_char_boundary(at.saturating_add(1));
+            self.searched = self.searched.saturating_add(part.len());
+            if part.is_empty() || self.searched >= MAX_SEARCHED {
+                break;
+            }
+        }
         self.searched = self.searched.saturating_add(end.unwrap_or(room));
         end.and_then(|end| text.get(end..))
     }
@@ -226,7 +237,9 @@ impl Pieces {
         }
         let mut shown = Shown::of_part(Some(&all), None);
         if seen.iter().any(|(part, _)| !part.hidden.is_empty()) {
-            shown.hidden = html::text_and_hidden(&all).1;
+            // (Another part's style sheet may show what a part hides: its words are there then too.)
+            let (words, hidden) = html::text_and_hidden(&all);
+            shown.hidden = format!("{words} {hidden}");
         }
         let whole = self.list_missing(&shown, seen);
         ((any_text && all_in && whole).then_some(text), Some(all))
@@ -297,7 +310,7 @@ struct Shown {
     /// Its text without the white space, and without the marks the pane adds (of a list, a quote, a
     /// table), which depend on what is around it.
     words: String,
-    /// The words it hides, where they are asked for.
+    /// The words it hides, where they are asked for; of the whole body, those it shows as well.
     hidden: String,
     pictures: usize,
     /// It is longer than the pane reads, or lays out.
