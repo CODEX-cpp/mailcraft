@@ -432,6 +432,9 @@ impl Cache {
     /// is renamed over, so that a name never holds half a picture.
     fn write(&self, content: &Digest, bytes: &[u8]) -> std::io::Result<()> {
         let (folder, file) = self.path(content).ok_or_else(|| std::io::Error::other("no name"))?;
+        if self.elsewhere() {
+            return Err(std::io::Error::other("a link or a file is in the folder's place"));
+        }
         let there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == bytes.len() as u64);
         if there(&file) {
             // Its time is renewed, so that a tidying doesn't take it for forgotten.
@@ -461,12 +464,21 @@ impl Cache {
         }
     }
 
+    /// Whether something else than a folder of its own is in the place of the cache's: nothing is written
+    /// or removed there then. (One that isn't there is made.)
+    fn elsewhere(&self) -> bool {
+        fs::symlink_metadata(&self.dir).is_ok_and(|m| !m.is_dir())
+    }
+
     /// The files of `lost` entries that no entry names any more.
     fn unused(&self, state: &State, lost: &[Entry]) -> Vec<Digest> {
         lost.iter().map(|entry| entry.content).filter(|content| !state.entries.values().any(|kept| kept.content == *content)).collect()
     }
 
     fn remove(&self, files: &[Digest]) {
+        if self.elsewhere() {
+            return;
+        }
         for content in files {
             if let Some((_, path)) = self.path(content) {
                 let _ = fs::remove_file(path);
@@ -501,6 +513,9 @@ impl Cache {
             self.count_up(&state);
         }
         let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        if self.elsewhere() {
+            return Err("The downloaded pictures couldn't all be removed: a link or a file is in their folder's place".into());
+        }
         self.sweep(|_| true);
         for name in ["index", "index.part"] {
             match fs::remove_file(self.dir.join(name)) {
@@ -518,6 +533,9 @@ impl Cache {
     /// digits. Anything else that somebody put there is left alone.
     fn sweep(&self, gone: impl Fn(&Path) -> bool) {
         let is_hex = |text: &str, len: usize| text.len() == len && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if self.elsewhere() {
+            return;
+        }
         let Ok(folders) = fs::read_dir(&self.dir) else { return };
         let mut seen = 0usize;
         // (So many entries and no more, readable or not: a folder that keeps failing to be
@@ -568,7 +586,7 @@ impl Cache {
     fn write_index(&self, now: bool) -> bool {
         // Keeping turned off (#1346): nothing is written; `dirty` stays, so the index is written
         // once keeping is on again.
-        if self.is_stopped() || self.is_memory_only() {
+        if self.is_stopped() || self.is_memory_only() || self.elsewhere() {
             return true;
         }
         let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
@@ -686,6 +704,10 @@ pub(crate) fn picture_with<E>(
     }
     Ok(bytes)
 }
+
+#[cfg(all(test, unix))]
+#[path = "picture_linked_tests.rs"]
+mod linked_tests;
 
 #[cfg(test)]
 #[path = "picture_memory_tests.rs"]

@@ -69,6 +69,7 @@
 //!
 //! Not in the browser, which has no folder to keep content in: there the mailbox stays one file.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -1569,6 +1570,71 @@ fn make_dir(dir: &Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// What is at `path`, which is `root` or in it, at this moment: `None` when nothing is. An error when
+/// that can't be told, or when something on the way there from `root` (itself among it) isn't a folder
+/// of its own.
+pub(crate) fn kind_within(root: &Path, path: &Path) -> std::io::Result<Option<fs::FileType>> {
+    let steps: Vec<&Path> = path.ancestors().take_while(|step| step.starts_with(root)).collect();
+    let mut kind: std::io::Result<Option<fs::FileType>> = Err(std::io::Error::other("it isn't in that folder"));
+    for step in steps.into_iter().rev() {
+        if matches!(&kind, Ok(Some(on_the_way)) if !on_the_way.is_dir()) {
+            return Err(std::io::Error::other("a link or a file is in a folder's place"));
+        }
+        kind = match fs::symlink_metadata(step) {
+            Ok(meta) => Ok(Some(meta.file_type())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+    }
+    kind
+}
+
+/// What is in the folder `dir`, `most` entries at most. `unread` is set when that isn't all there is, or
+/// may not be: the folder or an entry of it couldn't be read, or there are more.
+pub(crate) fn listing<'a>(dir: &Path, most: usize, unread: &'a Cell<bool>) -> impl Iterator<Item = (fs::DirEntry, fs::FileType)> + use<'a> {
+    let read = move |e: std::io::Error| unread.set(unread.get() || e.kind() != std::io::ErrorKind::NotFound);
+    let entries = fs::read_dir(dir).map_err(read).ok();
+    entries
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map_while(move |(n, entry)| {
+            unread.set(unread.get() || n >= most);
+            (n < most).then_some(entry)
+        })
+        .filter_map(move |entry| entry.and_then(|entry| entry.file_type().map(|kind| (entry, kind))).map_err(read).ok())
+}
+
+/// [`listing`] of `dir`, which is `root` or in it, when it is a folder of its own ([`kind_within`]). A
+/// link in its place counts as unread: what was in the folder may be back in a moment.
+pub(crate) fn listing_within<'a>(
+    root: &Path,
+    dir: &Path,
+    most: usize,
+    unread: &'a Cell<bool>,
+) -> impl Iterator<Item = (fs::DirEntry, fs::FileType)> + use<'a> {
+    let kind = kind_within(root, dir);
+    unread.set(unread.get() || !matches!(&kind, Ok(kind) if !kind.is_some_and(|kind| kind.is_symlink())));
+    let is_folder = matches!(kind, Ok(Some(kind)) if kind.is_dir());
+    is_folder.then(|| listing(dir, most, unread)).into_iter().flatten()
+}
+
+/// Whether the folder `dir`, which is `root` or in it, is there: an error when that can't be told, or when
+/// it or a step on the way to it isn't a folder of its own ([`kind_within`]).
+pub(crate) fn folder_within(root: &Path, dir: &Path) -> std::io::Result<bool> {
+    match kind_within(root, dir)? {
+        Some(kind) if !kind.is_dir() => Err(std::io::Error::other("a link or a file is in a folder's place")),
+        kind => Ok(kind.is_some()),
+    }
+}
+
+/// Remove `file`, in the folder `root` or one in it: a plain file, and only while every step on the way to
+/// it is a folder of its own, looked at right before. Whether it went. (That leaves the moment between the
+/// look and the removal: only ever for a file that is named as ours are.)
+pub(crate) fn remove_within(root: &Path, file: &Path) -> bool {
+    matches!(kind_within(root, file), Ok(Some(kind)) if kind.is_file()) && fs::remove_file(file).is_ok()
+}
+
 /// Make sure `dir` is a folder of its own. Anything else by that name (a link to somewhere else, a
 /// file) is removed first, without being followed: content goes into this folder or nowhere.
 fn own_dir(dir: &Path) -> std::io::Result<()> {
@@ -1846,7 +1912,7 @@ pub fn remove_unwritten(path: &Path) -> usize {
                 Digest::parse(n).is_some_and(|_| n.starts_with(folder))
                     || n.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(n, stem))
             });
-            if ours && entry.file_type().is_ok_and(|t| t.is_file()) && fs::remove_file(entry.path()).is_ok() {
+            if ours && remove_within(&dir, &entry.path()) {
                 removed += 1;
             }
         }
@@ -4934,10 +5000,8 @@ fn compact_with(
     // And so do the content files the blocks moved out of, unless anything else names them.
     if let Some((names, _)) = &aside {
         for r in moved.iter().filter(|r| !live.contains_key(&r.hash) && !names.contains(&r.hash)) {
-            if let Some((_, file)) = blob_path(&dir, &r.hash)
-                && fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_file())
-            {
-                let _ = fs::remove_file(&file);
+            if let Some((_, file)) = blob_path(&dir, &r.hash) {
+                remove_within(&dir, &file);
             }
         }
     }
@@ -5340,7 +5404,7 @@ impl Written {
             let mut ahead = lock(&shared.ahead);
             let untouched = ahead.get(hash) == Some(&seq)
                 && fs::symlink_metadata(&stale).is_ok_and(|m| m.file_type().is_file() && m.modified().ok() == Some(written));
-            if !untouched || fs::remove_file(&stale).is_err() {
+            if !untouched || !remove_within(&dir, &stale) {
                 return true;
             }
             ahead.remove(hash);
@@ -5417,6 +5481,10 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     named.extend(lock(&shared.held).kept_where(own));
     named.extend(lock(&shared.ahead).keys().copied());
     let dir = blob_dir(&file);
+    if let Err(e) = folder_within(&dir, &dir) {
+        log::warn!("{}: content that is to go stays in its content folder ({e})", path.display());
+        return swept;
+    }
     // A header block in a pack that nothing names any more has its bytes written over where they
     // are (#1376): the space comes back with the next fresh pack, the lines go now. Only when what
     // the file names is known here, every block it names in a pack among it.
@@ -5437,9 +5505,9 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     for hash in due.difference(&named) {
         let Some((_, stale)) = blob_path(&dir, hash) else { continue };
 
-        // Only a plain file of ours: a link is never followed.
+        // Only a plain file of ours, in a folder of the mailbox's own.
         let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
-        if meta.file_type().is_file() && fs::remove_file(&stale).is_ok() {
+        if remove_within(&dir, &stale) {
             swept.removed += 1;
             swept.bytes = swept.bytes.saturating_add(meta.len());
         }
@@ -5468,6 +5536,11 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     // (Nothing beside an encrypted mailbox whose key isn't here is touched.)
     vault_of(&file).map_err(|e| format!("{}: {e}", path.display()))?;
     let dir = blob_dir(&file);
+    // Only a folder of its own is swept: another may be some other mailbox's as well.
+    if let Err(e) = folder_within(&dir, &dir) {
+        log::warn!("{}: not sweeping its content folder ({e})", path.display());
+        return Ok(Swept::default());
+    }
     // What a file kept aside names may be wanted back: it stays.
     let Some((kept_aside, aside_packs)) = named_by_kept_aside(&file) else {
         log::info!("{}: not sweeping its content folder: a mailbox file kept beside it couldn't be read through", path.display());
@@ -5503,22 +5576,19 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     // A time in the future is no age at all.
     let old = |meta: &fs::Metadata| meta.modified().ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age >= grace);
     let mut swept = Swept::default();
-    let remove = |stale: &Path, meta: &fs::Metadata, swept: &mut Swept| {
+    let remove = |root: &Path, stale: &Path, meta: &fs::Metadata, swept: &mut Swept| {
         // Looked at again right before it goes: a save may just have written or renewed it.
-        if fs::symlink_metadata(stale).is_ok_and(|m| !m.is_dir() && old(&m)) && fs::remove_file(stale).is_ok() {
+        if fs::symlink_metadata(stale).is_ok_and(|m| old(&m)) && remove_within(root, stale) {
             swept.removed += 1;
             swept.bytes += meta.len();
         }
     };
     let mut seen = 0usize;
-    'folders: for sub in fs::read_dir(&dir).into_iter().flatten().flatten() {
+    let unread = Cell::new(false);
+    'folders: for (sub, _) in listing_within(&dir, &dir, MAX_ENTRIES, &unread) {
         let folder = sub.file_name();
         let Some(folder) = folder.to_str().filter(|n| n.len() == 2 && is_hex(n)) else { continue };
-        // Only real folders are walked: a link is never followed.
-        if !sub.file_type().is_ok_and(|t| t.is_dir()) {
-            continue;
-        }
-        for entry in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
+        for (entry, _) in listing_within(&dir, &sub.path(), MAX_ENTRIES, &unread) {
             seen += 1;
             if seen > MAX_ENTRIES {
                 break 'folders;
@@ -5533,7 +5603,7 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
                 None => name.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(name, stem)),
             };
             if stale && old(&meta) {
-                remove(&entry.path(), &meta, &mut swept);
+                remove(&dir, &entry.path(), &meta, &mut swept);
             } else if !stale {
                 swept.kept += 1;
             }
@@ -5546,7 +5616,7 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     for (n, stale) in pack::on_disk(&dir) {
         let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
         if !packs.contains(&n) && old(&meta) {
-            remove(&stale, &meta, &mut swept);
+            remove(&dir, &stale, &meta, &mut swept);
         }
     }
     // Temporary files of the mailbox file itself.
@@ -5556,7 +5626,7 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
             let name = entry.file_name();
             let (Some(name), Ok(meta)) = (name.to_str(), entry.metadata()) else { continue };
             if !meta.is_dir() && is_temp_of(name, stem) && old(&meta) {
-                remove(&entry.path(), &meta, &mut swept);
+                remove(&entry.path(), &entry.path(), &meta, &mut swept);
             }
         }
     }

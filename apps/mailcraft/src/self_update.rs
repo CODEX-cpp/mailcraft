@@ -241,7 +241,9 @@ pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
     // What is left of an `.msi` installed from a copy of the program: it has done its work.
     let _ = fs::remove_dir_all(folders.helper().join("program"));
     let _ = fs::remove_dir_all(folders.mount());
-    let _ = fs::remove_dir_all(folders.handed());
+    if own_folder(&folders.updates()) {
+        let _ = fs::remove_dir_all(folders.handed());
+    }
     let Some(record) = read_record(folders).filter(|r| r.to != running) else { return out };
     if record.from == running {
         // What was to be installed when MailCraft last closed wasn't.
@@ -708,6 +710,11 @@ fn beside(path: &Path, what: &str) -> io::Result<PathBuf> {
     Ok(path.with_file_name(hidden))
 }
 
+/// Whether `path` is a folder, not a link to one.
+fn own_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
 /// Remove a file, a link or a folder and what is in it; nothing there is no error.
 fn remove_any(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
@@ -989,16 +996,20 @@ pub fn clear_mac_data(folders: &Folders) {
     if lock.try_lock().is_err() {
         return;
     }
-    if let Ok(entries) = fs::read_dir(folders.updates()) {
+    if own_folder(&folders.updates())
+        && let Ok(entries) = fs::read_dir(folders.updates())
+    {
         for entry in entries.flatten().take(1_000) {
             let path = entry.path();
-            if path.extension() == Some(OsStr::new("dmg")) {
+            let named = entry.file_name().to_str().is_some_and(|n| n.starts_with("mailcraft-"));
+            if named && path.extension() == Some(OsStr::new("dmg")) {
                 let _ = remove_any(&path);
             }
         }
     }
     for path in [folders.mount(), folders.handed(), folders.previous()] {
-        if fs::symlink_metadata(&path).is_ok()
+        if (path != folders.handed() || own_folder(&folders.updates()))
+            && fs::symlink_metadata(&path).is_ok()
             && let Err(e) = remove_stubborn(&path)
         {
             log::debug!("what an earlier update left in the data folder couldn't be removed: {}", e.kind());

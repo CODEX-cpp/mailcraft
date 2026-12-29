@@ -4419,3 +4419,7 @@ fn the_documents_thread_says_it_is_busy_while_a_job_is_held() {
 
 #[path = "dav_series_tests.rs"]
 mod series;
+
+#[cfg(unix)]
+#[path = "dav_linked_events_tests.rs"]
+mod linked;

@@ -381,6 +381,8 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
                         }
                         write.raw = raw;
                     }
+                    // (It waits while the cards can't be read.)
+                    Err(_) if s.path.as_deref().is_some_and(|file| s.mailbox.accounts.iter().any(|a| dav_cards::in_the_way(file, a.id))) => continue,
                     Err(why) => {
                         lost.push((note, why.to_string()));
                         continue;

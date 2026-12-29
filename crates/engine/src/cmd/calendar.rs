@@ -133,7 +133,7 @@ pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<()
     if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
         return Ok(());
     }
-    if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id, &e.origin.change_key)) {
+    if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::read(file, e.origin.account, &e.origin.id, &e.origin.change_key).is_some()) {
         return Ok(());
     }
     s.want_document(e);

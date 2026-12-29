@@ -272,13 +272,17 @@ pub(crate) fn download_with(release: &Release, name: &str, dir: &Path, keys: &[[
     Ok(Downloaded { path: done, sha256: digest })
 }
 
-/// Delete every file in `dir` but `keep`: what is left of an older version's download.
+/// Delete every file of a release in `dir` but `keep`: what is left of an older version's download.
+/// Only in a folder of its own, and only files named as a release's are (`mailcraft-…`).
 fn tidy(dir: &Path, keep: &[&Path]) {
+    if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten().take(1_000) {
         let path = entry.path();
-        let is_file = entry.file_type().is_ok_and(|t| t.is_file());
-        if is_file && !keep.contains(&path.as_path()) {
+        let ours = entry.file_type().is_ok_and(|t| t.is_file()) && entry.file_name().to_str().is_some_and(|n| n.starts_with("mailcraft-"));
+        if ours && !keep.contains(&path.as_path()) {
             let _ = fs::remove_file(&path);
         }
     }
@@ -411,6 +415,10 @@ fn large(asset: &Asset, part: &Path, reach: &Reach<'_>) -> Result<(), DownloadEr
     }
     Err(failed("GitHub didn't send the file"))
 }
+
+#[cfg(test)]
+#[path = "update_download_tidy_tests.rs"]
+mod tidy_tests;
 
 #[cfg(test)]
 mod tests {

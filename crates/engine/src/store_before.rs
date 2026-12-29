@@ -96,8 +96,17 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
             return Err(e);
         }
     }
+    // (Only what is named as a version of MailCraft names it: a copy the owner made stays.)
+    let ours = |older: &Path| {
+        let name = older.file_name().and_then(|n| n.to_str()).and_then(|n| n.rsplit_once(&format!(".{BEFORE}")));
+        let digits = |part: Option<&str>| part.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+        name.is_some_and(|(_, version)| {
+            let mut parts = version.splitn(3, '.');
+            safe(version) && digits(parts.next()) && digits(parts.next()) && digits(parts.next().and_then(|p| p.get(..1)))
+        })
+    };
     for older in kept_beside(path, BEFORE) {
-        if older != kept {
+        if older != kept && ours(&older) {
             let _ = fs::remove_file(older);
         }
     }

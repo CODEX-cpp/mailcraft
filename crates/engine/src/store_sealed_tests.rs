@@ -12,6 +12,9 @@ use super::*;
 #[path = "store_tidy_tests.rs"]
 mod tidy;
 
+#[path = "store_linked_tests.rs"]
+mod linked;
+
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [
     "Zanzibar-subject",

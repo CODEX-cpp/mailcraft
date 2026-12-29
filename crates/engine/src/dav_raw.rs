@@ -51,8 +51,10 @@
 //! ([`writer`]); [`Store::open`], [`read`] and [`has`] first wait for what is queued, so that they
 //! see the folder as it is meant to be.
 
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -60,7 +62,8 @@ pub use mailcraft_model::dav_down::{MAX_ACCOUNT_RAW, MAX_RAW};
 
 use mailcraft_model::Id;
 
-use crate::store::seal::{Role, Vault};
+use crate::store::seal::{EXTRA, Role, Vault};
+use crate::store::{folder_within, kind_within, listing_within, remove_within};
 
 /// The name a resource's document is kept under.
 pub fn name_of(href: &str) -> String {
@@ -158,6 +161,9 @@ pub(crate) struct Folder {
 
 /// A [`Folder`] as the mailbox is kept now.
 struct Now {
+    /// The mailbox's folder of documents. Each step from it to `dir` is a folder of its own, or nothing is
+    /// listed, read, written or removed there.
+    root: PathBuf,
     dir: PathBuf,
     vault: Option<Arc<Vault>>,
 }
@@ -168,7 +174,7 @@ fn bound(place: &str, name: &str) -> Vec<u8> {
 }
 
 impl Folder {
-    fn of(mailbox_file: &Path, account: Id) -> Folder {
+    pub(crate) fn of(mailbox_file: &Path, account: Id) -> Folder {
         Folder { mailbox: mailbox_file.to_path_buf(), place: account.to_string() }
     }
 
@@ -176,8 +182,9 @@ impl Folder {
     /// kept then, and nothing removed.
     fn now(&self) -> Option<Now> {
         let vault = crate::store::kept_with(&self.mailbox).ok()?;
-        let dir = self.place.split('/').fold(crate::store::dav_dir(&self.mailbox), |dir, part| dir.join(part));
-        Some(Now { dir, vault })
+        let root = crate::store::dav_dir(&self.mailbox);
+        let dir = self.place.split('/').fold(root.clone(), |dir, part| dir.join(part));
+        Some(Now { root, dir, vault })
     }
 
     /// The whole file of `href` as it was put.
@@ -186,10 +193,42 @@ impl Folder {
         let now = self.now().ok_or_else(gone)?;
         let name = name_of(href);
         let on_disk = disk_name(now.vault.as_deref(), &name);
-        let stored = std::fs::read(now.dir.join(&on_disk))?;
+        let mut stored = Vec::new();
+        now.open(&on_disk)?.take(MAX_STORED + 1).read_to_end(&mut stored)?;
+        if stored.len() as u64 > MAX_STORED {
+            return Err(gone());
+        }
         let Some(vault) = now.vault else { return Ok(stored) };
         opened(&vault, &self.place, &on_disk, stored).filter(|(was, _)| *was == name).map(|(_, bytes)| bytes).ok_or_else(gone)
     }
+}
+
+impl Now {
+    /// The document called `on_disk`, open to be read. An error other than [`std::io::ErrorKind::NotFound`]
+    /// when what is there, or on the way there, isn't ours to read.
+    fn open(&self, on_disk: &str) -> std::io::Result<std::fs::File> {
+        if !folder_within(&self.root, &self.dir)? {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+        open_plain(&self.dir.join(on_disk))
+    }
+}
+
+/// The most a document takes on disk: with the line before it, and its name when it is sealed.
+const MAX_STORED: u64 = (MAX_RAW + 2 * NAME + 1) as u64 + EXTRA;
+
+/// Opens `file` to be read when it is a plain file: nothing else is waited for, nor followed.
+fn open_plain(file: &Path) -> std::io::Result<std::fs::File> {
+    if !std::fs::symlink_metadata(file)?.is_file() {
+        return Err(std::io::Error::other("not a plain file"));
+    }
+    std::fs::File::open(file)
+}
+
+/// Whether `file` is named as a document is on disk, or as one being written ([`write_cached`]): so
+/// it was in every version.
+fn is_ours(file: &str) -> bool {
+    crate::store::Digest::parse(file.strip_suffix(".tmp").unwrap_or(file)).is_some()
 }
 
 /// What the document `name` is called on disk.
@@ -218,7 +257,9 @@ const NAME: usize = 64;
 
 /// Every document in `from`, a mailbox's folder of them, sealed with `was`, into `to`, sealed with
 /// `is` (`None`: neither): a mailbox being encrypted or decrypted ([`crate::store::convert`]). A
-/// document that can't be read is one not kept: it is asked for again. Nothing may be writing any.
+/// document that can't be read is one not kept: it is asked for again. An error when a link is in the
+/// place of one of the folders: what it leads to isn't copied, nor left out unsaid. Nothing may be writing
+/// any.
 pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&Vault>) -> std::io::Result<()> {
     if !std::fs::symlink_metadata(from).is_ok_and(|m| m.is_dir()) {
         return Ok(());
@@ -228,15 +269,23 @@ pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&
         for place in [account.clone(), format!("{account}/cards")] {
             let path = |root: &Path| place.split('/').fold(root.to_path_buf(), |dir, part| dir.join(part));
             let (src, dst) = (path(from), path(to));
-            let Ok(entries) = std::fs::read_dir(&src) else { continue };
-            for entry in entries.flatten().take(200_000) {
+            match kind_within(from, &src) {
+                Ok(Some(kind)) if kind.is_dir() => {}
+                Ok(Some(kind)) if kind.is_symlink() => {
+                    return Err(std::io::Error::other(format!("{}: a link is in a folder's place", src.display())));
+                }
+                _ => continue,
+            }
+            for (entry, kind) in listing_within(from, &src, MOST, &Cell::new(false)) {
                 let Some(file) = entry.file_name().to_str().filter(|n| crate::store::Digest::parse(n).is_some()).map(str::to_string) else {
                     continue;
                 };
-                if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                let mut stored = Vec::new();
+                if !kind.is_file()
+                    || !open_plain(&entry.path()).and_then(|f| f.take(MAX_STORED + 1).read_to_end(&mut stored)).is_ok_and(|n| n as u64 <= MAX_STORED)
+                {
                     continue;
                 }
-                let Ok(stored) = std::fs::read(entry.path()) else { continue };
                 let read = match was {
                     Some(vault) => opened(vault, &place, &file, stored),
                     None => Some((file, stored)),
@@ -247,10 +296,20 @@ pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&
                     Some(vault) => sealed(vault, &place, &on_disk, &name, &bytes)?,
                     None => bytes,
                 };
-                crate::store::create_private_dir_all(&dst)?;
+                make_within(to, &dst)?;
                 write_cached(&dst, &on_disk, &bytes)?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Makes the folder `dir`, which is `root` or in it, and those on the way: each a folder of its own, looked
+/// at before anything is made and after.
+fn make_within(root: &Path, dir: &Path) -> std::io::Result<()> {
+    if !folder_within(root, dir)? {
+        crate::store::create_private_dir_all(dir)?;
+        folder_within(root, dir)?;
     }
     Ok(())
 }
@@ -292,6 +351,9 @@ thread_local! {
     pub(crate) static LISTINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// The most entries of a folder that are looked at.
+const MOST: usize = 200_000;
+
 /// The folder of an account's documents as it stands during one taking-in: listed once, with what
 /// is kept in it and how much, so that a thousand changes are a thousand writes and not a thousand
 /// looks at the folder. When there is no room, the order documents go in is worked out once (from
@@ -301,6 +363,8 @@ pub struct Store {
     folder: Folder,
     /// What its files are named with: what is held is known by their names on disk.
     vault: Option<Arc<Vault>>,
+    /// Something else is in the folder's place, or on the way to it: nothing is kept.
+    in_the_way: bool,
     held: HashMap<String, u64>,
     total: u64,
     /// Something was written: the folder is flushed once, when the store goes.
@@ -330,16 +394,18 @@ impl Store {
         let mut held: HashMap<String, u64> = HashMap::new();
         let mut total: u64 = 0;
         let now = folder.now();
-        if let Some(entries) = now.as_ref().and_then(|now| std::fs::read_dir(&now.dir).ok()) {
-            for entry in entries.flatten().take(200_000) {
-                let (Some(file), Ok(meta)) = (entry.file_name().to_str().map(str::to_owned), entry.metadata()) else { continue };
-                if meta.is_file() {
-                    total = total.saturating_add(meta.len());
-                    held.insert(file, meta.len());
-                }
+        let mut in_the_way = false;
+        if let Some(now) = &now {
+            in_the_way = folder_within(&now.root, &now.dir).is_err();
+            for (entry, _) in listing_within(&now.root, &now.dir, MOST, &Cell::new(false)).filter(|(_, kind)| kind.is_file()) {
+                let (Some(file), Ok(meta)) = (entry.file_name().to_str().filter(|n| is_ours(n)).map(str::to_owned), entry.metadata()) else {
+                    continue;
+                };
+                total = total.saturating_add(meta.len());
+                held.insert(file, meta.len());
             }
         }
-        Store { folder, vault: now.and_then(|now| now.vault), held, total, wrote: false, order: None, ends: HashMap::new() }
+        Store { folder, vault: now.and_then(|now| now.vault), in_the_way, held, total, wrote: false, order: None, ends: HashMap::new() }
     }
 
     /// The bytes the account's documents take, as far as this store knows.
@@ -363,7 +429,7 @@ impl Store {
             crate::store::while_form_stays(|| {
                 // (A mailbox that changed form meanwhile calls it otherwise: a sweep takes it.)
                 if let Some(now) = folder.now() {
-                    let _ = std::fs::remove_file(now.dir.join(file));
+                    remove_within(&now.root, &now.dir.join(file));
                 }
             });
         }));
@@ -390,6 +456,9 @@ impl Store {
 
     /// [`Store::keep`], of the whole `bytes` of the file.
     pub(crate) fn put(&mut self, href: &str, bytes: Vec<u8>, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
+        if self.in_the_way {
+            return false;
+        }
         let plain = name_of(href);
         let name = self.on_disk(&plain);
         let needed = bytes.len() as u64;
@@ -440,8 +509,8 @@ impl Store {
                         Err(_) => return,
                     },
                 };
-                if crate::store::create_private_dir_all(&now.dir).is_ok() {
-                    let _ = write_cached(&now.dir, &file, &bytes);
+                if let Err(e) = make_within(&now.root, &now.dir).and_then(|()| write_cached(&now.dir, &file, &bytes)) {
+                    log::debug!("{}: a document wasn't kept ({e})", now.dir.display());
                 }
             });
         }));
@@ -464,7 +533,8 @@ impl Drop for Store {
         if self.wrote {
             let folder = self.folder.clone();
             writer::run(Box::new(move || {
-                if let Some(Ok(dir)) = folder.now().map(|now| std::fs::File::open(&now.dir)) {
+                let own = folder.now().filter(|now| matches!(folder_within(&now.root, &now.dir), Ok(true)));
+                if let Some(Ok(dir)) = own.map(|now| std::fs::File::open(&now.dir)) {
                     let _ = dir.sync_all();
                 }
             }));
@@ -517,9 +587,8 @@ pub(crate) fn read_in(folder: &Folder, href: &str) -> Option<String> {
 }
 
 /// Whether a document is kept for `href` as it came with `etag`. One that is there and can't be
-/// looked into just now is.
+/// looked into just now is, and so is any while something else is in the place of its folder.
 pub fn has(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> bool {
-    use std::io::Read;
     settle();
     let folder = Folder::of(mailbox_file, account);
     let Some(now) = folder.now() else { return false };
@@ -535,10 +604,15 @@ pub fn has(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> bool {
             Err(e) => e.kind() != std::io::ErrorKind::NotFound,
         };
     }
-    match std::fs::File::open(now.dir.join(name_of(href))).and_then(|file| file.take(long).read_to_end(&mut line)) {
+    match now.open(&name_of(href)).and_then(|file| file.take(long).read_to_end(&mut line)) {
         Ok(_) => line.pop() == Some(b'\n') && came_with(&line, etag),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
+}
+
+/// Whether the account's cards can't be read just now, for something else is in the place of their folder.
+pub(crate) fn cards_in_the_way(mailbox_file: &Path, account: Id) -> bool {
+    cards_folder(mailbox_file, account).now().is_some_and(|now| folder_within(&now.root, &now.dir).is_err())
 }
 
 /// Lets go of the document of `href`.
@@ -547,14 +621,15 @@ pub fn drop_one(mailbox_file: &Path, account: Id, href: &str) {
     writer::run(Box::new(move || {
         crate::store::while_form_stays(|| {
             if let Some(now) = folder.now() {
-                let _ = std::fs::remove_file(now.dir.join(disk_name(now.vault.as_deref(), &name)));
+                remove_within(&now.root, &now.dir.join(disk_name(now.vault.as_deref(), &name)));
             }
         });
     }));
 }
 
 /// Lets go of every document of the account that `hrefs` doesn't name (and of any half-written
-/// one a run left behind).
+/// one a run left behind). Only a folder of its own is swept, and only files with a document's name
+/// go; where something else is in its place, that is said as a refused removal is.
 pub fn sweep(mailbox_file: &Path, account: Id, hrefs: &HashSet<String>) {
     sweep_in(Folder::of(mailbox_file, account), hrefs);
 }
@@ -568,14 +643,12 @@ pub(crate) fn sweep_in(folder: Folder, hrefs: &HashSet<String>) {
 fn sweep_now(folder: &Folder, keep: &HashSet<String>) {
     let Some(now) = folder.now() else { return };
     let keep: HashSet<String> = keep.iter().map(|name| disk_name(now.vault.as_deref(), name)).collect();
-    {
-        let Ok(entries) = std::fs::read_dir(&now.dir) else { return };
-        for entry in entries.flatten().take(200_000) {
-            if let Some(file) = entry.file_name().to_str()
-                && !keep.contains(file)
-            {
-                let _ = std::fs::remove_file(entry.path());
-            }
+    if let Err(e) = folder_within(&now.root, &now.dir) {
+        return record(&place(&folder.mailbox), now.root, &e);
+    }
+    for (entry, _) in listing_within(&now.root, &now.dir, MOST, &Cell::new(false)) {
+        if entry.file_name().to_str().is_some_and(|file| is_ours(file) && !keep.contains(file)) {
+            remove_within(&now.root, &entry.path());
         }
     }
 }

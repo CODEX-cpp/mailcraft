@@ -318,8 +318,8 @@ pub(super) fn wipe(dir: &Path, refs: &[Ref]) -> Vec<Ref> {
     let Ok(vault) = seal::of_dir(dir) else { return wiped };
     for (n, blocks) in by_pack {
         let Some(path) = name(n).map(|name| dir.join(name)) else { continue };
-        // A plain file only, never a link; read and written through the one handle.
-        if !fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
+        // A plain file only, in a folder of its own; read and written through the one handle.
+        if !matches!(super::kind_within(dir, &path), Ok(Some(kind)) if kind.is_file()) {
             continue;
         }
         let Ok(f) = fs::OpenOptions::new().read(true).write(true).open(&path) else { continue };
@@ -349,10 +349,9 @@ pub(super) fn wipe(dir: &Path, refs: &[Ref]) -> Vec<Ref> {
     wiped
 }
 
-/// Remove pack `n` of `dir` when it is a plain file. Whether it went.
+/// Remove pack `n` of `dir` when it is a plain file and `dir` a folder of its own. Whether it went.
 pub(super) fn remove(dir: &Path, n: u32) -> bool {
-    let Some(file) = name(n).map(|name| dir.join(name)) else { return false };
-    fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_file()) && fs::remove_file(&file).is_ok()
+    name(n).is_some_and(|name| super::remove_within(dir, &dir.join(name)))
 }
 
 /// Writes the header blocks of one save (or of one opening of a file of an older format) into a
