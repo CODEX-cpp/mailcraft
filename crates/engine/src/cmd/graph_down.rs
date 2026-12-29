@@ -899,7 +899,7 @@ fn fetch_queue_of_account(
         .values()
         .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
         .filter_map(|m| {
-            let asked = m.rules_waiting.as_ref().is_some_and(|w| w.asked && w.folder == m.folder);
+            let asked = m.rules_waiting.as_ref().is_some_and(|w| w.wanted() && w.folder == m.folder);
             m.server
                 .as_ref()
                 .filter(|s| !s.gone && !skip(&s.id) && (asked || (limit.is_none_or(|limit| s.size <= limit) && window.within(m))))

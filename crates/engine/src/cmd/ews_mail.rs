@@ -1001,6 +1001,11 @@ fn take_too_large(s: &mut Session, account: Id, result: &GraphFetchResult) -> Ve
     }
     s.graph_index = index;
     if !marked.is_empty() {
+        // (One moved into another account before it was downloaded can't be made there now: it goes
+        // back to where its server has it, as one the other server refuses does, #3448.)
+        super::graph_place::put_back_waiting(&mut s.mailbox, |mb, _, id| {
+            marked.contains(&id) && mb.message(id).is_some_and(|m| m.moving_out.is_some())
+        });
         s.mailbox_changed();
     }
     marked.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| too_large_said(s, m)).collect()

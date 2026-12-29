@@ -241,3 +241,26 @@ fn a_rule_moves_mail_not_downloaded_yet_and_the_rest_follows() {
     let gone = ews_mail_request(&s, first, false).unwrap().messages;
     assert!(gone.iter().any(|c| matches!(c, MessageChange::MovedOut { message, id } if *message == a && id == "A1")), "{gone:?}");
 }
+
+/// #3453 review: moved before it was downloaded, and then found too large to download, a message goes
+/// back to where its server has it, and the owner is told of its size.
+#[test]
+fn a_message_moved_before_its_download_goes_back_when_it_is_too_large_to_come() {
+    let (mut s, first, a, _) = setup();
+    let other = second(&mut s);
+    let inbox = s.mailbox.message(a).unwrap().folder;
+    s.mailbox.message_mut(a).unwrap().unfetched = true;
+    let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+    s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+    assert_eq!(s.mailbox.message(a).unwrap().folder, filed);
+    let email = s.mailbox.account(first).unwrap().email.clone();
+    let ids = vec!["A1".to_string()];
+    let result = mailcraft_model::sync::GraphFetchResult { account: first, email, failed: ids.clone(), too_large: ids, ..Default::default() };
+    let said = super::apply_ews_fetch(&mut s, result).unwrap();
+    assert_eq!(said["tooLarge"].as_array().map(Vec::len), Some(1), "{said}");
+    let m = s.mailbox.message(a).unwrap();
+    assert_eq!((m.account, m.folder, m.server.as_ref().map(|x| x.id.as_str())), (first, inbox, Some("A1")));
+    assert!(m.moving_out.is_none() && m.never_coming());
+    let (theirs, ours) = (ews_mail_request(&s, other, false).unwrap(), ews_mail_request(&s, first, false).unwrap());
+    assert!(theirs.places.is_empty() && ours.messages.is_empty(), "{:?}", ours.messages);
+}

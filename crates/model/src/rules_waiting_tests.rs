@@ -71,7 +71,7 @@ fn a_rule_that_couldnt_tell_acts_once_the_message_is_whole_and_one_that_acted_is
         *waiting,
         RulesWaiting {
             folder: inbox,
-            rules: vec![RuleWaiting { rule: 1, delete_only: false }],
+            rules: vec![RuleWaiting { rule: 1, ..Default::default() }],
             marked,
             categorized: vec![],
             binned: false,
@@ -398,6 +398,44 @@ fn a_rule_moves_mail_not_downloaded_yet_into_an_exchange_account_at_once() {
             assert!(mb.fetchable(m) && mb.fetched_from(m) == a);
             assert_eq!(mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == id)).count(), 1);
         }
+    }
+}
+
+/// #3453 review: a rule that waits since the mail came, and that the owner then runs by itself, is
+/// the owner's: the mail is downloaded for it, and it acts as one run does, though its server has it.
+/// The others that wait stay as they were.
+#[test]
+fn a_rule_that_waits_already_is_the_owners_once_it_is_run_by_itself() {
+    let (mut mb, _, id, theirs) = moving_rule(AccountKind::Exchange, AccountKind::Local);
+    let second = Rule { id: 2, name: "Second".into(), ..mb.rules[0].clone() };
+    mb.rules.push(second);
+    mb.apply_rules(id, &clock());
+    let waits = |mb: &Mailbox| mb.message(id).unwrap().rules_waiting.as_deref().cloned().unwrap();
+    assert!(!waits(&mb).wanted());
+    assert!(!mb.run_rule(id, 1, &clock()));
+    let now = waits(&mb);
+    assert!(now.wanted() && !now.asked, "of that rule alone");
+    assert_eq!(now.rules.iter().map(|w| (w.rule, w.asked)).collect::<Vec<_>>(), [(1, true), (2, false)]);
+    let json = serde_json::to_string(&now).unwrap();
+    assert_eq!(serde_json::from_str::<RulesWaiting>(&json).unwrap(), now, "kept in the file");
+    fetched(&mut mb, id, "About the report");
+    assert_eq!(mb.run_waiting_rules(id, &clock()).len(), 1);
+    assert_eq!(mb.message(id).unwrap().folder, theirs);
+}
+
+/// #3453 review: mail listed as larger than an Exchange server account downloads is not moved into
+/// another account ahead of a download that never comes: it stays where it is, with its marks.
+#[test]
+fn mail_too_large_to_download_is_not_moved_before_it_is_here() {
+    for (size, marked) in [(crate::MAX_EWS_MESSAGE + 1, 0), (10, crate::MAX_EWS_MESSAGE + 1)] {
+        let (mut mb, inbox, id, theirs) = moving_rule(AccountKind::Exchange, AccountKind::Exchange);
+        let m = mb.message_mut(id).unwrap();
+        m.server.as_mut().unwrap().size = size;
+        m.not_downloaded = marked;
+        assert!(mb.apply_rules(id, &clock()).is_empty() && !mb.run_rule(id, 1, &clock()));
+        assert!(mb.move_message(id, theirs).is_err(), "nor by hand");
+        let m = mb.message(id).unwrap();
+        assert!(m.folder == inbox && !m.read && m.moving_out.is_none() && mb.queued.is_empty());
     }
 }
 

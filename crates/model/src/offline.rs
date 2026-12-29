@@ -130,6 +130,10 @@ impl KeepOffline {
 /// one only the header is, and a note takes the place of its text (`mailcraft-net`).
 pub const MAX_IMAP_MESSAGE: u64 = 25 * 1024 * 1024;
 
+/// The largest message an Exchange server account downloads whole, in bytes (`mailcraft_ews` and the
+/// engine hold to the same): a larger one is only what its server lists of it (#3129).
+pub const MAX_EWS_MESSAGE: u64 = 50 << 20;
+
 /// Which mail of a mailbox is within its **mail to keep offline** at one time, worked out once
 /// for the whole mailbox.
 ///
