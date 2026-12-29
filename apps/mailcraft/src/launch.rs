@@ -64,10 +64,15 @@ pub fn first_mailbox(
     match path.try_exists() {
         Ok(true) => {}
         Ok(false) => {
+            if let Some(to) = mailcraft_engine::store::leads_nowhere(&path) {
+                log::error!("{}: its name leads to {}, where nothing is; nothing is begun there", path.display(), to.display());
+                return Arrival::unreadable(Trouble::LeadsNowhere(to));
+            }
             // A first start: the settings folder has to be there for the mailbox to be saved in it.
             if ours && let Some(dir) = path.parent() {
                 let _ = mailcraft_engine::store::create_private_dir_all(dir);
             }
+            mailcraft_engine::store::begin_at(&path);
             return Arrival::opened(Mailbox::with_local_account("", ""), Some(path));
         }
         // Whether the file is there can't be told (access refused, a folder on another computer

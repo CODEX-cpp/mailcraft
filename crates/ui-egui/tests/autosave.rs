@@ -654,3 +654,59 @@ fn an_open_asked_for_while_closing_waits_is_refused_and_an_open_alone_never_clos
     assert!(!app.quit_requested);
     assert_eq!(app.saving_inspect()["last"]["ok"], json!(true));
 }
+
+/// At the end a mailbox whose folder was exchanged is kept whole, also in the middle of an import, never in the
+/// folder there now: beside its real file, or, where that is gone, in MailCraft's own folder. The next start
+/// says where it is, and opens it.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
+    for (gone, importing) in [(false, false), (false, true), (true, false)] {
+        let why = format!("gone: {gone}, importing: {importing}");
+        let tmp = Temp::new(&format!("exchanged-{gone}-{importing}"));
+        let (dir, theirs, own) = (tmp.0.join("mail"), tmp.0.join("theirs"), tmp.0.join("own"));
+        for dir in [&dir, &theirs, &own] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        let path = dir.join("mailbox.mailcraft");
+        let reading = Arc::new(mailcraft_engine::import_tree::Progress::default());
+        let ctx = egui::Context::default();
+        let data = || Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+        let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+        app.services.data_folder = data();
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &ctx, |app| !app.session.dirty);
+        // (As opened: its content is on disk.)
+        app.session.replace_mailbox(store::open(&path).unwrap().mailbox, None);
+        if gone {
+            std::fs::remove_dir_all(&dir).unwrap();
+        } else {
+            std::fs::rename(&dir, tmp.0.join("moved")).unwrap();
+        }
+        std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        if importing {
+            app.session.tree_reading = Arc::downgrade(&reading);
+        }
+        app.save_on_exit().unwrap_or_else(|e| panic!("{why}: {e}"));
+        assert_eq!(std::fs::read_dir(&theirs).unwrap().count(), 0, "{why}");
+        let at = if gone { own.clone() } else { tmp.0.join("moved") };
+        let kept = app.session.path.clone().unwrap();
+        assert_eq!(kept.parent().map(|p| p.canonicalize().unwrap()), Some(at.canonicalize().unwrap()), "{why}");
+        assert!(kept.file_name().unwrap().to_string_lossy().contains("unsaved"));
+        let mailbox = store::open(&kept).unwrap().mailbox;
+        assert!(mailbox.messages.get(&id).unwrap().read && mailbox.messages.len() == app.session.mailbox.messages.len(), "{why}");
+        // The next start.
+        let prefs = app.prefs_to_keep();
+        let mut next = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
+        next.apply_prefs(prefs);
+        let said = next.kept_unsaved_notice().unwrap();
+        assert!(said.contains(&*kept.file_name().unwrap().to_string_lossy()), "{said}");
+        assert_eq!(said.contains("couldn't be read"), gone, "{why}: {said}");
+        next.execute("file.open", json!({"path": kept.to_string_lossy()})).unwrap();
+        assert_eq!(next.session.path.as_deref(), Some(&*kept));
+        assert!(next.kept_unsaved_notice().is_none(), "opened, it is said no more");
+    }
+}

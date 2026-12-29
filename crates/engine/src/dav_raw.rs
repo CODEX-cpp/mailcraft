@@ -648,17 +648,29 @@ pub(crate) fn is_no_folder(folder: &Path) -> bool {
 /// What is in the place of the folder of the account's documents, or of one it is in: none of them can be
 /// read, nor any kept, while it is.
 pub(crate) fn elsewhere(mailbox_file: &Path, account: Id) -> Option<PathBuf> {
+    if crate::store::out_of_reach(mailbox_file) {
+        return Some(crate::store::dav_dir(mailbox_file));
+    }
     Folder::of(mailbox_file, account).now().and_then(|now| in_the_way(&now.root, &now.dir))
 }
 
 /// [`elsewhere`], of the account's cards.
 pub(crate) fn cards_elsewhere(mailbox_file: &Path, account: Id) -> Option<PathBuf> {
+    if crate::store::out_of_reach(mailbox_file) {
+        return Some(crate::store::dav_dir(mailbox_file));
+    }
     cards_folder(mailbox_file, account).now().and_then(|now| in_the_way(&now.root, &now.dir))
+}
+
+/// Whether the account's documents can't be read just now, whatever keeps them from it: nothing that waits for one
+/// is given up for want of it.
+pub(crate) fn unreadable_now(mailbox_file: &Path, account: Id) -> bool {
+    Folder::of(mailbox_file, account).now().is_none_or(|now| folder_within(&now.root, &now.dir).is_err())
 }
 
 /// Whether the account's cards can't be read just now, whatever keeps them from it.
 pub(crate) fn cards_in_the_way(mailbox_file: &Path, account: Id) -> bool {
-    cards_folder(mailbox_file, account).now().is_some_and(|now| folder_within(&now.root, &now.dir).is_err())
+    cards_folder(mailbox_file, account).now().is_none_or(|now| folder_within(&now.root, &now.dir).is_err())
 }
 
 /// Lets go of the document of `href`.
@@ -754,6 +766,9 @@ pub fn drop_all(mailbox: &Path, account: Id) {
     writer::run(Box::new(move || {
         crate::store::while_form_stays(|| {
             let root = crate::store::dav_dir(&mailbox);
+            if crate::store::out_of_reach(&mailbox) {
+                return record(&mailbox, root, &std::io::Error::other("it is another mailbox's"));
+            }
             match root_state(&root) {
                 Ok(Root::Folder) => let_go(&mailbox, &root, &account.to_string()),
                 Ok(Root::Missing) => {}

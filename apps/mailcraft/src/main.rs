@@ -326,6 +326,10 @@ impl eframe::App for App {
             if let Err(e) = self.0.save_on_exit() {
                 log::error!("saving the mailbox on exit failed: {e}");
             }
+            // (Where it was kept instead, for the next start to say.)
+            if self.0.ui.kept_unsaved.is_some() {
+                save_prefs(&self.0);
+            }
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {

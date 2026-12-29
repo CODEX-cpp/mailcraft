@@ -409,6 +409,7 @@ pub mod server_sync;
 #[cfg(test)]
 mod server_sync_tests;
 pub mod settings_notice;
+pub mod kept_unsaved;
 mod shared_calendars;
 #[cfg(test)]
 mod shared_calendars_tests;
@@ -1398,6 +1399,10 @@ pub struct UiState {
     /// The owner has seen where the window goes on its first close to the tray (#544).
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray_notice_seen: bool,
+    /// Where the mailbox was kept at the last end, when its own place was another's by then
+    /// ([`kept_unsaved`]): said until it is opened, or the line is put away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_unsaved: Option<kept_unsaved::KeptUnsaved>,
     /// The accent colour of the window.
     pub accent: theme::Accent,
     /// The colour of the custom accent (`accent` = `custom`), as "#rrggbb"; anything else reads
@@ -1623,6 +1628,7 @@ impl Default for UiState {
             animations: motion::Motion::default(),
             close_to_tray: false,
             close_to_tray_notice_seen: false,
+            kept_unsaved: None,
             accent: theme::Accent::default(),
             custom_accent: None,
             dark_style: theme::DarkStyle::default(),
@@ -2341,6 +2347,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Go Back to the Previous Version",
         "Above the status bar",
         r#"{} — offered when a newly installed version didn't start twice running and the one it replaced is kept: closes the window as quitting does, puts the kept version back (and the mailbox file as it was before the new version changed its format, when it did) and starts it; the version gone back from is never installed by itself again. The owner's click only: refused for agents and the control channel"#,
+    ),
+    (
+        "ui.dismissKeptUnsavedNotice",
+        "Dismiss Kept Mailbox Notice",
+        "Above the status bar",
+        r#"{} — puts away the line that says which new file the mailbox was kept in when MailCraft last closed, its own place being another's by then. The file stays. Answers {"dismissed": bool}"#,
     ),
     (
         "ui.dismissSettingsNotice",
@@ -4313,6 +4325,7 @@ impl MailApp {
             "ui.downloadStoredMailbox" => opening::download_stored(self),
             "ui.confirmServers" => self.confirm_servers(),
             "ui.dismissSettingsNotice" => settings_notice::dismiss(self),
+            "ui.dismissKeptUnsavedNotice" => kept_unsaved::dismiss(self),
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
@@ -8535,6 +8548,7 @@ impl MailApp {
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
+            kept_unsaved::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);
             software::bar(self, ui);
@@ -8685,14 +8699,13 @@ impl MailApp {
             && mailcraft_engine::store::is_elsewhere(&path)
         {
             // Nothing is written where the mailbox's name leads now, and nothing of it is lost: all of it goes
-            // into a new file of its own beside that name.
-            let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let name = |n: u64| path.with_file_name(format!("{stem} unsaved {n}.{}", mailcraft_engine::io::MAILBOX_EXT));
-            let now = u64::try_from(self.session.now()).unwrap_or(0);
-            let Some(new) = (now..now.saturating_add(100)).map(name).find(|new| mailcraft_engine::store::nothing_at(new)) else { return result };
-            self.session.run("file.save", &json!({"path": new.to_string_lossy()})).map_err(|e| format!("{why}; nor in a new file: {e}"))?;
+            // into a new file, which the next start tells of.
+            let own = self.services.data_folder.as_ref().map(|folder| folder.path.clone());
+            let (path, missing) = mailcraft_engine::cmd::file::keep_unsaved(&mut self.session, own.as_deref())
+                .map_err(|e| format!("{why}; nor in a new file: {e}"))?;
             self.saved_rev = self.session.rev();
-            log::warn!("{why} (at the end it was kept as {})", new.display());
+            log::warn!("{why} (at the end it was kept as {})", path.display());
+            self.ui.kept_unsaved = Some(kept_unsaved::KeptUnsaved { path, missing });
             return Ok(());
         }
         result

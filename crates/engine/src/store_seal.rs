@@ -586,12 +586,22 @@ pub(super) fn of_id(id: &MailboxId) -> Option<Arc<Vault>> {
 }
 
 /// The mailbox file `file` is (`Some`), or is no longer (`None`), encrypted, as this program
-/// opened, wrote or converted it.
+/// opened, wrote or converted it. (Filed under where the disk has it: what is read at the place of the
+/// open mailbox, when another is there by then, says nothing of the open one.)
 pub(super) fn set_file(file: &Path, vault: Option<Arc<Vault>>) {
-    let file = full(file);
+    let file = full_now(file);
     unlocked(|u| match vault {
         Some(vault) => u.by_file.insert(file, vault),
         None => u.by_file.remove(&file),
+    });
+}
+
+/// The mailbox known at `was` is at `now`: its folder was moved.
+pub(super) fn moved(was: &Path, now: &Path) {
+    unlocked(|u| {
+        if let Some(vault) = u.by_file.remove(was) {
+            u.by_file.insert(now.to_path_buf(), vault);
+        }
     });
 }
 

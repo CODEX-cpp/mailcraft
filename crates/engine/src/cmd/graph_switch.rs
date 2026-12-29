@@ -173,10 +173,8 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
     (1..=100)
         .map(|n| if n == 1 { format!("{stem} (backup {date}).{ext}") } else { format!("{stem} (backup {date}, {n}).{ext}") })
         .map(|name| dir.join(name))
-        .find(|p| {
-            // (Its content folder too: a copy that is one file must not be read with another's.)
-            !p.exists() && !crate::store::has_folder_beside(p)
-        })
+        // (Its content folder too: a copy that is one file must not be read with another's.)
+        .find(|p| crate::store::nothing_at(p))
 }
 
 /// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by

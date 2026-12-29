@@ -124,7 +124,7 @@ thread_local! {
 /// Copy the file at `path` to `kept`, whole or not at all: to `part`, renamed once it is on the disk.
 pub(crate) fn copy(path: &Path, part: &Path, kept: &Path) -> io::Result<()> {
     let mut out = crate::store::create_private_replacing(part)?;
-    io::copy(&mut fs::File::open(path)?, &mut out)?;
+    io::copy(&mut crate::store::open_own(path, |o| o.read(true))?, &mut out)?;
     out.sync_all()?;
     drop(out);
     fs::rename(part, kept)

@@ -1,0 +1,59 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The line above the status bar that says where the mailbox is that was kept in a new file when MailCraft last
+//! closed ([`MailApp::save_on_exit`]): what is at its old name is another, or the older one, and its owner would
+//! take the changes of that run for lost.
+
+use std::path::PathBuf;
+
+use egui::Ui;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::MailApp;
+
+/// The file the mailbox was kept in, and how many pieces of its content couldn't be read then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptUnsaved {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub missing: usize,
+}
+
+impl MailApp {
+    /// What the line says; `None` once that mailbox is open, or it was put away.
+    pub fn kept_unsaved_notice(&self) -> Option<String> {
+        let kept = self.ui.kept_unsaved.as_ref().filter(|kept| self.session.path.as_deref() != Some(&*kept.path))?;
+        let said = crate::i18n::fmt(
+            tl!("When MailCraft last closed, your mailbox couldn't be saved in its place. All of it was kept as {file}."),
+            &[("file", &kept.path.display().to_string())],
+        );
+        let n = kept.missing;
+        let missing = (n > 0).then(|| {
+            tln!(n, "{n} part of a message couldn't be read from its old folder and is missing.", "{n} parts of messages couldn't be read from its old folder and are missing.")
+        });
+        Some([Some(said), missing].into_iter().flatten().collect::<Vec<_>>().join(" "))
+    }
+}
+
+/// The line, until that mailbox is open or its owner puts it away.
+pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
+    let Some(said) = app.kept_unsaved_notice() else {
+        // (Opened.)
+        app.ui.kept_unsaved = None;
+        return;
+    };
+    let buttons = [("keptUnsavedOpen", tl!("Open It"), true), ("keptUnsavedOk", tl!("OK"), false)];
+    crate::updates::bar(app, ui, "kept_unsaved", &said, &buttons, |app, pressed| {
+        let path = app.ui.kept_unsaved.as_ref().map(|kept| kept.path.to_string_lossy().into_owned());
+        let _ = match path {
+            Some(path) if pressed == "keptUnsavedOpen" => app.run("file.open", json!({"path": path})),
+            _ => app.run("ui.dismissKeptUnsavedNotice", json!({})),
+        };
+    });
+}
+
+/// `ui.dismissKeptUnsavedNotice`: puts the line away for good.
+pub(crate) fn dismiss(app: &mut MailApp) -> Result<Value, String> {
+    Ok(json!({"dismissed": app.ui.kept_unsaved.take().is_some()}))
+}

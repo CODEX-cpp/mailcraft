@@ -92,6 +92,33 @@ const PLACING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/wipe.rs", 1, "what is to be removed and was refused"),
 ];
 
+/// What writes a whole mailbox. Each is one of the ways that `every_way_a_mailbox_is_written_lands_in_its_place`
+/// (`crates/engine/src/store_linked_files_tests.rs`) walks, over a plain mailbox, an encrypted one and one
+/// whose folder was exchanged.
+const WRITES: &[&str] = &[
+    "store::save(",
+    "store::save_within(",
+    "store::save_elsewhere(",
+    "store::save_copy(",
+    "store::save_single(",
+    "store::save_single_with(",
+    "file::keep_unsaved(",
+    ".submit(path",
+    "save_locked(",
+];
+
+/// The file, how many calls of [`WRITES`] it has outside its tests, and which way each is, as the table names it.
+const WRITING: &[(&str, usize, &str)] = &[
+    ("crates/engine/src/store.rs", 3, "save; save_within; and what both call, itself"),
+    ("crates/engine/src/cmd/file.rs", 5, "before another; elsewhere; file.save; unsaved; save as"),
+    ("crates/engine/src/cmd/graph_switch.rs", 1, "backup"),
+    ("crates/mobile/src/keep.rs", 1, "save"),
+    ("crates/ui-egui/src/sending.rs", 1, "saver"),
+    ("crates/ui-egui/src/lib.rs", 6, "saver (5); unsaved"),
+    ("apps/mailcraft/src/main.rs", 1, "backup"),
+    ("apps/mailcraft/src/graph_mail_flow.rs", 1, "save, in a test"),
+];
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (path, name) = (e.path(), e.file_name().to_string_lossy().to_string());
@@ -137,6 +164,11 @@ fn every_place_that_opens_a_file_to_write_is_listed() {
 #[test]
 fn every_place_that_puts_a_file_in_a_names_place_is_listed() {
     all_listed(PLACES, PLACING, "The mailbox file's own name is store::standing's");
+}
+
+#[test]
+fn every_way_a_mailbox_is_written_is_in_the_table() {
+    all_listed(WRITES, WRITING, "Add the way to the table");
 }
 
 fn all_listed(calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {

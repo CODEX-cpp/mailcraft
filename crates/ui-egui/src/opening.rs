@@ -71,6 +71,8 @@ pub enum Trouble {
     /// This file is in the clear, or gone, where an encrypted mailbox was: nothing is read, written or
     /// begun until the owner says that it is to be used so.
     PlainHere(PathBuf),
+    /// Its name is a link, or in a folder that is one, that leads here, where nothing is: nothing is begun.
+    LeadsNowhere(PathBuf),
     /// Reading it stopped before it was done (the reading thread ended unexpectedly): as
     /// unreadable.
     Stopped,
@@ -592,6 +594,14 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
             tl!("Your encrypted mailbox's file isn't here"),
             tl!("An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone.").to_string(),
             tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
+        ),
+        Some(Trouble::LeadsNowhere(to)) => (
+            tl!("Your mailbox couldn't be opened"),
+            i18n::fmt(
+                tl!("Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."),
+                &[("place", &to.display().to_string())],
+            ),
+            tl!("MailCraft starts with an empty mailbox that is kept nowhere, and begins nothing there."),
         ),
         Some(Trouble::Stopped) | None => (
             tl!("Your mailbox couldn't be opened"),

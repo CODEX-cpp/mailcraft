@@ -69,6 +69,9 @@ fn take(mailbox: &Path, share: bool) -> Result<Option<Lock>, Taken> {
         if crate::io::regular_file(&lock_path).is_ok_and(|theirs| matches!(theirs.try_lock(), Err(TryLockError::WouldBlock))) {
             return Err(Taken);
         }
+        // (Two starts at this very moment: the second may take away the file the first just made, and both go on.
+        // Whoever put the link there can take the lock file away at any time; each window then notices the
+        // other's saves by the file, and keeps them.)
         log::warn!("{} is a link: a lock file of its own takes its place", lock_path.display());
         let _ = std::fs::remove_file(&lock_path).or_else(|_| std::fs::remove_dir(&lock_path));
     }

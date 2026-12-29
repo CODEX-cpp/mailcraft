@@ -62,6 +62,8 @@ fn settle(s: &Session) -> Result<(), crate::CmdError> {
     {
         if let Some(path) = &s.path
             && crate::store::followed(path)
+            // (With nothing to lose, a mailbox whose name leads elsewhere by now gives way.)
+            && (s.dirty || !crate::store::is_elsewhere(path))
         {
             crate::store::save_within(path, &s.mailbox, SETTLE_WAIT).map_err(|e| match crate::store::is_elsewhere(path) {
                 true => not_saved(e),
@@ -314,26 +316,18 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let r = {
         // Saved somewhere else than where it is kept, the mailbox takes everything along: the
         // content folder there has none of what this one keeps.
-        let elsewhere = s.path.as_ref().is_none_or(|kept| kept.as_path() != std::path::Path::new(&path));
-        if elsewhere {
+        if s.path.as_ref().is_none_or(|kept| kept.as_path() != std::path::Path::new(&path)) {
             refuse_while_importing(s)?;
-        }
-        let saved = if elsewhere {
             // The content the mailbox keeps outside memory is copied (or linked) beside the new
             // file, one file at a time, rather than every part of every message read in at once.
-            if let Some(from) = s.path.as_deref() {
-                crate::store::keep_sealed(from, std::path::Path::new(&path)).map_err(fail)?;
-                crate::store::copy_content(from, std::path::Path::new(&path), &s.mailbox).map_err(fail)?;
-            }
-            crate::store::chosen_anew(std::path::Path::new(&path));
-            crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?
+            let (saved, missing) = crate::store::save_elsewhere(s.path.as_deref(), std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
+            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs, "unavailable": missing})
         } else {
             let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
             // What mail outside its window let go of goes from disk now (#143).
             crate::store::forget_due(std::path::Path::new(&path), s.rev());
-            saved
-        };
-        json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs})
+            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs})
+        }
     };
     #[cfg(target_arch = "wasm32")]
     let r = deliver(&json!({"path": path}), "", single_file(s)?)?;
@@ -343,6 +337,33 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         s.note_saved();
     }
     Ok(r)
+}
+
+/// At the end, when the mailbox's name leads to another place and nothing is written there: all of it goes into
+/// a new file of its own, beside its real one or, where that can't be, in `spare`, MailCraft's own folder. An
+/// import under way doesn't stop it: what it brought in so far is kept, as at any other end. Where it is, and
+/// how many pieces of its content couldn't be read.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<(std::path::PathBuf, usize), String> {
+    let from = s.path.clone().ok_or("the mailbox is kept in no file")?;
+    let stem = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let now = u64::try_from(s.now()).unwrap_or(0);
+    let beside = crate::store::away_at(&from).and_then(|real| real.parent().map(std::path::Path::to_path_buf));
+    let mut why = "there is no folder to keep it in".to_string();
+    for dir in beside.into_iter().chain(spare.map(std::path::Path::to_path_buf)) {
+        let names = (now..now.saturating_add(100)).map(|n| dir.join(format!("{stem} unsaved {n}.{MAILBOX_EXT}")));
+        let Some(new) = names.into_iter().find(|new| crate::store::nothing_at(new)) else { continue };
+        match crate::store::save_elsewhere(Some(&from), &new, &s.mailbox) {
+            Ok((_, missing)) => {
+                kept_at(s, new.clone());
+                s.dirty = false;
+                s.note_saved();
+                return Ok((new, missing));
+            }
+            Err(e) => why = e,
+        }
+    }
+    Err(why)
 }
 
 /// The mailbox kept at `s.path` gives way to the one at `path`.
@@ -361,7 +382,7 @@ fn kept_at(s: &mut Session, path: std::path::PathBuf) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         leaves(s, Some(&path));
-        crate::store::opened_at(&path);
+        crate::store::is_kept_at(&path);
     }
     s.path = Some(path);
     #[cfg(not(target_arch = "wasm32"))]
