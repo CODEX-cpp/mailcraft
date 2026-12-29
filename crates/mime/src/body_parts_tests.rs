@@ -394,6 +394,11 @@ fn hidden_words_that_another_parts_style_sheet_shows_are_there() {
     assert_eq!(shown(&m), "First Secret Footer");
     assert_eq!(m.body.text.split_whitespace().collect::<Vec<_>>(), ["First", "Secret", "Footer"]);
     assert!(names(&m).is_empty() && m.hidden_text.trim().is_empty());
+    // A plain version that has them already stays, with what only it says.
+    let rich = multi("mixed", "m", &[&first, &secret]);
+    let m = read(&multi("alternative", "a", &[&plain("First\nSecret\nhttps://example.org/reference"), &rich]));
+    assert_eq!(shown(&m), "First Secret");
+    assert!(m.body.text.contains("https://example.org/reference") && names(&m).is_empty(), "{:?}", m.body.text);
     // While they stay hidden, the text is the parts' own.
     let m = read(&multi("mixed", "b", &[&html("First"), &secret, &plain("Footer  x")]));
     assert!(m.body.text.contains("Footer  x") && !m.body.text.contains("Secret") && m.hidden_text.contains("Secret"));

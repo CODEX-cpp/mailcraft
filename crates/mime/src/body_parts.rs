@@ -173,7 +173,7 @@ impl Pieces {
 
     /// The text and the HTML of the body, of the pieces in order. When any of them is HTML the
     /// body is, with the plain ones written in it. The text is `None` when it is that of the HTML:
-    /// when all is HTML, or the HTML doesn't show every part whole, or shows more than they do (words
+    /// when all is HTML, or the HTML doesn't show every part whole, or shows more than the text has (words
     /// that the style sheet of one part hides in another must not be in the text as if they were
     /// shown, and those it shows must be).
     pub fn join(&mut self) -> (Option<String>, Option<String>) {
@@ -239,9 +239,12 @@ impl Pieces {
         let mut shown = Shown::of_part(Some(&all), None);
         let mut more = false;
         if seen.iter().any(|(part, _)| !part.hidden.is_empty()) {
-            more = shown.words.len() > seen.iter().map(|(part, _)| part.words.len()).sum();
             // (Another part's style sheet may show what a part hides: its words are there then too.)
             let (words, hidden) = html::text_and_hidden(&all);
+            if shown.words.len() > seen.iter().map(|(part, _)| part.words.len()).sum() {
+                let said: HashSet<&str> = text.split_whitespace().collect();
+                more = words.split_whitespace().any(|word| !said.contains(word));
+            }
             shown.hidden = format!("{words} {hidden}");
         }
         let whole = self.list_missing(&shown, seen);
