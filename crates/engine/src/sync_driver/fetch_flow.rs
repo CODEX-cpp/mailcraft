@@ -325,6 +325,10 @@ impl Session {
         if shown == self.driver.fetch.opened {
             return None;
         }
+        // (One whose text or a file went with the content folder is to be fetched too, #3255.)
+        if let Some(id) = shown {
+            self.ask_for_opened(id);
+        }
         let to_fetch =
             shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (self.mailbox.fetched_from(m), m.id));
         match to_fetch {
