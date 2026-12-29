@@ -9,20 +9,25 @@ use mailcraft_html as html;
 
 use crate::Attachment;
 
-/// The most parts looked for in the body (or in the other version of it) and not found, before
-/// the rest are taken as not found too: each search may read all of it.
-const MAX_MISSED: usize = 16;
+/// The most bytes of text read, for one message, to look for its parts in the plain version of it,
+/// and again to look for them in the body. What there is no room left to look for is taken as not
+/// there.
+pub(crate) const MAX_SEARCHED: usize = 16 * html::MAX_INPUT;
 
 /// One text part, or one version of a `multipart/alternative`.
 struct Piece {
     /// Its plain text. Empty beside HTML when the text of a piece before it says the same.
     text: Option<String>,
     html: Option<String>,
-    /// The part as a file, and how many files stand before it.
-    file: (usize, Attachment),
+    /// The part as a file, and its place.
+    file: (Place, Attachment),
     /// It has a file name of its own (one that Exchange made up, [`is_exchange_name`]).
     named: bool,
 }
+
+/// The place of a text part among the files: how many of them stand before it, and how many text
+/// parts.
+type Place = (usize, usize);
 
 /// The text parts found by a walk over a message.
 #[derive(Default)]
@@ -30,8 +35,12 @@ pub(crate) struct Pieces {
     list: Vec<Piece>,
     /// How many there were where the multipart being read starts.
     start: usize,
-    /// Text parts to list as files, each with how many files stand before it.
-    listed: Vec<(usize, Attachment)>,
+    /// How many were added in all.
+    added: usize,
+    /// Text parts to list as files.
+    listed: Vec<(Place, Attachment)>,
+    /// How many bytes were read so far to look for parts in another text (at most [`MAX_SEARCHED`]).
+    pub(crate) searched: usize,
 }
 
 /// Whether `name` is one that Exchange gives a text part that came without a name, for a part of
@@ -74,14 +83,15 @@ impl Pieces {
 
     /// Add the text part `text`, which is HTML or plain text. `file`: the part as a file, and how
     /// many files stand before it.
-    pub fn add(&mut self, text: String, is_html: bool, named: bool, file: (usize, Attachment)) {
+    pub fn add(&mut self, text: String, is_html: bool, named: bool, (before, file): (usize, Attachment)) {
         // Exchange makes parts of nothing but an empty line too. (Only one that shows nothing,
         // hides no words and has no picture is left out.)
         if named && if is_html { shows_nothing(&text) } else { text.trim().is_empty() } {
             return;
         }
         let (text, html) = if is_html { (None, Some(text)) } else { (Some(text), None) };
-        self.list.push(Piece { text, html, file, named });
+        self.list.push(Piece { text, html, file: ((before, self.added), file), named });
+        self.added = self.added.saturating_add(1);
     }
 
     /// Add the versions of a `multipart/alternative`: its first with HTML, and the text of its
@@ -104,13 +114,20 @@ impl Pieces {
             let said = plain.iter().filter_map(|p| p.text.as_deref()).fold(String::new(), append);
             self.list_named(plain);
             if !said.trim().is_empty() {
-                let mut missed = 0usize;
+                // (The parts stand in the order of the plain version, as a rule: each is looked for
+                // after the one before, then in all of it.)
+                let mut rest = said.as_str();
                 for piece in &mut rich {
                     let own = piece.text.take().unwrap_or_default();
                     // Text the plain version doesn't have (a list's footer beside the HTML) is
                     // said after it.
-                    let more = piece.html.is_none() && (missed >= MAX_MISSED || !said.contains(own.trim()));
-                    missed = missed.saturating_add(usize::from(more));
+                    let mut more = false;
+                    if piece.html.is_none() {
+                        match self.after(rest, own.trim()).or_else(|| self.after(&said, own.trim())) {
+                            Some(after) => rest = after,
+                            None => more = true,
+                        }
+                    }
                     piece.html.get_or_insert_with(|| html::from_text(&own));
                     piece.text = Some(if more { own } else { String::new() });
                 }
@@ -122,14 +139,27 @@ impl Pieces {
         self.list.extend(rich);
     }
 
+    /// What stands after `part` in `text`. `None` when it isn't there, or there is no room left to
+    /// look so far ([`MAX_SEARCHED`]).
+    fn after<'a>(&mut self, text: &'a str, part: &str) -> Option<&'a str> {
+        let room = text.floor_char_boundary(MAX_SEARCHED.saturating_sub(self.searched));
+        let end = text.get(..room).and_then(|t| t.find(part)).map(|at| at.saturating_add(part.len()));
+        self.searched = self.searched.saturating_add(end.unwrap_or(room));
+        end.and_then(|end| text.get(end..))
+    }
+
     fn list_named(&mut self, version: Vec<Piece>) {
         self.listed.extend(version.into_iter().filter(|p| p.named).map(|p| p.file));
     }
 
     /// The text and the HTML of the body, of the pieces in order. When any of them is HTML the
-    /// body is, with the plain ones written in it. The text is `None` when all is HTML.
+    /// body is, with the plain ones written in it. The text is `None` when it is that of the HTML:
+    /// when all is HTML, or the HTML doesn't show every part whole (words that the style sheet of
+    /// one part hides in another must not be in the text as if they were shown).
     pub fn join(&mut self) -> (Option<String>, Option<String>) {
         let mut pieces = std::mem::take(&mut self.list);
+        // (What the versions used up must not make parts that the body shows look lost.)
+        self.searched = 0;
         let blank = |p: &Piece| p.html.is_none() && p.text.as_deref().is_none_or(|t| t.trim().is_empty());
         if pieces.iter().all(blank) {
             pieces.truncate(1);
@@ -137,7 +167,11 @@ impl Pieces {
             pieces.retain(|p| !blank(p));
         }
         if pieces.len() < 2 {
-            return pieces.pop().map(|p| (p.text, p.html)).unwrap_or_default();
+            let Some(piece) = pieces.pop() else { return (None, None) };
+            if piece.named && Shown::of_part(piece.html.as_deref(), piece.text.as_deref()).cut {
+                self.listed.push(piece.file);
+            }
+            return (piece.text, piece.html);
         }
         if pieces.iter().all(|p| p.html.is_none()) {
             return (Some(self.join_plain(pieces)), None);
@@ -145,40 +179,44 @@ impl Pieces {
         let any_text = pieces.iter().any(|p| p.text.is_some());
         let (mut text, mut all) = (String::new(), String::new());
         let mut seen = Vec::new();
-        let (mut later, mut after_html) = (0usize, false);
+        let (mut later, mut after_html, mut ended) = (0usize, false, false);
         for piece in pieces {
             let is_html = piece.html.is_some();
-            // (`from_text` reads as much of a text; more than that is a file.)
-            let whole = is_html || piece.text.as_deref().is_none_or(|t| t.len() <= html::MAX_INPUT);
+            // (`from_text` reads as much of a text as the pane does; more than that is a file.)
+            let cut = !is_html && Shown::of_part(None, piece.text.as_deref()).cut;
             let part = piece.html.unwrap_or_else(|| html::from_text(piece.text.as_deref().unwrap_or_default()));
+            let gap = match is_html && after_html {
+                true if ended => "\n",
+                true => "<div></div>\n",
+                false => "",
+            };
             if !seen.is_empty() {
                 // (What follows the first part is read twice, here and in the body: no more of it
                 // than the pane reads of a body.)
                 later = later.saturating_add(part.len());
-                if !whole || later > html::MAX_INPUT || all.len().saturating_add(part.len()) > html::MAX_INPUT_WITH_PICTURES {
+                let size = all.len().saturating_add(gap.len()).saturating_add(part.len());
+                if cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES {
                     self.listed.push(piece.file);
                     continue;
                 }
             }
             let blocks = html::parse_text(&part);
-            let shown = Shown::of(&blocks);
+            let mut shown = Shown::of(&blocks, part.len());
+            shown.cut = cut || (piece.named && shown.cut);
             if any_text {
                 let own = piece.text.unwrap_or_else(|| html::blocks_to_text(&blocks));
                 text = append(text, &own);
             }
-            if is_html && after_html {
-                if !ends_a_block(&all) {
-                    all.push_str("<div></div>");
-                }
-                all.push('\n');
-            }
+            all.push_str(gap);
             all.push_str(&part);
+            // (Told from the part alone: one of white space leaves it as it was.)
+            ended = if part.trim().is_empty() { ended || !gap.is_empty() } else { ends_a_block(&part) };
             after_html = is_html;
             seen.push((shown, piece.file));
         }
-        let shown = Shown::of(&html::parse_text(&all));
-        self.list_missing(&shown, seen);
-        (any_text.then_some(text), Some(all))
+        let shown = Shown::of(&html::parse_text(&all), all.len());
+        let whole = self.list_missing(&shown, seen);
+        ((any_text && whole).then_some(text), Some(all))
     }
 
     fn join_plain(&mut self, pieces: Vec<Piece>) -> String {
@@ -186,36 +224,39 @@ impl Pieces {
         let mut seen = Vec::new();
         for piece in pieces {
             let own = piece.text.unwrap_or_default();
-            if !seen.is_empty() && all.len().saturating_add(own.len()) > html::MAX_INPUT {
+            // (With the blank line between them, [`append`].)
+            if !seen.is_empty() && all.len().saturating_add(own.len()).saturating_add(2) > html::MAX_INPUT {
                 self.listed.push(piece.file);
                 continue;
             }
-            seen.push((Shown::of(&html::text_blocks(&own)), piece.file));
+            let mut shown = Shown::of_part(None, Some(&own));
+            shown.cut &= piece.named;
+            seen.push((shown, piece.file));
             all = append(all, &own);
         }
-        let shown = Shown::of(&html::text_blocks(&all));
-        self.list_missing(&shown, seen);
+        self.list_missing(&Shown::of_part(None, Some(&all)), seen);
         all
     }
 
     /// List as files the parts of which `body` doesn't show all the words and pictures, in their
     /// order: past the most the pane reads, or taken in by HTML that another part left open (a
-    /// comment, an element its style sheet hides).
-    fn list_missing(&mut self, body: &Shown, parts: Vec<(Shown, (usize, Attachment))>) {
+    /// comment, an element its style sheet hides). And those longer than the pane reads. Whether
+    /// the body shows all that the parts do.
+    fn list_missing(&mut self, body: &Shown, parts: Vec<(Shown, (Place, Attachment))>) -> bool {
         // (Which part a picture of the body is of isn't told: with one short, all are listed.)
         let pictures = parts.iter().map(|(part, _)| part.pictures).sum::<usize>() <= body.pictures;
         let mut rest = body.words.as_str();
-        let mut missed = 0usize;
+        let mut whole = true;
         for (part, file) in parts {
-            let at = if missed < MAX_MISSED { rest.find(part.words.as_str()) } else { None };
-            match at {
-                Some(at) => rest = rest.get(at.saturating_add(part.words.len())..).unwrap_or_default(),
-                None => missed = missed.saturating_add(1),
-            }
-            if at.is_none() || !(pictures || part.pictures == 0) {
+            let at = self.after(rest, &part.words);
+            rest = at.unwrap_or(rest);
+            let shown = at.is_some() && (pictures || part.pictures == 0);
+            whole &= shown;
+            if !shown || part.cut {
                 self.listed.push(file);
             }
         }
+        whole
     }
 
     /// `files` with the text parts that are listed as files each put in its place.
@@ -223,7 +264,7 @@ impl Pieces {
         let mut listed = std::mem::take(&mut self.listed);
         listed.sort_by_key(|(at, _)| *at);
         // (From the last, so that the places before it stay as they were counted.)
-        for (at, file) in listed.into_iter().rev() {
+        for ((at, _), file) in listed.into_iter().rev() {
             files.insert(at.min(files.len()), file);
         }
         files
@@ -233,16 +274,48 @@ impl Pieces {
 /// One version of a `multipart/alternative`.
 pub(crate) struct Version(Vec<Piece>);
 
-/// What the reading pane shows of a part or a body: its letters and digits alone (the marks of a
-/// list or a quote depend on what is around it), and how many pictures.
+/// What the reading pane shows of a part or a body.
+#[derive(Default)]
 struct Shown {
+    /// Its text without the white space, and without the marks the pane adds (of a list, a quote, a
+    /// table), which depend on what is around it.
     words: String,
     pictures: usize,
+    /// It is longer than the pane reads, or lays out.
+    cut: bool,
 }
 
 impl Shown {
-    fn of(blocks: &[html::Block]) -> Shown {
-        Shown { words: html::blocks_to_text(blocks).chars().filter(|c| c.is_alphanumeric()).collect(), pictures: html::images(blocks).len() }
+    /// What is shown of a text of `length` bytes, read as `blocks`.
+    fn of(blocks: &[html::Block], length: usize) -> Shown {
+        let pictures = html::images(blocks).len().saturating_add(html::bg_pictures(blocks).len());
+        let mut shown = Shown { pictures, ..Shown::default() };
+        let count = shown.read(blocks);
+        shown.cut = length > html::MAX_INPUT || count >= html::MAX_BLOCKS;
+        shown
+    }
+
+    /// What is shown of a part by itself: its HTML, or its text when it has none.
+    fn of_part(html: Option<&str>, text: Option<&str>) -> Shown {
+        match (html, text) {
+            (Some(html), _) => Shown::of(&html::parse_text(html), html.len()),
+            (None, text) => Shown::of(&html::text_blocks(text.unwrap_or_default()), text.map_or(0, str::len)),
+        }
+    }
+
+    /// Take in the words of `blocks`. How many blocks there are, those inside tables too.
+    fn read(&mut self, blocks: &[html::Block]) -> usize {
+        let mut count = blocks.len();
+        for block in blocks {
+            self.words.extend(block.spans.iter().flat_map(|s| s.text.chars()).filter(|c| !c.is_whitespace()));
+            // (Tables stand at most [`html::MAX_TABLE_DEPTH`] deep.)
+            if let html::BlockKind::Table(table) = &block.kind {
+                for cell in table.rows.iter().flat_map(|r| &r.cells) {
+                    count = count.saturating_add(self.read(&cell.blocks));
+                }
+            }
+        }
+        count
     }
 }
 
@@ -265,7 +338,9 @@ fn shows_nothing(text: &str) -> bool {
         return false;
     }
     let blocks = html::parse_text(text);
-    html::images(&blocks).is_empty() && html::bg_pictures(&blocks).is_empty()
+    // (A picture behind a box too, also one written into the message, which `parse_text` leaves out.)
+    let lower = text.to_ascii_lowercase();
+    html::images(&blocks).is_empty() && !lower.contains("background=") && !lower.contains("url(")
 }
 
 /// Whether what follows `html` starts on a line of its own.

@@ -6,8 +6,8 @@
 //! is from public descriptions of it, not checked on a real message. Synthetic mail only.
 use proptest::prelude::*;
 
-use crate::body_parts::is_exchange_name;
-use crate::{Message, parse};
+use crate::body_parts::{MAX_SEARCHED, Pieces, is_exchange_name};
+use crate::{Attachment, Message, parse};
 
 const DOCX: &str = "Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name=\"plan.docx\"\nContent-Disposition: attachment; filename=\"plan.docx\"\nContent-Transfer-Encoding: base64\n\nUEsDBA==";
 
@@ -192,6 +192,77 @@ fn a_part_the_body_cannot_show_is_listed_in_its_place() {
 }
 
 #[test]
+fn a_part_exchange_named_that_is_longer_than_the_pane_reads_is_listed_too() {
+    let words = "word ".repeat(mailcraft_html::MAX_INPUT / 5 + 10);
+    let paragraphs = "<p>a</p>".repeat(mailcraft_html::MAX_BLOCKS + 10);
+    let cells = format!("<table><tr><td>{paragraphs}</td></tr></table>");
+    for body in [words.as_str(), &paragraphs, &cells] {
+        let long = named("text/html", "ATT00001.htm", "attachment", &format!("{body}Tail"));
+        // The one text there is, and the first of two.
+        let m = read(&multi("mixed", "b", &[&plain(""), DOCX, &long]));
+        assert!(shown(&m).len() > 10_000 && !shown(&m).contains("Tail"));
+        assert_eq!(names(&m), ["plan.docx", "ATT00001.htm"]);
+        let m = read(&multi("mixed", "b", &[&plain(""), &long, DOCX, &html("Last")]));
+        assert_eq!(names(&m), ["ATT00001.htm", "plan.docx", "attachment.html"]);
+    }
+    let long = named("text/plain", "ATT00001.txt", "attachment", &"a\n\n".repeat(mailcraft_html::MAX_BLOCKS + 10));
+    assert_eq!(names(&read(&multi("mixed", "b", &[&plain(""), &long]))), ["ATT00001.txt"]);
+    // One of an ordinary length is not.
+    let short = named("text/html", "ATT00001.htm", "attachment", "<p>Second</p>");
+    let m = read(&multi("mixed", "b", &[&plain(""), &short]));
+    assert_eq!((m.body.text.as_str(), names(&m)), ("Second", vec![]));
+    // A plain text is cut where it is written in HTML: whole as a file, then.
+    let m = read(&multi("mixed", "b", &[&plain(&words), &html("Second")]));
+    assert_eq!(names(&m), ["attachment.txt", "attachment.html"]);
+}
+
+#[test]
+fn words_that_another_part_hides_are_not_in_the_text() {
+    let first = "Content-Type: text/html\n\nFirst<style>.x{display:none}</style>";
+    let second = "Content-Type: text/html\n\n<p class=x>Unseen</p><p>Seen</p>";
+    let both = multi("alternative", "a", &[&plain("Unseen\nSeen"), second]);
+    for second in [second, &both] {
+        let m = read(&multi("mixed", "b", &[first, second, &plain("Footer")]));
+        assert_eq!(m.body.text, "First\n\nSeen\n\nFooter");
+        assert_eq!((m.hidden_text.as_str(), names(&m)), ("Unseen", vec!["attachment.html"]));
+    }
+}
+
+#[test]
+fn the_blank_line_between_two_texts_counts_against_the_most_that_is_read() {
+    let part = named("text/plain", "ATT00001.txt", "attachment", "!");
+    for (short_by, want) in [(1, vec!["ATT00001.txt"]), (3, vec![])] {
+        let m = read(&multi("mixed", "b", &[&plain(&"a".repeat(mailcraft_html::MAX_INPUT - short_by)), &part]));
+        assert_eq!((names(&m), m.body.text.ends_with('!')), (want, short_by == 3));
+        assert!(m.body.text.len() <= mailcraft_html::MAX_INPUT);
+    }
+}
+
+#[test]
+fn files_listed_from_two_versions_stay_in_their_order() {
+    let version =
+        |n: u8| multi("mixed", &format!("m{n}"), &[&plain("First"), &named("text/plain", &format!("ATT0000{n}.txt"), "attachment", "More")]);
+    let m = read(&multi("alternative", "a", &[&version(1), &version(2), &html("First")]));
+    assert_eq!(names(&m), ["ATT00001.txt", "ATT00002.txt"]);
+}
+
+#[test]
+fn a_part_of_nothing_but_marks_is_not_lost() {
+    let marks = named("text/html", "ATT00001.htm", "attachment", "<p>!!!</p>");
+    let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &marks]));
+    assert_eq!((shown(&m).as_str(), names(&m)), ("First", vec!["ATT00001.htm"]));
+    let smile = named("text/plain", "ATT00001.txt", "attachment", "\u{1f642}");
+    let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &smile]));
+    assert_eq!(names(&m), ["ATT00001.txt"]);
+    // The marks the pane adds itself, of a list or a quote left open, are no words of a part.
+    let marks = named("text/html", "ATT00001.htm", "attachment", "<p>(Two) -</p><p>more!</p>");
+    for open in ["<ol><li>First<li>", "<ul><li>First<li>", "<blockquote>First", "<table border=1><tr><td>First<td>"] {
+        let m = read(&multi("mixed", "b", &[&format!("Content-Type: text/html\n\n{open}"), &marks]));
+        assert!(shown(&m).contains("(Two) -") && names(&m).is_empty(), "{open}: {:?} {:?}", shown(&m), names(&m));
+    }
+}
+
+#[test]
 fn thousands_of_parts_are_read_quickly_and_none_is_lost() {
     // Each hidden by the first part's style sheet, before a long text that is shown.
     let hidden: Vec<String> =
@@ -211,6 +282,49 @@ fn thousands_of_parts_are_read_quickly_and_none_is_lost() {
     assert!(m.parts_cut && m.attachments.is_empty());
     let want: Vec<String> = (0..999).map(|i| format!("part{i}.")).collect();
     assert_eq!(shown(&m), want.join(" "));
+}
+
+#[test]
+fn looking_for_many_parts_in_a_long_text_is_bounded() {
+    let small: Vec<String> = (0..900).map(|i| format!("part{i}.")).collect();
+    let backwards: Vec<String> = small.iter().rev().cloned().collect();
+    for (filler, parts, all_found) in [(5_000_000, &small, true), (5_000_000, &backwards, false), (5_000, &backwards, true)] {
+        let said = format!("{}\n{}", "word ".repeat(filler / 5), small.join("\n"));
+        // How much is read, counted.
+        let mut pieces = Pieces::default();
+        let file = || (0, Attachment::default());
+        let start = pieces.enter();
+        pieces.add(said.clone(), false, false, file());
+        let plain_version = pieces.take_version();
+        pieces.add("<p>word</p>".into(), true, false, file());
+        for part in parts {
+            pieces.add(part.clone(), false, false, file());
+        }
+        let rich = pieces.take_version();
+        pieces.leave(start);
+        pieces.choose(vec![plain_version, rich]);
+        assert!(pieces.searched <= MAX_SEARCHED, "{filler}: {}", pieces.searched);
+        // Nothing is lost. What is found isn't said twice, in whichever order the parts stand; what
+        // there was no room to look for is.
+        let rest: Vec<String> = std::iter::once(html("word")).chain(parts.iter().map(|p| plain(p))).collect();
+        let rich = multi("mixed", "m", &rest.iter().map(String::as_str).collect::<Vec<_>>());
+        let m = read(&multi("alternative", "a", &[&plain(&said), &rich]));
+        assert!(m.body.text.starts_with(&said) && m.attachments.is_empty(), "{filler}");
+        assert_eq!(m.body.text.len() == said.len(), all_found, "{filler}");
+        let pane = shown(&m);
+        assert!(parts.iter().all(|p| pane.contains(p.as_str())));
+    }
+}
+
+#[test]
+fn a_background_picture_that_another_part_takes_in_is_listed() {
+    let sky = |src: &str| named("text/html", "ATT00001.htm", "attachment", &format!("<table><tr><td background=\"{src}\"></td></tr></table>"));
+    for src in ["cid:sky@example.org", "data:image/png;base64,iVBORw0KGgo="] {
+        let m = read(&multi("mixed", "b", &[&html("First"), &sky(src)]));
+        assert!(names(&m).is_empty() && m.body.html.is_some_and(|h| h.contains(src)), "{src}");
+    }
+    let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &sky("cid:sky@example.org")]));
+    assert_eq!(names(&m), ["ATT00001.htm"]);
 }
 
 #[test]
@@ -236,20 +350,22 @@ fn names_that_exchange_gives() {
 }
 
 proptest! {
-    /// Every word of every text part is in the body shown or in a listed file, and each file is
-    /// there once, in order.
+    /// Every word of every text part is in the body shown or in a listed file, each file is there
+    /// once, in order, and the plain text has no word that the pane doesn't show.
     #[test]
-    fn no_part_is_lost(parts in proptest::collection::vec((0u8..7, "[a-z]{1,8}", "(<p>|</p>|<!--|-->|<div>|</div>|<table>|<td>|<b>|<style>|</style>|x ){0,3}"), 1..8)) {
+    fn no_part_is_lost(parts in proptest::collection::vec((0u8..7, "[a-z]{1,8}", "(<p>|</p>|<!--|-->|<div>|</div>|<table>|<td>|<b>|<ol><li>|<blockquote>|<style>|</style>|<style>\\.x\\{display:none\\}</style>|x ){0,3}"), 1..8)) {
         let mut words = Vec::new();
         let parts: Vec<String> = parts
             .into_iter()
             .enumerate()
             .map(|(i, (kind, word, markup))| {
+                // (`{i}q` is in this part alone.)
                 let word = format!("{word}{i}q");
                 words.push(word.clone());
                 match kind {
                     0 | 1 => plain(&word),
-                    2 | 3 => format!("Content-Type: text/html\n\n<p>{word}</p>{markup}"),
+                    2 => format!("Content-Type: text/html\n\n<p>{word}</p>{markup}"),
+                    3 => format!("Content-Type: text/html\n\n<p class=x>{word}</p>"),
                     4 => named("text/plain", "ATT00001.txt", "attachment", &word),
                     5 => named("text/html", "ATT00002.htm", "inline", &word),
                     _ => named("text/plain", "notes.txt", "attachment", &word),
@@ -258,9 +374,12 @@ proptest! {
             .collect();
         let m = read(&multi("mixed", "b", &parts.iter().map(String::as_str).collect::<Vec<_>>()));
         let pane = shown(&m);
-        for word in words {
-            let filed = m.attachments.iter().any(|a| String::from_utf8_lossy(&a.data).contains(&word));
-            prop_assert!(pane.contains(&word) || filed, "{} in {:?} {:?}", word, pane, names(&m));
+        let files: Vec<String> = m.attachments.iter().map(|a| String::from_utf8_lossy(&a.data).into_owned()).collect();
+        let listed: Vec<Option<usize>> = files.iter().map(|f| (0..words.len()).find(|i| f.contains(&format!("{i}q")))).collect();
+        prop_assert!(listed.iter().all(Option::is_some) && listed.windows(2).all(|w| w[0] < w[1]), "{:?} {:?}", listed, files);
+        for (i, word) in words.iter().enumerate() {
+            prop_assert!(pane.contains(word) || listed.contains(&Some(i)), "{} in {:?} {:?}", word, pane, names(&m));
+            prop_assert!(pane.contains(word) || !m.body.text.contains(word), "{} in {:?}, not in {:?}", word, m.body.text, pane);
         }
     }
 }
