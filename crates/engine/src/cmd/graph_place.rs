@@ -324,6 +324,15 @@ pub(crate) fn not_given(mb: &mut Mailbox, account: Id, ids: &[String], lang: mai
     (again, said)
 }
 
+/// A Send/Receive of `account` is over: the messages its server wouldn't give, which wait to go into
+/// another account ([`not_given`]), are asked for once more.
+pub(crate) fn ask_again(s: &mut Session, account: Id) {
+    let due: Vec<(Id, String)> = s.graph_asked_again.extract_if(|(a, _)| *a == account).collect();
+    for of in &due {
+        s.graph_unfetchable.remove(of);
+    }
+}
+
 /// `id`, moved before it was downloaded, is here whole now: the tries counted for its download
 /// ([`not_given`]) don't count against its making.
 pub(crate) fn given(mb: &mut Mailbox, id: Id) {

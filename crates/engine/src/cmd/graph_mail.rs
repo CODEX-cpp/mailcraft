@@ -415,8 +415,11 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // (One moved into another account waits for it there: it is asked for a few times more, and goes
     // back then, said.)
     let lang = s.interface_language;
-    let (again, said) = super::graph_place::not_given(&mut s.mailbox, account, &result.failed, lang);
-    s.graph_unfetchable.extend(result.failed.iter().filter(|id| !again.contains(*id)).take(1_000).map(|id| (account, id.clone())));
+    // (Each once a Send/Receive: a server that fails for a moment doesn't use up the tries.)
+    let failed: Vec<String> = result.failed.iter().filter(|id| !s.graph_asked_again.contains(&(account, (*id).clone()))).cloned().collect();
+    let (again, said) = super::graph_place::not_given(&mut s.mailbox, account, &failed, lang);
+    s.graph_asked_again.extend(again.iter().take(1_000).map(|id| (account, id.clone())));
+    s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
     let (mut errors, went_back) = (result.errors, !(said.is_empty() && again.is_empty()));
     errors.extend(said.iter().cloned());
     s.graph_said.entry(account).or_default().extend(said);
@@ -670,6 +673,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     if last {
         // What nothing will answer any more is let go of (#30).
         super::mail::check_again::settle(&mut s.mailbox);
+        super::graph_place::ask_again(s, account);
         errors.extend(super::graph_place::unreadable_waiting(s, account));
         errors.extend(super::graph_place::held_for_this_computer(s, account));
     }

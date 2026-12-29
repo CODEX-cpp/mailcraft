@@ -660,3 +660,58 @@ fn rules_run_now_on_an_archives_mail_act_once_it_is_downloaded() {
         assert!(mb.message(id).unwrap().read, "alone: {alone}");
     }
 }
+
+/// #3453 review: what somebody changed on a message before Run Rules Now ran some of its rules is
+/// still a change for the others that wait: they put nothing on another account's server.
+#[test]
+fn rules_run_now_dont_hide_a_change_made_while_others_wait() {
+    let reads = |action| Rule { conditions: vec![Condition::BodyContains(words("report"))], actions: vec![action], ..Default::default() };
+    for (changed, alone) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut mb, inbox, _) = mailbox(vec![reads(Action::MarkRead), reads(Action::Flag)]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+        let b = mb.add_account(Account { email: "ada@example.net".into(), kind: AccountKind::Microsoft, ..Default::default() });
+        let theirs = mb.folder_of_kind(b, FolderKind::Inbox).unwrap();
+        mb.rules[1].account = a;
+        mb.rules[1].actions = vec![Action::CopyTo(theirs)];
+        let id = listed(&mut mb, inbox);
+        mb.message_mut(id).unwrap().body.text.clear();
+        mb.apply_rules(id, &clock());
+        if changed {
+            mb.message_mut(id).unwrap().importance = Importance::High;
+        }
+        if alone {
+            mb.run_rule(id, 1, &clock());
+        } else {
+            mb.run_rules_among(id, |r| r.account == 0, &clock());
+        }
+        fetched(&mut mb, id, "About the report");
+        mb.run_rules_due(id, &clock());
+        assert!(mb.message(id).unwrap().read);
+        assert_eq!(mb.messages_in(theirs).count(), usize::from(!changed), "changed: {changed}, alone: {alone}");
+    }
+}
+
+/// #3453 review: Run Rules Now of some rules over a message whose text there is no time to read
+/// leaves the others that wait for it waiting, and all of them act once it is read.
+#[test]
+fn rules_run_now_with_no_time_to_read_keep_the_others_that_wait() {
+    let reads = |action| Rule { conditions: vec![Condition::BodyContains(words("report"))], actions: vec![action], ..Default::default() };
+    let (mut mb, inbox, _) = mailbox(vec![reads(Action::MarkRead), reads(Action::Flag)]);
+    let a = mb.accounts[0].id;
+    mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+    mb.rules[1].account = a;
+    let id = listed(&mut mb, inbox);
+    mb.message_mut(id).unwrap().body.text.clear();
+    mb.apply_rules(id, &clock());
+    fetched(&mut mb, id, "");
+    mb.message_mut(id).unwrap().body.html = Some("<p>About the report</p>".into());
+    mb.rule_work = Some(RuleWork { left: 0, fresh: false });
+    mb.run_rules_among(id, |r| r.account == 0, &clock());
+    let waiting = mb.message(id).unwrap().rules_waiting.clone().unwrap();
+    assert_eq!(waiting.rules.iter().map(|w| (w.rule, w.asked)).collect::<Vec<_>>(), [(1, true), (2, false)]);
+    mb.rule_work = None;
+    mb.run_rules_due(id, &clock());
+    let m = mb.message(id).unwrap();
+    assert!(m.read && m.flag == FlagStatus::Flagged && m.rules_waiting.is_none());
+}

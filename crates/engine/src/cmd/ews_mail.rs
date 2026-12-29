@@ -830,6 +830,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let run_cut = s.ews_run_cut.contains(&account);
     if !result.partial {
         s.ews_run_cut.remove(&account);
+        super::graph_place::ask_again(s, account);
     }
     // (An online archive is only ever read in part, its folder list and the folders opened, so a
     // run of it is never `whole`: what the folders it read said is gone goes when it went well.

@@ -346,7 +346,17 @@ fn a_message_moved_before_its_download_goes_back_when_its_server_wont_give_it() 
         let said = super::apply_ews_fetch(&mut s, result).unwrap();
         let last = n == mailcraft_model::sync::MAX_PLACE_TRIES;
         assert_eq!(said["errors"].as_array().map(Vec::len), Some(usize::from(last)), "{said}");
-        assert_eq!(s.graph_unfetchable.contains(&(first, "A1".to_string())), last);
+        // Not asked for again, nor counted again when it is opened, before the next Send/Receive.
+        assert!(s.graph_unfetchable.contains(&(first, "A1".to_string())));
+        if !last {
+            for _ in 0..5 {
+                let result = failed(&s);
+                super::apply_ews_fetch(&mut s, result).unwrap();
+            }
+            assert_ne!(s.mailbox.message(a).unwrap().account, first);
+            apply_ews_mail(&mut s, piece(first)).unwrap();
+            assert!(!s.graph_unfetchable.contains(&(first, "A1".to_string())), "try {n}");
+        }
     }
     let m = s.mailbox.message(a).unwrap();
     assert_eq!((m.account, m.folder, m.server.as_ref().map(|x| x.id.as_str())), (first, inbox, Some("A1")));
