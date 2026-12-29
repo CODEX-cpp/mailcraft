@@ -872,7 +872,7 @@ impl Chunk {
     /// Notes whether it was read since the last look.
     pub(crate) fn look(&self) {
         let one_more = |count: &AtomicU8, most: u8| {
-            let _ = count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < most).then(|| n.saturating_add(1)));
+            let _ = count.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < most).then(|| n.saturating_add(1)));
         };
         one_more(&self.unread, IDLE);
         if !self.is_away() {
