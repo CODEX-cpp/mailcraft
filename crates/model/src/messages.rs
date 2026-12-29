@@ -129,6 +129,12 @@ impl Messages {
         self.chunks.values().filter(move |c| c.may_have(what)).flat_map(|c| c.asked().values()).filter(move |m| what.of(m))
     }
 
+    /// The messages that have one of `what`, in order of id, each once.
+    pub fn with_any<'a>(&'a self, what: &'a [Trait]) -> impl Iterator<Item = &'a crate::Mail> {
+        let has = move |m: &&'a crate::Mail| what.iter().any(|t| t.of(m));
+        self.chunks.values().filter(move |c| what.iter().any(|t| c.may_have(*t))).flat_map(|c| c.asked().values()).filter(has)
+    }
+
     /// The messages that have `what`, to change: chunks with none stay as they are, and put away.
     pub fn with_mut(&mut self, what: Trait) -> impl Iterator<Item = &mut crate::Mail> {
         self.values_mut_if(move |c| c.may_have(what) && (c.asked().values().any(|m| what.of(m)))).filter(move |m| what.of(m))

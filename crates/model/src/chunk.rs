@@ -167,6 +167,13 @@ pub enum Trait {
     Marks = 32_768,
     /// It is kept with the bytes it came as.
     AsItCame = 65_536,
+    /// It is, or isn't, forwarded here otherwise than the keywords of its IMAP server say.
+    ForwardedMark = 131_072,
+    /// It has categories here its IMAP server wasn't told of, or lost some the server has: whatever
+    /// the owner said of keeping them there, and whether or not they are listed.
+    Categories = 262_144,
+    /// Sent from Drafts here, it may be yet to be listed among what was sent (#1175).
+    Filing = 524_288,
 }
 
 impl Trait {
@@ -188,6 +195,9 @@ impl Trait {
             Trait::SentClear => m.sent_clear && m.server.is_none(),
             Trait::Original => m.original_wanted,
             Trait::AsItCame => m.has_original(),
+            Trait::ForwardedMark => m.synced.is_some() && differ(&crate::keywords::forwarded_change(m)),
+            Trait::Categories => m.synced.is_some() && crate::keywords::category_waits(m, |_| true),
+            Trait::Filing => m.server.as_ref().is_some_and(|s| s.filing.is_some()),
             Trait::Marks => m.server.as_ref().is_some_and(|s| {
                 let flagged = |flag| flag == FlagStatus::Flagged;
                 (m.read, flagged(m.flag), m.answered, m.forwarded) != (s.read.unwrap_or(false), flagged(s.flag), s.answered, s.forwarded)
@@ -196,7 +206,7 @@ impl Trait {
         }
     }
 
-    const ALL: [Trait; 17] = [
+    const ALL: [Trait; 20] = [
         Trait::FollowUp,
         Trait::Snooze,
         Trait::Sending,
@@ -214,7 +224,15 @@ impl Trait {
         Trait::Original,
         Trait::Marks,
         Trait::AsItCame,
+        Trait::ForwardedMark,
+        Trait::Categories,
+        Trait::Filing,
     ];
+}
+
+/// Whether there are keywords to add or to take away.
+fn differ((add, remove): &(Vec<String>, Vec<String>)) -> bool {
+    !add.is_empty() || !remove.is_empty()
 }
 
 /// What is asked of every message over and over, known without unpacking it ([`Chunk::known`]): what
