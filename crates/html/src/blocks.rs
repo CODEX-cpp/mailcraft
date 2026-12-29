@@ -138,7 +138,7 @@ pub fn parse_text_in_place(html: &str, in_place: &[InPlace]) -> Vec<Block> {
 
 /// [`parse_in`] without decoding the pictures written into the message (a `data:` picture's
 /// block has no data), with the pane's own caps and counts: for when only what it shows is asked.
-pub(crate) fn counted(html: &str, env: &Env) -> Vec<Block> {
+pub fn counted(html: &str, env: &Env) -> Vec<Block> {
     build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen).blocks
 }
 

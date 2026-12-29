@@ -323,8 +323,44 @@ fn a_background_picture_that_another_part_takes_in_is_listed() {
         let m = read(&multi("mixed", "b", &[&html("First"), &sky(src)]));
         assert!(names(&m).is_empty() && m.body.html.is_some_and(|h| h.contains(src)), "{src}");
     }
-    let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &sky("cid:sky@example.org")]));
+    for src in ["cid:sky@example.org", "data:image/png;base64,iVBORw0KGgo="] {
+        let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &sky(src)]));
+        assert_eq!(names(&m), ["ATT00001.htm"], "{src}");
+    }
+}
+
+#[test]
+fn hidden_words_that_another_part_takes_in_are_not_lost() {
+    let secret = named("text/html", "ATT00001.htm", "attachment", "<p style=\"display:none\">Secret</p>");
+    let m = read(&multi("mixed", "b", &[&html("First"), &secret]));
+    assert!(names(&m).is_empty() && m.hidden_text.contains("Secret"));
+    let m = read(&multi("mixed", "b", &["Content-Type: text/html\n\nFirst<!--", &secret]));
+    assert!(!m.hidden_text.contains("Secret"));
     assert_eq!(names(&m), ["ATT00001.htm"]);
+}
+
+/// Words past the most the pane reads: the part they are in is listed, also when what is read of it
+/// is white space alone, or it stands beside a plain version.
+#[test]
+fn a_part_whose_words_come_after_what_is_read_is_listed() {
+    let spaces = " ".repeat(mailcraft_html::MAX_INPUT);
+    let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", &format!("{spaces}Tail"))]));
+    assert_eq!(names(&m), ["ATT00001.htm"]);
+    let rich = multi("mixed", "m", &[&html("First"), &named("text/plain", "ATT00001.txt", "attachment", &format!("{spaces}Tail"))]);
+    let m = read(&multi("alternative", "a", &[&plain("First"), &rich]));
+    assert_eq!(names(&m), ["ATT00001.txt"]);
+    assert!(!m.body.text.contains("Tail"));
+}
+
+#[test]
+fn a_footer_is_not_taken_for_a_part_of_a_word() {
+    let with = |said: &str| {
+        let rich = multi("mixed", "m", &[&html(said), &plain("Maya")]);
+        read(&multi("alternative", "a", &[&plain(said), &rich])).body.text
+    };
+    assert_eq!(with("Mayan ruins").trim_end(), "Mayan ruins\n\nMaya");
+    assert_eq!(with("Written by Maya.").trim_end(), "Written by Maya.");
+    assert_eq!(with("Mayan ruins, by Maya").trim_end(), "Mayan ruins, by Maya");
 }
 
 #[test]
