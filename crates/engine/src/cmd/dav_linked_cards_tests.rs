@@ -23,7 +23,7 @@ fn a_change_waits_while_the_folder_of_cards_is_not_one_of_its_own() {
     d.s.mailbox.contact_changes.clear();
     let before = d.s.mailbox.clone();
     let refused = d.s.run("people.edit", &json!({"id": id, "notes": "X"})).unwrap_err().to_string();
-    assert!(refused.contains("no copy of this contact's card") && d.s.mailbox == before, "{refused}");
+    assert!(refused.contains("Put a folder back in its place") && d.s.mailbox == before, "{refused}");
 }
 
 #[test]

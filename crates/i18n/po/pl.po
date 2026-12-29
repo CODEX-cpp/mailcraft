@@ -33663,6 +33663,12 @@ msgid "{folder} couldn't be read from the server"
 msgstr "nie można odczytać folderu {folder} z serwera"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder} to łącze lub plik w miejscu, w którym MailCraft przechowuje folder dokumentów kalendarza i kontaktów, więc nic nie jest tam odczytywane ani zapisywane. Przywróć folder w tym miejscu."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"

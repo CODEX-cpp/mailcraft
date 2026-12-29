@@ -264,18 +264,14 @@ pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&
     if !std::fs::symlink_metadata(from).is_ok_and(|m| m.is_dir()) {
         return Ok(());
     }
+    if let Some(dir) = linked_place(from) {
+        return Err(std::io::Error::other(format!("{}: a link is in a folder's place", dir.display())));
+    }
     for account in std::fs::read_dir(from)?.flatten().take(200_000) {
         let Some(account) = account.file_name().to_str().filter(|n| account_of(n).is_some()).map(str::to_string) else { continue };
         for place in [account.clone(), format!("{account}/cards")] {
             let path = |root: &Path| place.split('/').fold(root.to_path_buf(), |dir, part| dir.join(part));
             let (src, dst) = (path(from), path(to));
-            match kind_within(from, &src) {
-                Ok(Some(kind)) if kind.is_dir() => {}
-                Ok(Some(kind)) if kind.is_symlink() => {
-                    return Err(std::io::Error::other(format!("{}: a link is in a folder's place", src.display())));
-                }
-                _ => continue,
-            }
             for (entry, kind) in listing_within(from, &src, MOST, &Cell::new(false)) {
                 let Some(file) = entry.file_name().to_str().filter(|n| crate::store::Digest::parse(n).is_some()).map(str::to_string) else {
                     continue;
@@ -304,6 +300,16 @@ pub(crate) fn copy_all(from: &Path, to: &Path, was: Option<&Vault>, is: Option<&
     Ok(())
 }
 
+/// The first folder of an account, or of its cards, in `root`, a mailbox's folder of documents, that is a
+/// link.
+pub(crate) fn linked_place(root: &Path) -> Option<PathBuf> {
+    let is_link = |dir: &PathBuf| matches!(kind_within(root, dir), Ok(Some(kind)) if kind.is_symlink());
+    listing_within(root, root, MOST, &Cell::new(false))
+        .filter(|(entry, _)| entry.file_name().to_str().is_some_and(|n| account_of(n).is_some()))
+        .flat_map(|(entry, _)| [entry.path(), entry.path().join("cards")])
+        .find(is_link)
+}
+
 /// Makes the folder `dir`, which is `root` or in it, and those on the way: each a folder of its own, looked
 /// at before anything is made and after.
 fn make_within(root: &Path, dir: &Path) -> std::io::Result<()> {
@@ -317,7 +323,8 @@ fn make_within(root: &Path, dir: &Path) -> std::io::Result<()> {
 /// The documents of the mailbox file `file` that an earlier version kept beside the link `link` it
 /// is opened through, brought beside the file, sealed with `vault` when it is encrypted. Where there
 /// are some already, those are the ones in use, and the link's go: a document that isn't here is asked
-/// for again. Not while another program has the mailbox.
+/// for again. They are brought whole: into a folder beside theirs that takes its name last. Not while
+/// another program has the mailbox.
 pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
     let mut name = link.file_name().unwrap_or_default().to_os_string();
     name.push(".dav");
@@ -329,7 +336,20 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
     let brought = match root_state(&to) {
         Ok(Root::Folder) => Ok(()),
         Ok(Root::Missing) if vault.is_none() && std::fs::rename(&from, &to).is_ok() => return,
-        Ok(Root::Missing) => copy_all(&from, &to, None, vault),
+        Ok(Root::Missing) => {
+            let mut part = to.clone().into_os_string();
+            part.push(".bringing");
+            let part = PathBuf::from(part);
+            // (What a run that stopped half way left, too.)
+            let clear = || std::fs::remove_dir_all(&part).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+            let made = clear().and_then(|()| copy_all(&from, &part, None, vault)).and_then(|()| match root_state(&part)? {
+                Root::Missing => Ok(()),
+                _ => std::fs::rename(&part, &to),
+            });
+            made.inspect_err(|_| {
+                let _ = clear();
+            })
+        }
         Ok(Root::Other) => Err(std::io::Error::other("something else is in their place")),
         Err(e) => Err(e),
     };
@@ -610,7 +630,30 @@ pub fn has(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> bool {
     }
 }
 
-/// Whether the account's cards can't be read just now, for something else is in the place of their folder.
+/// What isn't a folder on the way from `root` to `dir` (either among it), where there should be one.
+fn in_the_way(root: &Path, dir: &Path) -> Option<PathBuf> {
+    let mut steps: Vec<&Path> = dir.ancestors().take_while(|step| step.starts_with(root)).collect();
+    steps.reverse();
+    steps.into_iter().find(|step| is_no_folder(step)).map(Path::to_path_buf)
+}
+
+/// Whether something is at `folder` that isn't a folder of its own.
+pub(crate) fn is_no_folder(folder: &Path) -> bool {
+    std::fs::symlink_metadata(folder).is_ok_and(|m| !m.is_dir())
+}
+
+/// What is in the place of the folder of the account's documents, or of one it is in: none of them can be
+/// read, nor any kept, while it is.
+pub(crate) fn elsewhere(mailbox_file: &Path, account: Id) -> Option<PathBuf> {
+    Folder::of(mailbox_file, account).now().and_then(|now| in_the_way(&now.root, &now.dir))
+}
+
+/// [`elsewhere`], of the account's cards.
+pub(crate) fn cards_elsewhere(mailbox_file: &Path, account: Id) -> Option<PathBuf> {
+    cards_folder(mailbox_file, account).now().and_then(|now| in_the_way(&now.root, &now.dir))
+}
+
+/// Whether the account's cards can't be read just now, whatever keeps them from it.
 pub(crate) fn cards_in_the_way(mailbox_file: &Path, account: Id) -> bool {
     cards_folder(mailbox_file, account).now().is_some_and(|now| folder_within(&now.root, &now.dir).is_err())
 }
@@ -644,7 +687,8 @@ fn sweep_now(folder: &Folder, keep: &HashSet<String>) {
     let Some(now) = folder.now() else { return };
     let keep: HashSet<String> = keep.iter().map(|name| disk_name(now.vault.as_deref(), name)).collect();
     if let Err(e) = folder_within(&now.root, &now.dir) {
-        return record(&place(&folder.mailbox), now.root, &e);
+        let folder_there = in_the_way(&now.root, &now.dir).unwrap_or(now.root);
+        return record(&place(&folder.mailbox), folder_there, &e);
     }
     for (entry, _) in listing_within(&now.root, &now.dir, MOST, &Cell::new(false)) {
         if entry.file_name().to_str().is_some_and(|file| is_ours(file) && !keep.contains(file)) {

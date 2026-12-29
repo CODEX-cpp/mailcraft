@@ -2294,11 +2294,20 @@ pub(crate) fn text_size(e: &Event) -> usize {
     .fold(0usize, |n, part| n.saturating_add(*part))
 }
 
+/// The refusal of a change whose document can't be looked at while `folder`, one of the documents', isn't a
+/// folder of its own: waiting doesn't help.
+pub(super) fn no_folder(folder: &std::path::Path) -> CmdError {
+    failed!(
+        "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place.",
+        folder = folder.display().to_string()
+    )
+}
+
 /// The kept documents, where there is a place to keep them.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod raw {
     pub(super) use crate::dav_raw::{Store, name_of, sweep};
-    pub(in crate::cmd) use crate::dav_raw::{has, read};
+    pub(in crate::cmd) use crate::dav_raw::{elsewhere, has, read};
 }
 
 /// Without a folder to keep them in (the browser): none is kept.
@@ -2321,6 +2330,9 @@ pub(super) mod raw {
     }
     pub(super) fn sweep(_: &Path, _: u64, _: &HashSet<String>) {}
     pub(in crate::cmd) fn read(_: &Path, _: mailcraft_model::Id, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    pub(in crate::cmd) fn elsewhere(_: &Path, _: mailcraft_model::Id) -> Option<std::path::PathBuf> {
         None
     }
     pub(in crate::cmd) fn has(_: &Path, _: mailcraft_model::Id, _: &str, _: &str) -> bool {

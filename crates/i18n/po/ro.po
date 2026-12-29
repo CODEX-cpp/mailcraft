@@ -33657,6 +33657,12 @@ msgid "{folder} couldn't be read from the server"
 msgstr "{folder} nu a putut fi citit de pe server"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder} este o legătură sau un fișier acolo unde MailCraft păstrează un dosar cu documente de calendar și contacte, așa că nimic nu este citit sau păstrat acolo. Puneți la loc un dosar."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"

@@ -1050,6 +1050,9 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
             return Err(format!("{} is a link: the mailbox's content must be in a folder of its own", dir.display()).into());
         }
     }
+    if let Some(dir) = crate::dav_raw::linked_place(&from.documents) {
+        return Err(format!("{} is a link: the mailbox's content must be in a folder of its own", dir.display()).into());
+    }
     // With no conversion begun, nothing of the other form is ours to write into or remove.
     for dir in [&to.content, &to.documents] {
         if fs::symlink_metadata(dir).is_ok() {

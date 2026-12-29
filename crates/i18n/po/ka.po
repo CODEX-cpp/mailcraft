@@ -33588,6 +33588,12 @@ msgid "{folder} couldn't be read from the server"
 msgstr "საქაღალდის {folder} სერვერიდან წაკითხვა ვერ მოხერხდა"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder} ბმული ან ფაილია იქ, სადაც MailCraft კალენდრისა და კონტაქტების დოკუმენტების საქაღალდეს ინახავს, ამიტომ იქ არაფერი იკითხება და არ ინახება. დააბრუნეთ მის ადგილას საქაღალდე."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"

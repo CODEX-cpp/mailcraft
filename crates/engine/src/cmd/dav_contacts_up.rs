@@ -164,7 +164,9 @@ fn kept_card(file: Option<&Path>, note: &ContactChange) -> Result<String, CmdErr
         // (Made there, and its card not looked at yet: [`merge_contacts`].)
         return Err(fail(if etag.is_empty() && note.unsure.is_some() { STILL_SENT } else { NO_TAG }));
     }
-    file.and_then(|file| dav_cards::read(file, note.account, &note.remote, etag)).ok_or_else(|| fail(NO_CARD))
+    let Some(file) = file else { return Err(fail(NO_CARD)) };
+    dav_cards::read(file, note.account, &note.remote, etag)
+        .ok_or_else(|| dav_cards::elsewhere(file, note.account).map_or_else(|| fail(NO_CARD), |folder| super::dav_sync::no_folder(&folder)))
 }
 
 /// The vCard version the address book takes alone, where it says so.

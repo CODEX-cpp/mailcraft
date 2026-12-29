@@ -33741,6 +33741,12 @@ msgid "{folder} couldn't be read from the server"
 msgstr "{folder} ni bilo mogoče prebrati s strežnika"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder} je povezava ali datoteka tam, kjer ima MailCraft mapo z dokumenti koledarjev in stikov, zato se od tam nič ne bere in tja nič ne shranjuje. Na to mesto vrnite mapo."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"

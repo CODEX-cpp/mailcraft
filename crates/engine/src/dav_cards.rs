@@ -74,6 +74,17 @@ pub(crate) fn in_the_way(mailbox_file: &Path, account: Id) -> bool {
     crate::dav_raw::cards_in_the_way(mailbox_file, account)
 }
 
+/// What is in the place of the folder of the account's cards ([`crate::dav_raw::cards_elsewhere`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn elsewhere(mailbox_file: &Path, account: Id) -> Option<std::path::PathBuf> {
+    crate::dav_raw::cards_elsewhere(mailbox_file, account)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn elsewhere(_: &Path, _: Id) -> Option<std::path::PathBuf> {
+    None
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn in_the_way(_: &Path, _: Id) -> bool {
     false

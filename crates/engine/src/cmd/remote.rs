@@ -1028,6 +1028,11 @@ pub(crate) fn dav_shown(s: &Session, e: &Event) -> Result<(), CmdError> {
         return Ok(());
     }
     let Some(raw) = s.path.as_deref().and_then(|file| super::dav_sync::raw::read(file, e.origin.account, &e.origin.id, &e.origin.change_key)) else {
+        // (One that is there, but not to be looked at, may hold anything.)
+        let elsewhere = s.path.as_deref().filter(|_| !e.origin.change_key.is_empty());
+        if let Some(folder) = elsewhere.and_then(|file| super::dav_sync::raw::elsewhere(file, e.origin.account)) {
+            return Err(super::dav_sync::no_folder(&folder));
+        }
         return Ok(());
     };
     // (A change that waits may have given it a rule, or taken it: the document is as before that.)

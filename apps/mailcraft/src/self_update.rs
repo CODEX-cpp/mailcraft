@@ -239,7 +239,9 @@ pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
         return out;
     };
     // What is left of an `.msi` installed from a copy of the program: it has done its work.
-    let _ = fs::remove_dir_all(folders.helper().join("program"));
+    if own_folder(&folders.helper()) {
+        let _ = fs::remove_dir_all(folders.helper().join("program"));
+    }
     let _ = fs::remove_dir_all(folders.mount());
     if own_folder(&folders.updates()) {
         let _ = fs::remove_dir_all(folders.handed());

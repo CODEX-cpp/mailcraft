@@ -4,6 +4,9 @@
 //! its own: a new one fails this test until it says so. In a mailbox's folders a file goes through
 //! `store::remove_within`, which looks at every step on the way to it
 //! (`crates/engine/src/store_linked_tests.rs` runs each of those ways).
+//!
+//! It counts calls written out (`fs::remove_file(…)`) and no more: it doesn't see a file renamed over
+//! another (`fs::rename`), one written over, or a function that removes handed on by its name.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +17,7 @@ const REMOVING: &[(&str, usize, &str)] = &[
         9,
         "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied",
     ),
-    ("crates/engine/src/dav_raw.rs", 4, "the temporary just written; the whole folder of an account let go of or brought, itself looked at"),
+    ("crates/engine/src/dav_raw.rs", 5, "the temporary just written; the whole folder of an account let go of or brought, itself looked at"),
     ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
     ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),

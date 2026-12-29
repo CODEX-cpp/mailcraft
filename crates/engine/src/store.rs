@@ -1655,6 +1655,15 @@ fn own_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
+/// [`own_dir`] for `sub`, a folder in the content folder `dir`. While `dir` itself isn't a folder of its
+/// own, nothing in it is removed to make room.
+fn own_sub(dir: &Path, sub: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(sub).is_ok_and(|m| !m.is_dir()) {
+        folder_within(dir, dir)?;
+    }
+    own_dir(sub)
+}
+
 /// What the content `hash` is called on disk under `dir`: that, or in an encrypted mailbox's folder
 /// a name only its key makes of it. `None`: the folder is sealed and its key isn't here.
 fn disk_name(dir: &Path, hash: &Digest) -> Option<Digest> {
@@ -1713,7 +1722,7 @@ fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result
     let mut last = None;
     let mut missing = 0;
     for attempt in 1..=8u64 {
-        own_dir(&sub)?;
+        own_sub(dir, &sub)?;
         match write_atomic(&file, bytes) {
             Ok(()) => return Ok(true),
             // Somebody else saving the same content at the same moment is no failure.
@@ -1864,7 +1873,7 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
             }
             continue;
         }
-        own_dir(&sub).map_err(|e| format!("{}: {e}", sub.display()))?;
+        own_sub(&dst, &sub).map_err(|e| format!("{}: {e}", sub.display()))?;
         if fs::hard_link(&from_file, &to_file).is_err() {
             let mut out = AtomicFile::create(&to_file).map_err(|e| format!("{}: {e}", to_file.display()))?;
             let mut input = fs::File::open(&from_file).map_err(|e| format!("{}: {e}", from_file.display()))?;
@@ -5536,7 +5545,7 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     // (Nothing beside an encrypted mailbox whose key isn't here is touched.)
     vault_of(&file).map_err(|e| format!("{}: {e}", path.display()))?;
     let dir = blob_dir(&file);
-    // Only a folder of its own is swept: another may be some other mailbox's as well.
+    // Only a folder of its own is swept.
     if let Err(e) = folder_within(&dir, &dir) {
         log::warn!("{}: not sweeping its content folder ({e})", path.display());
         return Ok(Swept::default());

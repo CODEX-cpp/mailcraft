@@ -530,7 +530,11 @@ fn a_folder_of_downloads_that_is_elsewhere_is_left_alone() {
         fs::write(elsewhere.join(name), b"x").unwrap();
     }
     std::os::unix::fs::symlink(&elsewhere, folders.updates()).unwrap();
+    fs::create_dir_all(elsewhere.join("program")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, folders.helper()).unwrap();
     let _ = at_start(&folders, "0.8.1");
+    assert!(elsewhere.join("program").exists());
+    fs::remove_dir(elsewhere.join("program")).unwrap();
     clear_mac_data(&folders);
     assert!(elsewhere.join("handed/letter.txt").exists() && elsewhere.join("backup.dmg").exists());
     assert!(elsewhere.join("mailcraft-0.8.1-macos-universal.dmg").exists());

@@ -6585,7 +6585,13 @@ impl Session {
         let say = |folder: &std::path::Path| RefusedDocument {
             folder: folder.to_path_buf(),
             said: mailcraft_i18n::fmt(
-                lang.t("The calendar and contacts documents in {folder} couldn't all be removed."),
+                if crate::dav_raw::is_no_folder(folder) {
+                    lang.t(
+                        "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place.",
+                    )
+                } else {
+                    lang.t("The calendar and contacts documents in {folder} couldn't all be removed.")
+                },
                 &[("folder", &folder.display().to_string())],
             ),
         };
