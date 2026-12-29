@@ -78,6 +78,9 @@ fn an_exchange_server_is_asked_for_the_meeting_and_then_it_can_be_answered() {
     assert!(ANSWERS.iter().all(|kind| hit(&harness, kind, request).is_some()));
     assert!(!says(&harness, "isn't on your calendar here yet") && says(&harness, "You haven't answered this invitation yet."));
     assert!(says(&harness, "This message didn't come from the address of the meeting's organizer."));
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        harness.render().unwrap().save(std::path::Path::new(&dir).join("forwarded-invitation.png")).unwrap();
+    }
     // The question names who is written to, and says that the message came from somebody else.
     press(&mut harness, "invitationAccept", request);
     let text = question(&harness);
