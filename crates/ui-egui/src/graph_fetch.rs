@@ -84,6 +84,8 @@ pub struct Fetching {
     /// The secret a fetch under way signs in with (none for a Microsoft account's): what its server
     /// says is about that one.
     pub(crate) with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
+    /// And who it signs in as ([`MailApp::signer`]), which the owner may change meanwhile (#1556).
+    signers: std::collections::HashMap<SignInFor, Option<String>>,
 }
 
 impl Fetching {
@@ -111,6 +113,7 @@ impl Fetching {
         self.background = None;
         self.leftover = None;
         self.with.clear();
+        self.signers.clear();
         self.progress.clear();
     }
 }
@@ -164,6 +167,10 @@ fn imap_secret(app: &MailApp, account: Id, by: SignInFor) -> Option<String> {
     app.mail_password(account, by).map(|p| p.to_string())
 }
 
+/// Who a look-up of an account signs in as ([`MailApp::signer`]) and with which secret: only while
+/// both are the account's does a refusal say something of it (#1556). Never logged.
+pub(crate) type SignedInWith = (Option<String>, String);
+
 fn way(app: &MailApp, account: Id, by: SignInFor) -> Option<Way> {
     match app.session.mailbox.account(account)?.kind {
         // (Not with a sign-in its server turned down: the next Send/Receive the owner asks for first.)
@@ -194,11 +201,24 @@ fn fetched(app: &MailApp, kind: AccountKind) -> bool {
 /// waits for them, [`mailcraft_engine::Session::fetch_now_answered`]). A rule's desktop alert for
 /// one of them comes once the download is over.
 fn take_in(app: &mut MailApp, result: GraphFetchResult) -> Result<Value, mailcraft_engine::CmdError> {
+    let account = result.account;
     let said = take_in_fetch(&mut app.session, result);
     if let Ok(said) = &said {
         crate::alerts::downloaded(app, said);
+        too_large(app, account, said);
     }
     said
+}
+
+/// Messages of `account` found too large to download (#3129): said in the status bar and among the
+/// account's Send/Receive problems, once, as the engine names each once.
+fn too_large(app: &mut MailApp, account: Id, said: &Value) {
+    let lines: Vec<String> =
+        said.get("tooLarge").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    if let Some(first) = lines.first() {
+        app.status(first.clone());
+        app.keep_sync_problems(account, &lines);
+    }
 }
 
 impl MailApp {
@@ -297,6 +317,8 @@ impl MailApp {
     /// A fetch of `account` for `by` begins, that signs in `with` this.
     fn fetch_begins(&mut self, account: Id, by: SignInFor, with: Option<mailcraft_model::secret::Secret>) {
         self.session.sign_in_begins(account, by);
+        let signer = self.signer(self.ews_credential_account(account));
+        self.fetching.signers.insert(by, signer);
         match with {
             Some(with) => self.fetching.with.insert(by, with),
             None => self.fetching.with.remove(&by),
@@ -408,6 +430,7 @@ impl MailApp {
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
+        let account = result.account;
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
         self.fetch_sign_in_refused(&result, SignInFor::Owner);
         // What came is taken in, and what the command that waits does next is the engine's to say.
@@ -418,6 +441,7 @@ impl MailApp {
         // A rule's desktop alert for one of them comes once the download is over.
         if let Some(said) = &answered.taken {
             crate::alerts::downloaded(self, said);
+            too_large(self, account, said);
         }
         match answered.next {
             NowNext::Nothing => {}
@@ -527,19 +551,21 @@ impl MailApp {
     /// token, which the next round renews through its refresh token.
     pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult, by: SignInFor) {
         let with = self.fetching.with.remove(&by);
+        let signer = self.fetching.signers.remove(&by).flatten();
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account) else { return };
         match a.kind {
             AccountKind::Imap => {}
             AccountKind::Exchange => {
                 if let Some(used) = with.filter(|_| result.auth_refused) {
-                    self.ews_password_refused_with(account, &used);
+                    self.ews_password_refused_with(account, &(signer, used.to_string()));
                 }
                 return;
             }
             AccountKind::Jmap => {
                 if let Some(used) = with.filter(|used| result.auth_refused && !used.is_empty())
                     && self.jmap_secret(account).is_some_and(|held| held == *used)
+                    && self.signer(account) == signer
                 {
                     self.jmap_secret_refused(account);
                 }
@@ -551,6 +577,16 @@ impl MailApp {
         // (After a no that doesn't call it wrong the password is kept, and shown again later.)
         self.session.note_download(account, by, result);
         if !result.auth_refused {
+            // Something came down: the server took the sign-in, which is the account's still (#1556).
+            // (One that came to nothing, or was called off, may never have got that far.)
+            let current = if password {
+                self.session.still_so(account, by, false) && with.is_some_and(|with| self.passwords.get(&account).is_none_or(|now| **now == *with))
+            } else {
+                with.zip(self.tokens.get(&account)).is_some_and(|(with, tokens)| *with == *tokens.access)
+            };
+            if current && !result.fetched.is_empty() && !self.outgoing_password_wanting(account) {
+                self.note_sign_in_needed(account, false);
+            }
             return;
         }
         if !password {
@@ -571,6 +607,9 @@ impl MailApp {
             self.forget_wrong_password(account, false, &with);
         }
         if !self.passwords.contains_key(&account) {
+            // Said until a sign-in goes through, as when a run is turned down (#1556): with the
+            // password gone, no round by itself comes to say it.
+            self.note_sign_in_needed(account, true);
             self.jmap_refused.insert(account);
         }
     }
@@ -609,6 +648,9 @@ mod agents_tests;
 
 #[cfg(test)]
 mod ews_round_tests;
+
+#[cfg(test)]
+mod ews_too_large_tests;
 
 #[cfg(test)]
 mod forward_several_tests;

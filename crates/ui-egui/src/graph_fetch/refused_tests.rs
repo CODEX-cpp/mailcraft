@@ -131,6 +131,20 @@ fn a_late_refusal_of_the_old_password_leaves_the_new_one() {
     }
 }
 
+/// The owner corrected the user name meanwhile, with the same password: the refusal was of the name
+/// before, and costs the password nothing (#1556).
+#[test]
+fn a_late_refusal_of_the_old_user_name_leaves_the_password() {
+    for kind in ["exchange", "jmap"] {
+        let (mut app, account, ids, jobs) = window(kind);
+        assert!(read(&mut app, ids[0]), "{kind}");
+        app.session.mailbox.accounts.iter_mut().find(|a| a.id == account).unwrap().username = "somebody.else".into();
+        refuse(&jobs, account);
+        app.poll_agent_reads();
+        assert!(app.passwords.contains_key(&account) && !app.jmap_refused.contains(&account), "{kind}");
+    }
+}
+
 /// A host that holds the credential itself renews it for its next Send/Receive: a download it is turned
 /// down for doesn't end those.
 #[test]

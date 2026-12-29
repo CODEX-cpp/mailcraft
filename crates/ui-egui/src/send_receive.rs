@@ -87,6 +87,8 @@ fn went_offline(app: &mut MailApp) {
     app.fetching.agents.iter().for_each(crate::graph_fetch::agents::AgentRead::call_off);
     // (A sender's image being looked up stops before its next request; none is kept.)
     app.sender_images = crate::sender_images::SenderImages::default();
+    // (And a download of an organisation's address book, asked for again once back online.)
+    app.address_lists_went_offline();
     app.status(tl!("Working offline: mail you send waits in the Outbox"));
 }
 

@@ -71,6 +71,8 @@ pub(crate) struct AgentRead {
     /// (several may be under way for one account: each answer is about its own).
     with: Option<Secret>,
     server: String,
+    /// Who it signed in as then ([`MailApp::signer`]).
+    signer: Option<String>,
     answer: Receiver<GraphFetchResult>,
 }
 
@@ -143,6 +145,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let (with, server) = (way.secret(), sign_in_server(app, account));
+    let signer = app.signer(app.ews_credential_account(account));
     let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
         return Some(without(app, id, params, allow, message, NOT_ASKED));
     };
@@ -157,6 +160,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         cancel,
         with,
         server,
+        signer,
         answer,
     });
     Some(Outcome::Pending)
@@ -171,7 +175,7 @@ impl MailApp {
     /// What an agent's download says of its sign-in, when that is about what the account has now: an
     /// IMAP account's server and user name, and, but for a plain refusal (which costs only the password
     /// it was of), its password.
-    fn agent_sign_in_answered(&mut self, with: Option<Secret>, server: &str, result: &GraphFetchResult) {
+    fn agent_sign_in_answered(&mut self, with: Option<Secret>, server: &str, signer: Option<String>, result: &GraphFetchResult) {
         let account = result.account;
         if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
             let held = imap_secret(self, account, SignInFor::Owner);
@@ -182,6 +186,7 @@ impl MailApp {
         }
         if let Some(with) = with {
             self.fetching.with.insert(SignInFor::Opened, with);
+            self.fetching.signers.insert(SignInFor::Opened, signer);
         }
         self.fetch_sign_in_refused(result, SignInFor::Opened);
     }
@@ -225,7 +230,7 @@ impl MailApp {
         }
         let why = match came {
             Ok(result) => {
-                self.agent_sign_in_answered(a.with.take(), &a.server, &result);
+                self.agent_sign_in_answered(a.with.take(), &a.server, a.signer.take(), &result);
                 let kind = self.session.mailbox.account(result.account).map(|account| account.kind);
                 let why = failure(&result, kind);
                 match take_in(self, result) {
