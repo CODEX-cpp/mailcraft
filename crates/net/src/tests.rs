@@ -2091,7 +2091,9 @@ fn mail_for_a_folder_made_without_access_waits_until_there_is_some() {
     let result = sync(&pushing(&imap, &folders, ops()));
     assert_eq!(
         result.errors,
-        ["Couldn't make the folder \"Projects/Invoices\" on the server. It may be there already, without access for you: the server said: [CONTACTADMIN] that key is taken"]
+        [
+            "Couldn't make the folder \"Projects/Invoices\" on the server. It may be there already, without access for you: the server said: [CONTACTADMIN] that key is taken"
+        ]
     );
     assert!(result.created.is_empty() && result.moved.is_empty());
     assert_eq!(server_uids(&imap, "INBOX"), [1, 2, 5, 6]);
