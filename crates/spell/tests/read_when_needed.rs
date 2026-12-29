@@ -14,6 +14,7 @@ fn the_built_in_list_is_read_for_words_and_not_before() {
     assert!(BuiltIn.suggest("it-IT", "parola").is_empty());
     assert!(!en_us_is_read());
 
-    assert_eq!(BuiltIn.check(EN_US_TAG, "teh cat"), Some(vec![0..3]));
+    let wrong = BuiltIn.check(EN_US_TAG, "teh cat").unwrap_or_default();
+    assert_eq!(wrong.iter().map(|w| (w.start, w.end)).collect::<Vec<_>>(), [(0, 3)]);
     assert!(en_us_is_read());
 }
