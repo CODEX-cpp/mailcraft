@@ -322,6 +322,55 @@ fn a_change_that_waits_is_never_given_up_for_marks() {
     }
 }
 
+/// A line break the server's side took out or added is a change of theirs, not a mark: the owner's
+/// goes with the ETag it was made on, for the server to say that both changed (412).
+#[test]
+fn a_line_break_changed_on_the_server_is_no_mark() {
+    for (n, theirs) in ["Bring slides and tea\\r\\n", "Bring slides\\r\\n\\r\\nand tea\\r\\n", "Bring slidesand tea\\r\\n"].into_iter().enumerate() {
+        let mut d = desk(&format!("breaks-{n}"));
+        let e = d.event();
+        d.s.run("calendar.edit", &json!({"id": e, "description": "Bring slides\\r\nand cake\\r\n"})).unwrap();
+        // (Its document isn't kept, so nothing is put right at opening.)
+        crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
+        d.open();
+        let from = PLAN.lines().find(|l| l.starts_with("DESCRIPTION:")).unwrap();
+        d.read(false, "\"2\"", &PLAN.replace(from, &format!("DESCRIPTION:{theirs}")));
+        let base = d.s.mailbox.event_changes[0].base.clone().unwrap();
+        assert_eq!((base.description.as_str(), base.origin.change_key.as_str()), ("Bring slides\\r\nand tea\\r\n", "\"1\""), "{theirs}");
+    }
+}
+
+#[test]
+fn a_mark_is_told_by_where_it_stands() {
+    let marks = [
+        ("a\\r\nb\\r\n", "a\nb\n"),
+        ("a\\r\n\\r\nb", "a\n\nb"),
+        // White space at the ends of a contact's texts goes, which a mark there had kept.
+        ("a\\r\n\\r", "a"),
+        ("\\r\na", "a"),
+        // One line, its words parted by one space.
+        ("a\\r \\r b\\r", "a b"),
+        ("in C:\\r\\r\nb", "in C:\\r\nb"),
+    ];
+    for (was, now) in marks {
+        assert!(super::only_marks(was, now), "{was:?} {now:?}");
+    }
+    let others = [
+        ("a\\r\nb", "ab"),
+        ("a\\r\nb", "a b"),
+        ("a\\r\nb", "a\n\nb"),
+        ("a\\r\nb\\r\n", "a\nb"),
+        ("a\\r b", "ab"),
+        ("a\\rb\nc", "ab\nc"),
+        ("a\\r\nb", "a\\r\nb"),
+        ("a\nb", "a b"),
+        ("a\\r\nb", "a\nc"),
+    ];
+    for (was, now) in others {
+        assert!(!super::only_marks(was, now), "{was:?} {now:?}");
+    }
+}
+
 /// What was typed here, and what other servers and this computer keep, is nobody's fault to mend.
 #[test]
 fn other_items_stay_as_they_are() {

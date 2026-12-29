@@ -29,10 +29,37 @@ use crate::Session;
 
 const MARK: &str = "\\r";
 
-/// Whether `was` has marks, and is `now` but for them and the white space they stood at.
+/// Whether `was` is `now` but for the marks at the ends of its lines (of its words, in a text of
+/// one line). A line break that one of them has and the other hasn't is a change, not a mark.
 fn only_marks(was: &str, now: &str) -> bool {
-    let bare = |text: &str| text.replace(MARK, "").split_whitespace().collect::<String>();
-    was != now && was.contains(MARK) && bare(was) == bare(now)
+    if was == now || !was.contains(MARK) {
+        return false;
+    }
+    let same = |was: &[&str], now: &[&str]| was.len() == now.len() && was.iter().zip(now).all(|(w, n)| w == n || w.strip_suffix(MARK) == Some(n));
+    if !was.contains('\n') {
+        let words = |text| str::split(text, ' ').filter(|w| *w != MARK).collect::<Vec<_>>();
+        let (was, now) = (words(was), words(now));
+        return same(&was, &now) || (was.is_empty() && now == [""]);
+    }
+    let (was, now) = (was.split('\n').collect::<Vec<_>>(), now.split('\n').collect::<Vec<_>>());
+    let (mut was, mut now) = (was.as_slice(), now.as_slice());
+    // (A contact's texts are read without the empty lines at their ends, which a mark there kept.)
+    let blank = |line: &&str| line.is_empty() || *line == MARK;
+    if was.last() == Some(&MARK) {
+        for lines in [&mut was, &mut now] {
+            while let Some((_, rest)) = lines.split_last().filter(|(last, _)| blank(last)) {
+                *lines = rest;
+            }
+        }
+    }
+    if was.first() == Some(&MARK) {
+        for lines in [&mut was, &mut now] {
+            while let Some((_, rest)) = lines.split_first().filter(|(first, _)| blank(first)) {
+                *lines = rest;
+            }
+        }
+    }
+    same(was, now)
 }
 
 /// The words of `texts` that end in `\r`.
@@ -212,7 +239,8 @@ fn put_event(e: &mut Event, was: &Event, now: &Event, sent: bool) -> bool {
             unmarked(text(e), &were, &own);
         }
     }
-    if was.categories.len() == now.categories.len() && only_marks(&was.categories.join("\n"), &now.categories.join("\n")) {
+    let names = || was.categories.iter().zip(&now.categories);
+    if was.categories.len() == now.categories.len() && was.categories != now.categories && names().all(|(a, b)| a == b || only_marks(a, b)) {
         any = true;
         if !sent || e.categories == was.categories {
             for name in &mut e.categories {
