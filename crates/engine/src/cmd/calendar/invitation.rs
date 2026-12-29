@@ -1092,8 +1092,9 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"message": invitation.message, "event": id, "response": response, "sent": send, "onServer": true, "deleted": deleted}));
     }
     // An account whose server keeps its calendar gets its meetings from there: one that hasn't
-    // come down yet is not made up here beside it, to be there twice later. (But for one that
-    // somebody else passed on and the server was asked about, #3465: it doesn't come from there.)
+    // come down yet is not made up here beside it, to be there twice later. The one exception is an
+    // invitation that somebody forwarded (#3465): when it is accepted, the answer may be mailed to
+    // the organizer, and the meeting is kept on this computer until the server has it.
     if served(s, invitation.account) && !passed_on::by_mail(s, &invitation) {
         return Err(fail(
             "This meeting isn't on the account's calendar here yet: its server puts it there, and it hasn't come down. Answer it from the calendar once it shows.",
