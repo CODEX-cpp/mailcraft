@@ -41,25 +41,38 @@ fn only_marks(was: &str, now: &str) -> bool {
         let (was, now) = (words(was), words(now));
         return same(&was, &now) || (was.is_empty() && now == [""]);
     }
-    let (was, now) = (was.split('\n').collect::<Vec<_>>(), now.split('\n').collect::<Vec<_>>());
-    let (mut was, mut now) = (was.as_slice(), now.as_slice());
-    // (A contact's texts are read without the empty lines at their ends, which a mark there kept.)
-    let blank = |line: &&str| line.is_empty() || *line == MARK;
-    if was.last() == Some(&MARK) {
-        for lines in [&mut was, &mut now] {
-            while let Some((_, rest)) = lines.split_last().filter(|(last, _)| blank(last)) {
-                *lines = rest;
-            }
-        }
+    same(&was.split('\n').collect::<Vec<_>>(), &now.split('\n').collect::<Vec<_>>())
+}
+
+/// [`only_marks`] of a contact's texts, which are read without the white space at their ends: a mark
+/// there had kept it. (An event's keep theirs, so an empty line gone from one is a change.)
+fn only_marks_in_card(was: &str, now: &str) -> bool {
+    let (mut bare_was, mut bare_now) = (was, now);
+    if was.ends_with("\n\\r") {
+        (bare_was, bare_now) = (bare_end(bare_was), bare_end(bare_now));
     }
-    if was.first() == Some(&MARK) {
-        for lines in [&mut was, &mut now] {
-            while let Some((_, rest)) = lines.split_first().filter(|(first, _)| blank(first)) {
-                *lines = rest;
-            }
-        }
+    if was.starts_with("\\r\n") {
+        (bare_was, bare_now) = (bare_start(bare_was), bare_start(bare_now));
     }
-    same(was, now)
+    only_marks(was, now) || (bare_was != was && (bare_was == bare_now || only_marks(bare_was, bare_now)))
+}
+
+/// `text` without the white space and the lines that are a mark alone at its end.
+fn bare_end(text: &str) -> &str {
+    let mut text = text.trim_end();
+    while let Some(rest) = text.strip_suffix(MARK).filter(|rest| rest.is_empty() || rest.ends_with('\n')) {
+        text = rest.trim_end();
+    }
+    text
+}
+
+/// `text` without the white space and the lines that are a mark alone at its start.
+fn bare_start(text: &str) -> &str {
+    let mut text = text.trim_start();
+    while let Some(rest) = text.strip_prefix(MARK).filter(|rest| rest.is_empty() || rest.starts_with('\n')) {
+        text = rest.trim_start();
+    }
+    text
 }
 
 /// The words of `texts` that end in `\r`.
@@ -121,7 +134,7 @@ fn texts(f: ContactField, c: &mut Contact) -> Vec<&mut String> {
 fn marked_fields(was: &mut Contact, now: &mut Contact) -> Vec<ContactField> {
     let differs = |f: &ContactField| {
         let (was, now) = (texts(*f, was), texts(*f, now));
-        was.len() == now.len() && was.iter().zip(&now).any(|(a, b)| a != b) && was.iter().zip(&now).all(|(a, b)| a == b || only_marks(a, b))
+        was.len() == now.len() && was.iter().zip(&now).any(|(a, b)| a != b) && was.iter().zip(&now).all(|(a, b)| a == b || only_marks_in_card(a, b))
     };
     ContactField::ALL.into_iter().filter(differs).collect()
 }
@@ -159,7 +172,7 @@ fn put_sent(card: &mut Contact, right: &[ContactField], was: &Contact, now: &Con
             for (sent, at) in card.addresses.iter_mut().zip(from).filter_map(|(a, at)| Some((a, at?))) {
                 let (Some(mut was), Some(mut now)) = (was.addresses.get(at).cloned(), now.addresses.get(at).cloned()) else { continue };
                 for ((part, was), now) in address(sent).into_iter().zip(address(&mut was)).zip(address(&mut now)) {
-                    if part == was && only_marks(was, now) {
+                    if part == was && only_marks_in_card(was, now) {
                         part.clone_from(now);
                     }
                 }

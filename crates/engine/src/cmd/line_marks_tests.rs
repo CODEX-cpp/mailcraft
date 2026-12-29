@@ -326,9 +326,19 @@ fn a_change_that_waits_is_never_given_up_for_marks() {
 /// waits for its ETag wasn't made on that version, so the owner is told, and nothing goes over it.
 #[test]
 fn a_line_break_changed_on_the_server_is_no_mark() {
-    for (n, theirs) in ["Bring slides and tea\\r\\n", "Bring slides\\r\\n\\r\\nand tea\\r\\n", "Bring slidesand tea\\r\\n"].into_iter().enumerate() {
+    let slides = "Bring slides\\r\nand tea\\r\n";
+    let changed = [
+        (slides, "Bring slides and tea\\r\\n"),
+        (slides, "Bring slides\\r\\n\\r\\nand tea\\r\\n"),
+        (slides, "Bring slidesand tea\\r\\n"),
+        // An empty line at the start, and one at the end.
+        ("\\r\nBring slides", "Bring slides"),
+        ("Bring slides\\r\n\\r\n", "Bring slides\\r\\n"),
+    ];
+    for (n, (was, theirs)) in changed.into_iter().enumerate() {
         let mut d = desk(&format!("breaks-{n}"));
         let e = d.event();
+        d.s.mailbox.event_mut(e).unwrap().description = was.into();
         d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
         d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
         d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
@@ -346,15 +356,17 @@ fn a_mark_is_told_by_where_it_stands() {
     let marks = [
         ("a\\r\nb\\r\n", "a\nb\n"),
         ("a\\r\n\\r\nb", "a\n\nb"),
-        // White space at the ends of a contact's texts goes, which a mark there had kept.
-        ("a\\r\n\\r", "a"),
-        ("\\r\na", "a"),
         // One line, its words parted by one space.
         ("a\\r \\r b\\r", "a b"),
         ("in C:\\r\\r\nb", "in C:\\r\nb"),
     ];
     for (was, now) in marks {
-        assert!(super::only_marks(was, now), "{was:?} {now:?}");
+        assert!(super::only_marks(was, now) && super::only_marks_in_card(was, now), "{was:?} {now:?}");
+    }
+    // White space at the ends of a contact's texts goes, which a mark there had kept; not of an event's.
+    let ends = [("a\\r\n\\r", "a"), ("\\r\na", "a"), ("\\r\n  a", "a"), ("\\r\n \n\\r\n a\\r\nb ", "a\nb "), ("a  \n\\r", "a"), ("\\r\n\\r", "")];
+    for (was, now) in ends {
+        assert!(super::only_marks_in_card(was, now) && !super::only_marks(was, now), "{was:?} {now:?}");
     }
     let others = [
         ("a\\r\nb", "ab"),
@@ -368,7 +380,7 @@ fn a_mark_is_told_by_where_it_stands() {
         ("a\\r\nb", "a\nc"),
     ];
     for (was, now) in others {
-        assert!(!super::only_marks(was, now), "{was:?} {now:?}");
+        assert!(!super::only_marks(was, now) && !super::only_marks_in_card(was, now), "{was:?} {now:?}");
     }
 }
 
