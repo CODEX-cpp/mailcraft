@@ -7683,6 +7683,10 @@ impl MailApp {
             }
         }
         let added = (report.named.len(), report.more.len()) != before;
+        #[cfg(not(target_arch = "wasm32"))]
+        let content = report.named.iter().any(|(folder, _)| mailcraft_engine::store::is_content_folder(folder));
+        #[cfg(target_arch = "wasm32")]
+        let content = false;
         if added {
             let mut lines: Vec<String> = report.named.iter().map(|(_, said)| said.clone()).collect();
             if !report.more.is_empty() {
@@ -7691,7 +7695,7 @@ impl MailApp {
             self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
             self.keep_sync_problems(REFUSED_DOCUMENTS, &lines);
             if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_DOCUMENTS) {
-                *name = tl!("Calendar and contacts documents").to_string();
+                *name = if content { tl!("Folders beside the mailbox") } else { tl!("Calendar and contacts documents") }.to_string();
             }
         }
         Noted { busy, added }
@@ -8259,7 +8263,7 @@ impl MailApp {
             Ok(()) => self.saved_rev = rev,
             Err(e) => {
                 log::warn!("saving the mailbox failed: {e}");
-                self.status(i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)]));
+                self.status(save_failed(&e));
             }
         }
     }
@@ -8286,7 +8290,7 @@ impl MailApp {
                 }
                 Err(e) => {
                     log::warn!("saving the mailbox failed: {e}");
-                    self.status(i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)]));
+                    self.status(save_failed(&e));
                     // Tried again in ten seconds rather than three: a full disk needs a moment.
                     self.last_autosave = now_ms() + 7000.0;
                     failed = Some(e);
@@ -8675,6 +8679,26 @@ impl MailApp {
     /// already, [`MailApp::close_requested`]: what is left is what changed since, a short one).
     /// `Err` says why the mailbox couldn't be saved.
     pub fn save_on_exit(&mut self) -> Result<(), String> {
+        let result = self.save_where_it_is();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Err(why), Some(path)) = (&result, self.session.path.clone())
+            && mailcraft_engine::store::is_elsewhere(&path)
+        {
+            // Nothing is written where the mailbox's name leads now, and nothing of it is lost: all of it goes
+            // into a new file of its own beside that name.
+            let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = |n: u64| path.with_file_name(format!("{stem} unsaved {n}.{}", mailcraft_engine::io::MAILBOX_EXT));
+            let now = u64::try_from(self.session.now()).unwrap_or(0);
+            let Some(new) = (now..now.saturating_add(100)).map(name).find(|new| mailcraft_engine::store::nothing_at(new)) else { return result };
+            self.session.run("file.save", &json!({"path": new.to_string_lossy()})).map_err(|e| format!("{why}; nor in a new file: {e}"))?;
+            self.saved_rev = self.session.rev();
+            log::warn!("{why} (at the end it was kept as {})", new.display());
+            return Ok(());
+        }
+        result
+    }
+
+    fn save_where_it_is(&mut self) -> Result<(), String> {
         // Its data was removed from this computer: writing now would bring some of it back.
         // And a window that was still opening its mailbox has nothing to write.
         if self.data_removed || self.opening.is_some() {
@@ -8900,6 +8924,11 @@ pub(crate) struct SignatureHeld {
     closing: bool,
     signature: mailcraft_model::signature::Signature,
     text: mailcraft_model::rich::RichText,
+}
+
+/// What the status bar says of a save that failed.
+fn save_failed(error: &str) -> String {
+    i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &mailcraft_engine::io::save_error(error, i18n::current()))])
 }
 
 /// What the window has said of documents that were refused (#2816) for the mailbox now open.

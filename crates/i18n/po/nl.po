@@ -7629,6 +7629,12 @@ msgstr "Map {folder} ({n} van {of})"
 msgid "Folders"
 msgstr "Mappen"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Mappen naast het postvak"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -22517,6 +22523,12 @@ msgstr "De naam is een ander domein."
 msgid "The name of someone you know."
 msgstr "De naam van iemand die u kent."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "De naam van het bestand van dit postvak, of van de map ervan, leidt nu naar een andere plaats, dus daar is niets geschreven. Het postvak is hier nog open met alle wijzigingen. Sla het onder een andere naam op met Bestand › Postvak opslaan als, of zet het bestand terug op zijn plaats."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32928,6 +32940,12 @@ msgstr "{folder} kon niet van de server worden gelezen"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} is een koppeling of een bestand waar MailCraft een map met agenda- en contactdocumenten bewaart, dus daar wordt niets gelezen of bewaard. Zet er weer een map neer."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder}, met de inhoud van de mail van dit postvak, is een koppeling. MailCraft blijft daar opslaan maar verwijdert er niets uit: wat u verwijdert, blijft in die map. Sluit MailCraft en verplaats de map zelf naar de plaats van de koppeling om hem weer te laten opruimen."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

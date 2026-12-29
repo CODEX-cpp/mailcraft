@@ -506,6 +506,11 @@ impl Writer {
             let file = self.dir.join(name(n).ok_or_else(|| std::io::Error::other("no such pack"))?);
             // Never written through a link, or into anything but a plain file.
             let there = match fs::symlink_metadata(&file) {
+                // (Nor into a file that has another name as well: a new pack is begun.)
+                Ok(m) if super::has_more_names(&m) => {
+                    self.pack = None;
+                    return self.open();
+                }
                 Ok(m) if m.file_type().is_file() => true,
                 Ok(_) => return Err(std::io::Error::other("something that isn't a pack has its name")),
                 Err(_) => false,
@@ -513,7 +518,7 @@ impl Writer {
             // Appending only, never reading as well: some file systems refuse one handle both for
             // a file that is there (a Cryptomator vault, #1871). What is written is read back
             // through a handle of its own ([`Writer::append`]).
-            let f = super::open_own(&file, |open| {
+            let f = super::open_single(&file, |open| {
                 #[cfg(unix)]
                 std::os::unix::fs::OpenOptionsExt::mode(open, 0o600);
                 open.append(true).create(!there)

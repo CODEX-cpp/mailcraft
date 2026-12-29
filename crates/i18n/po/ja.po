@@ -7849,6 +7849,12 @@ msgstr "フォルダー {folder} ({n}/{of})"
 msgid "Folders"
 msgstr "フォルダー"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "メールボックスの横にあるフォルダー"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23073,6 +23079,12 @@ msgstr "名前が別のドメインになっています。"
 msgid "The name of someone you know."
 msgstr "知っている人の名前。"
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "このメールボックスのファイル、またはそのフォルダーの名前が別の場所を指すようになったため、そこには何も書き込まれませんでした。メールボックスは、すべての変更を含めてここで開いたままです。ファイル › メールボックスに名前を付けて保存 で別の名前を付けて保存するか、ファイルを元の場所に戻してください。"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33511,6 +33523,12 @@ msgstr "{folder}をサーバーから読み取れませんでした"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} は、MailCraft が予定表と連絡先のドキュメントのフォルダーを置く場所にありますが、リンクまたはファイルです。そのため、そこでは何も読み込まれず、保存もされません。その場所にフォルダーを戻してください。"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "このメールボックスのメールの内容を保持する {folder} はリンクです。MailCraft は引き続きそこに保存しますが、そこからは何も削除しません。削除したものはそのフォルダーに残ります。再び整理されるようにするには、MailCraft を閉じて、フォルダー自体をリンクの場所に移動してください。"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

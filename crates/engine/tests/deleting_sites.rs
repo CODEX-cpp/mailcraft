@@ -28,13 +28,14 @@ const REMOVING: &[(&str, usize, &str)] = &[
         7,
         "the temporary just written; what was brought half way, by name; the whole folder of an account let go of or brought, itself looked at",
     ),
-    ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
+    ("crates/engine/src/store_convert.rs", 11, "the other form's files after a look at each folder; by name beside the mailbox"),
     ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
     ("crates/engine/src/words.rs", 3, "the word index, by name"),
+    ("crates/engine/src/mailbox_lock.rs", 2, "a link in the lock file's place, itself"),
     ("crates/engine/src/mark.rs", 1, "the file it just made"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
-    ("crates/net/src/update_download.rs", 6, "the download, by name; older ones by name in the folder itself"),
+    ("crates/net/src/update_download.rs", 8, "the download, by name; older ones by name in the folder itself"),
     ("crates/ui-egui/src/drag_out.rs", 4, "folders named as drag outs are, in the temporary folder"),
     ("apps/mailcraft/src/control_server.rs", 2, "the key file, by name"),
     ("apps/mailcraft/src/desktop_icons.rs", 2, "the temporary just written"),
@@ -73,6 +74,24 @@ const OPENING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/favorites_organisation_flow.rs", 1, "a test"),
 ];
 
+/// What puts a file in a name's place, gives a file another name, or changes who may read it. None of them
+/// follows a link at that name (but `set_permissions`); what counts is where the name itself comes from: the
+/// mailbox file's is `store::standing`'s, never one resolved anew.
+const PLACES: &[&str] = &["AtomicFile::create(", "write_atomic(", "fs::hard_link(", "fs::set_permissions("];
+
+/// The file, how many calls of [`PLACES`] it has outside its tests, and where each gets its name.
+const PLACING: &[(&str, usize, &str)] = &[
+    ("crates/engine/src/store.rs", 8, "the mailbox file, by store::standing; a copy where the owner said; content by its hash; a name nothing has"),
+    ("crates/engine/src/store_convert.rs", 2, "the mailbox file, by store::standing; what is noted beside it"),
+    ("crates/engine/src/store_before.rs", 1, "a copy beside the mailbox file, at a name nothing has"),
+    ("crates/engine/src/words.rs", 1, "the word index beside the mailbox file"),
+    ("crates/ui-egui/src/report_problem.rs", 1, "a report where the owner said"),
+    ("apps/mailcraft/src/main.rs", 1, "the settings, in MailCraft's own data"),
+    ("apps/mailcraft/src/opened_files.rs", 3, "opened attachments in the temporary folder, looked at first"),
+    ("apps/mailcraft/src/self_update.rs", 3, "the program's new version, just written"),
+    ("apps/mailcraft/src/wipe.rs", 1, "what is to be removed and was refused"),
+];
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (path, name) = (e.path(), e.file_name().to_string_lossy().to_string());
@@ -97,8 +116,11 @@ fn count(text: &str, calls: &[&str]) -> usize {
     };
     let lines: Vec<&str> = text.lines().collect();
     let end = (0..lines.len()).find(|n| inline(&lines[*n..])).unwrap_or(lines.len());
-    // (`AtomicFile::create` makes a new file.)
-    let in_line = |l: &&str| calls.iter().map(|call| l.replace("AtomicFile::create(", "").matches(call).count()).sum::<usize>();
+    // (`AtomicFile::create` makes a new file; a function's own name where it is made is no call.)
+    let in_line = |l: &&str| {
+        let l = if calls == OPENS { l.replace("AtomicFile::create(", "") } else { l.replace("fn write_atomic(", "") };
+        calls.iter().map(|call| l.matches(call).count()).sum::<usize>()
+    };
     lines[..end].iter().filter(|l| !l.trim_start().starts_with("//")).map(in_line).sum()
 }
 
@@ -110,6 +132,11 @@ fn every_place_that_removes_something_is_listed() {
 #[test]
 fn every_place_that_opens_a_file_to_write_is_listed() {
     all_listed(OPENS, OPENING, "Beside a mailbox and in its folders use store::open_own, or store::create_private for a new file");
+}
+
+#[test]
+fn every_place_that_puts_a_file_in_a_names_place_is_listed() {
+    all_listed(PLACES, PLACING, "The mailbox file's own name is store::standing's");
 }
 
 fn all_listed(calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {

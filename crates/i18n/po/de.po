@@ -7514,6 +7514,12 @@ msgstr "Ordner {folder} ({n} von {of})"
 msgid "Folders"
 msgstr "Ordner"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Ordner neben dem Postfach"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -22025,6 +22031,12 @@ msgstr "Der Name ist eine andere Domain."
 msgid "The name of someone you know."
 msgstr "Der Name einer Person, die Sie kennen."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Der Name der Datei dieses Postfachs oder ihres Ordners führt jetzt an eine andere Stelle, deshalb wurde dort nichts geschrieben. Das Postfach ist hier mit allen Änderungen weiterhin geöffnet. Speichern Sie es mit Datei › Postfach speichern unter unter einem anderen Namen, oder legen Sie seine Datei wieder an ihren Platz."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32102,6 +32114,12 @@ msgstr "{folder} konnte nicht vom Server gelesen werden"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} ist eine Verknüpfung oder eine Datei, wo MailCraft einen Ordner mit Kalender- und Kontaktdokumenten führt. Dort wird deshalb nichts gelesen oder gespeichert. Legen Sie an dieser Stelle wieder einen Ordner an."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder} mit dem Inhalt der E-Mails dieses Postfachs ist eine Verknüpfung. MailCraft speichert weiterhin dort, entfernt aber nichts daraus: Was Sie löschen, bleibt in diesem Ordner. Damit dort wieder aufgeräumt wird, schließen Sie MailCraft und verschieben Sie den Ordner selbst an die Stelle der Verknüpfung."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

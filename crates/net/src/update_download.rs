@@ -375,6 +375,10 @@ fn range_carries_on(content_range: Option<&str>, from: u64) -> bool {
 /// The large file into `part`: carried on from what is there, or from the start.
 fn large(asset: &Asset, part: &Path, reach: &Reach<'_>) -> Result<(), DownloadError> {
     let cap = asset.size.min(MAX_DOWNLOAD);
+    // Whatever isn't a plain file there isn't what an earlier download left, and is never written through.
+    if fs::symlink_metadata(part).is_ok_and(|m| !m.file_type().is_file()) {
+        let _ = fs::remove_file(part).or_else(|_| fs::remove_dir(part));
+    }
     let mut have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
     if have > cap {
         let _ = fs::remove_file(part);
@@ -562,6 +566,29 @@ mod tests {
         let mut stand = Stand { signature: signature(pair, &sums), sums, file: file.to_vec(), cut_at: None, no_ranges: false, redirect: None };
         adjust(&mut stand);
         serve(stand)
+    }
+
+    /// Only a plain file is carried on from, or written into.
+    #[cfg(unix)]
+    #[test]
+    fn what_is_no_plain_file_in_the_downloads_place_goes_first() {
+        let pair = key();
+        let file = b"the new version".repeat(1000);
+        for there in [true, false] {
+            let r = signed(&pair, &file, |_| {});
+            let dir = scratch(&format!("linked-{there}"));
+            fs::create_dir_all(&dir).unwrap();
+            let theirs = dir.with_extension("theirs");
+            let _ = fs::remove_file(&theirs);
+            if there {
+                fs::write(&theirs, b"theirs").unwrap();
+            }
+            std::os::unix::fs::symlink(&theirs, dir.join(format!("{NAME}{PART}"))).unwrap();
+            let got = download_with(&release(&r.server, file.len() as u64), NAME, &dir, &[public(&pair)], &reach()).unwrap();
+            assert!(fs::read(&got.path).unwrap() == file && fs::symlink_metadata(&got.path).unwrap().is_file());
+            assert_eq!(fs::read(&theirs).ok(), there.then(|| b"theirs".to_vec()));
+            let _ = (fs::remove_dir_all(&dir), fs::remove_file(&theirs));
+        }
     }
 
     #[test]

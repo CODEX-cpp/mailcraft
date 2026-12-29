@@ -7869,6 +7869,12 @@ msgstr "{folder} klasörü ({n} / {of})"
 msgid "Folders"
 msgstr "Klasörler"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Posta kutusunun yanındaki klasörler"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23116,6 +23122,12 @@ msgstr "Ad başka bir etki alanı."
 msgid "The name of someone you know."
 msgstr "Tanıdığınız birinin adı."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Bu posta kutusunun dosyasının veya klasörünün adı artık başka bir yere gidiyor; bu nedenle oraya hiçbir şey yazılmadı. Posta kutusu tüm değişiklikleriyle burada hâlâ açık. Dosya › Posta Kutusunu Farklı Kaydet ile başka bir adla kaydedin veya dosyasını yerine geri koyun."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33594,6 +33606,12 @@ msgstr "{folder} sunucudan okunamadı"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder}, MailCraft'ın takvim ve kişi belgeleri klasörünü tuttuğu yerde duran bir bağlantı veya dosya; bu nedenle oradan hiçbir şey okunmuyor ve oraya hiçbir şey kaydedilmiyor. Yerine yeniden bir klasör koyun."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "Bu posta kutusundaki postaların içeriğini tutan {folder} bir bağlantı. MailCraft oraya kaydetmeyi sürdürür ancak oradan hiçbir şeyi kaldırmaz: sildikleriniz o klasörde kalır. Yeniden temizlenmesi için MailCraft'ı kapatın ve klasörün kendisini bağlantının bulunduğu yere taşıyın."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

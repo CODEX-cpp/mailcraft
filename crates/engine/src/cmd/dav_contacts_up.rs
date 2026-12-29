@@ -190,6 +190,14 @@ fn from_old(raw: &str, here: &Contact, only: Option<&str>) -> Result<String, Cmd
     edit_card(raw, here, &ContactField::ALL.into_iter().collect()).map_err(|_| cannot(raw))
 }
 
+/// Whether the cards [`card_of`] reads for `note` can't be read just now: its own account's, and, of a contact
+/// moved here, those of the account it is moved from.
+fn cards_away(s: &Session, note: &ContactChange, here: &Contact) -> bool {
+    let source = s.mailbox.contact_changes.iter().find(|n| here.moved_from != 0 && n.contact == here.moved_from);
+    let accounts = [Some(note.account), source.map(|n| n.account)];
+    s.path.as_deref().is_some_and(|file| accounts.into_iter().flatten().any(|account| dav_cards::in_the_way(file, account)))
+}
+
 /// The card `note` sends for the contact as it is here, and whether it is made from what is shown
 /// here alone though a server had a card of the contact, whose other properties are lost then.
 fn card_of(s: &Session, note: &ContactChange, here: &Contact) -> Result<(String, bool), CmdError> {
@@ -384,7 +392,7 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
                         write.raw = raw;
                     }
                     // (It waits while the cards can't be read.)
-                    Err(_) if s.path.as_deref().is_some_and(|file| s.mailbox.accounts.iter().any(|a| dav_cards::in_the_way(file, a.id))) => continue,
+                    Err(_) if cards_away(s, &note, &here) => continue,
                     Err(why) => {
                         lost.push((note, why.to_string()));
                         continue;

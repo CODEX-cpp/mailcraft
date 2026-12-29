@@ -349,6 +349,7 @@ fn a_link_in_the_place_of_the_file_in_use_is_not_written_through() {
         // (Where this user may make one.)
         #[cfg(windows)]
         if std::os::windows::fs::symlink_file(&elsewhere, &file).is_err() {
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), b"NOT TESTED: the word index (this user can't make a link to a file)\n");
             return;
         }
         let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
@@ -370,6 +371,25 @@ fn a_link_in_the_place_of_the_file_in_use_is_not_written_through() {
         assert!(std::fs::symlink_metadata(&file).unwrap().is_file());
         assert_eq!(found(&Index::open(&file).unwrap(), "ferry", words::ALL), [9]);
     }
+}
+
+/// Nor is one that has another name as well: it goes on in memory, and is built anew the next time.
+#[cfg(unix)]
+#[test]
+fn an_index_whose_file_has_another_name_is_not_written_into() {
+    let tmp = Temp::new("names");
+    let (file, theirs) = (tmp.file(), tmp.0.join("theirs.txt"));
+    let mut index = filled(Some(file.clone()));
+    index.flush();
+    std::fs::write(&theirs, "theirs").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::hard_link(&theirs, &file).unwrap();
+    let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+    index.insert(Doc::of(&m, &m.body.text), None);
+    index.flush();
+    assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+    assert_eq!(found(&index, "ferry", words::ALL), [9]);
+    assert!(Index::open(&file).is_err());
 }
 
 // ---- kept in step with a session's mailbox ----

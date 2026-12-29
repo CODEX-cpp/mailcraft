@@ -6585,7 +6585,11 @@ impl Session {
         let say = |folder: &std::path::Path| RefusedDocument {
             folder: folder.to_path_buf(),
             said: mailcraft_i18n::fmt(
-                if crate::dav_raw::is_no_folder(folder) {
+                if crate::store::is_content_folder(folder) {
+                    lang.t(
+                        "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is.",
+                    )
+                } else if crate::dav_raw::is_no_folder(folder) {
                     lang.t(
                         "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place.",
                     )

@@ -7848,6 +7848,12 @@ msgstr "文件夹 {folder}（{n}/{of}）"
 msgid "Folders"
 msgstr "文件夹"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "邮箱旁边的文件夹"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23062,6 +23068,12 @@ msgstr "名称是另一个域名。"
 msgid "The name of someone you know."
 msgstr "你认识的人的名字。"
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "此邮箱的文件或其所在文件夹的名称现在指向另一个位置，因此没有在那里写入任何内容。邮箱仍在此处打开，所有更改都在。请通过 文件 › 邮箱另存为 以其他名称保存，或将其文件放回原处。"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33506,6 +33518,12 @@ msgstr "{folder} 无法从服务器读取"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} 是一个链接或文件，而 MailCraft 在该位置存放日历和联系人文档的文件夹，因此不会在那里读取或保存任何内容。请在该位置放回一个文件夹。"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder} 保存着此邮箱邮件的内容，它是一个链接。MailCraft 会继续在那里保存，但不会从中删除任何内容：您删除的内容会留在该文件夹中。若要恢复清理，请关闭 MailCraft，并将文件夹本身移到链接所在的位置。"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

@@ -7851,6 +7851,12 @@ msgstr "{folder} mappa ({of} {n})"
 msgid "Folders"
 msgstr "Mappák"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "A postafiók melletti mappák"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23080,6 +23086,12 @@ msgstr "A név egy másik tartomány."
 msgid "The name of someone you know."
 msgstr "Valakinek a neve, akit ismersz."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Ennek a postafióknak a fájlneve vagy a mappájának a neve most máshová vezet, ezért oda semmi sem lett írva. A postafiók itt továbbra is nyitva van minden módosításával. Mentse más néven a következővel: Fájl › Postafiók mentése másként, vagy tegye vissza a fájlját a helyére."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33552,6 +33564,12 @@ msgstr "{folder} nem volt olvasható a szerverről."
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "A(z) {folder} hivatkozás vagy fájl ott, ahol a MailCraft a naptár- és névjegydokumentumok mappáját tartja, ezért onnan semmit sem olvas be, és oda semmit sem ment. Tegyen vissza egy mappát a helyére."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "A(z) {folder}, amely a postafiók leveleinek tartalmát tárolja, egy hivatkozás. A MailCraft továbbra is ment oda, de semmit sem távolít el onnan: amit töröl, abban a mappában marad. Hogy újra rendben legyen tartva, zárja be a MailCraftot, és helyezze át magát a mappát a hivatkozás helyére."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

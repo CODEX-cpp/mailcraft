@@ -87,7 +87,11 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     if fs::symlink_metadata(&kept).is_ok() {
         return Ok(Some(kept));
     }
-    if fs::hard_link(path, &kept).is_err() {
+    #[cfg(test)]
+    let one_name = ONE_NAME.get();
+    #[cfg(not(test))]
+    let one_name = false;
+    if one_name || fs::hard_link(path, &kept).is_err() {
         let part = named(path, BEFORE, &format!("{version}.part")).ok_or_else(|| io::Error::other("no name"))?;
         if let Err(e) = copy(path, &part, &kept) {
             let _ = fs::remove_file(&part);
@@ -109,6 +113,12 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
         }
     }
     Ok(Some(kept))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: a file has one name here, as on some disks.
+    pub(crate) static ONE_NAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Copy the file at `path` to `kept`, whole or not at all: to `part`, renamed once it is on the disk.

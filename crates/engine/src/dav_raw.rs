@@ -871,7 +871,7 @@ fn record(mailbox: &Path, folder: PathBuf, e: &std::io::Error) {
 }
 
 /// Keeps a refusal for [`take_refused`], once for each folder.
-fn keep(mailbox: &Path, folder: PathBuf) {
+pub(crate) fn keep(mailbox: &Path, folder: PathBuf) {
     let mut guard = REFUSED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let pending = guard.get_or_insert_with(Pending::default);
     if pending.kept.iter().any(|(m, r)| m == mailbox && r.folder == folder) || pending.more.get(mailbox).is_some_and(|more| more.contains(&folder)) {

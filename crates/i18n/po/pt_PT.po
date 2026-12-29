@@ -7866,6 +7866,12 @@ msgstr "Pasta {folder} ({n} de {of})"
 msgid "Folders"
 msgstr "Pastas"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Pastas ao lado da caixa de correio"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23111,6 +23117,12 @@ msgstr "O nome é de outro domínio."
 msgid "The name of someone you know."
 msgstr "O nome de alguém que conhece."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "O nome do ficheiro desta caixa de correio, ou da pasta dele, leva agora a outro local, por isso nada foi escrito aí. A caixa de correio continua aberta aqui com todas as alterações. Guarde-a com outro nome em Ficheiro › Guardar Caixa de Correio Como ou volte a colocar o ficheiro no seu lugar."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33589,6 +33601,12 @@ msgstr "{folder} não pôde ser lida do servidor"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} é uma ligação ou um ficheiro onde o MailCraft mantém uma pasta de documentos de calendário e contactos, por isso nada é lido nem guardado aí. Volte a colocar uma pasta no seu lugar."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder}, que contém o conteúdo do correio desta caixa de correio, é uma ligação. O MailCraft continua a guardar aí, mas não remove nada: o que eliminar permanece nessa pasta. Para que volte a ser limpa, feche o MailCraft e mova a própria pasta para o lugar da ligação."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

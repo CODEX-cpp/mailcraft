@@ -403,13 +403,13 @@ thread_local! {
     pub(super) static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Remove a content file. Whether it went.
-fn remove_content(file: &Path) -> bool {
+/// Remove a content file of the content folder `dir`. Whether it went.
+fn remove_content(dir: &Path, file: &Path) -> bool {
     #[cfg(test)]
     if UNREMOVABLE.get() {
         return false;
     }
-    fs::remove_file(file).is_ok()
+    remove_within(dir, file)
 }
 
 /// [`header_of`] the mailbox file from the renaming on.
@@ -712,10 +712,11 @@ const VOID: &str = "void";
 impl Marker {
     fn read(file: &Path) -> Option<Marker> {
         let at = beside(file, CONVERTING);
-        let Ok(from) = open_own(&at, |o| o.read(true)) else {
-            // (A link in its place says nothing that can be believed, and is never written through.)
-            let is_link = fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink());
-            return is_link.then(|| Marker { broken: true, ..Marker::default() });
+        let Ok(from) = open_single(&at, |o| o.read(true)) else {
+            // (A link in its place, or a file that has another name, says nothing that can be believed, and is
+            // never written into.)
+            let is_theirs = fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink() || has_more_names(&m));
+            return is_theirs.then(|| Marker { broken: true, ..Marker::default() });
         };
         let mut input = std::io::BufReader::new(from.take(MARKER_MAX));
         let mut out = Marker::default();
@@ -760,7 +761,7 @@ impl Marker {
 
     /// Add `lines`, on the disk before this returns.
     fn add(file: &Path, lines: &str) -> std::io::Result<()> {
-        let mut out = open_own(&beside(file, CONVERTING), |o| o.append(true))?;
+        let mut out = open_single(&beside(file, CONVERTING), |o| o.append(true))?;
         out.write_all(lines.as_bytes())?;
         out.sync_all()
     }
@@ -1015,7 +1016,7 @@ fn sealed_aside(file: &Path, content: &Path) -> (Vec<PathBuf>, Keep) {
 }
 
 fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &ConvertProgress) -> Result<Converted, Refused> {
-    let file = resolve(path);
+    let file = standing(path)?;
     let ours = crate::mailbox_lock::share(path).map_err(|crate::mailbox_lock::Taken| ELSEWHERE)?;
     let shared = shared(path);
     // Every save, sweep and opening of the file waits for this from here to the end.
@@ -1830,7 +1831,7 @@ fn remove_form(form: &Form, keep: &Keep, watch: &mut Watch<'_>) -> Left {
                         None => n.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(n, stem)),
                     });
                 if ours {
-                    out.again |= !watch.holds() || !remove_content(&entry.path());
+                    out.again |= !watch.holds() || !remove_content(&form.content, &entry.path());
                     removing();
                 }
             }

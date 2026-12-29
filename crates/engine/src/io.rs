@@ -178,7 +178,7 @@ pub fn write_mailbox(mb: &Mailbox) -> Result<Vec<u8>, String> {
 /// `store::open` instead and reads what stays on disk when it wants it (`Session::content`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path(path: &std::path::Path) -> Result<Mailbox, String> {
-    let mut mailbox = crate::store::open(path)?.mailbox;
+    let mut mailbox = crate::store::open_to_look(path)?.mailbox;
     crate::store::load_all(path, &mut mailbox)?;
     Ok(mailbox)
 }
@@ -314,6 +314,22 @@ pub trait ContentSource: Send + Sync {
 }
 
 pub use mailcraft_model::ContentRef;
+
+/// Why a save wrote nothing then.
+pub(crate) fn elsewhere_text() -> mailcraft_i18n::Text {
+    said!(
+        "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+    )
+}
+
+/// `error`, why a save failed, with what of it can be in the language `lang`.
+pub fn save_error(error: &str, lang: mailcraft_i18n::Lang) -> String {
+    let text = elsewhere_text();
+    match error.strip_suffix(&text.to_string()) {
+        Some(file) => format!("{file}{}", text.in_lang(lang)),
+        None => error.to_string(),
+    }
+}
 
 /// How writing one state of a mailbox went ([`BackgroundSave::reports`]).
 #[derive(Clone, Debug, PartialEq, Eq)]

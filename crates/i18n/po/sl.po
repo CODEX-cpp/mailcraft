@@ -7900,6 +7900,12 @@ msgstr "Mapa {folder} ({n} od {of})"
 msgid "Folders"
 msgstr "Mape"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Mape poleg nabiralnika"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23193,6 +23199,12 @@ msgstr "Ime je druga domena."
 msgid "The name of someone you know."
 msgstr "Ime nekoga, ki ga poznate."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Ime datoteke tega nabiralnika ali njene mape zdaj vodi drugam, zato tja ni bilo nič zapisano. Nabiralnik je tu še vedno odprt z vsemi spremembami. Shranite ga pod drugim imenom z ukazom Datoteka › Shrani nabiralnik kot ali vrnite njegovo datoteko na mesto."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33745,6 +33757,12 @@ msgstr "{folder} ni bilo mogoče prebrati s strežnika"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} je povezava ali datoteka tam, kjer ima MailCraft mapo z dokumenti koledarjev in stikov, zato se od tam nič ne bere in tja nič ne shranjuje. Na to mesto vrnite mapo."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder} z vsebino pošte tega nabiralnika je povezava. MailCraft tja še naprej shranjuje, vendar od tam ničesar ne odstrani: kar izbrišete, ostane v tej mapi. Da se bo spet čistila, zaprite MailCraft in samo mapo premaknite na mesto povezave."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

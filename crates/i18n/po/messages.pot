@@ -6527,6 +6527,11 @@ msgstr ""
 msgid "Folders"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Folders beside the mailbox"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 msgid "Folders up to date"
@@ -19160,6 +19165,11 @@ msgstr ""
 msgid "The name of someone you know."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/io.rs
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "The name people you write to will see"
@@ -27886,6 +27896,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/session.rs
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
 msgstr ""
 
 #. what a command says

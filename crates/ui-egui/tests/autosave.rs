@@ -326,6 +326,56 @@ fn a_save_that_fails_while_closing_keeps_the_window_open_until_closed_again() {
     assert!(app.close_requested());
 }
 
+/// With a link put in the place of the open mailbox's file, nothing is written where it leads, the owner is
+/// told what to do, and what isn't saved by the end is in a new file; Save Mailbox As keeps it from then on.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_whose_name_leads_elsewhere_loses_nothing_at_the_end() {
+    for save_as in [false, true] {
+        let tmp = Temp::new(&format!("elsewhere-{save_as}"));
+        let path = tmp.0.join("mailbox.mailcraft");
+        let theirs = tmp.0.join("theirs.txt");
+        std::fs::write(&theirs, "theirs").unwrap();
+        let ctx = egui::Context::default();
+        let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &ctx, |app| !app.session.dirty);
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&theirs, &path).unwrap();
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        assert!(!app.close_requested());
+        frames_until(&mut app, &ctx, |app| app.status_msg.as_ref().is_some_and(|(said, ..)| said.contains("Save it under another name")));
+        assert!(!app.quit_requested && app.session.dirty, "it stays open");
+        let new = tmp.0.join("new.mailcraft");
+        if save_as {
+            let said = app.execute("file.saveAs", json!({"path": new.to_string_lossy()})).unwrap();
+            assert!(said["copy"] == json!(false) && app.session.path.as_ref() == Some(&new) && !app.session.dirty);
+            let id = unread(&app);
+            app.execute("mail.markRead", json!({"id": id})).unwrap();
+        } else {
+            assert!(app.close_requested(), "asked again, it closes");
+        }
+        app.save_on_exit().unwrap();
+        let kept: Vec<PathBuf> = std::fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| *p != path && p.extension().is_some_and(|x| x == "mailcraft"))
+            .collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert!(!save_as || kept[0] == new);
+        assert!(
+            on_disk(&kept[0]) == {
+                let mut all = app.session.mailbox.clone();
+                store::load_all(&kept[0], &mut all).unwrap();
+                all
+            }
+        );
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
+    }
+}
+
 #[test]
 fn a_close_held_by_a_question_waits_for_the_saver_again_next_time() {
     // Review of R6.3: what closing waited for being written let every later close through, so a

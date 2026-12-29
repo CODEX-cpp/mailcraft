@@ -7881,6 +7881,12 @@ msgstr "Složka {folder} ({n} z {of})"
 msgid "Folders"
 msgstr "Složky"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Složky vedle poštovní schránky"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23151,6 +23157,12 @@ msgstr "Jméno je jiná doména."
 msgid "The name of someone you know."
 msgstr "Jméno někoho, koho znáte."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Název souboru této poštovní schránky nebo její složky teď vede na jiné místo, takže tam nebylo nic zapsáno. Schránka je tu stále otevřená se všemi změnami. Uložte ji pod jiným názvem pomocí Soubor › Uložit poštovní schránku jako, nebo vraťte její soubor na místo."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33667,6 +33679,12 @@ msgstr "{folder} nešlo načíst ze serveru"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} je odkaz nebo soubor tam, kde má MailCraft složku s dokumenty kalendářů a kontaktů, takže se odtud nic nečte ani tam neukládá. Vraťte na toto místo složku."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder} s obsahem pošty této schránky je odkaz. MailCraft tam dál ukládá, ale nic odtud neodstraňuje: co smažete, v té složce zůstane. Aby se znovu uklízela, zavřete MailCraft a přesuňte samotnou složku na místo odkazu."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

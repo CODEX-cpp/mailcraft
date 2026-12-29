@@ -352,7 +352,7 @@ pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -
     let path = written.path.as_path();
     let file = resolve(path);
     let done = while_form_stays(|| {
-        vault_of(&file)?;
+        kept_with(path)?;
         let dir = blob_dir(&file);
         make_blob_dir(&dir)?;
         Ok::<_, String>(fan_out(messages.len(), |i| {

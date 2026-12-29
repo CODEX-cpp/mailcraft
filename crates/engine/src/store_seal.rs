@@ -557,8 +557,14 @@ fn unlocked<T>(f: impl FnOnce(&mut Unlocked) -> T) -> T {
 }
 
 /// The one spelling of where `file` is, however it is named (relative, through a linked folder): a
-/// mailbox known to be encrypted is known to be under any of them.
+/// mailbox known to be encrypted is known to be under any of them. Of the open mailbox it is the file that
+/// was opened: a link put in its place later changes nothing.
 fn full(file: &Path) -> PathBuf {
+    super::full_of_open(file).unwrap_or_else(|| full_now(file))
+}
+
+/// [`full`], as the disk has it at this moment.
+pub(super) fn full_now(file: &Path) -> PathBuf {
     if let Ok(full) = std::fs::canonicalize(file) {
         return full;
     }

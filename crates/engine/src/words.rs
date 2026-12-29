@@ -525,7 +525,7 @@ impl Index {
     /// for the caller to throw it away.
     pub fn open(file: &Path) -> Result<Index, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
-        let f = match crate::store::open_own(file, |o| o.read(true)) {
+        let f = match crate::store::open_single(file, |o| o.read(true)) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(index),
             Err(e) => return Err(format!("it can't be read ({e})")),
@@ -1337,7 +1337,7 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
         f.write_all(&header())?;
         (f, HEADER_LEN)
     } else {
-        let f = crate::store::open_own(file, |o| o.write(true))?;
+        let f = crate::store::open_single(file, |o| o.write(true))?;
         f.set_len(len)?;
         (f, len)
     };

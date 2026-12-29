@@ -7463,6 +7463,12 @@ msgstr "Dossier {folder} ({n} sur {of})"
 msgid "Folders"
 msgstr "Dossiers"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "Dossiers à côté de la boîte aux lettres"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -22512,6 +22518,12 @@ msgstr "Le nom est un autre domaine."
 msgid "The name of someone you know."
 msgstr "Le nom de quelqu'un que vous connaissez."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "Le nom du fichier de cette boîte aux lettres, ou celui de son dossier, mène maintenant à un autre endroit : rien n'y a donc été écrit. La boîte aux lettres est toujours ouverte ici avec toutes ses modifications. Enregistrez-la sous un autre nom avec Fichier › Enregistrer la boîte aux lettres sous, ou remettez son fichier à sa place."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32923,6 +32935,12 @@ msgstr "{folder} n'a pas pu être lu depuis le serveur"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} est un lien ou un fichier là où MailCraft conserve un dossier de documents d'agenda et de contacts : rien n'y est donc lu ni enregistré. Remettez un dossier à sa place."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder}, qui contient le contenu du courrier de cette boîte aux lettres, est un lien. MailCraft continue d'y enregistrer mais n'en supprime rien : ce que vous supprimez reste dans ce dossier. Pour qu'il soit de nouveau nettoyé, fermez MailCraft et déplacez le dossier lui-même à la place du lien."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs

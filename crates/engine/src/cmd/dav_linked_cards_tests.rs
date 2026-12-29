@@ -40,3 +40,21 @@ fn a_change_that_waited_goes_up_once_the_folder_of_cards_is_back() {
     d.settle();
     assert!(d.server.one().contains("TITLE:Analyst") && d.server.one().contains(ODD));
 }
+
+/// Only the folder of the contact's own account keeps its change waiting: another's says nothing of its card.
+#[test]
+fn a_change_that_can_t_go_is_told_whatever_is_in_another_accounts_place() {
+    let mut d = desk("linked-other");
+    d.set("title", "Analyst");
+    crate::dav_raw::settle();
+    let documents = crate::store::dav_dir(d.s.path.as_deref().unwrap());
+    std::fs::remove_dir_all(documents.join(d.id.to_string())).unwrap();
+    let mut other = d.s.mailbox.account(d.id).unwrap().clone();
+    other.id = d.id + 1_000;
+    let place = documents.join(other.id.to_string());
+    d.s.mailbox.accounts.push(other);
+    std::fs::create_dir(d.dir.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(d.dir.join("elsewhere"), &place).unwrap();
+    let ask = d.ask();
+    assert!(ask.writes.is_empty() && d.s.mailbox.contact_changes.is_empty(), "given up, and told");
+}

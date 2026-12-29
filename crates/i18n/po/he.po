@@ -7865,6 +7865,12 @@ msgstr "תיקייה {folder} ({n} מתוך {of})"
 msgid "Folders"
 msgstr "תיקיות"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "תיקיות לצד תיבת הדואר"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
@@ -23112,6 +23118,12 @@ msgstr "השם הוא דומיין אחר."
 msgid "The name of someone you know."
 msgstr "שם של אדם מוכר."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "שם הקובץ של תיבת הדואר הזאת, או של התיקייה שלו, מוביל עכשיו למקום אחר, ולכן לא נכתב שם דבר. תיבת הדואר עדיין פתוחה כאן עם כל השינויים. יש לשמור אותה בשם אחר באמצעות קובץ › שמירת תיבת דואר בשם, או להחזיר את הקובץ שלה למקומו."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -33592,6 +33604,12 @@ msgstr "לא ניתן היה לקרוא את {folder} מהשרת"
 #, fuzzy
 msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
 msgstr "{folder} הוא קישור או קובץ במקום שבו MailCraft שומר תיקייה של מסמכי יומן ואנשי קשר, ולכן שום דבר לא נקרא או נשמר שם. יש להחזיר תיקייה למקומו."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder}, שבה נמצא תוכן הדואר של תיבת הדואר הזאת, היא קישור. MailCraft ממשיך לשמור שם אך אינו מסיר ממנה דבר: מה שנמחק נשאר בתיקייה הזאת. כדי שהיא תנוקה שוב, יש לסגור את MailCraft ולהעביר את התיקייה עצמה למקום הקישור."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
