@@ -367,6 +367,11 @@ fn every_trait_is_answered_alike_put_away_or_not() {
         (Trait::Marks, |m| m.read = !m.server.as_ref().unwrap().read.unwrap_or(false)),
         (Trait::Marks, |m| m.answered = true),
         (Trait::Marks, |m| m.forwarded = true),
+        (Trait::ForwardedMark, |m| (m.synced, m.forwarded) = (Some(Default::default()), true)),
+        (Trait::ForwardedMark, |m| (m.synced, m.keywords.words) = (Some(Default::default()), vec![crate::keywords::FORWARDED.into()])),
+        (Trait::Categories, |m| (m.synced, m.categories) = (Some(Default::default()), vec!["Blue".to_string()].into())),
+        (Trait::Categories, |m| (m.synced, m.keywords.words) = (Some(Default::default()), vec!["Blue".into()])),
+        (Trait::Filing, |m| m.server.as_mut().unwrap().filing = Some(Default::default())),
     ];
     for (what, change) in changes {
         let mut messages = mailbox(3000);
