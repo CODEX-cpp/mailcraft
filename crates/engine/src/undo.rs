@@ -2043,6 +2043,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 tries: 0,
                 stored: false,
                 past: Vec::new(),
+                was: None,
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
@@ -2220,6 +2221,18 @@ fn queue(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
         Queued::PlaceMessage { account, message, .. } => out.messages.get(message).is_some_and(|m| m.account == *account && m.server.is_none()),
         _ => true,
     });
+    // One moved on within its account since the change may have been made in the folder it leaves now:
+    // it is looked for there too (#2181 review).
+    for q in &mut queued {
+        if let Queued::PlaceMessage { account, message, .. } = q
+            && let Some(m) = now.messages.get(message).filter(|m| m.account == *account)
+            && out.messages.get(message).is_some_and(|o| o.folder != m.folder)
+            && let Some(left) = now.folder(m.folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).filter(|s| !s.is_empty())
+            && now.account(*account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+        {
+            q.may_be_made_in(&left);
+        }
+    }
     // A message that lies, after the undo, where it waits now to be made on another account's
     // server, still waits to be: one moved out of a Microsoft account before its server had it,
     // which stays where it was moved ([`fields`]), or one put there since the change, in any

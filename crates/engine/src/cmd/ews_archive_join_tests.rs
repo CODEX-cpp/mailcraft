@@ -96,6 +96,7 @@ fn all_that_named_the_archive_that_went_names_the_one_there_is() {
         tries: 0,
         stored: false,
         past: Vec::new(),
+        was: None,
     });
     mb.pending.push(Pending::Move { account: 1, message: a, from: "INBOX".into(), uid: 7, synced: None, to: archive });
 
