@@ -47,7 +47,9 @@ USAGE:
                                                 written without it, but never over another file)
   mailcraft-cli convert <in> <out>              between .mailcraft, .eml, .mbox, .ics and .vcf
   mailcraft-cli run [--file F | --sample] --cmd 'id={json}' [--cmd ...] [--save OUT] [--print]
-                                                run commands headlessly, then save
+                                                run commands headlessly, then save; it stops at a
+                                                copy (file.saveAs) that is not complete, with nothing
+                                                after it run or saved
   mailcraft-cli sync <mailbox> [--account EMAIL]
                                                 Send/Receive with the account's mail server; the
                                                 password is read from MAILCRAFT_PASSWORD. An account
@@ -759,22 +761,31 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 (None, false) => trusting(Session::new(Mailbox::with_local_account("", ""))),
             };
             let print = rest.iter().any(|a| a == "--print");
-            // (A copy that isn't whole stops nothing that comes after it.)
-            let mut whole = Ok(());
+            let save = arg_value(&rest, "--save");
+            let mut left = cmds.len();
             for (id, params) in cmds {
                 let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                whole = whole.and(whole_copy(&id, &r));
+                left = left.saturating_sub(1);
+                // (What comes after a copy may count on it: a permanent delete, and a save.)
+                let not_done = match (left > 0, save.is_some()) {
+                    (true, true) => "; the commands after it were not run, and the mailbox was not saved",
+                    (true, false) => "; the commands after it were not run",
+                    (false, true) => "; the mailbox was not saved",
+                    (false, false) => "",
+                };
+                let whole = whole_copy(&id, &r).map_err(|e| Failure::Error(format!("{e}{not_done}")));
                 if print && let Err(e) = print_json(&json!({"command": id, "result": r})) {
                     // (Nobody reading what is printed is no error; a copy that isn't whole still is.)
                     return whole.and(Err(e));
                 }
+                whole?;
             }
-            if let Some(out) = arg_value(&rest, "--save") {
+            if let Some(out) = save {
                 let r = s.run("file.saveAs", &json!({"path": out}))?;
                 eprintln!("wrote {out}");
-                whole = whole.and(whole_copy("file.saveAs", &r));
+                whole_copy("file.saveAs", &r)?;
             }
-            whole
+            Ok(())
         }
         "sync" => {
             let pos = positionals("sync", &rest, &[value("--account")])?;
