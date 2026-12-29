@@ -129,7 +129,7 @@ fn a_name_exchange_gives_counts_only_beside_the_text_it_goes_on_with() {
     assert_eq!((m.body.text.as_str(), names(&m)), ("First", vec!["ATT00001.txt"]));
     let inner = format!("Content-Type: message/rfc822\n\nSubject: Inner\n{}", multi("mixed", "i", &[&plain("Inner"), &part]));
     let m = read(&multi("mixed", "b", &[&plain("First"), &inner]));
-    assert_eq!((m.body.text.as_str(), names(&m)), ("First", vec!["message.eml"]));
+    assert_eq!((m.body.text.as_str(), names(&m)), ("First", vec!["Inner.eml"]));
     // Beside the text in another multipart than its own.
     let m = read(&multi("mixed", "b", &[&plain("First"), &multi("mixed", "i", &[DOCX, &part])]));
     assert_eq!((m.body.text.as_str(), names(&m)), ("First", vec!["plan.docx", "ATT00001.txt"]));
