@@ -3847,6 +3847,7 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     }
     // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
     if download.unchanged {
+        super::calendar::passed_on::note_read(s, download);
         return Ok(Merged::default());
     }
     let (offset_at, now) = (offset_of(s), s.now());
@@ -3864,6 +3865,11 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     if merged.changed() || expired > 0 {
         // Not through `run` when the host calls this, so say it here: what is shown is out of date.
         s.mailbox_changed();
+    }
+    super::calendar::passed_on::note_read(s, download);
+    // (A meeting answered by mail before its server had it is there once from now on.)
+    if merged.added > 0 {
+        super::calendar::passed_on::merge_copies(s, download.account);
     }
     Ok(merged)
 }
@@ -4344,6 +4350,7 @@ fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     // Nor are an Exchange server's calendars read from where they were read up to: a server that
     // says nothing changed would bring none of them back (#3027 review).
     s.ews_calendar_states.remove(&account);
+    s.calendar_days_read.remove(&account);
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {

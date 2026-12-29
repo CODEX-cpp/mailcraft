@@ -16,7 +16,9 @@ mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
-pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
+#[cfg(test)]
+mod passed_on_tests;
+pub(crate) use invitation::{merge_answered_copies, passed_on, same_organizer, tidy_imported};
 mod meeting;
 #[cfg(test)]
 mod repeat_tests;

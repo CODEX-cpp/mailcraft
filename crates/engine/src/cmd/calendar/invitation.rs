@@ -11,7 +11,8 @@
 //! answers it: through the event on the account's server when the server has put it on the
 //! calendar already, which is how the organizer comes to hear; and for an account whose calendar
 //! is kept here only, by putting the meeting into a calendar on this computer and, when asked to,
-//! queueing an iCalendar `REPLY` to the organizer in the Outbox. `calendar.removeCancelled` takes
+//! queueing an iCalendar `REPLY` to the organizer in the Outbox. (So is one that somebody else passed
+//! on, when the account's server was asked and hasn't got the meeting: [`passed_on`].) `calendar.removeCancelled` takes
 //! a meeting that was called off out of the calendar, and `calendar.showInvitation` shows its day.
 //!
 //! What a message says is data: it is read, cut to size and shown, and nothing in it is followed
@@ -26,6 +27,8 @@ use serde_json::{Value, json};
 
 use super::super::{bad, calendar_settings, fail, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
+
+pub(crate) mod passed_on;
 
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
 /// much is listed of what else is on.
@@ -796,8 +799,9 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
     match kept {
         Some(kept) if kept.origin.id.is_empty() || remote::writable(&s.mailbox, kept.calendar).is_err() => Some("readOnly"),
         Some(_) => None,
-        // An account whose server keeps its calendar gets its meetings from there.
-        None if served(s, invitation.account) => Some("calendar"),
+        // An account whose server keeps its calendar gets its meetings from there, but for one
+        // that somebody else passed on and the server hasn't got.
+        None if served(s, invitation.account) && !passed_on::by_mail(s, invitation) => Some("calendar"),
         None => None,
     }
 }
@@ -1084,8 +1088,9 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"message": invitation.message, "event": id, "response": response, "sent": send, "onServer": true, "deleted": deleted}));
     }
     // An account whose server keeps its calendar gets its meetings from there: one that hasn't
-    // come down yet is not made up here beside it, to be there twice later.
-    if served(s, invitation.account) {
+    // come down yet is not made up here beside it, to be there twice later. (But for one that
+    // somebody else passed on and the server was asked about, #3465: it doesn't come from there.)
+    if served(s, invitation.account) && !passed_on::by_mail(s, &invitation) {
         return Err(fail(
             "This meeting isn't on the account's calendar here yet: its server puts it there, and it hasn't come down. Answer it from the calendar once it shows.",
         ));
