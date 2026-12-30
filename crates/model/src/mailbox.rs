@@ -1960,6 +1960,10 @@ pub struct Mailbox {
     /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
     #[serde(skip)]
     pub rule_work: Option<crate::rule::RuleWork>,
+    /// The rules are run over messages looked at together ([`Mailbox::rules_to_run_over`]). Not in the
+    /// file.
+    #[serde(skip)]
+    pub(crate) ids_looked_at: bool,
     /// The to-dos whose message was moved into another mailbox of the owner's whose server gave
     /// it no new id (between a mailbox and its online archive, #1834 review), by the account it
     /// went into and the message's Internet Message-ID: the copy a later read of that account
@@ -2129,6 +2133,7 @@ impl Default for Mailbox {
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
             rule_work: None,
+            ids_looked_at: false,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
             gone_with_folders: BTreeMap::new(),

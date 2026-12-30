@@ -2111,9 +2111,17 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                     (then, _) => then.clone(),
                 });
             (m.server, m.uid, m.synced) = (None, t.uid, t.synced);
+            // It was on this computer with the original still on the server of the account it was moved
+            // back into: that one is no copy the change made, and stays there (#2181 review).
+            if let (None, Some(then), Some(server)) = (&t.moving_out, t.server.as_ref().filter(|s| !s.gone), &c.server)
+                && (then.id == server.id
+                    || now.folders.iter().any(|f| f.account == c.account && f.server.as_ref().is_some_and(|at| at.id == then.folder)))
+            {
+                (m.moving_out, m.server) = (None, Some(server.clone()));
+            }
             // Back on this computer before the server it was put on was given it: what the one it came
             // from has of it is known still ([`Queued::PlaceMessage`]'s `was`, #2181 review).
-            if m.moving_out.is_none() && now.account(t.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local) {
+            if m.moving_out.is_none() && m.server.is_none() && now.account(t.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local) {
                 m.server = now.queued.iter().find_map(|q| match q {
                     Queued::PlaceMessage { message, was, .. } if *message == c.id => was.as_deref().cloned(),
                     _ => None,

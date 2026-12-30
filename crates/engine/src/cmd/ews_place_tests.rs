@@ -479,3 +479,65 @@ fn an_undo_doesnt_bring_back_what_a_server_no_longer_has() {
     s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
     assert_eq!(ews_mail_request(&s, first, false).unwrap().places.len(), 1);
 }
+
+/// Undoing a move back from this computer leaves the server's message where it was before that move:
+/// on the server, and nothing is asked to be deleted there, its id changed by a move there or not.
+#[test]
+fn an_undo_of_a_move_back_leaves_the_message_on_its_server() {
+    for renamed in [false, true] {
+        let (mut s, first, a, _) = setup();
+        let m = s.mailbox.message_mut(a).unwrap();
+        m.unfetched = false;
+        m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+        let inbox = m.folder;
+        let kept = kept_here(&mut s);
+        s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+        s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+        if renamed {
+            s.mailbox.message_mut(a).unwrap().server.as_mut().unwrap().id = "A1b".into();
+        }
+        s.run("edit.undo", &json!({})).unwrap();
+        let m = s.mailbox.message(a).unwrap();
+        assert_eq!((m.folder, m.moving_out.is_none()), (kept, true), "renamed: {renamed}");
+        assert_eq!(m.server.as_ref().map(|x| x.id.as_str()), Some(if renamed { "A1b" } else { "A1" }));
+        assert!(ews_mail_request(&s, first, false).unwrap().messages.is_empty(), "renamed: {renamed}");
+    }
+}
+
+/// Two messages on this computer that name one on the server (it was changed there between the two
+/// moves): moved back together, or by a rule, one of them is it and the other is made anew.
+#[test]
+fn two_that_name_one_on_the_server_are_not_both_it_when_moved_back_together() {
+    for by_rule in [false, true] {
+        let (mut s, first, a, b) = setup();
+        let kept = kept_here(&mut s);
+        for id in [a, b] {
+            let m = s.mailbox.message_mut(id).unwrap();
+            m.unfetched = false;
+            m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+        }
+        let inbox = s.mailbox.message(a).unwrap().folder;
+        s.run("mail.move", &json!({"ids": [a, b], "folder": kept})).unwrap();
+        let server = s.mailbox.message(a).unwrap().server.clone();
+        s.mailbox.message_mut(b).unwrap().server = server;
+        if by_rule {
+            let account = s.mailbox.message(a).unwrap().account;
+            let rule = mailcraft_model::Rule {
+                id: 77,
+                name: "Back".into(),
+                enabled: true,
+                account,
+                conditions: vec![mailcraft_model::Condition::FromContains(vec!["zoe".into()])],
+                actions: vec![mailcraft_model::Action::MoveTo(inbox)],
+                ..Default::default()
+            };
+            s.mailbox.rules.push(rule);
+            s.run("rules.run", &json!({"folder": kept})).unwrap();
+        } else {
+            s.run("mail.move", &json!({"ids": [a, b], "folder": inbox})).unwrap();
+        }
+        assert!([a, b].iter().all(|id| s.mailbox.message(*id).unwrap().folder == inbox), "by rule: {by_rule}");
+        let one = s.mailbox.messages.values().filter(|m| m.server.as_ref().is_some_and(|x| x.id == "A1" && !x.gone)).count();
+        assert_eq!((one, ews_mail_request(&s, first, false).unwrap().places.len()), (1, 1), "by rule: {by_rule}");
+    }
+}
