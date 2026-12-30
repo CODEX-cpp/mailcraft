@@ -407,14 +407,17 @@ fn a_series_that_went_from_the_server_holds_nothing_back() {
     let (mut s, account) = session(AccountKind::Exchange);
     let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
     let first = |events: Vec<RemoteEvent>| EventsDownload { to: at(16, 0), ..whole(account, events) };
-    let later = || EventsDownload { from: at(16, 0), ..whole(account, Vec::new()) };
     let unknown = RemoteEvent { kind: RemoteEventKind::SeriesMaster, ..on_server("", at(1, 9)) };
-    remote::apply_events(&mut s, &first(vec![unknown])).unwrap();
-    remote::apply_events(&mut s, &later()).unwrap();
-    remote::apply_events(&mut s, &EventsDownload { complete: false, unchanged: true, ..later() }).unwrap();
-    assert_eq!(said(&mut s, message)["blocked"], "calendar");
-    remote::apply_events(&mut s, &first(Vec::new())).unwrap();
-    assert!(said(&mut s, message)["blocked"].is_null());
+    // Other days, and some of the same ones.
+    for from in [at(16, 0), at(10, 0)] {
+        let later = || EventsDownload { from, ..whole(account, Vec::new()) };
+        remote::apply_events(&mut s, &first(vec![unknown.clone()])).unwrap();
+        remote::apply_events(&mut s, &later()).unwrap();
+        remote::apply_events(&mut s, &EventsDownload { complete: false, unchanged: true, ..later() }).unwrap();
+        assert_eq!(said(&mut s, message)["blocked"], "calendar", "{from}");
+        remote::apply_events(&mut s, &first(Vec::new())).unwrap();
+        assert!(said(&mut s, message)["blocked"].is_null(), "{from}");
+    }
 }
 
 /// With as many people as a meeting has here, the owner isn't added to them.

@@ -44,9 +44,19 @@ struct Stretch {
     to: Timestamp,
     /// When the read of it started.
     started: Timestamp,
-    /// The `UID`s of the series the server has that aren't here as series: past the most that are
-    /// taken in, or of a rule that can't be said here. An empty one may be any meeting.
-    passed_over: Vec<String>,
+    passed_over: Vec<PassedOver>,
+}
+
+/// A series the server has that isn't here as one: past the most that are taken in, or of a rule
+/// that can't be said here.
+#[derive(Clone, PartialEq, Eq)]
+struct PassedOver {
+    /// Its `UID`. An empty one may be any meeting.
+    uid: String,
+    /// The days it was found in, and when: a later read of them all says whether it is still there.
+    from: Timestamp,
+    to: Timestamp,
+    seen: Timestamp,
 }
 
 fn version(s: &Session) -> (u64, u64) {
@@ -80,13 +90,20 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     if read.version != at || read.email != email {
         *read = DaysRead { version: at, email, stretches: Vec::new() };
     }
-    // (Nothing changed since these days were read whole: nor did what was passed over then. What was
-    // in other days is known from their own read, until the next one.)
     if download.unchanged {
+        // (Nothing changed since these days were read whole: nor did what was passed over then.)
         let same_days = |read: &&Stretch| read.from < download.to && download.from < read.to;
-        passed_over = read.stretches.iter().filter(same_days).flat_map(|read| &read.passed_over).cloned().collect();
-        passed_over.sort_unstable();
-        passed_over.dedup();
+        for over in read.stretches.iter().filter(same_days).flat_map(|read| &read.passed_over) {
+            if !passed_over.contains(over) {
+                passed_over.push(over.clone());
+            }
+        }
+    } else {
+        // (What is still there is in this read.)
+        let read_again = |over: &PassedOver| download.from <= over.from && over.to <= download.to && over.seen <= started;
+        for stretch in &mut read.stretches {
+            stretch.passed_over.retain(|over| !read_again(over));
+        }
     }
     // (One asked for later stays, also when this one was longer on its way.)
     read.stretches.retain(|read| !(download.from <= read.from && read.to <= download.to && read.started <= started));
@@ -97,15 +114,16 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     s.calendar_reads = s.calendar_reads.wrapping_add(1);
 }
 
-/// The `UID`s of the series of `download` that weren't taken in.
-fn series_passed_over(s: &Session, download: &EventsDownload) -> Vec<String> {
+/// The series of `download` that weren't taken in.
+fn series_passed_over(s: &Session, download: &EventsDownload) -> Vec<PassedOver> {
     let here: HashSet<&str> = s.mailbox.events.values().filter(|e| e.origin.account == download.account).map(|e| e.origin.id.as_str()).collect();
     let mut passed_over = Vec::new();
     for series in download.events.iter().filter(|e| e.kind == RemoteEventKind::SeriesMaster) {
         let mut series = series.clone();
         series.tidy();
         if !here.contains(series.id.as_str()) {
-            passed_over.push(series.uid.trim().to_owned());
+            let uid = series.uid.trim().to_owned();
+            passed_over.push(PassedOver { uid, from: download.from, to: download.to, seen: download.read_at });
         }
     }
     passed_over
@@ -125,7 +143,7 @@ fn read_since(s: &Session, account: Id, uid: &str, at: Timestamp, came: Timestam
             .stretches
             .iter()
             .flat_map(|read| &read.passed_over)
-            .any(|has| has.is_empty() || has.eq_ignore_ascii_case(uid) || exchange_uid_matches(has, uid))
+            .any(|has| has.uid.is_empty() || has.uid.eq_ignore_ascii_case(uid) || exchange_uid_matches(&has.uid, uid))
 }
 
 /// Whether an invitation to an account whose server keeps its calendar is answered by mail all the
