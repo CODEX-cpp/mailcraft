@@ -78,6 +78,7 @@ pub(crate) struct Brief {
     importance: Importance,
     pinned: bool,
     read: bool,
+    came_back: bool,
     unfetched: bool,
 }
 
@@ -93,6 +94,7 @@ impl Brief {
             importance: m.importance,
             pinned: m.pinned,
             read: m.read,
+            came_back: m.came_back(),
             unfetched: m.unfetched,
         }
     }
@@ -108,8 +110,14 @@ impl Brief {
             importance: k.importance,
             pinned: k.pinned,
             read: k.read,
+            came_back: k.came_back,
             unfetched: k.unfetched,
         }
+    }
+
+    /// [`on_top`], of what is known of it.
+    fn on_top(&self, sort: SortBy) -> bool {
+        self.pinned || (sort == SortBy::Date && self.came_back)
     }
 
     /// Of the message `id`.
@@ -318,9 +326,31 @@ pub(crate) fn group_of(s: &Session, id: Id) -> Option<String> {
     heading(s, m, s.today()).map(|h| h.key(s.view.sort))
 }
 
+/// The group `row` of `rows` is shown in, as it is kept when it is collapsed ([`group_of`]): a row
+/// under an open conversation in that conversation's, and a conversation any of whose messages
+/// came back (#949) in Pinned, whatever its newest is.
+pub(crate) fn group_of_row(s: &Session, rows: &[Row], row: &Row) -> Option<String> {
+    let head = row.under.map_or(Some(row), |top| rows.iter().find(|r| r.under.is_none() && r.id == top));
+    if s.view.sort == SortBy::Date && head.is_some_and(|r| came_back(s, r)) {
+        return Some(Heading::Pinned.key(SortBy::Date));
+    }
+    group_of(s, row.under.unwrap_or(row.id))
+}
+
+/// Whether any message `row` stands for is snoozed mail that came back and hasn't been read.
+fn came_back(s: &Session, row: &Row) -> bool {
+    row.members.iter().any(|id| Brief::find(&s.mailbox, *id).is_some_and(|m| m.came_back))
+}
+
+/// Whether a list sorted by `sort` first has `m` on top, under Pinned: pinned mail, and in a
+/// date-sorted list snoozed mail that came back and hasn't been read (#949).
+fn on_top(m: &Message, sort: SortBy) -> bool {
+    m.pinned || (sort == SortBy::Date && m.came_back())
+}
+
 fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
     match s.view.sort {
-        _ if m.pinned => Some(Heading::Pinned),
+        sort if on_top(m, sort) => Some(Heading::Pinned),
         SortBy::Date => Some(Heading::Date(date_group(s, m, today))),
         _ => group_label(s, m).map(Heading::Words),
     }
@@ -340,7 +370,7 @@ impl<F: Fn(Timestamp) -> i32> Headings<'_, F> {
     fn of(&mut self, m: &Brief) -> Option<Heading> {
         let s = self.s;
         match s.view.sort {
-            _ if m.pinned => Some(Heading::Pinned),
+            sort if m.on_top(sort) => Some(Heading::Pinned),
             SortBy::Date => {
                 let at = m.when;
                 let day = mailcraft_time::DateTime::from_timestamp(at, (self.offsets)(at)).date;
@@ -904,9 +934,13 @@ fn arranged(s: &Session, shown: &[Brief], me: &[&str], kept: Option<&HashSet<Id>
         // Where the rows go on without a heading after a group (arranged by subject or size, the
         // rows after Pinned): no group goes on there (#929).
         let mut no_heading = HashSet::new();
+        // (Looked through once: most lists have no snoozed mail that came back.)
+        let back = s.view.sort == SortBy::Date && shown.iter().any(|m| m.came_back);
         for (i, row) in out.iter_mut().enumerate().filter(|(_, r)| r.under.is_none()) {
             let m = if direct { shown.get(i).copied() } else { Brief::find(mb, row.id) };
-            let heading = m.and_then(|m| headings.of(&m));
+            // (A conversation's row is on top for any of its messages, not only its newest.)
+            let top = back && came_back(s, row);
+            let heading = if top { Some(Heading::Pinned) } else { m.and_then(|m| headings.of(&m)) };
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
                 row.group_key = heading.as_ref().map(|h| h.key(s.view.sort));
@@ -930,9 +964,13 @@ fn arranged(s: &Session, shown: &[Brief], me: &[&str], kept: Option<&HashSet<Id>
 }
 
 /// `rows` with each group the owner collapsed in the folder in view as one row (#929): its first
-/// row, standing for every message of the group ([`Row::folded`]).
+/// row, standing for every message of the group ([`Row::folded`]). Pinned stays open while it holds
+/// snoozed mail that came back (#949): that is there to be seen.
 /// `no_heading` are the rows (by their place in `rows`) where the list goes on without a heading.
 fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> {
+    let pinned = Heading::Pinned.key(SortBy::Date);
+    // (Wherever in the list: Pinned may be there twice, with a conversation of another heading between.)
+    let shown = s.view.sort == SortBy::Date && rows.iter().any(|r| came_back(s, r));
     let mut out: Vec<Row> = Vec::with_capacity(rows.len());
     // Whether the rows now are of a collapsed group, whose first row is the last of `out`.
     let mut folding = false;
@@ -941,7 +979,7 @@ fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> 
             folding = false;
         }
         if let Some(group) = &row.group_key {
-            folding = s.prefs.is_collapsed(s.view.folder, group);
+            folding = s.prefs.is_collapsed(s.view.folder, group) && !(shown && *group == pinned);
             if folding {
                 // A conversation's messages under it come with it (they are its members). The
                 // rows it stands for are counted as `listed` counts them: a message's second row
@@ -1042,7 +1080,7 @@ fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primar
     let mut rows: Vec<(Vec<Keyed>, Timestamp, &Message)> =
         shown.iter().map(|m| (keys.iter().map(|k| take(m, k.by)).collect(), when(m), *m)).collect();
     rows.sort_by(|(ak, aw, a), (bk, bw, b)| {
-        let mut order = b.pinned.cmp(&a.pinned);
+        let mut order = on_top(b, primary).cmp(&on_top(a, primary));
         for (i, k) in keys.iter().enumerate() {
             if order.is_ne() {
                 break;
@@ -1080,7 +1118,7 @@ fn by_dates(sort: SortBy, desc: bool, a: &Brief, b: &Brief) -> std::cmp::Orderin
         _ => a.when.cmp(&b.when),
     };
     let key = if desc && sort != SortBy::Categories { key.reverse() } else { key };
-    b.pinned.cmp(&a.pinned).then(key).then(b.id.cmp(&a.id))
+    b.on_top(sort).cmp(&a.on_top(sort)).then(key).then(b.id.cmp(&a.id))
 }
 
 /// The messages of the conversations of `rows` in the account's other folders (#503), as the

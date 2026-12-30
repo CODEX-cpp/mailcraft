@@ -142,10 +142,10 @@ fn a_count_out_of_time_goes_on_from_where_it_was() {
     for id in &ids {
         let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(id).unwrap());
         m.body.text.clear();
-        m.body.html = Some(format!("<p>{}</p><p>quillwort</p>", "Nothing to see here. ".repeat(2_000)));
+        m.body.html = Some(format!("<p>{id} {}</p><p>quillwort</p>", "Nothing to see here. ".repeat(2_000)));
     }
     let fav = saved("quillwort", "everywhere", s.view.folder);
-    // (Not counted before: what a body shows is remembered, and costs nothing the second time.)
+    // (No two alike: what a body shows is remembered by its HTML, and costs nothing the second time.)
     // Enough for one message in each go, or a few: none says less than all.
     let cost = |m: &mailcraft_model::Message| (m.body.text.len() + m.body.html.as_ref().map_or(0, String::len)) as u64;
     s.search_work = s.mailbox.messages.values().filter(|m| !m.read).map(|m| cost(m)).max().unwrap();

@@ -77,6 +77,8 @@ fn two_accounts() -> (Session, [Id; 2]) {
             flag: [FlagStatus::None, FlagStatus::Flagged, FlagStatus::Complete][(i % 5).min(2) as usize],
             importance: [Importance::Normal, Importance::High, Importance::Low][(i % 11).min(2) as usize],
             pinned: i % 500 == 0,
+            // Snoozed mail that came back (#949): on top of a list by date while it is unread.
+            snooze: (i % 211 == 7).then(|| mailcraft_model::Snooze { until: NOW, returned: Some(NOW), ..Default::default() }).into(),
             unfetched: i % 2 == 0,
             gmail_category: (of == 1).then_some(if i % 8 == 3 { GmailCategory::Promotions } else { GmailCategory::Primary }),
             ..Message::default()

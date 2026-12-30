@@ -283,6 +283,8 @@ pub struct Known {
     pub importance: Importance,
     pub pinned: bool,
     pub read: bool,
+    /// It was snoozed, came back and hasn't been read since ([`Message::came_back`]).
+    pub came_back: bool,
     pub draft: bool,
     /// It has no received date: `age` is when it was sent.
     unreceived: bool,
@@ -321,6 +323,7 @@ impl Known {
             importance: m.importance,
             pinned: m.pinned,
             read: m.read,
+            came_back: m.came_back(),
             draft: m.draft,
         }
     }
