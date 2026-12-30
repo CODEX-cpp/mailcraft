@@ -416,7 +416,7 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
 fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<DavDelete> {
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && c.retry_at <= now) {
+    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -439,7 +439,7 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let Some(file) = s.path.as_deref() else { return Vec::new() };
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Update && c.retry_at <= now) {
+    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Update && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -903,6 +903,15 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days:
     true
 }
 
+/// The longest a server is left alone for as it asks, in seconds ([`DavDownload::wait`]).
+const MOST_ASKED: u32 = 600;
+
+/// Whether what waits after a failure ([`held_back`]) goes again at `now`. (One that waits longer
+/// than it was ever given was held back by a clock that was ahead, and put right since.)
+fn is_due(c: &EventChange, now: i64) -> bool {
+    c.retry_at <= now || c.retry_at > now.saturating_add(super::remote::wait_after(c.failures, Some(MOST_ASKED)))
+}
+
 /// What the server failed to take (a 5xx, [`DavProblem::ServerErrors`]) waits before it goes
 /// again, longer after each failure, as a change for Microsoft's calendars does. Not after a run
 /// that stopped short (offline, a refused password): the account as a whole waits for that.
@@ -911,7 +920,7 @@ fn held_back(s: &mut Session, account: Id, download: &DavDownload) -> bool {
         return false;
     }
     let now = s.now();
-    let asked = Some(u32::try_from(download.wait).unwrap_or(u32::MAX));
+    let asked = Some(u32::try_from(download.wait).unwrap_or(u32::MAX).min(MOST_ASKED));
     let failed = |c: &EventChange| match c.kind {
         EventChangeKind::Create => download.created.iter().any(|a| a.outcome == DavPut::NotNow && a.event == c.event),
         EventChangeKind::Update => download.updated.iter().any(|a| a.outcome == DavPutOver::NotNow && a.href == c.remote),
@@ -1097,7 +1106,7 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let now = s.now();
     let mb = &s.mailbox;
     let mut out = Vec::new();
-    for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && c.retry_at <= now) {
+    for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }

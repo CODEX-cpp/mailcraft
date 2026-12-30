@@ -4050,6 +4050,20 @@ fn a_change_the_server_failed_to_take_waits_longer_after_each_failure() {
             s.run("calendar.edit", &json!({"id": event, "title": "Meins, neu"})).unwrap();
             assert_eq!(waiting(&mut s), 1, "a new change goes at once");
         }
+        // (The ten minutes a server may ask for are waited out.)
+        let now = start + 200;
+        s.clock.now = Some(now);
+        let until = |s: &mut Session, at: i64| s.mailbox.event_changes.iter_mut().for_each(|c| c.retry_at = at);
+        until(&mut s, now + 600);
+        assert_eq!(waiting(&mut s), 0, "{kind}: asked for by the server");
+        until(&mut s, 0);
+        // (It failed while the clock was a day ahead, and that was put right: not a day's wait.)
+        s.clock.now = Some(now + 86_400);
+        assert_eq!(waiting(&mut s), 1, "{kind}");
+        failed(&mut s, id, kind, &name, event, DavProblem::ServerErrors);
+        assert_eq!(waiting(&mut s), 0, "{kind}");
+        s.clock.now = Some(now);
+        assert_eq!(waiting(&mut s), 1, "{kind}: the clock was put back");
         if let Some(dir) = dir {
             let _ = std::fs::remove_dir_all(dir);
         }
