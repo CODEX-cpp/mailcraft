@@ -265,7 +265,7 @@ fn a_401_whose_body_breaks_off_is_still_a_401() {
 fn the_status_is_told_before_a_body_that_never_comes() {
     let mut heard = Vec::new();
     let mut script = Script::new(vec![say("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n")]);
-    assert!(exchange_heard(&mut script, &url(), &ask(), true, &mut |status| heard.push(status)).is_err());
+    assert!(exchange_told(&mut script, &url(), &ask(), true, &mut |status| heard.push(status)).is_err());
     assert_eq!(heard, [200]);
 }
 

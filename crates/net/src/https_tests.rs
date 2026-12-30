@@ -157,7 +157,7 @@ fn exactly_the_chosen_certificate_is_accepted() {
     let mut heard = Vec::new();
     let url = server.url();
     let ask = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 1024, trusted: &fingerprint };
-    send_heard(&ask, PATIENCE, &mut |status, hash| heard.push((status, hash))).unwrap();
+    send_told(&ask, PATIENCE, &mut |status, hash| heard.push((status, hash))).unwrap();
     assert!(cert::end_point_hash(&der).is_some());
     assert_eq!(heard, [(200, cert::end_point_hash(&der))]);
     // In any case, with spaces around it.
@@ -350,6 +350,9 @@ fn a_certificate_that_is_not_for_servers_is_refused_even_when_pinned() {
 
 #[path = "https_held_tests.rs"]
 mod held;
+
+#[path = "https_stop_tests.rs"]
+mod stop;
 
 #[test]
 fn a_calendar_server_s_dav_and_etag_headers_come_back_as_classes() {

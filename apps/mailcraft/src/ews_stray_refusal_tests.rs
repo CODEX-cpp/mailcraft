@@ -12,6 +12,7 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsResolveRequest};
 use serde_json::json;
 
 use super::*;
+use crate::download_places::Places;
 use crate::ews_up_flow::{Mode, PASSWORD, Server, USER, first_run, here, send_receive, serve, window, write_and_send};
 
 const MODES: [Mode; 2] = [Mode::Basic, Mode::Ntlm];
@@ -121,6 +122,40 @@ fn a_run_refused_while_another_tries_sends_nothing_and_is_no_refusal() {
         let (other, request) = transport(&server, &known);
         assert_eq!(other.send(&request).unwrap().status(), 401);
         assert_eq!(refused(&server), 1);
+    }
+}
+
+#[test]
+fn a_message_fetched_whole_that_is_refused_gives_its_place_back_before_the_one_more_try() {
+    for mode in MODES {
+        let (server, known) = (serve(mode), Arc::<SignIns>::default());
+        // One place in all: a try that kept it would wait for itself, until it is called off.
+        let (places, over) = (Places::of(1), Arc::new(AtomicBool::new(false)));
+        let (transport, request) = transport(&server, &known);
+        let (transport, request) = (transport.with_places(&places).with_stop(&over), request.with_larger_response_limit(64 * 1024 * 1024));
+        assert_eq!(transport.send(&request).unwrap().status(), 200);
+        transport.leave_place();
+        server.misbehaves.lock().unwrap().stray = 1;
+        let (ended, end) = std::sync::mpsc::channel::<()>();
+        let stop = over.clone();
+        let watch = std::thread::spawn(move || {
+            if end.recv_timeout(Duration::from_secs(30)).is_err() {
+                stop.store(true, Ordering::Relaxed);
+            }
+        });
+        // (NTLM: on a new connection, so that it signs in and can be refused.)
+        transport.sign_in.lock().unwrap().connection = None;
+        let answer = transport.send(&request);
+        ended.send(()).unwrap();
+        watch.join().unwrap();
+        assert_eq!(answer.unwrap().status(), 200);
+        assert_eq!(refused(&server), 1);
+        // A run called off by then tries nothing more.
+        server.misbehaves.lock().unwrap().stray = 1;
+        transport.sign_in.lock().unwrap().connection = None;
+        over.store(true, Ordering::Relaxed);
+        assert!(matches!(transport.send(&request), Err(TransportError::Aborted)));
+        assert_eq!(refused(&server), 0);
     }
 }
 
