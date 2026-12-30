@@ -719,8 +719,25 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     shared_categories_stay(&mut out, touched, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
-    for m in now.messages.values().filter(|m| m.sending) {
-        out.messages.insert(m.id, m.clone());
+    // So is one that may have gone already (#3632), where the step would let it go, make a draft of
+    // it or take it away with what the Outbox says of it. (What the owner did with it as it is
+    // held, a flag, a move, is undone as ever; so is the send of one known not to have gone.)
+    let in_doubt = |m: &Message| {
+        crate::cmd::graph_send::held_as_perhaps_gone(m)
+            && now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
+            && out.messages.get(&m.id).is_none_or(|before| before.held.is_empty())
+    };
+    let stay: Vec<Arc<Message>> = now.messages.values().filter(|m| m.sending || in_doubt(m)).cloned().collect();
+    // The draft it was sent from doesn't come back beside it either: that would go a second time.
+    if stay.iter().any(|m| !out.messages.contains_key(&m.id)) {
+        let sent_from = |m: &Message| m.draft && touched.removed_messages.contains(&m.id) && now.message(m.id).is_none();
+        let drafts: Vec<Id> = out.messages.values().filter(|m| sent_from(m)).map(|m| m.id).collect();
+        for id in drafts {
+            out.messages.remove(&id);
+        }
+    }
+    for m in stay {
+        out.messages.insert(m.id, m);
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
     leave_alone(&mut out, touched, now, &g);
