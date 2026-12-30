@@ -52,7 +52,6 @@ const LOADED_UNINDEXED: u64 = 128 << 20;
 pub(crate) const MAX_CALENDAR_PART: usize = 2 << 20;
 
 /// Messages one load looks at to let go of their content ([`Session::evict`]).
-#[cfg(not(target_arch = "wasm32"))]
 const EVICT_TRIES: usize = 16;
 
 /// One part of a message whose bytes [`Session::content`] fetches.
