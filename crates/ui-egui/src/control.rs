@@ -241,7 +241,7 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
         "textSelection": crate::reading::selection_inspect(app, ctx),
         "perf": {"frameMs": app.frame_ms},
         "input": {
-            "windowFocused": ctx.input(|i| i.focused),
+            "windowFocused": crate::out_of_sight::window_in_front(ctx),
             "focus": ctx.memory(|m| m.focused()).map(|id| format!("{id:?}")),
             "bodyFocused": crate::compose::editor::has_focus(ctx),
             "trail": app.input_trail,
