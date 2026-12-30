@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The built-in list takes room in memory once read, so it is read for words alone (#2883). A test
+//! The built-in list takes room in memory once read, so it is read for words alone (#3547). A test
 //! program of its own: the list, once read, stays read for every test beside it.
 
 use mailcraft_spell::{BuiltIn, EN_US_TAG, HostChecker, en_us_is_read};

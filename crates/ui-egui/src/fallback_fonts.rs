@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The system's fallback faces ([`crate::theme::FALLBACK_FACES`]: Chinese, Japanese, Korean,
 //! Thai…), read when a letter only they have is first drawn, and not at every start: a Chinese
-//! face alone is about twenty megabytes, held for the life of the program (#2883).
+//! face alone is about twenty megabytes, held for the life of the program (#3547).
 //!
 //! - An egui plugin looks at the text of each pass once it is laid out, in every window of the
 //!   program. A letter the other fonts of its family don't have ([`other_faces_have`]) is looked

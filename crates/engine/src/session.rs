@@ -46,7 +46,7 @@ const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(250);
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
 /// was used longest ago and is safely on disk goes back to being named only (8 MB: a long download
-/// holds this and the batch just taken, #2883).
+/// holds this and the batch just taken, #3547).
 pub const LOADED_MAX: u64 = 8 << 20;
 
 /// [`LOADED_MAX`] for a host that keeps no word index ([`Session::index_words`]), whose searches
@@ -3726,7 +3726,7 @@ impl Session {
 
     /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
     /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
-    /// message and takes tens of megabytes (#2883). One that isn't on disk yet, wasn't finished, or holds
+    /// message and takes tens of megabytes (#3547). One that isn't on disk yet, wasn't finished, or holds
     /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]): that is
     /// found out on a thread of its own, and [`Session::words_checked`] takes it in.
     pub fn leave_words_on_disk(&mut self) {

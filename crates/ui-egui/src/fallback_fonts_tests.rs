@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The system's fallback faces are read when a letter needs them (#2883).
+//! The system's fallback faces are read when a letter needs them (#3547).
 
 use std::path::PathBuf;
 
@@ -149,7 +149,7 @@ fn a_face_that_is_gone_is_passed_over() {
     assert!(search.faces_for(&['д'], &[1]).is_empty());
 }
 
-/// Only the faces that draw the interface itself are read at the start (#2883).
+/// Only the faces that draw the interface itself are read at the start (#3547).
 #[test]
 fn the_start_reads_no_emoji_and_no_message_fonts() {
     let system = SystemFont::load();

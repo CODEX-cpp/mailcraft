@@ -227,7 +227,7 @@ fn a_device_the_program_lets_go_of_is_no_trouble() {
 }
 
 /// The device is asked to set little memory aside: wgpu's default blocks were some 200 MB of the
-/// program's memory before a mailbox was open (#2883).
+/// program's memory before a mailbox was open (#3547).
 #[test]
 fn the_device_sets_little_memory_aside() {
     let mut options = eframe::NativeOptions::default();

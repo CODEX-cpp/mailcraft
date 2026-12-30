@@ -70,7 +70,7 @@ pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
 
 /// Reads the list built into MailCraft on a thread of its own, once, as soon as something is written
 /// that it checks, so that the first word doesn't wait for it. Not at every start: who writes in
-/// another language, or only reads, never needs its 10 MB (#2883).
+/// another language, or only reads, never needs its 10 MB (#3547).
 fn read_ahead() {
     static BEGUN: std::sync::Once = std::sync::Once::new();
     BEGUN.call_once(|| {

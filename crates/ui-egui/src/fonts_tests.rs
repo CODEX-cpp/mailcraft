@@ -472,7 +472,7 @@ fn the_list_arrives_when_it_is_made_and_can_be_made_again() {
     assert!(!coming(&ctx));
 }
 
-/// The composer's six fonts are read when text is drawn in them (#2883), under their own names or
+/// The composer's six fonts are read when text is drawn in them (#3547), under their own names or
 /// in the open face that is like them.
 #[test]
 fn the_composers_fonts_are_read_when_they_are_drawn() {

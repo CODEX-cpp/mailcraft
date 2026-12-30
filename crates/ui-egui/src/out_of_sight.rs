@@ -261,7 +261,7 @@ pub(crate) fn search_box(app: &mut MailApp, focused: bool) {
 }
 
 /// The window in sight, at the time `now`: the word index goes once nothing was searched for
-/// [`UNSEARCHED`] seconds, and the next search brings it back (#2883). A search left in the box
+/// [`UNSEARCHED`] seconds, and the next search brings it back (#3547). A search left in the box
 /// keeps it.
 pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
     // (An agent's searches count too: the index would be read back for each of them.)

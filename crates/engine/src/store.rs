@@ -139,7 +139,7 @@ pub const MAX_BLOB: u64 = MAX_FILE;
 
 /// Most content one mailbox brings into memory when it opens (8 MB, the newest thousand or so
 /// messages), whatever the machine has: one body is read from disk in a moment when it is wanted,
-/// and a search is answered by the word index, not by the bodies (#2883). The bodies beyond it stay
+/// and a search is answered by the word index, not by the bodies (#3547). The bodies beyond it stay
 /// on disk until they are wanted ([`body_budget`]).
 pub const MAX_CONTENT: u64 = 8 << 20;
 
