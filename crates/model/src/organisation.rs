@@ -139,6 +139,13 @@ impl Account {
             && login(self) == login(other)
     }
 
+    /// Whether `other` is the same mailbox on the same IMAP server as this account, as far as what
+    /// that server said of its room ([`Account::quota`]) goes (#2089).
+    pub fn same_imap_mailbox(&self, other: &Account) -> bool {
+        let server = |a: &Account| a.incoming.as_ref().map(|s| (s.host.trim().to_lowercase(), s.port));
+        self.kind == other.kind && server(self) == server(other) && self.login() == other.login()
+    }
+
     /// Keep what a file says its server said to what can be kept ([`clean_server_addresses`]).
     pub fn clamp_server_addresses(&mut self) {
         if let Some(list) = self.server_addresses.take() {

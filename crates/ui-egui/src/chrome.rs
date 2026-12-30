@@ -555,6 +555,10 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
         };
         return SyncShown::Bar { label, fraction };
     }
+    // A download the owner waits for says so beside its Cancel; a Send/Receive keeps its words.
+    if app.fetching.long() && !app.stoppable_run() && !app.signing_in() && !app.approving() {
+        return SyncShown::Text(tl!("Downloading the whole message…").to_string());
+    }
     let sync = &app.session.sync_status;
     if !app.syncing() && !app.signing_in() && !app.approving() {
         let held = held_outbox_counts(app).values().sum();
@@ -759,12 +763,10 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             if (app.signing_in() || app.approving()) && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).clicked() {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
-                            // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.stoppable()
-                                && ui
-                                    .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
-                                    .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
-                                    .clicked()
+                            // So can a Send/Receive that is taking long: what it brought stays. And a
+                            // message the owner waits for, once that has taken a moment.
+                            if (app.stoppable_run() || app.fetching.long())
+                                && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).on_hover_text(app.stop_tip()).clicked()
                             {
                                 let _ = app.run("ui.cancelSync", json!({}));
                             }
