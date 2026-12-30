@@ -321,3 +321,74 @@ fn undo_still_works_on_what_is_done_with_a_held_message() {
     s.run("edit.redo", &json!({})).unwrap();
     assert_ne!(s.mailbox.message(id).map(|m| m.folder), Some(outbox), "deleted again");
 }
+
+/// Another draft, deleted before, comes back when its deletion is undone, whatever the send left.
+#[test]
+fn undo_gives_back_a_draft_that_another_step_deleted() {
+    for doubtful in [true, false] {
+        let (mut s, a) = imap();
+        s.run("mail.new", &json!({"to": "bo@lumen.example", "subject": "Other", "account": a})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+        s.run("compose.close", &json!({})).unwrap();
+        let other = left_to_send(&s, a).1;
+        assert_eq!(other.len(), 1);
+        s.history.clear();
+        s.run("mail.deletePermanently", &json!({"ids": other})).unwrap();
+        assert!(left_to_send(&s, a).1.is_empty());
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        if doubtful {
+            apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+        } else {
+            assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, a, &[id]));
+        }
+        let steps = s.history.len();
+        assert!(steps >= 2, "{steps}");
+        for _ in 0..steps {
+            s.run("edit.undo", &json!({})).unwrap();
+        }
+        assert_eq!(left_to_send(&s, a), (vec![id], other.clone()), "undone, doubtful: {doubtful}");
+        for _ in 0..steps {
+            s.run("edit.redo", &json!({})).unwrap();
+        }
+        assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "redone, doubtful: {doubtful}");
+    }
+}
+
+/// A held message deleted for good goes again when that is redone.
+#[test]
+fn redo_deletes_a_message_that_may_have_gone_again() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    s.history.clear();
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    assert!(s.mailbox.message(id).is_none());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+    s.run("edit.redo", &json!({})).unwrap();
+    assert!(s.mailbox.message(id).is_none());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+}
+
+/// Refused, sent again, and then the answer was lost: Undo doesn't say again that it wasn't sent.
+#[test]
+fn undo_doesnt_call_a_message_refused_that_may_have_gone_since() {
+    let (mut s, a) = imap();
+    s.history.clear();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    apply(&mut s, SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() });
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    assert!(s.mailbox.message(id).unwrap().held.is_empty());
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let held = s.mailbox.message(id).unwrap().held.clone();
+    for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+        let _ = s.run(command, &json!({}));
+        assert_eq!(s.mailbox.message(id).map(|m| m.held.clone()), Some(held.clone()), "{command}");
+        assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}");
+    }
+}

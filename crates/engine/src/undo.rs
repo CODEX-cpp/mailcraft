@@ -51,6 +51,9 @@ use mailcraft_model::{
 /// changes waiting to go to a mail server it added or took away. Undo puts back only those.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Touched {
+    /// The step is one to redo: what it goes back to is what the owner did, not what was there
+    /// before they did it.
+    pub(crate) redo: bool,
     messages: BTreeMap<Id, Option<Arc<Message>>>,
     folders: BTreeMap<Id, Option<Folder>>,
     changed_messages: BTreeSet<Id>,
@@ -720,16 +723,20 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     // So is one that may have gone already (#3632), where the step would let it go, make a draft of
-    // it or take it away with what the Outbox says of it. (What the owner did with it as it is
-    // held, a flag, a move, is undone as ever; so is the send of one known not to have gone.)
+    // it, call it refused, or take it away with what the Outbox says of it. (What the owner did with
+    // it as it is held, a flag, a move, a deletion, is undone and redone as ever; so is the send of
+    // one known not to have gone.)
+    let deleted_again = |m: &Message| touched.redo && touched.changed_messages.contains(&m.id);
+    let as_doubtful = |before: &Message, m: &Message| crate::cmd::graph_send::held_as_perhaps_gone(before) && before.blind_sent == m.blind_sent;
     let in_doubt = |m: &Message| {
         crate::cmd::graph_send::held_as_perhaps_gone(m)
             && now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
-            && out.messages.get(&m.id).is_none_or(|before| before.held.is_empty())
+            && out.messages.get(&m.id).map_or(!deleted_again(m), |before| !as_doubtful(before, m))
     };
     let stay: Vec<Arc<Message>> = now.messages.values().filter(|m| m.sending || in_doubt(m)).cloned().collect();
     // The draft it was sent from doesn't come back beside it either: that would go a second time.
-    if stay.iter().any(|m| !out.messages.contains_key(&m.id)) {
+    // (Only when the step is the send: another step's draft is another message's.)
+    if stay.iter().any(|m| !out.messages.contains_key(&m.id) && touched.changed_messages.contains(&m.id)) {
         let sent_from = |m: &Message| m.draft && touched.removed_messages.contains(&m.id) && now.message(m.id).is_none();
         let drafts: Vec<Id> = out.messages.values().filter(|m| sent_from(m)).map(|m| m.id).collect();
         for id in drafts {

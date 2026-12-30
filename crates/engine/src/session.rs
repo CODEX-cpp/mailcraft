@@ -6137,6 +6137,7 @@ impl Session {
         // put back as now has them (#1709). Told apart once both are by one clock: by two, every
         // event at a time would count as the step's (#3086).
         cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
+        cur.touched.redo = !u.touched.redo;
         // (Only then the list: a search in it reads texts in from the disk, which isn't the step's.)
         if mail {
             self.view.folder = u.folder;
