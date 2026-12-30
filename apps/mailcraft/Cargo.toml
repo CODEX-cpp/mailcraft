@@ -53,6 +53,8 @@ serde_json = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+# The MCP bridge against the control port it talks to: a file an agent names goes all the way (#2862).
+mailcraft-mcp = { workspace = true }
 # wgpu's stand-in for a graphics card (`noop`), whose device reports errors like a real one: the
 # start's error handling is tested on it. eframe's own version; in a test's build only.
 wgpu = { version = "30", default-features = false, features = ["noop"] }
