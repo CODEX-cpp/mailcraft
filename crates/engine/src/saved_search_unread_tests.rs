@@ -173,6 +173,11 @@ fn a_count_out_of_time_stops_within_a_chunk_of_plain_text() {
     for _ in 0..5 {
         body_only(&mut s, "quillwort");
     }
+    // (HTML can't be read in no time at all, unless another test had it read in this process.)
+    let html: Vec<_> = s.mailbox.messages.values().filter(|m| m.body.html.is_some()).map(|m| m.id).collect();
+    for id in html {
+        s.mailbox.message_mut(id).unwrap().read = true;
+    }
     let fav = saved("quillwort", "everywhere", s.view.folder);
     s.search_time = std::time::Duration::ZERO;
     let mut count = UnreadCount::default();
