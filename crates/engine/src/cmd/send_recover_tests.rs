@@ -376,11 +376,19 @@ fn redo_deletes_a_message_that_may_have_gone_again() {
 /// Refused, sent again, and then the answer was lost: Undo doesn't say again that it wasn't sent.
 #[test]
 fn undo_doesnt_call_a_message_refused_that_may_have_gone_since() {
+    refused_then_lost(&[]);
+    // Also when a Bcc recipient had their own copy before the refusal, and none since.
+    refused_then_lost(&["ada@lumen.example"]);
+}
+
+fn refused_then_lost(had: &[&str]) {
     let (mut s, a) = imap();
     s.history.clear();
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
     s.run("compose.saveDraft", &json!({})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let had: Vec<String> = had.iter().map(|who| who.to_string()).collect();
+    assert_eq!(crate::cmd::graph_send::note_blind_sent(&mut s.mailbox, a, id, &had), !had.is_empty());
     apply(&mut s, SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() });
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     assert!(s.mailbox.message(id).unwrap().held.is_empty());

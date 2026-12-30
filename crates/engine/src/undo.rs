@@ -727,7 +727,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // it as it is held, a flag, a move, a deletion, is undone and redone as ever; so is the send of
     // one known not to have gone.)
     let deleted_again = |m: &Message| touched.redo && touched.changed_messages.contains(&m.id);
-    let as_doubtful = |before: &Message, m: &Message| crate::cmd::graph_send::held_as_perhaps_gone(before) && before.blind_sent == m.blind_sent;
+    let as_doubtful = |before: &Message, m: &Message| before.held == m.held && before.blind_sent == m.blind_sent;
     let in_doubt = |m: &Message| {
         crate::cmd::graph_send::held_as_perhaps_gone(m)
             && now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
