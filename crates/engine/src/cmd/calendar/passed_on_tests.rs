@@ -356,6 +356,51 @@ fn the_copy_here_goes_when_the_server_has_the_meeting_after_all() {
     }
 }
 
+/// A whole-day meeting starts at midnight UTC for the server, whatever the time here.
+#[test]
+fn a_whole_day_meeting_is_asked_about_on_its_day() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    (s.clock.offset, s.clock.zone) = (Some(120), None);
+    let ics = meeting(&[ME], "")
+        .replace("DTSTART:20261015T140000Z", "DTSTART;VALUE=DATE:20261015")
+        .replace("DTEND:20261015T150000Z", "DTEND;VALUE=DATE:20261016");
+    let message = arrived(&mut s, account, "cy@example.org", &ics);
+    remote::apply_events(&mut s, &EventsDownload { to: at(14, 23), ..whole(account, Vec::new()) }).unwrap();
+    assert_eq!(said(&mut s, message)["blocked"], "calendar", "its day wasn't asked about");
+    remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
+}
+
+/// A series the server has and that isn't taken in is no meeting that is missing there: one past
+/// the most there can be, or of a rule that can't be said here. Also when nothing changed since.
+#[test]
+fn a_series_passed_over_is_not_missing_on_the_server() {
+    let weekly = mailcraft_model::Recurrence::default();
+    let series = |n: usize, uid: &str| RemoteEvent {
+        id: format!("s-{n}"),
+        kind: RemoteEventKind::SeriesMaster,
+        recurrence: Some(weekly.clone()),
+        ..on_server(uid, at(1, 9))
+    };
+    let many: Vec<RemoteEvent> = (0..500).map(|n| series(n, &format!("uid-other-{n}"))).collect();
+    let no_rule = |uid: &str| RemoteEvent { recurrence: None, ..series(500, uid) };
+    for (passed_over, waits) in [
+        (vec![series(500, UID)], true),
+        (vec![series(500, EXCHANGE_UID)], true),
+        (vec![series(500, "")], true),
+        (vec![series(500, "uid-another")], false),
+        (vec![no_rule(UID)], true),
+        (vec![no_rule("uid-another")], false),
+    ] {
+        let (mut s, account) = session(AccountKind::Exchange);
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+        remote::apply_events(&mut s, &whole(account, [many.clone(), passed_over.clone()].concat())).unwrap();
+        assert_eq!(said(&mut s, message)["blocked"] == "calendar", waits, "{:?}", passed_over[0].uid);
+        remote::apply_events(&mut s, &EventsDownload { complete: false, unchanged: true, ..whole(account, Vec::new()) }).unwrap();
+        assert_eq!(said(&mut s, message)["blocked"] == "calendar", waits, "{:?}, nothing changed", passed_over[0].uid);
+    }
+}
+
 /// With as many people as a meeting has here, the owner isn't added to them.
 #[test]
 fn the_copy_of_a_meeting_full_of_other_people_goes_too() {

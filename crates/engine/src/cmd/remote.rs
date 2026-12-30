@@ -748,7 +748,7 @@ pub fn contact_from_remote(remote: &RemoteContact) -> Contact {
 
 /// When an event of the mailbox starts, as the server counts it: the instant of its wall-clock
 /// time here, or for a whole-day event the midnight (UTC) of its first day.
-fn server_start(event: &Event, offset_at: &dyn Fn(Timestamp) -> i32) -> Timestamp {
+pub(crate) fn server_start(event: &Event, offset_at: &dyn Fn(Timestamp) -> i32) -> Timestamp {
     if event.all_day { event.start.to_timestamp(0) } else { event.instants(offset_at).0 }
 }
 

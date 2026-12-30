@@ -11,14 +11,17 @@
 //! meeting after all, the copy on this computer goes ([`merge_copies`]), so that it isn't there
 //! twice.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use mailcraft_model::remote::{EventsDownload, MAX_EVENTS};
+use mailcraft_model::remote::{EventsDownload, MAX_EVENTS, RemoteEventKind};
 use mailcraft_model::{Attendee, Event, Id, Response};
 use mailcraft_time::Timestamp;
 use serde_json::json;
 
-use super::{Invitation, MAX_INVITED, answered_there, in_own_calendar, is_mine, matches_uid, noted_answer, read, remote, same_organizer};
+use super::{
+    Invitation, MAX_INVITED, answered_there, exchange_uid_matches, in_own_calendar, is_mine, matches_uid, noted_answer, read, remote, same_organizer,
+};
 use crate::Session;
 
 /// Most stretches of a calendar remembered as read.
@@ -31,8 +34,19 @@ pub(crate) struct DaysRead {
     /// [`Session::restored`]): an undo may have taken out what a read brought.
     version: (u64, u64),
     email: String,
-    /// From, up to (not with), and when the read of it started.
-    stretches: Vec<(Timestamp, Timestamp, Timestamp)>,
+    stretches: Vec<Stretch>,
+}
+
+/// One stretch of it.
+struct Stretch {
+    from: Timestamp,
+    /// Up to, not with.
+    to: Timestamp,
+    /// When the read of it started.
+    started: Timestamp,
+    /// The `UID`s of the series the server has that aren't here as series: past the most that are
+    /// taken in, or of a rule that can't be said here. An empty one may be any meeting.
+    passed_over: Vec<String>,
 }
 
 fn version(s: &Session) -> (u64, u64) {
@@ -60,29 +74,56 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
         return;
     }
     let Some(email) = s.mailbox.account(download.account).map(|a| a.email.trim().to_lowercase()) else { return };
+    let mut passed_over = series_passed_over(s, download);
     let at = version(s);
     let read = s.calendar_days_read.entry(download.account).or_default();
     if read.version != at || read.email != email {
         *read = DaysRead { version: at, email, stretches: Vec::new() };
     }
+    // (Nothing changed since the calendar was read whole: nor did what was passed over then.)
+    if download.unchanged {
+        passed_over = read.stretches.iter().flat_map(|read| &read.passed_over).cloned().collect();
+        passed_over.sort_unstable();
+        passed_over.dedup();
+    }
     // (One asked for later stays, also when this one was longer on its way.)
-    read.stretches.retain(|(from, to, when)| !(download.from <= *from && *to <= download.to && *when <= started));
+    read.stretches.retain(|read| !(download.from <= read.from && read.to <= download.to && read.started <= started));
     if read.stretches.len() >= MAX_STRETCHES {
         read.stretches.remove(0);
     }
-    read.stretches.push((download.from, download.to, started));
+    read.stretches.push(Stretch { from: download.from, to: download.to, started, passed_over });
     s.calendar_reads = s.calendar_reads.wrapping_add(1);
 }
 
-/// Whether the server of `account` was asked about the moment `at` since `came`. (Not for a message
+/// The `UID`s of the series of `download` that weren't taken in.
+fn series_passed_over(s: &Session, download: &EventsDownload) -> Vec<String> {
+    let here: HashSet<&str> = s.mailbox.events.values().filter(|e| e.origin.account == download.account).map(|e| e.origin.id.as_str()).collect();
+    let mut passed_over = Vec::new();
+    for series in download.events.iter().filter(|e| e.kind == RemoteEventKind::SeriesMaster) {
+        let mut series = series.clone();
+        series.tidy();
+        if !here.contains(series.id.as_str()) {
+            passed_over.push(series.uid.trim().to_owned());
+        }
+    }
+    passed_over
+}
+
+/// Whether the server of `account` was asked about the moment `at` since `came`, and the meeting
+/// `uid` wasn't among what it has and isn't here. (Not for a message
 /// that doesn't say when it came. Both are whole seconds: a read that began in the second the message
 /// came may have begun before it.)
-fn read_since(s: &Session, account: Id, at: Timestamp, came: Timestamp) -> bool {
+fn read_since(s: &Session, account: Id, uid: &str, at: Timestamp, came: Timestamp) -> bool {
     let (Some(read), Some(owner)) = (s.calendar_days_read.get(&account), s.mailbox.account(account)) else { return false };
     came > 0
         && read.version == version(s)
         && owner.email.trim().to_lowercase() == read.email
-        && read.stretches.iter().any(|(from, to, when)| *from <= at && at < *to && *when > came)
+        && read.stretches.iter().any(|read| (read.from..read.to).contains(&at) && read.started > came)
+        && !read
+            .stretches
+            .iter()
+            .flat_map(|read| &read.passed_over)
+            .any(|has| has.is_empty() || has.eq_ignore_ascii_case(uid) || exchange_uid_matches(has, uid))
 }
 
 /// Whether an invitation to an account whose server keeps its calendar is answered by mail all the
@@ -94,12 +135,12 @@ pub(super) fn by_mail(s: &Session, invitation: &Invitation) -> bool {
     let Some(organizer) = event.organizer.as_ref().filter(|who| who.is_valid() && !is_mine(s, who)) else { return false };
     let Some(message) = s.mailbox.message(invitation.message) else { return false };
     let from = message.from.email.trim();
-    let starts = event.instants(&remote::offset_of(s)).0;
+    let starts = remote::server_start(event, &remote::offset_of(s));
     invitation.method == "REQUEST"
         && invitation.instance.is_none()
         && !from.is_empty()
         && !from.eq_ignore_ascii_case(organizer.email.trim())
-        && read_since(s, invitation.account, starts, message.received)
+        && read_since(s, invitation.account, invitation.own_uid().trim(), starts, message.received)
 }
 
 /// Take away the copies on this computer of meetings the server of `account` shows by now: those
