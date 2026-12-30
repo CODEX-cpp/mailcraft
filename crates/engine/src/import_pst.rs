@@ -1643,10 +1643,7 @@ pub(crate) fn write_report(s: &Session, report: &Report) -> Option<String> {
     }
     // (Beside the file itself, not a link to it: where its encryption finds it; and nowhere while where that is
     // isn't known.)
-    if crate::store::out_of_reach(s.path.as_ref()?) {
-        return None;
-    }
-    let file = crate::store::resolve(s.path.as_ref()?);
+    let file = crate::store::place_of(s.path.as_ref()?).ok()?;
     let dir = file.parent()?.to_path_buf();
     let when = mailcraft_time::format_iso_utc(s.now());
     let stem: String = folder_name(&report.file).chars().take(REPORT_NAME_CHARS).collect();

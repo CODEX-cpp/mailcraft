@@ -1467,8 +1467,7 @@ impl Words {
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let target = crate::store::resolve(mailbox);
-        let worker_mailbox = std::fs::canonicalize(&target).or_else(|_| std::path::absolute(&target)).unwrap_or(target);
+        let worker_mailbox = crate::store::settled_at(mailbox);
         let mut words = Words {
             mailbox: mailbox.to_path_buf(),
             worker_mailbox,
@@ -1811,10 +1810,8 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
-    if crate::store::out_of_reach(mailbox) {
-        return Err(std::io::Error::other(crate::io::elsewhere_text().to_string()));
-    }
-    match std::fs::remove_file(crate::store::words_file(mailbox)) {
+    let file = crate::store::place_of(mailbox).map_err(std::io::Error::other)?;
+    match std::fs::remove_file(crate::store::words_file_at(&file)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

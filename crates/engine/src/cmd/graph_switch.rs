@@ -149,10 +149,7 @@ fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
 pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, Mailbox), CmdError> {
     let path = s.path.clone().ok_or_else(|| fail("save the mailbox to a file first: the switch keeps a copy of it beside that file"))?;
     // (Beside the file itself, not a link to it: where its encryption finds it.)
-    if crate::store::out_of_reach(&path) {
-        return Err(CmdError::Said(crate::io::elsewhere_text()));
-    }
-    let path = crate::store::resolve(&path);
+    let path = crate::store::place_of(&path).map_err(|_| CmdError::Said(crate::io::elsewhere_text()))?;
     let target = backup_path(&path, &s.today().iso()).ok_or_else(|| fail("there is no free name for the copy of the mailbox beside it"))?;
     let mut copy = s.mailbox.clone();
     if let Ok(a) = copy.account_mut(account) {

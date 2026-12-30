@@ -14,7 +14,17 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("mailcraft-store-{}-{name}", std::process::id()));
+        Temp::within(&std::env::temp_dir(), name)
+    }
+
+    /// Where nothing waits for a disk, when there is such a place: for a test that goes through very many saves.
+    fn in_memory(name: &str) -> Temp {
+        let memory = Path::new("/dev/shm");
+        if cfg!(target_os = "linux") && memory.is_dir() { Temp::within(memory, name) } else { Temp::new(name) }
+    }
+
+    fn within(root: &Path, name: &str) -> Temp {
+        let dir = root.join(format!("mailcraft-store-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Temp(dir)
@@ -97,6 +107,21 @@ fn files(dir: &Path) -> Vec<(PathBuf, u64)> {
     }
     out.sort();
     out
+}
+
+/// `one` with each of `cases`, several at a time: what they take is waiting for the disk. (What a test sets for its
+/// own thread is each case's to set.)
+fn in_turns<T: Sync>(cases: &[T], one: impl Fn(&T) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|threads| {
+        for _ in 0..8 {
+            threads.spawn(|| {
+                while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    one(case);
+                }
+            });
+        }
+    });
 }
 
 fn blob_file(path: &Path, bytes: &[u8]) -> PathBuf {
@@ -2364,8 +2389,8 @@ fn a_part_whose_file_is_missing_is_never_let_go_of() {
     let path = t.file();
     save(&path, &mb).unwrap();
     let m = mb.message(id).unwrap();
-    assert!(evictable(&path, id, m).is_some(), "safely on disk, it can go");
+    assert!(evictable(&KeptNow::of(&path).unwrap(), id, m).is_some(), "safely on disk, it can go");
     fs::remove_file(blob_file(&path, m.body.text.as_bytes())).unwrap();
-    let kept = evictable(&path, id, m);
+    let kept = evictable(&KeptNow::of(&path).unwrap(), id, m);
     assert!(kept.is_none_or(|lean| lean.body.text == m.body.text), "the only copy stays in memory");
 }

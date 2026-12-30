@@ -198,8 +198,12 @@ pub fn blob_dir(path: &Path) -> PathBuf {
 /// through: what an earlier version kept beside the link is brought there as it is opened
 /// ([`crate::dav_raw::bring`]).
 pub fn dav_dir(path: &Path) -> PathBuf {
-    let path = &resolve(path);
-    beside(path, if seal::of_file(path).is_some() { SEALED_DAV } else { PLAIN_DAV })
+    dav_dir_at(&resolve(path))
+}
+
+/// [`dav_dir`], of the mailbox file itself ([`place_of`]).
+pub(crate) fn dav_dir_at(file: &Path) -> PathBuf {
+    beside(file, if seal::of_file(file).is_some() { SEALED_DAV } else { PLAIN_DAV })
 }
 
 /// Where the documents of the folder `dir` are brought into before it has its name.
@@ -216,7 +220,12 @@ pub(crate) fn half_brought(file: &Path) -> [PathBuf; 2] {
 /// stands for ([`crate::words`]). An encrypted mailbox has none: its index is kept in memory alone
 /// ([`keeps_words`]).
 pub fn words_file(path: &Path) -> PathBuf {
-    beside(&resolve(path), WORDS)
+    words_file_at(&resolve(path))
+}
+
+/// [`words_file`], of the mailbox file itself ([`place_of`]).
+pub(crate) fn words_file_at(file: &Path) -> PathBuf {
+    beside(file, WORDS)
 }
 
 /// Whether a word index may be written for the mailbox whose [`words_file`] is `file`: not for an
@@ -250,19 +259,19 @@ fn vault_of(file: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
     }
 }
 
-/// What the parts of the mailbox at `path` are sealed with now ([`vault_of`]), for its other parts
-/// ([`crate::dav_raw`]).
-/// An error while its name leads elsewhere and it isn't known where it is: they would go into another's folder.
-pub(crate) fn kept_with(path: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
-    if out_of_reach(path) {
-        return Err(crate::io::elsewhere_text().to_string());
+/// Where the mailbox at `path` is ([`place_of`]), and what its parts are sealed with now ([`vault_of`]): for
+/// whoever writes one of them beside it.
+pub(crate) fn kept_at(path: &Path) -> Result<(PathBuf, Option<Arc<seal::Vault>>), String> {
+    match seen_at(path) {
+        Ok(file) => vault_of(&file).map(|vault| (file, vault)),
+        Err(Some(file)) => Ok((file, seal::of_file(path))),
+        Err(None) => Err(crate::io::elsewhere_text().to_string()),
     }
-    own_vault(path)
 }
 
 /// What the mailbox at `path` is sealed with, whatever is at its name now.
 fn own_vault(path: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
-    if is_elsewhere(path) { Ok(seal::of_file(path)) } else { vault_of(&resolve(path)) }
+    seen_at(path).map_or_else(|_| Ok(seal::of_file(path)), |file| vault_of(&file))
 }
 
 /// Why nothing is written over a file that took an encrypted mailbox's place.
@@ -394,7 +403,7 @@ fn leads_to_nothing(to: &Path, leads: &Path) -> String {
 /// [`save_elsewhere`]; `gone`: no file was there, nor a link, when that was looked at.
 fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Result<(Saved, usize), String> {
     let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).get(&key_of(to)).cloned());
-    let documents = [PLAIN_DAV, SEALED_DAV].map(|end| beside(to, end)).into_iter().filter(|dir| fresh && is_gone(dir)).collect::<Vec<_>>();
+    let documents = [PLAIN_DAV, SEALED_DAV].into_iter().filter(|end| fresh && is_gone(&beside(to, end))).collect::<Vec<_>>();
     #[cfg(test)]
     if let Some(hook) = BEFORE_PLACE.take() {
         hook();
@@ -427,8 +436,10 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
     if moved.is_err() {
         if fresh {
             remove_unwritten(to);
-            for dir in documents.iter().filter(|_| is_gone(to)) {
-                let _ = fs::remove_dir_all(dir);
+            if let Some(file) = place_of(to).ok().filter(|file| is_gone(file)) {
+                for end in documents {
+                    let _ = fs::remove_dir_all(beside(&file, end));
+                }
             }
         }
         take_place(to);
@@ -442,18 +453,17 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
 /// The calendar and contacts documents of the mailbox at `from`, beside the one at `to` as well: a change that
 /// waits to go to its server is written into the one it was made in. One that can't be copied is asked for again.
 fn copy_documents(from: &Path, to: &Path) {
-    let (Ok(was), Ok(is)) = (own_vault(from), own_vault(to)) else { return };
-    // (Not from another's folder.)
-    if out_of_reach(from) {
-        return;
-    }
     crate::dav_raw::settle();
-    let (src, dst) = (dav_dir(from), dav_dir(to));
-    if src != dst
-        && let Err(e) = while_form_stays(|| crate::dav_raw::copy_all(&src, &dst, was.as_deref(), is.as_deref()))
-    {
-        log::warn!("{}: not every document could be copied ({e})", dst.display());
-    }
+    while_form_stays(|| {
+        // (Neither from another's folder nor into one.)
+        let (Ok((from, was)), Ok((to, is))) = (kept_at(from), kept_at(to)) else { return };
+        let (src, dst) = (dav_dir_at(&from), dav_dir_at(&to));
+        if src != dst
+            && let Err(e) = crate::dav_raw::copy_all(&src, &dst, was.as_deref(), is.as_deref())
+        {
+            log::warn!("{}: not every document could be copied ({e})", dst.display());
+        }
+    });
 }
 
 /// Why an encrypted mailbox isn't saved over a file that isn't.
@@ -546,17 +556,30 @@ fn get_moved(path: &Path, was: &Path, r: &Ref) -> Option<Vec<u8>> {
 ///
 /// Of a mailbox that is open here it is the file it was opened from, or first saved to, whatever its name
 /// leads to by now ([`standing`]): what is beside it stays the mailbox's own. While that is another place, it is
-/// where the file really is, as far as that is known ([`away_at`]): it is looked for at this moment. Whoever
-/// writes or removes something there asks [`out_of_reach`] as well.
+/// where the file really is, as far as that is known ([`away_at`]): it is looked for at this moment.
+///
+/// For reading, and for saying where it is. Whoever writes, renames or removes something there asks [`place_of`].
 pub(crate) fn resolve(path: &Path) -> PathBuf {
-    let key = key_of(path);
-    let is_open = lock(places()).get(&key).is_some_and(|place| place.open);
-    if is_open {
-        let _ = standing(path);
-    }
-    let known = |place: &Place| place.away.clone().or_else(|| place.led.clone()).unwrap_or_else(|| path.to_path_buf());
-    let known = lock(places()).get(&key).filter(|place| place.open).map(known);
-    known.unwrap_or_else(|| resolve_now(path))
+    let Some(place) = lock(places()).get(&key_of(path)).filter(|place| place.open).cloned() else { return resolve_now(path) };
+    seen_at(path).unwrap_or_else(|away| away.or(place.led).unwrap_or_else(|| path.to_path_buf()))
+}
+
+/// Where the mailbox at `path` is, for whoever writes, renames or removes something beside it: found by the one
+/// look that also says that it can be. An error while its name leads to another place and it isn't known where it
+/// is: what is beside that name is another mailbox's.
+///
+/// (The file itself is written only where [`standing`] says.)
+pub(crate) fn place_of(path: &Path) -> Result<PathBuf, String> {
+    seen_at(path).or_else(|away| away.ok_or_else(|| crate::io::elsewhere_text().to_string()))
+}
+
+/// Where whoever works on the mailbox at `path` on a thread of its own finds it from now on, whatever its name
+/// is made to lead to (#3111): the file, as the disk spells it. While its name leads to another place already,
+/// that name, by which it is known here: what the name leads to is never taken for the mailbox.
+pub(crate) fn settled_at(path: &Path) -> PathBuf {
+    let Ok(file) = standing(path) else { return key_of(path) };
+    let known = lock(places()).get(&key_of(path)).map(|place| place.full.clone());
+    known.unwrap_or_else(|| seal::full_now(&file))
 }
 
 /// [`resolve`], as the disk has it at this moment.
@@ -590,7 +613,7 @@ fn leads_to(path: &Path) -> PathBuf {
 }
 
 /// The file a mailbox path stood for when it was opened, or chosen for a mailbox to be kept in.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Place {
     /// What it is found under: its path, and that path with its folder resolved ([`crate::dav_raw::place`]) as
     /// it was then.
@@ -695,16 +718,37 @@ fn real_file(file: &Path) -> Option<PathBuf> {
 
 /// The mailbox at `path` is the file `file` from now on ([`standing`]); `open`: the one that is open here.
 fn stands_at(path: &Path, file: &Path, open: bool) {
-    let (led, real) = ((file != path).then(|| file.to_path_buf()), real_file(file));
-    let folder = real.as_deref().and_then(Path::parent).and_then(folder_id);
-    let keys = [key_of(path), crate::dav_raw::place(path)];
-    set_place(Place { keys, led, real, full: seal::full_now(file), open, folder, away: None, sought: None });
+    set_place(Place::now(path, file, open));
+}
+
+impl Place {
+    fn now(path: &Path, file: &Path, open: bool) -> Place {
+        let (led, real) = ((file != path).then(|| file.to_path_buf()), real_file(file));
+        let folder = real.as_deref().and_then(Path::parent).and_then(folder_id);
+        let keys = [key_of(path), crate::dav_raw::place(path)];
+        Place { keys, led, real, full: seal::full_now(file), open, folder, away: None, sought: None }
+    }
 }
 
 fn set_place(place: Place) {
     let mut places = lock(places());
     for key in place.keys.clone() {
         places.insert(key, place.clone());
+    }
+}
+
+/// `new` noted instead of `was`; not over what somebody else noted since `was` was looked at.
+fn instead_of(was: &Place, new: Place) {
+    let mut places = lock(places());
+    let old: Vec<&PathBuf> = was.keys.iter().filter(|key| places.get(*key) == Some(was)).collect();
+    if old.is_empty() {
+        return;
+    }
+    for key in old {
+        places.remove(key);
+    }
+    for key in new.keys.clone() {
+        places.insert(key, new.clone());
     }
 }
 
@@ -745,15 +789,12 @@ pub fn leads_nowhere(path: &Path) -> Option<PathBuf> {
 
 /// Whether the mailbox at `path` is out of reach: its name leads to another place, and where it is isn't known.
 pub(crate) fn out_of_reach(path: &Path) -> bool {
-    is_elsewhere(path) && away_at(path).is_none()
+    place_of(path).is_err()
 }
 
 /// Where the open mailbox at `path` really is while its name leads to another place, when that is known.
 pub fn away_at(path: &Path) -> Option<PathBuf> {
-    if !is_elsewhere(path) {
-        return None;
-    }
-    lock(places()).get(&key_of(path)).and_then(|place| place.away.clone())
+    seen_at(path).err().flatten()
 }
 
 /// The mailbox at `path` isn't the one that is open here any more: another took its place.
@@ -793,13 +834,19 @@ pub(crate) fn chosen_anew(path: &Path) {
 /// may be another by now, as a program that keeps folders in step replaces it.
 ///
 /// (Its folder, moved, with a link where it was, or called by its name in other letters, is its folder still.)
-fn standing(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn standing(path: &Path) -> Result<PathBuf, String> {
+    seen_at(path).map_err(|_| crate::io::elsewhere_text().to_string())
+}
+
+/// The one look at where the mailbox at `path` is: [`standing`]; or, when its path leads to another place, where
+/// it was found, if it was.
+fn seen_at(path: &Path) -> Result<PathBuf, Option<PathBuf>> {
     let (key, now) = (key_of(path), resolve_now(path));
     // (The disk is asked with no lock held: one that doesn't answer stops nobody else.)
     let Some(place) = lock(places()).get(&key).cloned() else { return Ok(now) };
     let note = |away: Option<PathBuf>, sought: Option<SystemTime>| {
         if place.away != away || place.sought != sought {
-            set_place(Place { away, sought, ..place.clone() });
+            instead_of(&place, Place { away, sought, ..place.clone() });
         }
     };
     // (With its folder gone for now, writing there says so itself.)
@@ -810,13 +857,13 @@ fn standing(path: &Path) -> Result<PathBuf, String> {
     }
     if was.file_name() == is.file_name() && place.folder.is_some() && is.parent().and_then(folder_id) == place.folder {
         seal::moved(&place.full, &seal::full_now(&now));
-        stands_at(path, &now, place.open);
+        instead_of(&place, Place::now(path, &now, place.open));
         return Ok(now);
     }
     let mut sought = place.sought;
     let away = found_again(was, place.folder, place.away.as_deref(), &mut sought);
-    note(away, sought);
-    Err(crate::io::elsewhere_text().to_string())
+    note(away.clone(), sought);
+    Err(away)
 }
 
 /// While the open mailbox at `path` can't be looked at, for its name leads to another place or its folder isn't
@@ -2152,18 +2199,21 @@ fn put(dir: &Path, r: &Ref, bytes: &[u8]) -> std::io::Result<bool> {
     put_over(dir, r, bytes, false)
 }
 
+/// Whether `file`, in the folder of two digits `sub`, is content of ours of `len` bytes, as far as a look at it says:
+/// a plain file, in a folder of its own. (Through a link in that folder's place it is somebody else's, and isn't
+/// read.)
+fn is_content(sub: &Path, file: &Path, len: u64) -> bool {
+    fs::symlink_metadata(sub).is_ok_and(|m| m.file_type().is_dir())
+        && fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == len)
+}
+
 /// [`put`]; `doubted`: the file was found missing or damaged before, so one that is there is this
 /// content only when it reads as it, and is written over otherwise.
 fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result<bool> {
     let vault = seal::of_dir(dir)?;
     let (sub, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
     let stored = stored_len(vault.as_deref(), r.len);
-    // (In a folder of its own: through a link in its place it is somebody else's.)
-    let there = |file: &Path| {
-        !fs::symlink_metadata(&sub).is_ok_and(|m| !m.is_dir())
-            && fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored)
-            && (!doubted || get_loose(dir, r).is_some())
-    };
+    let there = |file: &Path| is_content(&sub, file, stored) && (!doubted || get_loose(dir, r).is_some());
     if there(&file) {
         let renewed = open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now()));
         if renewed.is_ok() {
@@ -2212,8 +2262,8 @@ fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result
 pub fn stash(path: &Path, hash: &Digest, bytes: &[u8]) -> Result<ContentRef, String> {
     let r = Ref { hash: *hash, len: bytes.len() as u64 };
     while_form_stays(|| {
-        kept_with(path)?;
-        stash_in(path, &blob_dir(&resolve(path)), &r, bytes)
+        let (file, _) = kept_at(path)?;
+        stash_in(path, &blob_dir(&file), &r, bytes)
     })
 }
 
@@ -2298,8 +2348,8 @@ fn kept_on_disk(mailbox: &Mailbox, headers: bool) -> HashSet<Ref> {
 }
 
 fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
-    let (sealed, sealed_there) = (own_vault(from)?, own_vault(to)?);
-    let (from, to) = (resolve(from), resolve(to));
+    let (from, sealed) = (resolve(from), own_vault(from)?);
+    let (to, sealed_there) = kept_at(to)?;
     // (Sealed with the same key, or neither sealed: the files are the same there as here.)
     let same = sealed.as_ref().map(|v| v.id()) == sealed_there.as_ref().map(|v| v.id());
     let (src, dst) = (blob_dir(&from), blob_dir(&to));
@@ -2317,17 +2367,14 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
     }
     let mut copied = 0usize;
     for r in wanted {
-        let (Some((_, from_file)), Some((sub, to_file))) = (blob_path(&src, &r.hash), blob_path(&dst, &r.hash)) else { continue };
-        let there = |f: &Path, sealed: &Option<Arc<seal::Vault>>| {
-            fs::symlink_metadata(f).is_ok_and(|m| m.file_type().is_file() && m.len() == stored_len(sealed.as_deref(), r.len))
-        };
-        if there(&to_file, &sealed_there) {
+        let (Some((from_sub, from_file)), Some((sub, to_file))) = (blob_path(&src, &r.hash), blob_path(&dst, &r.hash)) else { continue };
+        if is_content(&sub, &to_file, stored_len(sealed_there.as_deref(), r.len)) {
             continue;
         }
         // Only a plain file of the right length is content of ours; a link is never followed. A
         // header block in a pack there (#1376) becomes a file of its own here, which the first
         // whole rewrite of that mailbox moves into its own pack.
-        if !same || !there(&from_file, &sealed) {
+        if !same || !is_content(&from_sub, &from_file, stored_len(sealed.as_deref(), r.len)) {
             if let Some(bytes) = pack::read(&src, &r).or_else(|| if same { None } else { get_loose(&src, &r) }) {
                 put(&dst, &r, &bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
                 copied += 1;
@@ -2363,11 +2410,8 @@ fn is_gone(path: &Path) -> bool {
 /// file). Only folders of two hex digits with files of our names in them go; anything else
 /// stays, and so does everything when the mailbox file exists.
 pub fn remove_unwritten(path: &Path) -> usize {
-    let file = resolve(path);
     // (Nor from another's folder.)
-    if out_of_reach(path) || fs::symlink_metadata(&file).is_ok() {
-        return 0;
-    }
+    let Some(file) = place_of(path).ok().filter(|file| fs::symlink_metadata(file).is_err()) else { return 0 };
     let dir = blob_dir(&file);
     // A link is somebody else's folder: it is never followed or removed.
     if fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -4217,12 +4261,32 @@ pub fn load_all(path: &Path, mailbox: &mut Mailbox) -> Result<usize, String> {
     Ok(n)
 }
 
-/// Message `m` (`id` in the mailbox kept at `path`) without the content of it that is in memory
+/// Where the mailbox at a path keeps its content, for [`evictable`]: looked at once for the messages that are let go
+/// of together.
+pub struct KeptNow {
+    path: PathBuf,
+    file: PathBuf,
+    dir: PathBuf,
+    vault: Option<Arc<seal::Vault>>,
+}
+
+impl KeptNow {
+    /// `None` while its content can't be read.
+    pub fn of(path: &Path) -> Option<KeptNow> {
+        let file = resolve(path);
+        let dir = blob_dir(&file);
+        let vault = seal::of_dir(&dir).ok()?;
+        Some(KeptNow { path: path.to_path_buf(), file, dir, vault })
+    }
+}
+
+/// Message `m` (`id` in the mailbox that is `kept` so) without the content of it that is in memory
 /// and safely on disk: the parts the mailbox file names for it, as they are, which a sweep
 /// leaves alone. Each becomes named on the message again, to be read when it is next wanted.
 /// `None` when nothing of it can go (not saved yet, changed since, or the file is busy being
 /// written: the caller doesn't wait for the disk).
-pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
+pub fn evictable(kept: &KeptNow, id: Id, m: &Message) -> Option<Message> {
+    let KeptNow { path, file, dir, vault } = kept;
     let shared = shared(path);
     let mut st = match shared.state.try_lock() {
         Ok(st) => st,
@@ -4230,22 +4294,19 @@ pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
         Err(std::sync::TryLockError::WouldBlock) => return None,
     };
     let st = &mut *st;
-    if !st.stamp.as_ref().is_some_and(|s| s.still(&resolve(path))) {
+    if !st.stamp.as_ref().is_some_and(|s| s.still(file)) {
         return None;
     }
     let parts = &st.disk.as_ref()?.messages.get(&id)?.parts;
     // A part is let go of only when its file is there: a save leaves out one a virus scanner
     // refused or took away (#1311), and the copy in memory is then the only one. So it is of one
     // whose file is known to be damaged.
-    let dir = blob_dir(&resolve(path));
-    let vault = seal::of_dir(&dir).ok()?;
     let found_lost = lock(&shared.lost);
     let lost = &st.lost;
     let there = |r: &Ref| {
         !lost.contains(&r.hash)
             && !found_lost.contains(&r.hash)
-            && blob_path(&dir, &r.hash)
-                .is_some_and(|(_, file)| fs::symlink_metadata(file).is_ok_and(|f| f.is_file() && f.len() == stored_len(vault.as_deref(), r.len)))
+            && blob_path(dir, &r.hash).is_some_and(|(sub, file)| is_content(&sub, &file, stored_len(vault.as_deref(), r.len)))
     };
     let mut lean = Message::clone(m);
     let mut kept = m.kept.as_deref().copied().unwrap_or_default();
@@ -5075,6 +5136,8 @@ thread_local! {
     static BEFORE_SAVE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, between the look whether anything is at a new place and that place being noted.
     static BEFORE_PLACE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// The same, when a whole save has written the content, before the file as it was is kept.
+    static BEFORE_KEEPING: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// How many times a folder was looked through for one that was moved ([`found_again`]).
     static SOUGHT: Cell<usize> = const { Cell::new(0) };
 }
@@ -5507,6 +5570,14 @@ fn compact_with(
     // The header blocks, those an opening put beside the file unflushed among them, flushed
     // before the file names them.
     pack.sync().map_err(|e| format!("{}: the header lines couldn't be written ({e})", dir.display()))?;
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_KEEPING.take() {
+        hook();
+    }
+    // (That took its time, and what follows goes by names beside the file.)
+    if is_exchanged(path) {
+        return Err(crate::io::elsewhere_text().to_string());
+    }
     // Before a newer format than the file's is first written over it: the file as it was, for
     // the MailCraft before this one (`store_before`).
     if !legacy {

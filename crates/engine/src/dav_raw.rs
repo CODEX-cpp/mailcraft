@@ -181,8 +181,8 @@ impl Folder {
     /// `None`: an encrypted mailbox whose key isn't here, or a file that can't be read. Nothing is
     /// kept then, and nothing removed.
     fn now(&self) -> Option<Now> {
-        let vault = crate::store::kept_with(&self.mailbox).ok()?;
-        let root = crate::store::dav_dir(&self.mailbox);
+        let (file, vault) = crate::store::kept_at(&self.mailbox).ok()?;
+        let root = crate::store::dav_dir_at(&file);
         let dir = self.place.split('/').fold(root.clone(), |dir, part| dir.join(part));
         Some(Now { root, dir, vault })
     }
@@ -774,10 +774,10 @@ pub fn drop_all(mailbox: &Path, account: Id) {
     let mailbox = mailbox.to_path_buf();
     writer::run(Box::new(move || {
         crate::store::while_form_stays(|| {
-            let root = crate::store::dav_dir(&mailbox);
-            if crate::store::out_of_reach(&mailbox) {
-                return record(&mailbox, root, &std::io::Error::other("it is another mailbox's"));
-            }
+            let Ok(file) = crate::store::place_of(&mailbox) else {
+                return record(&mailbox, crate::store::dav_dir(&mailbox), &std::io::Error::other("it is another mailbox's"));
+            };
+            let root = crate::store::dav_dir_at(&file);
             match root_state(&root) {
                 Ok(Root::Folder) => let_go(&mailbox, &root, &account.to_string()),
                 Ok(Root::Missing) => {}
@@ -812,10 +812,8 @@ pub fn retry_removals(mailbox: &Path) {
     let mailbox = mailbox.to_path_buf();
     writer::run(Box::new(move || {
         // (What is there then is another mailbox's.)
-        if crate::store::out_of_reach(&mailbox) {
-            return;
-        }
-        let root = crate::store::dav_dir(&mailbox);
+        let Ok(file) = crate::store::place_of(&mailbox) else { return };
+        let root = crate::store::dav_dir_at(&file);
         match root_state(&root) {
             Ok(Root::Folder) => {}
             Ok(_) => return,

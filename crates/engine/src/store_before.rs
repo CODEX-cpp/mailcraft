@@ -142,11 +142,13 @@ fn kept_beside(path: &Path, what: &str) -> Vec<PathBuf> {
 /// Going back from the program of `version`: when it kept the mailbox file at `path` before it
 /// changed its format, that takes the file's place again and the newer file is kept as
 /// `<file>.after-<version>`. Whether there was one to put back. Call it only once nothing will
-/// write the mailbox any more.
+/// write the mailbox any more. An error while its path leads to another place than when it was opened: what is
+/// there is another mailbox's.
 pub fn put_back(path: &Path, version: &str) -> io::Result<bool> {
     if !safe(version) {
         return Ok(false);
     }
+    let path = &crate::store::standing(path).map_err(io::Error::other)?;
     let (Some(before), Some(after)) = (named(path, BEFORE, version), named(path, AFTER, version)) else { return Ok(false) };
     if !fs::symlink_metadata(&before).is_ok_and(|m| m.is_file()) {
         return Ok(false);

@@ -1007,18 +1007,17 @@ pub(super) fn restart(path: &Path) {
 
 /// Have [`Note`] say what the encrypted mailbox opened at `path` leaves nothing else to tell by: that
 /// it is encrypted, which ends an earlier yes to one in the clear, and the link it was opened through.
-/// With `write` false, only whether there is something to write.
-fn remember(path: &Path, write: bool) -> bool {
-    let file = resolve(path);
+/// `file` is where it is ([`place_of`]). With `write` false, only whether there is something to write.
+fn remember(path: &Path, file: &Path, write: bool) -> bool {
     // (Not of one whose key isn't here: nothing about it changes.)
-    if !matches!(header_of(&file), Ok(Some(Some(_)))) || vault_of(&file).is_err() {
+    if !matches!(header_of(file), Ok(Some(Some(_)))) || vault_of(file).is_err() {
         return false;
     }
-    lock(&ACCEPTED).remove(&file);
-    let (note, link) = (Note::read(&file), link_line(path, &file));
+    lock(&ACCEPTED).remove(file);
+    let (note, link) = (Note::read(file), link_line(path, file));
     let due = note.plain || !note.sealed || link.as_ref().is_some_and(|link| !note.links.contains(link) && note.links.len() < NOTE_LINKS);
     if due && write {
-        let noted = Note::change(&file, |note| {
+        let noted = Note::change(file, |note| {
             note.plain = false;
             note.sealed = true;
             note.link(link);
@@ -1755,7 +1754,8 @@ fn forget_plain(file: &Path) {
 ///
 /// The mailbox has its new form already: nothing here says that it hasn't. (An error is a test's.)
 fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, keep: &Keep, watch: &mut Watch<'_>) -> Result<Vec<PathBuf>, String> {
-    let file = &resolve(path);
+    // (Exchanged since it was written: what is left of the old form is wherever its folder is now.)
+    let Ok(file) = &place_of(path) else { return Ok(vec![from.content.clone(), from.documents.clone()]) };
     // (First: with `<file>.converting` gone, a mailbox in the clear with encrypted content beside it
     // is one put in another's place, unless this says otherwise. So that file stays without it.)
     let noted = note_change(file, encrypted.is_some());
@@ -1819,10 +1819,15 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
 }
 
 /// Have it remembered that what is beside the mailbox `file` doesn't fit it, and is only moved aside
-/// from here on ([`Marker::void`]).
+/// from here on ([`Marker::void`]). Not beside a file its path only leads to now: that is another mailbox's.
 fn leave_alone(file: &Path) {
+    if is_exchanged(file) {
+        return;
+    }
+    // (Either says it: one that can't be written doesn't keep the other from it.)
     let voided = Marker::add(file, &format!("{VOID}\n")).map_err(io_error);
-    if let Err(e) = voided.and(Note::change(file, |note| note.unsure = true)) {
+    let noted = Note::change(file, |note| note.unsure = true);
+    if let Err(e) = voided.and(noted) {
         log::warn!("{}: that what is beside it doesn't fit it couldn't be noted ({e})", file.display());
     }
 }
@@ -1938,8 +1943,7 @@ fn other_form(file: &Path, sealed: bool) -> Form {
 /// content, document or copy is removed.** Not while another program holds the mailbox: that one may
 /// be converting it at this moment. And have it remembered that the mailbox is encrypted ([`remember`]).
 pub(super) fn look_beside(path: &Path) {
-    // (Out of reach, what has its name is another mailbox's.)
-    if out_of_reach(path) || (!unfinished(path) && !remember(path, false)) {
+    if !is_due(path) {
         return;
     }
     let Ok(ours) = crate::mailbox_lock::share(path) else {
@@ -1948,17 +1952,23 @@ pub(super) fn look_beside(path: &Path) {
     };
     let shared = shared(path);
     let _held = lock(&shared.state);
-    look(path, ours.is_some());
+    // (Looked at again: a save may have been waited for.)
+    let Ok(file) = &place_of(path) else { return };
+    look(file, ours.is_some());
     // (Where there are no locks to be had, another program may be changing the note.)
     if ours.is_some() {
-        remember(path, true);
+        remember(path, file, true);
     }
 }
 
-/// [`look_beside`], for who has its state and, when it is `locked`, the mailbox's lock (there may be
-/// no locks to be had: then what may still be being written isn't noted as given up).
-fn look(path: &Path, locked: bool) {
-    let file = &resolve(path);
+/// Whether there is anything for [`look_beside`] to do. (Out of reach, what has its name is another mailbox's.)
+fn is_due(path: &Path) -> bool {
+    place_of(path).is_ok_and(|file| is_unfinished(&file) || remember(path, &file, false))
+}
+
+/// [`look_beside`], of the mailbox file `file`, for who has its state and, when it is `locked`, the mailbox's
+/// lock (there may be no locks to be had: then what may still be being written isn't noted as given up).
+fn look(file: &Path, locked: bool) {
     let Some(marker) = Marker::read(file) else { return };
     // Only beside a mailbox that opens: one whose key isn't here is left as it is.
     let Ok(vault) = vault_of(file) else { return };
@@ -2033,7 +2043,7 @@ fn drop_void(file: &Path, marker: &Marker) {
 /// run`, for one it only reads), nor where there are no locks to be had: a window's start does it
 /// there.
 pub(crate) fn look_later(path: &Path) {
-    if (unfinished(path) || remember(path, false))
+    if is_due(path)
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {
         let path = path.to_path_buf();
@@ -2089,7 +2099,7 @@ pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
     let shared = shared(path);
     let _held = lock(&shared.state);
     let sealed = vault_of(file)?.is_some();
-    look(path, ours.is_some());
+    look(file, ours.is_some());
     let Some(marker) = Marker::read(file) else {
         return if left_behind(path).is_empty() { Ok(Vec::new()) } else { Err(UNFIT.into()) };
     };
@@ -2175,7 +2185,11 @@ pub fn folders_aside(path: &Path) -> Vec<PathBuf> {
 /// Whether part of what the mailbox at `path` was before its encryption changed is still beside it:
 /// for a window to say.
 pub fn unfinished(path: &Path) -> bool {
-    fs::symlink_metadata(beside(&resolve(path), CONVERTING)).is_ok()
+    is_unfinished(&resolve(path))
+}
+
+fn is_unfinished(file: &Path) -> bool {
+    fs::symlink_metadata(beside(file, CONVERTING)).is_ok()
 }
 
 #[cfg(test)]

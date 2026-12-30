@@ -695,3 +695,35 @@ fn unchanged_mailbox_paths_do_not_need_another_lock_lookup() {
     let _ = std::fs::remove_dir_all(previous.parent().unwrap());
     assert_eq!(before, after, "no additional lock identity lookups on unchanged frames");
 }
+
+/// The window tells later starts of itself beside its mailbox: closing, or going on to another mailbox, it takes away
+/// what it wrote there and not what another window did, in a folder that has the name of its own by then.
+#[cfg(unix)]
+#[test]
+fn what_another_window_tells_of_itself_stays() {
+    for closes in [true, false] {
+        let mailbox = temp_mailbox(if closes { "others-close" } else { "others-follow" });
+        let dir = mailbox.parent().unwrap().to_path_buf();
+        let (mine, theirs) = (dir.join("mine"), dir.join("theirs"));
+        for d in [&mine, &theirs] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let guard = first_of(start(&mine.join("m.mailcraft"), &[]));
+        assert!(mine.join("m.mailcraft.instance").is_file());
+        std::fs::write(theirs.join("m.mailcraft.instance"), "another window").unwrap();
+        std::fs::rename(&mine, dir.join("mine (old)")).unwrap();
+        std::os::unix::fs::symlink(&theirs, &mine).unwrap();
+        if closes {
+            guard.close();
+        } else {
+            let other = dir.join("other.mailcraft");
+            assert!(guard.claimer().claim(&other));
+            guard.follow(Some(&other), None);
+            assert!(beside(&other, "instance").is_file());
+            guard.close();
+            assert!(!beside(&other, "instance").exists(), "its own goes");
+        }
+        assert_eq!(std::fs::read(theirs.join("m.mailcraft.instance")).unwrap(), b"another window");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

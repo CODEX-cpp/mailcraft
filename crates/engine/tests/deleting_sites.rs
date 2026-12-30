@@ -10,9 +10,16 @@
 //! never a link (`crates/engine/src/store_linked_files_tests.rs`); a new one is made by
 //! `store::create_private` or `store::write_atomic`.
 //!
+//! And so is every place that asks where a mailbox or a part of it is (`store::resolve`, `canonicalize`, the names
+//! of its folders), and every one that renames, makes or opens something: whoever writes, renames or removes beside
+//! a mailbox gets its place from `store::place_of` (the mailbox file's own from `store::standing`), which look and
+//! say no by themselves, at that moment. `store::resolve` is for reading. A new way that comes in with a merge fails
+//! here until somebody looked at which of them it needs, and it has a row in
+//! `whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone`
+//! (`crates/engine/src/store_linked_files_tests.rs`).
+//!
 //! It counts calls written out (`fs::remove_file(…)`, `OpenOptions::new(…)`) and no more: it doesn't see a
-//! file renamed over another (`fs::rename`, which takes a link's place and never follows it), or a function
-//! handed on by its name.
+//! function handed on by its name, nor one call exchanged for another of the same list.
 
 use std::path::{Path, PathBuf};
 
@@ -47,7 +54,7 @@ const REMOVING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/opened_files.rs", 2, "the folder of opened attachments, looked at first"),
     ("apps/mailcraft/src/picture_cache.rs", 8, "the cache's own folder, looked at first"),
     ("apps/mailcraft/src/self_update.rs", 19, "the update's folders and files, by name"),
-    ("apps/mailcraft/src/single_instance.rs", 3, "the file that tells of this window, by name"),
+    ("apps/mailcraft/src/single_instance.rs", 2, "a file that tells of a window: this one's as far as it says so, or one nobody answers at"),
     ("apps/mailcraft/src/wipe.rs", 7, "all of MailCraft's data, each root looked at first"),
     // Tests, in files of their own that aren't called so.
     ("apps/mailcraft/src/ews_mail_flow.rs", 1, "a test"),
@@ -113,7 +120,7 @@ const WRITES: &[&str] = &[
 
 /// The file, how many calls of [`WRITES`] it has outside its tests, and which way each is, as the table names it.
 const WRITING: &[(&str, usize, &str)] = &[
-    ("crates/engine/src/store.rs", 3, "save; save_within; and what both call, itself"),
+    ("crates/engine/src/store.rs", 2, "save; save_within"),
     ("crates/engine/src/cmd/file.rs", 6, "before another; elsewhere (2); unsaved; file.save; save as"),
     ("crates/engine/src/cmd/graph_switch.rs", 1, "backup"),
     ("crates/mobile/src/keep.rs", 1, "save"),
@@ -121,6 +128,95 @@ const WRITING: &[(&str, usize, &str)] = &[
     ("crates/ui-egui/src/lib.rs", 6, "saver (5); unsaved"),
     ("apps/mailcraft/src/main.rs", 1, "backup"),
     ("apps/mailcraft/src/graph_mail_flow.rs", 1, "save, in a test"),
+];
+
+/// What says where a mailbox file is.
+const WHERE: &[&str] = &["store::resolve(", "store::resolved(", "canonicalize("];
+
+/// The file, how many calls of [`WHERE`] it has outside its tests, and what each is for.
+const LOOKING: &[(&str, usize, &str)] = &[
+    ("apps/mailcraft-cli/src/main.rs", 2, "whose lock it is, compared"),
+    ("apps/mailcraft/src/attachment_render.rs", 1, "a picture to be read"),
+    ("apps/mailcraft/src/key_holders/pkcs11.rs", 1, "a module's name, compared"),
+    ("apps/mailcraft/src/single_instance.rs", 2, "the mailbox a start names, before it is open; a lock's name, compared"),
+    ("apps/mailcraft/src/wipe.rs", 2, "two names compared"),
+    ("crates/engine/src/dav_raw.rs", 3, "where a mailbox is as it is opened; two folders compared"),
+    ("crates/engine/src/io.rs", 2, "two names compared"),
+    ("crates/engine/src/mailbox_lock.rs", 2, "the name of the lock file, beside the mailbox as it is found at that moment"),
+    ("crates/engine/src/store.rs", 3, "where a name leads as it is opened; a folder's own place, compared"),
+    ("crates/engine/src/store_convert.rs", 3, "two names compared; a disk"),
+    ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
+    ("crates/engine/src/test_support.rs", 1, "a test's"),
+    ("crates/mcp/src/files.rs", 3, "the folder an agent may use"),
+    ("crates/ui-egui/src/data_removal.rs", 1, "two names compared"),
+    ("crates/ui-egui/src/unconfirmed.rs", 1, "a name compared"),
+];
+
+/// The same in the store's own files (`crates/engine/src/store*.rs`), which call them by their bare names; each look
+/// that may write, and how often it is read only.
+const IN_STORE: &[&str] = &["resolve(", "resolve_now(", "canonicalize("];
+const LOOKING_IN_STORE: &[(&str, usize, &str)] = &[
+    ("crates/engine/src/store.rs", 28, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
+    ("crates/engine/src/store_convert.rs", 17, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
+    ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
+];
+
+/// What names a part of a mailbox beside its file.
+const PARTS: &[&str] = &["blob_dir(", "dav_dir(", "dav_dir_at(", "words_file(", "words_file_at(", "half_brought("];
+
+/// The file, how many calls of [`PARTS`] it has outside its tests, and where the mailbox file comes from.
+const NAMING: &[(&str, usize, &str)] = &[
+    ("crates/engine/src/dav_raw.rs", 8, "by place_of or kept_at; bring, of the file being opened; and to say which folder is in the way"),
+    ("crates/engine/src/store.rs", 37, "of the file standing gives, or place_of; to read, of the one resolve gives"),
+    ("crates/engine/src/store_convert.rs", 1, "of the file standing gives"),
+    ("crates/engine/src/store_stream.rs", 2, "by kept_at; of the file being opened"),
+    ("crates/engine/src/test_support.rs", 1, "a test's"),
+    ("crates/engine/src/words.rs", 3, "the index's own (settled_at), which keeps_words asks about; by place_of"),
+];
+
+/// What renames something, makes a file or a folder, or opens a plain file.
+const MAKES: &[&str] = &[
+    "fs::rename(",
+    "create_private(",
+    "create_private_replacing(",
+    "create_private_dir_all(",
+    "open_own(",
+    "open_single(",
+    "make_dir(",
+    "make_blob_dir(",
+    "own_dir(",
+    "own_sub(",
+    "create_dir(",
+    "create_dir_all(",
+    "DirBuilder::new(",
+];
+
+/// The file, how many calls of [`MAKES`] it has outside its tests, and where each gets its name.
+const MAKING: &[(&str, usize, &str)] = &[
+    ("apps/mailcraft/src/control_server.rs", 1, "the folder of the key file"),
+    ("apps/mailcraft/src/desktop_icons.rs", 1, "the desktop's icons"),
+    ("apps/mailcraft/src/ews_mail_flow.rs", 1, "a test"),
+    ("apps/mailcraft/src/favorites_organisation_flow.rs", 1, "a test"),
+    ("apps/mailcraft/src/graph_mail_flow.rs", 1, "a test"),
+    ("apps/mailcraft/src/launch.rs", 1, "MailCraft's own data"),
+    ("apps/mailcraft/src/logging.rs", 3, "the logs, in MailCraft's own data"),
+    ("apps/mailcraft/src/main.rs", 3, "the settings and what couldn't be read there, in MailCraft's own data"),
+    ("apps/mailcraft/src/opened_files.rs", 2, "opened attachments, in the temporary folder"),
+    ("apps/mailcraft/src/picture_cache.rs", 7, "the pictures, in MailCraft's own data"),
+    ("apps/mailcraft/src/self_update.rs", 24, "the program and its updates"),
+    ("apps/mailcraft/src/single_instance.rs", 2, "the folder of a mailbox about to be opened; the file that tells of this window, read"),
+    ("apps/mailcraft/src/unconfirmed_flow.rs", 1, "a test"),
+    ("crates/engine/src/dav_raw.rs", 7, "in the folder kept_at or place_of gives; bring, of the file being opened"),
+    ("crates/engine/src/mailbox_lock.rs", 1, "the lock file"),
+    ("crates/engine/src/store.rs", 22, "these functions themselves; content, in the folder of standing or kept_at; a copy of the file, after a look"),
+    ("crates/engine/src/store_before.rs", 6, "copies beside the file standing gives"),
+    ("crates/engine/src/store_convert.rs", 5, "beside the file standing gives"),
+    ("crates/engine/src/store_pack.rs", 6, "in the folder it is given by a save"),
+    ("crates/engine/src/store_stream.rs", 5, "in the folder of kept_at, or of the file being opened"),
+    ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
+    ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
+    ("crates/net/src/update_download.rs", 2, "the download"),
+    ("crates/ui-egui/src/drag_out.rs", 1, "in the temporary folder"),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -147,11 +243,15 @@ fn count(text: &str, calls: &[&str]) -> usize {
     };
     let lines: Vec<&str> = text.lines().collect();
     let end = (0..lines.len()).find(|n| inline(&lines[*n..])).unwrap_or(lines.len());
-    // (`AtomicFile::create` makes a new file; a function's own name where it is made is no call.)
-    let in_line = |l: &&str| {
-        let l = if calls == OPENS { l.replace("AtomicFile::create(", "") } else { l.replace("fn write_atomic(", "") };
-        calls.iter().map(|call| l.matches(call).count()).sum::<usize>()
+    // (`AtomicFile::create` makes a new file; a function's own name where it is made is no call, nor is a name that
+    // ends in another's, nor a method `resolve` of something else.)
+    let is_call = |before: &str, call: &str| {
+        (call.starts_with('.') || !before.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+            && !before.ends_with("fn ")
+            && !(call == "File::create(" && before.ends_with("Atomic"))
+            && !(call == "resolve(" && before.ends_with('.'))
     };
+    let in_line = |l: &&str| calls.iter().map(|call| l.match_indices(call).filter(|(at, _)| is_call(&l[..*at], call)).count()).sum::<usize>();
     lines[..end].iter().filter(|l| !l.trim_start().starts_with("//")).map(in_line).sum()
 }
 
@@ -175,7 +275,30 @@ fn every_way_a_mailbox_is_written_is_in_the_table() {
     all_listed(WRITES, WRITING, "Add the way to the table");
 }
 
+const PLACE: &str = "Whoever writes, renames or removes beside a mailbox asks store::place_of (the mailbox file itself: \
+    store::standing) right before, and has a row in whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone";
+
+#[test]
+fn every_place_that_asks_where_a_mailbox_is_is_listed() {
+    all_listed(WHERE, LOOKING, PLACE);
+    listed_in(|file| file.starts_with("crates/engine/src/store"), IN_STORE, LOOKING_IN_STORE, PLACE);
+}
+
+#[test]
+fn every_place_that_names_a_part_of_a_mailbox_is_listed() {
+    all_listed(PARTS, NAMING, PLACE);
+}
+
+#[test]
+fn every_place_that_renames_or_makes_something_is_listed() {
+    all_listed(MAKES, MAKING, PLACE);
+}
+
 fn all_listed(calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {
+    listed_in(|_| true, calls, list, instead);
+}
+
+fn listed_in(which: impl Fn(&str) -> bool, calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let mut files = Vec::new();
     for top in ["crates", "apps"] {
@@ -187,7 +310,7 @@ fn all_listed(calls: &[&str], list: &[(&str, usize, &str)], instead: &str) {
     let mut found: Vec<(String, usize)> = files
         .iter()
         .map(|f| (f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), count(&std::fs::read_to_string(f).unwrap(), calls)))
-        .filter(|(_, n)| *n > 0)
+        .filter(|(f, n)| *n > 0 && which(f))
         .collect();
     let mut listed: Vec<(String, usize)> = list.iter().map(|(f, n, _)| (f.to_string(), *n)).collect();
     found.sort();

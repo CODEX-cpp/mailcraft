@@ -4670,7 +4670,9 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn lean_steps(&mut self, id: Id, old: &Arc<Message>) {
         let Some(path) = self.path.clone() else { return };
-        self.revise_step_messages(id, old, |m| if in_memory(m) == 0 { None } else { crate::store::evictable(&path, id, m) });
+        let kept = std::cell::OnceCell::new();
+        let kept = || kept.get_or_init(|| crate::store::KeptNow::of(&path)).as_ref();
+        self.revise_step_messages(id, old, |m| if in_memory(m) == 0 { None } else { crate::store::evictable(kept()?, id, m) });
     }
 
     /// Carry a change to the storage or classification of content into Undo and Redo without
@@ -4826,6 +4828,7 @@ impl Session {
             // letting go changes nothing they count.
             let seen = self.counts_seen.take();
             let counted = self.counts_caught_up(seen);
+            let kept = crate::store::KeptNow::of(&path);
             let mut tries = self.resident.len().min(EVICT_TRIES);
             while self.resident_bytes > self.loaded_budget && tries > 0 {
                 tries -= 1;
@@ -4835,7 +4838,11 @@ impl Session {
                     self.resident_bytes = self.resident_bytes.saturating_sub(bytes);
                     continue;
                 };
-                let lean = if id == keep || self.sel.messages.contains(&id) { None } else { crate::store::evictable(&path, id, m) };
+                let lean = if id == keep || self.sel.messages.contains(&id) {
+                    None
+                } else {
+                    kept.as_ref().and_then(|kept| crate::store::evictable(kept, id, m))
+                };
                 // A search under way has what it is looking for matched first: its body is
                 // about to be named only, and the list reads it after this.
                 // Within what is left of its budget: one it can't say of is left to the list,
@@ -4907,6 +4914,7 @@ impl Session {
             let mut next = from.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
             let mut left = most.max(1);
             let mut stopped = None;
+            let kept = crate::store::KeptNow::of(&path);
             loop {
                 let found = self
                     .mailbox
@@ -4914,7 +4922,7 @@ impl Session {
                     .range((next, std::ops::Bound::Unbounded))
                     // What is selected stays, as the budget's own eviction leaves it.
                     .find(|(id, m)| !keep.contains(id) && !self.sel.messages.contains(id) && may_go(m))
-                    .map(|(id, m)| (*id, crate::store::evictable(&path, *id, m)));
+                    .map(|(id, m)| (*id, kept.as_ref().and_then(|kept| crate::store::evictable(kept, *id, m))));
                 let Some((id, lean)) = found else { break };
                 next = std::ops::Bound::Excluded(id);
                 if let Some(lean) = lean {

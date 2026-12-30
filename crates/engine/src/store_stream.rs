@@ -178,8 +178,8 @@ fn write_blob(dir: &Path, r: &Ref, bytes: &[u8]) -> std::io::Result<()> {
     if super::seal::of_dir(dir)?.is_some() {
         return Err(std::io::Error::other("an encrypted mailbox's folder is in its place"));
     }
-    let (_, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
-    let there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == r.len);
+    let (sub, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
+    let there = |file: &Path| is_content(&sub, file, r.len);
     if there(&file) && super::open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now())).is_ok() {
         return Ok(());
     }
@@ -350,9 +350,8 @@ fn move_out(mut m: Message, keep: &mut dyn FnMut(Arc<Vec<u8>>) -> Result<Content
 /// out. After an error the messages are as they were. `written` keeps what was written here.
 pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -> Result<(), String> {
     let path = written.path.as_path();
-    let file = resolve(path);
     let done = while_form_stays(|| {
-        kept_with(path)?;
+        let (file, _) = kept_at(path)?;
         let dir = blob_dir(&file);
         make_blob_dir(&dir)?;
         Ok::<_, String>(fan_out(messages.len(), |i| {

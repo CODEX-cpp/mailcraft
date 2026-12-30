@@ -546,84 +546,341 @@ fn nothing_new_is_put_beside_a_mailbox_that_is_out_of_reach() {
     }
 }
 
-/// The folder of an open mailbox was exchanged, and the very next thing done is one that writes or removes
-/// something beside it: each looks where the mailbox is first, and none does it in the folder that has its name.
+/// Everything under `dir` with its bytes, a lock too.
+fn all_of(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    files(dir).into_iter().map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
+}
+
+/// The place of the mailbox at `path` as it was noted when it was opened: nothing was asked of it since.
+fn not_asked_since(path: &Path) {
+    let place = take_place(path).unwrap();
+    set_place(Place { away: None, sought: None, ..place });
+}
+
+/// The folder of an open mailbox, or its file, was exchanged, and the very next thing done is one that writes or
+/// removes something beside it: each looks where the mailbox is first, and none does it beside the one that has
+/// its name.
 #[test]
 fn whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone() {
     use crate::dav_raw::{self, Store};
     const HREF: &str = "/cal/a.ics";
-    type First = fn(&Path);
+    type First = fn(&crate::Session, &Path);
     // (As a session keeps it, from when it was opened.)
     fn opened_as(path: &Path) -> PathBuf {
         lock(places()).get(&key_of(path)).unwrap().keys[1].clone()
     }
     let ways: &[(&str, First)] = &[
-        ("stash", |path| drop(stash(path, &Digest::of(b"written ahead"), b"written ahead"))),
-        ("sweep", |path| drop(sweep(path, Duration::ZERO))),
-        ("forget", |path| {
+        ("stash", |_, path| drop(stash(path, &Digest::of(b"written ahead"), b"written ahead"))),
+        ("stash messages", |_, path| {
+            let mut new: Vec<Arc<Message>> = secret_mailbox(4).messages.values().cloned().collect();
+            drop(stash_messages(&Written::beside(path), &mut new));
+        }),
+        ("sweep", |_, path| drop(sweep(path, Duration::ZERO))),
+        ("forget", |_, path| {
             forget_when_saved(path, 1, [ContentRef { sha256: Digest::of(b"spare").bytes(), len: 5 }]);
             forget_due(path, 1);
         }),
-        ("take away what no mailbox names", |path| {
+        ("take away what no mailbox names", |_, path| {
             remove_unwritten(path);
         }),
-        ("documents: keep", |path| {
+        ("documents: keep", |_, path| {
             Store::open(path, 5).keep(HREF, "\"1\"", "BEGIN:VCALENDAR", 0, &std::collections::HashMap::new);
         }),
-        ("documents: drop one", |path| dav_raw::drop_one(path, 5, HREF)),
-        ("documents: drop all", |path| dav_raw::drop_all(path, 5)),
-        ("documents: drop all, by its place", |path| dav_raw::drop_all(&opened_as(path), 5)),
-        ("documents: sweep", |path| dav_raw::sweep(path, 5, &std::collections::HashSet::new())),
-        ("documents: try removals again", dav_raw::retry_removals),
-        ("words: remove", |path| drop(crate::words::remove(path))),
-        ("words: open", |path| drop(crate::words::Words::open(path, Vec::new()))),
-        ("look beside", convert::look_beside),
-        ("remove what is left", |path| drop(convert::remove_left(path))),
-        ("set it aside", |path| drop(convert::set_aside(path))),
-        ("encrypt", |path| {
+        ("documents: drop one", |_, path| dav_raw::drop_one(path, 5, HREF)),
+        ("documents: drop all", |_, path| dav_raw::drop_all(path, 5)),
+        ("documents: drop all, by its place", |_, path| dav_raw::drop_all(&opened_as(path), 5)),
+        ("documents: sweep", |_, path| dav_raw::sweep(path, 5, &std::collections::HashSet::new())),
+        ("documents: try removals again", |_, path| dav_raw::retry_removals(path)),
+        ("cards: keep", |_, path| {
+            crate::dav_cards::Cards::open(path, 5).keep(HREF, "\"1\"", "BEGIN:VCARD");
+        }),
+        ("cards: drop one", |_, path| crate::dav_cards::Cards::open(path, 5).drop_one(HREF)),
+        ("cards: sweep", |_, path| crate::dav_cards::sweep(path, 5, &std::collections::HashSet::new())),
+        ("words: remove", |_, path| drop(crate::words::remove(path))),
+        ("words: open", |s, path| {
+            let mut words = crate::words::Words::open(path, s.mailbox.messages.values().cloned().collect());
+            words.wait();
+            assert!(words.lock().is_some(), "it is kept in memory");
+        }),
+        ("look beside", |_, path| convert::look_beside(path)),
+        ("look later", |_, path| convert::look_later(path)),
+        ("remove what is left", |_, path| drop(convert::remove_left(path))),
+        ("set it aside", |_, path| drop(convert::set_aside(path))),
+        ("encrypt", |_, path| {
             let key = Sealed::new();
             drop(convert::encrypt(path, key.id, &key.key, &shown(path), &ConvertProgress::default()));
         }),
-        ("save", |path| drop(save(path, &secret_mailbox(1)))),
+        ("decrypt", |_, path| drop(convert::decrypt(path, &Default::default(), &ConvertProgress::default()))),
+        ("save", |_, path| drop(save(path, &secret_mailbox(1)))),
+        ("the content of another", |_, path| {
+            let other = path.ancestors().nth(2).unwrap().join("other.mailcraft");
+            save(&other, &secret_mailbox(2)).unwrap();
+            drop(copy_content(&other, path, &open(&other).unwrap().mailbox));
+        }),
+        ("the report of an import", |s, _| {
+            crate::import_pst::write_report(s, &crate::import_pst::report::Report { file: "old.pst".into(), ..Default::default() });
+        }),
+        ("backup", |s, path| {
+            if let Ok((to, copy)) = crate::cmd::graph_switch::prepare_backup(s, 1) {
+                drop(save_copy(path, &to, &copy));
+            }
+        }),
+        ("go back", |_, path| drop(crate::store_before::put_back(path, "9.9.9"))),
     ];
+    // (Whether this one is encrypted, and the other; and whether there is a mailbox there.)
+    let wrong = Mutex::new(Vec::new());
+    let kinds = [(false, false, true), (false, false, false), (true, false, true), (true, true, true)];
+    let one = |name: &str, first: First, how: Exchanged, (sealed, other_sealed, has_file): (bool, bool, bool)| {
+        let why = format!("{name}, {how:?}, encrypted: {sealed}, the other: {other_sealed}, a mailbox there: {has_file}");
+        let t = Temp::in_memory(&format!("own-first-{}-{how:?}-{sealed}-{other_sealed}-{has_file}", name.replace([' ', ':', ','], "-")));
+        let (key, other) = (Sealed::new(), Sealed::new());
+        let Some((s, theirs)) = exchanged(&t, how, sealed.then_some(&key), other_sealed.then_some(&other)) else { return };
+        let (path, there) = (s.path.clone().unwrap(), theirs.join("m.mailcraft"));
+        not_asked_since(&path);
+        let spare = blob_file(&there, b"spare");
+        fs::create_dir_all(spare.parent().unwrap()).unwrap();
+        fs::write(&spare, "spare").unwrap();
+        let documents = |end: &str| {
+            for dir in ["5", "5/cards", "5.gone-1-2-3"] {
+                let dir = beside(&there, end).join(dir);
+                fs::create_dir_all(&dir).unwrap();
+                for name in [dav_raw::name_of(HREF), "a".repeat(64)] {
+                    fs::write(dir.join(name), "theirs").unwrap();
+                }
+            }
+        };
+        fs::write(beside(&there, WORDS), "their words").unwrap();
+        fs::copy(&there, beside(&there, ".before-9.9.9")).unwrap();
+        STOP_AT.set(1);
+        let more = Sealed::new();
+        let begun = if other_sealed {
+            convert::decrypt(&there, &Default::default(), &ConvertProgress::default())
+        } else {
+            convert::encrypt(&there, more.id, &more.key, &shown(&there), &ConvertProgress::default())
+        };
+        assert!(begun.is_err());
+        STOP_AT.set(0);
+        assert!(convert::unfinished(&there), "{why}");
+        documents(PLAIN_DAV);
+        documents(SEALED_DAV);
+        if !has_file {
+            fs::remove_file(&there).unwrap();
+        }
+        let _ = fs::remove_file(crate::mailbox_lock::lock_path(&there));
+        let before = all_of(&theirs);
+        first(&s, &path);
+        dav_raw::settle();
+        let now = all_of(&theirs);
+        let differs: Vec<_> = before.keys().chain(now.keys()).filter(|f| before.get(*f) != now.get(*f)).collect();
+        if !differs.is_empty() {
+            lock(&wrong).push(format!("{why}: {differs:?}"));
+        }
+    };
+    let mut cases = Vec::new();
     for (name, first) in ways {
-        for how in [Exchanged::Aside, Exchanged::Gone] {
-            for has_file in [true, false] {
-                let why = format!("{name}, {how:?}, a mailbox there: {has_file}");
-                let t = Temp::new(&format!("own-first-{}-{how:?}-{has_file}", name.replace([' ', ':', ','], "-")));
-                let Some((s, theirs)) = exchanged(&t, how, None, None) else { return };
-                let (path, there) = (s.path.clone().unwrap(), theirs.join("m.mailcraft"));
-                // (Nothing was asked of it since.)
-                let place = take_place(&path).unwrap();
-                set_place(Place { away: None, sought: None, ..place });
-                let spare = blob_file(&there, b"spare");
-                fs::create_dir_all(spare.parent().unwrap()).unwrap();
-                fs::write(&spare, "spare").unwrap();
-                for dir in ["5", "5.gone-1-2-3"] {
-                    let dir = beside(&there, PLAIN_DAV).join(dir);
-                    fs::create_dir_all(&dir).unwrap();
-                    for name in [dav_raw::name_of(HREF), "a".repeat(64)] {
-                        fs::write(dir.join(name), "theirs").unwrap();
-                    }
-                }
-                fs::write(beside(&there, WORDS), "their words").unwrap();
-                STOP_AT.set(1);
+        for how in [Exchanged::Aside, Exchanged::Gone, Exchanged::File] {
+            cases.extend(kinds.map(|kind| (*name, *first, how, kind)));
+        }
+    }
+    in_turns(&cases, |&(name, first, how, kind)| one(name, first, how, kind));
+    let wrong = lock(&wrong);
+    assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+/// The index of the words is let go of while the window is out of sight, and opened again: with the mailbox's file
+/// or its folder exchanged meanwhile, nothing of it is written beside the one that has its name, and an index
+/// there stays as it is, whether or not it can be read.
+#[test]
+fn an_index_opened_again_after_an_exchange_leaves_the_other_one_alone() {
+    for how in [Exchanged::File, Exchanged::Aside, Exchanged::Gone] {
+        for sealed in [false, true] {
+            for has_index in [false, true] {
+                let why = format!("{how:?}, encrypted: {sealed}, an index there: {has_index}");
+                let t = Temp::new(&format!("own-words-again-{how:?}-{sealed}-{has_index}"));
                 let key = Sealed::new();
-                assert!(convert::encrypt(&there, key.id, &key.key, &shown(&there), &ConvertProgress::default()).is_err());
-                STOP_AT.set(0);
-                assert!(convert::unfinished(&there));
-                if !has_file {
-                    fs::remove_file(&there).unwrap();
+                let index = |path: &Path, mb: &Mailbox| {
+                    let mut words = crate::words::Words::open(path, mb.messages.values().cloned().collect());
+                    words.wait();
+                    assert!(words.lock().is_some(), "{why}");
+                };
+                let Some((s, theirs)) = exchanged(&t, how, sealed.then_some(&key), None) else { return };
+                let (path, there) = (s.path.clone().unwrap(), theirs.join("m.mailcraft"));
+                if has_index {
+                    index(&there, &open(&there).unwrap().mailbox);
+                    assert!(words_file(&there).is_file());
                 }
-                let before = snapshot(&theirs);
-                first(&path);
-                dav_raw::settle();
-                let now = snapshot(&theirs);
-                let differs: Vec<_> = before.keys().chain(now.keys()).filter(|f| before.get(*f) != now.get(*f)).collect();
-                assert!(differs.is_empty(), "{why}: {differs:?}");
+                not_asked_since(&path);
+                let before = all_of(&theirs);
+                index(&path, &s.mailbox);
+                assert!(all_of(&theirs) == before, "{why}");
+                assert!(!sealed || files(&t.0).iter().all(|(f, _)| f.starts_with(&theirs) || !f.to_string_lossy().ends_with(WORDS)), "{why}");
             }
         }
     }
+}
+
+/// Messages written ahead wait for a change of the encryption: with the folder moved in that time, they go where the
+/// mailbox is by then.
+#[cfg(unix)]
+#[test]
+fn messages_written_ahead_go_where_the_mailbox_is_by_then() {
+    let t = Temp::new("own-ahead-waits");
+    let (dir, theirs) = (t.0.join("mail"), t.0.join("theirs"));
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(&theirs).unwrap();
+    let path = dir.join("m.mailcraft");
+    save(&path, &secret_mailbox(2)).unwrap();
+    session_at(&path);
+    let held = form_gate().write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ahead = std::thread::spawn(move || {
+        let mut new: Vec<Arc<Message>> = secret_mailbox(9).messages.values().cloned().collect();
+        stash_messages(&Written::beside(&path), &mut new)
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    fs::rename(&dir, t.0.join("mail (old)")).unwrap();
+    assert!(link(&theirs, &dir));
+    drop(held);
+    ahead.join().unwrap().unwrap();
+    assert!(files(&theirs).is_empty(), "{:?}", files(&theirs));
+}
+
+/// The folder is exchanged while what the other form left is removed: that it doesn't fit is noted beside no other
+/// mailbox.
+#[test]
+fn a_folder_exchanged_while_the_old_form_goes_gets_no_note() {
+    for sealed in [false, true] {
+        let t = Temp::new(&format!("own-note-{sealed}"));
+        let (dir, theirs, key) = (t.0.join("mail"), t.0.join("theirs"), Sealed::new());
+        for (dir, messages) in [(&dir, 3), (&theirs, 2)] {
+            fs::create_dir(dir).unwrap();
+            save(&dir.join("m.mailcraft"), &secret_mailbox(messages)).unwrap();
+        }
+        let path = dir.join("m.mailcraft");
+        if sealed {
+            key.encrypt(&path);
+        }
+        session_at(&path);
+        fs::write(beside(&theirs.join("m.mailcraft"), convert::CONVERTING), "theirs\n").unwrap();
+        let before = all_of(&theirs);
+        let (from, aside, to) = (dir.clone(), t.0.join("mail (old)"), theirs.clone());
+        convert::WHILE_REMOVING.set(Some((
+            1,
+            Box::new(move || {
+                fs::rename(&from, aside).unwrap();
+                can_link(&to, &from);
+            }),
+        )));
+        let done = if sealed {
+            convert::decrypt(&path, &Default::default(), &ConvertProgress::default())
+        } else {
+            convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default())
+        };
+        assert!(done.is_ok() && convert::WHILE_REMOVING.take().is_none());
+        assert!(all_of(&theirs) == before, "encrypted: {sealed}: {:?}", files(&theirs));
+    }
+}
+
+/// The folder is exchanged while a save writes: the file as it was is kept in no other folder, and no older copy goes
+/// from there.
+#[test]
+fn a_folder_exchanged_while_a_save_writes_keeps_its_older_copies() {
+    let t = Temp::new("own-older-copies");
+    let (dir, theirs) = (t.0.join("mail"), t.0.join("theirs"));
+    for dir in [&dir, &theirs] {
+        fs::create_dir(dir).unwrap();
+        let path = dir.join("m.mailcraft");
+        save(&path, &secret_mailbox(3)).unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        let at = crate::io::INDEX_MAGIC.len();
+        bytes[at..at + 4].copy_from_slice(&(INDEX_VERSION - 1).to_le_bytes());
+        fs::write(&path, bytes).unwrap();
+    }
+    fs::write(beside(&theirs.join("m.mailcraft"), ".before-0.1.0"), "theirs").unwrap();
+    let path = dir.join("m.mailcraft");
+    chosen_anew(&path);
+    *lock(&shared(&path).state) = State::default();
+    let mut s = session_at(&path);
+    touch(&mut s.mailbox);
+    let before = all_of(&theirs);
+    let (from, aside, to) = (dir.clone(), t.0.join("mail (old)"), theirs.clone());
+    BEFORE_KEEPING.set(Some(Box::new(move || {
+        fs::rename(&from, aside).unwrap();
+        can_link(&to, &from);
+    })));
+    let saved = save(&path, &s.mailbox);
+    assert!(BEFORE_KEEPING.take().is_none(), "it was written whole");
+    assert!(all_of(&theirs) == before, "{:?}", files(&theirs));
+    assert!(saved.unwrap_err().contains(ELSEWHERE));
+}
+
+/// A save under a new name that fails takes away only what it wrote: not what is in a folder that took the place of
+/// that one.
+#[test]
+fn a_failed_save_as_removes_nothing_from_another_folder() {
+    let t = Temp::new("own-failed-save-as");
+    let (from, dir, theirs) = (t.file(), t.0.join("new"), t.0.join("theirs"));
+    save(&from, &secret_mailbox(2)).unwrap();
+    let s = session_at(&from);
+    fs::create_dir(&dir).unwrap();
+    let kept = beside(&theirs.join("n.mailcraft"), PLAIN_DAV).join("5");
+    fs::create_dir_all(&kept).unwrap();
+    fs::write(kept.join("a".repeat(64)), "theirs").unwrap();
+    let before = all_of(&theirs);
+    let (at, aside, to) = (dir.clone(), t.0.join("new (old)"), theirs.clone());
+    BEFORE_SAVE.set(Some(Box::new(move || {
+        fs::rename(&at, aside).unwrap();
+        can_link(&to, &at);
+    })));
+    assert!(save_new(Some(&from), &dir.join("n.mailcraft"), &s.mailbox).is_err());
+    assert!(BEFORE_SAVE.take().is_none());
+    assert!(all_of(&theirs) == before);
+}
+
+/// Content seen only through a link in the place of one of the folders of two digits isn't there: it isn't let go of
+/// from memory, and a copy of the mailbox gets its own.
+#[test]
+fn content_behind_a_linked_folder_of_two_digits_is_not_there() {
+    let t = Temp::new("own-digits");
+    let (path, to, elsewhere) = (t.file(), t.0.join("copy.mailcraft"), t.0.join("elsewhere"));
+    let mb = secret_mailbox(2);
+    save(&path, &mb).unwrap();
+    let evicts = || mb.messages.iter().all(|(id, m)| evictable(&KeptNow::of(&path).unwrap(), *id, m).is_some_and(|lean| lean.body.html.is_none()));
+    assert!(evicts());
+    let named = open(&path).unwrap().mailbox;
+    copy_content(&path, &to, &named).unwrap();
+    for dir in [blob_dir(&path), blob_dir(&to)] {
+        let moved = elsewhere.join(dir.file_name().unwrap());
+        fs::create_dir_all(&moved).unwrap();
+        for sub in fs::read_dir(&dir).unwrap().map(|e| e.unwrap()).filter(|e| e.file_type().unwrap().is_dir()) {
+            fs::rename(sub.path(), moved.join(sub.file_name())).unwrap();
+            if !can_link(&moved.join(sub.file_name()), &sub.path()) {
+                return;
+            }
+        }
+    }
+    assert!(!evicts(), "it can't be read there");
+    // (From a whole one: what is wanted there is written into folders of its own.)
+    let whole = t.0.join("whole.mailcraft");
+    save(&whole, &mb).unwrap();
+    assert!(copy_content(&whole, &to, &open(&whole).unwrap().mailbox).unwrap() > 0);
+    let (dir, folders) = (blob_dir(&to), Folders::new());
+    assert!(kept_on_disk(&named, false).iter().all(|r| present(&dir, r, &folders)));
+}
+
+/// What a look at the disk found out about where a mailbox is is noted only of the place that was looked at: not over
+/// one that was noted meanwhile.
+#[test]
+fn a_look_is_noted_only_of_the_place_it_was_at() {
+    let t = Temp::new("own-noted");
+    let path = t.file();
+    save(&path, &secret_mailbox(1)).unwrap();
+    let was = lock(places()).get(&key_of(&path)).cloned().unwrap();
+    set_place(Place { real: Some(t.0.join("another")), ..was.clone() });
+    instead_of(&was, Place { away: Some(t.0.join("found")), ..was.clone() });
+    let now = lock(places()).get(&key_of(&path)).cloned().unwrap();
+    assert!(now.away.is_none() && now.real == Some(t.0.join("another")));
+    instead_of(&now, Place { away: Some(t.0.join("found")), ..now.clone() });
+    assert_eq!(lock(places()).get(&key_of(&path)).unwrap().away, Some(t.0.join("found")));
 }
 
 /// Content is let go of from memory only while its own file is there, not a link to one as long.
@@ -635,7 +892,7 @@ fn content_behind_a_link_is_not_let_go_of() {
     save(&path, &mb).unwrap();
     let (id, m) = mb.messages.iter().next().unwrap();
     let goes = |lean: Message| lean.body.text.is_empty() || lean.body.html.is_none() || lean.attachments.iter().any(|a| a.data.is_empty());
-    assert!(evictable(&path, *id, m).is_some_and(goes));
+    assert!(evictable(&KeptNow::of(&path).unwrap(), *id, m).is_some_and(goes));
     for (n, (file, _)) in files(&blob_dir(&path)).into_iter().enumerate() {
         let moved = t.0.join(format!("moved-{n}"));
         fs::rename(&file, &moved).unwrap();
@@ -643,7 +900,7 @@ fn content_behind_a_link_is_not_let_go_of() {
             return;
         }
     }
-    assert!(!evictable(&path, *id, m).is_some_and(goes), "in memory is the only copy that reads");
+    assert!(!evictable(&KeptNow::of(&path).unwrap(), *id, m).is_some_and(goes), "in memory is the only copy that reads");
 }
 
 /// How the folder of an open mailbox comes to be another one.
@@ -655,6 +912,8 @@ enum Exchanged {
     Aside,
     /// It is gone, and a link to another has its name.
     Gone,
+    /// It stays: the mailbox file in it was moved aside, and a link to the other mailbox has its name.
+    File,
 }
 
 /// A mailbox in a folder of its own, open, and that folder exchanged for `theirs`, where a mailbox of that
@@ -685,8 +944,10 @@ fn exchanged(t: &Temp, how: Exchanged, key: Option<&Sealed>, other: Option<&Seal
         Exchanged::Led => fs::remove_file(&dir).or_else(|_| fs::remove_dir(&dir)).unwrap(),
         Exchanged::Aside => fs::rename(&dir, t.0.join("mail (old)")).unwrap(),
         Exchanged::Gone => fs::remove_dir_all(&dir).unwrap(),
+        Exchanged::File => fs::rename(&path, dir.join("m (old).mailcraft")).unwrap(),
     }
-    if !can_link(&theirs, &dir) {
+    let (to, at) = if how == Exchanged::File { (&there, &path) } else { (&theirs, &dir) };
+    if !can_link(to, at) {
         return None;
     }
     touch(&mut s.mailbox);
