@@ -1136,47 +1136,57 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
 }
 
+/// How often a saved search whose count ran out of time is counted, and the seconds between two.
+const COUNT_TRIES: u8 = 8;
+const COUNT_AGAIN: f64 = 1.0;
+
 /// What a saved search's row shows beside its name: the unread mail it finds
-/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the day, the first day of the week, the zone dates are searched in
 /// or the search changes, not at every frame. One search is counted a frame: the others show what
 /// they last counted and are counted in the frames after, so marking a message read never counts
-/// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
-/// the search budget ran out) shows no number rather than one lower than the list: it is kept
-/// under its key only so the search isn't counted again every frame, and is counted again when
-/// the key changes, as when bodies come back into memory.
+/// every saved search at once. A count that met a message it couldn't decide (its body
+/// wasn't read from disk in the time there is, or the search budget ran out) shows no number rather
+/// than one lower than the list, and is tried [`COUNT_TRIES`] times in all, a second apart: what was read
+/// is at hand then. After that it stays so until the mailbox changes. (Opening a message changes nothing of it: the bodies in memory
+/// aren't in the key.)
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
-    let key = format!(
-        "{}|{}|{}|{:?}|{}|{}|{}|{}",
-        s.rev(),
-        s.loads(),
-        s.today().to_days(),
-        s.prefs.week_start,
-        s.zone_key(),
-        fav.scope,
-        fav.folder,
-        fav.query
-    );
+    let key = format!("{}|{}|{:?}|{}|{}|{}|{}", s.rev(), s.today().to_days(), s.prefs.week_start, s.zone_key(), fav.scope, fav.folder, fav.query);
     let slot = egui::Id::unique(("saved_search_unread", fav.id));
-    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
-    if let Some((kept, count)) = &kept
+    // (The count, how often it was tried, and when it is to be tried again.)
+    let kept = ctx.data(|d| d.get_temp::<(String, Count, u8, Option<f64>)>(slot));
+    let now = ctx.input(|i| i.time);
+    let mut tries = 0;
+    if let Some((kept, count, tried, again)) = &kept
         && *kept == key
     {
-        return *count;
+        match again {
+            Some(at) if now >= *at => tries = *tried,
+            Some(at) => {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64((at - now).clamp(0.02, COUNT_AGAIN)));
+                return *count;
+            }
+            None => return *count,
+        }
     }
     let frame = ctx.cumulative_frame_nr();
     let counted = egui::Id::unique("saved_search_counted_in_frame");
     if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
         ctx.request_repaint();
-        return kept.map_or(Count::Nothing, |(_, count)| count);
+        return kept.map_or(Count::Nothing, |(_, count, ..)| count);
     }
     ctx.data_mut(|d| d.insert_temp(counted, frame));
-    let count = match mailcraft_engine::list::saved_search_unread(s, fav).and_then(|n| n.found()) {
+    let unread = mailcraft_engine::list::saved_search_unread(s, fav);
+    let count = match unread.and_then(|n| n.found()) {
         Some(n) if n > 0 => Count::Unread(n),
         _ => Count::Nothing,
     };
-    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    tries = tries.saturating_add(1);
+    let again = (unread.is_some_and(|n| n.found().is_none()) && tries < COUNT_TRIES).then_some(now + COUNT_AGAIN);
+    if again.is_some() {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(COUNT_AGAIN));
+    }
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count, tries, again)));
     count
 }
 
@@ -1516,6 +1526,40 @@ pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color
     }
     sheet_foot(ui.painter(), whole, t, if foot { FOOT_H } else { 0.0 });
     whole
+}
+
+/// Where the rows of a list that fills the rest of a pane at the window's left go ([`left_sheet`]):
+/// at the foot right down to the line there, through the room of the corner; [`round_foot`] rounds
+/// them off, and [`sheet_line`] draws the line at the left over them. With how much of that room there is: what
+/// the list leaves free after its last row, which then ends inside the curve.
+pub(crate) fn rows_to_foot(app: &MailApp, ui: &Ui) -> (Rect, f32) {
+    let mut rows = ui.available_rect_before_wrap();
+    let room = if foot_in_use(&app.session) { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
+    rows.max.y += room;
+    (rows, room)
+}
+
+/// The corner at the foot of the pane at the window's left again, after rows that went through its
+/// `room` ([`rows_to_foot`]): the window's colour outside the curve, and the line.
+pub(crate) fn round_foot(painter: &Painter, rows: Rect, room: f32, t: &Tokens) {
+    if room <= 0.0 {
+        return;
+    }
+    let radius = f32::from(SHEET_CORNER);
+    let whole = Rect::from_min_max(rows.min, pos2(rows.max.x, rows.max.y + 1.0));
+    let corner = whole.left_bottom();
+    // (A mesh, not polygons: those are smoothed at their edges, and one this narrow far past them.)
+    let mut outside = egui::Mesh::default();
+    outside.colored_vertex(corner, t.canvas);
+    for i in 0..=8u32 {
+        let a = (90.0 + 90.0 * i as f32 / 8.0).to_radians();
+        outside.colored_vertex(pos2(corner.x + radius + radius * a.cos(), corner.y - radius + radius * a.sin()), t.canvas);
+        if i > 0 {
+            outside.add_triangle(0, i, i + 1);
+        }
+    }
+    painter.add(Shape::mesh(outside));
+    sheet_foot(painter, whole, t, 0.0);
 }
 
 /// The pane at the window's left, at its foot: the line along the bottom, rounded where it meets

@@ -61,7 +61,7 @@ proptest! {
                 Op::Remove(id) => { mb.messages.remove(&id); }
                 Op::Copy => copy = mb.messages.clone(),
                 Op::Swap => std::mem::swap(&mut copy, &mut mb.messages),
-                Op::Background(id) => if let Some(m) = copy.get(&id) { let m = m.clone(); build(&words.shared, &file, move |_, _| vec![m], false); },
+                Op::Background(id) => if let Some(m) = copy.get(&id) { let m = m.clone(); build(&words.shared, &file, move |_| vec![m], false); },
                 Op::Step => {
                     prop_assert_eq!(words.in_step(&mb, &read).left, 0);
                     {

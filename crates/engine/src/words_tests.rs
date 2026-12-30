@@ -611,6 +611,31 @@ mod in_step {
         assert!(s.rows().iter().any(|r| r.members.contains(&budget)), "found all the same");
     }
 
+    /// #3547: mail deleted while its words were left on the disk unread (by the command line, say)
+    /// takes them with it, also when no list is drawn: the window opened hidden.
+    #[test]
+    fn words_of_mail_gone_since_leave_the_disk_with_no_list_drawn() {
+        let tmp = Temp::new("hidden");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        let rota = id_of(&s, "Rota");
+        assert_eq!(finds(&mut s, "nightingale"), [rota]);
+        drop(s);
+        let mut mb = crate::store::open(&path).unwrap().mailbox;
+        mb.messages.remove(&rota);
+        crate::store::save(&path, &mb).unwrap();
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        while !s.words_checked() {
+            std::thread::yield_now();
+        }
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words(), "as the window's look out of sight does");
+        let words = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(!words.windows(11).any(|w| w == b"nightingale"));
+        assert!(words.windows(7).any(|w| w == b"zymurgy"), "the others stay");
+    }
+
     #[test]
     fn removing_an_account_takes_its_words_off_the_disk() {
         let tmp = Temp::new("account");
@@ -1704,6 +1729,110 @@ fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
     assert!(index.try_insert(Doc::of(&updated, &updated.body.text), None));
     assert!(index.slot_of(1).is_some());
     assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
+}
+
+#[cfg(unix)]
+#[test]
+fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
+    let tmp = Temp::new("switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let index = crate::store::words_file(&path);
+    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+    let mut session = in_step::session(&path);
+    let _ = session.rows();
+    let words = session.words().unwrap();
+    assert!(words.building());
+    let shared = words.shared.clone();
+    let (returned, gate) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        let parking_returned = gate.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
+        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        parking_returned
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    let parked = session.let_go_of_words();
+    let cancelled = shared.cancel.load(Ordering::Relaxed);
+    let _ = returned.send(());
+    assert!(writer.join().unwrap(), "parking waited for the old index open");
+    assert!(!parked, "the old mailbox's worker was still running");
+    assert!(cancelled, "switching while parked should cancel the old worker");
+}
+
+#[cfg(unix)]
+#[test]
+fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let tmp = Temp::new("visible-switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let index = crate::store::words_file(&path);
+    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+
+    let mut session = in_step::session(&path);
+    let before = session.rows();
+    let shared = session.words().unwrap().shared.clone();
+    let (returned, gate) = mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        // If rows joins the worker, release the read so the test can report the failure.
+        let rows_returned = gate.recv_timeout(Duration::from_secs(2)).is_ok();
+        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        rows_returned
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    session.view.search = "Meeting".into();
+    let after = session.rows();
+    let _ = returned.send(());
+    assert!(writer.join().unwrap(), "visible rows waited for the old index open");
+    assert!(!Arc::ptr_eq(&before, &after), "the new mailbox gets its own rows");
+    assert!(shared.cancel.load(Ordering::Relaxed), "the old visible worker should be cancelled");
+    session.wait_for_word_index();
+    assert_eq!(session.words().unwrap().mailbox(), session.path.as_deref().unwrap());
+}
+
+#[test]
+fn cancelling_an_index_read_leaves_the_file_for_the_next_open() {
+    let tmp = Temp::new("cancelled-index-read");
+    let file = tmp.0.join("words");
+    let mut index = Index::new(Some(file.clone()));
+    let original = message(1, "First message", "Ada", "original words");
+    index.insert(Doc::of(&original, &original.body.text), None);
+    index.flush();
+
+    let bytes = std::fs::read(&file).unwrap();
+    let mut input = std::io::Cursor::new(&bytes);
+    let mut partial = Index::new(None);
+    let checks = std::cell::Cell::new(0);
+    let active = || {
+        checks.set(checks.get() + 1);
+        checks.get() <= 2
+    };
+    assert!(!partial.read_from(&mut input, bytes.len() as u64, &active).unwrap());
+    assert!(input.position() < bytes.len() as u64, "the rest of the records were skipped");
+
+    let cancelled = AtomicBool::new(true);
+    assert!(open_or_new(&file, &cancelled).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert_eq!(found(&Index::open(&file).unwrap(), "original", words::BODY), [1]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_index_worker_keeps_the_original_target_when_the_mailbox_alias_changes() {
+    let tmp = Temp::new("worker-mailbox-target");
+    let previous = tmp.0.join("previous.mailcraft");
+    let current = tmp.0.join("current.mailcraft");
+    let alias = tmp.0.join("alias.mailcraft");
+    let mailbox = Mailbox::with_local_account("Avery", "avery@example.org");
+    crate::store::save(&previous, &mailbox).unwrap();
+    crate::store::save(&current, &mailbox).unwrap();
+    std::os::unix::fs::symlink(&previous, &alias).unwrap();
+    let mut index = Words::open(&alias, Vec::new());
+    index.wait();
+
+    std::fs::remove_file(&alias).unwrap();
+    std::os::unix::fs::symlink(&current, &alias).unwrap();
+    assert_eq!(index.worker_mailbox(), std::fs::canonicalize(&previous).unwrap(), "the lock follows the worker's original target");
 }
 
 /// #3101: a posting that can't be added leaves the message out, and uses its slot up, so that

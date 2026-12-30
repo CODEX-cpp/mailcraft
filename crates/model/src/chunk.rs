@@ -983,7 +983,10 @@ impl Chunk {
         };
         more(&self.unread, 1, IDLE);
         if !self.is_away() {
-            more(&self.looks, waited.max(1), self.longest);
+            // (It may have been unpacked a moment ago: the first look counts for one, however long the
+            // wait before it was.)
+            let waited = if self.looks.load(Ordering::Relaxed) == 0 { 1 } else { waited.max(1) };
+            more(&self.looks, waited, self.longest);
         }
     }
 

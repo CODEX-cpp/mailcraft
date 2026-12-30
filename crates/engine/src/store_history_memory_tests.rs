@@ -384,10 +384,51 @@ fn messages_shown_in_windows_do_not_put_each_other_out() {
     assert!(kept[..2].iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
 }
 
-/// Mail put away, then opened, changed, saved, let go of, opened again from the file and undone is
-/// the mail it was (#3548 review); and a message thinned leaves its files with the next save.
+/// Mail put away and older than its account keeps offline goes back to its preview (#3548 review), in
+/// the file too, and is put away again so; what is newer stays whole.
 #[test]
-fn packed_mail_is_saved_let_go_of_undone_and_thinned_as_any_other() {
+fn packed_mail_is_thinned_as_any_other() {
+    let tmp = Temp::new("packed-thinned");
+    let path = tmp.file();
+    let mut s = Session::new(mailbox(20));
+    let account =
+        s.run("account.add", &json!({"email": "bob@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "1m"})).unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let folder = s.mailbox.folder_mut(inbox).unwrap();
+    (folder.remote, folder.uid_validity) = ("INBOX".into(), 7);
+    let long = |n: u32| format!("Figures {n}. ") + &"Nothing else of note this week. ".repeat(100);
+    let now = s.now();
+    let mail = |s: &mut Session, uid: u32, days: i64| {
+        let mut m = Message { account, folder: inbox, uid, received: now - days * 86_400, subject: format!("Report {uid}"), ..Default::default() };
+        m.body.text = long(uid);
+        s.mailbox.add_message(m).unwrap()
+    };
+    let old: Vec<Id> = (1..=30).map(|uid| mail(&mut s, uid, 400)).collect();
+    let new = mail(&mut s, 31, 1);
+    let put_away = |s: &mut Session| {
+        s.look_at_mail(1);
+        s.look_at_mail(1);
+        while s.put_mail_away(usize::MAX) {}
+        assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
+    };
+    put_away(&mut s);
+    assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 30);
+    put_away(&mut s);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let read = whole(&path);
+    for mb in [&s.mailbox, &read] {
+        assert!(old.iter().all(|id| mb.message(*id).is_some_and(|m| m.unfetched && m.body.text.len() < 1_000)));
+        assert!(!mb.message(new).unwrap().unfetched);
+    }
+    assert_eq!(read.message(new).unwrap().body.text, long(31));
+}
+
+/// Mail put away, then opened, changed, saved, let go of, opened again from the file and undone is
+/// the mail it was (#3548 review).
+#[test]
+fn packed_mail_is_saved_let_go_of_and_undone_as_any_other() {
     let tmp = Temp::new("packed-round");
     let path = tmp.file();
     let mb = mailbox(200);

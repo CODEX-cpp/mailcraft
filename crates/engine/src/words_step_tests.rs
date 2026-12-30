@@ -125,10 +125,26 @@ fn an_index_read_back_is_in_step_but_for_what_changed_since() {
     as_a_look_at_every_message_leaves(&words, &mb, "read back");
     drop(words);
     assert!(keeps_well(&file, &mb.messages, &[]));
-    // A message whose words the file has as they were (a text since Encrypted, a file taken off it).
-    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
-    assert!(!keeps_well(&file, &mb.messages, &[]));
     assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
+    // A message that changed since is read in by the next search.
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
+    assert!(keeps_well(&file, &mb.messages, &[]));
+    // Mail that goes while the background reads is off the disk once it is done, though it had it to
+    // write.
+    std::fs::remove_file(&file).unwrap();
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    words.shared.building.store(true, Ordering::Relaxed);
+    let last = mb.messages.keys().last().copied().unwrap();
+    let had = mb.messages.get(&last).unwrap().clone();
+    mb.messages.remove(&last);
+    words.in_step(&mb, &none);
+    words.shared.building.store(false, Ordering::Relaxed);
+    build(&words.shared, &path, move |_| vec![had], false);
+    let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+    assert!(holds(b"week4999") && !words.complete());
+    words.in_step(&mb, &none);
+    assert!(words.complete() && !holds(b"week4999") && holds(b"week4998"));
 }
 
 #[test]
@@ -191,7 +207,7 @@ fn a_message_the_background_writes_after_its_chunk_was_held_is_looked_at_again()
     words.shared.building.store(false, Ordering::Relaxed);
     assert!(words.held.contains_key(&mailcraft_model::Messages::chunk_key(id)));
     // The background then writes what it had.
-    build(&words.shared, &file, move |_, _| vec![mailcraft_model::Mail::new(had)], false);
+    build(&words.shared, &file, move |_| vec![mailcraft_model::Mail::new(had)], false);
     let step = words.in_step(&mb, &none);
     assert_eq!(step.read, 1, "the message is read again as it is");
     as_a_look_at_every_message_leaves(&words, &mb, "after the background wrote an older version");
