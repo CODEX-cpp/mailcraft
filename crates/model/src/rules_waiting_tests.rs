@@ -780,3 +780,31 @@ fn rules_run_now_dont_run_again_at_their_turn() {
     assert_eq!(mb.messages_in(kept).count(), 1);
     assert!(mb.message(id).unwrap().rules_waiting.is_none());
 }
+
+/// #3453 review: run now over a message of which only the start is here, a rule whose copy can't be
+/// made of that waits on, and makes it once the message is whole.
+#[test]
+fn a_rule_run_now_whose_copy_is_refused_waits_on() {
+    for alone in [true, false] {
+        let copy = Rule { conditions: vec![Condition::SubjectContains(words("report"))], ..Default::default() };
+        let (mut mb, inbox, kept) = mailbox(vec![copy]);
+        let account = mb.accounts[0].id;
+        mb.account_mut(account).unwrap().kind = AccountKind::Imap;
+        mb.device_limits = Some(DeviceLimits::phone(Some(64 << 20)));
+        mb.rules[0].actions = vec![Action::CopyTo(kept)];
+        let id = listed(&mut mb, inbox);
+        mb.apply_rules(id, &clock());
+        assert!(mb.message(id).unwrap().rules_waiting.is_some());
+        if alone {
+            mb.run_rule(id, 1, &clock());
+        } else {
+            mb.run_rules(id, true, &clock());
+        }
+        assert_eq!(mb.messages_in(kept).count(), 0, "alone: {alone}");
+        fetched(&mut mb, id, "About the report");
+        mb.run_rules_due(id, &clock());
+        assert_eq!(mb.messages_in(kept).count(), 1, "alone: {alone}");
+        mb.run_rules_due(id, &clock());
+        assert_eq!(mb.messages_in(kept).count(), 1, "alone: {alone}");
+    }
+}

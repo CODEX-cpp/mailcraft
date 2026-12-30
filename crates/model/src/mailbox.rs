@@ -5027,14 +5027,19 @@ impl Mailbox {
                         Action::MoveTo(f) => unsure && other(f),
                         _ => false,
                     };
-                    let actions: std::borrow::Cow<[Action]> = if rule.actions.iter().any(skip) {
-                        rule.actions.iter().filter(|a| !skip(a)).cloned().collect()
-                    } else {
-                        std::borrow::Cow::Borrowed(&rule.actions)
-                    };
+                    let (skips, listed) = (rule.actions.iter().any(skip), m.unfetched);
+                    let actions: std::borrow::Cow<[Action]> =
+                        if skips { rule.actions.iter().filter(|a| !skip(a)).cloned().collect() } else { std::borrow::Cow::Borrowed(&rule.actions) };
+                    let had = self.messages.len();
                     let (did, problem) = self.act(id, &actions, &mut categorized, clock);
+                    let copied = self.messages.len() > had;
                     if did {
                         ran.push(rule.name.clone());
+                    }
+                    // (A copy or a move that couldn't be made before the message is here: it waits on for
+                    // that, if it waited.)
+                    if listed && !copied && (skips || problem.is_some() || rule.actions.iter().any(|a| matches!(a, Action::CopyTo(_)))) {
+                        ran_now.remove(&rule.id);
                     }
                     if let Some(why) = problem {
                         problems.push((rule.name.clone(), why));
@@ -5375,9 +5380,14 @@ impl Mailbox {
             }
             return false;
         }
+        let (listed, mut categorized) = (m.unfetched, Vec::new());
+        let had = self.messages.len();
+        let (ran, problem) = self.act(id, &rule.actions, &mut categorized, clock);
+        let refused = problem.is_some() || rule.actions.iter().any(|a| matches!(a, Action::CopyTo(_)));
+        // (A copy or a move that couldn't be made before the message is here waits on for that, if it
+        // waited.)
+        let alone = if listed && refused && self.messages.len() == had { std::collections::HashSet::new() } else { alone };
         let left = self.others_waiting(id, &alone, before.as_ref());
-        let mut categorized = Vec::new();
-        let ran = self.act(id, &rule.actions, &mut categorized, clock).0;
         self.wait_on(id, left, &categorized);
         ran
     }
