@@ -52,3 +52,30 @@ fn work_beside_a_mailbox_shares_the_lock_this_program_has_and_no_others() {
     assert!(share(&mailbox).unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// In a folder somebody else can write, a link left at the lock's name (GHSA-44wv-w45c-prf4): no
+/// file is made where it leads, and none there is locked. The link goes, and a lock file of its own takes
+/// its place, so that the mailbox is guarded.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_locks_name_is_not_followed() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-lock-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mailbox = dir.join("m.mailcraft");
+    let (missing, theirs) = (dir.join("not-there"), dir.join("notes.txt"));
+    std::fs::write(&theirs, b"the owner's own notes").unwrap();
+    for target in [&missing, &theirs] {
+        std::os::unix::fs::symlink(target, lock_path(&mailbox)).unwrap();
+        let held = lock(&mailbox).unwrap();
+        assert!(held.is_some() && share(&mailbox).unwrap().is_some());
+        assert!(std::fs::symlink_metadata(lock_path(&mailbox)).unwrap().is_file());
+        assert!(!missing.exists(), "nothing is made where the link leads");
+        assert!(std::fs::File::open(&theirs).unwrap().try_lock().is_ok(), "nor locked");
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"the owner's own notes");
+        drop(held);
+        std::fs::remove_file(lock_path(&mailbox)).unwrap();
+    }
+    assert!(lock(&mailbox).unwrap().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -368,6 +368,32 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
+/// Links left at the names of the lock and of the `.instance` file, in a folder somebody else can
+/// write (GHSA-44wv-w45c-prf4): the window starts, and what they lead to is neither made, written
+/// nor removed, when it starts or when it closes.
+#[cfg(unix)]
+#[test]
+fn links_left_at_the_windows_own_names_are_not_followed() {
+    let mailbox = temp_mailbox("planted");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let (notes, missing) = (home.join("notes.txt"), home.join("not-there"));
+    std::fs::write(&notes, b"the owner's own notes").unwrap();
+    for target in [&notes, &missing] {
+        for name in ["lock", "instance"] {
+            let at = beside(&mailbox, name);
+            let _ = std::fs::remove_file(&at);
+            std::os::unix::fs::symlink(target, &at).unwrap();
+            drop(first_of(start(&mailbox, &[])));
+            assert_eq!(std::fs::read(&notes).unwrap(), b"the owner's own notes", "{name}");
+            assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "{name}: nothing is made where the link leads");
+            let _ = std::fs::remove_file(&at);
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// #514: a GetURL Apple event's link opens only when it is a `mailto:` link that a later start's
 /// would pass; every other scheme, a file's address and a path among them, is dropped.
 #[test]

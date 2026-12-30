@@ -2199,6 +2199,10 @@ mod sealed;
 #[path = "store_original_tests.rs"]
 mod original;
 
+#[cfg(unix)]
+#[path = "store_planted_tests.rs"]
+mod planted;
+
 #[path = "store_lost_content_tests.rs"]
 mod lost_content;
 
