@@ -172,11 +172,11 @@ fn the_folders_that_lead_move_too() {
     assert_eq!(mb.children(account, None).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), want);
     let mut read: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
     assert_eq!(listed(&read, account, None), want);
-    // A folder made since goes by its name among the others: never above the Inbox by it, nor
-    // under the Deleted Items put last.
+    // A folder made since goes by its name among the others under the Inbox: never above the
+    // Inbox by it, nor under the Deleted Items put last.
     read.add_folder(account, None, "Aardvark").unwrap();
     read.add_folder(account, None, "Zebra").unwrap();
-    let want = [&["Aardvark", "Projects", "Inbox", "Sent Items", "Drafts"], &rest[..], &["Zebra", "Deleted Items"]].concat();
+    let want = [&["Projects", "Inbox", "Sent Items", "Drafts", "Aardvark"], &rest[..], &["Zebra", "Deleted Items"]].concat();
     assert_eq!(listed(&read, account, None), want);
     // Back as they were: the four have no place again.
     for (id, before) in [(projects, None), (deleted, Some(of(&mb, FolderKind::Archive))), (drafts, Some(sent))] {
@@ -256,4 +256,25 @@ fn a_saved_place_from_an_older_file_survives_a_second_move() {
     f.set_parent(Some(projects));
     let f = mb.folder(a).unwrap();
     assert_eq!((f.place_before_move, f.move_waiting), (Some(4), true));
+}
+
+/// With a folder of the owner's above the Inbox, neither the folder Snooze makes nor one the
+/// owner makes goes above it, or above the Inbox, by its name; nor when every folder is up there.
+#[test]
+fn a_new_folder_stays_under_the_inbox_when_the_owner_has_folders_above_it() {
+    let (mut mb, account, [projects, ..]) = mailbox();
+    let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    assert_eq!(mb.reorder_folder(projects, Some(inbox)), Ok(true));
+    mb.ensure_snoozed_folder(account, "Old").unwrap();
+    mb.add_folder(account, None, "Aardvark").unwrap();
+    let names = listed(&mb, account, None);
+    assert_eq!(names[..2], ["Projects", "Inbox"], "{names:?}");
+    let others: Vec<Id> = mb.children(account, None).iter().filter(|f| !leads(f)).map(|f| f.id).collect();
+    for id in others {
+        assert!(mb.reorder_folder(id, Some(inbox)).is_ok());
+    }
+    mb.add_folder(account, None, "Aaa").unwrap();
+    let names = listed(&mb, account, None);
+    let at = |name: &str| names.iter().position(|n| n == name).unwrap();
+    assert!(at("Aaa") > at("Inbox"), "{names:?}");
 }

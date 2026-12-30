@@ -292,10 +292,17 @@ impl Session {
     }
 
     /// The owner stopped the fetch of `now`: what waited for it is called off. Whether anything did.
-    /// None of them was refused, so each is still to fetch.
+    /// None of them was refused, so each is still to fetch. The message the reading pane shows is
+    /// stopped too when it only waited for these: one Stop is enough.
     pub fn fetch_stopped(&mut self, now: &[Id]) -> bool {
+        let waits = self
+            .shown_alone()
+            .filter(|m| self.driver.fetch.opened != Some(*m) && self.mailbox.message(*m).is_some_and(|m| self.mailbox.fetchable(m)));
         let fetch = &mut self.driver.fetch;
-        fetch.stopped = fetch.opened.is_some_and(|m| now.contains(&m));
+        if waits.is_some() {
+            fetch.opened = waits;
+        }
+        fetch.stopped |= waits.is_some() || fetch.opened.is_some_and(|m| now.contains(&m));
         fetch.for_save.take_if(|save| now.contains(&save.message) && save.copy == super::as_received::ServerCopy::Asked);
         let opening = self.openings();
         self.driver.fetch.then.take().is_some_and(|then| then.opening == opening)
@@ -340,15 +347,19 @@ impl Session {
         batch && self.driver.fetch.opened != Some(message) && self.sel.messages == [message]
     }
 
+    /// The one message the reading pane shows. (Not a collapsed group's row, which shows none, #929.)
+    fn shown_alone(&self) -> Option<Id> {
+        match self.sel.messages.as_slice() {
+            [one] if self.reading().is_some() => Some(*one),
+            _ => None,
+        }
+    }
+
     /// The message the reading pane shows, when it is to be fetched at once: its account and the
     /// message. `batch`: a fetch for the owner that doesn't give way to it is under way. Remembers what
     /// was looked at.
     pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
-        // (Not a collapsed group's row, which shows no message, #929.)
-        let shown = match self.sel.messages.as_slice() {
-            [one] if self.reading().is_some() => Some(*one),
-            _ => None,
-        };
+        let shown = self.shown_alone();
         if shown == self.driver.fetch.opened {
             return None;
         }

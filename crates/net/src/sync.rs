@@ -220,6 +220,7 @@ fn blank(request: &SyncRequest) -> SyncResult {
     SyncResult {
         account: request.account.id,
         email: request.account.email.clone(),
+        server: request.account.sign_in_server(false),
         // (The run's own verdict, for a password and a token alike: the window never reads the
         // sign-in's fate from the words of a problem, #1556.)
         auth_refused: Some(false),
@@ -1417,7 +1418,11 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     gmail_moves(run, host);
     // Asked only to tell, not to read: done.
     if request.push_only {
-        return ask_quota(run, &mut imap).then_some(imap);
+        // (The changes are made and said: a server slow to say its figure can be called off.)
+        imap.get_mut().watch(Some(run.cancel));
+        let alive = run.cancelled() || ask_quota(run, &mut imap);
+        imap.get_mut().watch(None);
+        return alive.then_some(imap);
     }
     // From here on the server is only read: the run can be called off in the middle of a command.
     imap.get_mut().watch(Some(run.cancel));

@@ -2879,10 +2879,12 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     if !result.listed.is_empty() {
         mark_unlisted(mb, account, result);
     }
-    // With the list, a server that no longer says how full the mailbox is leaves no old figure;
-    // without it, only a figure asked again after a deletion says anything (#2089).
+    // The list carries the figure the run began with and a later piece the new one; a limit of
+    // nothing says the server no longer tells (#2089). Not of a server or sign-in name the
+    // account has left since the run began.
     if (!result.listed.is_empty() || result.quota.is_some())
         && let Ok(a) = mb.account_mut(account)
+        && (result.server.is_empty() || result.server == a.sign_in_server(false))
     {
         a.quota = result.quota.filter(|quota| quota.limit > 0);
     }

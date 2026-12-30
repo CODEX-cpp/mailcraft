@@ -268,9 +268,11 @@ pub fn sort_as_listed(list: &mut [&Folder], top: bool) {
     }
     let leading = list.partition_point(|f| rank(f) < LEAD.len());
     let Some((head, others)) = list.split_at_mut_checked(leading) else { return };
-    merge_places(others);
+    // (Where the Inbox was put among the others: how many of them are above it.)
+    let above_inbox = head.iter().find(|f| f.kind == FolderKind::Inbox).and_then(|f| f.place).map_or(0, |place| place / LEAD_PLACE);
+    merge_places(others, above_inbox);
     if head.iter().any(|f| f.place.is_some()) {
-        with_leads(list, leading);
+        with_leads(list, leading, above_inbox);
     }
 }
 
@@ -284,10 +286,11 @@ const LEAD_PLACE: u32 = 256;
 /// Items somewhere else than at its head: each of them (the first `leading` of `list`) goes where
 /// its [`Folder::place`] says among the others, which are in order already ([`merge_places`]). An
 /// other folder without a place stays with the one its name put it before, or right after the
-/// last that has one, so a folder made since never goes above the Inbox by its name alone. One of
+/// last that has one and under the Inbox, so a folder made since never goes above the Inbox by
+/// its name alone. One of
 /// the four without a place (its kind learned from the server since) goes after the one that
 /// leads before it by default.
-fn with_leads(list: &mut [&Folder], leading: usize) {
+fn with_leads(list: &mut [&Folder], leading: usize, above_inbox: u32) {
     // The other folder each goes with, then the ones that lead before it (by their turn), the
     // ones its name puts before it, itself, and what follows it at the end.
     type Key = (u32, u8, u32);
@@ -301,7 +304,7 @@ fn with_leads(list: &mut [&Folder], leading: usize) {
     }
     let last = list.iter().skip(leading).filter_map(|f| f.place).max();
     let mut others: Vec<(Key, &Folder)> = Vec::with_capacity(list.len());
-    let mut next: Key = (last.unwrap_or(0), 3, 0);
+    let mut next: Key = (last.unwrap_or(0).max(above_inbox), 3, 0);
     for f in list.iter().skip(leading).rev() {
         if let Some(place) = f.place {
             next = (place, 1, 0);
@@ -318,8 +321,9 @@ fn with_leads(list: &mut [&Folder], leading: usize) {
 }
 
 /// [`sort_as_listed`] for folders already by name: those with a place in the owner's order, and
-/// each without one put before the first of them whose name comes after its own.
-fn merge_places(run: &mut [&Folder]) {
+/// each without one put before the first of them whose name comes after its own, leaving out
+/// those above the Inbox (a place under `above_inbox`).
+fn merge_places(run: &mut [&Folder], above_inbox: u32) {
     let key = |f: &Folder| (f.name.to_lowercase(), f.id);
     let mut placed: Vec<&Folder> = run.iter().copied().filter(|f| f.place.is_some()).collect();
     if placed.is_empty() {
@@ -332,7 +336,7 @@ fn merge_places(run: &mut [&Folder]) {
     loop {
         let next = match (p.peek(), u.peek()) {
             (Some(a), Some(b)) => {
-                if key(b) < key(a) {
+                if key(b) < key(a) && a.place.is_some_and(|place| place >= above_inbox) {
                     u.next()
                 } else {
                     p.next()

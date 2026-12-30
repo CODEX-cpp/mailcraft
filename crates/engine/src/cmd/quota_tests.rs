@@ -69,3 +69,36 @@ fn another_mailbox_has_no_figure_yet() {
         assert_eq!(s.mailbox.account(account).unwrap().quota.is_some(), kept, "{change}");
     }
 }
+
+/// A run begun for the server or the user name the account had says nothing of the one it has now.
+#[test]
+fn a_late_run_of_the_old_server_leaves_no_quota() {
+    for edit in [json!({"incoming": {"host": "imap.other.example"}}), json!({"username": "grace"})] {
+        let (mut s, account) = with_quota();
+        let old = s.mailbox.account(account).unwrap().sign_in_server(false);
+        let mut params = edit.clone();
+        params["id"] = json!(account);
+        s.run("account.edit", &params).unwrap();
+        let quota = Some(Quota { used: 1, limit: 100 });
+        let mut result = serde_json::to_value(SyncResult { account, quota, ..Default::default() }).unwrap();
+        result["server"] = json!(old);
+        s.run("sync.apply", &json!({"result": result})).unwrap();
+        assert_eq!(s.mailbox.account(account).unwrap().quota, None, "{edit}");
+        // One of the server it has now is taken.
+        result["server"] = json!(s.mailbox.account(account).unwrap().sign_in_server(false));
+        s.run("sync.apply", &json!({"result": result})).unwrap();
+        assert_eq!(s.mailbox.account(account).unwrap().quota, quota, "{edit}");
+    }
+}
+
+/// A figure that can't be read says nothing: the rest of the result is taken.
+#[test]
+fn a_quota_that_cant_be_read_refuses_nothing_else() {
+    let (mut s, account) = with_quota();
+    let mut result = serde_json::to_value(SyncResult { account, ..Default::default() }).unwrap();
+    for quota in [json!("full"), json!({"used": -1}), json!(7)] {
+        result["quota"] = quota.clone();
+        s.run("sync.apply", &json!({"result": result})).unwrap_or_else(|e| panic!("{quota}: {e}"));
+        assert_eq!(s.mailbox.account(account).unwrap().quota, Some(Quota { used: 95, limit: 100 }), "{quota}");
+    }
+}

@@ -657,6 +657,72 @@ fn a_message_open_whose_download_a_command_took_the_place_of_is_asked_for_again(
     assert_eq!(asked(&jobs), [(one, vec!["AA0M0".to_string()])], "the one open, again");
 }
 
+/// One Stop is enough: the message open, whose download gave way to a reply to another, isn't asked
+/// for again by itself, only once it is opened again or a Send/Receive lets the downloads go on.
+#[test]
+fn stop_ends_the_download_that_waits_behind_the_one_under_way_too() {
+    for again in [false, true] {
+        let (mut app, [[a, _, c], _], jobs) = window();
+        app.session.sel.messages = vec![a];
+        app.drive_fetch();
+        assert_eq!(app.run("mail.reply", json!({"id": c})).unwrap()["pending"], "download");
+        app.run("ui.cancelSync", json!({})).unwrap();
+        assert_eq!(called_off(&jobs), [true, true]);
+        answer(&mut app, &jobs, &[], &[]);
+        app.drive_fetch();
+        assert!(asked(&jobs).is_empty() && !app.enabled("ui.cancelSync"), "nothing starts by itself");
+        assert_eq!(pane(&app, a), "Only the beginning of this message is here. The rest downloads with the next Send/Receive.");
+        if again {
+            app.session.sel.messages.clear();
+            app.drive_fetch();
+            app.session.sel.messages = vec![a];
+        } else {
+            app.resume_fetch();
+        }
+        app.drive_fetch();
+        assert_eq!(asked(&jobs)[0].1, ["AA0M0"], "again {again}");
+    }
+}
+
+/// Stopping another download leaves the message open stopped: a Send/Receive still asks for it.
+#[test]
+fn a_second_stop_does_not_forget_the_message_the_first_one_stopped() {
+    let (mut app, [[a, _, c], _], jobs) = window();
+    app.session.sel.messages = vec![a];
+    app.drive_fetch();
+    app.run("ui.cancelSync", json!({})).unwrap();
+    answer(&mut app, &jobs, &[], &[]);
+    assert_eq!(app.run("mail.reply", json!({"id": c})).unwrap()["pending"], "download");
+    app.run("ui.cancelSync", json!({})).unwrap();
+    answer(&mut app, &jobs, &[], &[]);
+    app.drive_fetch();
+    assert!(asked(&jobs).is_empty());
+    app.resume_fetch();
+    app.drive_fetch();
+    assert_eq!(asked(&jobs)[0].1, ["AA0M0"]);
+}
+
+/// Stop is in the status bar for a message that takes long, though no Send/Receive has said anything there.
+#[test]
+fn a_long_download_can_be_stopped_from_a_status_bar_that_says_nothing_else() {
+    use egui_kittest::kittest::Queryable;
+    let (mut app, [[a, ..], _], jobs) = window();
+    app.session.sel.messages = vec![a];
+    app.drive_fetch();
+    assert_eq!(crate::chrome::sync_shown(&app), crate::chrome::SyncShown::Nothing);
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1000.0, 60.0))
+        .build_ui_state(|ui, app: &mut MailApp| crate::chrome::status_bar(app, ui), app);
+    h.run_steps(2);
+    assert!(h.query_by_label("Cancel").is_none(), "not at once");
+    h.state_mut().fetching.since -= super::LONG_MS;
+    h.run_steps(2);
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
+    assert_eq!(called_off(&jobs), [true]);
+    assert!(h.query_by_label("Cancel").is_none());
+}
+
 #[test]
 fn those_deleted_meanwhile_are_said_to_be_gone() {
     let (mut app, [[a, b, c], _], jobs) = window();

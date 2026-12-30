@@ -13,6 +13,12 @@ fn run(quota: &str) -> SyncResult {
 }
 
 fn run_with(quota: &str, quota_after: &str, ops: Vec<RemoteOp>) -> SyncResult {
+    let (_server, request) = request(quota, quota_after, ops);
+    sync(&request)
+}
+
+/// The server, which answers for as long as it is held, and what to ask it.
+fn request(quota: &str, quota_after: &str, ops: Vec<RemoteOp>) -> (Fake<ImapWorld>, SyncRequest) {
     let messages = vec![crate::fake::FakeMessage::new(1, "", "Subject: Offer\r\n\r\nHello\r\n")];
     let inbox = FakeMailbox { raw: "INBOX".into(), flags: String::new(), uid_validity: 7, messages, refuse_open: false, next_uid: 0 };
     let filed = vec![crate::fake::FakeMessage::new(1, "", "Subject: Filed\r\n\r\nHello\r\n")];
@@ -35,7 +41,7 @@ fn run_with(quota: &str, quota_after: &str, ops: Vec<RemoteOp>) -> SyncResult {
         ..Default::default()
     };
     let folders = vec![FolderState { id: 1, remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, ..Default::default() }];
-    sync(&SyncRequest { account, password: "hunter2".into(), folders, ops, ..Default::default() })
+    (imap, SyncRequest { account, password: "hunter2".into(), folders, ops, ..Default::default() })
 }
 
 #[test]
@@ -67,4 +73,25 @@ fn a_quota_answer_that_breaks_the_connection_leaves_the_folders_read() {
     let result = run("DROP");
     assert_eq!(result.folders.iter().map(|f| f.new.len()).sum::<usize>(), 2, "{:?}", result.errors);
     assert_eq!((result.errors.len(), result.quota), (1, None), "{:?}", result.errors);
+}
+
+/// A run that only tells the server what changed can be called off while the server is slow to
+/// finish about the quota, and what it deleted is still said. (A server that says nothing at all
+/// is noticed at the socket's own timeout, as anywhere in a run.)
+#[test]
+fn a_slow_quota_after_a_deletion_can_be_called_off() {
+    let (_server, ask) = request("950 1000", "TRICKLE", vec![RemoteOp::Delete { from: "INBOX".into(), uid: 1 }]);
+    let ask = SyncRequest { push_only: true, ..ask };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let started = std::time::Instant::now();
+    let mut deleted = 0;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        sync_with(&ask, &cancel, &mut |piece| deleted += piece.deleted.len());
+    });
+    assert_eq!(deleted, 1);
+    assert!(started.elapsed() < std::time::Duration::from_secs(20), "{:?}", started.elapsed());
 }
