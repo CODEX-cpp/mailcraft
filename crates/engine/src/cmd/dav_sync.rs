@@ -363,10 +363,14 @@ fn wait_for_the_read(s: &mut Session, account: Id, href: &str, took: &mut Took) 
 
 /// The server refused to delete `href`, and the owner undid the deletion meanwhile: it has it still, so
 /// what the undo left waiting ([`after_undo`]) is a change like any other, or, with nothing else
-/// changed, nothing at all. Whether anything waited for it.
-fn still_there(s: &mut Session, account: Id, href: &str) -> bool {
+/// changed, nothing at all. Unless it was asked before without an answer: it may have deleted it then, and
+/// refuse what is gone, so a read is to say ([`wait_for_the_read`]). Whether anything waited for it.
+fn still_there(s: &mut Session, account: Id, href: &str, took: &mut Took) -> bool {
     let undone = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.remote == href && c.asked;
     let Some(at) = s.mailbox.event_changes.iter().position(undone) else { return false };
+    if s.mailbox.event_changes.get(at).is_some_and(|c| s.dav_again.contains(&c.event)) {
+        return wait_for_the_read(s, account, href, took);
+    }
     let offset_at = super::remote::offset_of(s);
     let Some(c) = s.mailbox.event_changes.get_mut(at) else { return false };
     c.asked = false;
@@ -1054,7 +1058,7 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
             changed |= match answer.outcome {
                 DavGone::Missing if wait_for_the_read(s, account, &answer.href, took) => true,
                 DavGone::Deleted | DavGone::Missing => make_anew(s, account, &answer.href, took),
-                DavGone::Refused => still_there(s, account, &answer.href),
+                DavGone::Refused => still_there(s, account, &answer.href, took),
                 // (Changed: a server may say so of what is gone, too; the put or a read tells.)
                 _ => false,
             };

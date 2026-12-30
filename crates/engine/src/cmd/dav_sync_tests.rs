@@ -4578,3 +4578,20 @@ fn an_undone_deletion_waits_on_in_a_calendar_listed_no_more_that_stays_for_anoth
     stays_here(&s, "then");
     says_a_copy_is_kept(&said, "then");
 }
+
+#[test]
+fn a_refusal_after_a_deletion_whose_answer_was_lost_waits_for_the_read() {
+    for still_there in [true, false] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        // (It went twice: the server may have taken the first, and refuse what is gone.)
+        assert_eq!((deletes(&mut s, id).len(), deletes(&mut s, id).len()), (1, 1));
+        assert!(s.undo());
+        gone_answer(&mut s, id, mailcraft_model::DavGone::Refused);
+        let there = if still_there { vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))] } else { vec![] };
+        apply(&mut s, id, None, vec![read(there, true, true, "t2")]);
+        assert_eq!(titles(&s), ["Vom Server"], "{still_there}");
+        assert_eq!(creates(&mut s, id).len(), usize::from(!still_there), "{still_there}");
+        assert_eq!(s.mailbox.event_changes.len(), usize::from(!still_there), "{still_there}");
+    }
+}
