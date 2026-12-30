@@ -324,9 +324,31 @@ struct Fallbacks {
     seen: HashMap<FontFamily, HashSet<char>>,
     /// The texts of the last pass, already looked at (a `Weak` keeps the address its own).
     texts: HashMap<usize, Weak<Galley>>,
+    /// The other fonts of each family, as of the last pass.
+    others: HashMap<FontFamily, Vec<String>>,
 }
 
 impl Fallbacks {
+    /// Look again at what was looked at with a font that is gone since (the face put in front for
+    /// Chinese, Japanese or Korean, [`crate::theme::prefer_cjk`], a message's): it had letters that now need a
+    /// fallback face.
+    fn forget_with_fonts_gone(&mut self, fonts: &FontDefinitions) {
+        fn others(names: &[String]) -> impl Iterator<Item = &String> {
+            names.iter().filter(|name| !name.starts_with(PREFIX) && *name != EMOJI)
+        }
+        let as_they_were = |(family, names): (&FontFamily, &Vec<String>)| self.others.get(family).is_some_and(|were| others(names).eq(were));
+        if self.others.len() == fonts.families.len() && fonts.families.iter().all(as_they_were) {
+            return;
+        }
+        for (family, were) in &self.others {
+            if fonts.families.get(family).is_none_or(|names| were.iter().any(|name| !names.contains(name))) {
+                self.seen.remove(family);
+                self.texts.clear();
+            }
+        }
+        self.others = fonts.families.iter().map(|(family, names)| (family.clone(), others(names).cloned().collect())).collect();
+    }
+
     fn look_at(&mut self, fonts: &FontDefinitions, shape: &Shape, texts: &mut HashMap<usize, Weak<Galley>>, depth: usize) {
         match shape {
             Shape::Text(text) => {
@@ -438,6 +460,7 @@ impl egui::Plugin for Fallbacks {
         }
         let mut texts = HashMap::with_capacity(self.texts.len());
         ctx.fonts(|f| {
+            self.forget_with_fonts_gone(f.definitions());
             for clipped in &output.shapes {
                 self.look_at(f.definitions(), &clipped.shape, &mut texts, 0);
             }

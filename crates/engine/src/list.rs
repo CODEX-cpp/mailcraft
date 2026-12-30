@@ -505,7 +505,10 @@ pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut Unr
         *count = UnreadCount { asked: Some(asked), ..UnreadCount::default() };
     }
     let (search_out, reads_out) = (s.search_clock(), s.clock_of(COUNT_READS));
-    let out_of_time = || search_out() || reads_out();
+    // (Not before this go told of a message: one alone may take longer than a go to be read, and
+    // would never be told of.)
+    let told = std::cell::Cell::new(false);
+    let out_of_time = || search_out() || (told.get() && reads_out());
     let _pass = mailcraft_model::shown::remembered::pass();
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
@@ -527,9 +530,15 @@ pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut Unr
         };
         let from = last;
         for m in chunk.values().filter(|m| from.is_none_or(|from| m.id > from) && wanted(m)) {
+            // (Asked at each one: a chunk holds a thousand, and a body in memory with no HTML takes
+            // nothing of the budget that looks at the clock.)
+            if count.went_on && out_of_time() {
+                count.part = last.map(|last| (Arc::downgrade(chunk), last, found)).or(part);
+                return Some(SavedSearchUnread::Undecided);
+            }
             let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
             let mut hit = query.matches_within(m, offset, |_| None, read);
-            if hit.is_none() && m.body_is_kept() && !(count.went_on && out_of_time()) {
+            if hit.is_none() && m.body_is_kept() {
                 // (One that can't be read stays undecided.)
                 hit = s
                     .loaded_message_where(m.id, |_| false)
@@ -537,10 +546,11 @@ pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut Unr
                     .and_then(|m| query.matches_within(&m, offset, |_| None, |need| Read::within(&m, need, &mut budget)));
             }
             let Some(hit) = hit else {
-                count.part = last.map(|last| (Arc::downgrade(chunk), last, found));
+                count.part = last.map(|last| (Arc::downgrade(chunk), last, found)).or(part);
                 return Some(SavedSearchUnread::Undecided);
             };
             (last, count.went_on) = (Some(m.id), true);
+            told.set(true);
             found += usize::from(hit);
         }
         count.kept.keep(chunk, found);
