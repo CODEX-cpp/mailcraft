@@ -362,7 +362,9 @@ fn figure(word: u64) -> Option<(u64, i64)> {
 }
 
 /// How many of the figures `run`, one after the other, are a date before a time: `16, 1, 2024`,
-/// `2024, 1, 16`, or what follows the name of a month, `16, 2024` and `2024`.
+/// `2024, 1, 16`, or what follows the name of a month, `16, 2024` and `2024`. (A date alone with
+/// the year first, a word between it and its time, is taken for the year and a time: only another
+/// message of the same sender with the same words could be read by that.)
 fn date_of(run: &[u64], is_year: impl Fn(u64) -> bool) -> usize {
     let at = |i: usize| run.get(i).and_then(|w| figure(*w));
     let up_to = |i: usize, most: i64| at(i).is_some_and(|(many, n)| many <= 2 && (1..=most).contains(&n));
