@@ -131,8 +131,10 @@ fn a_message_fetched_whole_that_is_refused_gives_its_place_back_before_the_one_m
         let (server, known) = (serve(mode), Arc::<SignIns>::default());
         // One place in all: a try that kept it would wait for itself, until it is called off.
         let (places, over) = (Places::of(1), Arc::new(AtomicBool::new(false)));
-        let (transport, request) = transport(&server, &known);
-        let (transport, request) = (transport.with_places(&places).with_stop(&over), request.with_larger_response_limit(64 * 1024 * 1024));
+        let transport = transport(&server, &known).0.with_places(&places).with_stop(&over);
+        // (No such message, which the server says in an ordinary answer.)
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let request = client.request(&mailcraft_ews::GetItemMime::new("AAMk").element()).unwrap().with_larger_response_limit(64 * 1024 * 1024);
         assert_eq!(transport.send(&request).unwrap().status(), 200);
         transport.leave_place();
         server.misbehaves.lock().unwrap().stray = 1;

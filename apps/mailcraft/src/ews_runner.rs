@@ -743,6 +743,11 @@ impl Transport {
                         third = Some(secret);
                         state.certificate = self.certificate_of(&connection, request.url());
                         state.connection = Some(connection);
+                        // (Called off while it signed in: the message isn't asked for, whether or
+                        // not the connection could still carry the request.)
+                        if request.carries_whole_message() && self.stopped() {
+                            return Err(TransportError::Aborted);
+                        }
                     }
                     // That answer is the run's.
                     Err(answer) => return Ok(answer),
