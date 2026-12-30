@@ -273,10 +273,7 @@ impl<'a> Stream<'a> {
     /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
     /// ([`Stream::wait_for`] puts the reads back.)
     pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
     }
 
