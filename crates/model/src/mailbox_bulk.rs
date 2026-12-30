@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
-use crate::{FolderKind, Id, Message, ModelError};
+use crate::{AccountKind, FolderKind, Id, Message, ModelError};
 
 // How many times `Mailbox::move_each` was called on this thread: for the tests of what moves
 // messages in one go, like `ThreadIndex::work`.
@@ -131,6 +131,7 @@ impl Mailbox {
     pub fn move_each(&mut self, moves: &[(Id, Id)]) -> Result<Vec<(Id, Id)>, ModelError> {
         #[cfg(test)]
         MOVE_EACH_CALLS.with(|c| c.set(c.get() + 1));
+        self.forget_ids_taken(moves);
         let first = first_moves(self);
         let queued: HashSet<Id> = self
             .queued
@@ -157,6 +158,60 @@ impl Mailbox {
             moved.push((*id, account));
         }
         Ok(moved)
+    }
+
+    /// Of the messages on this computer (or on their way through it) that `moves` puts back into the
+    /// account whose server has them still, those that server has given as another message here since (it
+    /// was changed there, by another program): they are no longer that one, and are made there again.
+    /// Two messages here for one there would go together when either is deleted (#2181 review).
+    pub(super) fn forget_ids_taken(&mut self, moves: &[(Id, Id)]) {
+        let local: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
+        let to: HashMap<Id, Id> = moves
+            .iter()
+            .filter_map(|(id, folder)| Some((*id, self.folder(*folder)?.account)))
+            .filter(|(_, account)| self.keeps_changes_for_server(*account))
+            .collect();
+        if to.is_empty() {
+            return;
+        }
+        let mut wanted: HashMap<(Id, String), Id> = HashMap::new();
+        for (id, account) in &to {
+            if let Some(server) = self.message(*id).filter(|m| local.contains(&m.account)).and_then(|m| m.server.as_ref()).filter(|s| !s.gone) {
+                wanted.insert((*account, server.id.clone()), *id);
+            }
+        }
+        for q in &self.queued {
+            if let Queued::PlaceMessage { message, was: Some(was), .. } = q
+                && let Some(account) = to.get(message)
+            {
+                wanted.insert((*account, was.id.clone()), *message);
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let accounts: HashSet<Id> = wanted.keys().map(|(account, _)| *account).collect();
+        let taken: HashSet<Id> = self
+            .messages
+            .values()
+            .filter(|m| accounts.contains(&m.account))
+            .filter_map(|m| wanted.get(&(m.account, m.server.as_ref()?.id.clone())).copied().filter(|id| *id != m.id))
+            .collect();
+        for id in &taken {
+            if self.message(*id).is_some_and(|m| m.server.is_some())
+                && let Ok(m) = self.message_mut(*id)
+                && let Some(server) = m.server.as_mut()
+            {
+                server.gone = true;
+            }
+        }
+        for q in &mut self.queued {
+            if let Queued::PlaceMessage { message, was, .. } = q
+                && taken.contains(message)
+            {
+                *was = None;
+            }
+        }
     }
 
     /// The account and Message-ID of `id` when it is a message kept here as sent whose server's

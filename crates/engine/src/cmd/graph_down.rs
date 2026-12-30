@@ -280,7 +280,9 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
         }
     }
-    gone_from_this_computer(mb, page);
+    if mb.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Exchange | AccountKind::Microsoft)) {
+        gone_from_this_computer(mb, page);
+    }
     for id in &page.removed {
         mb.release_refused_copy(account, id);
         let Some(m) = index.find(mb, account, id) else {

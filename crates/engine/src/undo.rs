@@ -1621,6 +1621,19 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             Arc::make_mut(t).follow_up = undone;
         }
     }
+    // Nor is what an Exchange server has of a message moved from there to this computer (#2181 review):
+    // gone from there since, it isn't there to go back to.
+    for id in &touched.changed_messages {
+        let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
+        let (Some(then), Some(server)) = (&t.server, &c.server) else { continue };
+        if relevant(t, g) || relevant(c, g) || then == server || then.id != server.id {
+            continue;
+        }
+        let server = server.clone();
+        if let Some(t) = out.messages.get_mut(id) {
+            Arc::make_mut(t).server = Some(server);
+        }
+    }
     // What Gmail last said of a message's category is Gmail's, not the change's (#911): a message
     // the change moved between Gmail's categories goes back to the one it was in, against what
     // Gmail says now, so that a move Gmail has had already is moved back there at the next run.
@@ -2098,6 +2111,14 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                     (then, _) => then.clone(),
                 });
             (m.server, m.uid, m.synced) = (None, t.uid, t.synced);
+            // Back on this computer before the server it was put on was given it: what the one it came
+            // from has of it is known still ([`Queued::PlaceMessage`]'s `was`, #2181 review).
+            if m.moving_out.is_none() && now.account(t.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local) {
+                m.server = now.queued.iter().find_map(|q| match q {
+                    Queued::PlaceMessage { message, was, .. } if *message == c.id => was.as_deref().cloned(),
+                    _ => None,
+                });
+            }
         }
         m.account = t.account;
     }
