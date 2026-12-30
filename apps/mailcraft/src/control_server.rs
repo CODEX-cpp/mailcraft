@@ -11,6 +11,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -22,6 +23,37 @@ const MAX_LINE: usize = 1 << 20;
 
 /// A connection that sends no authorised request in this time is closed.
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
+
+/// The most loopback clients allowed to hold a worker in one listener at once.
+const MAX_CONNECTIONS: usize = 32;
+
+/// Admission for a listener's workers. A slot goes back when its worker ends.
+#[derive(Default)]
+pub(crate) struct ConnectionLimit(Arc<AtomicUsize>);
+
+struct ConnectionSlot(Arc<AtomicUsize>);
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl ConnectionLimit {
+    pub(crate) fn serve(&self, stream: TcpStream, work: impl FnOnce(TcpStream) + Send + 'static) {
+        let claimed = self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| (count < MAX_CONNECTIONS).then_some(count + 1));
+        if claimed.is_err() {
+            return;
+        }
+        let slot = ConnectionSlot(self.0.clone());
+        if let Err(error) = std::thread::Builder::new().spawn(move || {
+            let _slot = slot;
+            work(stream);
+        }) {
+            log::warn!("a loopback connection could not start its worker: {error}");
+        }
+    }
+}
 
 /// The key file of a running control server; [`KeyFile::remove`] it when the window closes.
 pub struct KeyFile(PathBuf);
@@ -110,9 +142,10 @@ pub(crate) fn serve_on(listener: TcpListener, ctx: egui::Context, key: String, f
     let (tx, rx) = channel::<ControlRequest>();
     let key: Arc<str> = key.into();
     std::thread::spawn(move || {
+        let limit = ConnectionLimit::default();
         for stream in listener.incoming().flatten() {
             let (tx, ctx, key) = (tx.clone(), ctx.clone(), key.clone());
-            std::thread::spawn(move || serve(stream, tx, ctx, &key, first, agents_only));
+            limit.serve(stream, move |stream| serve(stream, tx, ctx, &key, first, agents_only));
         }
     });
     rx
