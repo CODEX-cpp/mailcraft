@@ -521,11 +521,12 @@ fn a_pack_still_used_holds_no_message_as_it_was() {
     }
 }
 
-/// Mail read all the time is put away after as long however far apart the looks are.
+/// Mail read all the time is put away after as long however far apart the looks are, but for the first
+/// look: it may have been unpacked a moment before.
 #[test]
 fn a_longer_wait_between_looks_counts_for_as_long() {
     let mut messages = mailbox(1000);
-    for _ in 0..2 {
+    for _ in 0..3 {
         assert!(messages.put_away(usize::MAX).is_empty());
         messages.look_after(6);
         assert_eq!(messages.values().count(), 1000);
