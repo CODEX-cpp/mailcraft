@@ -3922,13 +3922,16 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     let mailbox = &mut s.mailbox;
     // An event made here that the server has no id for yet ([`note_created`]) is the owner's,
-    // not the server's: it stays, as the mailbox's own.
+    // not the server's: it stays, as the mailbox's own. So does one whose deletion was asked of its
+    // calendar server and undone here ([`EventChange::asked`]): the server may have it no longer.
+    let undone = |change: &&EventChange| change.account == account && change.kind == EventChangeKind::Update && change.asked;
+    let undone: HashSet<&str> = mailbox.event_changes.iter().filter(undone).map(|change| super::dav_sync::resource_of(&change.remote)).collect();
     let (made_here, events): (Vec<&Event>, Vec<&Event>) = mailbox
         .events
         .values()
         .map(|event| event.as_ref())
         .filter(|event| event.origin.account == account)
-        .partition(|event| event.origin.id.is_empty());
+        .partition(|event| event.origin.id.is_empty() || undone.contains(super::dav_sync::resource_of(&event.origin.id)));
     let (made_here, events): (Vec<Id>, Vec<Id>) = (made_here.iter().map(|event| event.id).collect(), events.iter().map(|event| event.id).collect());
     // A contact made here that the server has no id for yet stays too, on this computer.
     let (contacts_made_here, contacts): (Vec<&Contact>, Vec<&Contact>) = mailbox
@@ -3953,6 +3956,10 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     for id in &made_here {
         if let Ok(event) = mailbox.event_mut(*id) {
+            // (Another event than the server's, should that still have it: [`keep_copy`].)
+            if !event.origin.id.is_empty() {
+                (event.uid, event.categories_cut) = (String::new(), false);
+            }
             event.origin = Origin::default();
         }
     }

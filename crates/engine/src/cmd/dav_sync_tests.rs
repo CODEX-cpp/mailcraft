@@ -4443,3 +4443,94 @@ fn a_deletion_undone_that_found_nothing_there_makes_no_second_appointment() {
         assert_eq!(s.mailbox.event_changes.len(), usize::from(!still_there), "{still_there}");
     }
 }
+
+/// `theirs`, deleted and that undone after the request went; the server had nothing there to delete
+/// when `answered`, and nothing said whether it is gone.
+fn undone_unread(answered: bool) -> (Session, Id, Kept) {
+    let (mut s, id, e, kept) = theirs();
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    assert!(s.undo());
+    if answered {
+        gone_answer(&mut s, id, mailcraft_model::DavGone::Missing);
+    }
+    assert!(s.mailbox.event_changes.iter().any(|c| c.asked && c.kind == mailcraft_model::remote::EventChangeKind::Update));
+    (s, id, kept)
+}
+
+/// The one appointment is on this computer, and waits for nothing.
+fn stays_here(s: &Session, how: &str) {
+    let all: Vec<_> = s.mailbox.events.values().filter(|e| e.title == "Vom Server").collect();
+    let [e] = all[..] else { panic!("{how}: {} appointments", all.len()) };
+    assert_eq!(e.origin, mailcraft_model::Origin::default(), "{how}");
+    assert!(s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_own()), "{how}");
+    assert!(s.mailbox.event_changes.is_empty(), "{how}");
+}
+
+fn says_a_copy_is_kept(said: &Value, how: &str) {
+    let lines = said["messages"].as_array().unwrap();
+    assert!(matches!(&lines[..], [line] if line.as_str().unwrap().contains("may have deleted it all the same")), "{how}: {said}");
+}
+
+#[test]
+fn an_appointment_whose_undone_deletion_nothing_settled_is_kept_when_its_calendar_or_server_goes() {
+    for answered in [true, false] {
+        for (command, params) in [
+            ("account.davOff", json!({"discard": true})),
+            ("account.davSet", json!({"calendarHomes": ["https://dav2.example.org/cal/"], "discard": true})),
+            ("account.remove", json!({})),
+            ("sync.forgetRemote", json!({})),
+        ] {
+            let how = format!("{command}, answered: {answered}");
+            let (mut s, id, _kept) = undone_unread(answered);
+            let mut params = params;
+            params[if command == "sync.forgetRemote" { "account" } else { "id" }] = json!(id);
+            let said = s.run(command, &params).unwrap();
+            stays_here(&s, &how);
+            if command.starts_with("account.dav") {
+                says_a_copy_is_kept(&said, &how);
+                assert_eq!((&said["lost"], &said["notDeleted"]), (&json!([]), &json!([])), "{how}: said once");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_appointment_whose_undone_deletion_nothing_settled_is_kept_when_its_calendar_is_listed_no_more() {
+    let none = || DavListing { calendars: Vec::new(), complete: true, capped: false };
+    let (mut s, id, _kept) = undone_unread(true);
+    let said = apply(&mut s, id, Some(none()), vec![]);
+    stays_here(&s, "listed no more");
+    says_a_copy_is_kept(&said, "listed no more");
+    // (And one an undo brought back without its state.)
+    let (mut s, id, _kept) = undone_unread(false);
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.clear();
+    let said = apply(&mut s, id, Some(none()), vec![]);
+    stays_here(&s, "without its state");
+    says_a_copy_is_kept(&said, "without its state");
+}
+
+#[test]
+fn an_undone_deletion_whose_put_is_refused_or_has_no_document_waits_for_the_read() {
+    for refused in [true, false] {
+        for still_there in [true, false] {
+            let how = format!("refused: {refused}, still there: {still_there}");
+            let (mut s, id, kept) = undone_unread(false);
+            if refused {
+                assert_eq!(updates(&mut s, id).len(), 1, "{how}");
+                update_answer(&mut s, id, mailcraft_model::DavPutOver::Refused);
+            } else {
+                // (The document kept here was let go of for room.)
+                s.run("sync.davRequest", &json!({"account": id})).unwrap();
+                for entry in std::fs::read_dir(&kept.0).unwrap().flatten().filter(|e| e.path().is_dir()) {
+                    std::fs::remove_dir_all(entry.path()).unwrap();
+                }
+                apply(&mut s, id, None, vec![]);
+            }
+            let there = if still_there { vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))] } else { vec![] };
+            apply(&mut s, id, None, vec![read(there, true, true, "t2")]);
+            assert_eq!(titles(&s), ["Vom Server"], "{how}");
+            assert_eq!(creates(&mut s, id).len(), usize::from(!still_there), "{how}");
+        }
+    }
+}

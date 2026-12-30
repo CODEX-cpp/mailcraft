@@ -550,6 +550,11 @@ fn take_updated(s: &mut Session, account: Id, updated: &[DavUpdated], offset_at:
             changed = true;
             continue;
         }
+        // (Refused, as it may be gone there: its deletion was asked for and undone here.)
+        if answer.outcome == DavPutOver::Refused && wait_for_the_read(s, account, &answer.href, took) {
+            changed = true;
+            continue;
+        }
         let change = s.mailbox.event_changes.remove(at);
         took.told = true;
         if answer.outcome != DavPutOver::Done {
@@ -597,6 +602,32 @@ fn give_up(s: &mut Session, change: &EventChange, offset_at: &dyn Fn(i64) -> i32
     let copy = here.filter(wrote).map(|now| super::remote::keep_copy(&mut s.mailbox, &now));
     took.keeps(title, copy);
     took.told = true;
+}
+
+/// [`give_up`] for the `change` of an event that goes here, with its calendar or its server, and that
+/// no read says anything of any more. Where its deletion was asked of the server and undone here, the
+/// server may have it no longer, whether anything else was changed or not: all of its resource stays
+/// as it is here, in a calendar on this computer, and the owner is told so. Whether that was it.
+fn give_up_unread(s: &mut Session, change: &EventChange, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
+    let of_it = |e: &&std::sync::Arc<Event>| e.origin.account == change.account && resource_of(&e.origin.id) == resource_of(&change.remote);
+    let undone = change.kind == EventChangeKind::Update && change.asked && !change.remote.is_empty();
+    let here: Vec<Event> = s.mailbox.events.values().filter(of_it).filter(|_| undone).map(|e| (**e).clone()).collect();
+    // (A day of a series that is an event of its own goes by the series.)
+    let Some(title) = here.iter().find(|e| e.origin.id == change.remote).or(here.first()).map(|e| e.title.clone()) else {
+        give_up(s, change, offset_at, took);
+        return false;
+    };
+    let calendar = here.iter().map(|e| super::remote::keep_copy(&mut s.mailbox, e)).last().unwrap_or_default();
+    took.told = true;
+    took.messages.push(
+        said!(
+            "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer.",
+            title = in_quotes(&title),
+            calendar = in_quotes(&calendar)
+        )
+        .to_string(),
+    );
+    true
 }
 
 /// Whether the calendar server gives no version of the event `e` that a change could be made on: a
@@ -677,6 +708,10 @@ fn without_document(
         .cloned()
         .collect();
     for change in &lost {
+        // (Its deletion may have gone through before it was undone: the read says so first.)
+        if change.kind == EventChangeKind::Update && wait_for_the_read(s, account, &change.remote, took) {
+            continue;
+        }
         s.mailbox.event_changes.retain(|c| !(c.account == account && c.kind == change.kind && c.remote == change.remote));
         give_up(s, change, offset_at, took);
         if let Ok(e) = s.mailbox.event_mut(change.event)
@@ -1061,6 +1096,8 @@ pub(super) struct Ended {
     pub kept: Vec<String>,
     /// Deleted here, or a day of the series was: nothing is left to keep, and the server has them.
     pub dropped: Vec<String>,
+    /// What else the owner is to hear, a line each.
+    pub messages: Vec<String>,
 }
 
 /// The account has no calendar server any more, or another one, or fewer homes: what it gave in
@@ -1070,7 +1107,7 @@ pub(super) struct Ended {
 /// (calendars, events, to-dos, contacts) and what waits to be sent to it stay, as does whatever
 /// was made here. Answers the titles ([`Ended`]) of the events whose change or deletion still waited for the old
 /// server and never goes there: what was changed in them stays as an event of its own in a calendar
-/// on this computer ([`give_up`]), and the owner is told.
+/// on this computer ([`give_up_unread`]), and the owner is told.
 pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String]) -> Ended {
     let some_stay = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| !d.collections.is_empty());
     if some_stay {
@@ -1093,7 +1130,10 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     let offset_at = super::remote::offset_of(s);
     for (change, title) in ended {
         let mut took = Took::default();
-        give_up(s, &change, &offset_at, &mut took);
+        if give_up_unread(s, &change, &offset_at, &mut took) {
+            lost.messages.append(&mut took.messages);
+            continue;
+        }
         let kept = took.copies.iter().any(Option::is_some);
         if kept { &mut lost.kept } else { &mut lost.dropped }.push(title);
     }
@@ -1151,7 +1191,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     if some_stay {
         s.let_dav_go(LetGo::Events(account));
     }
-    if !followed.is_empty() || books || !(lost.kept.is_empty() && lost.dropped.is_empty()) {
+    if !followed.is_empty() || books || !(lost.kept.is_empty() && lost.dropped.is_empty() && lost.messages.is_empty()) {
         s.dirty = true;
         s.mailbox_changed();
     }
@@ -1853,7 +1893,7 @@ fn no_state_gone(s: &mut Session, account: Id, href: &str, offset_at: &dyn Fn(i6
                 took.refused.push(title);
             }
         } else if c.kind == EventChangeKind::Update {
-            give_up(s, &c, offset_at, took);
+            give_up_unread(s, &c, offset_at, took);
         }
         s.dav_sent.remove(&c.event);
     }
@@ -1935,7 +1975,7 @@ fn take_listing(
             s.mailbox.event_changes = left;
             took.told |= !ended.is_empty();
             for c in ended.iter().filter(|c| asks(c)) {
-                give_up(s, c, offset_at, took);
+                give_up_unread(s, c, offset_at, took);
             }
             let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
             let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();

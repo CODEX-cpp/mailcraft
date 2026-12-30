@@ -155,7 +155,8 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     let ended = if changed { super::dav_sync::forget_account(s, id, &old_collections) } else { Default::default() };
     super::dav_contacts::rights_follow(s, id);
     s.dirty = true;
-    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
+    let mut messages = ended.messages;
+    messages.extend(super::dav_contacts::unsent_lines(&s.mailbox, &unsent));
     Ok(json!({"id": id, "origins": origins, "changedServer": changed, "lost": ended.kept, "notDeleted": ended.dropped, "messages": messages}))
 }
 
@@ -240,7 +241,8 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
         let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
         ended = super::dav_sync::forget_account(s, id, &collections);
-        messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
+        messages = std::mem::take(&mut ended.messages);
+        messages.extend(super::dav_contacts::unsent_lines(&s.mailbox, &unsent));
         s.dirty = true;
     }
     Ok(json!({"id": id, "off": had, "lost": ended.kept, "notDeleted": ended.dropped, "messages": messages}))
