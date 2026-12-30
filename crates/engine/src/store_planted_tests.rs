@@ -182,6 +182,31 @@ fn only_added_to(home: &Path, at: &Path, was: Option<&(u32, i64, i64, Vec<u8>)>,
     }
 }
 
+/// A content folder that is a link by its owner's choice: a file there that has the name of a piece of content and
+/// isn't it by its length is that content after a save, and whatever has another name stays.
+#[test]
+fn a_file_of_other_bytes_under_a_contents_name_is_written_right() {
+    let t = Temp::new("planted-other-bytes");
+    let (path, far, mb) = (t.0.join(STEM), t.0.join("far"), mailbox(3));
+    let first = t.0.join("first.mailcraft");
+    save(&first, &mb).unwrap();
+    let whole = files(&blob_dir(&first));
+    let (one, _) = whole.iter().find(|(f, _)| Digest::parse(&f.file_name().unwrap().to_string_lossy()).is_some()).unwrap();
+    let there = far.join(one.strip_prefix(blob_dir(&first)).unwrap());
+    fs::create_dir_all(there.parent().unwrap()).unwrap();
+    fs::write(&there, "other bytes").unwrap();
+    fs::write(far.join("notes.txt"), "notes").unwrap();
+    symlink(&far, blob_dir(&path)).unwrap();
+    let before = state_of(&far);
+    save(&path, &mb).unwrap();
+    let now = state_of(&far);
+    assert_eq!(fs::read(&there).unwrap(), fs::read(one).unwrap());
+    let other: Vec<_> =
+        now.keys().filter(|f| **f != there && !only_added_to(&far, f, before.get(*f), now.get(*f)) && before.get(*f) != now.get(*f)).collect();
+    assert!(other.is_empty() && before.keys().all(|f| now.contains_key(f)), "{other:?}");
+    assert!(!only_added_to(&far, &there, before.get(&there), now.get(&there)), "a file replaced isn't one added");
+}
+
 /// The mailbox file at `path` as a MailCraft of the format before this one left it.
 fn make_older(path: &Path) {
     let mut bytes = fs::read(path).unwrap();
@@ -448,56 +473,73 @@ fn plant(at: &Path, target: &Path) {
 /// opened or in the middle of it: a whole [`life`] leaves the owner's as they were, and makes
 /// nothing at the end of the last.
 fn nothing_through(form: &str) {
-    let label: String = form.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    // (Where a second name can't be given, copies are made: of what is kept aside, and of content for a backup.)
+    let copied = [
+        ".before-@",
+        ".before-@.part",
+        ".after-@",
+        ".format1",
+        ".format2",
+        ".changed-#",
+        ".damaged-#",
+        ".blobs/~/%",
+        ".sealed/~/%",
+        " (backup #-#-#)",
+    ];
+    let mut cases = Vec::new();
     for to in ["the same", "notes", "folder", "nothing"] {
         for when in ["", "save", "words", "documents", "changed", "aside", "encrypt", "decrypt"] {
-            for second_names in [true, false] {
-                let t = Temp::new(&format!("planted{label}-{}-{when}-{second_names}", to.replace(' ', "-")));
-                let home = owners(&t.0);
-                let shared = t.0.join("shared");
-                fs::create_dir(&shared).unwrap();
-                let path = shared.join(STEM);
-                prepare(&path);
-                let links = || {
-                    for name in names_of(form, &path) {
-                        let target = match to {
-                            "the same" if fs::symlink_metadata(home.join(&name)).is_ok() => home.join(&name),
-                            "the same" => home.join(STEM),
-                            "notes" => home.join("notes.txt"),
-                            "folder" => home.clone(),
-                            _ => home.join("nothing-here"),
-                        };
-                        plant(&shared.join(&name), &target);
-                    }
-                };
-                let before = state_of(&home);
-                if when.is_empty() {
-                    links();
-                }
-                let look = |step: &str| {
-                    let now = state_of(&home);
-                    let content = form == ".blobs" || form == ".sealed";
-                    let differs: BTreeSet<&PathBuf> = before
-                        .keys()
-                        .chain(now.keys())
-                        .filter(|f| before.get(*f) != now.get(*f) && !(content && only_added_to(&home, f, before.get(*f), now.get(*f))))
-                        .collect();
-                    assert!(
-                        differs.is_empty(),
-                        "a link at {form} to {to}, left after `{when}`: after `{step}` these of the owner's differ: {differs:?}"
-                    );
-                    if step == when {
-                        links();
-                    }
-                };
-                if second_names {
-                    life(&path, look)
-                } else {
-                    without_second_names(|| life(&path, look))
-                };
+            cases.push((to, when, true));
+            if copied.contains(&form) {
+                cases.push((to, when, false));
             }
         }
     }
+    in_turns(&cases, |&(to, when, second_names)| nothing_through_to(form, to, when, second_names));
+}
+
+fn nothing_through_to(form: &str, to: &str, when: &str, second_names: bool) {
+    let label: String = form.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let t = Temp::in_memory(&format!("planted{label}-{}-{when}-{second_names}", to.replace(' ', "-")));
+    let home = owners(&t.0);
+    let shared = t.0.join("shared");
+    fs::create_dir(&shared).unwrap();
+    let path = shared.join(STEM);
+    prepare(&path);
+    let links = || {
+        for name in names_of(form, &path) {
+            let target = match to {
+                "the same" if fs::symlink_metadata(home.join(&name)).is_ok() => home.join(&name),
+                "the same" => home.join(STEM),
+                "notes" => home.join("notes.txt"),
+                "folder" => home.clone(),
+                _ => home.join("nothing-here"),
+            };
+            plant(&shared.join(&name), &target);
+        }
+    };
+    let before = state_of(&home);
+    if when.is_empty() {
+        links();
+    }
+    let look = |step: &str| {
+        let now = state_of(&home);
+        let content = form == ".blobs" || form == ".sealed";
+        let differs: BTreeSet<&PathBuf> = before
+            .keys()
+            .chain(now.keys())
+            .filter(|f| before.get(*f) != now.get(*f) && !(content && only_added_to(&home, f, before.get(*f), now.get(*f))))
+            .collect();
+        assert!(differs.is_empty(), "a link at {form} to {to}, left after `{when}`: after `{step}` these of the owner's differ: {differs:?}");
+        if step == when {
+            links();
+        }
+    };
+    if second_names {
+        life(&path, look)
+    } else {
+        without_second_names(|| life(&path, look))
+    };
 }
 
 macro_rules! planted {
