@@ -287,10 +287,66 @@ fn another_message_with_the_same_words_is_not_it() {
     });
     run(&mut s, "mail.select", json!({"id": ids[2]}));
     assert_eq!(ids.iter().map(|id| read(&s, *id)).collect::<Vec<_>>(), [false, true, true]);
-    // (Nor is the day of the other the minute of this one.)
+    // (Nor are a day, a month, a year or the seconds of the other the minute of this one.)
+    for other in ["16.01.70 um 09:40", "1/16/1970, 9:40", "1970-01-16 09:40", "01/16/70 09:40:16", "1/1/1970 09:40:16", "1 January 1970 9:40:16"] {
+        assert!(!reads_the_first(|_, y| y.body.html = Some(format!("<div>Fine.</div><div>On {other}, Xenia wrote:</div><p>{FIRST}</p>"))), "{other}");
+    }
+    for this in [
+        "1/1/70 0:16",
+        "01-Jan-70 12:16 AM",
+        "1/1/1970, 12:16 AM",
+        "1970-01-01 00:16:40",
+        "1970-01-01T00:16",
+        "1 January 1970 00:16:40",
+        "01.01.1970 um 01.16",
+        "1 janv. 1970 à 1 h 16",
+    ] {
+        assert!(reads_the_first(|_, y| y.body.html = Some(format!("<div>Fine.</div><div>On {this}, Xenia wrote:</div><p>{FIRST}</p>"))), "{this}");
+    }
     assert!(!reads_the_first(
         |_, y| y.body.html = Some(format!("<div>Fine.</div><div>On 16 January 1970 at 09:40, Xenia wrote:</div><p>{FIRST}</p>"))
     ));
+    // (16 January 2024, 09:24: the minute is the year's two figures too, and the day is 16.)
+    let sent = |when: &str| {
+        reads_the_first(|x, y| {
+            (x.date, y.date) = (1_705_397_070, 1_705_400_000);
+            y.body.html = Some(format!("<div>Fine.</div><div>From: Xenia</div><div>Sent: {when}</div><p>{FIRST}</p>"));
+        })
+    };
+    for this in [
+        "Tuesday, January 16, 2024 9:24 AM",
+        "Tue, Jan 16, 2024, 9:24 AM",
+        "Tue, Jan 16, 2024 at 9:24 AM",
+        "martedì 16 gennaio 2024 09:24",
+        "Tue, 16 Jan 2024 09:24:30 +0100",
+        "Tue, 16 Jan 2024 09:24 +0100",
+        "1/16/2024 9:24:30 AM",
+        "16.01.24 09:24",
+        "Tue, 16 Jan 2024 14:24:30 +01:00",
+        "16.01.2024, 09:24",
+        "2024-01-16 09:24",
+        "2024-01-16T09:24:30+01:00",
+        "2024/1/16 9:24",
+        "2024年1月16日 星期二 上午9:24",
+        "2024년 1월 16일 화요일 오전 9:24",
+        "09:24 16/01/2024",
+    ] {
+        assert!(sent(this), "{this}");
+    }
+    for other in [
+        "Tuesday, January 16, 2024 9:40 AM",
+        "Jan 24, 2024, 9:40 AM",
+        "martedì 16 gennaio 2024 09:40",
+        "Tue, 16 Jan 2024 09:40:24 +0100",
+        "1/24/2024 9:40 AM",
+        "24.01.24 um 09:40",
+        "16-Jan-24 9:40 AM",
+        "2024-01-24 09:40:24",
+        "12/24/24, 9:40 AM",
+        "2024年1月24日 9:40",
+    ] {
+        assert!(!sent(other), "{other}");
+    }
     let (mut s, ids) = session(|inbox| {
         let mut avery = mail(inbox, 2, "Ok, thanks", &[1]);
         (avery.from.name, avery.from.email, avery.date) = ("Avery".into(), "avery@example.org".into(), 1_900);

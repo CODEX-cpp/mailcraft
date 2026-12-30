@@ -106,7 +106,7 @@ fn read_with(s: &mut Session, id: Id, window: bool) -> Vec<Id> {
     let mut budget = ShownBudget { work: MOST_READ, out_of_time: &out_of_time };
     let mut left = MOST_READ;
     let Some(page) = whole(s, id, &mut left).and_then(|m| Page::of(&m, &mut budget)) else { return Vec::new() };
-    earlier.into_iter().filter(|x| whole(s, *x, &mut left).is_some_and(|m| page.carries(&m, &mut budget))).collect()
+    earlier.into_iter().filter(|x| !out_of_time() && whole(s, *x, &mut left).is_some_and(|m| page.carries(&m, &mut budget))).collect()
 }
 
 /// Whether `m` may be read by way of another: not one that is sent or written here, nor one that
@@ -143,7 +143,9 @@ fn whole(s: &Session, id: Id, left: &mut u64) -> Option<std::sync::Arc<Message>>
 const ABOVE: usize = 5_000;
 const NAME: usize = 40;
 
-/// The most places of one message where the same words are looked at.
+/// The most places of one message where the same words are looked at, and of those that lines may
+/// lead a quote above, the most where these are read.
+const LOOKED: usize = 1_000;
 const PLACES: usize = 4;
 
 /// The most words between those lines and the quote: a warning a server put above it (`You don't
@@ -174,33 +176,32 @@ impl Page {
         // minute, but for the zones half an hour off. Which message of its sender it is, and that
         // it isn't another's to them, is told by the minute; a program may round it.)
         let at = |seconds: i64| DateTime::from_timestamp(m.date.saturating_add(seconds), 0);
-        let years: Vec<u64> = [-86_400, 86_400]
-            .iter()
-            .map(|s| at(*s).date.year)
-            .flat_map(|y| [y.to_string(), format!("{:02}", y.rem_euclid(100))])
-            .flat_map(|y| words(&y))
-            .collect();
-        let minutes: Vec<u64> = [-60, 0, 60, 1_740, 1_800, 1_860].iter().flat_map(|s| words(&format!("{:02}", at(*s).minute))).collect();
-        // (Right after an hour, `14:05`, `14.05`, `14h05`, `下午2时05`: a day or a house number is none.)
-        let hours: Vec<u64> = (0..=24).flat_map(|h| words(&format!("{h} {h:02}"))).collect();
-        let marks = words("h uhr 時 时 點 点 시");
-        let timed = |above: &[u64]| {
-            above.windows(2).any(|w| matches!(w, [h, m] if minutes.contains(m) && hours.contains(h)))
-                || above.windows(3).any(|w| matches!(w, [h, mark, m] if minutes.contains(m) && marks.contains(mark) && hours.contains(h)))
+        let years = [-86_400, 86_400].map(|s| i64::from(at(s).date.year));
+        let minutes = [-60, 0, 60, 1_740, 1_800, 1_860].map(|s| i64::from(at(s).minute));
+        let is_year =
+            |w: u64| figure(w).is_some_and(|(many, n)| years.iter().any(|y| (many == 4 && n == *y) || (many == 2 && n == y.rem_euclid(100))));
+        let is_time = |hour: u64, minute: u64| {
+            figure(hour).is_some_and(|(many, h)| many <= 2 && h <= 24) && figure(minute).is_some_and(|(many, m)| many == 2 && minutes.contains(&m))
         };
+        let marks = ["h", "uhr", "時", "时", "點", "点", "시"].map(word_of);
         let named = |above: &[u64]| {
-            timed(above)
-                && years.iter().any(|w| above.contains(w))
+            // (Figures one after the other: a time, a date, or both.)
+            let timed = above
+                .chunk_by(|a, b| figure(*a).is_some() && figure(*b).is_some())
+                .any(|run| matches!(run.get(date_of(run, is_year)..), Some([h, m, ..]) if is_time(*h, *m)))
+                || above.windows(3).any(|w| matches!(w, [h, mark, m] if marks.contains(mark) && is_time(*h, *m)));
+            timed
+                && above.iter().any(|w| is_year(*w))
                 && who.iter().any(|who| !who.is_empty() && who.len() <= NAME && who.iter().all(|w| above.contains(w)))
         };
         let quoted = |text: &str| {
             let quoted = Text::of(text, picture_left_out).words;
             self.texts.iter().any(|text| {
-                let places = places(&text.words, &quoted).into_iter().take_while(|_| !(budget.out_of_time)());
+                let places = places(&text.words, &quoted).into_iter().take(LOOKED).take_while(|_| !(budget.out_of_time)());
                 places.filter_map(|at| text.above(at, quoted.len())).take(PLACES).any(named)
             })
         };
-        quoted(&shown.text) || without_signature(&shown.text).is_some_and(quoted)
+        quoted(&shown.text) || without_signature(&shown.text, m.body.html.is_some()).is_some_and(quoted)
     }
 }
 
@@ -294,10 +295,11 @@ const SIGNATURE: usize = 4_000;
 
 /// `text` without the signature after its last `-- ` line (`--` once read from HTML), which some
 /// programs leave out of what they quote. `None` when it has none.
-fn without_signature(text: &str) -> Option<&str> {
+fn without_signature(text: &str, html: bool) -> Option<&str> {
     let (mut end, mut at) = (None, 0usize);
     for line in text.split_inclusive('\n') {
-        if line.trim() == "--" {
+        let line_is = line.trim_end_matches(['\r', '\n']);
+        if line_is == "-- " || (html && line_is.trim() == "--") {
             end = Some(at);
         }
         at = at.saturating_add(line.len());
@@ -339,6 +341,54 @@ fn words(text: &str) -> Vec<u64> {
     found
 }
 
+/// The most figures of a number that is kept as such.
+const FIGURES: usize = 9;
+
+/// A word by its hash, or a number of a few figures by how many they are and what it comes to.
+fn word_of(word: &str) -> u64 {
+    if word.len() <= FIGURES
+        && let Ok(number) = word.parse::<u32>()
+    {
+        return ((word.len() as u64) << 32) | u64::from(number);
+    }
+    let mut hasher = std::hash::DefaultHasher::new();
+    word.to_lowercase().hash(&mut hasher);
+    hasher.finish() | (1 << 63)
+}
+
+/// How many figures the number `word` has and what it comes to, when it is one ([`word_of`]).
+fn figure(word: u64) -> Option<(u64, i64)> {
+    (word >> 63 == 0).then_some((word >> 32, i64::from(word as u32)))
+}
+
+/// How many of the figures `run`, one after the other, are a date before a time: `16, 1, 2024`,
+/// `2024, 1, 16`, or what follows the name of a month, `16, 2024` and `2024`.
+fn date_of(run: &[u64], is_year: impl Fn(u64) -> bool) -> usize {
+    let at = |i: usize| run.get(i).and_then(|w| figure(*w));
+    let up_to = |i: usize, most: i64| at(i).is_some_and(|(many, n)| many <= 2 && (1..=most).contains(&n));
+    let two = |i: usize| at(i).is_some_and(|(many, _)| many == 2);
+    // (Two figures more for the time: a zone, `+0100`, is four.)
+    let month_and_day = up_to(1, 12) && up_to(2, 31) && two(4);
+    // The year with all its figures tells more than one with two, which a day or a minute may be.
+    if let Some(year) = run.iter().position(|w| figure(*w).is_some_and(|(many, _)| many == 4) && is_year(*w)) {
+        return match year {
+            0 if month_and_day => 3,
+            0..3 => year + 1,
+            // (The time goes first.)
+            _ => 0,
+        };
+    }
+    let is = |i: usize| two(i) && run.get(i).is_some_and(|w| is_year(*w));
+    // (`24, 9, 24` may be a date alone or `16-Jan-24 9:24`: taken for the date, it reads nothing.)
+    if is(2) && up_to(0, 31) && up_to(1, 31) {
+        3
+    } else if is(0) {
+        if month_and_day { 3 } else { 1 }
+    } else {
+        0
+    }
+}
+
 /// The words of `text` in order, each by its hash, without the addresses in it: programs write a
 /// link out, leave it out or send it another way as they quote it.
 fn add_words(text: &str, found: &mut Vec<u64>) {
@@ -350,9 +400,7 @@ fn add_words(text: &str, found: &mut Vec<u64>) {
             while let Some(figure) = rest.chars().next().map(|c| c.is_ascii_digit()) {
                 let end = rest.find(|c: char| c.is_ascii_digit() != figure).unwrap_or(rest.len());
                 let Some((one, after)) = rest.split_at_checked(end) else { break };
-                let mut hasher = std::hash::DefaultHasher::new();
-                one.to_lowercase().hash(&mut hasher);
-                found.push(hasher.finish());
+                found.push(word_of(one));
                 rest = after;
             }
         }
