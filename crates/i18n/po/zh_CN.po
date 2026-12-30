@@ -35874,6 +35874,18 @@ msgstr "{total} MB 中已读取 {read} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 改用账户的常规签名。"
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}。端口 {port} 使用 STARTTLS，而不是 TLS：请选择 STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}。端口 {port} 使用 TLS，而不是 STARTTLS：请选择 TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy

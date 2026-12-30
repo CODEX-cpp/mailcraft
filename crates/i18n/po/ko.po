@@ -35886,6 +35886,18 @@ msgstr "{read}/{total}MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 대신 계정의 일반 서명을 사용합니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. 포트 {port}은(는) TLS가 아니라 STARTTLS를 사용합니다. STARTTLS를 선택하세요"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. 포트 {port}은(는) STARTTLS가 아니라 TLS를 사용합니다. TLS를 선택하세요"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy

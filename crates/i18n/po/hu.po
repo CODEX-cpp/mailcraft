@@ -36079,6 +36079,18 @@ msgstr "{read} / {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Helyette a fiók szokásos aláírása lesz használatban."
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. A(z) {port} port STARTTLS-t használ, nem TLS-t: válassza a STARTTLS-t"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. A(z) {port} port TLS-t használ, nem STARTTLS-t: válassza a TLS-t"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
