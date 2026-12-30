@@ -1,0 +1,1 @@
+- Agent commands leave password and private-key dialogs in place while you type, and recovery-key confirmation stays hidden in agent screenshots.

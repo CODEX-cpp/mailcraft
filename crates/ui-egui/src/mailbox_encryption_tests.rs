@@ -256,6 +256,30 @@ fn a_captured_window_shows_dots_for_the_key() {
     assert!(!kept.split('-').any(|group| drawn(&w).contains(group)));
 }
 
+#[test]
+fn h692_agents_screenshot_hides_the_group_typed_back() {
+    let (_t, _file, _keys, mut w) = window("typed-back-agent-shot");
+    up_to_the_last_step(&mut w);
+    let group = match &w.state().mailbox_encryption.step {
+        Some(Step::TypeBack { typed, .. }) => typed.to_string(),
+        _ => panic!("another page"),
+    };
+    assert!(drawn(&w).contains(&group), "the owner sees what they typed");
+    let (tx, rx) = std::sync::mpsc::channel();
+    w.state_mut().control_rx = Some(rx);
+    let (request, _answer) = crate::ControlRequest::new("ui.screenshot", json!({}));
+    tx.send(request.from_agent(Vec::new())).unwrap();
+    for frame in 0..8 {
+        w.step();
+        assert!(!w.state().pending_shots.is_empty(), "it waits for its picture");
+        assert!(!drawn(&w).contains(&group), "frame {frame}: the picture would show the typed group");
+    }
+    w.state_mut().pending_shots.clear();
+    w.state_mut().queued_shots.clear();
+    w.run_steps(2);
+    assert!(drawn(&w).contains(&group), "the owner sees it again afterward");
+}
+
 fn encrypted(path: &Path) -> Zeroizing<String> {
     use store::seal::{MailboxId, MailboxKey};
     store::save(path, &mailbox("Another")).unwrap();

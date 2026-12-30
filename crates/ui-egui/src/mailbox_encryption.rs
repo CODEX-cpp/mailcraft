@@ -661,7 +661,8 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             let field = ui
                 .horizontal(|ui| {
                     let label = ui.label(tl!("Group of the recovery key"));
-                    ui.add(TextEdit::singleline(typed).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace)).labelled_by(label.id)
+                    ui.add(TextEdit::singleline(typed).password(watch.captured).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace))
+                        .labelled_by(label.id)
                 })
                 .inner;
             if *wrong {

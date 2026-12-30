@@ -279,6 +279,19 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
+    // The rest of a password, PIN or private address must not go to a field an agent can read
+    // after this dialog loses the keyboard. A mailbox switch must not carry it to another file.
+    let displaces_secret = match id {
+        "ui.closeDialog" | "file.new" | "file.open" => true,
+        "ui.dialog" => params.get("name").and_then(Value::as_str).is_some_and(|name| crate::sync_panel::Panel::named(name).is_none()),
+        "ui.closeWindow" => crate::windows::closes_dialog(app, params),
+        _ => false,
+    };
+    if displaces_secret && app.dialog.as_ref().is_some_and(crate::dialogs::Dialog::asks_for_a_secret) {
+        return Some(format!(
+            "`{id}` would take away a dialog where the owner is typing a secret; nothing was done. Try again once the owner has closed it"
+        ));
+    }
     // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
     if crate::windows::takes_the_dialog(app, id) {
         return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
@@ -316,6 +329,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
+        Some(dialog) if dialog.asks_for_a_secret() => app.dialog.take(),
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
     };

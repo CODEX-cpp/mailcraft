@@ -365,6 +365,22 @@ impl Question {
 }
 
 impl Dialog {
+    /// A field in this dialog holds a password, passphrase, PIN or private address. Agent
+    /// commands must not move the owner's next keystrokes into a field they can inspect.
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        match self {
+            Dialog::Password { .. }
+            | Dialog::DavPassword(_)
+            | Dialog::DavSettings(_)
+            | Dialog::Subscribe { .. }
+            | Dialog::ImportPst(_)
+            | Dialog::SigningPin(_)
+            | Dialog::Form(Form::Account(_)) => true,
+            Dialog::Security(dialog) => matches!(**dialog, crate::security::SecurityDialog::Import(_)),
+            _ => false,
+        }
+    }
+
     /// The message being written that the dialog is about, when it comes up over that message's
     /// own window and not over the main one behind it: Check Names' choice.
     pub(crate) fn compose(&self) -> Option<u64> {

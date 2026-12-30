@@ -196,6 +196,47 @@ fn an_agent_asks_before_it_closes_a_form_the_owner_changed() {
     }
 }
 
+fn secret_dialog_keeps_the_keyboard(method: &str, params: Value) {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dialog", json!({"name": "password", "account": 1})).unwrap();
+    w.run_steps(3);
+    testing::text(&mut w, "exam");
+    let (result, _) = agent(w.state_mut(), method, params);
+    if matches!(method, "ui.closeDialog" | "ui.dialog" | "file.new") {
+        assert_eq!(result.unwrap()["ok"], false, "{method} must be refused");
+    }
+    let _ = agent(w.state_mut(), "ui.focusSearch", json!({}));
+    w.run_steps(3);
+    testing::text(&mut w, "ple");
+    match &w.state().dialog {
+        Some(Dialog::Password { password, .. }) => assert_eq!(password.as_str(), "example", "{method}"),
+        other => panic!("{method}: {:?}", other.as_ref().map(Dialog::name)),
+    }
+    assert_eq!(w.state().session.view.search, "", "{method}");
+}
+
+#[test]
+fn h692_agent_cannot_close_a_secret_entry_dialog() {
+    secret_dialog_keeps_the_keyboard("ui.closeDialog", json!({}));
+}
+
+#[test]
+fn h692_agent_cannot_replace_a_secret_entry_dialog() {
+    secret_dialog_keeps_the_keyboard("ui.dialog", json!({"name": "event"}));
+}
+
+#[test]
+fn h692_agent_cannot_switch_mailboxes_during_secret_entry() {
+    secret_dialog_keeps_the_keyboard("file.new", json!({}));
+}
+
+#[test]
+fn h692_other_agent_commands_leave_a_secret_entry_dialog_in_place() {
+    for (method, params) in [("mail.new", json!({})), ("ui.focusSearch", json!({})), ("sync.run", json!({}))] {
+        secret_dialog_keeps_the_keyboard(method, params);
+    }
+}
+
 #[test]
 fn a_form_with_nothing_changed_since_it_opened_is_closed_without_a_question() {
     // As the owner left it.
