@@ -2203,6 +2203,9 @@ mod original;
 #[path = "store_planted_tests.rs"]
 mod planted;
 
+#[path = "store_place_tests.rs"]
+mod place_tests;
+
 #[path = "store_lost_content_tests.rs"]
 mod lost_content;
 
