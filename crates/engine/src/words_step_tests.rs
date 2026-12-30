@@ -126,21 +126,25 @@ fn an_index_read_back_is_in_step_but_for_what_changed_since() {
     drop(words);
     assert!(keeps_well(&file, &mb.messages, &[]));
     assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
-    // A message whose words the file has as they were (a text since Encrypted, a file taken off it).
+    // A message that changed since is read in by the next search.
     std::sync::Arc::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
-    assert!(!keeps_well(&file, &mb.messages, &[]));
-    // Read then, the words it had leave the disk, whether it is read in at once or by the background,
-    // and whether or not a search came while the background was at it.
-    let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
-    assert!(holds(b"week2500"), "the words it had");
-    let mut words = Words::open_of(&path, &mb);
-    words.in_step(&mb, &none);
-    words.wait();
-    words.in_step(&mb, &none);
-    assert!(words.complete() && !holds(b"week2500") && holds(b"week2501"));
-    as_a_look_at_every_message_leaves(&words, &mb, "without what it was");
-    drop(words);
     assert!(keeps_well(&file, &mb.messages, &[]));
+    // Mail that goes while the background reads is off the disk once it is done, though it had it to
+    // write.
+    std::fs::remove_file(&file).unwrap();
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    words.shared.building.store(true, Ordering::Relaxed);
+    let last = mb.messages.keys().last().copied().unwrap();
+    let had = mb.messages.get(&last).unwrap().clone();
+    mb.messages.remove(&last);
+    words.in_step(&mb, &none);
+    words.shared.building.store(false, Ordering::Relaxed);
+    build(&words.shared, &path, move |_| vec![had], false);
+    let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+    assert!(holds(b"week4999") && !words.complete());
+    words.in_step(&mb, &none);
+    assert!(words.complete() && !holds(b"week4999") && holds(b"week4998"));
 }
 
 #[test]
