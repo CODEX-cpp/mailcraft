@@ -1575,7 +1575,9 @@ impl Words {
     /// Whether the index holds every message of the mailbox as it was when it was last brought
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
-        !self.building() && self.left == 0 && !self.owes_compacting && self.lock().is_some()
+        // (What the background wrote since hasn't been looked at: a message may be gone meanwhile.)
+        let looked_at = lock(&self.shared.written).is_empty();
+        looked_at && !self.building() && self.left == 0 && !self.owes_compacting && self.lock().is_some()
     }
 
     /// Ask the worker to stop without joining it.
