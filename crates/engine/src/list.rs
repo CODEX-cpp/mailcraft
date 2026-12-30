@@ -426,7 +426,7 @@ impl SavedSearchUnread {
     }
 }
 
-/// The longest a saved search's count reads bodies from disk: it is worked out as the window draws,
+/// The longest a saved search's count reads bodies, from disk or their HTML: it is worked out as the window draws,
 /// again at each change of the mailbox, and a few times more when this wasn't enough. (What it read is
 /// read again from memory, `store::CACHE_MAX`: each time gets further.)
 const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(30);
@@ -448,8 +448,8 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSea
         return None;
     }
     let (everywhere, folders) = folders_of(s, vec![folder], scope);
-    let out_of_time = s.search_clock();
-    let reads_out = s.clock_of(COUNT_READS);
+    let (search_out, reads_out) = (s.search_clock(), s.clock_of(COUNT_READS));
+    let out_of_time = || search_out() || reads_out();
     let _pass = mailcraft_model::shown::remembered::pass();
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);

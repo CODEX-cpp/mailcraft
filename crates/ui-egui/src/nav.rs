@@ -1146,8 +1146,8 @@ const COUNT_AGAIN: f64 = 1.0;
 /// they last counted and are counted in the frames after, so marking a message read never counts
 /// every saved search at once. A count that met a message it couldn't decide (its body
 /// wasn't read from disk in the time there is, or the search budget ran out) shows no number rather
-/// than one lower than the list, and is tried again [`COUNT_TRIES`] times at the most, a second apart:
-/// what was read is at hand then. (Opening a message changes nothing of it: the bodies in memory
+/// than one lower than the list, and is tried [`COUNT_TRIES`] times in all, a second apart: what was read
+/// is at hand then. After that it stays so until the mailbox changes. (Opening a message changes nothing of it: the bodies in memory
 /// aren't in the key.)
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
