@@ -519,7 +519,7 @@ fn secure<'a>(
 
 /// [`secure`] for a port whose usual encryption may be another (`mismatch`): when what the server
 /// says is no TLS at all, or it says nothing, the error tells what to choose. Not when it did
-/// speak TLS (a certificate that isn't good, say).
+/// speak TLS (a certificate that isn't good, or a connection lost after its first answer).
 pub(crate) fn secure_expecting<'a>(
     mut tcp: TcpStream,
     host: &str,
@@ -557,7 +557,8 @@ pub(crate) fn secure_expecting<'a>(
             return Err(failed(said!("the server took too long")));
         }
         if left.is_zero() {
-            return Err(no_tls(said!("the server took too long")));
+            let why = said!("the server took too long");
+            return Err(if answered(&connection) { failed(why) } else { no_tls(why) });
         }
         // (Short waits when it can be stopped, so that the flag is looked at.)
         waits(&tcp, if abort.is_some() { io.min(left).min(ABORT_LOOK) } else { io.min(left) })?;
@@ -565,7 +566,10 @@ pub(crate) fn secure_expecting<'a>(
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) if abort.is_some() && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            step => step.map_err(|e| if speaks_no_tls(&e) { no_tls(handshake_problem(&e)) } else { failed(handshake_problem(&e)) })?,
+            step => step.map_err(|e| {
+                let why = handshake_problem(&e);
+                if speaks_no_tls(&e) && !answered(&connection) { no_tls(why) } else { failed(why) }
+            })?,
         }
     }
     waits(&tcp, io)?;
@@ -614,6 +618,11 @@ fn handshake_problem(e: &std::io::Error) -> Text {
         // rustls says what is wrong with the certificate or the protocol, in its own words.
         _ => Text::verbatim(e.to_string().chars().filter(|c| !c.is_control()).take(200).collect::<String>()),
     }
+}
+
+/// Whether the server has answered in TLS (its hello was taken in), whatever came of it then.
+fn answered(connection: &ClientConnection) -> bool {
+    connection.protocol_version().is_some()
 }
 
 /// Whether the server's side of a handshake was no TLS: silence, a closed connection, or bytes

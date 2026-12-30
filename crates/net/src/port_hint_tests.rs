@@ -40,11 +40,11 @@ fn a_connection_that_never_greets_says_what_to_choose() {
     let silent = || ProtoError::Io("the server took too long".into());
     let said = no_greeting(&server(993, Security::StartTls), Service::Imap, silent());
     assert_eq!(said.to_string(), "connection problem: the server took too long. Port 993 takes TLS, not STARTTLS: choose TLS");
-    let said = no_greeting(&server(465, Security::StartTls), Service::Smtp, ProtoError::Protocol("odd".into()));
+    let said = no_greeting(&server(465, Security::StartTls), Service::Smtp, silent());
     assert!(said.to_string().ends_with("Port 465 takes TLS, not STARTTLS: choose TLS"), "{said}");
     // The right port, a server that answered, and a run called off are told as ever.
     assert_eq!(no_greeting(&server(143, Security::StartTls), Service::Imap, silent()), NetError::Proto(silent()));
-    for e in [ProtoError::Rejected("busy".into()), ProtoError::Io(STOPPED.into())] {
+    for e in [ProtoError::Rejected("busy".into()), ProtoError::Protocol("odd".into()), ProtoError::Io(STOPPED.into())] {
         assert_eq!(no_greeting(&server(993, Security::StartTls), Service::Imap, e.clone()), NetError::Proto(e));
     }
 }
@@ -76,6 +76,65 @@ fn a_handshake_a_plain_server_cant_make_out_says_what_to_choose() {
         };
         assert!(shake(Some(Mismatch::WantsStartTls(143))).ends_with("Port 143 takes STARTTLS, not TLS: choose STARTTLS"));
         assert!(!shake(None).contains("choose"));
+    }
+}
+
+/// An IMAP server that refuses in its greeting did greet: its words are all that is said.
+#[test]
+fn a_greeting_that_refuses_is_told_as_before() {
+    for greeting in ["* NO temporarily unavailable\r\n", "* BAD go away\r\n", "* BYE too many\r\n"] {
+        let stream = std::io::Cursor::new(greeting.as_bytes().to_vec());
+        let error = mailcraft_proto::imap::Imap::connect(stream).err().unwrap();
+        let said = no_greeting(&server(993, Security::StartTls), Service::Imap, error.clone());
+        assert_eq!(said, NetError::Proto(error), "{greeting}");
+    }
+}
+
+/// A server that answers in TLS and goes no further, by silence or by closing.
+fn half_a_handshake(closes: bool) -> std::net::TcpStream {
+    let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let key = rustls::pki_types::PrivatePkcs8KeyDer::from(signing_key.serialize_der());
+    let config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert.der().clone()], key.into())
+        .unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut peer, _) = listener.accept().unwrap();
+        let mut tls = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
+        while !tls.wants_write() {
+            tls.read_tls(&mut peer).unwrap();
+            tls.process_new_packets().unwrap();
+        }
+        let mut answer = Vec::new();
+        tls.write_tls(&mut answer).unwrap();
+        // (Its first record alone: the hello.)
+        let hello = 5 + usize::from(u16::from_be_bytes([answer[3], answer[4]]));
+        peer.write_all(&answer[..hello]).unwrap();
+        if !closes {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
+    std::net::TcpStream::connect(at).unwrap()
+}
+
+#[test]
+fn a_server_that_answered_in_tls_is_not_taken_for_one_that_begins_in_the_clear() {
+    for closes in [false, true] {
+        let shaken = transport::secure_expecting(
+            half_a_handshake(closes),
+            "127.0.0.1",
+            None,
+            Duration::from_millis(500),
+            None,
+            Some(Mismatch::WantsStartTls(143)),
+        );
+        let error = shaken.err().unwrap().to_string();
+        let why = if closes { "closed the connection" } else { "took too long" };
+        assert!(error.contains(why) && !error.contains("choose"), "{error}");
     }
 }
 
