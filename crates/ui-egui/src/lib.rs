@@ -3802,7 +3802,7 @@ impl MailApp {
             }
             return self.ask_in(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm");
         }
-        let named = params.get("id").and_then(Value::as_u64);
+        let named = mailcraft_engine::p::id(&params, "id");
         // (A move in the list is the owner's choice only when it moved: see below.)
         let focus_before = self.session.sel.focus();
         // The copy File › New or File › Open downloaded must still be what the browser keeps.
@@ -4016,16 +4016,13 @@ impl MailApp {
         // (The main window's: the reading pane's message being written, #286.)
         let composing = windows::compose_window::pane_compose(self).is_some();
         // An account that goes takes what was remembered for it along.
-        let leaving = if id == "account.remove" {
-            params.get("id").and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
-        } else {
-            None
-        };
+        let leaving =
+            if id == "account.remove" { mailcraft_engine::p::id(&params, "id").and_then(|a| self.session.mailbox.account(a)).cloned() } else { None };
         // (Restoring the default OAuth settings may change the client a sign-in is for, #1844 review.)
         let edited = if matches!(id, "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.graphSwitch") {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
-            params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
+            mailcraft_engine::p::id(&params, key).and_then(|a| self.session.mailbox.account(a)).cloned()
         } else {
             None
         };
@@ -4060,10 +4057,8 @@ impl MailApp {
             signature_files::after_command(self, id, &params, signature_change);
         }
         // (A contacts server no longer used may leave changes that were never sent, #209 D9.)
-        if edited.is_some()
-            && let Ok(answer) = &r
-        {
-            dav_settings::say_lost(self, params.get("id").and_then(Value::as_u64).unwrap_or_default(), answer);
+        if let (Some(before), Ok(answer)) = (&edited, &r) {
+            dav_settings::say_lost(self, before.id, answer);
             self.note_categories_answers();
         }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
