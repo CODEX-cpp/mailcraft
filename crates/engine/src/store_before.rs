@@ -83,20 +83,16 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
         return Ok(None);
     }
     let kept = named(path, BEFORE, version).ok_or_else(|| io::Error::other("no name"))?;
-    // Kept already by this version (a save that failed after it): that is the file as it was.
-    if fs::symlink_metadata(&kept).is_ok() {
-        return Ok(Some(kept));
+    // Kept already by this version (a save that failed after it): that is the file as it was. A
+    // link somebody left at that name isn't: it goes, not what it leads to.
+    match fs::symlink_metadata(&kept) {
+        Ok(there) if there.is_file() => return Ok(Some(kept)),
+        Ok(_) => fs::remove_file(&kept).or_else(|_| fs::remove_dir(&kept))?,
+        Err(_) => {}
     }
-    #[cfg(test)]
-    let one_name = ONE_NAME.get();
-    #[cfg(not(test))]
-    let one_name = false;
-    if one_name || fs::hard_link(path, &kept).is_err() {
+    if crate::store::second_name(path, &kept).is_err() {
         let part = named(path, BEFORE, &format!("{version}.part")).ok_or_else(|| io::Error::other("no name"))?;
-        if let Err(e) = copy(path, &part, &kept) {
-            let _ = fs::remove_file(&part);
-            return Err(e);
-        }
+        copy(path, &part, &kept)?;
     }
     // (Only what is named as a version of MailCraft names it: a copy the owner made stays.)
     let ours = |older: &Path| {
@@ -115,19 +111,15 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     Ok(Some(kept))
 }
 
-#[cfg(test)]
-thread_local! {
-    /// For a test: a file has one name here, as on some disks.
-    pub(crate) static ONE_NAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// Copy the file at `path` to `kept`, whole or not at all: to `part`, renamed once it is on the disk.
 pub(crate) fn copy(path: &Path, part: &Path, kept: &Path) -> io::Result<()> {
+    let mut from = crate::store::open_own(path, |o| o.read(true))?;
     let mut out = crate::store::create_private_replacing(part)?;
-    io::copy(&mut crate::store::open_own(path, |o| o.read(true))?, &mut out)?;
-    out.sync_all()?;
+    let copied = io::copy(&mut from, &mut out).and_then(|_| out.sync_all());
     drop(out);
-    fs::rename(part, kept)
+    copied.and_then(|()| fs::rename(part, kept)).inspect_err(|_| {
+        let _ = fs::remove_file(part);
+    })
 }
 
 /// The files beside the mailbox file `path` whose names go on from its own with `what`.
@@ -171,6 +163,10 @@ pub fn put_back(path: &Path, version: &str) -> io::Result<bool> {
     }
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "store_before_tests.rs"]
+mod store_before_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1881,6 +1881,16 @@ pub fn create_private_replacing(path: &Path) -> std::io::Result<fs::File> {
     create_private(path)
 }
 
+/// Give the file `from` a second name, `to`, where nothing is. An error where the file system has no
+/// such thing, or no more of them for this file: the caller makes a copy instead.
+pub(crate) fn second_name(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(any(test, feature = "test-support"))]
+    if crate::test_support::no_second_names() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    fs::hard_link(from, to)
+}
+
 /// Make the folder `dir` and those above it that are missing, each for its owner only (on Unix;
 /// elsewhere a folder takes what the folder it is in allows, which in the user's own profile is
 /// the user alone). A folder that is already there is left as it is: [`make_private`] closes it.
@@ -2318,7 +2328,7 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
             continue;
         }
         own_sub(&dst, &sub).map_err(|e| format!("{}: {e}", if folder_within(&dst, &dst).is_err() { &dst } else { &sub }.display()))?;
-        if fs::hard_link(&from_file, &to_file).is_err() {
+        if second_name(&from_file, &to_file).is_err() {
             let mut out = AtomicFile::create(&to_file).map_err(|e| format!("{}: {e}", to_file.display()))?;
             let mut input = open_own(&from_file, |o| o.read(true)).map_err(|e| format!("{}: {e}", from_file.display()))?;
             std::io::copy(&mut input, &mut out).map_err(|e| format!("{}: {e}", to_file.display()))?;
@@ -5099,7 +5109,7 @@ fn keep_aside(path: &Path, what: &str) -> std::io::Result<PathBuf> {
         if fs::symlink_metadata(&aside).is_ok() {
             continue;
         }
-        if fs::hard_link(path, &aside).is_err() {
+        if second_name(path, &aside).is_err() {
             let mut from = open_own(path, |o| o.read(true))?;
             let mut to = create_private(&aside)?;
             std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all()).inspect_err(|_| {

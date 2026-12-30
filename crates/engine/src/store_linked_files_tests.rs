@@ -123,9 +123,8 @@ fn the_copy_before_a_new_format_is_a_file_of_its_own() {
         let old = [crate::io::INDEX_MAGIC.as_slice(), &3u32.to_le_bytes(), &[0; 4]].concat();
         fs::write(&path, &old).unwrap();
         let Some(theirs) = linked(&t, &beside(&path, ".before-0.21.0.part"), there) else { return };
-        crate::store_before::ONE_NAME.set(true);
-        let kept = crate::store_before::keep_before_newer_format(&path, 4, "0.21.0").unwrap().unwrap();
-        crate::store_before::ONE_NAME.set(false);
+        let keep = || crate::store_before::keep_before_newer_format(&path, 4, "0.21.0");
+        let kept = crate::test_support::without_second_names(keep).unwrap().unwrap();
         untouched(&theirs, there, "copied");
         assert!(fs::read(&kept).unwrap() == old && fs::symlink_metadata(&kept).unwrap().is_file());
         assert!(fs::symlink_metadata(beside(&path, ".before-0.21.0.part")).is_err());

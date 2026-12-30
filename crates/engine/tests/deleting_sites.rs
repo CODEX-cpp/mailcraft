@@ -29,7 +29,11 @@ const REMOVING: &[(&str, usize, &str)] = &[
         "the temporary just written; what was brought half way, by name; the whole folder of an account let go of or brought, itself looked at",
     ),
     ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
-    ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
+    (
+        "crates/engine/src/store_before.rs",
+        4,
+        "copies beside the mailbox named after a version of MailCraft; what isn't a file in the place of one, itself",
+    ),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
     ("crates/engine/src/words.rs", 3, "the word index, by name"),
     ("crates/engine/src/mailbox_lock.rs", 2, "a link in the lock file's place, itself"),
@@ -81,9 +85,8 @@ const PLACES: &[&str] = &["AtomicFile::create(", "write_atomic(", "fs::hard_link
 
 /// The file, how many calls of [`PLACES`] it has outside its tests, and where each gets its name.
 const PLACING: &[(&str, usize, &str)] = &[
-    ("crates/engine/src/store.rs", 8, "the mailbox file, by store::standing; a copy where the owner said; content by its hash; a name nothing has"),
+    ("crates/engine/src/store.rs", 7, "the mailbox file, by store::standing; a copy where the owner said; content by its hash; a name nothing has"),
     ("crates/engine/src/store_convert.rs", 2, "the mailbox file, by store::standing; what is noted beside it"),
-    ("crates/engine/src/store_before.rs", 1, "a copy beside the mailbox file, at a name nothing has"),
     ("crates/engine/src/words.rs", 1, "the word index beside the mailbox file"),
     ("crates/ui-egui/src/report_problem.rs", 1, "a report where the owner said"),
     ("apps/mailcraft/src/main.rs", 1, "the settings, in MailCraft's own data"),
