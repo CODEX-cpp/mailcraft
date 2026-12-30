@@ -80,9 +80,11 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     if read.version != at || read.email != email {
         *read = DaysRead { version: at, email, stretches: Vec::new() };
     }
-    // (Nothing changed since the calendar was read whole: nor did what was passed over then.)
+    // (Nothing changed since these days were read whole: nor did what was passed over then. What was
+    // in other days is known from their own read, until the next one.)
     if download.unchanged {
-        passed_over = read.stretches.iter().flat_map(|read| &read.passed_over).cloned().collect();
+        let same_days = |read: &&Stretch| read.from < download.to && download.from < read.to;
+        passed_over = read.stretches.iter().filter(same_days).flat_map(|read| &read.passed_over).cloned().collect();
         passed_over.sort_unstable();
         passed_over.dedup();
     }
