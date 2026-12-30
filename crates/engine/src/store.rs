@@ -2158,8 +2158,11 @@ fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result
     let vault = seal::of_dir(dir)?;
     let (sub, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
     let stored = stored_len(vault.as_deref(), r.len);
+    // (In a folder of its own: through a link in its place it is somebody else's.)
     let there = |file: &Path| {
-        fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored) && (!doubted || get_loose(dir, r).is_some())
+        !fs::symlink_metadata(&sub).is_ok_and(|m| !m.is_dir())
+            && fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored)
+            && (!doubted || get_loose(dir, r).is_some())
     };
     if there(&file) {
         let renewed = open_own(&file, |o| o.write(true)).and_then(|f| f.set_modified(SystemTime::now()));
