@@ -495,7 +495,10 @@ fn a_message_id_two_messages_have_hands_on_no_time_and_loses_none() {
         assert!(s.mailbox.messages.values().all(|m| m.snooze.is_none()), "moved: {moved}");
         // The owner hears of it, once.
         let lines = said["said"].as_array().cloned().unwrap_or_default();
-        assert!(matches!(&lines[..], [line] if line.as_str().unwrap().contains("without a time to come back")), "moved: {moved}: {said}");
+        assert!(
+            matches!(&lines[..], [line] if line.as_str().unwrap().ends_with("Move it back yourself; you can then snooze it again.")),
+            "moved: {moved}: {said}"
+        );
         assert_eq!(said["errors"], json!(lines));
         let saved = serde_json::to_string(&s.mailbox).unwrap();
         s.mailbox = serde_json::from_str(&saved).unwrap();

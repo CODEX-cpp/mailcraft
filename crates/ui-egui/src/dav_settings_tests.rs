@@ -1570,3 +1570,31 @@ fn a_yes_to_letting_changes_go_is_not_for_settings_changed_since() {
     assert_eq!(d.waits, Some(1));
     assert!(d.save(&mut a, true));
 }
+
+/// An appointment whose deletion was asked of the calendar server and undone here.
+fn undone_deletion(a: &mut MailApp, id: Id) {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let home = format!("{CAL}/calendars/ada/");
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [home]})).unwrap();
+    let mb = &mut a.session.mailbox;
+    let calendar = mb.alloc_id();
+    let origin = |href: &str| mailcraft_model::Origin { account: id, id: href.into(), ..Default::default() };
+    mb.calendars.push(mailcraft_model::Calendar { id: calendar, name: "Work".into(), origin: origin(&format!("{home}work/")), ..Default::default() });
+    let remote = format!("{home}work/a.ics");
+    let event = mb.add_event(mailcraft_model::Event { calendar, title: "Dentist".into(), origin: origin(&remote), ..Default::default() }).unwrap();
+    let base = mb.event(event).cloned().map(Box::new);
+    mb.event_changes.push(EventChange { account: id, kind: EventChangeKind::Update, event, remote, base, asked: true, ..Default::default() });
+}
+
+#[test]
+fn an_appointment_that_stays_when_its_account_or_calendars_go_is_told_of_in_the_window() {
+    for command in ["account.remove", "sync.forgetRemote"] {
+        let (mut a, id) = app();
+        undone_deletion(&mut a, id);
+        a.execute(command, if command == "account.remove" { json!({"id": id}) } else { json!({"account": id}) }).unwrap();
+        let said = a.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+        assert!(said.contains("\"Dentist\"") && said.contains("A copy is kept"), "{command}: {said}");
+        assert_eq!(a.has_sync_problems(), command == "sync.forgetRemote", "{command}: kept to read later");
+        assert!(a.session.mailbox.events.values().any(|e| e.title == "Dentist" && e.origin.account == 0), "{command}");
+    }
+}

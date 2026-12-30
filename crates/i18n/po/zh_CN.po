@@ -175,8 +175,8 @@ msgstr "“{subject}”无法加密，因此未发送：{why}。它保留在发�
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "“{subject}”位于“已暂缓”文件夹中，但没有返回时间：不同的邮件具有相同的 Message-ID，因此 MailCraft 无法判断您暂缓的是哪一封。请自行将其移回，或重新暂缓。"
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "“{subject}”位于“已暂缓”文件夹中，但没有返回时间：不同的邮件具有相同的 Message-ID，因此 MailCraft 无法判断您暂缓的是哪一封。请自行将其移回；之后您可以重新暂缓。"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

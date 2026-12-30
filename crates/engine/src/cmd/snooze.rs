@@ -224,7 +224,7 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
         mailcraft_i18n::fmt(text, &[("subject", &subject)])
     };
     let text = lang.t(
-        "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again.",
+        "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again.",
     );
     let mut problems: Vec<String> = unclear.iter().map(|id| of(s, id, text)).collect();
     if !s.due_rules.any_snoozed() {

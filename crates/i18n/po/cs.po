@@ -175,8 +175,8 @@ msgstr "Zprávu '{subject}' se nepodařilo zašifrovat, proto nebyla odeslána: 
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "Zpráva ‚{subject}‘ je ve složce Odložené bez času návratu: její Message-ID mají různé zprávy, takže MailCraft nepozná, kterou jste odložili. Přesuňte ji zpět sami, nebo ji znovu odložte."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "Zpráva ‚{subject}‘ je ve složce Odložené bez času návratu: její Message-ID mají různé zprávy, takže MailCraft nepozná, kterou jste odložili. Přesuňte ji zpět sami; potom ji můžete znovu odložit."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

@@ -4171,6 +4171,18 @@ impl MailApp {
             self.revoke_google_grants(held.into_iter().chain(stored).collect(), unsure);
             self.forget_account_secrets(&gone);
         }
+        // An appointment of its calendar server's that stays on this computer.
+        if let Ok(answer) = &r
+            && matches!(id, "account.remove" | "sync.forgetRemote")
+        {
+            let lines = dav_contacts_job::messages(answer);
+            if id == "sync.forgetRemote" {
+                self.say_dav(params.get("account").and_then(Value::as_u64).unwrap_or_default(), lines);
+            } else if !lines.is_empty() {
+                // (No account is left to keep it with.)
+                self.status(lines.join(" "));
+            }
+        }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
         // given to the new (#209).
         if let (Ok(_), Some(before)) = (&r, &edited) {

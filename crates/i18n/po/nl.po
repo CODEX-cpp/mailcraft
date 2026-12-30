@@ -175,8 +175,8 @@ msgstr "'{subject}' kon niet worden versleuteld en is daarom niet verzonden: {wh
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "'{subject}' staat zonder terugkeertijd in de map Uitgesteld: verschillende berichten hebben dezelfde Message-ID, dus MailCraft kan niet zien welk bericht u hebt uitgesteld. Zet het zelf terug of stel het opnieuw uit."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' staat zonder terugkeertijd in de map Uitgesteld: verschillende berichten hebben dezelfde Message-ID, dus MailCraft kan niet zien welk bericht u hebt uitgesteld. Zet het zelf terug; daarna kunt u het opnieuw uitstellen."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

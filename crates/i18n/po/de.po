@@ -173,8 +173,8 @@ msgstr "„{subject}“ konnte nicht verschlüsselt werden und wurde deshalb nic
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "'{subject}' liegt ohne Rückkehrzeit im Ordner für zurückgestellte Nachrichten: Verschiedene Nachrichten haben dieselbe Message-ID, daher kann MailCraft nicht erkennen, welche Sie zurückgestellt haben. Verschieben Sie die Nachricht selbst zurück, oder stellen Sie sie erneut zurück."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' liegt ohne Rückkehrzeit im Ordner für zurückgestellte Nachrichten: Verschiedene Nachrichten haben dieselbe Message-ID, daher kann MailCraft nicht erkennen, welche Sie zurückgestellt haben. Verschieben Sie die Nachricht selbst zurück; danach können Sie sie erneut zurückstellen."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

@@ -157,8 +157,8 @@ msgstr "'{subject}' n'a pas pu être chiffré et n'a donc pas été envoyé : {w
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "'{subject}' est dans le dossier « En attente » sans heure de retour : des messages différents portent son Message-ID, MailCraft ne peut donc pas savoir lequel vous avez mis en attente. Replacez-le vous-même ou remettez-le en attente."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' est dans le dossier « En attente » sans heure de retour : des messages différents portent son Message-ID, MailCraft ne peut donc pas savoir lequel vous avez mis en attente. Replacez-le vous-même ; vous pourrez ensuite le remettre en attente."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

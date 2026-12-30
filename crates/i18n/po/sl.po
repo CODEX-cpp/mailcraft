@@ -175,8 +175,8 @@ msgstr "Sporočila „{subject}“ ni bilo mogoče šifrirati, zato ni bilo posl
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "Sporočilo „{subject}“ je v mapi Odloženo brez časa vrnitve: različna sporočila imajo isti Message-ID, zato MailCraft ne more vedeti, katero ste odložili. Premaknite ga nazaj sami ali ga znova odložite."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "Sporočilo „{subject}“ je v mapi Odloženo brez časa vrnitve: različna sporočila imajo isti Message-ID, zato MailCraft ne more vedeti, katero ste odložili. Premaknite ga nazaj sami; nato ga lahko znova odložite."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

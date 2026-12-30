@@ -178,8 +178,8 @@ msgstr "A(z) „{subject}” üzenetet nem sikerült titkosítani, ezért nem le
 #. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
-msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself, or snooze it again."
-msgstr "'{subject}' visszatérési idő nélkül van a Snoozed mappában: több különböző üzenetnek ugyanaz a Message-ID-je, ezért a MailCraft nem tudja, melyiket szundikáltatta. Helyezze vissza saját maga, vagy szundikáltassa újra."
+msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
+msgstr "'{subject}' visszatérési idő nélkül van a Snoozed mappában: több különböző üzenetnek ugyanaz a Message-ID-je, ezért a MailCraft nem tudja, melyiket szundikáltatta. Helyezze vissza saját maga; utána újra szundikáltathatja."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

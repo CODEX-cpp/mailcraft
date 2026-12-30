@@ -4487,8 +4487,8 @@ fn an_appointment_whose_undone_deletion_nothing_settled_is_kept_when_its_calenda
             params[if command == "sync.forgetRemote" { "account" } else { "id" }] = json!(id);
             let said = s.run(command, &params).unwrap();
             stays_here(&s, &how);
+            says_a_copy_is_kept(&said, &how);
             if command.starts_with("account.dav") {
-                says_a_copy_is_kept(&said, &how);
                 assert_eq!((&said["lost"], &said["notDeleted"]), (&json!([]), &json!([])), "{how}: said once");
             }
         }
@@ -4533,4 +4533,48 @@ fn an_undone_deletion_whose_put_is_refused_or_has_no_document_waits_for_the_read
             assert_eq!(creates(&mut s, id).len(), usize::from(!still_there), "{how}");
         }
     }
+}
+
+#[test]
+fn an_undone_deletion_the_server_refused_leaves_nothing_in_doubt() {
+    for edited in [false, true] {
+        let (mut s, id, _kept) = undone_unread(false);
+        let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
+        if edited {
+            s.run("calendar.edit", &json!({"id": e, "title": "Mine"})).unwrap();
+        }
+        gone_answer(&mut s, id, mailcraft_model::DavGone::Refused);
+        // What was changed besides still goes up; nothing else waits.
+        assert_eq!(s.mailbox.event_changes.len(), usize::from(edited));
+        assert_eq!(updates(&mut s, id).len(), usize::from(edited));
+        assert!(s.mailbox.event_changes.iter().all(|c| !c.asked));
+        let said = s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
+        assert_eq!(said["messages"], json!([]), "edited: {edited}: the server has it");
+        assert_eq!(said["lost"], if edited { json!(["Mine"]) } else { json!([]) });
+    }
+}
+
+#[test]
+fn an_undone_deletion_waits_on_in_a_calendar_listed_no_more_that_stays_for_another_change() {
+    let (mut s, id) = session();
+    let _kept = kept(&mut s);
+    let both = vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server")), change("b.ics", "\"1\"", &event("b", 23, "B"))];
+    apply(&mut s, id, Some(listing()), vec![read(both, true, true, "t1")]);
+    let of = |s: &Session, title: &str| s.mailbox.events.values().find(|e| e.title == title).unwrap().id;
+    let a = of(&s, "Vom Server");
+    s.run("calendar.delete", &json!({"id": a})).unwrap();
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    assert!(s.undo());
+    gone_answer(&mut s, id, mailcraft_model::DavGone::Missing);
+    let b = of(&s, "B");
+    s.run("calendar.edit", &json!({"id": b, "title": "B2"})).unwrap();
+    let none = || DavListing { calendars: Vec::new(), complete: true, capped: false };
+    let count = |s: &Session| s.mailbox.events.values().filter(|e| e.title == "Vom Server").count();
+    let said = apply(&mut s, id, Some(none()), vec![]);
+    assert_eq!((count(&s), &said["messages"]), (1, &json!([])), "no copy beside it");
+    // The other change is settled: now the calendar goes, and the appointment stays here.
+    s.mailbox.event_changes.retain(|c| c.event != b);
+    let said = apply(&mut s, id, Some(none()), vec![]);
+    stays_here(&s, "then");
+    says_a_copy_is_kept(&said, "then");
 }
