@@ -3503,7 +3503,7 @@ impl Session {
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
-            // command working the list out again): only a new one brings it back (#2883 review).
+            // command working the list out again): only a new one brings it back (#3547 review).
             let search = search && *searched != self.view.search;
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;

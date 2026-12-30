@@ -297,7 +297,7 @@ pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
 pub(crate) fn tick_at(app: &mut MailApp, ctx: &egui::Context, now: f64, wait: f64) {
     if app.out_of_sight.done {
         // What came back since is let go of again: an account removed has its words taken off
-        // the disk now, not once the window is back (#2883 review).
+        // the disk now, not once the window is back (#3547 review).
         if app.session.word_index() == mailcraft_engine::WordIndex::Off && app.session.let_go_of_words() {
             return;
         }
