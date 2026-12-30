@@ -1575,7 +1575,9 @@ impl Words {
     /// Whether the index holds every message of the mailbox as it was when it was last brought
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
-        !self.building() && self.left == 0 && !self.owes_compacting && self.lock().is_some()
+        // (What the background wrote since hasn't been looked at: a message may be gone meanwhile.)
+        let looked_at = lock(&self.shared.written).is_empty();
+        looked_at && !self.building() && self.left == 0 && !self.owes_compacting && self.lock().is_some()
     }
 
     /// Ask the worker to stop without joining it.
@@ -1654,6 +1656,9 @@ impl Words {
             }
             let step = self.held.step(&mb.messages);
             let mut held: usize = self.held.values().sum();
+            // (Many, when a search comes before the background has compared the file: unpacked together.)
+            let first_of: Vec<Id> = step.changed.iter().filter_map(|c| c.chunk.first_id()).collect();
+            mb.messages.wake(Some(&first_of));
             for ChangedChunk { chunk, .. } in step.changed {
                 let (mut here, mut all) = (0, true);
                 for m in chunk.values().filter(|m| on_disk(mb, m)) {

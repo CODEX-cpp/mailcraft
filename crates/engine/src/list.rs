@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::search::{Query, Read};
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, SearchFavorite, ThreadIndex, ThreadKey};
@@ -531,21 +532,47 @@ impl SavedSearchUnread {
     }
 }
 
-/// The longest a saved search's count reads bodies, from disk or their HTML: it is worked out as the window draws,
-/// again at each change of the mailbox, and a few times more when this wasn't enough. (What it read is
-/// read again from memory, `store::CACHE_MAX`: each time gets further.)
-const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(30);
+/// How long one go at a saved search's count may take: the window waits for it while it draws. What
+/// was counted by then is kept ([`UnreadCount`]), and the next go is made from there.
+const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(15);
+
+/// What a saved search's count keeps from one go to the next ([`saved_search_unread_on`]): what it
+/// found in each chunk of the mail, so that only those changed since are read again.
+#[derive(Default)]
+pub struct UnreadCount {
+    /// What was searched for and where, by which what is kept was found.
+    asked: Option<(String, bool, Vec<Id>)>,
+    kept: ChunkFollower<usize>,
+    /// The chunk the time ran out in: the last message it was told of, and how many it found.
+    part: Option<(mailcraft_model::messages::ChunkStamp, Id, usize)>,
+    went_on: bool,
+}
+
+impl UnreadCount {
+    /// Whether the last go told of a message the ones before it hadn't: undecided, another go gets
+    /// further.
+    pub fn went_on(&self) -> bool {
+        self.went_on
+    }
+}
+
+/// How many unread messages a search saved in Favorites finds (#2626), counted in one go
+/// ([`saved_search_unread_on`]).
+pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+    saved_search_unread_on(s, fav, &mut UnreadCount::default())
+}
 
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
-/// saved search doesn't keep. A body kept on disk is read there to tell, not brought into memory,
-/// for [`COUNT_READS`] at the most in all. A message whose body can't be read in that time, or that
-/// the session's search budget runs out on, ends the count as undecided
-/// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
-/// more bodies are searched for a number the row won't show.
+/// saved search doesn't keep. A body kept on disk is read there to tell, not brought into memory.
+/// It goes on from what `count` keeps, for [`COUNT_READS`] at the most. While a message is left that
+/// it had no time for, whose body can't be read, or that the session's search budget runs out on,
+/// the count is undecided ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for
+/// the whole one.
 /// `None` for a search that needs a folder and has none (its folder was removed: a click searches
 /// the folder in view then), or that is empty.
-pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut UnreadCount) -> Option<SavedSearchUnread> {
+    count.went_on = false;
     let scope = crate::session::parse_enum::<Scope>(&fav.scope).unwrap_or(Scope::Folder);
     let folder = fav.folder;
     let query = Query::parse(&fav.query).on(s.today(), s.prefs.week_start);
@@ -553,35 +580,56 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSea
         return None;
     }
     let (everywhere, folders) = folders_of(s, vec![folder], scope);
+    let mut places: Vec<Id> = folders.iter().copied().collect();
+    places.sort_unstable();
+    let asked = (format!("{}|{:?}|{}|{}", s.today().to_days(), s.prefs.week_start, s.zone_key(), fav.query), everywhere, places);
+    if count.asked.as_ref() != Some(&asked) {
+        *count = UnreadCount { asked: Some(asked), ..UnreadCount::default() };
+    }
     let (search_out, reads_out) = (s.search_clock(), s.clock_of(COUNT_READS));
     let out_of_time = || search_out() || reads_out();
     let _pass = mailcraft_model::shown::remembered::pass();
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
-    // (Which are unread is known without unpacking any.)
-    let all = if everywhere { Brief::outside(&s.mailbox, &folders) } else { Brief::in_folders(s, &folders) };
-    let mut unread: Vec<Id> = all.iter().filter(|m| !m.read).map(|m| m.id).collect();
-    unread.sort_unstable();
-    s.mailbox.messages.wake(Some(&unread));
-    let unread = s.mailbox.messages.get_sorted(&unread);
-    let mut found = 0;
-    for m in unread {
-        let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
-        let mut hit = query.matches_within(m, offset, |_| None, read);
-        if hit.is_none() && m.body_is_kept() && !reads_out() {
-            // (One that can't be read stays undecided.)
-            hit = s
-                .loaded_message_where(m.id, |_| false)
-                .ok()
-                .and_then(|m| query.matches_within(&m, offset, |_| None, |need| Read::within(&m, need, &mut budget)));
+    let wanted = |m: &Brief| !m.read && folders.contains(&m.folder) != everywhere;
+    let mut part = count.part.take();
+    for ChangedChunk { chunk, .. } in count.kept.step(&s.mailbox.messages).changed {
+        if !chunk.each_of_them().any(|m| wanted(&Brief::at_hand(&m))) {
+            count.kept.keep(chunk, 0);
+            continue;
         }
-        match hit {
-            Some(true) => found += 1,
-            Some(false) => {}
-            None => return Some(SavedSearchUnread::Undecided),
+        // (One message at least in each go, however long its chunk took to be read.)
+        if count.went_on && out_of_time() {
+            count.part = part;
+            return Some(SavedSearchUnread::Undecided);
         }
+        let (mut last, mut found) = match part.take_if(|(at, ..)| at.is(chunk)) {
+            Some((_, last, found)) => (Some(last), found),
+            None => (None, 0),
+        };
+        let from = last;
+        // (Put away, it is unpacked for this alone.)
+        let mail = chunk.passing();
+        for m in mail.values().filter(|m| from.is_none_or(|from| m.id > from) && wanted(&Brief::of(m))) {
+            let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
+            let mut hit = query.matches_within(m, offset, |_| None, read);
+            if hit.is_none() && m.body_is_kept() && !(count.went_on && out_of_time()) {
+                // (One that can't be read stays undecided.)
+                hit = s
+                    .loaded_message_where(m.id, |_| false)
+                    .ok()
+                    .and_then(|m| query.matches_within(&m, offset, |_| None, |need| Read::within(&m, need, &mut budget)));
+            }
+            let Some(hit) = hit else {
+                count.part = last.map(|last| (chunk.stamp(), last, found));
+                return Some(SavedSearchUnread::Undecided);
+            };
+            (last, count.went_on) = (Some(m.id), true);
+            found += usize::from(hit);
+        }
+        count.kept.keep(chunk, found);
     }
-    Some(SavedSearchUnread::Found(found))
+    Some(SavedSearchUnread::Found(count.kept.values().sum()))
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the

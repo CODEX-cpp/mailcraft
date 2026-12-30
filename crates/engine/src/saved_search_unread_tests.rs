@@ -5,7 +5,7 @@
 use mailcraft_model::SearchFavorite;
 use serde_json::json;
 
-use crate::list::{SavedSearchUnread, saved_search_unread};
+use crate::list::{SavedSearchUnread, UnreadCount, saved_search_unread, saved_search_unread_on};
 use crate::{Session, sample};
 
 fn session() -> Session {
@@ -131,4 +131,36 @@ fn a_body_that_can_be_read_from_disk_is_counted() {
     assert_eq!(saved_search_unread(&s, &saved("quillwort", "everywhere", s.view.folder)), Some(SavedSearchUnread::Found(1)));
     assert!(s.mailbox.message(id).unwrap().body.text.is_empty(), "not brought into memory");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A count that has no time for all of the mail goes on from where it was, and comes to the number a
+/// count in one go finds (#3548 review); after a change, only the mail changed is read again.
+#[test]
+fn a_count_out_of_time_goes_on_from_where_it_was() {
+    let mut s = session();
+    let ids: Vec<_> = (0..5).map(|_| body_only(&mut s, "quillwort")).collect();
+    for id in &ids {
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(id).unwrap());
+        m.body.text.clear();
+        m.body.html = Some(format!("<p>{}</p><p>quillwort</p>", "Nothing to see here. ".repeat(2_000)));
+    }
+    let fav = saved("quillwort", "everywhere", s.view.folder);
+    assert_eq!(saved_search_unread(&s, &fav), Some(SavedSearchUnread::Found(5)));
+    // Enough for one message in each go, or a few: none says less than all.
+    let cost = |m: &mailcraft_model::Message| (m.body.text.len() + m.body.html.as_ref().map_or(0, String::len)) as u64;
+    s.search_work = s.mailbox.messages.values().filter(|m| !m.read).map(|m| cost(m)).max().unwrap();
+    let mut count = UnreadCount::default();
+    let unread = s.mailbox.messages.values().filter(|m| !m.read).count();
+    let mut goes = 0;
+    while saved_search_unread_on(&s, &fav, &mut count) == Some(SavedSearchUnread::Undecided) {
+        goes += 1;
+        assert!(count.went_on() && goes <= unread, "go {goes} of {unread}");
+    }
+    assert!(goes > 0);
+    assert_eq!(saved_search_unread_on(&s, &fav, &mut count), Some(SavedSearchUnread::Found(5)));
+    assert!(!count.went_on(), "nothing was read again");
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&ids[0]).unwrap()).read = true;
+    assert_eq!(saved_search_unread_on(&s, &fav, &mut count), Some(SavedSearchUnread::Found(4)));
+    // Another search, or other folders, starts anew.
+    assert_eq!(saved_search_unread_on(&s, &saved("no-such-word-at-all", "everywhere", s.view.folder), &mut count), Some(SavedSearchUnread::Found(0)));
 }
