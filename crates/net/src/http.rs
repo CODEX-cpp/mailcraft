@@ -382,7 +382,7 @@ pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<transpo
 pub(crate) fn request_heard(
     url: &Url,
     request: &Request<'_>,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    tls: Option<transport::Tls>,
     ready: &dyn Fn() -> bool,
     stop: &dyn Fn() -> bool,
 ) -> Result<Reply, NetError> {

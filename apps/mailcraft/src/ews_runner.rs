@@ -892,8 +892,10 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport =
-        Transport::new(&request.trusted, request.older_encryption).with_ntlm(ntlm_key(&request.username, &request.email, password)).with_stop(cancel).with_places(places);
+    let transport = Transport::new(&request.trusted, request.older_encryption)
+        .with_ntlm(ntlm_key(&request.username, &request.email, password))
+        .with_stop(cancel)
+        .with_places(places);
     // (A busy server is waited out without a place.)
     let mut pause = |ms: u32| {
         transport.leave_place();

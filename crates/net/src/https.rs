@@ -168,13 +168,13 @@ fn sent(
     url: &Url,
     pin: Option<[u8; 32]>,
     older_encryption: OlderEncryption,
-    ask: impl FnOnce(Option<std::sync::Arc<rustls::ClientConfig>>) -> Result<http::Reply, NetError>,
+    ask: impl FnOnce(Option<crate::transport::Tls>) -> Result<http::Reply, NetError>,
 ) -> Result<Response, NetError> {
     if !url.secure {
         return ask(None).map(response);
     }
-    let (config, verifier) = settings(url, pin, older_encryption)?;
-    match ask(Some(config)) {
+    let (tls, verifier) = settings(url, pin, older_encryption)?;
+    match ask(Some(tls)) {
         Ok(reply) => Ok(response(reply)),
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
