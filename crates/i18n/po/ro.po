@@ -10232,8 +10232,8 @@ msgstr "Mesajele, atașamentele, setările și conectarea memorată pleacă odat
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "Numele ei este o legătură care duce la {place}, unde nu este nimic. Puneți la loc acolo folderul sau fișierul ori eliminați legătura."
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "Numele ei este o legătură către {place}, iar acolo nu este nimic. Dacă acolo era cutia dvs. poștală, puneți la loc dosarul sau fișierul. Pentru a începe o cutie poștală nouă, eliminați legătura."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34725,6 +34725,15 @@ msgstr[1] "{n} modificări făcute aici nu au ajuns pe server și se vor pierde.
 msgstr[2] "{n} de modificări făcute aici nu au ajuns pe server și se vor pierde."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} modificare a unui calendar sau contact așteaptă ca MailCraft să îl citească din nou de pe server"
+msgstr[1] "{n} modificări ale calendarelor sau contactelor așteaptă ca MailCraft să le citească din nou de pe servere"
+msgstr[2] "{n} de modificări ale calendarelor sau contactelor așteaptă ca MailCraft să le citească din nou de pe servere"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -36349,6 +36358,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "Numele ei este o legătură care duce la {place}, unde nu este nimic. Puneți la loc acolo folderul sau fișierul ori eliminați legătura."
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

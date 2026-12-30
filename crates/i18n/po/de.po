@@ -9720,8 +9720,8 @@ msgstr "Die Nachrichten, Anlagen, Einstellungen und gespeicherten Anmeldedaten w
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "Sein Name ist eine Verknüpfung, die zu {place} führt, wo nichts ist. Legen Sie den Ordner oder die Datei wieder dorthin, oder entfernen Sie die Verknüpfung."
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "Sein Name ist eine Verknüpfung zu {place}, und dort ist nichts. Wenn Ihr Postfach dort war, legen Sie den Ordner oder die Datei zurück. Um ein neues Postfach zu beginnen, entfernen Sie die Verknüpfung."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -33117,6 +33117,14 @@ msgstr[0] "{n} hier vorgenommene Änderung hat den Server nicht erreicht und geh
 msgstr[1] "{n} hier vorgenommene Änderungen haben den Server nicht erreicht und gehen verloren."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} Änderung an einem Kalender oder Kontakt wartet, bis MailCraft ihn wieder vom Server gelesen hat"
+msgstr[1] "{n} Änderungen an Kalendern oder Kontakten warten, bis MailCraft diese wieder von den Servern gelesen hat"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -34543,6 +34551,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "Sein Name ist eine Verknüpfung, die zu {place} führt, wo nichts ist. Legen Sie den Ordner oder die Datei wieder dorthin, oder entfernen Sie die Verknüpfung."
 
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 #~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."

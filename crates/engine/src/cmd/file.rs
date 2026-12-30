@@ -320,8 +320,8 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             refuse_while_importing(s)?;
             // The content the mailbox keeps outside memory is copied (or linked) beside the new
             // file, one file at a time, rather than every part of every message read in at once.
-            let (saved, missing) = crate::store::save_elsewhere(s.path.as_deref(), std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
-            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs, "unavailable": missing})
+            let (saved, missing, waiting) = goes_to(s, std::path::Path::new(&path), false).map_err(not_saved)?;
+            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs, "unavailable": missing, "waiting": waiting})
         } else {
             let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
             // What mail outside its window let go of goes from disk now (#143).
@@ -339,12 +339,30 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// Save the mailbox at `to`, where it is kept from now on (`new`: a name picked because nothing is there). Also
+/// how many pieces of its content couldn't be read, and how many changes that wait to go to a calendar or
+/// contacts server wait for what they are made on to be read from there again, since it couldn't come along.
+#[cfg(not(target_arch = "wasm32"))]
+fn goes_to(s: &mut Session, to: &std::path::Path, new: bool) -> Result<(crate::store::Saved, usize, usize), String> {
+    let from = s.path.as_deref();
+    let (mut saved, missing) = if new { crate::store::save_new(from, to, &s.mailbox) } else { crate::store::save_elsewhere(from, to, &s.mailbox) }?;
+    let waiting = super::dav_sync::wait_for_documents(s, to).saturating_add(super::dav_contacts_up::wait_for_cards(s, to));
+    if waiting > 0 {
+        s.mailbox_changed();
+        match crate::store::save(to, &s.mailbox) {
+            Ok(again) => saved = again,
+            Err(e) => log::warn!("{}: that {waiting} changes wait to be read again couldn't be written ({e})", to.display()),
+        }
+    }
+    Ok((saved, missing, waiting))
+}
+
 /// At the end, when the mailbox's name leads to another place and nothing is written there: all of it goes into
 /// a new file of its own, beside its real one or, where that can't be, in `spare`, MailCraft's own folder. An
 /// import under way doesn't stop it: what it brought in so far is kept, as at any other end. Where it is, and
-/// how many pieces of its content couldn't be read.
+/// what of it [`goes_to`] counts.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<(std::path::PathBuf, usize), String> {
+pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<(std::path::PathBuf, usize, usize), String> {
     let from = s.path.clone().ok_or("the mailbox is kept in no file")?;
     let stem = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let now = u64::try_from(s.now()).unwrap_or(0);
@@ -353,12 +371,12 @@ pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<
     for dir in beside.into_iter().chain(spare.map(std::path::Path::to_path_buf)) {
         let names = (now..now.saturating_add(100)).map(|n| dir.join(format!("{stem} unsaved {n}.{MAILBOX_EXT}")));
         let Some(new) = names.into_iter().find(|new| crate::store::nothing_at(new)) else { continue };
-        match crate::store::save_elsewhere(Some(&from), &new, &s.mailbox) {
-            Ok((_, missing)) => {
+        match goes_to(s, &new, true) {
+            Ok((_, missing, waiting)) => {
                 kept_at(s, new.clone());
                 s.dirty = false;
                 s.note_saved();
-                return Ok((new, missing));
+                return Ok((new, missing, waiting));
             }
             Err(e) => why = e,
         }

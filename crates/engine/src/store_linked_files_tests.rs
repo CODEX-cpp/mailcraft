@@ -666,10 +666,11 @@ fn a_mailbox_with_content_missing_is_kept_elsewhere() {
 /// content is copied isn't followed.
 #[test]
 fn a_first_save_follows_no_link_put_there_since() {
-    for way in ["file.save", "new", "backup"] {
+    // (Right after the look that found nothing there, or once its content is copied.)
+    for (way, early) in ["file.save", "new", "backup"].into_iter().flat_map(|way| [(way, true), (way, false)]) {
         for (sealed, to) in [(false, "a file"), (false, "a mailbox"), (false, "nothing"), (true, "a file"), (true, "a mailbox"), (true, "nothing")] {
-            let why = format!("{way}, sealed: {sealed}, to {to}");
-            let t = Temp::new(&format!("own-first-{way}-{sealed}-{}", to.len()));
+            let why = format!("{way}, sealed: {sealed}, to {to}, early: {early}");
+            let t = Temp::new(&format!("own-first-{way}-{sealed}-{}-{early}", to.len()));
             let path = t.file();
             save(&path, &secret_mailbox(4)).unwrap();
             let key = Sealed::new();
@@ -693,12 +694,13 @@ fn a_first_save_follows_no_link_put_there_since() {
             }
             let before = fs::read(&theirs).ok();
             let (at, lead) = (new.clone(), theirs.clone());
-            BEFORE_SAVE.set(Some(Box::new(move || assert!(link(&lead, &at)))));
+            let hook = if early { &BEFORE_PLACE } else { &BEFORE_SAVE };
+            hook.set(Some(Box::new(move || assert!(link(&lead, &at)))));
             let done = match way {
                 "file.save" | "new" => s.run("file.save", &serde_json::json!({"path": new.to_string_lossy()})).map(|_| ()).map_err(|e| e.to_string()),
                 _ => save_copy(&path, &new, &s.mailbox).map(|_| ()),
             };
-            assert!(BEFORE_SAVE.take().is_none(), "{why}: it was saved");
+            assert!(hook.take().is_none(), "{why}: it was saved");
             assert!(fs::read(&theirs).ok() == before, "{why}: {done:?}");
             assert!(!beside(&theirs, PLAIN).exists() || to == "a mailbox", "{why}");
             // (Refused, or the link was replaced in the place that was chosen.)
@@ -713,6 +715,135 @@ fn a_first_save_follows_no_link_put_there_since() {
             }
         }
     }
+}
+
+/// A mailbox begun at a name where nothing was is kept at that very name, whatever a second look would find.
+#[test]
+fn a_mailbox_is_begun_at_the_name_itself() {
+    for there in [false, true] {
+        let t = Temp::new(&format!("own-begun-{there}"));
+        let path = t.file();
+        let Some(theirs) = linked(&t, &path, there) else { return };
+        begin_at(&path);
+        let _ = save(&path, &secret_mailbox(2));
+        untouched(&theirs, there, "begun");
+    }
+}
+
+/// Nothing is saved where a link leads to nothing, by a name its owner gave either.
+#[test]
+fn nothing_is_saved_where_a_link_leads_to_nothing() {
+    for command in ["file.save", "file.saveAs"] {
+        let t = Temp::new(&format!("own-nowhere-{command}"));
+        let path = t.file();
+        save(&path, &secret_mailbox(3)).unwrap();
+        let mut s = session_at(&path);
+        let (new, nowhere) = (t.0.join("new.mailcraft"), t.0.join("nowhere"));
+        if !can_link(&nowhere, &new) {
+            return;
+        }
+        let said = s.run(command, &serde_json::json!({"path": new.to_string_lossy()})).unwrap_err().to_string();
+        assert!(said.contains("nowhere") && !nowhere.exists() && s.path.as_deref() == Some(&*path), "{command}: {said}");
+        assert!(!beside(&new, PLAIN).exists() && !beside(&nowhere, PLAIN).exists());
+    }
+}
+
+/// A one-file copy can have the name of an encrypted mailbox that was there in this run and is gone.
+#[test]
+fn a_copy_takes_the_name_of_an_encrypted_mailbox_that_is_gone() {
+    let t = Temp::new("own-gone-sealed");
+    let (path, old) = (t.file(), t.0.join("old.mailcraft"));
+    save(&path, &secret_mailbox(3)).unwrap();
+    save(&old, &secret_mailbox(2)).unwrap();
+    Sealed::new().encrypt(&old);
+    left(&old);
+    let mut s = session_at(&path);
+    let to = serde_json::json!({"path": old.to_string_lossy()});
+    assert!(s.run("file.saveAs", &to).unwrap_err().to_string().contains("encrypted mailbox is kept there"));
+    // (With what says that an encrypted one was there: beside that, a file in the clear is asked about first.)
+    fs::remove_file(&old).unwrap();
+    fs::remove_file(beside(&old, convert::NOTE)).unwrap();
+    fs::remove_dir_all(beside(&old, seal::FOLDER)).unwrap();
+    s.run("file.saveAs", &to).unwrap();
+    assert_eq!((sealed_id(&old).unwrap(), open(&old).unwrap().mailbox.messages.len()), (None, 3));
+}
+
+/// A move that fails leaves nothing at the new place, the documents that went ahead of it included.
+#[cfg(unix)]
+#[test]
+fn a_move_that_fails_leaves_no_documents_behind() {
+    for sealed in [false, true] {
+        let t = Temp::new(&format!("own-half-{sealed}"));
+        let path = t.file();
+        save(&path, &secret_mailbox(3)).unwrap();
+        let documents = beside(&path, PLAIN_DAV).join("5");
+        fs::create_dir_all(&documents).unwrap();
+        fs::write(documents.join("a".repeat(64)), "0\ndocument").unwrap();
+        if sealed {
+            Sealed::new().encrypt(&path);
+        }
+        let mut s = session_at(&path);
+        let before = files(&t.0).len();
+        // (So long a name that what is beside the file fits, and what the file is first written as doesn't.)
+        let new = t.0.join(format!("{}.mailcraft", "n".repeat(230)));
+        assert!(s.run("file.save", &serde_json::json!({"path": new.to_string_lossy()})).is_err());
+        assert_eq!(files(&t.0).len(), before);
+        for end in [PLAIN, PLAIN_DAV, seal::FOLDER, SEALED_DAV] {
+            assert!(!beside(&new, end).exists(), "sealed: {sealed}: {end}");
+        }
+    }
+}
+
+/// The folder above is looked through once for one that was moved, until something in it changes.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_isn_t_found_is_not_looked_for_at_every_question() {
+    let t = Temp::new("own-sought");
+    let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
+    let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
+    let away = t.0.join("theirs/away");
+    fs::rename(&moved, &away).unwrap();
+    let long_ago = |dir: &Path| fs::File::open(dir).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    long_ago(&t.0);
+    let before = SOUGHT.get();
+    for _ in 0..5 {
+        assert!(is_elsewhere(&path) && out_of_reach(&path));
+    }
+    assert_eq!(SOUGHT.get() - before, 1);
+    // Back again, beside its old place.
+    fs::rename(&away, &moved).unwrap();
+    assert!(away_at(&path).is_some_and(|at| at.starts_with(&moved)));
+}
+
+/// Turning encryption on takes the backup its owner agreed to lose with all that is beside it; a copy kept as
+/// "unsaved" stays, and is told.
+#[test]
+fn a_backup_goes_whole_when_encryption_is_turned_on() {
+    let t = Temp::new("own-backup-sealed");
+    let path = t.file();
+    let mb = secret_mailbox(4);
+    save(&path, &mb).unwrap();
+    let documents = beside(&path, PLAIN_DAV).join("5");
+    fs::create_dir_all(&documents).unwrap();
+    fs::write(documents.join("a".repeat(64)), format!("0\n{}", SECRETS[6])).unwrap();
+    let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
+    save_copy(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
+    let parts = [backup.clone(), beside(&backup, PLAIN), beside(&backup, PLAIN_DAV)];
+    let shown = convert::plain_copies(&path);
+    assert!(parts.iter().all(|part| part.exists() && shown.contains(part)), "{shown:?}");
+    let key = Sealed::new();
+    let done = key.encrypt(&path);
+    assert_eq!(done.left, Vec::<PathBuf>::new());
+    assert_nothing_in_the_clear(&t.0, &mb);
+    convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
+    let mut s = session_at(&path);
+    let kept = t.0.join("mailbox unsaved 17.mailcraft");
+    save_elsewhere(Some(&path), &kept, &s.mailbox).unwrap();
+    touch(&mut s.mailbox);
+    assert!(!convert::plain_copies(&path).contains(&kept));
+    let left = Sealed::new().encrypt(&path).left;
+    assert_eq!(left, [kept.clone(), beside(&kept, PLAIN), beside(&kept, PLAIN_DAV)]);
+    assert_eq!(open(&kept).unwrap().unavailable, 0);
 }
 
 /// For a name MailCraft picks by itself a link is something that is there, also one that leads nowhere.
@@ -768,6 +899,9 @@ fn a_mailbox_with_nothing_to_save_gives_way() {
         let t = Temp::new(&format!("own-way-{command}"));
         let Some((mut s, theirs)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
         let path = s.path.clone().unwrap();
+        let document = theirs.join("m.mailcraft.dav/5").join("a".repeat(64));
+        fs::create_dir_all(document.parent().unwrap()).unwrap();
+        fs::write(&document, "0\ntheirs").unwrap();
         shared(&path).followed.store(true, Ordering::Relaxed);
         let params = serde_json::json!({"path": path.to_string_lossy()});
         s.dirty = true;
@@ -782,6 +916,8 @@ fn a_mailbox_with_nothing_to_save_gives_way() {
         } else {
             assert!(snapshot(&theirs) == before);
         }
+        crate::dav_raw::settle();
+        assert_eq!(fs::read(&document).unwrap(), b"0\ntheirs", "{command}: its documents");
     }
 }
 
@@ -868,7 +1004,7 @@ const WAYS: &[Way] = &[
     }),
     ("elsewhere", false, |s, _, new| run(s, "file.save", serde_json::json!({"path": new})).map(|()| new.into())),
     ("save as", false, |s, _, new| run(s, "file.saveAs", serde_json::json!({"path": new})).map(|()| new.into())),
-    ("unsaved", false, |s, _, new| crate::cmd::file::keep_unsaved(s, new.parent()).map(|(at, _)| at)),
+    ("unsaved", false, |s, _, new| crate::cmd::file::keep_unsaved(s, new.parent()).map(|(at, ..)| at)),
     ("backup", false, |s, path, new| save_copy(path, new, &s.mailbox).map(|_| new.into())),
 ];
 
@@ -903,6 +1039,9 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                             None => return,
                         },
                     };
+                    let documents = theirs.join("m.mailcraft.dav/5");
+                    fs::create_dir_all(&documents).unwrap();
+                    fs::write(documents.join("a".repeat(64)), "0\ntheirs").unwrap();
                     let (path, before, mb) = (s.path.clone().unwrap(), snapshot(&theirs), s.mailbox.clone());
                     fs::create_dir(t.0.join("new")).unwrap();
                     let new = t.0.join("new").join("new.mailcraft");
@@ -910,6 +1049,8 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                     assert!(snapshot(&theirs) == before, "{why}");
                     if *own && how.is_some() {
                         assert!(done.unwrap_err().contains(ELSEWHERE), "{why}");
+                        // (What removes MailCraft's data keeps this key.)
+                        assert_eq!(out_of_sight(&path), Some(mine.map(|k| k.id)), "{why}");
                         continue;
                     }
                     let at = done.unwrap_or_else(|e| panic!("{why}: {e}"));
@@ -936,6 +1077,17 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                     let content =
                         |m: &Arc<Message>| !m.body.text.is_empty() && m.body.html.is_some() && m.attachments.iter().all(|a| !a.data.is_empty());
                     assert_eq!(opened.mailbox.messages.values().all(content), whole, "{why}: its content");
+                    if how.is_some() {
+                        // The one there now, opened by the same name, keeps all that is its own.
+                        open(&path).unwrap_or_else(|e| panic!("{why}: {e}"));
+                        assert!(snapshot(&theirs) == before, "{why}: opened by the same name");
+                    } else if *name == "backup" && !sealed {
+                        // Encrypted after a backup was made beside it, it leaves nothing in the clear.
+                        let _ = fs::remove_dir_all(t.0.join("new"));
+                        save_copy(&path, &crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap(), &mb).unwrap();
+                        key.encrypt(&path);
+                        assert_nothing_in_the_clear(&t.0, &mb);
+                    }
                 }
             }
         }

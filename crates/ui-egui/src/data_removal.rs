@@ -344,6 +344,8 @@ struct SealedKeys {
     file: Option<std::path::PathBuf>,
     current: Option<String>,
     earlier: Vec<String>,
+    /// The mailbox couldn't be looked at: its name led to another place, or its folder wasn't there.
+    away: bool,
 }
 
 fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
@@ -351,9 +353,11 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
     {
         let entry = mailcraft_host::mailbox_keys::entry;
         let Some(mailbox) = mailbox else { return SealedKeys::default() };
+        let away = mailcraft_engine::store::out_of_sight(mailbox);
         SealedKeys {
+            away: away.is_some(),
             file: Some(mailcraft_engine::store::convert::file_of(mailbox)),
-            current: mailcraft_engine::store::sealed_id(mailbox).ok().flatten().map(|id| entry(&id)),
+            current: away.unwrap_or_else(|| mailcraft_engine::store::sealed_id(mailbox).ok().flatten()).map(|id| entry(&id)),
             earlier: mailcraft_engine::store::convert::earlier_ids(mailbox).iter().map(entry).collect(),
         }
     }
@@ -375,17 +379,18 @@ pub(crate) struct MailboxKeys {
 /// The keys of an encrypted mailbox go with it, and only with it: one that was left (the owner keeps
 /// it elsewhere, only the link to it went, or it couldn't be removed) couldn't be opened without. So
 /// do they all stay while encrypted copies of the mailbox are still there, and the earlier ones while
-/// a mailbox that stays has encrypted content beside it.
+/// a mailbox that stays has encrypted content beside it. All of them stay, too, when the mailbox was `away`:
+/// it is somewhere, whatever is gone.
 fn sort_sealed_keys(mailbox: Option<&std::path::Path>, keys: SealedKeys) -> MailboxKeys {
     let Some(mailbox) = mailbox else { return MailboxKeys::default() };
-    let SealedKeys { file, current, mut earlier } = keys;
+    let SealedKeys { file, current, mut earlier, away } = keys;
     let places = [Some(mailbox), file.as_deref()];
-    let gone = places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
+    let gone = !away && places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
     #[cfg(not(target_arch = "wasm32"))]
     let needed = {
         use mailcraft_engine::store::convert::{sealed_copy_remains, sealed_remains};
         // (Content alone, with the file that names it gone, is of no use to anybody.)
-        places.iter().flatten().any(|place| if gone { sealed_copy_remains(place) } else { sealed_remains(place) })
+        away || places.iter().flatten().any(|place| if gone { sealed_copy_remains(place) } else { sealed_remains(place) })
     };
     #[cfg(target_arch = "wasm32")]
     let needed = false;

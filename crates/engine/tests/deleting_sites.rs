@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 const REMOVING: &[(&str, usize, &str)] = &[
     (
         "crates/engine/src/store.rs",
-        9,
-        "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied",
+        10,
+        "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied, documents just copied",
     ),
     (
         "crates/engine/src/dav_raw.rs",
@@ -99,6 +99,7 @@ const WRITES: &[&str] = &[
     "store::save(",
     "store::save_within(",
     "store::save_elsewhere(",
+    "store::save_new(",
     "store::save_copy(",
     "store::save_single(",
     "store::save_single_with(",
@@ -110,7 +111,7 @@ const WRITES: &[&str] = &[
 /// The file, how many calls of [`WRITES`] it has outside its tests, and which way each is, as the table names it.
 const WRITING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store.rs", 3, "save; save_within; and what both call, itself"),
-    ("crates/engine/src/cmd/file.rs", 5, "before another; elsewhere; file.save; unsaved; save as"),
+    ("crates/engine/src/cmd/file.rs", 6, "before another; elsewhere (2); unsaved; file.save; save as"),
     ("crates/engine/src/cmd/graph_switch.rs", 1, "backup"),
     ("crates/mobile/src/keep.rs", 1, "save"),
     ("crates/ui-egui/src/sending.rs", 1, "saver"),

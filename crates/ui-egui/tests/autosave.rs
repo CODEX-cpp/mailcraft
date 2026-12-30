@@ -708,6 +708,46 @@ fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
         assert_eq!(said.contains("couldn't be read"), gone, "{why}: {said}");
         next.execute("file.open", json!({"path": kept.to_string_lossy()})).unwrap();
         assert_eq!(next.session.path.as_deref(), Some(&*kept));
-        assert!(next.kept_unsaved_notice().is_none(), "opened, it is said no more");
+        assert!(next.kept_unsaved_notice().is_none(), "not while it is open");
+        // (The first two frames wait for the fonts.)
+        for _ in 0..4 {
+            next.logic(&ctx);
+            ctx.run_ui(egui::RawInput::default(), |ui| next.ui(ui)).drop_without_applying_deltas();
+        }
+        // The start after that begins with the usual mailbox again: it is said until it is put away.
+        let prefs = next.prefs_to_keep();
+        let mut later =
+            MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
+        later.apply_prefs(prefs);
+        assert!(later.kept_unsaved_notice().is_some_and(|said| said.contains(&*kept.file_name().unwrap().to_string_lossy())), "{why}");
+        later.execute("ui.dismissKeptUnsavedNotice", json!({})).unwrap();
+        assert!(later.kept_unsaved_notice().is_none());
     }
+}
+
+/// Kept in a folder whose name isn't text, it doesn't keep the settings from being written.
+#[cfg(target_os = "linux")]
+#[test]
+fn settings_are_written_wherever_the_mailbox_was_kept() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let tmp = Temp::new("exchanged-name");
+    let (dir, theirs) = (tmp.0.join("mail"), tmp.0.join("theirs"));
+    let own = tmp.0.join(std::ffi::OsStr::from_bytes(b"own\xff"));
+    for dir in [&dir, &theirs, &own] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let path = dir.join("mailbox.mailcraft");
+    let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+    app.services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+    let id = unread(&app);
+    app.execute("mail.markRead", json!({"id": id})).unwrap();
+    frames_until(&mut app, &egui::Context::default(), |app| !app.session.dirty);
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+    app.execute("mail.markUnread", json!({"id": id})).unwrap();
+    app.save_on_exit().unwrap();
+    assert!(app.session.path.as_ref().unwrap().starts_with(&own));
+    let settings = serde_json::to_string(&app.prefs_to_keep()).unwrap();
+    assert!(settings.contains(" unsaved "));
+    assert!(app.kept_unsaved_notice().is_none(), "it is the one that is open");
 }

@@ -4,8 +4,6 @@
 //! closed ([`MailApp::save_on_exit`]): what is at its old name is another, or the older one, and its owner would
 //! take the changes of that run for lost.
 
-use std::path::PathBuf;
-
 use egui::Ui;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -15,18 +13,23 @@ use crate::MailApp;
 /// The file the mailbox was kept in, and how many pieces of its content couldn't be read then.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptUnsaved {
-    pub path: PathBuf,
+    /// (As text: whatever the file is called, the settings can be written.)
+    pub path: String,
     #[serde(default)]
     pub missing: usize,
+    /// How many changes to calendars and contacts wait to be read again from their server.
+    #[serde(default)]
+    pub waiting: usize,
 }
 
 impl MailApp {
-    /// What the line says; `None` once that mailbox is open, or it was put away.
+    /// What the line says; `None` while that mailbox is open, and once it was put away.
     pub fn kept_unsaved_notice(&self) -> Option<String> {
-        let kept = self.ui.kept_unsaved.as_ref().filter(|kept| self.session.path.as_deref() != Some(&*kept.path))?;
+        let kept =
+            self.ui.kept_unsaved.as_ref().filter(|kept| self.session.path.as_deref().is_none_or(|open| open.to_string_lossy() != kept.path))?;
         let said = crate::i18n::fmt(
             tl!("When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."),
-            &[("file", &kept.path.display().to_string())],
+            &[("file", &kept.path)],
         );
         let n = kept.missing;
         let missing = (n > 0).then(|| {
@@ -37,20 +40,17 @@ impl MailApp {
             );
             format!("{}.", said.trim_end_matches('.'))
         });
-        Some([Some(said), missing].into_iter().flatten().collect::<Vec<_>>().join(" "))
+        let waiting = crate::files::waits_again(kept.waiting).map(|said| format!("{}.", said.trim_end_matches('.')));
+        Some([Some(said), missing, waiting].into_iter().flatten().collect::<Vec<_>>().join(" "))
     }
 }
 
-/// The line, until that mailbox is open or its owner puts it away.
+/// The line, at every start until its owner puts it away: the usual mailbox is opened again each time.
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
-    let Some(said) = app.kept_unsaved_notice() else {
-        // (Opened.)
-        app.ui.kept_unsaved = None;
-        return;
-    };
+    let Some(said) = app.kept_unsaved_notice() else { return };
     let buttons = [("keptUnsavedOpen", tl!("Open"), true), ("keptUnsavedOk", tl!("OK"), false)];
     crate::updates::bar(app, ui, "kept_unsaved", &said, &buttons, |app, pressed| {
-        let path = app.ui.kept_unsaved.as_ref().map(|kept| kept.path.to_string_lossy().into_owned());
+        let path = app.ui.kept_unsaved.as_ref().map(|kept| kept.path.clone());
         let _ = match path {
             Some(path) if pressed == "keptUnsavedOpen" => app.run("file.open", json!({"path": path})),
             _ => app.run("ui.dismissKeptUnsavedNotice", json!({})),

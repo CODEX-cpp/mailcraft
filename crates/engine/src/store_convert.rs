@@ -303,12 +303,34 @@ fn copies_beside(path: &Path) -> Vec<PathBuf> {
 
 /// What MailCraft kept in the clear beside the mailbox at `path`: copies of it (before its format
 /// changed, after damage or another program's changes, before a Microsoft account was switched),
-/// and the reports of its .pst imports, which name folders and messages. Turning encryption on
-/// removes them, once its owner was shown them ([`Agreed::copies`]). One a cloud drive put away is
+/// with the folders beside those), and the reports of its .pst imports, which name folders and
+/// messages. Turning encryption on removes them, once its owner was shown them ([`Agreed::copies`]). One a cloud drive put away is
 /// not among them ([`copies_here`]).
 pub fn plain_copies(path: &Path) -> Vec<PathBuf> {
     let mut out = copies_beside(path);
     out.retain(|p| !is_stand_in(p) && fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()) && !begins_sealed(p));
+    let parts = places(path).into_iter().flat_map(|place| crate::cmd::graph_switch::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
+    out.extend(parts.filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() || m.is_file())));
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The copies of the mailbox at `path` in the clear that are in the folder `dir` because it couldn't be saved in
+/// its place ([`crate::cmd::file::keep_unsaved`]), with what is beside them. They may be the newest there are:
+/// they are told, and never removed.
+pub fn unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
+    let Some(start) = path.file_stem().and_then(|n| n.to_str()).map(|stem| format!("{stem} unsaved ")) else { return Vec::new() };
+    let end = format!(".{}", crate::io::MAILBOX_EXT);
+    let ours = |name: &str| {
+        let file = [PLAIN, PLAIN_DAV, WORDS].iter().find_map(|end| name.strip_suffix(end)).unwrap_or(name);
+        let when = file.strip_prefix(&start).and_then(|rest| rest.strip_suffix(&end));
+        when.is_some_and(|when| !when.is_empty() && when.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let listed = fs::read_dir(if dir.as_os_str().is_empty() { Path::new(".") } else { dir }).into_iter().flatten().flatten().take(100_000);
+    let mut out: Vec<PathBuf> = listed.filter(|e| e.file_name().to_str().is_some_and(ours)).map(|e| dir.join(e.file_name())).collect();
+    out.retain(|p| !begins_sealed(p));
+    out.sort();
     out
 }
 
@@ -351,6 +373,7 @@ pub fn in_the_clear(path: &Path) -> Vec<PathBuf> {
     let mut out = plain_copies(path);
     out.extend(copies_beside(path).into_iter().filter(|p| is_stand_in(p)));
     out.extend(unsure_reports(path));
+    out.extend(places(path).iter().flat_map(|place| unsaved_in(place.parent().unwrap_or(Path::new("")), place)));
     let mut parts = vec![beside(&file, PLAIN), beside(&file, PLAIN_DAV), beside(&file, WORDS)];
     for place in places(path) {
         parts.push(beside(&place, PLAIN_DAV));
@@ -1724,8 +1747,15 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
     let mut refused = again || noted.is_err();
     if let Some(is_agreed) = encrypted {
         refused |= !watch.holds() || !gone(&beside(file, WORDS));
-        for copy in plain_copies(path).iter().filter(|copy| is_agreed(copy)) {
-            refused |= !watch.holds() || !gone(copy);
+        // (What is beside a backup before the backup itself.)
+        for copy in plain_copies(path).into_iter().rev().filter(|copy| is_agreed(copy)) {
+            if fs::symlink_metadata(&copy).is_ok_and(|m| m.is_dir()) {
+                pack::forget(&copy);
+                let (content, documents) = if is_content_folder(&copy) { (copy, PathBuf::new()) } else { (PathBuf::new(), copy) };
+                refused |= remove_form(&Form { vault: None, content, documents }, &Keep::default(), watch).again;
+            } else {
+                refused |= !watch.holds() || !gone(&copy);
+            }
         }
     }
     let temps: Vec<PathBuf> = temps.into_iter().filter(|p| !watch.holds() || !gone(p)).collect();

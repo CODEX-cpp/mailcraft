@@ -371,8 +371,40 @@ const SEALED_THERE: &str = "another encrypted mailbox is kept there; nothing was
 /// it that can still be read; and how many pieces of its content can't. After an error nothing is left there
 /// that wasn't, and nothing is known of the place.
 pub fn save_elsewhere(from: Option<&Path>, to: &Path, mailbox: &Mailbox) -> Result<(Saved, usize), String> {
-    let (fresh, before) = (nothing_at(to), lock(places()).get(&key_of(to)).cloned());
-    begin_at(to);
+    let gone = is_gone(to);
+    if !gone && let Some(leads) = leads_nowhere(to) {
+        return Err(leads_to_nothing(to, &leads));
+    }
+    save_at(from, to, mailbox, gone)
+}
+
+/// [`save_elsewhere`], to a name that was picked because nothing is there.
+pub fn save_new(from: Option<&Path>, to: &Path, mailbox: &Mailbox) -> Result<(Saved, usize), String> {
+    if !nothing_at(to) {
+        return Err(format!("{}: something is there already", to.display()));
+    }
+    save_at(from, to, mailbox, true)
+}
+
+/// Why nothing is saved at `to`, a link that leads to `leads`.
+fn leads_to_nothing(to: &Path, leads: &Path) -> String {
+    format!("{}: its name leads to {}, where nothing is; nothing was written: save it under another name", to.display(), leads.display())
+}
+
+/// [`save_elsewhere`]; `gone`: no file was there, nor a link, when that was looked at.
+fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Result<(Saved, usize), String> {
+    let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).get(&key_of(to)).cloned());
+    let documents = [PLAIN_DAV, SEALED_DAV].map(|end| beside(to, end)).into_iter().filter(|dir| fresh && is_gone(dir)).collect::<Vec<_>>();
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_PLACE.take() {
+        hook();
+    }
+    // (The name itself where nothing was: a second look could find a link somebody put there since.)
+    if gone {
+        begin_at(to);
+    } else {
+        stands_at(to, &resolve_now(to), true);
+    }
     let moved = (|| {
         let missing = match from {
             Some(from) => {
@@ -394,6 +426,9 @@ pub fn save_elsewhere(from: Option<&Path>, to: &Path, mailbox: &Mailbox) -> Resu
     if moved.is_err() {
         if fresh {
             remove_unwritten(to);
+            for dir in documents.iter().filter(|_| is_gone(to)) {
+                let _ = fs::remove_dir_all(dir);
+            }
         }
         take_place(to);
         if let Some(before) = before {
@@ -450,10 +485,7 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
 /// be read) in a folder beside it; encrypted, when the mailbox is, with the same key, so that the copy gives
 /// nothing away.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
-    if !nothing_at(to) {
-        return Err(format!("{}: something is there already", to.display()));
-    }
-    let saved = save_elsewhere(Some(from), to, mailbox);
+    let saved = save_new(Some(from), to, mailbox);
     take_place(to);
     Ok(saved?.0.bytes)
 }
@@ -507,9 +539,9 @@ fn get_moved(path: &Path, was: &Path, r: &Ref) -> Option<Vec<u8>> {
 
 /// The file a mailbox path stands for: itself, or where it leads when it is a link. A mailbox
 /// kept somewhere else through a link stays there, with its content beside it, instead of the
-/// link being replaced by a file the first time it is saved. That holds for a link to a file not
-/// made yet too (a mailbox started through a link): its first save makes the file where the link
-/// leads, and the lock taken before then is the one beside that file (#2432).
+/// link being replaced by a file the first time it is saved. One to a file that isn't there is followed
+/// as well, so that a lock is the one beside that file (#2432); but no mailbox is begun or kept
+/// there ([`leads_nowhere`]).
 ///
 /// Of a mailbox that is open here it is the file it was opened from, or first saved to, whatever its name
 /// leads to by now ([`standing`]): what is beside it stays the mailbox's own. While that is another place, it is
@@ -570,6 +602,8 @@ struct Place {
     /// Where that file is, while its path leads to another ([`standing`]): in the folder it was in, as far as
     /// that can be found.
     away: Option<PathBuf>,
+    /// It wasn't found in the folder above, which was last changed then: until it changes again it isn't there.
+    sought: Option<SystemTime>,
 }
 
 /// Which folder a folder is, however it is reached and whatever it is called. (The time it was made as well: a
@@ -597,14 +631,28 @@ fn folder_id(dir: &Path) -> Option<FolderId> {
 }
 
 /// Where the file `was`, in the folder `id`, is now that its path leads elsewhere: there still, or in that folder
-/// under another name beside where it was. `None` when the folder isn't found.
-fn found_again(was: &Path, id: Option<FolderId>) -> Option<PathBuf> {
+/// under another name beside where it was. `None` when the folder isn't found; `sought` is then when the folder
+/// above was last changed ([`Place::sought`]), and `known` where it was found before.
+fn found_again(was: &Path, id: Option<FolderId>, known: Option<&Path>, sought: &mut Option<SystemTime>) -> Option<PathBuf> {
     let (dir, name) = (was.parent()?, was.file_name()?);
     if (id.is_some() && folder_id(dir) == id) || (id.is_none() && fs::canonicalize(dir).is_ok_and(|now| now == dir)) {
         return Some(was.to_path_buf());
     }
     let id = id?;
-    fs::read_dir(dir.parent()?)
+    if let Some(at) = known.filter(|at| at.parent().and_then(folder_id) == Some(id)) {
+        return Some(at.to_path_buf());
+    }
+    let above = dir.parent()?;
+    // (One changed just now may change again with the same time.)
+    let settled = |at: &SystemTime| at.elapsed().is_ok_and(|since| since > Duration::from_secs(2));
+    let stamp = fs::metadata(above).and_then(|m| m.modified()).ok().filter(settled);
+    if stamp.is_some() && stamp == *sought {
+        return None;
+    }
+    *sought = stamp;
+    #[cfg(test)]
+    SOUGHT.set(SOUGHT.get() + 1);
+    fs::read_dir(above)
         .ok()?
         .flatten()
         .take(10_000)
@@ -636,7 +684,7 @@ fn stands_at(path: &Path, file: &Path, open: bool) {
     let (led, real) = ((file != path).then(|| file.to_path_buf()), real_file(file));
     let folder = real.as_deref().and_then(Path::parent).and_then(folder_id);
     let keys = [key_of(path), crate::dav_raw::place(path)];
-    set_place(Place { keys, led, real, full: seal::full_now(file), open, folder, away: None });
+    set_place(Place { keys, led, real, full: seal::full_now(file), open, folder, away: None, sought: None });
 }
 
 fn set_place(place: Place) {
@@ -663,18 +711,15 @@ fn set_open(path: &Path, open: bool) {
     }
 }
 
-/// A mailbox that is in no file yet is to be kept at `path`, chosen now: its first save goes to the file that
-/// name stands for at this moment, whatever is put there until then. A file that comes there meanwhile is
+/// A mailbox that is in no file yet is to be kept at `path`, where nothing was when that was looked at: its
+/// first save goes to that very name, whatever is put there until then. A file that comes there meanwhile is
 /// another program's, and is kept beside it.
 pub fn begin_at(path: &Path) {
-    let file = resolve_now(path);
-    stands_at(path, &file, true);
-    if fs::symlink_metadata(&file).is_err() {
-        let shared = shared(path);
-        let mut st = lock(&shared.state);
-        // (Nothing known of a mailbox that was there before says anything of this one.)
-        *st = State { newest: st.newest, swept: st.swept, owed: Some(Keep::Changed), ..State::default() };
-    }
+    stands_at(path, path, true);
+    let shared = shared(path);
+    let mut st = lock(&shared.state);
+    // (Nothing known of a mailbox that was there before says anything of this one.)
+    *st = State { newest: st.newest, swept: st.swept, owed: Some(Keep::Changed), ..State::default() };
 }
 
 /// The link on the way to `path` that leads nowhere, with where it leads, when there is one: a mailbox isn't
@@ -738,15 +783,15 @@ fn standing(path: &Path) -> Result<PathBuf, String> {
     let (key, now) = (key_of(path), resolve_now(path));
     // (The disk is asked with no lock held: one that doesn't answer stops nobody else.)
     let Some(place) = lock(places()).get(&key).cloned() else { return Ok(now) };
-    let note = |away: Option<PathBuf>| {
-        if place.away != away {
-            set_place(Place { away, ..place.clone() });
+    let note = |away: Option<PathBuf>, sought: Option<SystemTime>| {
+        if place.away != away || place.sought != sought {
+            set_place(Place { away, sought, ..place.clone() });
         }
     };
     // (With its folder gone for now, writing there says so itself.)
     let (Some(was), Some(is)) = (&place.real, real_file(&now)) else { return Ok(place.led.clone().unwrap_or_else(|| path.to_path_buf())) };
     if *was == is {
-        note(None);
+        note(None, None);
         return Ok(place.led.clone().unwrap_or_else(|| path.to_path_buf()));
     }
     if was.file_name() == is.file_name() && place.folder.is_some() && is.parent().and_then(folder_id) == place.folder {
@@ -754,8 +799,17 @@ fn standing(path: &Path) -> Result<PathBuf, String> {
         stands_at(path, &now, place.open);
         return Ok(now);
     }
-    note(found_again(was, place.folder));
+    let mut sought = place.sought;
+    let away = found_again(was, place.folder, place.away.as_deref(), &mut sought);
+    note(away, sought);
     Err(crate::io::elsewhere_text().to_string())
+}
+
+/// While the open mailbox at `path` can't be looked at, for its name leads to another place or its folder isn't
+/// there: the id of the key it needs, when it is encrypted. `None` while it can.
+pub fn out_of_sight(path: &Path) -> Option<Option<seal::MailboxId>> {
+    let away = is_elsewhere(path) || real_file(&resolve(path)).is_none();
+    away.then(|| seal::of_file(path).map(|vault| vault.id()))
 }
 
 /// Whether the path of the mailbox at `path` leads to another place than when it was opened: nothing is
@@ -2270,8 +2324,12 @@ fn copy_content_now(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, 
 /// folder either (one without its file is of a mailbox file that is elsewhere for now). Asked before a run that
 /// calls [`remove_unwritten`] when it fails, and of a name MailCraft picks by itself.
 pub fn nothing_at(path: &Path) -> bool {
-    let gone = |p: &Path| fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-    gone(path) && !has_folder_beside(path)
+    is_gone(path) && !has_folder_beside(path)
+}
+
+/// Whether nothing is at `path`, not even a link that leads nowhere.
+fn is_gone(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// Take away what a run wrote ahead of a mailbox file that was never saved: the content folder
@@ -2758,7 +2816,7 @@ fn open_file(path: &Path, progress: &OpenProgress, launch: Launch) -> Result<(Op
     let file = there_now(path);
     let opened = open_locked(&mut st, path, &file, progress, launch)?;
     // (What is beside a link is brought to a mailbox, not to whatever file it leads to.)
-    if file != path {
+    if resolve_now(path) != path {
         crate::dav_raw::bring(path, &file, vault_of(&file)?.as_deref());
     }
     // (Only now: a mailbox open here stays where it is when what is at its path doesn't open.)
@@ -4365,6 +4423,13 @@ pub(crate) fn save_single_with(
     }
     // (Told once: a link that leads elsewhere by the end is asked about where this is written.)
     let target = resolve(path);
+    if let Some(leads) = leads_nowhere(path) {
+        return Err(leads_to_nothing(path, &leads));
+    }
+    // (One that was there in this run and is gone leaves no key behind.)
+    if is_gone(&target) && full_of_open(&target).is_none() {
+        seal::set_file(&target, None);
+    }
     // (An encrypted mailbox is never written over in the clear.)
     match vault_of(&target) {
         Ok(None) => {}
@@ -4981,6 +5046,10 @@ thread_local! {
     static BEFORE_APPEND: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, right before a save looks where the mailbox is to be written.
     static BEFORE_SAVE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// The same, between the look whether anything is at a new place and that place being noted.
+    static BEFORE_PLACE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// How many times a folder was looked through for one that was moved ([`found_again`]).
+    static SOUGHT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Append `group` to the mailbox file at `path`, which must be `at` bytes long, flushed to the

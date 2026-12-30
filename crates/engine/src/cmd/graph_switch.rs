@@ -10,7 +10,7 @@
 //!    an ordinary Send/Receive; the switch waits, offline included, and happens with the first
 //!    answer after one that left nothing waiting. Nothing is ever pushed by the switch itself.
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
-//!    file, with the date in its name, as one file that holds everything (`store::save_single`).
+//!    file, with the date in its name, and its content in folders of its own (`store::save_copy`).
 //!    Nothing is changed unless that worked.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
@@ -119,8 +119,8 @@ pub fn left_behind(s: &Session, account: Id) -> usize {
     super::account::unpushed(s, account).saturating_add(super::account::originals_waiting(s, account))
 }
 
-/// Write the whole mailbox, as it is now, as one file beside the mailbox file, with today's date
-/// in its name; answers where. In the copy, `account` is as it was before its owner was asked:
+/// Write the whole mailbox, as it is now, beside the mailbox file, with today's date in its name
+/// and its content in folders of its own; answers where. In the copy, `account` is as it was before its owner was asked:
 /// opened again, it is asked again rather than switched by itself. A mailbox that isn't kept in a
 /// file isn't switched: there would be nowhere to keep the copy.
 ///

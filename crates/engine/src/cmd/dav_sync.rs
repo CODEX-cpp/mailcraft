@@ -673,6 +673,38 @@ fn without_document(
     !lost.is_empty()
 }
 
+/// The changes whose server document isn't beside the mailbox file `file`, where the mailbox is kept from now
+/// on: instead of being given up ([`without_document`]) each waits for its event to be read whole, which shows
+/// what the server has and brings the document. How many.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn wait_for_documents(s: &mut Session, file: &std::path::Path) -> usize {
+    let ours = |c: &EventChange| {
+        let server = s.mailbox.account(c.account).and_then(|a| a.dav.as_ref());
+        server.is_some_and(|server| server.collections.iter().any(|at| !at.contacts && within(&at.href, &c.remote)))
+    };
+    let lost = |c: &&EventChange| {
+        let etag = c.base.as_deref().map_or("", |b| b.origin.change_key.as_str());
+        c.kind == EventChangeKind::Update
+            && ours(c)
+            && strong_entity_tag(etag)
+            && !raw::unreadable_now(file, c.account)
+            && !raw::has(file, c.account, &c.remote, etag)
+    };
+    let lost: Vec<(Id, Id, String)> = s.mailbox.event_changes.iter().filter(lost).map(|c| (c.account, c.event, c.remote.clone())).collect();
+    for (account, event, remote) in &lost {
+        let of = |c: &&mut EventChange| c.account == *account && c.kind == EventChangeKind::Update && c.remote == *remote;
+        if let Some(base) = s.mailbox.event_changes.iter_mut().find(of).and_then(|c| c.base.as_deref_mut()) {
+            base.origin.change_key.clear();
+        }
+        if let Ok(e) = s.mailbox.event_mut(*event)
+            && e.origin.id == *remote
+        {
+            e.origin.change_key.clear();
+        }
+    }
+    lost.len()
+}
+
 /// The appointments waiting to be made in a calendar the server lets the account only read by now,
 /// or that may not go up as they are (people in it, by a mailbox file from elsewhere): refused, as
 /// if it had said so when asked.

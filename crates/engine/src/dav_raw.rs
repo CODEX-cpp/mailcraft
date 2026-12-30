@@ -335,7 +335,9 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
-    if from == to || !matches!(root_state(&from), Ok(Root::Folder)) {
+    // (One folder by two names is where it belongs.)
+    let one = std::fs::canonicalize(&from).is_ok_and(|from| std::fs::canonicalize(&to).is_ok_and(|to| to == from));
+    if from == to || one || !matches!(root_state(&from), Ok(Root::Folder)) {
         return;
     }
     let Ok(_ours) = crate::mailbox_lock::share(file) else { return };

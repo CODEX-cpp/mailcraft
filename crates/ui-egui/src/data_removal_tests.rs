@@ -683,6 +683,57 @@ fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
     }
 }
 
+/// While the open mailbox's place is another's, or can't be reached, its key stays, and is said to: the mailbox
+/// is somewhere, whatever became of its name.
+#[cfg(unix)]
+#[test]
+fn the_key_of_a_mailbox_that_is_out_of_reach_stays() {
+    use mailcraft_engine::store::{self, convert, seal};
+    struct Removes;
+    impl DataWipe for Removes {
+        fn erase(&self, mailbox: Option<&Path>) -> WipeReport {
+            let _ = std::fs::remove_file(mailbox.unwrap());
+            WipeReport::default()
+        }
+    }
+    for how in ["the file moved, a link to it left", "another folder by its name", "its folder away"] {
+        let dir = std::env::temp_dir().join(format!("mailcraft-ui-removal-away-{}-{}", std::process::id(), how.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mail, disk) = (dir.join("mail"), dir.join("disk/deep"));
+        std::fs::create_dir_all(&mail).unwrap();
+        std::fs::create_dir_all(&disk).unwrap();
+        let file = mail.join("mailbox.mailcraft");
+        store::save(&file, &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
+        let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
+        convert::encrypt(&file, id, &key, &Default::default(), &Default::default()).unwrap();
+        store::open(&file).unwrap();
+        match how {
+            "the file moved, a link to it left" => {
+                std::fs::rename(&file, disk.join("m.mailcraft")).unwrap();
+                std::os::unix::fs::symlink(disk.join("m.mailcraft"), &file).unwrap();
+            }
+            _ => {
+                std::fs::rename(&mail, disk.join("mail")).unwrap();
+                if how == "another folder by its name" {
+                    std::fs::create_dir(dir.join("theirs")).unwrap();
+                    std::os::unix::fs::symlink(dir.join("theirs"), &mail).unwrap();
+                }
+            }
+        }
+        let entry = mailcraft_host::mailbox_keys::entry(&id);
+        let store = Store::default();
+        store.set(&entry, &key.recovery()).unwrap();
+        let mut a = app(&Host::default(), &store);
+        a.services.data_wipe = Some(Box::new(Removes));
+        a.session.path = Some(file);
+        a.execute("ui.removeAllData", json!({})).unwrap();
+        assert!(store.get(&entry).is_some(), "{how}");
+        let told = matches!(&a.dialog, Some(Dialog::Report { lines, .. }) if lines.iter().any(|l| l.contains(&entry) && l.contains("the mailbox, which is still there")));
+        assert!(told, "{how}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// Settings whose names are still sealed when the data is removed: `None`, the key is there; else
 /// what became of it.
 fn sealed_names(store: &Store) -> UiState {

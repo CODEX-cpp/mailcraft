@@ -9770,8 +9770,8 @@ msgstr "Ses messages, pièces jointes, paramètres et connexion mémorisée disp
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "Son nom est un lien qui mène à {place}, où il n'y a rien. Remettez-y le dossier ou le fichier, ou supprimez le lien."
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "Son nom est un lien vers {place}, et il n'y a rien à cet endroit. Si votre boîte aux lettres s'y trouvait, remettez-y le dossier ou le fichier. Pour commencer une nouvelle boîte aux lettres, supprimez le lien."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -33961,6 +33961,14 @@ msgstr[0] "{n} modification faite ici n'a pas atteint le serveur et sera perdue.
 msgstr[1] "{n} modifications faites ici n'ont pas atteint le serveur et seront perdues."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} modification d'un calendrier ou d'un contact attend que MailCraft l'ait relu sur son serveur"
+msgstr[1] "{n} modifications de calendriers ou de contacts attendent que MailCraft les ait relus sur leurs serveurs"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -35445,6 +35453,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "Son nom est un lien qui mène à {place}, où il n'y a rien. Remettez-y le dossier ou le fichier, ou supprimez le lien."
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

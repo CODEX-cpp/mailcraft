@@ -10192,8 +10192,8 @@ msgstr "メッセージ、添付ファイル、設定、保存されたサイン
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "その名前は {place} へのリンクですが、そこには何もありません。フォルダーまたはファイルをそこに戻すか、リンクを削除してください。"
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "その名前は {place} へのリンクですが、そこには何もありません。メールボックスがそこにあった場合は、フォルダーまたはファイルを元に戻してください。新しいメールボックスを始めるには、リンクを削除してください。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34527,6 +34527,13 @@ msgid_plural "{n} changes made here haven't reached the server and will be lost.
 msgstr[0] "ここで行った変更 {n} 件がサーバーに届いておらず、失われます。"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "予定表または連絡先への変更 {n} 件は、MailCraft がサーバーから再度読み取るまで待機しています"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -35879,6 +35886,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "その名前は {place} へのリンクですが、そこには何もありません。フォルダーまたはファイルをそこに戻すか、リンクを削除してください。"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

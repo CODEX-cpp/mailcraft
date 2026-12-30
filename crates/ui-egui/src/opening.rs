@@ -598,7 +598,9 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
         Some(Trouble::LeadsNowhere(to)) => (
             tl!("Your mailbox couldn't be opened"),
             i18n::fmt(
-                tl!("Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."),
+                tl!(
+                    "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+                ),
                 &[("place", &to.display().to_string())],
             ),
             tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),

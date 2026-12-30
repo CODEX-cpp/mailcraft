@@ -142,3 +142,33 @@ fn a_change_that_waits_goes_along_to_where_the_mailbox_is_kept() {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+/// A change whose document couldn't come along to where the mailbox is kept from then on isn't given up: it is
+/// said, waits for its event to be read again, after a restart too, and goes up in what the server has.
+#[test]
+fn a_change_whose_document_stays_behind_waits_for_it_to_be_read_again() {
+    for unsaved in [false, true] {
+        let (mut s, id, e, dir) = theirs_kept(&format!("behind-{unsaved}"));
+        s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+        crate::dav_raw::settle();
+        s.run("file.save", &json!({})).unwrap();
+        let documents = crate::store::dav_dir(s.path.as_ref().unwrap());
+        std::fs::rename(&documents, dir.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(dir.join("elsewhere"), &documents).unwrap();
+        if unsaved {
+            crate::cmd::file::keep_unsaved(&mut s, Some(&dir)).unwrap();
+        } else {
+            let said = s.run("file.save", &json!({"path": dir.join("new.mailcraft").to_string_lossy()})).unwrap();
+            assert_eq!(said["waiting"], 1, "{said}");
+        }
+        // As it is on disk.
+        s.mailbox = crate::store::open(s.path.as_ref().unwrap()).unwrap().mailbox;
+        assert!(updates(&mut s, id).is_empty());
+        assert_eq!((titles(&s), s.mailbox.event_changes.len()), (vec!["Meins".to_string()], 1), "not given up");
+        let doc = event("a", 22, "Vom Server").replace("END:VEVENT", "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Erinnerung\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT");
+        apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"7\"", &doc)], true, true, "t2")]);
+        let up = updates(&mut s, id);
+        assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Meins") && up[0].body.contains("X-APPLE-TRAVEL-ADVISORY-BEHAVIOR"), "{up:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

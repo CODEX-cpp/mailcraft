@@ -10212,8 +10212,8 @@ msgstr "Suas mensagens, anexos, configurações e entrada lembrada vão com ela,
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "O nome dela é um link que leva a {place}, onde não há nada. Coloque a pasta ou o arquivo de volta lá ou remova o link."
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "O nome dela é um link para {place}, e não há nada lá. Se sua caixa de correio estava lá, coloque a pasta ou o arquivo de volta. Para começar uma nova caixa de correio, remova o link."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34629,6 +34629,14 @@ msgstr[0] "{n} alteração feita aqui não chegou ao servidor e será perdida."
 msgstr[1] "{n} alterações feitas aqui não chegaram ao servidor e serão perdidas."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} alteração em um calendário ou contato aguarda até que o MailCraft o leia novamente do servidor"
+msgstr[1] "{n} alterações em calendários ou contatos aguardam até que o MailCraft os leia novamente dos servidores"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -36117,6 +36125,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "O nome dela é um link que leva a {place}, onde não há nada. Coloque a pasta ou o arquivo de volta lá ou remova o link."
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

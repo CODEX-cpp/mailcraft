@@ -8732,11 +8732,11 @@ impl MailApp {
             // Nothing is written where the mailbox's name leads now, and nothing of it is lost: all of it goes
             // into a new file, which the next start tells of.
             let own = self.services.data_folder.as_ref().map(|folder| folder.path.clone());
-            let (path, missing) =
+            let (path, missing, waiting) =
                 mailcraft_engine::cmd::file::keep_unsaved(&mut self.session, own.as_deref()).map_err(|e| format!("{why}; nor in a new file: {e}"))?;
             self.saved_rev = self.session.rev();
             log::warn!("{why} (at the end it was kept as {})", path.display());
-            self.ui.kept_unsaved = Some(kept_unsaved::KeptUnsaved { path, missing });
+            self.ui.kept_unsaved = Some(kept_unsaved::KeptUnsaved { path: path.to_string_lossy().into_owned(), missing, waiting });
             return Ok(());
         }
         result

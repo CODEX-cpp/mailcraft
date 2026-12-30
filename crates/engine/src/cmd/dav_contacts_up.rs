@@ -172,6 +172,28 @@ fn kept_card(file: Option<&Path>, note: &ContactChange) -> Result<String, CmdErr
         .ok_or_else(|| dav_cards::elsewhere(file, note.account).map_or_else(|| fail(NO_CARD), |folder| super::dav_sync::no_folder(&folder)))
 }
 
+/// The changes whose card isn't beside the mailbox file `file`, where the mailbox is kept from now on: instead
+/// of being given up each has its card looked at on its server first ([`ContactChange::unsure`]). How many.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn wait_for_cards(s: &mut Session, file: &Path) -> usize {
+    let mut waiting = 0;
+    for at in 0..s.mailbox.contact_changes.len() {
+        let Some(note) = s.mailbox.contact_changes.get(at) else { break };
+        let etag = note.base.as_deref().map_or("", |b| b.origin.change_key.as_str());
+        let lost = note.kind == ContactChangeKind::Change
+            && note.unsure.is_none()
+            && s.mailbox.account(note.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
+            && strong_entity_tag(etag)
+            && !dav_cards::in_the_way(file, note.account)
+            && dav_cards::read(file, note.account, &note.remote, etag).is_none();
+        if let Some(note) = s.mailbox.contact_changes.get_mut(at).filter(|_| lost) {
+            note.unsure = Some(Box::default());
+            waiting += 1;
+        }
+    }
+    waiting
+}
+
 /// The vCard version the address book takes alone, where it says so.
 fn only_version(mailbox: &Mailbox, account: Id, book: &str) -> Option<&'static str> {
     let collections = &mailbox.account(account)?.dav.as_ref()?.collections;

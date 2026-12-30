@@ -434,8 +434,21 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         );
         lines.extend(done.aside.iter().map(|p| name_of(p)));
     }
-    if done.left.is_empty() {
-        if done.missing == 0 && done.aside.is_empty() && !done.replaced {
+    // (Copies made when it couldn't be saved in its place stay on purpose.)
+    let unsaved = |p: &std::path::PathBuf| {
+        let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path);
+        path.zip(p.parent()).is_some_and(|(path, dir)| mailcraft_engine::store::convert::unsaved_in(dir, path).contains(p))
+    };
+    let (unsaved, left): (Vec<_>, Vec<_>) = done.left.iter().cloned().partition(unsaved);
+    if !unsaved.is_empty() {
+        lines.push(
+            tl!("These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:")
+                .to_string(),
+        );
+        lines.extend(unsaved.iter().map(|p| name_of(p)));
+    }
+    if left.is_empty() {
+        if done.missing == 0 && done.aside.is_empty() && !done.replaced && unsaved.is_empty() {
             app.status(said);
             return;
         }
@@ -445,7 +458,7 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         } else {
             tl!("These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:").to_string()
         });
-        lines.extend(done.left.iter().map(|p| name_of(p)));
+        lines.extend(left.iter().map(|p| name_of(p)));
     }
     app.mailbox_encryption.step = Some(Step::Said(lines));
 }
@@ -851,6 +864,12 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 aside: list("aside"),
                 until: None,
             };
+            // (And those kept in MailCraft's own folder.)
+            if let Some(own) = app.services.data_folder.as_ref().filter(|_| known.encrypted) {
+                let kept = mailcraft_engine::store::convert::unsaved_in(&own.path, &path).into_iter().map(|p| p.display().to_string());
+                let more: Vec<String> = kept.filter(|p| !known.in_the_clear.contains(p)).collect();
+                known.in_the_clear.extend(more);
+            }
             // (What the change left is said once, by itself.)
             known.in_the_clear.retain(|file| !known.left.contains(file));
             known.until = (!known.left.is_empty() || !known.in_the_clear.is_empty() || !known.aside.is_empty()).then(|| crate::now_ms() + 15_000.0);

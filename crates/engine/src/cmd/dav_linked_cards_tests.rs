@@ -58,3 +58,25 @@ fn a_change_that_can_t_go_is_told_whatever_is_in_another_accounts_place() {
     let ask = d.ask();
     assert!(ask.writes.is_empty() && d.s.mailbox.contact_changes.is_empty(), "given up, and told");
 }
+
+/// A change whose card couldn't come along to where the mailbox is kept from then on isn't given up: the card is
+/// looked at on its server first, and the change goes up in that.
+#[test]
+fn a_change_whose_card_stays_behind_waits_for_it_to_be_looked_at_again() {
+    let mut d = desk("linked-behind");
+    d.set("title", "Analyst");
+    let (documents, elsewhere) = (crate::store::dav_dir(d.s.path.as_deref().unwrap()), d.dir.join("elsewhere"));
+    crate::dav_raw::settle();
+    d.s.run("file.save", &json!({})).unwrap();
+    std::fs::rename(&documents, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &documents).unwrap();
+    let said = d.s.run("file.save", &json!({"path": d.dir.join("new.mailcraft").to_string_lossy()})).unwrap();
+    assert_eq!(said["waiting"], 1, "{said}");
+    // As it is on disk.
+    d.s.mailbox = crate::store::open(d.s.path.as_ref().unwrap()).unwrap().mailbox;
+    assert_eq!(d.s.mailbox.contact_changes.len(), 1);
+    d.settle();
+    d.settle();
+    assert!(d.server.one().contains("TITLE:Analyst") && d.server.one().contains(ODD), "{}", d.server.one());
+    assert!(d.said.is_empty() && d.s.mailbox.contact_changes.is_empty(), "{:?}", d.said);
+}

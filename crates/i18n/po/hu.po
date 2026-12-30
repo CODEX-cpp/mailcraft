@@ -10195,8 +10195,8 @@ msgstr "Üzenetei, mellékletei, beállításai és emlékezetes bejelentkezése
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
-msgstr "A neve egy hivatkozás, amely ide vezet: {place}, de ott nincs semmi. Tegye vissza oda a mappát vagy a fájlt, vagy távolítsa el a hivatkozást."
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "A neve egy hivatkozás ide: {place}, de ott nincs semmi. Ha a postafiókja ott volt, tegye vissza a mappát vagy a fájlt. Új postafiók kezdéséhez távolítsa el a hivatkozást."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -34592,6 +34592,14 @@ msgstr[0] "{n} helyi módosítás még nem jutott el a kiszolgálóra, és el fo
 msgstr[1] "{n} helyi módosítás még nem jutott el a kiszolgálóra, és el fog veszni."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} naptár- vagy névjegymódosítás arra vár, hogy a MailCraft újra beolvassa a kiszolgálóról"
+msgstr[1] "{n} naptár- vagy névjegymódosítás arra vár, hogy a MailCraft újra beolvassa őket a kiszolgálókról"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -36080,6 +36088,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Its name is a link that leads to {place}, where nothing is. Put the folder or file back there, or remove the link."
+#~ msgstr "A neve egy hivatkozás, amely ide vezet: {place}, de ott nincs semmi. Tegye vissza oda a mappát vagy a fájlt, vagy távolítsa el a hivatkozást."
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
