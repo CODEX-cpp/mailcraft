@@ -508,7 +508,7 @@ fn a_mailbox_kept_after_all_keeps_its_marks() {
 /// A command that fails leaves the wait for a text as it was.
 #[test]
 fn a_command_that_fails_keeps_the_wait() {
-    let (mut s, x, y) = two(|x, _| x.unfetched = true);
+    let (mut s, _, y) = two(|x, _| x.unfetched = true);
     run(&mut s, "mail.select", json!({"id": y}));
     let waits = s.read_along.clone();
     assert_eq!(waits.as_ref().map(|w| w.shown), Some(y));
