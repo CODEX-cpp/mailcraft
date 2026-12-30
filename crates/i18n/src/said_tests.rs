@@ -38,10 +38,13 @@ fn plain_values_are_changed_all_the_way_down() {
 
 #[test]
 fn a_message_left_in_snoozed_names_the_folder_as_it_is_called() {
-    let text = "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again.";
+    let unclear = "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again.";
+    let refused = "'{subject}' stays in the Snoozed folder: the server would not move it back, so it is no longer snoozed.";
     // (The whole word: "Adiados" is no folder called "Adiado".)
-    let names = |lang: &Lang| lang.t(text).split_once(lang.t("Snoozed")).is_some_and(|(_, rest)| !rest.starts_with(char::is_alphabetic));
-    let wrong: Vec<_> = Lang::available().into_iter().filter(|lang| !names(lang)).map(Lang::code).collect();
-    assert!(wrong.is_empty(), "{wrong:?}");
-    assert_ne!(Lang::from_code("de").unwrap().t(text), text, "the text is the one the catalogues have");
+    let names = |lang: &Lang, text: &str| lang.t(text).split_once(lang.t("Snoozed")).is_some_and(|(_, rest)| !rest.starts_with(char::is_alphabetic));
+    for text in [unclear, refused] {
+        let wrong: Vec<_> = Lang::available().into_iter().filter(|lang| !names(lang, text)).map(Lang::code).collect();
+        assert!(wrong.is_empty(), "{wrong:?}: {text}");
+        assert_ne!(Lang::from_code("de").unwrap().t(text), text, "the text is the one the catalogues have");
+    }
 }
