@@ -755,6 +755,37 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 
 ### Other programs and users on the same computer
 
+- **An open mailbox stays where it was opened.** The mailbox file may be a link, by its owner's
+  choice, and is followed when it is opened. Somebody who can write a folder on the way could put
+  another link there while it is open, to a file of the owner's, so where it led is kept
+  (`standing`, `crates/engine/src/store.rs`). Once the file, or a folder it is in, leads somewhere
+  else, nothing is saved over, tidied up, encrypted or removed there: the save fails and says why,
+  the changes stay in the window, and the mailbox can be saved under another name; MailCraft closed
+  without that keeps it in a new file with "unsaved" in its name, and says so at the next start. A
+  folder that was moved or renamed in the folder it was in is found again (not on Windows), and what
+  is read comes from there. No mailbox is begun or saved where a link leads to nothing. A name the
+  owner gives to save to is followed as it is then. Not closed: a folder swapped in the middle of
+  one save, after it was looked at (`crates/engine/src/store_place_tests.rs`,
+  `store_linked_files_tests.rs`; GHSA-q56f-72ch-wpgm).
+- **A link beside a mailbox is not followed**, but for its content folder. A mailbox may be in a
+  folder that others write to, who can leave a link at any name MailCraft gives a file or folder of
+  its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
+  that is there is opened without following a link and looked at through its handle before anything
+  of it changes (`open_own`, `crates/engine/src/store.rs`; on Unix `O_NOFOLLOW`, on Windows
+  `FILE_FLAG_OPEN_REPARSE_POINT`). The word index, the packs of header lines and what is noted of a
+  change of encryption are also refused when they are a second name of another file (Unix only). A
+  link at the lock file's name is replaced by a lock file, unless another MailCraft holds the lock
+  of what it leads to. Documents of calendar and contacts servers are neither read, kept nor removed
+  through a link, and the mailbox isn't encrypted while one is in the place of their folder.
+  `crates/engine/src/store_planted_tests.rs` lists every such name and plants a link at each, and
+  `crates/engine/tests/deleting_sites.rs` lists the places that open a file to write or remove one
+  (GHSA-44wv-w45c-prf4).
+- **The content folder may be a link**, by its owner's choice (on another disk): new content is
+  saved through it, nothing in it is removed, and the owner is told that. So somebody who puts such
+  a link there can have MailCraft add files to a folder the owner can write: message content, named
+  by its hash, and packs of header lines, one of which grows at its end when a pack of the number
+  the mailbox uses is there already. No file there is replaced or cut short, and one that is there
+  under the same hash and length only has its time renewed.
 - **Files are the owner's alone:** on Unix the mailbox file and its message content are created
   0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
