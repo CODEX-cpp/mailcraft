@@ -313,10 +313,15 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     s.shown = s.sel.focus().filter(|_| shown);
     s.opened.clear();
     s.waiting_read = None;
-    s.read_along = None;
-    let Some(unread) = shown_unread(s, open) else { return };
+    // (Selected again, or opened in a window of its own by a double click, the message just read
+    // waits for texts to come as it did.)
+    let along = s.read_along.take().filter(|w| s.shown == Some(w.shown));
+    let Some(unread) = shown_unread(s, open) else {
+        s.read_along = along.map(|w| super::read_along::Waiting { window: w.window || open, ..w });
+        return;
+    };
     if open || s.prefs.read_delay == 0 {
-        s.opened = super::read_along::read_now(s, unread);
+        s.opened = super::read_along::read_now(s, unread, open);
     } else {
         wait_to_read(s, unread);
     }
@@ -329,8 +334,8 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
 /// too, for the window to run `mail.markShownRead` once the pane shows it.
 pub(crate) fn mark_when_shown(s: &mut Session) {
     mark_opened(s, false);
-    s.read_along = None;
     if let Some(unread) = std::mem::take(&mut s.opened).first().copied() {
+        s.read_along = None;
         wait_to_read(s, unread);
     }
 }
@@ -360,7 +365,7 @@ fn mark_shown_read(s: &mut Session, _: &Value) -> CmdResult {
     let Some((waiting, wait)) = s.waiting_read.take() else { return done() };
     let in_mail = s.view.module == crate::session::Module::Mail;
     let marked = match shown_unread(s, false).filter(|id| in_mail && *id == waiting) {
-        Some(id) => super::read_along::read_now(s, id),
+        Some(id) => super::read_along::read_now(s, id, false),
         None => Vec::new(),
     };
     // (The message a removal went to: no part of its step, as when marked at once, #2004.)
@@ -1067,8 +1072,8 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
 /// A message marked unread on purpose stays unread: it no longer waits to be marked read when
 /// its seconds in the reading pane are up (#1757), nor is it read with a reply that carries it.
 fn keep_unread(s: &mut Session, ids: &[Id]) {
-    s.kept_unread.extend(ids);
-    if s.read_along.as_ref().is_some_and(|(shown, _)| ids.contains(shown)) {
+    std::sync::Arc::make_mut(&mut s.kept_unread).extend(ids);
+    if s.read_along.as_ref().is_some_and(|w| ids.contains(&w.shown)) {
         s.read_along = None;
     }
     if s.waiting_read.is_some_and(|(id, _)| ids.contains(&id)) {

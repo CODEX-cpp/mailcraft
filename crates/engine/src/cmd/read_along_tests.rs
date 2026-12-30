@@ -127,7 +127,7 @@ fn an_answer_beside_it_and_one_that_is_newer_stay_unread() {
 #[test]
 fn a_chain_is_read_whole() {
     let second = outlook("Tuesday suits us, thank you. Please ring at the side door when you come.", FIRST);
-    let third = outlook("We will ring there. The two of us come with a white van.", &second);
+    let third = outlook("We will ring there. The two of us come with a white van.", &second).replacen("00:16", "00:33", 1);
     let (mut s, ids) = session(|inbox| vec![mail(inbox, 1, FIRST, &[]), mail(inbox, 2, &second, &[1]), mail(inbox, 3, &third, &[1, 2])]);
     run(&mut s, "mail.select", json!({"id": ids[2]}));
     assert!(ids.iter().all(|id| read(&s, *id)));
@@ -163,6 +163,25 @@ fn only_its_own_words_quoted_whole_tell_it() {
     assert!(reads_the_first(few("Good.", "Ok, thanks")));
     assert!(!reads_the_first(few("Ok, thanks, see you there.", "")));
     assert!(!reads_the_first(few("Hi Xenia, ok thanks, see you at 3.", "")), "a greeting is no quote");
+    for own in [
+        "Xenia, the 1970 budget is ready. Ok, thanks, see you there.",
+        "Xenia, the 1970 budget is ready.\r\nOk, thanks",
+        "Xenia, the 1970 budget is ready:\r\n\r\nNote this:\r\nOk, thanks",
+        "On 1/1/70 0:16, Xenia wrote:\r\nOk, thanks for the budget",
+    ] {
+        assert!(!reads_the_first(few(own, "")), "no quote: {own}");
+    }
+    assert!(reads_the_first(few("On 1/1/70 0:16, Xenia wrote:\r\n> Ok, thanks\r\n\r\nOk, thanks", "")), "said again below the quote");
+    // What stands in brackets is part of what it says.
+    let pay = "Please pay [only after approval] the invoice for the shelves.";
+    assert!(reads_the_first(|x, y| {
+        x.body.text = pay.into();
+        y.body.text = outlook("Fine.", pay);
+    }));
+    assert!(!reads_the_first(|x, y| {
+        x.body.text = pay.into();
+        y.body.text = outlook("Fine.", "Please pay the invoice for the shelves.");
+    }));
     assert!(!reads_the_first(|_, y| y.body.text = outlook("Fine.", &FIRST.replace("Tuesday", "Thursday"))));
     assert!(!reads_the_first(|_, y| y.body.text = FIRST.into()), "the same text sent again, not quoted");
     assert!(!reads_the_first(|x, _| x.message_id = "other@example.org".into()), "it answers another");
@@ -189,6 +208,126 @@ fn files_are_no_hindrance_but_an_invitation_is() {
         x.body.text.clear();
         x.attachments = vec![pdf()];
     }));
+}
+
+/// As other programs and languages write it: each line of the header a block of its own, a date
+/// with no spaces, a signature in HTML, hundreds of recipients.
+#[test]
+fn whatever_the_header_looks_like() {
+    let header = |own: &str, lines: &[&str]| {
+        let lines: String = lines.iter().map(|l| format!("<div>{l}</div>")).collect();
+        Some(format!("<div>{own}</div>{lines}<div><p>{FIRST}</p></div>"))
+    };
+    assert!(reads_the_first(|_, y| y.body.html = header("Fine.", &["From: Xenia", "Date: 1/1/70 00:16", "To: Avery", "Subject: Shelves"])));
+    assert!(reads_the_first(|_, y| y.body.html = header("好", &["发件人：Xenia", "时间：1970年1月1日 上午12:16", "主题：Shelves"])));
+    assert!(reads_the_first(|_, y| y.body.html = header("Fine.", &["Xenia 於 1970年1月1日 週四 上午8:16寫道："])));
+    assert!(reads_the_first(|x, y| {
+        x.body.html = Some(format!("<p>{FIRST}</p><div>-- <br>Xenia Shelves Ltd</div>"));
+        y.body.html = header("Fine.", &["On 01/01/1970 05:46, Xenia wrote:"]);
+    }));
+    let all: Vec<String> = (0..400).map(|n| format!("Someone Else {n} &lt;someone.{n}@example.org&gt;")).collect();
+    let to = format!("To: {}", all.join("; "));
+    assert!(reads_the_first(|_, y| y.body.html = header("Fine.", &["From: Xenia", "Sent: 1 January 1970 00:16", &to, "Subject: Shelves"])));
+    // In Italian, German, French and Spanish, as Gmail, Outlook and Apple Mail write them.
+    for lines in [
+        &["Il giorno gio 1 gen 1970 alle ore 00:16 Xenia &lt;xenia@example.org&gt; ha scritto:"][..],
+        &["Da: Xenia", "Inviato: giovedì 1 gennaio 1970 00:16", "A: Avery", "Oggetto: Shelves"],
+        &["Am 01.01.1970 um 01:16 schrieb Xenia &lt;xenia@example.org&gt;:"],
+        &["Von: Xenia", "Gesendet: Donnerstag, 1. Januar 1970 01:16", "An: Avery", "Betreff: Shelves"],
+        &["Le 1 janv. 1970 à 01h16, Xenia a écrit :"],
+        &["De : Xenia", "Envoyé : jeudi 1 janvier 1970 01:16", "À : Avery", "Objet : Shelves"],
+        &["El jue, 1 ene 1970 a las 1:16, Xenia (&lt;xenia@example.org&gt;) escribió:"],
+        // A warning put above it on its way to who answers.
+        &[
+            "From: Xenia",
+            "Sent: 1 January 1970 00:16",
+            "Subject: Shelves",
+            "You don't often get email from xenia@example.org. Learn why this is important",
+        ],
+    ] {
+        assert!(reads_the_first(|_, y| y.body.html = header("Fine.", lines)), "{lines:?}");
+    }
+    // A phone number made a link, and a subject broken over two lines.
+    assert!(reads_the_first(|x, y| {
+        x.body.text = format!("{FIRST}\r\n347 1234567");
+        y.body.html =
+            Some(format!("<div>Fine.</div><div>On 1/1/70, 00:16, Xenia wrote:</div><p>{FIRST}<br><a href=\"tel:347%201234567\">347 1234567</a></p>"));
+    }));
+    assert!(reads_the_first(
+        |_, y| y.body.text = outlook("Fine.", FIRST).replace("Subject: Shelves", "Subject: Shelves for the office in\r\nLong Road")
+    ));
+    // The year alone, in a day or an hour, tells nothing.
+    assert!(!reads_the_first(|_, y| y.body.html = header("Fine.", &["From: Xenia", "Sent: 1 January 1970 09:40", "Subject: Shelves"])));
+}
+
+/// A message made to be slow, one word that is everywhere: no place more is looked at once the
+/// time is up.
+#[test]
+fn a_crafted_answer_is_given_up_on() {
+    let (mut s, ids) = session(|inbox| {
+        let mut all: Vec<Message> = (1..40).map(|n| Message { date: i64::from(n), ..mail(inbox, n, "a", &[]) }).collect();
+        let named: Vec<u32> = (1..40).collect();
+        all.push(mail(inbox, 40, &"a\n".repeat(900_000), &named));
+        all
+    });
+    let start = std::time::Instant::now();
+    run(&mut s, "mail.select", json!({"id": *ids.last().unwrap()}));
+    assert!(!read(&s, ids[0]) && start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
+/// The same words from its sender are quoted, but of another message: a longer one that begins as
+/// it does, or one somebody else wrote to them.
+#[test]
+fn another_message_with_the_same_words_is_not_it() {
+    let (mut s, ids) = session(|inbox| {
+        let mut later = mail(inbox, 2, "Hi Avery,\r\n\r\nthe invoice is overdue.", &[1]);
+        later.date = 1_900;
+        let below = "On 1/1/70 0:31, Xenia wrote:\r\n> Hi Avery,\r\n>\r\n> the invoice is overdue.";
+        vec![mail(inbox, 1, "Hi Avery,", &[]), later, mail(inbox, 4, &format!("Paid.\r\n\r\n{below}"), &[1, 2])]
+    });
+    run(&mut s, "mail.select", json!({"id": ids[2]}));
+    assert_eq!(ids.iter().map(|id| read(&s, *id)).collect::<Vec<_>>(), [false, true, true]);
+    // (Nor is the day of the other the minute of this one.)
+    assert!(!reads_the_first(
+        |_, y| y.body.html = Some(format!("<div>Fine.</div><div>On 16 January 1970 at 09:40, Xenia wrote:</div><p>{FIRST}</p>"))
+    ));
+    let (mut s, ids) = session(|inbox| {
+        let mut avery = mail(inbox, 2, "Ok, thanks", &[1]);
+        (avery.from.name, avery.from.email, avery.date) = ("Avery".into(), "avery@example.org".into(), 1_900);
+        let below = "From: Avery\r\nSent: 1 January 1970 00:31\r\nTo: Xenia\r\nSubject: Shelves\r\n\r\nOk, thanks";
+        vec![mail(inbox, 1, "Ok, thanks", &[]), avery, mail(inbox, 4, &format!("Fine.\r\n\r\n{below}"), &[1, 2])]
+    });
+    run(&mut s, "mail.select", json!({"id": ids[2]}));
+    assert_eq!(ids.iter().map(|id| read(&s, *id)).collect::<Vec<_>>(), [false, true, true]);
+}
+
+/// Messages it doesn't answer take nothing of what may be read for it, however many and large.
+#[test]
+fn large_messages_beside_it_hide_nothing() {
+    let (mut s, ids) = session(|inbox| {
+        let mut all = vec![mail(inbox, 1, FIRST, &[])];
+        for n in 2..70 {
+            all.push(Message { date: 1_000 + i64::from(n), ..mail(inbox, n, &"Beside it. ".repeat(20_000), &[1]) });
+        }
+        all.push(mail(inbox, 70, &outlook("Tuesday is fine.", FIRST), &[1]));
+        all
+    });
+    run(&mut s, "mail.select", json!({"id": *ids.last().unwrap()}));
+    assert!(read(&s, ids[0]) && !read(&s, ids[5]));
+}
+
+/// A double click opens it in a window of its own, and a second click selects it again: the wait
+/// for a text goes on.
+#[test]
+fn opened_or_selected_again_it_still_waits() {
+    for open in [false, true] {
+        let (mut s, x, y) = two(|x, _| x.unfetched = true);
+        run(&mut s, "mail.select", json!({"id": y}));
+        run(&mut s, "mail.select", json!({"id": y, "open": open}));
+        s.mailbox.message_mut(x).unwrap().unfetched = false;
+        let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        assert!(read(&s, x), "{open}");
+    }
 }
 
 /// Marked unread on purpose, while the answer waits its seconds or before it is opened: it stays.
@@ -273,13 +412,50 @@ fn another_mailbox_starts_afresh() {
     assert!(read(&s, x));
 }
 
+/// File › Options and the pane are asked again when the text comes; a window of its own shows the
+/// message whatever the pane; and away from the mail it waits.
+#[test]
+fn a_text_that_comes_late_is_read_only_where_it_is_shown() {
+    let reads = |open: bool, command: &str, params: Value| {
+        let (mut s, x, y) = two(|_, y| y.unfetched = true);
+        run(&mut s, "mail.select", json!({"id": y, "open": open}));
+        run(&mut s, command, params);
+        s.mailbox.message_mut(y).unwrap().unfetched = false;
+        let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        (read(&s, x), s, x)
+    };
+    assert!(reads(false, "view.readingPane", json!({"value": "bottom"})).0);
+    assert!(!reads(false, "view.readingPane", json!({"value": "off"})).0);
+    assert!(reads(true, "view.readingPane", json!({"value": "off"})).0);
+    assert!(!reads(false, "file.options", json!({"markReadOnOpen": false})).0);
+    let (now, mut s, x) = reads(false, "view.calendar", json!({}));
+    assert!(!now);
+    run(&mut s, "view.mail", json!({}));
+    assert!(read(&s, x), "back in the mail");
+}
+
+/// A mailbox that isn't replaced after all keeps what its owner marked unread.
+#[test]
+fn a_mailbox_kept_after_all_keeps_its_marks() {
+    let (mut s, x, y) = two(|_, _| {});
+    run(&mut s, "mail.markUnread", json!({"ids": [x]}));
+    let openings = s.openings();
+    s.agent = Some(vec![crate::agent::Class::Mailbox]);
+    assert!(s.run("file.new", &json!({})).is_err());
+    s.agent = None;
+    assert_ne!(s.openings(), openings, "refused once the other mailbox was in place");
+    assert!(s.kept_unread.contains(&x));
+    run(&mut s, "mail.select", json!({"id": y}));
+    assert!(!read(&s, x) && read(&s, y));
+}
+
 /// A command that fails leaves the wait for a text as it was.
 #[test]
 fn a_command_that_fails_keeps_the_wait() {
     let (mut s, x, y) = two(|x, _| x.unfetched = true);
     run(&mut s, "mail.select", json!({"id": y}));
-    let waits = Some((y, vec![x]));
-    assert_eq!(s.read_along, waits);
+    let waits = s.read_along.clone();
+    assert_eq!(waits.as_ref().map(|w| w.shown), Some(y));
     assert!(s.run("mail.select", &json!({"id": 99_999})).is_err());
     assert_eq!(s.read_along, waits);
 }
@@ -288,14 +464,13 @@ fn a_command_that_fails_keeps_the_wait() {
 /// takes no time to speak of.
 #[test]
 fn a_text_is_found_in_one_pass() {
-    use super::read_along::found_last;
-    assert_eq!(found_last("a b a b a c a b a", "a b a"), Some(6));
-    assert_eq!(found_last("a a b a a a b", "a a b"), Some(4));
-    assert_eq!(found_last("a b", "a b c"), None);
-    assert_eq!(found_last("a b", ""), None);
+    use super::read_along::found;
+    assert_eq!(found("a b a b a c a b a", "a b a"), [0, 2, 6]);
+    assert_eq!(found("a a b a a a b", "a a b"), [0, 4]);
+    assert!(found("a b", "a b c").is_empty() && found("a b", "").is_empty());
     let (all, part) = ("a ".repeat(400_000), format!("{}b", "a ".repeat(200_000)));
     let start = std::time::Instant::now();
-    assert_eq!(found_last(&all, &part), None);
+    assert!(found(&all, &part).is_empty());
     assert!(start.elapsed().as_secs() < 20, "word by word it would be 80 billion");
 }
 

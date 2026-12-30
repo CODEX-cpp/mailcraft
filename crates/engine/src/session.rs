@@ -1983,10 +1983,10 @@ pub struct Session {
     /// The message just marked read by opening it, while the text of it or of earlier messages of
     /// its conversation (those here) is still to come from the server
     /// ([`crate::cmd::read_along::arrived`]).
-    pub(crate) read_along: Option<(Id, Vec<Id>)>,
+    pub(crate) read_along: Option<crate::cmd::read_along::Waiting>,
     /// The messages marked unread on purpose since the mailbox was opened: only opening them
     /// reads them.
-    pub(crate) kept_unread: HashSet<Id>,
+    pub(crate) kept_unread: Arc<HashSet<Id>>,
     /// The unread message the reading pane shows, waiting for File › Options' seconds to pass
     /// before it is marked read ([`Session::read_waiting`], #1757).
     pub(crate) waiting_read: Option<(Id, u64)>,
@@ -2401,7 +2401,7 @@ impl Session {
             list_builds: 0,
             opened: Vec::new(),
             read_along: None,
-            kept_unread: HashSet::new(),
+            kept_unread: Arc::default(),
             waiting_read: None,
             read_waits: 0,
             read_wait_step: None,
@@ -3272,6 +3272,9 @@ impl Session {
         for id in &ids {
             if let Ok(m) = self.mailbox.message_mut(*id) {
                 m.read = true;
+            }
+            if self.kept_unread.contains(id) {
+                Arc::make_mut(&mut self.kept_unread).remove(id);
             }
         }
         self.dirty = true;
@@ -5727,7 +5730,7 @@ impl Session {
         self.saved_whole.clear();
         self.kept_for_now.clear();
         self.rules_unread.clear();
-        self.kept_unread.clear();
+        self.kept_unread = Arc::default();
         self.read_along = None;
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
@@ -6903,7 +6906,7 @@ impl Session {
         let (path, dirty) = (self.path.clone(), self.dirty);
         let dav_outer = std::mem::take(&mut self.dav_aside);
         let waiting_read = self.waiting_read;
-        let read_along = self.read_along.clone();
+        let (read_along, kept_unread) = (self.read_along.clone(), self.kept_unread.clone());
         // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
         let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
         let list_before = self.list_of();
@@ -7160,7 +7163,7 @@ impl Session {
                 // did to the wait goes with the selection it made (an Undo refused after it ran
                 // had ended it, the message a removal went to had started one, #2004).
                 self.waiting_read = waiting_read;
-                self.read_along = read_along;
+                (self.read_along, self.kept_unread) = (read_along, kept_unread);
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                     // That step is the last one done again, though the count moved on with the
