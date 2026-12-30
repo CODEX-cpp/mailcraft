@@ -374,6 +374,8 @@ fn still_there(s: &mut Session, account: Id, href: &str, took: &mut Took) -> boo
     let offset_at = super::remote::offset_of(s);
     let Some(c) = s.mailbox.event_changes.get_mut(at) else { return false };
     c.asked = false;
+    // (No undo brings the doubt back.)
+    took.told = true;
     let (id, settled) = (c.event, !c.unsettled());
     let differs = |now: &Event| c.base.as_deref().is_none_or(|base| super::remote::dav_differs(base, now, &offset_at));
     if settled && s.mailbox.events.get(&id).is_some_and(|now| !differs(now)) {
@@ -1058,8 +1060,8 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
             changed |= match answer.outcome {
                 DavGone::Missing if wait_for_the_read(s, account, &answer.href, took) => true,
                 DavGone::Deleted | DavGone::Missing => make_anew(s, account, &answer.href, took),
-                DavGone::Refused => still_there(s, account, &answer.href, took),
-                // (Changed: a server may say so of what is gone, too; the put or a read tells.)
+                // (Refused: [`still_there`], before this. Changed: a server may say so of what is gone,
+                // too; the put or a read tells.)
                 _ => false,
             };
             continue;
@@ -1800,6 +1802,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     let homes = server.home_origins();
     let ok_collection = |href: &str| DavServer::check_home(href).is_ok() && origin_of(href).is_some_and(|o| homes.contains(&o));
 
+    // (Before a listing lets a calendar go: what the server refused to delete is in no doubt.)
+    for refused in download.deleted.iter().take(MAX_EVENT_OPS).filter(|d| d.outcome == DavGone::Refused) {
+        changed |= still_there(s, account, &refused.href, &mut took);
+    }
     if let Some(listing) = &download.listing {
         changed |= take_listing(s, account, listing, &ok_collection, &offset_at, &mut took, file.as_deref());
         if listing.complete {

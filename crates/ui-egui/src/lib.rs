@@ -4182,7 +4182,7 @@ impl MailApp {
         {
             let lines = dav_contacts_job::messages(answer);
             if id == "sync.forgetRemote" {
-                self.say_dav(params.get("account").and_then(Value::as_u64).unwrap_or_default(), lines);
+                self.say_dav(mailcraft_engine::p::id(&params, "account").unwrap_or_default(), lines);
             } else if !lines.is_empty() {
                 // (No account is left to keep it with.)
                 self.status(lines.join(" "));

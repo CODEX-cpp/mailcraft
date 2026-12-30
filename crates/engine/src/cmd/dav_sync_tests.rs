@@ -4595,3 +4595,36 @@ fn a_refusal_after_a_deletion_whose_answer_was_lost_waits_for_the_read() {
         assert_eq!(s.mailbox.event_changes.len(), usize::from(!still_there), "{still_there}");
     }
 }
+
+#[test]
+fn a_refused_deletion_stays_settled_when_a_later_edit_is_undone() {
+    let (mut s, id, _kept) = undone_unread(false);
+    let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
+    s.run("calendar.edit", &json!({"id": e, "title": "Mine"})).unwrap();
+    gone_answer(&mut s, id, mailcraft_model::DavGone::Refused);
+    // (Whether there is a step to undo or not.)
+    let _ = s.undo();
+    assert!(s.mailbox.event_changes.iter().all(|c| !c.asked));
+    let said = s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
+    assert_eq!(said["messages"], json!([]), "the server has it");
+}
+
+#[test]
+fn a_refused_deletion_is_settled_before_a_listing_that_came_with_it() {
+    for with_state in [true, false] {
+        let (mut s, id, _kept) = undone_unread(false);
+        if !with_state {
+            // (An undo brought the calendar back without it.)
+            s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.clear();
+        }
+        let deleted = vec![mailcraft_model::DavDeleted { href: format!("{COLLECTION}a.ics"), outcome: mailcraft_model::DavGone::Refused }];
+        let listing = Some(DavListing { calendars: Vec::new(), complete: true, capped: false });
+        let download =
+            DavDownload { account: id, email: "ada@example.org".into(), server: server_of(&s, id), deleted, listing, ..Default::default() };
+        let said = s.run("sync.applyDav", &json!({"result": download})).unwrap();
+        // It went with its calendar: the server has both, and there is nothing to warn of.
+        assert_eq!(said["messages"], json!([]), "with its state: {with_state}");
+        assert!(!s.mailbox.events.values().any(|e| e.title == "Vom Server"), "with its state: {with_state}");
+        assert!(s.mailbox.event_changes.is_empty(), "with its state: {with_state}");
+    }
+}

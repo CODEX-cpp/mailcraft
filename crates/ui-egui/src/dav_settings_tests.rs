@@ -1598,3 +1598,11 @@ fn an_appointment_that_stays_when_its_account_or_calendars_go_is_told_of_in_the_
         assert!(a.session.mailbox.events.values().any(|e| e.title == "Dentist" && e.origin.account == 0), "{command}");
     }
 }
+
+#[test]
+fn an_account_id_written_as_a_decimal_number_gets_its_own_report() {
+    let (mut a, id) = app();
+    undone_deletion(&mut a, id);
+    a.execute("sync.forgetRemote", json!({"account": id as f64})).unwrap();
+    assert_eq!(a.session.mailbox.dav_said.iter().map(|said| said.account).collect::<Vec<_>>(), [id]);
+}
