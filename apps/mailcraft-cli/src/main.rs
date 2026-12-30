@@ -909,37 +909,36 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 (None, false) => trusting(Session::new(Mailbox::with_local_account("", ""))),
             };
             let print = rest.iter().any(|a| a == "--print");
+            // (An import that isn't whole stops nothing that comes after it. A copy does: a permanent
+            // delete, or a save, may count on it.)
             let save = arg_value(&rest, "--save");
-            // (An import that isn't whole stops nothing that comes after it; a copy does, as what
-            // follows may count on it: a permanent delete, and a save.)
-            let mut waiting = cmds.len();
-            let mut left = Vec::new();
+            let (mut left, mut to_run) = (Vec::new(), cmds.len());
             for (id, params) in cmds {
                 let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                waiting = waiting.saturating_sub(1);
+                to_run = to_run.saturating_sub(1);
                 let why = match id.as_str() {
                     "file.import" => left_out(&r),
                     "file.importFolderTree" => tree_left_out(&r),
                     _ => None,
                 };
                 left.extend(why.map(|why| format!("{id}: {why}")));
-                let not_done = match (waiting > 0, save.is_some()) {
+                if matches!(id.as_str(), "file.import" | "file.importFolderTree") {
+                    say_unchecked(&r);
+                }
+                let copy = whole_copy(&id, &r);
+                let stop = copy.is_some();
+                let not_done = match (to_run > 0, save.is_some()) {
                     (true, true) => "; the commands after it were not run, and the mailbox was not saved",
                     (true, false) => "; the commands after it were not run",
                     (false, true) => "; the mailbox was not saved",
                     (false, false) => "",
                 };
-                let not_whole = whole_copy(&id, &r).map(|why| format!("{why}{not_done}"));
-                let stops = not_whole.is_some();
-                left.extend(not_whole);
-                if matches!(id.as_str(), "file.import" | "file.importFolderTree") {
-                    say_unchecked(&r);
-                }
+                left.extend(copy.map(|why| format!("{why}{not_done}")));
                 if print && let Err(e) = print_json(&json!({"command": id, "result": r})) {
                     // (Nobody reading what is printed is no error; what isn't whole still is.)
                     return all_there(left).and(Err(e));
                 }
-                if stops {
+                if stop {
                     return all_there(left);
                 }
             }
