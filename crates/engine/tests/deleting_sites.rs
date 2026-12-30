@@ -216,7 +216,7 @@ const MAKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
     ("crates/net/src/update_download.rs", 2, "the download"),
-    ("crates/ui-egui/src/drag_out.rs", 1, "in the temporary folder"),
+    ("crates/ui-egui/src/drag_out.rs", 2, "in the temporary folder"),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
