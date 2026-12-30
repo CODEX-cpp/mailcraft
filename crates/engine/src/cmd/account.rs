@@ -3985,7 +3985,7 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         open && is_mail(m, same_id)
     };
     // (Of several alike in all else, the one that says the same goes first: each its own copy.)
-    let says_it = |m: &Message| loose(m) && m.body.text.trim() == theirs.body.text.trim();
+    let says_it = |m: &Message| loose(m) && m.shown_text().trim() == theirs.shown_text().trim();
     let at = by_id
         .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(says_it)))
         .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
