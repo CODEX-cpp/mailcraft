@@ -262,6 +262,14 @@ fn a_401_whose_body_breaks_off_is_still_a_401() {
 }
 
 #[test]
+fn the_status_is_told_before_a_body_that_never_comes() {
+    let mut heard = Vec::new();
+    let mut script = Script::new(vec![say("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n")]);
+    assert!(exchange_heard(&mut script, &url(), &ask(), true, &mut |status| heard.push(status)).is_err());
+    assert_eq!(heard, [200]);
+}
+
+#[test]
 fn a_server_that_drips_bytes_without_a_wait_is_still_stopped_at_once() {
     // A server that never lets a read wait out its time: the caller's stop is looked at after each read.
     let mut steps = vec![say(&format!("{HEAD_200}1\r\na\r\n1"))];

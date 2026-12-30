@@ -153,11 +153,16 @@ fn exactly_the_chosen_certificate_is_accepted() {
     let fingerprint = cert::fingerprint(&der);
     let answer = get(&server.url(), &fingerprint).unwrap();
     assert_eq!((answer.status, answer.body.as_slice()), (200, &b"hello"[..]));
-    // It says which one it was shown, as a connection that is held does.
-    assert!(answer.end_point_hash.is_some() && answer.end_point_hash == cert::end_point_hash(&der));
+    // It says which one it was shown, as a connection that is held does, with the head of the answer.
+    let mut heard = Vec::new();
+    let url = server.url();
+    let ask = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 1024, trusted: &fingerprint };
+    send_heard(&ask, PATIENCE, &mut |status, hash| heard.push((status, hash))).unwrap();
+    assert!(cert::end_point_hash(&der).is_some());
+    assert_eq!(heard, [(200, cert::end_point_hash(&der))]);
     // In any case, with spaces around it.
     assert_eq!(get(&server.url(), &format!(" {} ", fingerprint.to_uppercase())).unwrap().status, 200);
-    assert_eq!(server.asked(), 2);
+    assert_eq!(server.asked(), 3);
     // The request went as written (the credential reaches a server that has the chosen certificate).
     let seen = server.last.lock().unwrap().clone();
     assert!(

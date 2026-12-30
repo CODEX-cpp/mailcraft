@@ -337,7 +337,7 @@ fn a_watch_refused_while_another_account_tries_sends_nothing_before_that_is_over
             }
             Try::Taken => {
                 server.password.changed.store(false, Ordering::Relaxed);
-                trial.taken();
+                trial.taken(None);
                 server.opened.recv_timeout(soon()).expect("the watch goes on");
                 stop.store(true, Ordering::Relaxed);
                 assert_eq!(notes.recv_timeout(soon()), Ok(IdleNote::Ended(IdleEnd::Stopped)));

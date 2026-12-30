@@ -373,20 +373,22 @@ fn send(url: &Url, method: &str, headers: &[(&str, &str)], body: Option<&str>, p
 /// request going out and the answer coming back. Only a body too large to go up in that time
 /// at the slowest speed that is put up with gets more.
 pub(crate) fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetError> {
-    request_with(url, request, None).map(|(reply, _)| reply)
+    request_with(url, request, None, &mut |_, _| {})
 }
 
-/// [`request`] over a connection whose TLS settings are `tls` (`None`: the usual ones), with the
-/// certificate the server showed on it (its DER; none when it isn't TLS).
+/// [`request`] over a connection whose TLS settings are `tls` (`None`: the usual ones). `on_head` is
+/// told the status once the head of the answer is here, before any of its body, and the certificate
+/// the server showed (its DER; none when it isn't TLS).
 pub(crate) fn request_with(
     url: &Url,
     request: &Request<'_>,
     tls: Option<std::sync::Arc<rustls::ClientConfig>>,
-) -> Result<(Reply, Option<Vec<u8>>), NetError> {
+    on_head: &mut dyn FnMut(u16, Option<Vec<u8>>),
+) -> Result<Reply, NetError> {
     check_method(request.method)?;
     let mut stream = connect_with(url, request.patience, tls)?;
-    let (reply, _) = exchange(&mut stream, url, request, false)?;
-    Ok((reply, stream.server_certificate()))
+    let certificate = stream.server_certificate();
+    exchange_heard(&mut stream, url, request, false, &mut |status| on_head(status, certificate.clone())).map(|(reply, _)| reply)
 }
 
 /// A method is a short word in capitals, and nothing else is sent as one.
@@ -437,8 +439,20 @@ pub(crate) fn connect_until(
 /// closes. Without `keep` the request says `Connection: close`, and the answer is never
 /// followed by another.
 pub(crate) fn exchange<S: Read + Write>(stream: &mut S, url: &Url, request: &Request<'_>, keep: bool) -> Result<(Reply, bool), NetError> {
+    exchange_heard(stream, url, request, keep, &mut |_| {})
+}
+
+/// [`exchange`], with `on_head` told the status once the head of the answer is here, before any of
+/// its body: that may never come.
+pub(crate) fn exchange_heard<S: Read + Write>(
+    stream: &mut S,
+    url: &Url,
+    request: &Request<'_>,
+    keep: bool,
+    on_head: &mut dyn FnMut(u16),
+) -> Result<(Reply, bool), NetError> {
     let (started, patience) = write_request(stream, url, request, keep)?;
-    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY))?;
+    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY), on_head)?;
     log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
     Ok((reply, keep && reusable))
 }
@@ -905,14 +919,20 @@ pub(crate) fn read_answer<R: Read>(stream: &mut R, started: Instant, patience: D
 /// the end of the stream (`max_body` bytes of it at most), and what the answer says of when to
 /// come back. It has `patience` from `started` to arrive.
 pub(crate) fn read_reply<R: Read>(stream: &mut R, started: Instant, patience: Duration, max_body: usize) -> Result<Reply, NetError> {
-    read_reply_kept(stream, started, patience, max_body).map(|(reply, _)| reply)
+    read_reply_kept(stream, started, patience, max_body, &mut |_| {}).map(|(reply, _)| reply)
 }
 
 /// [`read_reply`], and whether the connection may carry another request after it: only when
 /// the answer's body ended where the answer said it would (its length, its last chunk, or no
 /// body by its status), not a byte came after it, and the server didn't say it closes. Never
-/// for a body read up to the end of the stream.
-pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patience: Duration, max_body: usize) -> Result<(Reply, bool), NetError> {
+/// for a body read up to the end of the stream. `on_head` is told the status before the body is read.
+pub(crate) fn read_reply_kept<R: Read>(
+    stream: &mut R,
+    started: Instant,
+    patience: Duration,
+    max_body: usize,
+    on_head: &mut dyn FnMut(u16),
+) -> Result<(Reply, bool), NetError> {
     let mut reader = Reader { stream, buf: Vec::new(), start: 0, ended: false, started, patience };
     let mut head = read_head(&mut reader)?;
     // "Go on" before the answer proper (100 Continue): never asked for, tolerated a few times.
@@ -926,6 +946,7 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
     if (100..200).contains(&head.status) {
         return Err(nonsense("the server didn't answer"));
     }
+    on_head(head.status);
     let (body, delimited) = read_body(&mut reader, &head, max_body)?;
     let reusable = delimited && !head.close && !reader.ended && reader.pending().is_empty();
     let reply = Reply {

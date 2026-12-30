@@ -184,7 +184,7 @@ pub(crate) fn watch_timed(request: &SyncRequest, stop: &AtomicBool, timing: Timi
     });
     // (The window asks for the password then, as after a run.)
     if refused {
-        wire.transport.told(request.account.id);
+        wire.transport.told();
     }
 }
 

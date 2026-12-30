@@ -75,12 +75,12 @@ fn a_try_that_was_taken_earns_the_next_unless_somebody_was_refused_meanwhile() {
     let known = known();
     take(&known, URL, ADA);
     let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("it is tried") };
-    trial.taken();
+    trial.taken(None);
     // Taken: the next one is tried too. This time another run is refused while it is.
     let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("tried again") };
     let before = known.asking(URL, ADA);
     assert!(matches!(refuse(&known, URL, ADA), Refusal::Unclear));
-    trial.taken();
+    trial.taken(None);
     assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts), "refused since the last that was surely taken");
     // Nor does an answer from before that refusal earn it, and one from after does.
     known.taken(&before, CERTIFICATE);
@@ -88,7 +88,7 @@ fn a_try_that_was_taken_earns_the_next_unless_somebody_was_refused_meanwhile() {
     take(&known, URL, ADA);
     let late = known.asking(URL, ADA);
     let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("tried again") };
-    trial.taken();
+    trial.taken(None);
     // The same for a refusal that comes only after the try, to a request from before it.
     assert!(matches!(known.refused(&late, Some(CERTIFICATE), false, Instant::now()), Refusal::Unclear));
     assert!(matches!(refuse(&known, URL, ADA), Refusal::Counts));
@@ -174,7 +174,7 @@ fn two_that_wait(known: &Arc<SignIns>) -> ([Waiting; 2], Trial) {
 fn who_waits_goes_on_once_the_try_was_taken() {
     let known = known();
     let ([mut one, _], trial) = two_that_wait(&known);
-    trial.taken();
+    trial.taken(None);
     // (Though a refusal now counts: others were refused while it was tried.)
     assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::Send));
     assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::Send));
@@ -193,8 +193,17 @@ fn who_waits_is_told_of_a_refusal_once() {
     // Another password goes, and so does an account that wasn't waiting.
     assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, "Basic YWRhOmNoYW5nZWQ=")), Next::Send));
     assert!(matches!(Waiting::of(3).next(&known, &known.asking(URL, ADA)), Next::Send));
-    // The owner of the second is asked, and types the same one again.
-    known.told(2);
+    // The owner of the second is asked, and types the same one again. (What it waits for at
+    // another server stays.)
+    const OTHER: &str = "https://other.example.org/EWS/Exchange.asmx";
+    take(&known, OTHER, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, OTHER, ADA) else { panic!("it is tried") };
+    Waiting::of(2).begin(&known, &known.asking(OTHER, ADA));
+    trial.refused();
+    let mut two = Waiting::of(2);
+    assert!(matches!(two.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+    two.told(&known);
+    assert!(matches!(Waiting::of(2).next(&known, &known.asking(OTHER, ADA)), Next::TurnedDown));
     assert!(matches!(Waiting::of(2).next(&known, &known.asking(URL, ADA)), Next::Send));
     assert!(matches!(Waiting::of(1).next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
     // The server takes it: nobody waits any more.
@@ -223,4 +232,20 @@ fn a_try_that_came_to_nothing_is_settled_by_one_request_of_a_later_run() {
     trial.refused();
     assert!(matches!(one.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
     assert!(matches!(two.next(&known, &known.asking(URL, ADA)), Next::TurnedDown));
+}
+
+#[test]
+fn a_refusal_elsewhere_on_the_server_says_nothing_while_the_sign_in_is_tried() {
+    // (The sign-in was never taken there.)
+    const ELSEWHERE: &str = "https://mail.example.org/OAB/oab.xml";
+    let known = known();
+    take(&known, URL, ADA);
+    let Refusal::TryOnce(trial) = refuse(&known, URL, ADA) else { panic!("it is tried") };
+    let late = known.asking(ELSEWHERE, ADA);
+    assert!(matches!(refuse(&known, ELSEWHERE, ADA), Refusal::Unclear));
+    trial.taken(None);
+    assert!(matches!(known.refused(&late, Some(CERTIFICATE), false, Instant::now()), Refusal::Unclear), "asked before the try was over");
+    // From then on it is that address's own refusal, as ever, and takes nothing from the others.
+    assert!(matches!(refuse(&known, ELSEWHERE, ADA), Refusal::Counts));
+    assert!(matches!(refuse(&known, URL, ADA), Refusal::TryOnce(_)));
 }

@@ -8,7 +8,7 @@
 use std::sync::Barrier;
 
 use mailcraft_model::Id;
-use mailcraft_model::sync::EwsDirectoryRequest;
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsResolveRequest};
 use serde_json::json;
 
 use super::*;
@@ -77,7 +77,7 @@ fn a_password_that_was_changed_goes_out_once_more_and_is_then_asked_for() {
         // The new one, mistyped: never taken, so sent once.
         app.dialog = None;
         send_receive(&mut app, json!({"account": account, "password": "another invented one"}));
-        assert!(refused(&server) <= 1);
+        assert_eq!(refused(&server), 1);
         assert!(app.session.sync_status.starts_with("The server turned down the sign-in for"), "{}", app.session.sync_status);
     }
 }
@@ -166,7 +166,7 @@ fn worth_a_try(known: &Arc<SignIns>, request: &HttpRequest, certificate: &[u8]) 
     let asked = known.asking(request.url(), request.field("authorization").unwrap());
     match known.refused(&asked, Some(certificate), false, Instant::now()) {
         Refusal::TryOnce(trial) => {
-            trial.taken();
+            trial.taken(None);
             true
         }
         _ => false,
@@ -426,7 +426,7 @@ fn after_a_try_that_worked_the_others_go_on_by_themselves() {
         assert_eq!(refused(&server), 4);
         // Right after all.
         server.misbehaves.lock().unwrap().changed = false;
-        trial.taken();
+        trial.taken(None);
         assert_ne!(transport.send(&request).unwrap().status(), 401, "nor is one that goes on for long held up for ever");
         for account in 1..=3 {
             let went = whole_run(&server, account);
@@ -456,5 +456,116 @@ fn three_accounts_with_one_sign_in_share_the_one_more_try() {
             }
         });
         assert_eq!(refused(&server), 4, "one for each, and the one more try");
+    }
+}
+
+/// A refusal of the address book's download is told to the owner, who types the password again, or
+/// isn't, when nobody asked for that download.
+#[test]
+fn the_owner_is_told_of_an_address_book_turned_down_only_when_they_asked_for_it() {
+    for mode in MODES {
+        let (server, trial) = while_another_tries(mode);
+        assert!(!whole_run(&server, 1).auth_refused);
+        trial.refused();
+        assert_eq!(refused(&server), 1);
+        let download = |quiet: bool| {
+            let request = EwsResolveRequest {
+                account: 1,
+                email: "account1@example.org".into(),
+                url: server.url.clone(),
+                username: USER.into(),
+                address_list: true,
+                quiet,
+                ..Default::default()
+            };
+            assert!(run_resolve_with(&request, PASSWORD, &Arc::default()).auth_refused);
+            refused(&server)
+        };
+        assert_eq!([download(true), download(true), download(false)], [0, 0, 0]);
+        // The same password, typed again: right by now.
+        server.misbehaves.lock().unwrap().changed = false;
+        let went = whole_run(&server, 1);
+        assert!(went.errors.is_empty() && !went.auth_refused, "{:?}", went.errors);
+    }
+}
+
+/// The certificate shown when a waiting account's request settled it is the one that counts from
+/// then on.
+#[test]
+fn the_certificate_of_the_request_that_settled_it_is_kept() {
+    for mode in MODES {
+        let (server, known) = (serve(mode), Arc::<SignIns>::default());
+        server.misbehaves.lock().unwrap().chunked = true;
+        let of_account = |shown: &[u8]| {
+            let (transport, request) = transport(&server, &known);
+            *transport.shows.lock().unwrap() = vec![shown.to_vec()];
+            (transport.of_account(1), request)
+        };
+        let (first, request) = of_account(b"the one it had");
+        assert_eq!(first.send(&request).unwrap().status(), 200);
+        // Refused, and the one more try gets no answer.
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.silent_at) = (2, Some(2));
+        }
+        assert!(first.send(&request).is_err());
+        assert_eq!(refused(&server), 2);
+        // The account's next run settles it, on a server that has a new certificate.
+        let (second, request) = of_account(b"another");
+        assert_eq!(second.send(&request).unwrap().status(), 200);
+        // A stray refusal there is tried once more.
+        server.misbehaves.lock().unwrap().stray = 1;
+        let (third, request) = of_account(b"another");
+        assert_eq!(third.send(&request).unwrap().status(), 200);
+        assert_eq!(refused(&server), 1);
+    }
+}
+
+/// Which request got the answer that breaks off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cut {
+    /// A run's usual one.
+    Usual,
+    /// The one more try after a stray refusal.
+    Try,
+    /// The one that settles it for the account's next run, after a try with no answer.
+    Settles,
+}
+
+/// The head of an answer says that the server took the sign-in, whatever becomes of its body.
+#[test]
+fn an_answer_that_breaks_off_after_its_head_was_taken() {
+    for mode in MODES {
+        for which in [Cut::Usual, Cut::Try, Cut::Settles] {
+            let (server, known) = (serve(mode), Arc::<SignIns>::default());
+            let set = |stray: usize, silent_at: Option<usize>, cut_after_head: bool| {
+                let mut misbehaves = server.misbehaves.lock().unwrap();
+                (misbehaves.chunked, misbehaves.stray, misbehaves.silent_at, misbehaves.cut_after_head) = (true, stray, silent_at, cut_after_head);
+            };
+            let next_run = || {
+                let (transport, request) = transport(&server, &known);
+                (transport.of_account(1), request)
+            };
+            set(0, None, false);
+            if which != Cut::Usual {
+                let (first, request) = next_run();
+                assert_eq!(first.send(&request).unwrap().status(), 200);
+            }
+            if which == Cut::Settles {
+                set(2, Some(2), false);
+                let (lost, request) = next_run();
+                assert!(lost.send(&request).is_err());
+                assert_eq!(refused(&server), 2);
+            }
+            let stray = usize::from(which == Cut::Try);
+            set(stray, None, true);
+            let (cut, request) = next_run();
+            assert!(cut.send(&request).is_err());
+            assert_eq!(refused(&server), stray);
+            // The same run goes on, and its next stray refusal is worth a try.
+            set(1, None, false);
+            assert_eq!(cut.send(&request).unwrap().status(), 200, "{which:?}");
+            assert_eq!(refused(&server), 1);
+        }
     }
 }

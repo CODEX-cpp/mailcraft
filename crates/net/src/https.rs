@@ -85,9 +85,6 @@ pub struct Response {
     pub dav: Vec<String>,
     /// `ETag`, as written; none when it was longer than a token should be.
     pub etag: Option<String>,
-    /// From [`send`] and [`send_with`], whose connection nobody else sees: the hash of the
-    /// certificate the server showed on it, as [`Connection::end_point_hash`] says it.
-    pub end_point_hash: Option<Vec<u8>>,
 }
 
 impl std::fmt::Debug for Response {
@@ -113,19 +110,25 @@ pub const MOST_PATIENCE: Duration = Duration::from_secs(600);
 /// place of the usual 30 seconds: for an answer that may be large, such as a message downloaded
 /// whole.
 pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
+    send_heard(request, patience, &mut |_, _| {})
+}
+
+/// [`send_with`], with `on_head` told the status once the head of the answer is here, before any of
+/// its body, and the hash of the certificate the server showed, as [`Connection::end_point_hash`]
+/// says it.
+pub fn send_heard(request: &Request<'_>, patience: Duration, on_head: &mut dyn FnMut(u16, Option<Vec<u8>>)) -> Result<Response, NetError> {
     let url = Url::parse(request.url)?;
     let pin = pin_of(request.trusted)?;
     let patience = patience.min(MOST_PATIENCE);
     let http_request =
         HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience, max_body: request.max_response };
     if !url.secure {
-        return http::request(&url, &http_request).map(response);
+        return http::request_with(&url, &http_request, None, on_head).map(response);
     }
     let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-    match http::request_with(&url, &http_request, Some(config)) {
-        Ok((reply, certificate)) => {
-            Ok(Response { end_point_hash: certificate.and_then(|certificate| cert::end_point_hash(&certificate)), ..response(reply) })
-        }
+    let mut heard = |status, certificate: Option<Vec<u8>>| on_head(status, certificate.and_then(|der| cert::end_point_hash(&der)));
+    match http::request_with(&url, &http_request, Some(config), &mut heard) {
+        Ok(reply) => Ok(response(reply)),
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
         Err(other) => Err(other),
@@ -205,13 +208,14 @@ impl Connection {
     /// request's address must be this connection's server (its path is the request's own);
     /// [`Request::trusted`] is not used (the connection was made with it).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
-        self.send_within(request, PATIENCE)
+        self.send_within(request, PATIENCE, &mut |_| {})
     }
 
     /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
     /// place of the usual 30 seconds, as [`send_with`] has it. A server that says nothing for 30
-    /// seconds is still given up on.
-    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
+    /// seconds is still given up on. `on_head` is told the status once the head of the answer is
+    /// here, before any of its body.
+    pub fn send_within(&mut self, request: &Request<'_>, patience: Duration, on_head: &mut dyn FnMut(u16)) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -228,7 +232,7 @@ impl Connection {
         };
         // Whatever goes wrong, the connection is not used again.
         self.open = false;
-        let (reply, reusable) = http::exchange(&mut self.stream, &url, &http_request, true)?;
+        let (reply, reusable) = http::exchange_heard(&mut self.stream, &url, &http_request, true, on_head)?;
         self.open = reusable;
         Ok(response(reply))
     }
@@ -400,7 +404,6 @@ fn response(reply: http::Reply) -> Response {
         content_type: reply.content_type,
         dav: reply.dav,
         etag: reply.etag,
-        end_point_hash: None,
     }
 }
 

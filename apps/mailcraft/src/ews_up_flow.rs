@@ -222,7 +222,8 @@ fn connection(
                         write_answer(&mut stream, 401, &[format!("NTLM {text}")], b"", true)?;
                         continue;
                     }
-                    if verifies(PASSWORD, "ada", "CORP", &negotiate, &challenge, token) && !misbehaves.lock().unwrap().refuses(&body) {
+                    // (Refused for either reason, a wrong password is counted too, as with Basic.)
+                    if !misbehaves.lock().unwrap().refuses(&body) && verifies(PASSWORD, "ada", "CORP", &negotiate, &challenge, token) {
                         signed_in = true;
                     } else {
                         if misbehaves.lock().unwrap().is_silent() {

@@ -116,9 +116,10 @@ struct SignIn {
     /// The held connection was opened for the one more try of a refused sign-in: no other takes its
     /// place, whose certificate nobody looked at.
     no_other: bool,
-    /// The last answer was to a request that carried the sign-in itself, and not to one on a
-    /// connection signed in before.
-    signed_now: bool,
+    /// The server took the sign-in of the request made last: the head of a 200 came, whatever became
+    /// of its body, to a request that carried the sign-in itself. (One on a connection signed in
+    /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
+    taken: bool,
     /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
 }
@@ -247,9 +248,9 @@ impl Transport {
         let _ = self.asked.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
     }
 
-    /// The owner of `account` is told that the password was turned down, and asked for it.
-    pub(crate) fn told(&self, account: mailcraft_model::Id) {
-        self.known.told(account);
+    /// The account's owner is told that the password was turned down, and asked for it.
+    pub(crate) fn told(&self) {
+        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).told(&self.known);
     }
 
     /// Why the sign-in could not be had, when that stopped the run.
@@ -288,64 +289,60 @@ impl Transport {
     }
 
     /// One request on a connection of its own (no sign-in held): with the request's own credential
-    /// (Basic), or with none.
-    fn alone(&self, request: &HttpRequest, with_credential: bool) -> Result<mailcraft_net::https::Response, TransportError> {
-        self.alone_with(request, with_credential, request.body())
-    }
-
-    /// [`Transport::alone`] with `body` in place of the request's own.
-    fn alone_with(&self, request: &HttpRequest, with_credential: bool, body: &[u8]) -> Result<mailcraft_net::https::Response, TransportError> {
+    /// (Basic), or with none. `on_head` as [`mailcraft_net::https::send_heard`] has it.
+    fn alone(
+        &self,
+        request: &HttpRequest,
+        with_credential: bool,
+        on_head: &mut dyn FnMut(u16, Option<Vec<u8>>),
+    ) -> Result<mailcraft_net::https::Response, TransportError> {
         let authorization = with_credential.then(|| request.field("authorization")).flatten();
         let fields = Self::fields(request, authorization);
         let ask = mailcraft_net::https::Request {
             method: request.method().as_str(),
             url: request.url(),
             fields: &fields,
-            body,
+            body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send_with(&ask, patience_for(request)).map_err(|error| self.judged_for(error, request))
+        mailcraft_net::https::send_heard(&ask, patience_for(request), on_head).map_err(|error| self.judged_for(error, request))
     }
 
     /// `request` signed in with Basic, on a connection of its own.
     fn over_basic(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         state.certificate = None;
-        let mut answer = self.alone(request, true)?;
-        state.certificate = self.shown(request.url(), answer.end_point_hash.take());
-        Ok(Self::response(answer))
+        self.alone(request, true, &mut |status, hash| {
+            (state.certificate, state.taken) = (self.shown(request.url(), hash), status == 200);
+        })
+        .map(Self::response)
     }
 
     /// One request, signed in. A refusal is tried once more when this server took the sign-in before.
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
-        match self.next(&asked) {
-            Next::Send => {}
-            Next::Settle(trial) => {
-                let answer = self.send_once(&mut state, request)?;
-                self.over(trial, &state, &answer);
-                return Ok(answer);
-            }
+        let settles = match self.next(&asked) {
+            Next::Send => None,
+            Next::Settle(trial) => Some(trial),
             Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
             Next::Wait => return Err(TransportError::Unreachable),
+        };
+        let answer = self.send_once(&mut state, request);
+        if let Some(trial) = settles {
+            self.over(trial, &state, &answer);
+            return answer;
         }
-        let answer = self.send_once(&mut state, request)?;
-        if answer.status() == 401 {
-            let basic = state.scheme != Some(Scheme::Ntlm);
-            let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
-            return self.send_again(&mut state, request, trial, answer);
-        }
-        if let Some(certificate) = state.certificate.as_deref().filter(|_| Self::says_taken(&state, &answer)) {
+        if let Some(certificate) = state.certificate.as_deref().filter(|_| state.taken) {
             self.known.taken(&asked, certificate);
         }
-        Ok(answer)
-    }
-
-    /// Whether `answer` says that the server took the sign-in. (One on a connection signed in
-    /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
-    fn says_taken(state: &SignIn, answer: &HttpResponse) -> bool {
-        state.signed_now && answer.status() == 200
+        let answer = answer?;
+        if answer.status() != 401 {
+            return Ok(answer);
+        }
+        let basic = state.scheme != Some(Scheme::Ntlm);
+        let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
+        self.send_again(&mut state, request, trial, answer)
     }
 
     /// What goes for `asked`, before anything of it is sent.
@@ -354,11 +351,11 @@ impl Transport {
     }
 
     /// `trial` was answered with `answer`, which may say nothing of the password.
-    fn over(&self, trial: Trial, state: &SignIn, answer: &HttpResponse) {
-        if answer.status() == 401 && self.auth_problem().is_none() {
+    fn over(&self, trial: Trial, state: &SignIn, answer: &Result<HttpResponse, TransportError>) {
+        if state.taken {
+            trial.taken(state.certificate.as_deref());
+        } else if self.auth_problem().is_none() && answer.as_ref().is_ok_and(|answer| answer.status() == 401) {
             trial.refused();
-        } else if Self::says_taken(state, answer) {
-            trial.taken();
         }
     }
 
@@ -401,7 +398,7 @@ impl Transport {
             (state.unsigned, state.no_other) = (true, true);
             let answer = self.over_ntlm(state, request);
             state.no_other = false;
-            answer?
+            answer
         } else {
             let fields = Self::fields(request, request.field("authorization"));
             let ask = mailcraft_net::https::Request {
@@ -412,15 +409,15 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            connection.send_within(&ask, patience_for(request)).map(Self::response).map_err(|error| self.judged_for(error, request))?
+            let answer = connection.send_within(&ask, patience_for(request), &mut |status| state.taken = status == 200);
+            answer.map(Self::response).map_err(|error| self.judged_for(error, request))
         };
         self.over(trial, state, &answer);
-        Ok(answer)
+        answer
     }
 
     fn send_once(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        // (Basic signs in with every request; NTLM says it itself.)
-        state.signed_now = state.scheme != Some(Scheme::Ntlm);
+        state.taken = false;
         match state.scheme {
             Some(Scheme::Basic) => self.over_basic(state, request),
             Some(Scheme::Ntlm) => self.over_ntlm(state, request),
@@ -567,9 +564,9 @@ impl Transport {
             return Ok(answer);
         }
         let mut trial = Some(trial);
-        let mut taken = |_: Option<&[u8]>| {
+        let mut taken = |certificate: Option<&[u8]>| {
             if let Some(trial) = trial.take() {
-                trial.taken();
+                trial.taken(certificate);
             }
         };
         let (again, _) = self.stream_once(request, Some(connection), poll, total, stop, &mut taken, on_data)?;
@@ -643,7 +640,6 @@ impl Transport {
             self.note(AuthProblem::NtlmFailed);
             return Ok(HttpResponse::new(401, Vec::new()));
         };
-        state.signed_now = false;
         for attempt in 0..2 {
             let open = state.connection.as_ref().is_some_and(Connection::is_open);
             // (The first request's connection, if it is still open, signs in here: no new handshake.)
@@ -673,7 +669,8 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send_within(&ask, patience_for(request)) {
+            let mut heard = |status| state.taken = third.is_some() && status == 200;
+            match connection.send_within(&ask, patience_for(request), &mut heard) {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
@@ -682,10 +679,7 @@ impl Transport {
                 Ok(answer) if answer.status == 401 && third.is_none() && attempt == 0 => {
                     state.connection = None;
                 }
-                Ok(answer) => {
-                    state.signed_now = third.is_some();
-                    return Ok(Self::response(answer));
-                }
+                Ok(answer) => return Ok(Self::response(answer)),
                 Err(error) if mailcraft_net::https::is_closed(&error) => {
                     state.connection = None;
                     if !request.is_repeatable() {
@@ -985,7 +979,7 @@ pub(crate) fn run_mail_following(
             scheme.clone_into(&mut piece.signed_in_with);
         }
         if piece.auth_refused {
-            transport.told(request.account);
+            transport.told();
         }
         emit(piece);
     }));
@@ -1091,7 +1085,7 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
     ));
     let out = auto_replies_result(out, request.change.is_some(), run, transport.problem().as_ref(), transport.auth_problem());
     if out.auth_refused {
-        transport.told(request.account);
+        transport.told();
     }
     out
 }
@@ -1173,7 +1167,7 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
                 out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
                 out.error = Some(resolve_words(&error, transport.problem().as_ref(), transport.auth_problem()));
                 if out.auth_refused {
-                    transport.told(request.account);
+                    transport.told();
                 }
                 return out;
             }
@@ -1228,6 +1222,11 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             let said = resolve_words(&error, transport.problem().as_ref(), transport.auth_problem());
             let why = said.split_once(": ").map_or(said.as_str(), |(_, why)| why);
             out.error = Some(format!("{LINE}: {why}"));
+            // (Nobody is asked for the password after a download nobody asked for: the account's
+            // next run still has to hear of it.)
+            if out.auth_refused && !request.quiet {
+                transport.told();
+            }
         }
         // (The server's own answer: asked again a day later, not a minute later.)
         Err(OabError::NotPublished) => {
@@ -1372,7 +1371,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
         scheme.clone_into(&mut result.signed_in_with);
     }
     if result.auth_refused {
-        transport.told(request.account);
+        transport.told();
     }
     result
 }
