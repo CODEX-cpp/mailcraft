@@ -256,14 +256,17 @@ fn a_tasks_dates_are_in_the_owners_language() {
         w.state_mut().execute("tasks.select", json!({"id": id})).unwrap();
         w.run_steps(3);
         let output = w.output();
-        let painted: Vec<&str> = output
+        let painted: Vec<(&str, f32)> = output
             .shapes
             .iter()
             .filter_map(|shape| match &shape.shape {
-                Shape::Text(text) => Some(text.galley.text()),
+                Shape::Text(text) => Some((text.galley.text(), text.pos.x)),
                 _ => None,
             })
             .collect();
-        assert!(painted.contains(&start) && painted.contains(&due), "{lang}: {painted:?}");
+        // (The row in the list says the due date too: the one meant stands under the start, which
+        // only the details say.)
+        let x = painted.iter().find(|(said, _)| *said == start).unwrap_or_else(|| panic!("{lang}: {painted:?}")).1;
+        assert!(painted.iter().any(|(said, at)| *said == due && (at - x).abs() < 1.0), "{lang}: {painted:?}");
     }
 }
