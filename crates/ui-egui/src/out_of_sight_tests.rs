@@ -272,7 +272,7 @@ fn out_of_sight_clears_content_cache_after_word_index_maintenance() {
 }
 
 /// An account removed while the window stays out of sight has its words taken off the disk then,
-/// not once the window is back (#2883 review).
+/// not once the window is back (#3547 review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
@@ -331,7 +331,7 @@ fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
 }
 
 /// A search left in the box, answered while out of sight without the index (bodies read for it),
-/// holds nothing back: an account removed then still has its words taken off the disk (#2883
+/// holds nothing back: an account removed then still has its words taken off the disk (#3547
 /// review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
