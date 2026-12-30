@@ -187,3 +187,28 @@ fn the_colour_emoji_are_read_when_one_is_drawn() {
         }
     });
 }
+
+/// A letter only the face put in front for Chinese, Japanese or Korean had is looked for again once
+/// that face is taken out (#3599 review), though the text it is in stays the same.
+#[test]
+fn a_letter_is_looked_for_again_when_the_face_that_had_it_goes() {
+    use crate::theme::{Cjk, prefer_cjk};
+    let fonts = Fonts::new("face-gone");
+    let ctx = fonts.window("English");
+    // (The Georgian face stands in for the Japanese one.)
+    let face = std::sync::Arc::new(egui::FontData::from_static(GEORGIAN));
+    let mut with = font_definitions_with(&SystemFont::none());
+    assert!(prefer_cjk(&mut with, Some((Cjk::Japanese, &face))));
+    ctx.set_fonts(with.clone());
+    draw(&ctx, "ს");
+    draw(&ctx, "ს");
+    assert_eq!(loaded(&ctx), 0);
+    assert!(has(&ctx, 'ს'));
+    assert!(prefer_cjk(&mut with, None));
+    ctx.set_fonts(with);
+    for _ in 0..3 {
+        draw(&ctx, "ს");
+    }
+    assert_eq!(loaded(&ctx), 1);
+    assert!(has(&ctx, 'ს'));
+}

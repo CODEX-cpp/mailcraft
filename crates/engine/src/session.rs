@@ -2043,7 +2043,10 @@ pub struct Session {
     /// faces alone.
     pub print_fallbacks: Option<Vec<std::path::PathBuf>>,
     /// Counts the parts brought into memory (caches that read bodies key on it with `rev`).
-    loads: u64,
+    pub(crate) loads: u64,
+    /// How often content brought in or let go of changed the size a message is listed with (a body
+    /// that can't be read says so in its place).
+    resized: u64,
     /// Messages the last search left out because their bodies weren't in memory and loading them
     /// ran past [`Session::search_time`], or because working out what the reading pane shows of
     /// them ran past it or past [`Session::search_work`]; the list says so.
@@ -2427,6 +2430,7 @@ impl Session {
             mailbox_keys: None,
             print_fallbacks: None,
             loads: 0,
+            resized: 0,
             unsearched: 0,
             search_work_left: 0,
             search_work: SEARCH_WORK,
@@ -3482,13 +3486,19 @@ impl Session {
 
     /// The key the message list is kept under ([`Session::rows`]).
     /// What is in memory of the messages counts only where the list turns on it: in a search, and where
-    /// it goes by who has attachments. Else opening one message after another, each brought in and
-    /// another let go of, would work out the whole list each time (#3548 review).
+    /// only mail with attachments is listed. Else opening one message after another, each brought in and
+    /// another let go of, would work out the whole list each time (#3548 review). A list
+    /// arranged by size is worked out again when one's size changed by it.
     fn list_key(&self) -> String {
-        let reads = !self.view.search.trim().is_empty()
-            || self.view.filter == crate::session::Filter::Attachments
-            || self.view.sort == crate::session::SortBy::Attachments;
-        format!("{}|{}", if reads { self.loads } else { 0 }, self.shown_key())
+        // (Not the order by attachments: it reads no content, `columns::sorts_with_files`.)
+        let seen = if !self.view.search.trim().is_empty() || self.view.filter == crate::session::Filter::Attachments {
+            self.loads
+        } else if self.sorts_by(SortBy::Size) {
+            self.resized
+        } else {
+            0
+        };
+        format!("{seen}|{}", self.shown_key())
     }
 
     /// [`Session::list_key`] but for the content brought into memory or let go of. Which
@@ -4791,6 +4801,9 @@ impl Session {
     fn put_in_place(&mut self, id: Id, m: Message, in_steps: bool) {
         let new = mailcraft_model::Mail::new(m);
         let Some(old) = self.mailbox.messages.insert(id, new.clone()) else { return };
+        if old.list_size() != new.list_size() {
+            self.resized = self.resized.wrapping_add(1);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if in_steps {
             self.lean_steps(id, &old);

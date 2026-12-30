@@ -147,7 +147,6 @@ fn unlock(path: &std::path::Path) -> Result<(), String> {
 /// keeps it, with its messages' content in the folder `<file>.blobs` beside it.
 fn open(path: &str) -> Result<Session, String> {
     unlock(std::path::Path::new(path))?;
-    mailcraft_engine::store::searches_read_bodies();
     let opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
     // Whatever of it couldn't be read: damaged saves left out, missing content.
     if let Some(notice) = opened.notice() {
@@ -728,6 +727,8 @@ fn tree_left_out(r: &Value) -> Option<String> {
 }
 
 fn run(args: &[String]) -> Result<(), Failure> {
+    // (Before any command: `file.open` and the MCP server open mailboxes of their own.)
+    mailcraft_engine::store::searches_read_bodies();
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let rest: Vec<String> = args.iter().skip(1).cloned().collect();
     let missing = || Failure::Error(format!("missing argument\n\n{USAGE}"));
@@ -1204,6 +1205,14 @@ mod tests {
         assert!(sample().trust_anchors_read().is_some());
         assert!(trusting(Session::empty()).trust_anchors_read().is_some());
         assert!(Session::empty().trust_anchors_read().is_none(), "the engine reads none itself");
+    }
+
+    /// Every command, also one that opens no mailbox by itself, has the budget of a program whose
+    /// searches read the bodies (#3599 review): `file.open` in it opens with that one.
+    #[test]
+    fn every_command_keeps_the_bodies_its_searches_read() {
+        let _ = run(&strings(&["info"]));
+        assert_eq!(mailcraft_engine::store::engine_body_budget(), mailcraft_engine::store::content_ceiling());
     }
 
     #[test]

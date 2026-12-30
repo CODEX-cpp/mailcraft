@@ -164,3 +164,55 @@ fn a_count_out_of_time_goes_on_from_where_it_was() {
     // Another search, or other folders, starts anew.
     assert_eq!(saved_search_unread_on(&s, &saved("no-such-word-at-all", "everywhere", s.view.folder), &mut count), Some(SavedSearchUnread::Found(0)));
 }
+
+/// The time is looked at between two messages (#3599 review): text in memory takes nothing of the
+/// budget that looks at it, and a chunk holds a thousand.
+#[test]
+fn a_count_out_of_time_stops_within_a_chunk_of_plain_text() {
+    let mut s = session();
+    for _ in 0..5 {
+        body_only(&mut s, "quillwort");
+    }
+    let fav = saved("quillwort", "everywhere", s.view.folder);
+    s.search_time = std::time::Duration::ZERO;
+    let mut count = UnreadCount::default();
+    let unread = s.mailbox.messages.values().filter(|m| !m.read).count();
+    let mut goes = 1;
+    while saved_search_unread_on(&s, &fav, &mut count) == Some(SavedSearchUnread::Undecided) {
+        assert!(count.went_on() && goes <= unread, "go {goes} of {unread}");
+        goes += 1;
+    }
+    // (Fewer goes than unread mail: Junk E-mail isn't looked in.)
+    assert!(goes >= 5, "one message in each go with no time at all: {goes}");
+    assert_eq!(saved_search_unread_on(&s, &fav, &mut count), Some(SavedSearchUnread::Found(5)));
+}
+
+/// A body that alone takes longer to be read than a go may last is told of all the same: each go
+/// tells of one message at least.
+#[test]
+fn a_body_slower_than_a_go_is_counted() {
+    struct Slow(Vec<u8>);
+    impl crate::io::ContentSource for Slow {
+        fn fetch(&self, _: &std::path::Path, _: &mailcraft_model::ContentRef) -> Result<std::sync::Arc<Vec<u8>>, String> {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            Ok(std::sync::Arc::new(self.0.clone()))
+        }
+    }
+    let mut s = session();
+    let html = b"<p>Read slowly, once</p><p>quillwort</p>".to_vec();
+    let r = mailcraft_model::ContentRef { sha256: [9; 32], len: html.len() as u64 };
+    s.content_source = Some(std::sync::Arc::new(Slow(html)));
+    s.path = Some("nowhere.mailcraft".into());
+    let kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(r), ..Default::default() }));
+    let folder = s.view.folder;
+    s.mailbox.add_message(mailcraft_model::Message { folder, subject: "Plain subject".into(), kept, ..Default::default() }).unwrap();
+    let fav = saved("quillwort", "everywhere", folder);
+    let mut count = UnreadCount::default();
+    for _ in 0..200 {
+        if saved_search_unread_on(&s, &fav, &mut count) == Some(SavedSearchUnread::Found(1)) {
+            return;
+        }
+        assert!(count.went_on(), "stuck");
+    }
+    panic!("never told");
+}
