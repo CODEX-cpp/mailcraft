@@ -4911,7 +4911,7 @@ impl Mailbox {
         // is no new mail of the owner's, and theirs leave it alone (#2276).
         let ruled = if now { self.rules_owner(account) } else { account };
         let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).filter(|r| among(r)).cloned().collect();
-        let ran_now: std::collections::HashSet<Id> = order.iter().map(|r| r.id).collect();
+        let mut ran_now: std::collections::HashSet<Id> = order.iter().map(|r| r.id).collect();
         let before = self.message(id).map(crate::Marks::of);
         // What the pane shows of its body, worked out once for the rules that read it, within
         // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
@@ -4924,6 +4924,7 @@ impl Mailbox {
                 let binned = self.in_deleted_items(id);
                 let in_order: Vec<Id> =
                     if now { self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).map(|r| r.id).collect() } else { Vec::new() };
+                let left = if now { self.others_waiting(id, &ran_now, before.as_ref()) } else { None };
                 if let Ok(m) = self.message_mut(id) {
                     let rules = order.iter().map(|r| crate::RuleWaiting { rule: r.id, ..Default::default() }).collect();
                     let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
@@ -4937,17 +4938,13 @@ impl Mailbox {
                         asked: now,
                         ..Default::default()
                     };
-                    // (Those that waited since it came and aren't run now wait on as they did: each
-                    // then runs as it was to, so none is taken for one that runs with them all.)
-                    if let Some(mut earlier) = m.rules_waiting.take().filter(|w| now && w.folder == waits.folder) {
-                        earlier.rules.retain(|w| !ran_now.contains(&w.rule));
-                        if !earlier.rules.is_empty() {
-                            earlier.rules.iter_mut().for_each(|w| w.asked |= earlier.asked);
-                            waits.rules.iter_mut().for_each(|w| w.asked = true);
-                            waits.rules.append(&mut earlier.rules);
-                            waits.rules.sort_by_key(|w| in_order.iter().position(|r| *r == w.rule));
-                            waits = crate::RulesWaiting { rules: waits.rules, binned, asked: false, deferred: false, ..*earlier };
-                        }
+                    // (Those that waited since it came and aren't run now wait on: each then runs as it was
+                    // to, so none is taken for one that runs with them all.)
+                    if let Some(mut left) = left.filter(|w| !w.rules.is_empty()) {
+                        waits.rules.iter_mut().for_each(|w| w.asked = true);
+                        waits.rules.append(&mut left.rules);
+                        waits.rules.sort_by_key(|w| in_order.iter().position(|r| *r == w.rule));
+                        waits = crate::RulesWaiting { rules: waits.rules, marked: waits.marked, binned, ..*left };
                     }
                     m.rules_waiting = Some(Box::new(waits));
                 }
@@ -4989,6 +4986,9 @@ impl Mailbox {
                 unsure |= undecided;
                 if waits && undecided {
                     waiting.push(crate::RuleWaiting { rule: rule.id, ..Default::default() });
+                } else if undecided {
+                    // (It waits on, if it waited.)
+                    ran_now.remove(&rule.id);
                 }
                 continue;
             }
@@ -5044,6 +5044,12 @@ impl Mailbox {
                 break;
             }
         }
+        // (Run Rules Now with some of the rules, All accounts' say: the others that waited since it came
+        // wait on, and only those run now are the owner's.)
+        let mut left = if now { self.others_waiting(id, &ran_now, before.as_ref()) } else { None };
+        if waiting.is_empty() || self.message(id).is_none_or(|m| !m.unfetched) {
+            self.wait_on(id, left.take(), &categorized);
+        }
         let in_order: Vec<Id> = if now && !waiting.is_empty() {
             self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).map(|r| r.id).collect()
         } else {
@@ -5065,31 +5071,17 @@ impl Mailbox {
                 // (Found or renumbered mail keeps that: a copy it waits to make isn't made again as new.)
                 let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
                 let folder = m.folder;
-                // (Run Rules Now with some of its rules, All accounts' say: the others that waited
-                // since it came wait on as they did, in the order the rules run, and only those run
-                // now are the owner's.)
-                let earlier = m.rules_waiting.take().filter(|w| now && w.folder == folder);
                 let mut others: Vec<crate::RuleWaiting> = Vec::new();
-                let (mut all_asked, mut was_found, mut marked) = (now, found, marked);
-                if let Some(earlier) = earlier {
-                    others = earlier.rules.into_iter().filter(|w| !ran_now.contains(&w.rule)).collect();
-                    if !others.is_empty() {
-                        for w in &mut others {
-                            w.asked |= earlier.asked;
+                let (mut all_asked, mut was_found) = (now, found);
+                if let Some(left) = left {
+                    for name in &left.categorized {
+                        if m.has_category(name) && categorized.len() < MAX_CATEGORIES {
+                            note_category(&mut categorized, name);
                         }
-                        for w in &mut waiting {
-                            w.asked = true;
-                        }
-                        (all_asked, was_found) = (false, earlier.found);
-                        // (Changed by somebody since they came: that holds for them still, #566.)
-                        if earlier.marked != before {
-                            marked = earlier.marked;
-                        }
-                        for name in &earlier.categorized {
-                            if m.has_category(name) && categorized.len() < MAX_CATEGORIES {
-                                note_category(&mut categorized, name);
-                            }
-                        }
+                    }
+                    if !left.rules.is_empty() {
+                        waiting.iter_mut().for_each(|w| w.asked = true);
+                        (others, all_asked, was_found) = (left.rules, false, left.found);
                     }
                 }
                 waiting.extend(others);
@@ -5157,6 +5149,7 @@ impl Mailbox {
         let mut alert = false;
         for wait in waiting.rules.iter().take(MAX_RULES) {
             let asked = waiting.asked || wait.asked;
+            let changed = changed || wait.changed;
             let Some(m) = self.message(id).filter(|m| m.account == account) else { break };
             // (Asked for by the owner, over an online archive's mail too: its owner's rules, #2276.)
             let ruled = if asked { self.rules_owner(account) } else { account };
@@ -5347,6 +5340,7 @@ impl Mailbox {
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
         let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
+        let (alone, before) = (std::collections::HashSet::from([rule.id]), Some(crate::Marks::of(m)));
         let how = self.rule_matching(&rule, account, clock.zone);
         let fetched_first = m.unfetched && self.keeps_changes_for_server(account);
         // One that can't tell before the message is downloaded waits for it too.
@@ -5365,24 +5359,62 @@ impl Mailbox {
                 });
         if waits {
             let binned = self.in_deleted_items(id);
+            let in_order: Vec<Id> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).map(|r| r.id).collect();
+            let left = self.others_waiting(id, &alone, before.as_ref());
             if let Ok(m) = self.message_mut(id) {
-                let folder = m.folder;
-                let marked = Some(crate::Marks::of(m));
-                // (Beside those that wait already, which go first.)
-                // (Those hold on to the marks they came by, #566.)
-                let waiting =
-                    m.rules_waiting.get_or_insert_with(|| Box::new(crate::RulesWaiting { folder, asked: true, marked, ..Default::default() }));
-                waiting.binned = binned;
-                // (One that waits already since the message came is the owner's from now on: it is
-                // downloaded for it whatever its size and age.)
-                match waiting.rules.iter_mut().find(|w| w.rule == rule.id) {
-                    Some(wait) => wait.asked = true,
-                    None => waiting.rules.push(crate::RuleWaiting { rule: rule.id, asked: true, ..Default::default() }),
-                }
+                // (Beside those that wait already, in the order they run. One that waits already since the
+                // message came is the owner's from now on: it is downloaded for it whatever its size and
+                // age.)
+                let mut waiting = left.unwrap_or_default();
+                (waiting.folder, waiting.marked, waiting.binned) = (m.folder, Some(crate::Marks::of(m)), binned);
+                waiting.asked = waiting.rules.is_empty();
+                waiting.rules.push(crate::RuleWaiting { rule: rule.id, asked: true, ..Default::default() });
+                waiting.rules.sort_by_key(|w| in_order.iter().position(|r| *r == w.rule));
+                m.rules_waiting = Some(waiting);
             }
             return false;
         }
-        self.act(id, &rule.actions, &mut Vec::new(), clock).0
+        let left = self.others_waiting(id, &alone, before.as_ref());
+        let mut categorized = Vec::new();
+        let ran = self.act(id, &rule.actions, &mut categorized, clock).0;
+        self.wait_on(id, left, &categorized);
+        ran
+    }
+
+    /// What waits for message `id`, taken off it, without the rules `ran`, which the owner runs now:
+    /// they have had their say. Of the others it is noted whether somebody changed the message's marks
+    /// since they began to wait (`before`: as they were when this run began), for the marks are
+    /// noted anew after it: what the rules run now change is no such change.
+    fn others_waiting(&mut self, id: Id, ran: &std::collections::HashSet<Id>, before: Option<&crate::Marks>) -> Option<Box<crate::RulesWaiting>> {
+        self.message(id).filter(|m| m.rules_waiting.as_ref().is_some_and(|w| w.folder == m.folder))?;
+        let mut left = self.message_mut(id).ok()?.rules_waiting.take()?;
+        // (Of mail none of whose rules has run, none has read the marks.)
+        let changed = !left.deferred && left.marked.is_some() && left.marked.as_ref() != before;
+        let asked = left.asked;
+        left.rules.retain(|w| !ran.contains(&w.rule));
+        for w in &mut left.rules {
+            w.asked |= asked;
+            w.changed |= changed;
+        }
+        (left.asked, left.deferred) = (false, false);
+        Some(left)
+    }
+
+    /// `left` ([`Mailbox::others_waiting`]) waits on for message `id`, once the rules run now have
+    /// acted, if it is still where they waited for it. `categorized`: the categories those named.
+    fn wait_on(&mut self, id: Id, left: Option<Box<crate::RulesWaiting>>, categorized: &[String]) {
+        let Some(mut left) = left.filter(|w| !w.rules.is_empty()) else { return };
+        if self.message(id).is_some_and(|m| m.folder == left.folder && m.rules_waiting.is_none())
+            && let Ok(m) = self.message_mut(id)
+        {
+            left.marked = Some(crate::Marks::of(m));
+            for name in categorized {
+                if m.has_category(name) && left.categorized.len() < MAX_CATEGORIES {
+                    note_category(&mut left.categorized, name);
+                }
+            }
+            m.rules_waiting = Some(left);
+        }
     }
 
     /// Whether message `id` lies in its account's Deleted Items, or a folder under it: looked for

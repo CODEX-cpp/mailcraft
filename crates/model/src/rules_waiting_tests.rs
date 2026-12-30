@@ -715,3 +715,68 @@ fn rules_run_now_with_no_time_to_read_keep_the_others_that_wait() {
     let m = mb.message(id).unwrap();
     assert!(m.read && m.flag == FlagStatus::Flagged && m.rules_waiting.is_none());
 }
+
+/// #3453 review: the rule the owner runs acts on the message as it is then, a change made while it
+/// waited or not; and what it changes is no change to the others that wait.
+#[test]
+fn a_rule_run_now_acts_in_full_and_its_marks_dont_stop_the_others() {
+    for alone in [true, false] {
+        let reads = |action| Rule { conditions: vec![Condition::BodyContains(words("report"))], actions: vec![action], ..Default::default() };
+        let flags = Rule { conditions: vec![Condition::SubjectContains(words("report"))], actions: vec![Action::Flag], ..Default::default() };
+        let (mut mb, inbox, _) = mailbox(vec![reads(Action::MarkRead), reads(Action::MarkRead), flags]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+        let b = mb.add_account(Account { email: "ada@example.net".into(), kind: AccountKind::Microsoft, ..Default::default() });
+        let theirs = mb.folder_of_kind(b, FolderKind::Inbox).unwrap();
+        (mb.rules[0].actions, mb.rules[1].actions) = (vec![Action::CopyTo(theirs)], vec![Action::CopyTo(theirs)]);
+        (mb.rules[1].account, mb.rules[2].enabled) = (a, false);
+        let id = listed(&mut mb, inbox);
+        mb.message_mut(id).unwrap().body.text.clear();
+        mb.apply_rules(id, &clock());
+        // The rule that flags it, run now, leaves both copies to be made; so does what somebody did
+        // before the first of them was run now, for that one alone.
+        mb.rules[2].enabled = true;
+        mb.run_rules_among(id, |r| r.id == 3, &clock());
+        assert_eq!(mb.message(id).unwrap().flag, FlagStatus::Flagged);
+        let mut other = mb.clone();
+        fetched(&mut other, id, "About the report");
+        other.run_rules_due(id, &clock());
+        assert_eq!(other.messages_in(theirs).count(), 2);
+        mb.message_mut(id).unwrap().importance = Importance::High;
+        if alone {
+            mb.run_rule(id, 1, &clock());
+        } else {
+            mb.run_rules_among(id, |r| r.id == 1, &clock());
+        }
+        fetched(&mut mb, id, "About the report");
+        mb.run_rules_due(id, &clock());
+        assert_eq!(mb.messages_in(theirs).count(), 1, "alone: {alone}");
+    }
+}
+
+/// #3453 review: a message whose rules had no time to read it, and that the owner runs them on
+/// meanwhile, isn't copied a second time when they have their turn.
+#[test]
+fn rules_run_now_dont_run_again_at_their_turn() {
+    let (mut mb, inbox, kept) = mailbox(vec![]);
+    let copy = Rule {
+        id: 1,
+        enabled: true,
+        conditions: vec![Condition::BodyContains(words("report"))],
+        actions: vec![Action::CopyTo(kept)],
+        ..Default::default()
+    };
+    mb.rules.push(copy);
+    let id = listed(&mut mb, inbox);
+    fetched(&mut mb, id, "");
+    mb.message_mut(id).unwrap().body.html = Some("<p>About the report</p>".into());
+    mb.rule_work = Some(RuleWork { left: 0, fresh: false });
+    mb.apply_rules(id, &clock());
+    assert!(mb.message(id).unwrap().rules_waiting.is_some());
+    mb.rule_work = None;
+    mb.run_rules(id, true, &clock());
+    assert_eq!(mb.messages_in(kept).count(), 1);
+    mb.run_rules_due(id, &clock());
+    assert_eq!(mb.messages_in(kept).count(), 1);
+    assert!(mb.message(id).unwrap().rules_waiting.is_none());
+}

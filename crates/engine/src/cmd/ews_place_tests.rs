@@ -536,3 +536,15 @@ fn a_message_moved_in_keeps_its_categories() {
     assert!(next.iter().any(|c| matches!(c, MessageChange::Update { id, .. } if id == "NEW1")), "{next:?}");
     assert_eq!(s.mailbox.message(a).unwrap().categories, ["Blue category"]);
 }
+
+/// #3453 review: one whose download failed before it was moved is asked for again after the next
+/// Send/Receive, so that it doesn't wait in the other account for the whole session.
+#[test]
+fn a_message_that_failed_to_download_before_its_move_is_asked_for_again() {
+    let (mut s, first, _, _, _) = moved_before_its_download();
+    s.graph_unfetchable.insert((first, "A1".into()));
+    s.graph_unfetchable.insert((first, "Another".into()));
+    apply_ews_mail(&mut s, piece(first)).unwrap();
+    assert!(!s.graph_unfetchable.contains(&(first, "A1".to_string())));
+    assert!(s.graph_unfetchable.contains(&(first, "Another".to_string())), "no one waits for it");
+}

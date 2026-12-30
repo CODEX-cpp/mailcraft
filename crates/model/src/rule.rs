@@ -911,6 +911,10 @@ pub struct RuleWaiting {
     /// whatever the others that wait do ([`RulesWaiting::asked`]), and shows no alert.
     #[serde(skip_serializing_if = "is_false")]
     pub asked: bool,
+    /// The message's marks were changed after the rule began to wait, before the owner ran others on
+    /// it: what [`RulesWaiting::marked`] tells of the rest, which is noted anew then.
+    #[serde(skip_serializing_if = "is_false")]
+    pub changed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

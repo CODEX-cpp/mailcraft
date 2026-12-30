@@ -335,6 +335,17 @@ pub(crate) fn ask_again(s: &mut Session, account: Id) {
     for of in &due {
         s.graph_unfetchable.remove(of);
     }
+    // (And those that wouldn't come before they were moved: they wait for it now.)
+    if s.graph_unfetchable.iter().any(|(a, _)| *a == account) {
+        for q in &s.mailbox.queued {
+            if let Queued::PlaceMessage { message, copy: false, .. } = q
+                && let Some(out) = s.mailbox.message(*message).filter(|m| m.unfetched).and_then(|m| m.moving_out.as_ref())
+                && out.account == account
+            {
+                s.graph_unfetchable.remove(&(account, out.id.clone()));
+            }
+        }
+    }
 }
 
 /// `id`, moved before it was downloaded, is here whole now: the tries counted for its download
