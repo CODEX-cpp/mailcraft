@@ -341,7 +341,7 @@ fn a_message_moved_before_its_download_goes_back_when_its_server_wont_give_it() 
     let (mut s, first, _, a, inbox) = moved_before_its_download();
     let failed = |s: &Session| mailcraft_model::sync::GraphFetchResult { failed: vec!["A1".into()], ..brought(s, first) };
     for n in 1..=mailcraft_model::sync::MAX_PLACE_TRIES {
-        assert_eq!(s.mailbox.message(a).unwrap().account == first, false, "try {n}");
+        assert_ne!(s.mailbox.message(a).unwrap().account, first, "try {n}");
         let result = failed(&s);
         let said = super::apply_ews_fetch(&mut s, result).unwrap();
         let last = n == mailcraft_model::sync::MAX_PLACE_TRIES;
