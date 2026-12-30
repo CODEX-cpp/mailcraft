@@ -6,6 +6,10 @@
 //! second name. Set on a thread, for what that thread opens and saves.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, PoisonError};
 
 /// What a test opens mailbox files with on this thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,4 +61,23 @@ pub(crate) fn no_second_names() -> bool {
 /// The limits a test set on this thread.
 pub(crate) fn limits() -> Option<Limits> {
     LIMITS.with(Cell::get)
+}
+
+static HELD: Mutex<BTreeMap<PathBuf, Receiver<()>>> = Mutex::new(BTreeMap::new());
+
+/// The word index of the mailbox at `mailbox`, in a folder that is there, is slow to open, once: until something
+/// is sent. (A pipe in its place isn't waited for.)
+pub fn hold_word_index(mailbox: &Path) -> Sender<()> {
+    let (go_on, held) = channel();
+    let dir = mailbox.parent().and_then(|dir| std::fs::canonicalize(dir).ok()).unwrap_or_default();
+    let file = crate::store::words_file(&dir.join(mailbox.file_name().unwrap_or_default()));
+    HELD.lock().unwrap_or_else(PoisonError::into_inner).insert(file, held);
+    go_on
+}
+
+pub(crate) fn wait_to_open(file: &Path) {
+    let held = HELD.lock().unwrap_or_else(PoisonError::into_inner).remove(file);
+    if let Some(held) = held {
+        let _ = held.recv();
+    }
 }

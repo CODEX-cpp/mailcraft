@@ -564,8 +564,12 @@ fn whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone() {
             forget_when_saved(path, 1, [ContentRef { sha256: Digest::of(b"spare").bytes(), len: 5 }]);
             forget_due(path, 1);
         }),
-        ("take away what no mailbox names", |path| drop(remove_unwritten(path))),
-        ("documents: keep", |path| drop(Store::open(path, 5).keep(HREF, "\"1\"", "BEGIN:VCALENDAR", 0, &std::collections::HashMap::new))),
+        ("take away what no mailbox names", |path| {
+            remove_unwritten(path);
+        }),
+        ("documents: keep", |path| {
+            Store::open(path, 5).keep(HREF, "\"1\"", "BEGIN:VCALENDAR", 0, &std::collections::HashMap::new);
+        }),
         ("documents: drop one", |path| dav_raw::drop_one(path, 5, HREF)),
         ("documents: drop all", |path| dav_raw::drop_all(path, 5)),
         ("documents: drop all, by its place", |path| dav_raw::drop_all(&opened_as(path), 5)),
