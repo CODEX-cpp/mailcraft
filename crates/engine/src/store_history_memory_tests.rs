@@ -404,8 +404,14 @@ fn packed_mail_is_thinned_as_any_other() {
         m.body.text = long(uid);
         s.mailbox.add_message(m).unwrap()
     };
-    let old: Vec<Id> = (1..=30).map(|uid| mail(&mut s, uid, 400)).collect();
-    let new = mail(&mut s, 31, 1);
+    // (Enough of them to be worth packing: fewer than 64 stay as they are.)
+    let old: Vec<Id> = (1..=90).map(|uid| mail(&mut s, uid, 400)).collect();
+    let new = mail(&mut s, 91, 1);
+    // (Opened again: a long body in memory isn't packed, one on disk is no hindrance.)
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    assert!(old.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
     let put_away = |s: &mut Session| {
         s.look_at_mail(1);
         s.look_at_mail(1);
@@ -413,7 +419,7 @@ fn packed_mail_is_thinned_as_any_other() {
         assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
     };
     put_away(&mut s);
-    assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 30);
+    assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 90);
     put_away(&mut s);
     save(&path, &s.mailbox).unwrap();
     clear_cache();
@@ -422,7 +428,7 @@ fn packed_mail_is_thinned_as_any_other() {
         assert!(old.iter().all(|id| mb.message(*id).is_some_and(|m| m.unfetched && m.body.text.len() < 1_000)));
         assert!(!mb.message(new).unwrap().unfetched);
     }
-    assert_eq!(read.message(new).unwrap().body.text, long(31));
+    assert_eq!(read.message(new).unwrap().body.text, long(91));
 }
 
 /// Mail put away, then opened, changed, saved, let go of, opened again from the file and undone is
