@@ -1774,10 +1774,20 @@ fn a_deferred_try_that_may_have_kept_its_copy_counts_once() {
 /// it files each in Sent itself: as it went, without a marker, and with a Message-ID of the
 /// server's own when `own_id`.
 fn the_server_files_them(rig: &Rig, own_id: bool) {
+    the_server_files(rig, own_id, false);
+}
+
+/// The same, the last one first when `backwards`.
+fn the_server_files(rig: &Rig, own_id: bool, backwards: bool) {
     let smtp = rig.smtp.world_handle();
     let file = move |world: &mut ImapWorld| {
         let sent = world.mailbox("Sent");
-        for delivery in &smtp.lock().unwrap().delivered {
+        let smtp = smtp.lock().unwrap();
+        let mut delivered: Vec<_> = smtp.delivered.iter().collect();
+        if backwards {
+            delivered.reverse();
+        }
+        for delivery in delivered {
             let uid = sent.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 1;
             let lines: Vec<String> = delivery
                 .data
@@ -1924,4 +1934,28 @@ fn messages_that_look_alike_are_never_taken_for_one() {
         rig.sync();
         assert_eq!((rig.here("Alike"), rig.message(id).uid), (2, 0), "{other}");
     }
+}
+
+/// Two alike in all but their text, whose copies the server files in the other order under ids of
+/// its own: each takes the copy that says what it says (#2864).
+#[test]
+fn of_messages_alike_in_all_but_their_text_each_takes_its_own_copy() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    rig.s.clock.now = Some(1_800_000_000);
+    for text in ["The first.", "The second."] {
+        let made = json!({"account": rig.account, "to": "kit@example.org", "subject": "Twins", "body": text});
+        rig.s.run("mail.new", &made).unwrap();
+        rig.s.run("compose.send", &json!({})).unwrap();
+    }
+    the_server_files(&rig, true, true);
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    // (The server numbers from 1 what it files, the last one first.)
+    let last_first = rig.smtp.world().delivered.iter().rev().map(|d| d.data.contains("The second.")).collect::<Vec<_>>();
+    let filed = last_first.iter().map(|second| if *second { "The second." } else { "The first." });
+    let filed: Vec<(u32, String)> = (1..).zip(filed.map(str::to_string)).collect();
+    let mut here: Vec<(u32, String)> =
+        rig.s.mailbox.messages.values().filter(|m| m.subject == "Twins").map(|m| (m.uid, m.body.text.trim().to_string())).collect();
+    here.sort();
+    assert_eq!(here, filed);
 }

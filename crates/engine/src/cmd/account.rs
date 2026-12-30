@@ -3984,7 +3984,11 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         let open = if sent_marker(m).is_some() { !marked } else { m.placed.is_empty() };
         open && is_mail(m, same_id)
     };
-    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
+    // (Of several alike in all else, the one that says the same goes first: each its own copy.)
+    let says_it = |m: &Message| loose(m) && m.body.text.trim() == theirs.body.text.trim();
+    let at = by_id
+        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(says_it)))
+        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
     mb.queued
