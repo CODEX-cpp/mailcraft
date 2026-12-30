@@ -165,38 +165,84 @@ impl Mailbox {
     /// was changed there, by another program): they are no longer that one, and are made there again.
     /// Two messages here for one there would go together when either is deleted (#2181 review).
     pub(super) fn forget_ids_taken(&mut self, moves: &[(Id, Id)]) {
-        let local: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
-        let to: HashMap<Id, Id> = moves
+        if self.ids_looked_at {
+            return;
+        }
+        let to = moves
             .iter()
             .filter_map(|(id, folder)| Some((*id, self.folder(*folder)?.account)))
             .filter(|(_, account)| self.keeps_changes_for_server(*account))
             .collect();
-        if to.is_empty() {
+        self.forget_ids_taken_in(to);
+    }
+
+    /// The rules are to be run over `ids` one at a time, and may move any of them back:
+    /// [`Mailbox::forget_ids_taken`] for all of them at once, in place of a walk over every message for
+    /// each one moved. [`Mailbox::rules_have_run`] ends it.
+    pub fn rules_to_run_over(&mut self, ids: &[Id]) {
+        let ids: HashSet<Id> = ids.iter().copied().collect();
+        let owners: HashMap<&str, Id> = self.folders.iter().filter_map(|f| Some((f.server.as_ref()?.id.as_str(), f.account))).collect();
+        let mut to: Vec<(Id, Id)> = self
+            .queued
+            .iter()
+            .filter_map(|q| match q {
+                Queued::PlaceMessage { message, was: Some(was), .. } if ids.contains(message) => Some((*message, *owners.get(was.folder.as_str())?)),
+                _ => None,
+            })
+            .collect();
+        to.extend(ids.iter().filter_map(|id| {
+            let m = self.message(*id).filter(|m| self.account(m.account).is_some_and(|a| a.kind == AccountKind::Local))?;
+            Some((*id, *owners.get(m.server.as_ref()?.folder.as_str())?))
+        }));
+        // (Of two that name the same one, the first here keeps it, whatever the order they were found in.)
+        to.sort_unstable();
+        self.forget_ids_taken_in(to);
+        self.ids_looked_at = true;
+    }
+
+    /// The rules have run over the messages of [`Mailbox::rules_to_run_over`].
+    pub fn rules_have_run(&mut self) {
+        self.ids_looked_at = false;
+    }
+
+    /// [`Mailbox::forget_ids_taken`], of messages each with the account it goes to.
+    fn forget_ids_taken_in(&mut self, moves: Vec<(Id, Id)>) {
+        if moves.is_empty() {
             return;
         }
-        let mut wanted: HashMap<(Id, String), Id> = HashMap::new();
-        for (id, account) in &to {
+        let local: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
+        let to: HashMap<Id, Id> = moves.iter().copied().collect();
+        let mut named: Vec<(Id, Id, String)> = Vec::new();
+        for (id, account) in &moves {
             if let Some(server) = self.message(*id).filter(|m| local.contains(&m.account)).and_then(|m| m.server.as_ref()).filter(|s| !s.gone) {
-                wanted.insert((*account, server.id.clone()), *id);
+                named.push((*id, *account, server.id.clone()));
             }
         }
         for q in &self.queued {
             if let Queued::PlaceMessage { message, was: Some(was), .. } = q
                 && let Some(account) = to.get(message)
             {
-                wanted.insert((*account, was.id.clone()), *message);
+                named.push((*message, *account, was.id.clone()));
+            }
+        }
+        // Two moved together that name the same one: the first is it, the other isn't.
+        let mut taken: HashSet<Id> = HashSet::new();
+        let mut wanted: HashMap<(Id, String), Id> = HashMap::new();
+        for (id, account, server) in named {
+            if *wanted.entry((account, server)).or_insert(id) != id {
+                taken.insert(id);
             }
         }
         if wanted.is_empty() {
             return;
         }
         let accounts: HashSet<Id> = wanted.keys().map(|(account, _)| *account).collect();
-        let taken: HashSet<Id> = self
-            .messages
-            .values()
-            .filter(|m| accounts.contains(&m.account))
-            .filter_map(|m| wanted.get(&(m.account, m.server.as_ref()?.id.clone())).copied().filter(|id| *id != m.id))
-            .collect();
+        taken.extend(
+            self.messages
+                .values()
+                .filter(|m| accounts.contains(&m.account))
+                .filter_map(|m| wanted.get(&(m.account, m.server.as_ref()?.id.clone())).copied().filter(|id| *id != m.id)),
+        );
         for id in &taken {
             if self.message(*id).is_some_and(|m| m.server.is_some())
                 && let Ok(m) = self.message_mut(*id)
