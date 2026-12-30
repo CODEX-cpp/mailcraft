@@ -4,7 +4,6 @@
 //! order, under which group headings.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
 
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::search::{Query, Read};
