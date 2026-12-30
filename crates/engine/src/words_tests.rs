@@ -629,6 +629,7 @@ mod in_step {
         while !s.words_checked() {
             std::thread::yield_now();
         }
+        assert!(s.words().is_some(), "read by the start itself, not by the wait below");
         s.wait_for_word_index();
         assert!(s.let_go_of_words(), "as the window's look out of sight does");
         let words = std::fs::read(crate::store::words_file(&path)).unwrap();
@@ -753,6 +754,7 @@ mod in_step {
         let mut s = session(&path);
         s.leave_words_on_disk();
         looked_at(&mut s);
+        assert!(s.words().is_some(), "read by the start itself, not by the wait below");
         s.wait_for_word_index();
         assert!(!holds(&file));
         drop(s);

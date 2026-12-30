@@ -212,6 +212,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     // The next search is answered from it, whole, at once.
     app.session.view.search = "zymurgy".into();
     assert_eq!(app.session.rows().iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
     let _ = std::fs::remove_dir_all(&dir);
