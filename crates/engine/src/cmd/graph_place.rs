@@ -240,9 +240,13 @@ pub fn place_done(
                 flag_start: flag.start,
                 flag_due: flag.due,
                 flag_completed: flag.completed,
-                // (Whether that server read them in the MIME isn't known: they go up after, too, or what
-                // was changed since.)
-                categories: if exchange && m.categories == change.categories { Vec::new() } else { change.categories.clone() },
+                // (Whether that server read them in the MIME isn't known: they go up after, too; one
+                // taken off since is taken off there.)
+                categories: if exchange {
+                    change.categories.iter().filter(|c| !m.categories.contains(c)).cloned().collect()
+                } else {
+                    change.categories.clone()
+                },
                 importance: change.importance,
                 ..Default::default()
             });

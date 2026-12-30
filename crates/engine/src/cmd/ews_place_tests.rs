@@ -548,3 +548,74 @@ fn a_message_that_failed_to_download_before_its_move_is_asked_for_again() {
     assert!(!s.graph_unfetchable.contains(&(first, "A1".to_string())));
     assert!(s.graph_unfetchable.contains(&(first, "Another".to_string())), "no one waits for it");
 }
+
+/// Moved to this computer, then into another account and undone, a message is still what the first
+/// server has: moved back there, it isn't made a second time.
+#[test]
+fn an_undo_on_the_way_through_this_computer_keeps_what_the_first_server_has() {
+    let (mut s, first, a, _) = setup();
+    let other = second(&mut s);
+    let m = s.mailbox.message_mut(a).unwrap();
+    m.unfetched = false;
+    m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+    let inbox = m.folder;
+    let kept = kept_here(&mut s);
+    let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+    s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+    s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.message(a).unwrap().folder, kept);
+    s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+    assert_eq!(s.mailbox.message(a).unwrap().server.as_ref().map(|x| x.id.as_str()), Some("A1"));
+    assert!(ews_mail_request(&s, first, false).unwrap().places.is_empty());
+}
+
+/// Changed on its server by another program while it lay on this computer, a message comes down
+/// again as another one: moved back, the first is made anew, for two here are never one there.
+#[test]
+fn a_message_its_server_gave_again_meanwhile_is_made_anew_when_moved_back() {
+    for by_the_other in [false, true] {
+        let (mut s, first, a, _) = setup();
+        let other = second(&mut s);
+        let m = s.mailbox.message_mut(a).unwrap();
+        m.unfetched = false;
+        m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+        let (inbox, server) = (m.folder, m.server.clone().unwrap());
+        let kept = kept_here(&mut s);
+        s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+        if by_the_other {
+            let filed = s.mailbox.folder_by_server(other, "G5").unwrap();
+            s.run("mail.move", &json!({"ids": [a], "folder": filed})).unwrap();
+        }
+        let again = mailcraft_model::sync::GraphMessage { server: server.clone(), subject: "Kickoff".into(), received: 1_000, ..Default::default() };
+        let from = s.mailbox.folder(inbox).unwrap().server.as_ref().unwrap().sync_state.clone();
+        let page =
+            EwsMessagePage { folder: server.folder.clone(), from, messages: vec![again], last: true, state: "S9".into(), ..Default::default() };
+        apply_ews_mail(&mut s, EwsMailResult { pages: vec![page], partial: true, ..piece(first) }).unwrap();
+        s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+        let one = |s: &Session| s.mailbox.messages.values().filter(|m| m.server.as_ref().is_some_and(|x| x.id == "A1" && !x.gone)).count();
+        assert_eq!(one(&s), 1, "by the other: {by_the_other}");
+        assert_eq!(ews_mail_request(&s, first, false).unwrap().places.len(), 1, "by the other: {by_the_other}");
+    }
+}
+
+/// An undo of something else doesn't bring back what the server had of a message on this computer:
+/// gone from there since, it is made there anew when it is moved back.
+#[test]
+fn an_undo_doesnt_bring_back_what_a_server_no_longer_has() {
+    let (mut s, first, a, _) = setup();
+    let m = s.mailbox.message_mut(a).unwrap();
+    m.unfetched = false;
+    m.body = Body { text: "The kickoff, all of it.".into(), html: None };
+    let (inbox, was_in) = (m.folder, m.server.as_ref().unwrap().folder.clone());
+    let kept = kept_here(&mut s);
+    s.run("mail.move", &json!({"ids": [a], "folder": kept})).unwrap();
+    s.run("mail.flag", &json!({"id": a})).unwrap();
+    let from = s.mailbox.folder(inbox).unwrap().server.as_ref().unwrap().sync_state.clone();
+    let page = EwsMessagePage { folder: was_in, from, removed: vec!["A1".into()], last: true, state: "S9".into(), ..Default::default() };
+    apply_ews_mail(&mut s, EwsMailResult { pages: vec![page], partial: true, ..piece(first) }).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.message(a).unwrap().server.as_ref().unwrap().gone);
+    s.run("mail.move", &json!({"ids": [a], "folder": inbox})).unwrap();
+    assert_eq!(ews_mail_request(&s, first, false).unwrap().places.len(), 1);
+}

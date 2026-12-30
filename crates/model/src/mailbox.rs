@@ -3558,6 +3558,7 @@ impl Mailbox {
     /// that account keeps it ([`Mailbox::takes_over`]): then the original goes from its own
     /// server once the message is safe there (#451).
     fn move_message_anyway(&mut self, id: Id, folder: Id) -> Result<(), ModelError> {
+        self.forget_ids_taken(&[(id, folder)]);
         self.move_anyway(id, folder, Waits::Unknown)
     }
 
