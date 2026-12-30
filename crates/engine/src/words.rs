@@ -1776,6 +1776,9 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
+    if crate::store::out_of_reach(mailbox) {
+        return Err(std::io::Error::other(crate::io::elsewhere_text().to_string()));
+    }
     match std::fs::remove_file(crate::store::words_file(mailbox)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,

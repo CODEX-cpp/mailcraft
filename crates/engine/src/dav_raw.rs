@@ -810,8 +810,12 @@ fn let_go(mailbox: &Path, root: &Path, name: &str) {
 /// [`place`].
 pub fn retry_removals(mailbox: &Path) {
     let mailbox = mailbox.to_path_buf();
-    let root = crate::store::dav_dir(&mailbox);
     writer::run(Box::new(move || {
+        // (What is there then is another mailbox's.)
+        if crate::store::out_of_reach(&mailbox) {
+            return;
+        }
+        let root = crate::store::dav_dir(&mailbox);
         match root_state(&root) {
             Ok(Root::Folder) => {}
             Ok(_) => return,

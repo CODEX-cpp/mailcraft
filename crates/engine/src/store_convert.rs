@@ -1938,7 +1938,8 @@ fn other_form(file: &Path, sealed: bool) -> Form {
 /// content, document or copy is removed.** Not while another program holds the mailbox: that one may
 /// be converting it at this moment. And have it remembered that the mailbox is encrypted ([`remember`]).
 pub(super) fn look_beside(path: &Path) {
-    if !unfinished(path) && !remember(path, false) {
+    // (Out of reach, what has its name is another mailbox's.)
+    if out_of_reach(path) || (!unfinished(path) && !remember(path, false)) {
         return;
     }
     let Ok(ours) = crate::mailbox_lock::share(path) else {

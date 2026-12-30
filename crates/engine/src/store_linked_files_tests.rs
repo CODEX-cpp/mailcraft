@@ -546,6 +546,82 @@ fn nothing_new_is_put_beside_a_mailbox_that_is_out_of_reach() {
     }
 }
 
+/// The folder of an open mailbox was exchanged, and the very next thing done is one that writes or removes
+/// something beside it: each looks where the mailbox is first, and none does it in the folder that has its name.
+#[test]
+fn whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone() {
+    use crate::dav_raw::{self, Store};
+    const HREF: &str = "/cal/a.ics";
+    type First = fn(&Path);
+    // (As a session keeps it, from when it was opened.)
+    fn opened_as(path: &Path) -> PathBuf {
+        lock(places()).get(&key_of(path)).unwrap().keys[1].clone()
+    }
+    let ways: &[(&str, First)] = &[
+        ("stash", |path| drop(stash(path, &Digest::of(b"written ahead"), b"written ahead"))),
+        ("sweep", |path| drop(sweep(path, Duration::ZERO))),
+        ("forget", |path| {
+            forget_when_saved(path, 1, [ContentRef { sha256: Digest::of(b"spare").bytes(), len: 5 }]);
+            forget_due(path, 1);
+        }),
+        ("take away what no mailbox names", |path| drop(remove_unwritten(path))),
+        ("documents: keep", |path| drop(Store::open(path, 5).keep(HREF, "\"1\"", "BEGIN:VCALENDAR", 0, &std::collections::HashMap::new))),
+        ("documents: drop one", |path| dav_raw::drop_one(path, 5, HREF)),
+        ("documents: drop all", |path| dav_raw::drop_all(path, 5)),
+        ("documents: drop all, by its place", |path| dav_raw::drop_all(&opened_as(path), 5)),
+        ("documents: sweep", |path| dav_raw::sweep(path, 5, &std::collections::HashSet::new())),
+        ("documents: try removals again", dav_raw::retry_removals),
+        ("words: remove", |path| drop(crate::words::remove(path))),
+        ("words: open", |path| drop(crate::words::Words::open(path, Vec::new()))),
+        ("look beside", convert::look_beside),
+        ("remove what is left", |path| drop(convert::remove_left(path))),
+        ("set it aside", |path| drop(convert::set_aside(path))),
+        ("encrypt", |path| {
+            let key = Sealed::new();
+            drop(convert::encrypt(path, key.id, &key.key, &shown(path), &ConvertProgress::default()));
+        }),
+        ("save", |path| drop(save(path, &secret_mailbox(1)))),
+    ];
+    for (name, first) in ways {
+        for how in [Exchanged::Aside, Exchanged::Gone] {
+            for has_file in [true, false] {
+                let why = format!("{name}, {how:?}, a mailbox there: {has_file}");
+                let t = Temp::new(&format!("own-first-{}-{how:?}-{has_file}", name.replace([' ', ':', ','], "-")));
+                let Some((s, theirs)) = exchanged(&t, how, None, None) else { return };
+                let (path, there) = (s.path.clone().unwrap(), theirs.join("m.mailcraft"));
+                // (Nothing was asked of it since.)
+                let place = take_place(&path).unwrap();
+                set_place(Place { away: None, sought: None, ..place });
+                let spare = blob_file(&there, b"spare");
+                fs::create_dir_all(spare.parent().unwrap()).unwrap();
+                fs::write(&spare, "spare").unwrap();
+                for dir in ["5", "5.gone-1-2-3"] {
+                    let dir = beside(&there, PLAIN_DAV).join(dir);
+                    fs::create_dir_all(&dir).unwrap();
+                    for name in [dav_raw::name_of(HREF), "a".repeat(64)] {
+                        fs::write(dir.join(name), "theirs").unwrap();
+                    }
+                }
+                fs::write(beside(&there, WORDS), "their words").unwrap();
+                STOP_AT.set(1);
+                let key = Sealed::new();
+                assert!(convert::encrypt(&there, key.id, &key.key, &shown(&there), &ConvertProgress::default()).is_err());
+                STOP_AT.set(0);
+                assert!(convert::unfinished(&there));
+                if !has_file {
+                    fs::remove_file(&there).unwrap();
+                }
+                let before = snapshot(&theirs);
+                first(&path);
+                dav_raw::settle();
+                let now = snapshot(&theirs);
+                let differs: Vec<_> = before.keys().chain(now.keys()).filter(|f| before.get(*f) != now.get(*f)).collect();
+                assert!(differs.is_empty(), "{why}: {differs:?}");
+            }
+        }
+    }
+}
+
 /// Content is let go of from memory only while its own file is there, not a link to one as long.
 #[test]
 fn content_behind_a_link_is_not_let_go_of() {

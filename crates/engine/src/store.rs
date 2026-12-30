@@ -546,9 +546,14 @@ fn get_moved(path: &Path, was: &Path, r: &Ref) -> Option<Vec<u8>> {
 ///
 /// Of a mailbox that is open here it is the file it was opened from, or first saved to, whatever its name
 /// leads to by now ([`standing`]): what is beside it stays the mailbox's own. While that is another place, it is
-/// where the file really is, as far as that is known ([`away_at`]).
+/// where the file really is, as far as that is known ([`away_at`]): it is looked for at this moment. Whoever
+/// writes or removes something there asks [`out_of_reach`] as well.
 pub(crate) fn resolve(path: &Path) -> PathBuf {
     let key = key_of(path);
+    let is_open = lock(places()).get(&key).is_some_and(|place| place.open);
+    if is_open {
+        let _ = standing(path);
+    }
     let known = |place: &Place| place.away.clone().or_else(|| place.led.clone()).unwrap_or_else(|| path.to_path_buf());
     let known = lock(places()).get(&key).filter(|place| place.open).map(known);
     known.unwrap_or_else(|| resolve_now(path))
@@ -2203,10 +2208,9 @@ fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result
 /// until a saved mailbox file names it ([`protect`], done here), or the program ends.
 pub fn stash(path: &Path, hash: &Digest, bytes: &[u8]) -> Result<ContentRef, String> {
     let r = Ref { hash: *hash, len: bytes.len() as u64 };
-    let file = resolve(path);
     while_form_stays(|| {
         kept_with(path)?;
-        stash_in(path, &blob_dir(&file), &r, bytes)
+        stash_in(path, &blob_dir(&resolve(path)), &r, bytes)
     })
 }
 
@@ -2357,7 +2361,8 @@ fn is_gone(path: &Path) -> bool {
 /// stays, and so does everything when the mailbox file exists.
 pub fn remove_unwritten(path: &Path) -> usize {
     let file = resolve(path);
-    if fs::symlink_metadata(&file).is_ok() {
+    // (Nor from another's folder.)
+    if out_of_reach(path) || fs::symlink_metadata(&file).is_ok() {
         return 0;
     }
     let dir = blob_dir(&file);
