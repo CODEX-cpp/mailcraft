@@ -193,6 +193,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     let _ = ctx.run_logic(&raw, |ctx| crate::out_of_sight::tick(&mut app, ctx));
     assert!(!app.out_of_sight.done());
     let _ = app.session.rows();
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
@@ -212,6 +213,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     // The next search is answered from it, whole, at once.
     app.session.view.search = "zymurgy".into();
     assert_eq!(app.session.rows().iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
