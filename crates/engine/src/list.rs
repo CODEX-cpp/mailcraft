@@ -645,7 +645,7 @@ pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut Unr
         let mail = chunk.passing();
         // (What a go is for is telling of messages: unpacking the first it needs isn't in its time.)
         if !told.get() {
-            reads_out.replace(s.clock_of(COUNT_READS));
+            *reads_out.borrow_mut() = s.clock_of(COUNT_READS);
         }
         for m in mail.values().filter(|m| from.is_none_or(|from| m.id > from) && wanted(&Brief::of(m))) {
             // (Asked at each one: a chunk holds a thousand, and a body in memory with no HTML takes
