@@ -1180,6 +1180,8 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
+mod body_budget_tests;
+#[cfg(test)]
 mod client_secret_tests;
 #[cfg(test)]
 mod folder_kinds_tests;
@@ -1205,14 +1207,6 @@ mod tests {
         assert!(sample().trust_anchors_read().is_some());
         assert!(trusting(Session::empty()).trust_anchors_read().is_some());
         assert!(Session::empty().trust_anchors_read().is_none(), "the engine reads none itself");
-    }
-
-    /// Every command, also one that opens no mailbox by itself, has the budget of a program whose
-    /// searches read the bodies (#3599 review): `file.open` in it opens with that one.
-    #[test]
-    fn every_command_keeps_the_bodies_its_searches_read() {
-        let _ = run(&strings(&["info"]));
-        assert_eq!(mailcraft_engine::store::engine_body_budget(), mailcraft_engine::store::content_ceiling());
     }
 
     #[test]

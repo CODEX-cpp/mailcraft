@@ -192,6 +192,30 @@ fn a_count_out_of_time_stops_within_a_chunk_of_plain_text() {
     assert_eq!(saved_search_unread_on(&s, &fav, &mut count), Some(SavedSearchUnread::Found(5)));
 }
 
+/// So is it between two chunks with nothing to look at (#3599 review): walking a large mailbox read
+/// long ago is time too.
+#[test]
+fn a_count_out_of_time_stops_between_chunks_of_read_mail() {
+    let mut s = session();
+    for _ in 0..4_000 {
+        let id = body_only(&mut s, "quillwort");
+        s.mailbox.message_mut(id).unwrap().read = true;
+    }
+    let ids: Vec<_> = s.mailbox.messages.values().map(|m| m.id).collect();
+    for id in ids {
+        s.mailbox.message_mut(id).unwrap().read = true;
+    }
+    let fav = saved("quillwort", "everywhere", s.view.folder);
+    s.search_time = std::time::Duration::ZERO;
+    let (mut count, mut goes) = (UnreadCount::default(), 1);
+    while saved_search_unread_on(&s, &fav, &mut count) == Some(SavedSearchUnread::Undecided) {
+        assert!(count.went_on() && goes < 20, "go {goes}");
+        goes += 1;
+    }
+    assert!(goes >= 4, "one chunk in each go with no time at all: {goes}");
+    assert_eq!(saved_search_unread_on(&s, &fav, &mut count), Some(SavedSearchUnread::Found(0)));
+}
+
 /// A body that alone takes longer to be read than a go may last is told of all the same: each go
 /// tells of one message at least.
 #[test]

@@ -515,14 +515,17 @@ pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut Unr
     let wanted = |m: &Message| !m.read && folders.contains(&m.folder) != everywhere;
     let mut part = count.part.take();
     for ChangedChunk { chunk, .. } in count.kept.step(&s.mailbox.messages).changed {
-        if !chunk.values().any(|m| wanted(m)) {
-            count.kept.keep(chunk, 0);
-            continue;
-        }
-        // (One message at least in each go, however long its chunk took to be read.)
+        // (One message at least in each go, or a chunk with none to look at, however long its
+        // chunk took to be read.)
         if count.went_on && out_of_time() {
             count.part = part;
             return Some(SavedSearchUnread::Undecided);
+        }
+        if !chunk.values().any(|m| wanted(m)) {
+            count.kept.keep(chunk, 0);
+            count.went_on = true;
+            told.set(true);
+            continue;
         }
         let (mut last, mut found) = match part.take_if(|(at, ..)| std::ptr::eq(at.as_ptr(), Arc::as_ptr(chunk))) {
             Some((_, last, found)) => (Some(last), found),
