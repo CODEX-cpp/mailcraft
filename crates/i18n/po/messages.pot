@@ -5628,6 +5628,11 @@ msgstr ""
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr ""
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 msgid "Edit"
@@ -20312,6 +20317,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
 msgstr ""
 
 #. interface

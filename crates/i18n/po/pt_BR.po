@@ -6776,6 +6776,12 @@ msgstr "Cada remetente recebe uma resposta automática, com a mensagem abaixo:"
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "A mensagem mais recente de cada remetente marcado diz como: o MailCraft pergunta antes."
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "Anteriormente, sua caixa de correio também foi mantida em um novo arquivo: {files}."
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24492,6 +24498,12 @@ msgstr "O compromisso de teste (\"MailCraft connection check\", daqui a um ano) 
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "O compromisso de teste sumiu de novo. Nada mais no calendário foi lido ou alterado."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "O texto e os anexos de uma cópia estão nas pastas que levam o nome dela: mova-as junto com o arquivo."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

@@ -302,24 +302,39 @@ fn copies_beside(path: &Path) -> Vec<PathBuf> {
 }
 
 /// What MailCraft kept in the clear beside the mailbox at `path`: copies of it (before its format
-/// changed, after damage or another program's changes, before a Microsoft account was switched),
-/// with the folders beside those), and the reports of its .pst imports, which name folders and
-/// messages. Turning encryption on removes them, once its owner was shown them ([`Agreed::copies`]). One a cloud drive put away is
-/// not among them ([`copies_here`]).
+/// changed, after damage or another program's changes, before a Microsoft account was switched,
+/// that one with [what is beside it](parts_of)), and the reports of its .pst imports, which name
+/// folders and messages. Turning encryption on removes them, once its owner was shown them
+/// ([`Agreed::copies`]). One a cloud drive put away is not among them ([`copies_here`]).
 pub fn plain_copies(path: &Path) -> Vec<PathBuf> {
     let mut out = copies_beside(path);
     out.retain(|p| !is_stand_in(p) && fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()) && !begins_sealed(p));
-    let parts = places(path).into_iter().flat_map(|place| crate::cmd::graph_switch::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
-    out.extend(parts.filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() || m.is_file())));
+    let parts: Vec<PathBuf> = out.iter().flat_map(|copy| parts_of(copy)).collect();
+    out.extend(parts);
     out.sort();
     out.dedup();
     out
+}
+
+/// What is beside `copy`, a copy of a mailbox in the clear, and is a part of it: its content, its documents and its
+/// word index. (Without that copy, or beside an encrypted one, they may be all there is of it: then they are told
+/// ([`in_the_clear`]) and stay.)
+fn parts_of(copy: &Path) -> Vec<PathBuf> {
+    let there = |p: &PathBuf| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() || m.is_file());
+    [PLAIN, PLAIN_DAV, WORDS].map(|end| beside(copy, end)).into_iter().filter(there).collect()
 }
 
 /// The copies of the mailbox at `path` in the clear that are in the folder `dir` because it couldn't be saved in
 /// its place ([`crate::cmd::file::keep_unsaved`]), with what is beside them. They may be the newest there are:
 /// they are told, and never removed.
 pub fn unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
+    let mut out = all_unsaved_in(dir, path);
+    out.retain(|p| !begins_sealed(p));
+    out
+}
+
+/// [`unsaved_in`], the encrypted ones too.
+fn all_unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
     let Some(start) = path.file_stem().and_then(|n| n.to_str()).map(|stem| format!("{stem} unsaved ")) else { return Vec::new() };
     let end = format!(".{}", crate::io::MAILBOX_EXT);
     let ours = |name: &str| {
@@ -329,7 +344,6 @@ pub fn unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
     };
     let listed = fs::read_dir(if dir.as_os_str().is_empty() { Path::new(".") } else { dir }).into_iter().flatten().flatten().take(100_000);
     let mut out: Vec<PathBuf> = listed.filter(|e| e.file_name().to_str().is_some_and(ours)).map(|e| dir.join(e.file_name())).collect();
-    out.retain(|p| !begins_sealed(p));
     out.sort();
     out
 }
@@ -940,7 +954,8 @@ pub fn sealed_remains(path: &Path) -> bool {
 /// Whether an encrypted copy of the mailbox at `path` is beside where it is, or was. One that can't be
 /// looked at is.
 pub fn sealed_copy_remains(path: &Path) -> bool {
-    copies_beside(path).iter().any(|copy| is_stand_in(copy) || begins_sealed(copy))
+    let unsaved = places(path).into_iter().flat_map(|place| all_unsaved_in(place.parent().unwrap_or(Path::new("")), &place));
+    copies_beside(path).into_iter().chain(unsaved).any(|copy| is_stand_in(&copy) || begins_sealed(&copy))
 }
 
 /// Whether the mailbox file at `path` is in the clear, or gone, where an encrypted mailbox was: its
@@ -1688,6 +1703,15 @@ fn copy_files(from: &Form, to: &Form, files: &[(Digest, u64)], progress: &Conver
     Ok(out)
 }
 
+/// Remove `file`; whether that was done here, and it wasn't gone already.
+fn removed_now(file: &Path) -> bool {
+    #[cfg(test)]
+    if UNREMOVABLE.get() {
+        return false;
+    }
+    fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) && fs::remove_file(file).is_ok()
+}
+
 /// Remove `file`; whether it is gone.
 fn gone(file: &Path) -> bool {
     #[cfg(test)]
@@ -1747,14 +1771,27 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
     let mut refused = again || noted.is_err();
     if let Some(is_agreed) = encrypted {
         refused |= !watch.holds() || !gone(&beside(file, WORDS));
-        // (What is beside a backup before the backup itself.)
-        for copy in plain_copies(path).into_iter().rev().filter(|copy| is_agreed(copy)) {
-            if fs::symlink_metadata(&copy).is_ok_and(|m| m.is_dir()) {
-                pack::forget(&copy);
-                let (content, documents) = if is_content_folder(&copy) { (copy, PathBuf::new()) } else { (PathBuf::new(), copy) };
-                refused |= remove_form(&Form { vault: None, content, documents }, &Keep::default(), watch).again;
-            } else {
-                refused |= !watch.holds() || !gone(&copy);
+        let copies = plain_copies(path);
+        let parts: HashSet<PathBuf> = copies.iter().flat_map(|copy| parts_of(copy)).collect();
+        for copy in copies.iter().filter(|copy| is_agreed(copy) && !parts.contains(*copy)) {
+            if !watch.holds() {
+                refused = true;
+                continue;
+            }
+            // (What is beside it goes only once this very file went here. Moved elsewhere by its owner meanwhile,
+            // it needs that still; and so it stays, told, when this is cut short in between.)
+            if !removed_now(copy) {
+                refused |= fs::symlink_metadata(copy).is_ok();
+                continue;
+            }
+            let (content, documents, words) = (beside(copy, PLAIN), beside(copy, PLAIN_DAV), beside(copy, WORDS));
+            let only_agreed = |part: PathBuf| if is_agreed(&part) { part } else { PathBuf::new() };
+            pack::forget(&content);
+            let form = Form { vault: None, content: only_agreed(content), documents: only_agreed(documents) };
+            // (What the computer refuses to remove of them is told below.)
+            remove_form(&form, &Keep::default(), watch);
+            if is_agreed(&words) && watch.holds() {
+                gone(&words);
             }
         }
     }

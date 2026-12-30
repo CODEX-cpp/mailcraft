@@ -327,7 +327,7 @@ impl eframe::App for App {
                 log::error!("saving the mailbox on exit failed: {e}");
             }
             // (Where it was kept instead, for the next start to say.)
-            if self.0.ui.kept_unsaved.is_some() {
+            if !self.0.ui.kept_unsaved.is_empty() {
                 save_prefs(&self.0);
             }
         }

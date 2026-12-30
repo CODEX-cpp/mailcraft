@@ -1402,10 +1402,10 @@ pub struct UiState {
     /// The owner has seen where the window goes on its first close to the tray (#544).
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray_notice_seen: bool,
-    /// Where the mailbox was kept at the last end, when its own place was another's by then
-    /// ([`kept_unsaved`]): said until it is opened, or the line is put away.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kept_unsaved: Option<kept_unsaved::KeptUnsaved>,
+    /// Where the mailbox was kept at an end of MailCraft, when its own place was another's by then
+    /// ([`kept_unsaved`]), the last one at the end: said at every start until the line is put away.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept_unsaved: Vec<kept_unsaved::KeptUnsaved>,
     /// The accent colour of the window.
     pub accent: theme::Accent,
     /// The colour of the custom accent (`accent` = `custom`), as "#rrggbb"; anything else reads
@@ -1634,7 +1634,7 @@ impl Default for UiState {
             animations: motion::Motion::default(),
             close_to_tray: false,
             close_to_tray_notice_seen: false,
-            kept_unsaved: None,
+            kept_unsaved: Vec::new(),
             accent: theme::Accent::default(),
             custom_accent: None,
             dark_style: theme::DarkStyle::default(),
@@ -8736,7 +8736,7 @@ impl MailApp {
                 mailcraft_engine::cmd::file::keep_unsaved(&mut self.session, own.as_deref()).map_err(|e| format!("{why}; nor in a new file: {e}"))?;
             self.saved_rev = self.session.rev();
             log::warn!("{why} (at the end it was kept as {})", path.display());
-            self.ui.kept_unsaved = Some(kept_unsaved::KeptUnsaved { path: path.to_string_lossy().into_owned(), missing, waiting });
+            kept_unsaved::add(self, kept_unsaved::KeptUnsaved { path: path.to_string_lossy().into_owned(), missing, waiting });
             return Ok(());
         }
         result

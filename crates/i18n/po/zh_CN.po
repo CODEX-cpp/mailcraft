@@ -6766,6 +6766,12 @@ msgstr "每位发件人都会收到一次包含以下内容的自动回复："
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "每个已勾选发件人的最新邮件说明了退订方式：MailCraft 会先询问。"
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "此前，您的邮箱也曾保存到新文件中：{files}。"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24436,6 +24442,12 @@ msgstr "无法删除测试约会（“MailCraft 连接检查”，日期为一�
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "测试约会已被删除。日历中的其他内容均未被读取或更改。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "副本的正文和附件位于以其命名的文件夹中：请将它们与其文件一起移动。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

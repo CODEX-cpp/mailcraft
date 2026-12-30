@@ -6779,6 +6779,12 @@ msgstr "Her gönderene aşağıdaki iletiyle bir otomatik yanıt gönderilir:"
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "İşaretli her gönderenin en yeni iletisi nasıl yapılacağını söyler: MailCraft önce sorar."
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "Daha önce de posta kutunuz yeni bir dosyada saklandı: {files}."
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24497,6 +24503,12 @@ msgstr "Deneme randevusu (\"MailCraft bağlantı denetimi\", bugünden bir yıl 
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "Deneme randevusu yeniden kaldırıldı. Takvimdeki başka hiçbir şey okunmadı veya değiştirilmedi."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "Bir kopyanın metni ve ekleri, onun adını taşıyan klasörlerdedir: bunları dosyasıyla birlikte taşıyın."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

@@ -399,7 +399,8 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
     if let Some(hook) = BEFORE_PLACE.take() {
         hook();
     }
-    // (The name itself where nothing was: a second look could find a link somebody put there since.)
+    // (The name itself where nothing was: a second look could find a link somebody put there since. One that is
+    // there is followed again here: its owner chose to save over whatever it leads to.)
     if gone {
         begin_at(to);
     } else {
@@ -649,17 +650,25 @@ fn found_again(was: &Path, id: Option<FolderId>, known: Option<&Path>, sought: &
     if stamp.is_some() && stamp == *sought {
         return None;
     }
-    *sought = stamp;
+    *sought = None;
     #[cfg(test)]
     SOUGHT.set(SOUGHT.get() + 1);
-    fs::read_dir(above)
-        .ok()?
-        .flatten()
-        .take(10_000)
-        .filter(|e| e.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|e| e.path())
-        .find(|dir| folder_id(dir) == Some(id))
-        .map(|dir| dir.join(name))
+    let mut all_seen = true;
+    for entry in fs::read_dir(above).ok()?.take(10_000) {
+        let Ok((entry, kind)) = entry.and_then(|e| e.file_type().map(|kind| (e, kind))) else {
+            all_seen = false;
+            continue;
+        };
+        if kind.is_dir() {
+            match folder_id(&entry.path()) {
+                Some(it) if it == id => return Some(entry.path().join(name)),
+                seen => all_seen &= seen.is_some(),
+            }
+        }
+    }
+    // (Only a look at all there is says that it isn't there.)
+    *sought = stamp.filter(|_| all_seen);
+    None
 }
 
 /// By path, as [`shared`] has them, and by the path with its folder resolved
@@ -4218,7 +4227,7 @@ pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
         !lost.contains(&r.hash)
             && !found_lost.contains(&r.hash)
             && blob_path(&dir, &r.hash)
-                .is_some_and(|(_, file)| fs::metadata(file).is_ok_and(|f| f.is_file() && f.len() == stored_len(vault.as_deref(), r.len)))
+                .is_some_and(|(_, file)| fs::symlink_metadata(file).is_ok_and(|f| f.is_file() && f.len() == stored_len(vault.as_deref(), r.len)))
     };
     let mut lean = Message::clone(m);
     let mut kept = m.kept.as_deref().copied().unwrap_or_default();

@@ -6794,6 +6794,12 @@ msgstr "Vsak pošiljatelj prejme en samodejni odgovor s spodnjim sporočilom:"
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "Najnovejše sporočilo vsakega označenega pošiljatelja pove, kako: MailCraft najprej vpraša."
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "Že prej je bil vaš poštni predal prav tako shranjen v novo datoteko: {files}."
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24588,6 +24594,12 @@ msgstr "Preizkusnega sestanka („MailCraft connection check“, leto od danes) 
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "Preizkusnega sestanka spet ni. V koledarju ni bilo prebrano ali spremenjeno nič drugega."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "Besedilo in priloge kopije so v mapah, poimenovanih po njej: premaknite jih skupaj z njeno datoteko."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

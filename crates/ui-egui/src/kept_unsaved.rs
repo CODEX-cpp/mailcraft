@@ -23,10 +23,23 @@ pub struct KeptUnsaved {
 }
 
 impl MailApp {
-    /// What the line says; `None` while that mailbox is open, and once it was put away.
+    /// Whether that mailbox is the one that is open.
+    fn has_open(&self, kept: &KeptUnsaved) -> bool {
+        self.session.path.as_deref().is_some_and(|open| open.to_string_lossy() == kept.path)
+    }
+
+    /// What the line says of the files the mailbox was kept in, the last one first; nothing of the one that is open.
     pub fn kept_unsaved_notice(&self) -> Option<String> {
-        let kept =
-            self.ui.kept_unsaved.as_ref().filter(|kept| self.session.path.as_deref().is_none_or(|open| open.to_string_lossy() != kept.path))?;
+        let mut others: Vec<&KeptUnsaved> = self.ui.kept_unsaved.iter().filter(|kept| !self.has_open(kept)).collect();
+        let last = self.ui.kept_unsaved.last().filter(|kept| !self.has_open(kept));
+        if last.is_some() {
+            others.pop();
+        }
+        let earlier = (!others.is_empty()).then(|| {
+            let files: Vec<&str> = others.iter().rev().map(|kept| kept.path.as_str()).collect();
+            crate::i18n::fmt(tl!("Earlier, your mailbox was kept in a new file too: {files}."), &[("files", &files.join(", "))])
+        });
+        let Some(kept) = last else { return earlier };
         let said = crate::i18n::fmt(
             tl!("When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."),
             &[("file", &kept.path)],
@@ -41,7 +54,7 @@ impl MailApp {
             format!("{}.", said.trim_end_matches('.'))
         });
         let waiting = crate::files::waits_again(kept.waiting).map(|said| format!("{}.", said.trim_end_matches('.')));
-        Some([Some(said), missing, waiting].into_iter().flatten().collect::<Vec<_>>().join(" "))
+        Some([Some(said), missing, waiting, earlier].into_iter().flatten().collect::<Vec<_>>().join(" "))
     }
 }
 
@@ -50,7 +63,7 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     let Some(said) = app.kept_unsaved_notice() else { return };
     let buttons = [("keptUnsavedOpen", tl!("Open"), true), ("keptUnsavedOk", tl!("OK"), false)];
     crate::updates::bar(app, ui, "kept_unsaved", &said, &buttons, |app, pressed| {
-        let path = app.ui.kept_unsaved.as_ref().map(|kept| kept.path.clone());
+        let path = app.ui.kept_unsaved.iter().rfind(|kept| !app.has_open(kept)).map(|kept| kept.path.clone());
         let _ = match path {
             Some(path) if pressed == "keptUnsavedOpen" => app.run("file.open", json!({"path": path})),
             _ => app.run("ui.dismissKeptUnsavedNotice", json!({})),
@@ -58,7 +71,22 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
-/// `ui.dismissKeptUnsavedNotice`: puts the line away for good.
+/// `ui.dismissKeptUnsavedNotice`: puts the line away for good, with each file it names (not the one that is open).
 pub(crate) fn dismiss(app: &mut MailApp) -> Result<Value, String> {
-    Ok(json!({"dismissed": app.ui.kept_unsaved.take().is_some()}))
+    let dismissed = app.kept_unsaved_notice().is_some();
+    let mut kept = std::mem::take(&mut app.ui.kept_unsaved);
+    kept.retain(|kept| app.has_open(kept));
+    app.ui.kept_unsaved = kept;
+    Ok(json!({"dismissed": dismissed}))
+}
+
+/// How many of such files are said at the most, the last ones. (They all stay where they are.)
+const MOST: usize = 5;
+
+/// One more was made.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn add(app: &mut MailApp, kept: KeptUnsaved) {
+    let all = &mut app.ui.kept_unsaved;
+    all.push(kept);
+    all.drain(..all.len().saturating_sub(MOST));
 }

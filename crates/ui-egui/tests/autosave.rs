@@ -751,3 +751,46 @@ fn settings_are_written_wherever_the_mailbox_was_kept() {
     assert!(settings.contains(" unsaved "));
     assert!(app.kept_unsaved_notice().is_none(), "it is the one that is open");
 }
+
+/// Kept in a new file a second time before the first was put away, both are said; opened, one is not.
+#[cfg(unix)]
+#[test]
+fn every_file_the_mailbox_was_kept_in_is_said() {
+    let tmp = Temp::new("exchanged-twice");
+    let (theirs, own) = (tmp.0.join("theirs"), tmp.0.join("own"));
+    for dir in [&theirs, &own] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let (mut prefs, mut kept) = (None, Vec::new());
+    for n in 0..7 {
+        let dir = tmp.0.join(format!("mail{n}"));
+        std::fs::create_dir(&dir).unwrap();
+        let mut app = app(&dir.join("mailbox.mailcraft"), Box::new(store::Saver::spawn(|| {}).unwrap()));
+        if let Some(prefs) = prefs.take() {
+            app.apply_prefs(prefs);
+        }
+        app.services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &egui::Context::default(), |app| !app.session.dirty);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        app.execute("mail.markUnread", json!({"id": id})).unwrap();
+        app.save_on_exit().unwrap();
+        kept.push(app.session.path.as_ref().unwrap().file_name().unwrap().to_string_lossy().into_owned());
+        prefs = Some(app.prefs_to_keep());
+    }
+    let mut next = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    next.apply_prefs(prefs.unwrap());
+    let said = next.kept_unsaved_notice().unwrap();
+    let named = |said: &str| kept.iter().map(|file| said.contains(file.as_str())).collect::<Vec<_>>();
+    assert_eq!(named(&said), [false, false, true, true, true, true, true], "the last five: {said}");
+    next.execute("file.open", json!({"path": own.join(&kept[6]).to_string_lossy()})).unwrap();
+    let said = next.kept_unsaved_notice().unwrap();
+    assert_eq!(named(&said), [false, false, true, true, true, true, false], "{said}");
+    // Put away, only what was said is: not the one that is open.
+    next.execute("ui.dismissKeptUnsavedNotice", json!({})).unwrap();
+    assert!(next.kept_unsaved_notice().is_none());
+    next.execute("file.new", json!({})).unwrap();
+    assert_eq!(named(&next.kept_unsaved_notice().unwrap()), [false, false, false, false, false, false, true]);
+}

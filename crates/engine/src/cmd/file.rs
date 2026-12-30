@@ -313,6 +313,10 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // may or may not be kept, so the mailbox stays edited.
     let Some(path) = path else { return deliver(v, &format!("mailbox.{MAILBOX_EXT}"), single_file(s)?) };
     #[cfg(not(target_arch = "wasm32"))]
+    let mut whole = true;
+    #[cfg(target_arch = "wasm32")]
+    let whole = true;
+    #[cfg(not(target_arch = "wasm32"))]
     let r = {
         // Saved somewhere else than where it is kept, the mailbox takes everything along: the
         // content folder there has none of what this one keeps.
@@ -320,7 +324,8 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             refuse_while_importing(s)?;
             // The content the mailbox keeps outside memory is copied (or linked) beside the new
             // file, one file at a time, rather than every part of every message read in at once.
-            let (saved, missing, waiting) = goes_to(s, std::path::Path::new(&path), false).map_err(not_saved)?;
+            let Moved { saved, missing, waiting, whole: written } = goes_to(s, std::path::Path::new(&path), false).map_err(not_saved)?;
+            whole = written;
             json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs, "unavailable": missing, "waiting": waiting})
         } else {
             let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
@@ -333,28 +338,60 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let r = deliver(&json!({"path": path}), "", single_file(s)?)?;
     if r.get("path").is_some() {
         kept_at(s, path.into());
-        s.dirty = false;
-        s.note_saved();
+        saved_as(s, whole);
     }
     Ok(r)
 }
 
-/// Save the mailbox at `to`, where it is kept from now on (`new`: a name picked because nothing is there). Also
-/// how many pieces of its content couldn't be read, and how many changes that wait to go to a calendar or
-/// contacts server wait for what they are made on to be read from there again, since it couldn't come along.
+/// The mailbox was saved; not `whole`: something of it changed that couldn't be written, so it is saved again.
+fn saved_as(s: &mut Session, whole: bool) {
+    s.dirty = !whole;
+    if whole {
+        s.note_saved();
+    }
+}
+
+/// What came of [`goes_to`].
 #[cfg(not(target_arch = "wasm32"))]
-fn goes_to(s: &mut Session, to: &std::path::Path, new: bool) -> Result<(crate::store::Saved, usize, usize), String> {
+struct Moved {
+    saved: crate::store::Saved,
+    /// How many pieces of its content couldn't be read.
+    missing: usize,
+    /// How many changes that wait to go to a calendar or contacts server wait for what they are made on to be read
+    /// from there again, since it couldn't come along.
+    waiting: usize,
+    /// All of it is in the file, that those wait too.
+    whole: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: run once, before [`goes_to`] saves again.
+    pub(super) static BEFORE_SECOND_SAVE: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
+}
+
+/// Save the mailbox at `to`, where it is kept from now on (`new`: a name picked because nothing is there).
+#[cfg(not(target_arch = "wasm32"))]
+fn goes_to(s: &mut Session, to: &std::path::Path, new: bool) -> Result<Moved, String> {
     let from = s.path.as_deref();
     let (mut saved, missing) = if new { crate::store::save_new(from, to, &s.mailbox) } else { crate::store::save_elsewhere(from, to, &s.mailbox) }?;
     let waiting = super::dav_sync::wait_for_documents(s, to).saturating_add(super::dav_contacts_up::wait_for_cards(s, to));
+    let mut whole = true;
     if waiting > 0 {
         s.mailbox_changed();
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_SECOND_SAVE.take() {
+            hook();
+        }
         match crate::store::save(to, &s.mailbox) {
             Ok(again) => saved = again,
-            Err(e) => log::warn!("{}: that {waiting} changes wait to be read again couldn't be written ({e})", to.display()),
+            Err(e) => {
+                log::warn!("{}: that {waiting} changes wait to be read again couldn't be written ({e})", to.display());
+                whole = false;
+            }
         }
     }
-    Ok((saved, missing, waiting))
+    Ok(Moved { saved, missing, waiting, whole })
 }
 
 /// At the end, when the mailbox's name leads to another place and nothing is written there: all of it goes into
@@ -372,10 +409,9 @@ pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<
         let names = (now..now.saturating_add(100)).map(|n| dir.join(format!("{stem} unsaved {n}.{MAILBOX_EXT}")));
         let Some(new) = names.into_iter().find(|new| crate::store::nothing_at(new)) else { continue };
         match goes_to(s, &new, true) {
-            Ok((_, missing, waiting)) => {
+            Ok(Moved { missing, waiting, whole, .. }) => {
                 kept_at(s, new.clone());
-                s.dirty = false;
-                s.note_saved();
+                saved_as(s, whole);
                 return Ok((new, missing, waiting));
             }
             Err(e) => why = e,

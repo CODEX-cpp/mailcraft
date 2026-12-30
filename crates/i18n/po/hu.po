@@ -6767,6 +6767,12 @@ msgstr "Minden feladó kap egy automatikus választ, az alábbi üzenettel:"
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "Minden bejelölt feladó legújabb üzenete megmondja, hogyan: a MailCraft előbb rákérdez."
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "Korábban a postafiókja szintén új fájlba került: {files}."
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24461,6 +24467,12 @@ msgstr "A tesztet (\"MailCraft kapcsolat ellenőrzése,\" egy év mához képest
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "A teszt időpont már megint eltűnt, és a naptárban semmi mást nem olvastak vagy változtattak meg."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "A másolat szövege és mellékletei a róla elnevezett mappákban vannak: a fájljával együtt helyezze át őket."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

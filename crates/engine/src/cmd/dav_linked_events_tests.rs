@@ -172,3 +172,28 @@ fn a_change_whose_document_stays_behind_waits_for_it_to_be_read_again() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// When it can't be written that such a change waits, the mailbox isn't taken for saved.
+#[test]
+fn a_mailbox_whose_waiting_changes_could_not_be_written_is_not_saved() {
+    let (mut s, _, e, dir) = theirs_kept("behind-unwritten");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    crate::dav_raw::settle();
+    s.run("file.save", &json!({})).unwrap();
+    std::fs::remove_dir_all(crate::store::dav_dir(s.path.as_ref().unwrap())).unwrap();
+    let new = dir.join("new.mailcraft");
+    let at = new.clone();
+    crate::cmd::file::BEFORE_SECOND_SAVE.set(Some(Box::new(move || {
+        // (Something nobody can write over is in its place.)
+        std::fs::remove_file(&at).unwrap();
+        std::fs::create_dir_all(at.join("there")).unwrap();
+    })));
+    s.run("file.save", &json!({"path": new.to_string_lossy()})).unwrap();
+    assert!(s.dirty, "it is saved again");
+    std::fs::remove_dir_all(&new).unwrap();
+    s.run("file.save", &json!({})).unwrap();
+    assert!(!s.dirty);
+    let on_disk = crate::store::open(&new).unwrap().mailbox;
+    assert!(on_disk.event_changes[0].base.as_deref().unwrap().origin.change_key.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}

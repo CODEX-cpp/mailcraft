@@ -643,6 +643,14 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                     .color(t.red),
                 );
                 named(ui, copies);
+                if copies.iter().any(|copy| copy.extension().is_some_and(|end| end == "blobs" || end == "dav")) {
+                    ui.label(
+                        egui::RichText::new(tl!(
+                            "The text and attachments of a copy are in the folders named after it: move them together with its file."
+                        ))
+                        .color(t.red),
+                    );
+                }
             }
             if !leaning.is_empty() {
                 ui.label(

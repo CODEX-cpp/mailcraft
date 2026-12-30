@@ -525,6 +525,48 @@ fn is_whole(path: &Path, mb: &Mailbox, key: Option<&Sealed>, missing: usize, why
     assert_eq!(opened.mailbox.messages.get(&id).unwrap().read, mb.messages.get(&id).unwrap().read, "{why}: with the last change");
 }
 
+/// While it isn't known where a mailbox is, neither its backup nor the report of an import is written in the
+/// folder that has its name; found again, they are beside it.
+#[test]
+fn nothing_new_is_put_beside_a_mailbox_that_is_out_of_reach() {
+    for how in [Exchanged::Aside, Exchanged::Gone] {
+        let t = Temp::new(&format!("own-out-of-reach-{how:?}"));
+        let Some((s, theirs)) = exchanged(&t, how, None, None) else { return };
+        let before = snapshot(&theirs);
+        let report = crate::import_pst::report::Report { file: "old.pst".into(), ..Default::default() };
+        let written = crate::import_pst::write_report(&s, &report);
+        let backup = crate::cmd::graph_switch::prepare_backup(&s, 1).map(|(at, _)| at);
+        assert!(snapshot(&theirs) == before, "{how:?}: {written:?}");
+        if how == Exchanged::Aside && cfg!(unix) {
+            let own = |at: &Path| at.parent() == Some(t.0.join("mail (old)").as_path());
+            assert!(own(Path::new(&written.unwrap())) && own(&backup.unwrap()), "{how:?}");
+        } else {
+            assert_eq!(written, None, "{how:?}");
+            assert!(backup.unwrap_err().to_string().contains(ELSEWHERE), "{how:?}");
+        }
+    }
+}
+
+/// Content is let go of from memory only while its own file is there, not a link to one as long.
+#[test]
+fn content_behind_a_link_is_not_let_go_of() {
+    let t = Temp::new("own-evictable");
+    let path = t.file();
+    let mb = secret_mailbox(1);
+    save(&path, &mb).unwrap();
+    let (id, m) = mb.messages.iter().next().unwrap();
+    let goes = |lean: Message| lean.body.text.is_empty() || lean.body.html.is_none() || lean.attachments.iter().any(|a| a.data.is_empty());
+    assert!(evictable(&path, *id, m).is_some_and(goes));
+    for (n, (file, _)) in files(&blob_dir(&path)).into_iter().enumerate() {
+        let moved = t.0.join(format!("moved-{n}"));
+        fs::rename(&file, &moved).unwrap();
+        if !link(&moved, &file) {
+            return;
+        }
+    }
+    assert!(!evictable(&path, *id, m).is_some_and(goes), "in memory is the only copy that reads");
+}
+
 /// How the folder of an open mailbox comes to be another one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Exchanged {
@@ -813,6 +855,121 @@ fn a_folder_that_isn_t_found_is_not_looked_for_at_every_question() {
     // Back again, beside its old place.
     fs::rename(&away, &moved).unwrap();
     assert!(away_at(&path).is_some_and(|at| at.starts_with(&moved)));
+}
+
+/// A look through the folder above that didn't work says nothing of what is there.
+#[cfg(unix)]
+#[test]
+fn a_look_that_fails_is_not_remembered() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let t = Temp::new("own-unlisted");
+    let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
+    let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
+    // (Nothing is known of where it is yet.)
+    let place = take_place(&path).unwrap();
+    set_place(Place { away: None, sought: None, ..place });
+    fs::File::open(&t.0).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    let mode = |mode| fs::set_permissions(&t.0, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o300);
+    let listed = fs::read_dir(&t.0).is_ok();
+    let found = away_at(&path);
+    mode(0o700);
+    assert!(listed || found.is_none(), "(who may list any folder shows nothing here)");
+    assert!(away_at(&path).is_some_and(|at| at.starts_with(&moved)));
+}
+
+/// A plain mailbox with a backup beside it, all of its content outside its file: the mailbox and the backup.
+fn backed_up(t: &Temp, mb: &Mailbox) -> (PathBuf, PathBuf) {
+    let path = t.file();
+    save(&path, mb).unwrap();
+    let documents = beside(&path, PLAIN_DAV).join("5");
+    fs::create_dir_all(&documents).unwrap();
+    fs::write(documents.join("a".repeat(64)), "0\ndocument").unwrap();
+    let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
+    save_copy(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
+    (path, backup)
+}
+
+/// The folders of a backup go only with its file: once that was moved or renamed, whenever that was after its
+/// owner agreed, they stay with all that is in them, and are told.
+#[test]
+fn the_folders_of_a_backup_that_was_moved_stay() {
+    for when in ["after the page", "before the switch", "after it", "before what was cut short is finished"] {
+        for renamed in [false, true] {
+            let why = format!("{when}, renamed: {renamed}");
+            let t = Temp::new(&format!("own-backup-moved-{}-{renamed}", when.len()));
+            let (path, backup) = backed_up(&t, &secret_mailbox(4));
+            let folders = [beside(&backup, PLAIN), beside(&backup, PLAIN_DAV)];
+            let there = |dir: &PathBuf| files(dir).into_iter().map(|(f, _)| f).collect::<Vec<_>>();
+            let before = folders.each_ref().map(there);
+            assert!(before.iter().all(|files| !files.is_empty()));
+            fs::create_dir(t.0.join("safe")).unwrap();
+            let to = if renamed { t.0.join("kept.mailcraft") } else { t.0.join("safe").join(backup.file_name().unwrap()) };
+            let (agreed, key) = (shown(&path), Sealed::new());
+            let (from, at) = (backup.clone(), to.clone());
+            let moves = move || fs::rename(&from, &at).unwrap();
+            let turn_on = || convert::encrypt(&path, key.id, &key.key, &agreed, &ConvertProgress::default());
+            let left = match when {
+                "after the page" => {
+                    moves();
+                    turn_on().unwrap().left
+                }
+                "before the switch" => {
+                    convert::BEFORE_SWITCH.set(Some(Box::new(moves)));
+                    turn_on().unwrap().left
+                }
+                "after it" => {
+                    convert::WHILE_REMOVING.set(Some((0, Box::new(moves))));
+                    turn_on().unwrap().left
+                }
+                _ => {
+                    STOP_AT.set(7);
+                    assert!(turn_on().is_err());
+                    STOP_AT.set(0);
+                    moves();
+                    key.restart(&path);
+                    unlock(&path, &key.key).unwrap();
+                    convert::remove_left(&path).unwrap();
+                    assert!(!convert::unfinished(&path), "{why}");
+                    convert::in_the_clear(&path)
+                }
+            };
+            assert!(folders.each_ref().map(there) == before, "{why}: nothing in them went");
+            assert!(to.exists() && folders.iter().all(|dir| left.contains(dir)), "{why}: {left:?}");
+        }
+    }
+}
+
+/// What is in the clear beside a backup that is itself encrypted may be the only copy: it is told, never offered
+/// to be removed.
+#[test]
+fn a_folder_beside_an_encrypted_backup_is_not_taken_with_it() {
+    let t = Temp::new("own-backup-itself-sealed");
+    let (path, backup) = backed_up(&t, &secret_mailbox(4));
+    let (content, aside) = (beside(&backup, PLAIN), t.0.join("aside"));
+    fs::rename(&content, &aside).unwrap();
+    fs::remove_file(&backup).unwrap();
+    chosen_anew(&backup);
+    save(&backup, &secret_mailbox(2)).unwrap();
+    Sealed::new().encrypt(&backup);
+    left(&backup);
+    fs::rename(&aside, &content).unwrap();
+    let before = snapshot(&content);
+    assert!(!convert::plain_copies(&path).iter().any(|p| p.starts_with(&content) || *p == backup));
+    let left = Sealed::new().encrypt(&path).left;
+    assert!(left.contains(&content) && snapshot(&content) == before && backup.exists(), "{left:?}");
+}
+
+/// An encrypted copy kept as "unsaved" needs the mailbox's key as any other does.
+#[test]
+fn an_encrypted_unsaved_copy_needs_the_key() {
+    let t = Temp::new("own-unsaved-key");
+    let path = t.file();
+    save(&path, &secret_mailbox(3)).unwrap();
+    Sealed::new().encrypt(&path);
+    save_elsewhere(Some(&path), &t.0.join("mailbox unsaved 17.mailcraft"), &open(&path).unwrap().mailbox).unwrap();
+    convert::decrypt(&path, &Lost::default(), &ConvertProgress::default()).unwrap();
+    assert!(convert::sealed_copy_remains(&path) && convert::sealed_remains(&path));
 }
 
 /// Turning encryption on takes the backup its owner agreed to lose with all that is beside it; a copy kept as

@@ -28,7 +28,7 @@ const REMOVING: &[(&str, usize, &str)] = &[
         7,
         "the temporary just written; what was brought half way, by name; the whole folder of an account let go of or brought, itself looked at",
     ),
-    ("crates/engine/src/store_convert.rs", 11, "the other form's files after a look at each folder; by name beside the mailbox"),
+    ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
     ("crates/engine/src/store_before.rs", 2, "copies beside the mailbox named after a version of MailCraft"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
     ("crates/engine/src/words.rs", 3, "the word index, by name"),

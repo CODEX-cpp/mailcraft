@@ -6783,6 +6783,12 @@ msgstr "Každý odesílatel dostane jednu automatickou odpověď s touto zprávo
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "Nejnovější zpráva každého zaškrtnutého odesílatele říká jak: MailCraft se nejdřív zeptá."
 
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "Už dříve byla vaše poštovní schránka uložena také do nového souboru: {files}."
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -24539,6 +24545,12 @@ msgstr "Testovací událost („MailCraft connection check“, za rok od dnešn�
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "Testovací událost je zase pryč. Nic jiného v kalendáři se nečetlo ani neměnilo."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "Text a přílohy kopie jsou ve složkách pojmenovaných podle ní: přesuňte je společně s jejím souborem."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

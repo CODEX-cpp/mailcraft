@@ -1572,13 +1572,17 @@ pub fn end_staged(s: &mut Session) {
 /// the file's (cut short), "import report" and the time; one that is there already, or a link,
 /// is never written over: the next free `(2)`, `(3)` is taken.
 #[cfg(not(target_arch = "wasm32"))]
-fn write_report(s: &Session, report: &Report) -> Option<String> {
+pub(crate) fn write_report(s: &Session, report: &Report) -> Option<String> {
     use std::io::Write;
     // (Not beside an encrypted mailbox, whose folders' and messages' names it would tell.)
     if !matches!(crate::store::sealed_id(s.path.as_ref()?), Ok(None)) {
         return None;
     }
-    // (Beside the file itself, not a link to it: where its encryption finds it.)
+    // (Beside the file itself, not a link to it: where its encryption finds it; and nowhere while where that is
+    // isn't known.)
+    if crate::store::out_of_reach(s.path.as_ref()?) {
+        return None;
+    }
     let file = crate::store::resolve(s.path.as_ref()?);
     let dir = file.parent()?.to_path_buf();
     let when = mailcraft_time::format_iso_utc(s.now());
