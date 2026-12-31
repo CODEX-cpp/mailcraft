@@ -27636,6 +27636,12 @@ msgstr "Kuralın iletiye yaptığı"
 msgid "What the rule {name} does"
 msgstr "{name} kuralının ne yaptığı"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "Bu iletinin gösterdiği, geldiğinde içerdiği değildir; bu nedenle Dijital imzası gördüklerinize ait değildir."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

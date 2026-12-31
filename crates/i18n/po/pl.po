@@ -27696,6 +27696,12 @@ msgstr "Co reguła robi z wiadomością"
 msgid "What the rule {name} does"
 msgstr "Co robi reguła {name}"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "To, co pokazuje ta wiadomość, nie jest tym, co zawierała w chwili nadejścia, więc jej podpis cyfrowy nie dotyczy tego, co widzisz."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

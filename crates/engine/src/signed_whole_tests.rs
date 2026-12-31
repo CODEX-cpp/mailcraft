@@ -5,7 +5,7 @@
 //! line that looks escaped, a character set nobody signed, and files or HTML a server puts in the
 //! place of the signed ones. The honest messages, GnuPG's among them, are the control.
 
-use mailcraft_model::digital_signature::{Coverage, DigitalSignature, Verdict};
+use mailcraft_model::digital_signature::{Coverage, DigitalSignature, Verdict, Why};
 use mailcraft_model::{Id, Mailbox, Message};
 use proptest::prelude::*;
 use serde_json::json;
@@ -62,6 +62,12 @@ fn whole(d: Option<&DigitalSignature>) -> bool {
 
 fn partly(d: Option<&DigitalSignature>) -> bool {
     d.is_some_and(|d| (d.verdict, d.coverage) == (Verdict::NotVerified, Coverage::Part))
+}
+
+/// Told that what the message shows isn't what it came as (GHSA-h64x-9jrh-wgw5): no part of it is
+/// said to be signed.
+fn not_as_it_came(d: Option<&DigitalSignature>) -> bool {
+    d.is_some_and(|d| (d.verdict, d.why) == (Verdict::Unchecked, Some(Why::NotAsItCame)))
 }
 
 /// What is said of `message` and what the pane shows of it.
@@ -377,7 +383,7 @@ fn files_and_html_a_server_puts_in_the_place_of_the_signed_ones_are_not_signed()
         assert_ne!(made, copy, "{way}");
         let (d, _) = fetched_again(INVOICE, &made);
         assert!(!whole(d.as_deref()), "{way}: {d:?}");
-        assert!(partly(d.as_deref()), "{way}: {d:?}");
+        assert!(not_as_it_came(d.as_deref()), "{way}: {d:?}");
     }
     // A file less is nothing shown that wasn't signed.
     let less = format!("{}--=-m--\n", &copy[..copy.rfind("--=-m\n").unwrap()]);
@@ -401,7 +407,7 @@ fn a_file_in_the_place_of_the_signature_is_not_signed() {
     let own = signature.as_bytes().get(..size).unwrap();
     assert!(whole(fetched_again(INVOICE, &copy(own)).0.as_deref()));
     let theirs = format!("Pay Mallory 10000 EUR.{}", " ".repeat(size - 22));
-    assert!(partly(fetched_again(INVOICE, &copy(theirs.as_bytes())).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(INVOICE, &copy(theirs.as_bytes())).0.as_deref()));
 }
 
 /// S/MIME by the same way in: the words, a file and the signature's own file, as its server gives
@@ -424,7 +430,7 @@ fn what_a_server_puts_in_the_place_of_an_smime_message_is_not_signed() {
         format!("Content-Type: text/plain\n\n{}\n", text.replace('\n', " ")),
     ] {
         let (d, _) = fetched_again(SMIME, &copy(SMIME, &body));
-        assert!(partly(d.as_deref()), "{body}: {d:?}");
+        assert!(not_as_it_came(d.as_deref()), "{body}: {d:?}");
     }
 
     let (own, id, _) = session(crlf(SMIME_FILES).as_bytes());
@@ -443,8 +449,8 @@ fn what_a_server_puts_in_the_place_of_an_smime_message_is_not_signed() {
     };
     assert!(whole(fetched_again(SMIME_FILES, &with(&file.name, &file.data)).0.as_deref()));
     let theirs = vec![b'M'; file.data.len()];
-    assert!(partly(fetched_again(SMIME_FILES, &with(&file.name, &theirs)).0.as_deref()));
-    assert!(partly(fetched_again(SMIME_FILES, &with("Pay-Mallory.pdf", &file.data)).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(SMIME_FILES, &with(&file.name, &theirs)).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(SMIME_FILES, &with("Pay-Mallory.pdf", &file.data)).0.as_deref()));
 }
 
 /// A file whose bytes can't be had isn't known to be the one that was signed.
@@ -454,7 +460,7 @@ fn a_file_that_cannot_be_read_is_not_known_to_be_signed() {
     let file = &mut s.mailbox.message_mut(id).unwrap().attachments[1];
     file.kept = Some(mailcraft_model::ContentRef { sha256: [0; 32], len: file.data.len() as u64 });
     file.data = Default::default();
-    assert!(partly(s.digital_signature(id).as_deref()));
+    assert!(not_as_it_came(s.digital_signature(id).as_deref()));
 }
 
 /// `part` of Lena's in a `multipart/signed`, in LF lines, with `signature` in a part with `header`
@@ -533,7 +539,7 @@ fn a_changed_file_of_an_imported_message_is_not_signed() {
                 let (mut s, id) = imported(name, &file);
                 change(&mut s.mailbox.message_mut(id).unwrap().attachments);
                 let d = s.digital_signature(id);
-                assert!(whole(d.as_deref()) || partly(d.as_deref()), "{name}: {d:?}");
+                assert!(whole(d.as_deref()) || not_as_it_came(d.as_deref()), "{name}: {d:?}");
                 whole(d.as_deref())
             };
             let edit = |file: usize, from: &str, to: &str| {
@@ -627,7 +633,7 @@ fn blank_space_in_a_message_fetched_again_is_not_signed() {
         copy.replace("booked.", &format!("booked.{}", " ".repeat(300))),
         format!("{copy}{}", "\n".repeat(300)),
     ] {
-        assert!(partly(fetched_again(&plain, &made).0.as_deref()));
+        assert!(not_as_it_came(fetched_again(&plain, &made).0.as_deref()));
     }
 }
 

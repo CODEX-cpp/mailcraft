@@ -27763,6 +27763,12 @@ msgstr "Kaj pravilo naredi s sporočilom"
 msgid "What the rule {name} does"
 msgstr "Kaj naredi pravilo {name}"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "To, kar prikazuje to sporočilo, ni to, kar je vsebovalo ob prejemu, zato se njegov digitalni podpis ne nanaša na to, kar vidite."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

@@ -704,3 +704,34 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
 }
+
+/// What a message shows is hashed once for each change of it, however often its row is drawn
+/// (GHSA-h64x-9jrh-wgw5), and any change of it is seen.
+#[test]
+fn what_a_message_shows_is_hashed_once_for_each_change() {
+    use std::sync::atomic::Ordering;
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    s.digital_signature(ids[0]).unwrap();
+    for _ in 0..100 {
+        assert!(s.digital_signature_known(ids[0]).is_some());
+    }
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 1);
+    // A change that shows nothing else keeps the result.
+    s.mailbox.message_mut(ids[0]).unwrap().read ^= true;
+    assert!(s.digital_signature_known(ids[0]).is_some());
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 2);
+    s.mailbox.message_mut(ids[0]).unwrap().body.text.push('!');
+    assert!(s.digital_signature_known(ids[0]).is_none(), "other text is seen");
+}
+
+/// The bytes a message came as are read in bare LF lines only when they can be of a message that
+/// came in them (GHSA-h64x-9jrh-wgw5).
+#[test]
+fn bare_lf_lines_are_told_only_without_a_bare_cr() {
+    use crate::digital_signature::lf_lines;
+    assert_eq!(lf_lines(b"a\r\n\r\nb\r\n").as_deref(), Some(b"a\n\nb\n".as_slice()));
+    for not in [b"".as_slice(), b"a", b"a\nb", b"a\rb\r\n", b"a\r\r\n", b"a\r\nb\r"] {
+        assert_eq!(lf_lines(not), None, "{not:?}");
+    }
+}

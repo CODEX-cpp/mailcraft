@@ -120,6 +120,10 @@ pub enum Why {
     /// The bytes the message came as aren't here (it was read before they were kept): Check
     /// again downloads them.
     NoOriginal,
+    /// What the message shows (its text, its HTML or its files) isn't what the bytes it came as
+    /// hold: a server or a mailbox file gave other words beside them, so their Digital signature
+    /// is none of what is shown.
+    NotAsItCame,
     /// There is more to check than a message is allowed (many certificates, or many ways to a
     /// trusted authority): it was stopped before an answer.
     TooMuch,
@@ -149,6 +153,7 @@ impl Why {
             Why::SignatureExpired => "signatureExpired",
             Why::Unreadable => "unreadable",
             Why::NoOriginal => "noOriginal",
+            Why::NotAsItCame => "notAsItCame",
             Why::TooMuch => "tooMuch",
         }
     }
@@ -177,6 +182,7 @@ impl Why {
             Why::SignatureExpired => "the Digital signature has expired",
             Why::Unreadable => "the Digital signature can't be read",
             Why::NoOriginal => "the bytes the message came as aren't on this computer; Check again downloads them",
+            Why::NotAsItCame => "what the message shows isn't what the bytes it came as hold, so their Digital signature is none of what is shown",
             Why::TooMuch => "there is too much to check in this Digital signature",
         }
     }

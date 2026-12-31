@@ -31,7 +31,7 @@ pub(crate) mod background;
 mod background_tests;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use mailcraft_model::digital_signature::{Coverage, DigitalSignature, MAX_SIGNER_ADDRESSES, SignatureFormat, Signer, Verdict, Why, signer_text};
 use mailcraft_model::public_keys::{MAX_KEY_BYTES, PublicKey};
@@ -76,6 +76,9 @@ pub(crate) struct SignatureChecks {
     /// with the revision of the keys and of the session it was worked out at: a row's result is
     /// asked of at every frame, and the keys change seldom.
     key_hashes: Mutex<HashMap<String, (u64, u64, u64)>>,
+    /// What the reading pane shows of each message a result was asked for ([`Shown`]), with the
+    /// very message it was worked out from: a row's result is asked for at every frame.
+    shown: Mutex<HashMap<Id, (Weak<Message>, Arc<Shown>)>>,
     /// The OpenPGP keys the owner's GnuPG keyring holds at full or ultimate validity, as
     /// (fingerprint in upper-case hexadecimal, address in lower case), handed in by the host.
     gnupg: HashSet<(String, String)>,
@@ -84,6 +87,9 @@ pub(crate) struct SignatureChecks {
     /// How many times keys were hashed, for the tests.
     #[cfg(test)]
     pub(crate) hashed: std::sync::atomic::AtomicUsize,
+    /// How many times what a message shows was hashed, for the tests.
+    #[cfg(test)]
+    pub(crate) shown_hashed: std::sync::atomic::AtomicUsize,
 }
 
 /// The messages to read again, in order, with a set beside them so that whether one is there
@@ -136,34 +142,123 @@ pub(crate) struct Found {
 }
 
 /// What a result rests on: the bytes the message came as (their size and where they are kept),
-/// its From address, the Public keys kept for that address and on its contacts' cards (every one
-/// of them and whether the owner marked it, not how many: one put in the place of another
-/// changes it), what GnuPG was said to trust, and the day (a certificate runs out on one).
+/// what the reading pane shows of the message ([`Shown`]), and what says who signed it.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Basis {
+struct Basis {
     original: Option<(u64, Option<[u8; 32]>)>,
+    shown: Arc<Shown>,
+    signer: SignerBasis,
+}
+
+/// What the word on a signer rests on: the message's From address, the Public keys kept for that
+/// address and on its contacts' cards (every one of them and whether the owner marked it, not how
+/// many: one put in the place of another changes it), what GnuPG was said to trust, and the day (a
+/// certificate runs out on one).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct SignerBasis {
     from: String,
     known: u64,
     gnupg: u64,
     day: i64,
 }
 
-pub(crate) fn basis(session: &Session, m: &Message) -> Basis {
-    let from = m.from.email.trim().to_lowercase();
+fn basis(session: &Session, m: &Arc<Message>) -> Basis {
     Basis {
         original: m.original.as_ref().filter(|o| o.is_there()).map(|o| (o.size(), o.kept.map(|k| k.sha256))),
-        known: keys_hash(session, &from),
-        from,
-        gnupg: session.signatures.gnupg_revision,
-        day: session.now().div_euclid(86_400),
+        shown: shown(session, m),
+        signer: signer_basis(session, m),
     }
 }
 
-impl Basis {
-    /// The same, but for the bytes the message came as (an opened message's own basis covers
-    /// those: where they are kept may change without them changing).
-    pub(crate) fn same_but_bytes(&self, other: &Basis) -> bool {
-        self.from == other.from && self.known == other.known && self.gnupg == other.gnupg && self.day == other.day
+pub(crate) fn signer_basis(session: &Session, m: &Message) -> SignerBasis {
+    let from = m.from.email.trim().to_lowercase();
+    SignerBasis { known: keys_hash(session, &from), from, gnupg: session.signatures.gnupg_revision, day: session.now().div_euclid(86_400) }
+}
+
+/// [`Shown`] of `m`, worked out once for each change of the message. The message it was worked out
+/// from is held weakly: a mailbox changes a message through `Arc::make_mut`, which never changes
+/// one held so in place but puts the changed one elsewhere, and no other message can be put in
+/// that memory meanwhile. The same memory is thus the same message, unchanged.
+fn shown(session: &Session, m: &Arc<Message>) -> Arc<Shown> {
+    let mut cache = session.signatures.shown.lock().ok();
+    if let Some((of, shown)) = cache.as_ref().and_then(|c| c.get(&m.id))
+        && std::ptr::eq(of.as_ptr(), Arc::as_ptr(m))
+    {
+        return shown.clone();
+    }
+    #[cfg(test)]
+    session.signatures.shown_hashed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let shown = Arc::new(Shown::of(m));
+    if let Some(cache) = cache.as_mut() {
+        if cache.len() >= MAX_KEPT {
+            cache.clear();
+        }
+        cache.insert(m.id, (Arc::downgrade(m), shown.clone()));
+    }
+    shown
+}
+
+/// What the reading pane shows of a message, as a result was worked out over it: the SHA-256 of
+/// its text, its HTML (each in memory, or the file it is kept in), its files (each one's name,
+/// type, Content-ID, whether it is shown in the body, size and the file it is kept in) and
+/// whether it is only its headers and preview; and which bytes are each file's and the bytes it came as, while they are in memory. A result
+/// is never served over another body, other files or other bytes than it was worked out with
+/// (GHSA-h64x-9jrh-wgw5): a server or a command that puts others in their place makes it
+/// worked out again.
+#[derive(Clone)]
+struct Shown {
+    digest: [u8; 32],
+    /// The bytes in memory of each file, then of the bytes it came as, by the memory that holds
+    /// them: held weakly, so that while this is kept no other bytes can be put in that memory
+    /// (nothing changes a file's bytes in place; one that changes is another).
+    held: Vec<Weak<Vec<u8>>>,
+}
+
+impl PartialEq for Shown {
+    fn eq(&self, other: &Shown) -> bool {
+        self.digest == other.digest && self.held.len() == other.held.len() && self.held.iter().zip(&other.held).all(|(a, b)| a.ptr_eq(b))
+    }
+}
+
+impl Eq for Shown {}
+
+impl Shown {
+    fn of(m: &Message) -> Shown {
+        use sha2::Digest as _;
+        let mut hash = sha2::Sha256::new();
+        // Each part with what it is and how long, so that no two bodies read as one.
+        let mut put = |what: u8, bytes: &[u8]| {
+            hash.update([what]);
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        };
+        // The file something is kept in, if it is: its SHA-256 and length.
+        let place = |r: Option<mailcraft_model::ContentRef>| r.map(|r| [r.sha256.as_slice(), &r.len.to_le_bytes()].concat()).unwrap_or_default();
+        put(1, m.body.text.as_bytes());
+        match m.body.html.as_deref() {
+            Some(html) => put(2, html.as_bytes()),
+            None => put(3, &[]),
+        }
+        if let Some(k) = m.kept.as_deref() {
+            put(4, &place(k.text));
+            put(5, &place(k.html));
+            put(6, &[u8::from(k.failed)]);
+        }
+        put(7, &[u8::from(m.unfetched)]);
+        let mut held = Vec::with_capacity(m.attachments.len().saturating_add(1));
+        for a in &m.attachments {
+            put(8, a.name.as_bytes());
+            put(9, a.content_id.as_bytes());
+            put(10, &(a.size() as u64).to_le_bytes());
+            put(11, &place(a.kept));
+            put(12, a.mime.as_bytes());
+            put(13, &[u8::from(a.inline)]);
+            held.push(Arc::downgrade(&a.data));
+        }
+        if let Some(o) = m.original.as_ref() {
+            held.push(Arc::downgrade(&o.data));
+        }
+        Shown { digest: hash.finalize().into(), held }
     }
 }
 
@@ -524,7 +619,7 @@ impl Session {
 
     /// Message `ids` show other words now, or other files, with the bytes they came as as they were
     /// (fetched again from their server, or back to a preview): what was found of them, which
-    /// rests on what they show too ([`Basis`] doesn't say it), is worked out again
+    /// rests on what they show too ([`Shown`]), is let go of and worked out again
     /// (GHSA-fq73-px8r-vrp4).
     pub(crate) fn forget_signatures<'a>(&mut self, ids: impl IntoIterator<Item = &'a Id>) {
         for id in ids {
@@ -657,16 +752,111 @@ impl Session {
                 Found::default()
             };
         };
-        self.check_signed_bytes(m, &bytes)
+        // (The owner's own message in Sent Items is the one its bytes were made from, though they
+        // don't read the same: it shows all of what was signed and nothing else.)
+        let sent = self.shows_sent(m, &bytes).then(|| mailcraft_mime_model::parse(&bytes));
+        let found = self.check_signed_bytes(m, &bytes, sent.as_ref().map_or(Pane::Stored, Pane::Opened));
+        // The result is of the message as it came, and is shown beside what the pane shows of
+        // it: only when that is what those bytes read to. A server (Check again, a fetch that
+        // brings no bytes of its own) or a mailbox file can give one without the other, so that
+        // a genuine signature would sit over the words it gave (GHSA-h64x-9jrh-wgw5). A message
+        // that is only its headers and preview here has none until it is whole. (The check says
+        // nothing of a signature none of whose words the pane shows: that is told here too.)
+        let Some(format) = found.result.as_ref().map(|r| r.format).or_else(|| signed_as(&bytes)) else { return found };
+        if sent.is_some() || self.shows_its_bytes(m, &bytes) || self.shows_only_signed(m, &found, &bytes) {
+            found
+        } else if m.unfetched {
+            Found::default()
+        } else {
+            bare(format, Why::NotAsItCame)
+        }
+    }
+
+    /// Whether what the reading pane shows of `m` is what `bytes`, the bytes it came as, read to
+    /// (as they were read when they came, [`Session::shows_read`]). A body that can't be brought
+    /// in, or a file that can't be read, isn't. The bytes are kept in CRLF lines, a bare LF of the
+    /// message as it came made CRLF and nothing else changed: one that came in bare LF lines was
+    /// read from those ([`lf_lines`]).
+    fn shows_its_bytes(&self, m: &Message, bytes: &[u8]) -> bool {
+        let Ok(here) = self.loaded_message_where(m.id, |_| false) else { return false };
+        self.shows_read(&here, bytes) || lf_lines(bytes).is_some_and(|lines| self.shows_read(&here, &lines))
+    }
+
+    /// Whether `m`, a message that came, shows nothing but what was signed though not all its bytes
+    /// hold: `found`, what the check of `bytes` found, is of the whole message, which it is only of
+    /// one that shows no other words or files (GHSA-fq73-px8r-vrp4). A server that no longer has the
+    /// message as it came may give it so, without its signature. That check doesn't compare which
+    /// files are shown in the body, and so aren't listed: here only one that the bytes show there.
+    fn shows_only_signed(&self, m: &Message, found: &Found, bytes: &[u8]) -> bool {
+        let whole = found.result.as_ref().is_some_and(|r| r.coverage == Coverage::Whole);
+        if !whole || m.unfetched || mailcraft_mime::sender(bytes) == mailcraft_mime::Sender::Missing {
+            return false;
+        }
+        let read = mailcraft_mime_model::parse_fetched(bytes);
+        let mut inline = read.attachments.iter().filter(|b| b.inline);
+        m.attachments.iter().enumerate().filter(|(_, a)| a.inline).all(|(i, a)| {
+            self.content(m.id, Part::Attachment(i)).is_ok_and(|data| {
+                inline.any(|b| a.name == b.name && a.content_id == b.content_id && (data == b.data || lf(&b.data).eq(data.iter().copied())))
+            })
+        })
+    }
+
+    /// Whether `here`, a message of the mailbox with its body in memory, shows what `bytes` read
+    /// to: the same text, the same HTML, and the same files in the same order, by name, type,
+    /// Content-ID, whether each is shown in the body, and bytes, wherever they are kept.
+    fn shows_read(&self, here: &Message, bytes: &[u8]) -> bool {
+        // A part the HTML draws is marked shown in the body once it is read, with the type its
+        // bytes are (`mark_drawn`, #1970): a message read before that, or while it was a draft, has
+        // what the bytes themselves say of it.
+        let mut read = mailcraft_mime_model::parse_fetched_unmarked(bytes);
+        let said: Vec<(String, bool)> = read.attachments.iter().map(|a| (a.mime.clone(), a.inline)).collect();
+        mailcraft_mime_model::mark_drawn(&mut read);
+        let file = |i: usize, b: &mailcraft_model::Attachment| {
+            here.attachments.get(i).is_some_and(|a| {
+                let marked = a.mime == b.mime && a.inline == b.inline;
+                (marked || said.get(i).is_some_and(|(mime, inline)| a.mime == *mime && a.inline == *inline))
+                    && a.name == b.name
+                    && a.content_id == b.content_id
+                    && a.size() == b.data.len()
+            }) && self.content(here.id, Part::Attachment(i)).is_ok_and(|data| data.as_slice() == b.data.as_slice())
+        };
+        // An opaque signed message as a build before #30's read it shows the file it came as and
+        // nothing else, until it is read again before the next command: it shows its bytes when
+        // that file is the very one they hold.
+        if read_bare(here) {
+            return read.attachments.first().is_some_and(|signed| file(0, signed));
+        }
+        here.body.text == read.body.text
+            && here.body.html == read.body.html
+            && here.attachments.len() == read.attachments.len()
+            && read.attachments.iter().enumerate().all(|(i, b)| file(i, b))
+    }
+
+    /// Whether `m` is the owner's own message as it was written, and `bytes` the signed body it was
+    /// sent as: Sent Items keeps both (#2657), and they don't read the same (the signature is a
+    /// file of the one alone, blank lines at the end aren't signed, a picture in the body goes
+    /// before the files). Send makes the signed part from the message, always the same way
+    /// (`signable`): it is that message when the part made from it again is the signed one, byte
+    /// for byte. Only for bytes without a sender: what Send keeps is the body alone, and a message
+    /// that came has a `From:` field.
+    fn shows_sent(&self, m: &Message, bytes: &[u8]) -> bool {
+        use mailcraft_mime::{Sender, SignedKind};
+        if mailcraft_mime::sender(bytes) != Sender::Missing {
+            return false;
+        }
+        let signed = mailcraft_mime::signed_parts(bytes).filter(|p| p.whole && p.kind != SignedKind::SmimeOpaque);
+        signed
+            .is_some_and(|signed| self.loaded_message_where(m.id, |_| true).is_ok_and(|here| mailcraft_mime_model::signable(&here) == signed.content))
     }
 
     /// The Digital signature of the message `bytes` (as the From address and keys of `m` go),
     /// S/MIME or OpenPGP. The bytes of a message are its own; they are also what an Encrypted
     /// message opened to ([`Session::finish_decrypt`]), whose signature rests on the same keys.
-    pub(crate) fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8]) -> Found {
+    /// `pane` says what the reading pane shows of it.
+    fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8], pane: Pane<'_>) -> Found {
         match mailcraft_mime::signed_parts(bytes) {
-            Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts, Pane::Stored),
-            parts => self.check_openpgp(m, bytes, &one_from_field(bytes), parts.as_ref(), Pane::Stored),
+            Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts, pane),
+            parts => self.check_openpgp(m, bytes, &one_from_field(bytes), parts.as_ref(), pane),
         }
     }
 
@@ -1218,6 +1408,23 @@ fn lf(bytes: &[u8]) -> impl Iterator<Item = u8> + '_ {
     bytes.iter().enumerate().filter(|(i, b)| **b != b'\r' || bytes.get(i.saturating_add(1)) != Some(&b'\n')).map(|(_, b)| *b)
 }
 
+/// How the whole of the message `bytes` is said to be signed, whatever the pane shows of it: `None`
+/// for one that isn't, or of which only a part is.
+fn signed_as(bytes: &[u8]) -> Option<SignatureFormat> {
+    use mailcraft_mime::SignedKind;
+    let Some(parts) = mailcraft_mime::signed_parts(bytes) else {
+        let text = mailcraft_mime::signed_text(bytes).filter(|t| t.whole)?;
+        return pgp::verify_cleartext(&text.text, "", &pgp::KeyRing::new(), 0, true, |_, _| false).map(|_| SignatureFormat::OpenPgp);
+    };
+    match parts.kind {
+        _ if !parts.whole => None,
+        SignedKind::PgpDetached => Some(SignatureFormat::OpenPgp),
+        SignedKind::SmimeDetached => Some(SignatureFormat::Smime),
+        // (An Encrypted message is in one part of the same type.)
+        SignedKind::SmimeOpaque => mailcraft_ber::signed_content(&parts.signature).map(|_| SignatureFormat::Smime),
+    }
+}
+
 /// Whether `hay` has `needle` in it with no letter or digit run on at either end ("OK" is not in
 /// "BOOK"), looking past characters that show nothing (`mailcraft_names::is_format`) as words do.
 /// After a place that fails at an end, the next is looked for one character on (so overlapping
@@ -1242,6 +1449,26 @@ pub(crate) fn has_whole(hay: &str, needle: &str) -> bool {
         from = start + hay.get(start..).and_then(|r| r.chars().next()).map_or(1, char::len_utf8);
     }
     false
+}
+
+/// `bytes`, kept in CRLF lines, in bare LF ones: what a message that came so was read from. `None`
+/// when they can't be of one: there is no line end, or a CR that is no part of one, so that what
+/// was a line end and what wasn't can't be told.
+pub(crate) fn lf_lines(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes.iter().peekable();
+    let mut ends = false;
+    while let Some(&c) = rest.next() {
+        if c == b'\r' {
+            if rest.peek() != Some(&&b'\n') {
+                return None;
+            }
+            ends = true;
+            continue;
+        }
+        out.push(c);
+    }
+    ends.then_some(out)
 }
 
 /// How many places of the signed words [`has_whole`] looks at before it gives up.

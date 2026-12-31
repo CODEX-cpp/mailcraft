@@ -27002,6 +27002,12 @@ msgstr "Wat de regel met het bericht doet"
 msgid "What the rule {name} does"
 msgstr "Wat regel {name} doet"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "Wat dit bericht toont, is niet wat het bevatte toen het binnenkwam. De digitale handtekening geldt dus niet voor wat u ziet."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "What to Do When Your Organisation Has to Approve MailCraft"

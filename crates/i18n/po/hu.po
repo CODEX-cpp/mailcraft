@@ -27598,6 +27598,12 @@ msgstr "Mit tesz a szabály az üzenettel"
 msgid "What the rule {name} does"
 msgstr "Mit tesz a(z) {name} szabály"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "Az üzenet nem azt jeleníti meg, amit érkezésekor tartalmazott, ezért a digitális aláírása nem arra vonatkozik, amit Ön lát."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

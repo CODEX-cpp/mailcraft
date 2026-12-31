@@ -29,43 +29,61 @@ use sha2::Digest;
 
 use crate::signing::{Host, sign_by, sign_part};
 
-const NOW: i64 = 1_794_441_600;
+pub(crate) const NOW: i64 = 1_794_441_600;
 /// The messageDigest attribute (RFC 5652 §11.2).
 const MESSAGE_DIGEST: der::oid::ObjectIdentifier = der::oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.4");
 
 /// The forms of message signed: text and HTML, as the owner's was (`multipart/alternative`);
-/// with a file besides (`multipart/mixed`); and text alone (`text/plain` is the signed part),
-/// ending with a line end, without one, and with a blank line.
+/// with a file besides (`multipart/mixed`); HTML alone; HTML with a file and then the picture it
+/// draws (which is written before the file, `multipart/related`); and text alone (`text/plain` is
+/// the signed part), ending with a line end, without one, and with a blank line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
+pub(crate) enum Shape {
     Alternative,
     Mixed,
+    HtmlAlone,
+    PictureAndFile,
     TextEndingWithALineEnd,
     TextWithout,
     TextEndingWithABlankLine,
 }
 
 impl Shape {
-    const ALL: [Shape; 5] = [Shape::Alternative, Shape::Mixed, Shape::TextEndingWithALineEnd, Shape::TextWithout, Shape::TextEndingWithABlankLine];
+    pub(crate) const ALL: [Shape; 7] = [
+        Shape::Alternative,
+        Shape::Mixed,
+        Shape::HtmlAlone,
+        Shape::PictureAndFile,
+        Shape::TextEndingWithALineEnd,
+        Shape::TextWithout,
+        Shape::TextEndingWithABlankLine,
+    ];
 }
 
 fn message(format: SignatureFormat, fingerprint: &str, shape: Shape) -> Message {
     let text = "\n\nRegards,\nOwner\nMobile: +44 0000 000 000\n\nNot always at my desk.";
     let (text, html) = match shape {
         Shape::Alternative | Shape::Mixed => (text.to_string(), Some("<div><br></div><div>Regards,</div><div>Owner</div>".to_string())),
+        Shape::HtmlAlone => (String::new(), Some("<div>Regards,</div><div>Owner</div>".to_string())),
+        Shape::PictureAndFile => (text.to_string(), Some("<div>Regards,</div><img src=\"cid:logo@example.org\">".to_string())),
         Shape::TextEndingWithALineEnd => (format!("{text}\n"), None),
         Shape::TextWithout => (text.to_string(), None),
         Shape::TextEndingWithABlankLine => (format!("{text}\n\n"), None),
     };
-    let attachments = if shape == Shape::Mixed {
-        vec![Attachment {
-            name: "rota.txt".into(),
-            mime: "text/plain".into(),
-            data: std::sync::Arc::new(b"Mon: Kit\n".to_vec()),
-            ..Default::default()
-        }]
-    } else {
-        Vec::new()
+    let file =
+        Attachment { name: "rota.txt".into(), mime: "text/plain".into(), data: std::sync::Arc::new(b"Mon: Kit\n".to_vec()), ..Default::default() };
+    let picture = Attachment {
+        name: "logo.png".into(),
+        mime: "image/png".into(),
+        content_id: "logo@example.org".into(),
+        inline: true,
+        data: std::sync::Arc::new(b"\x89PNG\r\n\x1a\n-made-for-a-test".to_vec()),
+        ..Default::default()
+    };
+    let attachments = match shape {
+        Shape::Mixed => vec![file],
+        Shape::PictureAndFile => vec![file, picture],
+        _ => Vec::new(),
     };
     Message {
         id: 9,
@@ -184,7 +202,7 @@ fn as_it_arrives(m: &Message) -> Vec<Vec<u8>> {
 
 // ---- OpenPGP, checked by rPGP ----
 
-fn pgp_key() -> SignedSecretKey {
+pub(crate) fn pgp_key() -> SignedSecretKey {
     let mut params = SecretKeyParamsBuilder::default();
     params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id("Owner <owner@example.org>".into());
     params.build().unwrap().generate(rand::rngs::StdRng::seed_from_u64(30)).unwrap()
@@ -192,7 +210,7 @@ fn pgp_key() -> SignedSecretKey {
 
 /// Signs as Send does with `secret` in place of gpg-agent: the holder is handed the digest and
 /// gives back what `PKSIGN` would.
-fn pgp_signed(secret: &SignedSecretKey, shape: Shape) -> Message {
+pub(crate) fn pgp_signed(secret: &SignedSecretKey, shape: Shape) -> Message {
     let public = SignedPublicKey::from(secret.clone());
     let keys = mailcraft_openpgp::signing_keys(&public.to_bytes().unwrap(), 4_102_444_800);
     let key = keys.first().unwrap_or_else(|| panic!("the key signs"));
@@ -234,7 +252,7 @@ fn an_openpgp_signature_checks_in_rpgp_on_what_goes_and_what_arrives() {
 // ---- S/MIME, checked by RustCrypto ----
 
 /// A P-256 key from the system's randomness.
-fn p256_key() -> p256::ecdsa::SigningKey {
+pub(crate) fn p256_key() -> p256::ecdsa::SigningKey {
     loop {
         let mut b = [0u8; 32];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).unwrap();
@@ -278,7 +296,7 @@ fn certificate(key: &p256::ecdsa::SigningKey) -> Vec<u8> {
     p.signed_by(&public, &rcgen::Issuer::new(ca, &ca_key)).unwrap().der().to_vec()
 }
 
-fn smime_signed(key: &p256::ecdsa::SigningKey, shape: Shape) -> Message {
+pub(crate) fn smime_signed(key: &p256::ecdsa::SigningKey, shape: Shape) -> Message {
     let cert = certificate(key);
     let mut m = message(SignatureFormat::Smime, &"AB".repeat(32), shape);
     sign_by(&mut m, &|_, entity| {

@@ -27557,6 +27557,12 @@ msgstr "规则对邮件执行的操作"
 msgid "What the rule {name} does"
 msgstr "规则 {name} 的作用"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "此邮件显示的内容与收到时的内容不同，因此其数字签名并不针对您看到的内容。"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

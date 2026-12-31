@@ -27631,6 +27631,12 @@ msgstr "O que a regra faz à mensagem"
 msgid "What the rule {name} does"
 msgstr "O que a regra {name} faz"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "O que esta mensagem mostra não é o que continha quando chegou, pelo que a assinatura digital não se refere ao que vê."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

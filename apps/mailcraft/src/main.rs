@@ -131,6 +131,8 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+#[cfg(test)]
+mod signed_sent_copy_tests;
 mod signing;
 #[cfg(test)]
 mod signing_interop_tests;

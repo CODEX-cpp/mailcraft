@@ -27568,6 +27568,12 @@ msgstr "ルールがメッセージに対して行う処理"
 msgid "What the rule {name} does"
 msgstr "ルール {name} の処理"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "このメッセージに表示されている内容は受信時の内容と異なるため、デジタル署名は表示中の内容に対するものではありません。"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

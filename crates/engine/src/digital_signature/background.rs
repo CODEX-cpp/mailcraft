@@ -99,7 +99,7 @@ impl Session {
         mailbox.public_keys = self.mailbox.public_keys.clone();
         mailbox.accounts = self.mailbox.accounts.iter().filter(|a| a.email.trim().eq_ignore_ascii_case(from)).cloned().collect();
         mailbox.contacts =
-            self.mailbox.contacts.iter().filter(|(_, c)| !c.keys.is_empty() && c.has_email(&rests_on.from)).map(|(id, c)| (*id, c.clone())).collect();
+            self.mailbox.contacts.iter().filter(|(_, c)| !c.keys.is_empty() && c.has_email(&rests_on.signer.from)).map(|(id, c)| (*id, c.clone())).collect();
         mailbox.messages.insert(id, m);
         self.signatures.pending.insert(id, (Some(rests_on), token));
         Some(SignatureJob {
