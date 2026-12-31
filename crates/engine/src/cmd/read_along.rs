@@ -36,7 +36,7 @@ pub(crate) struct Waiting {
     /// Those whose text is to come: of it, or of earlier messages of its conversation.
     pub(super) texts: Vec<Id>,
     /// Opened in a window of its own, which shows it with the reading pane off too.
-    pub(super) window: bool,
+    pub(crate) window: bool,
 }
 
 /// What is marked read now that `id`, unread, is: it, and the earlier messages it carries.
@@ -180,16 +180,22 @@ impl Page {
         let minutes = [-60, 0, 60, 1_740, 1_800, 1_860].map(|s| i64::from(at(s).minute));
         let is_year =
             |w: u64| figure(w).is_some_and(|(many, n)| years.iter().any(|y| (many == 4 && n == *y) || (many == 2 && n == y.rem_euclid(100))));
+        let days = [-86_400, 0, 86_400].map(|s| (i64::from(at(s).date.month), i64::from(at(s).date.day)));
+        let is_day = |month: i64, day: i64| days.contains(&(month, day));
         let is_time = |hour: u64, minute: u64| {
             figure(hour).is_some_and(|(many, h)| many <= 2 && h <= 24) && figure(minute).is_some_and(|(many, m)| many == 2 && minutes.contains(&m))
         };
         let marks = ["h", "uhr", "時", "时", "點", "点", "시"].map(word_of);
         let named = |above: &[u64]| {
             // (Figures one after the other: a time, a date, or both.)
-            let timed = above
-                .chunk_by(|a, b| figure(*a).is_some() && figure(*b).is_some())
-                .any(|run| matches!(run.get(date_of(run, is_year)..), Some([h, m, ..]) if is_time(*h, *m)))
-                || above.windows(3).any(|w| matches!(w, [h, mark, m] if marks.contains(mark) && is_time(*h, *m)));
+            let mut end = 0usize;
+            let timed = above.chunk_by(|a, b| figure(*a).is_some() && figure(*b).is_some()).any(|run| {
+                // (A day a few words before it, the month's name between: `16 de enero de 2024`.)
+                let words = above.get(end.saturating_sub(4)..end).unwrap_or_default();
+                let after_day = words.iter().any(|w| figure(*w).is_some_and(|(many, n)| many <= 2 && (1..=31).contains(&n)));
+                end = end.saturating_add(run.len());
+                matches!(run.get(date_of(run, after_day, is_year, is_day)..), Some([h, m, ..]) if is_time(*h, *m))
+            }) || above.windows(3).any(|w| matches!(w, [h, mark, m] if marks.contains(mark) && is_time(*h, *m)));
             timed
                 && above.iter().any(|w| is_year(*w))
                 && who.iter().any(|who| !who.is_empty() && who.len() <= NAME && who.iter().all(|w| above.contains(w)))
@@ -362,19 +368,23 @@ fn figure(word: u64) -> Option<(u64, i64)> {
 }
 
 /// How many of the figures `run`, one after the other, are a date before a time: `16, 1, 2024`,
-/// `2024, 1, 16`, or what follows the name of a month, `16, 2024` and `2024`. (A date alone with
-/// the year first, a word between it and its time, is taken for the year and a time: only another
-/// message of the same sender with the same words could be read by that.)
-fn date_of(run: &[u64], is_year: impl Fn(u64) -> bool) -> usize {
+/// `2024, 1, 16`, or what follows the name of a month, `16, 2024` and `2024`. `after_day`: the day
+/// stands before the name of the month. `is_day`: whether a month and a day are the message's.
+fn date_of(run: &[u64], after_day: bool, is_year: impl Fn(u64) -> bool, is_day: impl Fn(i64, i64) -> bool) -> usize {
     let at = |i: usize| run.get(i).and_then(|w| figure(*w));
     let up_to = |i: usize, most: i64| at(i).is_some_and(|(many, n)| many <= 2 && (1..=most).contains(&n));
     let two = |i: usize| at(i).is_some_and(|(many, _)| many == 2);
-    // (Two figures more for the time: a zone, `+0100`, is four.)
-    let month_and_day = up_to(1, 12) && up_to(2, 31) && two(4);
+    // (Two figures more for the time: a zone, `+0100`, is four. Or none: `2024-01-16 at 9:24`.)
+    let month_and_day = up_to(1, 12) && up_to(2, 31) && (two(4) || (run.len() == 3 && !after_day));
     // The year with all its figures tells more than one with two, which a day or a minute may be.
     if let Some(year) = run.iter().position(|w| figure(*w).is_some_and(|(many, _)| many == 4) && is_year(*w)) {
+        let day = |month: usize, day: usize| matches!((at(month), at(day)), (Some((_, month)), Some((_, day))) if is_day(month, day));
         return match year {
             0 if month_and_day => 3,
+            2 if day(0, 1) || day(1, 0) => 3,
+            // (`9:24 2024/01/16`: the time goes first. Else it is of another day.)
+            2 if day(3, 4) => 0,
+            2 => run.len(),
             0..3 => year + 1,
             // (The time goes first.)
             _ => 0,

@@ -330,6 +330,11 @@ fn another_message_with_the_same_words_is_not_it() {
         "2024年1月16日 星期二 上午9:24",
         "2024년 1월 16일 화요일 오전 9:24",
         "09:24 16/01/2024",
+        "09:24 2024/01/16",
+        "2024-01-16 kl. 09:24",
+        "2024/01/16(火) 9:24",
+        "16-Jan-2024 9:24",
+        "martes, 16 de enero de 2024 9:24",
     ] {
         assert!(sent(this), "{this}");
     }
@@ -342,6 +347,13 @@ fn another_message_with_the_same_words_is_not_it() {
         "24.01.24 um 09:40",
         "16-Jan-24 9:40 AM",
         "2024-01-24 09:40:24",
+        "2024-01-24 at 09:40",
+        "2024-01-24 kl. 09:40",
+        "2024/01/24(水) 9:40",
+        "24-01-24 at 09:40",
+        "09:40 2024/01/24",
+        "24-Jan-2024 9:40",
+        "miércoles, 24 de enero de 2024 9:40",
         "12/24/24, 9:40 AM",
         "2024年1月24日 9:40",
     ] {
@@ -441,6 +453,28 @@ fn only_as_file_options_and_the_view_say() {
     run(&mut s, "view.readingPane", json!({"value": "off"}));
     run(&mut s, "mail.select", json!({"id": y, "open": true}));
     assert!(read(&s, x) && read(&s, y));
+}
+
+/// Its window closed before the text came, with the reading pane off: nothing shows it any more.
+#[test]
+fn a_window_closed_meanwhile_reads_nothing() {
+    for (pane, closed, expected) in [("off", true, false), ("off", false, true), ("right", true, true)] {
+        let (mut s, x, y) = two(|x, _| x.unfetched = true);
+        run(&mut s, "view.readingPane", json!({"value": pane}));
+        run(&mut s, "mail.select", json!({"id": y, "open": true}));
+        assert_eq!(s.reads_in_own_window(), Some(y));
+        // (A click on its row meanwhile changes nothing.)
+        run(&mut s, "mail.select", json!({"id": y}));
+        if closed {
+            s.own_window_closed(x);
+            assert_eq!(s.reads_in_own_window(), Some(y), "another's window");
+            s.own_window_closed(y);
+            assert_eq!(s.reads_in_own_window(), None);
+        }
+        s.mailbox.message_mut(x).unwrap().unfetched = false;
+        let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        assert_eq!(read(&s, x), expected, "{pane} {closed}");
+    }
 }
 
 #[test]

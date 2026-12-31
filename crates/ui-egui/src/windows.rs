@@ -824,7 +824,16 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     open.retain(|w| !closing.contains(&w.id));
-    Ok(json!({"closed": closed, "open": open.len()}))
+    let left = open.len();
+    no_longer_read(app);
+    Ok(json!({"closed": closed, "open": left}))
+}
+
+/// The session is told when the window of the message it waits to read others with is closed.
+fn no_longer_read(app: &mut MailApp) {
+    if let Some(id) = app.session.reads_in_own_window().filter(|id| app.windows.of_message(*id).is_none()) {
+        app.session.own_window_closed(id);
+    }
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
@@ -1459,6 +1468,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     app.windows.open = kept;
+    no_longer_read(app);
     if !app.windows.later.is_empty() {
         do_later(app);
         ctx.request_repaint();

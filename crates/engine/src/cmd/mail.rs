@@ -315,7 +315,7 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     s.waiting_read = None;
     // (Selected again, or opened in a window of its own by a double click, the message just read
     // waits for texts to come as it did.)
-    let along = s.read_along.take().filter(|w| s.shown == Some(w.shown));
+    let along = s.read_along.take().filter(|w| s.shown == Some(w.shown) || (w.window && s.sel.messages == [w.shown]));
     let Some(unread) = shown_unread(s, open) else {
         s.read_along = along.map(|w| super::read_along::Waiting { window: w.window || open, ..w });
         return;

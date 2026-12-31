@@ -3301,6 +3301,20 @@ impl Session {
         self.mark_opened_read(&read, true, None);
     }
 
+    /// The message opened in a window of its own that waits for texts from a server, to mark read
+    /// the earlier messages it carries: until [`Session::own_window_closed`].
+    pub fn reads_in_own_window(&self) -> Option<Id> {
+        self.read_along.as_ref().filter(|w| w.window).map(|w| w.shown)
+    }
+
+    /// The window of its own that showed message `id` is closed: only the reading pane may show it
+    /// now, and what it waits for ([`Session::reads_in_own_window`]) is marked read only if it does.
+    pub fn own_window_closed(&mut self, id: Id) {
+        if let Some(waiting) = self.read_along.as_mut().filter(|w| w.shown == id) {
+            waiting.window = false;
+        }
+    }
+
     /// Messages `ids`, waiting since `wait` ([`Session::waiting_read`]), are to be marked read now
     /// that File › Options' seconds are up (`mail.markShownRead`). When a step's command started
     /// that wait (the message a removal went to, #2004), and that step is still the last one
