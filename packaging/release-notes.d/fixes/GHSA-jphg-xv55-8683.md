@@ -1,0 +1,1 @@
+- Agent approval for a change affecting mail rules now names every destination account, or refuses a question too long to show.

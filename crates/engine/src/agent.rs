@@ -1737,14 +1737,13 @@ fn rule_onto_servers(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>, o
     }
 }
 
-/// The servers of `accounts`, as a question names them: at most three, and how many more.
+/// The servers of `accounts`, as a question names them in full.
 fn servers_named(s: &Session, accounts: &[Id]) -> String {
-    let named: Vec<String> =
-        accounts.iter().take(3).map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| clip(&a.email, 80))).collect();
-    match accounts.len().saturating_sub(3) {
-        0 => named.join(", "),
-        more => format!("{} and {more} more", named.join(", ")),
-    }
+    accounts
+        .iter()
+        .map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| clip(&a.email, 80)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The accounts whose new mail a change to the Safe or Blocked Senders lets through to the rules,
