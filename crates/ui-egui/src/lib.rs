@@ -4251,6 +4251,8 @@ impl MailApp {
                     self.graph_tokens.remove(&account);
                     self.jmap_refused.remove(&account);
                     self.ews_refused.remove(&account);
+                    self.ews_certificate.remove(&account);
+                    self.ews_signed_in.remove(&account);
                 } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
                     self.outgoing_passwords.remove(&account);
                 }
