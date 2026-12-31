@@ -141,7 +141,8 @@ fn large_requests_are_bounded_each_and_together() {
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let (tx, total) = (tx.clone(), counted.clone());
-            std::thread::spawn(move || serve(stream, tx, egui::Context::default(), KEY, FIRST_REQUEST, false, &total));
+            let waits = Waits { first: FIRST_REQUEST, answer: ANSWER_WAIT };
+            std::thread::spawn(move || serve(stream, tx, egui::Context::default(), KEY, waits, false, &total));
         }
     });
     let part = "x".repeat(90 << 20);

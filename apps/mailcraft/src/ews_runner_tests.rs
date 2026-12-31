@@ -63,8 +63,8 @@ fn a_run_without_a_certificate_problem_is_left_as_it_was_and_a_piece_under_way_i
 #[test]
 fn a_download_whose_sign_in_could_not_be_had_refuses_no_password() {
     let refused = GraphFetchResult { auth_refused: true, ..Default::default() };
-    assert!(settled_fetch(refused.clone(), None, None).auth_refused);
-    let told = settled_fetch(refused, None, Some(AuthProblem::NtlmFailed));
+    assert!(settled_fetch(refused.clone(), None, None, None).auth_refused);
+    let told = settled_fetch(refused, None, None, Some(AuthProblem::NtlmFailed));
     assert!(!told.auth_refused && told.errors.len() == 1);
 }
 
