@@ -143,7 +143,6 @@ pub(crate) fn servers_in(v: &Value) -> String {
         .accounts
         .iter()
         .filter(|a| a.kind.has_server())
-        .take(10)
         .map(|a| format!("{} ({})", a.email.chars().take(80).collect::<String>(), super::account::connects_text(a)))
         .collect();
     if accounts.is_empty() { "no account connects to a server".to_string() } else { format!("accounts connect to {}", accounts.join("; ")) }

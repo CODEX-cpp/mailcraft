@@ -4046,7 +4046,6 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .accounts
                 .iter()
                 .filter(|a| a.kind.has_server())
-                .take(10)
                 .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::connects_text(a)))
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
