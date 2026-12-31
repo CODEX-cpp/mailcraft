@@ -14,15 +14,16 @@ use crate::{Id, Message};
 /// They are two copies of one message by their Message-ID and who it is from; one in Sent Items and
 /// one that isn't: any others that say the same id are as they come.
 pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message) -> bool) -> HashSet<Id> {
-    let sent: HashMap<&str, &Message> =
-        of.iter().filter(|m| !m.message_id.is_empty() && !m.draft && sent.contains(&m.folder)).map(|m| (m.message_id.as_str(), *m)).collect();
+    let key = |m: &Message| (m.message_id.clone(), m.account, m.from.email.to_ascii_lowercase());
+    let sent: HashMap<_, &Message> =
+        of.iter().filter(|m| !m.message_id.is_empty() && !m.draft && sent.contains(&m.folder)).map(|m| (key(m), *m)).collect();
     let mut out = HashSet::new();
     if sent.is_empty() {
         return out;
     }
     for arrived in of.iter().filter(|m| !m.draft) {
-        let Some(went) = sent.get(arrived.message_id.as_str()) else { continue };
-        if went.folder == arrived.folder || went.account != arrived.account || !went.from.same_mailbox(&arrived.from) {
+        let Some(went) = sent.get(&key(arrived)) else { continue };
+        if went.folder == arrived.folder {
             continue;
         }
         if !kept(went) {

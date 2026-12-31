@@ -394,3 +394,16 @@ fn another_message_with_the_id_of_a_sent_one_is_not_taken_for_its_copy() {
     let thread = s.conversation(q_here);
     assert!(thread.contains(&a_sent) && thread.contains(&other), "{thread:?}");
 }
+
+/// Somebody else's message with the same id in Sent Items doesn't keep the pair apart.
+#[test]
+fn a_sent_message_of_another_sender_with_the_same_id_keeps_no_pair_apart() {
+    let (mut s, [_, q_here, a_sent, a_here]) = to_oneself();
+    let mut other = s.mailbox.message(a_sent).unwrap().clone();
+    other.from.email = "someone@elsewhere.example".into();
+    other.id = 0;
+    let other = s.mailbox.add_message(other).unwrap();
+    run(&mut s, "folder.select", json!({"kind": "inbox"}));
+    let thread = s.conversation(a_here);
+    assert!(thread.contains(&q_here) && thread.contains(&other) && !thread.contains(&a_sent), "{thread:?}");
+}

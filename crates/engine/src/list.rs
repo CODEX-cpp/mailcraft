@@ -676,7 +676,7 @@ pub(crate) fn listing(
             let sent = mb.sent_folders();
             for row in out.iter_mut().filter(|r| !r.others.is_empty()) {
                 let all: Vec<&Message> = row.members.iter().chain(&row.others).filter_map(|id| mb.message(*id)).collect();
-                let members = &row.members;
+                let members: HashSet<Id> = row.members.iter().copied().collect();
                 let twice = mailcraft_model::second_copies(&sent, &all, |m| members.contains(&m.id));
                 row.others.retain(|id| !twice.contains(id));
             }
