@@ -2080,7 +2080,8 @@ fn make_dir(dir: &Path) -> std::io::Result<()> {
 /// that can't be told, or when something on the way there from `root` (itself among it) isn't a folder
 /// of its own.
 pub(crate) fn kind_within(root: &Path, path: &Path) -> std::io::Result<Option<fs::FileType>> {
-    let steps: Vec<&Path> = path.ancestors().take_while(|step| step.starts_with(root)).collect();
+    let is_below = path.strip_prefix(root).is_ok_and(|below| below.components().all(|step| matches!(step, std::path::Component::Normal(_))));
+    let steps: Vec<&Path> = path.ancestors().take_while(|step| is_below && step.starts_with(root)).collect();
     let mut kind: std::io::Result<Option<fs::FileType>> = Err(std::io::Error::other("it isn't in that folder"));
     for step in steps.into_iter().rev() {
         if matches!(&kind, Ok(Some(on_the_way)) if !on_the_way.is_dir()) {

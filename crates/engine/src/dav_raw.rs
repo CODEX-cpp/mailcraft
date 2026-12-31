@@ -308,9 +308,11 @@ pub(crate) fn linked_place(root: &Path) -> Option<PathBuf> {
 }
 
 /// Makes the folder `dir`, which is `root` or in it, and those on the way: each a folder of its own, looked
-/// at before anything is made and after.
+/// at before anything is made and after. Not the folder `root` is in: with that gone (moved, or on a drive that
+/// isn't there) one of its name would be taken for it.
 fn make_within(root: &Path, dir: &Path) -> std::io::Result<()> {
     if !folder_within(root, dir)? {
+        std::fs::metadata(root.parent().filter(|at| !at.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
         crate::store::create_private_dir_all(dir)?;
         folder_within(root, dir)?;
     }
@@ -958,3 +960,7 @@ pub fn take_refused(mailbox_file: &Path) -> Refusals {
         more: pending.more.remove(mailbox_file).map(|more| more.into_iter().collect()).unwrap_or_default(),
     }
 }
+
+#[cfg(test)]
+#[path = "dav_raw_tests.rs"]
+mod tests;
