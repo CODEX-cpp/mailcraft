@@ -250,6 +250,9 @@ impl MailApp {
             }
             Err(e) => {
                 log::warn!("the copy of the mailbox before the switch to Microsoft Graph couldn't be written: {e}");
+                mailcraft_engine::cmd::graph_switch::call_off(&mut self.session, c.account);
+                // (Asked again the next time the program runs, or when the owner likes.)
+                self.graph_switch_shown.insert(c.account);
                 let why = mailcraft_engine::cmd::graph_switch::copy_failed(&e);
                 self.status(fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)]));
             }

@@ -12,8 +12,8 @@
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
 //!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
 //!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
-//!    content beside it). Nothing is changed unless that worked: one file that would lack a text
-//!    or an attachment isn't written.
+//!    content beside it). Nothing is changed unless that worked: one file that would lack anything
+//!    a message keeps on disk isn't written (an encrypted one is, without it).
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
 //!    through Graph; nothing is told to any server. The Return times of snoozed mail are kept for
@@ -159,6 +159,17 @@ pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, M
         a.graph_switch = GraphSwitch::NotAsked;
     }
     Ok((target, copy))
+}
+
+/// The copy for `account` couldn't be written: a switch that had waited for its IMAP server doesn't go
+/// on waiting for it, as the server isn't why. Its owner is asked again.
+pub fn call_off(s: &mut Session, account: Id) {
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && a.graph_switch == GraphSwitch::Switching
+    {
+        a.graph_switch = GraphSwitch::NotAsked;
+        s.mailbox_changed();
+    }
 }
 
 /// Why nothing changed, when the copy couldn't be written.

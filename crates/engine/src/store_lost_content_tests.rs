@@ -1125,6 +1125,7 @@ fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
         let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
         assert!(e.contains("so nothing was changed") && e.contains(&format!("\"{}\"", m.subject)), "{e}");
         assert!(s.mailbox.accounts[0].on_imap_with_microsoft() && s.mailbox.messages.len() == mb.messages.len());
+        assert_eq!(s.mailbox.accounts[0].graph_switch, mb.accounts[0].graph_switch);
         assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
         // There again, the switch goes on, with all of it in the backup.
         fs::rename(&aside, &blob).unwrap();
@@ -1151,4 +1152,34 @@ fn mail_that_waits_to_be_downloaded_again_does_not_stop_a_switch_to_graph() {
     let read = crate::io::read_mailbox(&fs::read(r["backup"].as_str().unwrap()).unwrap()).unwrap();
     assert!(asked(&read, text) && asked(&read, file));
     assert_eq!(read.messages.values().filter(|m| m.unfetched).count(), 2);
+}
+
+/// The mailbox goes on while its copy is written, on a thread of its own: what is taken out of it and
+/// saved meanwhile is in the copy as it was when the switch was asked for (#3336 review).
+#[test]
+fn what_goes_while_the_backup_is_written_is_still_in_it() {
+    let mb = on_microsoft_imap(24);
+    let (text, file) = text_and_file(&mb);
+    let tmp = Temp::new("graph-backup-meanwhile");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    let (target, copy) = crate::cmd::graph_switch::prepare_backup(&s, s.mailbox.accounts[0].id).unwrap();
+    let writing = being_copied(&path);
+    let kept: Vec<_> = [text, file].iter().flat_map(|id| kept_refs(s.mailbox.message(*id).unwrap())).collect();
+    for id in [text, file] {
+        s.mailbox.messages.remove(&id);
+    }
+    // (As mail outside the mail to keep offline goes, and an account's that is removed: at once.)
+    assert_eq!(forget_when_saved(&path, 1, kept.iter().copied()), 0);
+    save(&path, &s.mailbox).unwrap();
+    assert_eq!(forget_due(&path, 1).removed, 0);
+    assert_eq!(sweep(&path, Duration::ZERO).unwrap().removed, 0);
+    clear_cache();
+    save_copy(&path, &target, &copy).unwrap();
+    assert!(crate::io::read_mailbox(&fs::read(&target).unwrap()).unwrap() == mb);
+    // The copy written, they go with the next save.
+    drop((writing, copy));
+    assert!(forget_due(&path, 2).removed > 0);
 }

@@ -356,10 +356,14 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
 /// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is: one
 /// self-contained file, or, of an encrypted mailbox, another encrypted with the same key (its
 /// content in a folder beside it), so that the copy gives nothing away. What `mailbox` keeps outside
-/// memory is read from beside `from` as it is written. One file that would lack any of it is an
-/// error that names the message, and isn't written; a message that waits to be downloaded again
-/// ([`Message::unfetched`]) is in it as it is.
+/// memory is read from beside `from` as it is written, and nothing is removed there meanwhile.
+///
+/// One file that would lack any of it (a text, an attachment, the hidden text or the header lines of
+/// a message) is an error that names the message, and isn't written; a message that waits to be
+/// downloaded again ([`Message::unfetched`]) is in it as it is. An encrypted one is written without
+/// what can't be read, and doesn't say so.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
+    let _reading = being_copied(from);
     if vault_of(&resolve(from))?.is_none() {
         // (A session of its own reads it: the window's isn't on this thread.)
         let mut s = crate::Session::new(mailbox.clone());
@@ -382,6 +386,24 @@ pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, Strin
     // (What is missing here is missing there: named, and unavailable. It is no reason to have no copy.)
     lock(&shared(to).state).named_before.extend(kept_on_disk(mailbox).iter().map(|r| r.hash));
     save(to, mailbox).map(|saved| saved.bytes)
+}
+
+/// The mailbox at a path is being copied, until this is dropped ([`being_copied`]).
+struct BeingCopied(Arc<Shared>);
+
+impl Drop for BeingCopied {
+    fn drop(&mut self) {
+        self.0.copying.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// While the answer is held, nothing the mailbox at `path` keeps on disk is removed: a copy of it is
+/// read from there, as it was when that began, and the mailbox may be changed and saved meanwhile.
+/// What was due to go does with the first save after it.
+fn being_copied(path: &Path) -> BeingCopied {
+    let shared = shared(path);
+    shared.copying.fetch_add(1, Ordering::Relaxed);
+    BeingCopied(shared)
 }
 
 /// Held to read by whatever writes a part of a mailbox outside a save (content written ahead, a
@@ -1278,6 +1300,8 @@ struct Shared {
     /// ([`keep_held`]): a sweep leaves the content they keep on disk alone, as it does for [`Pins`].
     /// Apart from `state`, so that holding one never waits for a save being written.
     held: Mutex<Pins>,
+    /// How many copies of the mailbox are being written from what is beside it ([`being_copied`]).
+    copying: AtomicUsize,
     /// How far the save holding `state` has got: read without that lock, which a save holds
     /// from start to end.
     progress: Progress,
@@ -5410,6 +5434,9 @@ fn named_now(st: &State, file: &Path) -> Option<(HashSet<Digest>, bool)> {
 /// ([`forget_when_saved`]) that nothing names any more is removed from disk now. What was removed.
 pub fn forget_due(path: &Path, rev: u64) -> Swept {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Swept::default();
+    }
     let due_refs: Vec<Ref> = {
         let mut forgetting = lock(&shared.forgetting);
         let due = forgetting.iter().filter(|(at, _)| *at <= rev).map(|(_, r)| *r).collect();
@@ -5479,6 +5506,9 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
 /// file in this form nothing is removed, and nothing that isn't recognisably ours ever is.
 pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Ok(Swept::default());
+    }
     let mut st = lock(&shared.state);
     st.swept = Some(Instant::now());
     let file = resolve(path);

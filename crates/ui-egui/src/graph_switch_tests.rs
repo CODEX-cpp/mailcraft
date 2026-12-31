@@ -417,6 +417,36 @@ fn a_copy_that_cant_be_written_leaves_the_account_on_imap() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One that had waited for its server isn't left waiting for it: the server was reached (#3336 review).
+#[test]
+fn a_copy_that_cant_be_written_ends_a_switch_that_waited() {
+    let (mut app, account, dir) = app("copy-fails-waited");
+    app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+    app.services.sync = Some(Box::new(|req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    h.run_steps(4);
+    let (_, _, tx) = pending.lock().unwrap().take().expect("nothing waits any more: it goes ahead by itself");
+    tx.send(Err("part of the message \"Figures\" can't be read".into())).unwrap();
+    h.run_steps(6);
+    assert!(status(&h).contains("part of the message \"Figures\" can't be read"), "{}", status(&h));
+    assert_eq!(page(&h), None);
+    let a = h.state().session.mailbox.account(account).unwrap();
+    assert_eq!((a.on_imap_with_microsoft(), a.graph_switch), (true, GraphSwitch::NotAsked));
+    // The next Send/Receive doesn't write another; asked for by its owner, it is the first question.
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    h.run_steps(6);
+    assert!(pending.lock().unwrap().is_none());
+    h.state_mut().execute("ui.graphSwitch", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(!super::waiting_wording("owner@contoso.example", 0).iter().any(|line| says(&h, line)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A run whose mail came a piece at a time, as every run of the desktop host's does, ended
 /// without a word in the log that the mail didn't come: it did, before the job's own answer.
 #[test]
