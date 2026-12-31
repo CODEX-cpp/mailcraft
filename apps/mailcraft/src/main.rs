@@ -61,6 +61,7 @@ mod drag_out;
 mod ews_archive_exists_tests;
 #[cfg(test)]
 mod ews_archive_flow;
+mod ews_known_sign_in;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]

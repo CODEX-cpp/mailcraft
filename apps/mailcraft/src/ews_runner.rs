@@ -16,6 +16,10 @@
 //! words ([`AuthProblem`]) and nothing is retried. A challenge the server sent is never shown or
 //! logged.
 //!
+//! **A refusal** of a sign-in this server took before is tried once more on a new connection, before
+//! the run says that the password was turned down ([`crate::ews_known_sign_in`], which says why
+//! nobody is locked out by that, and what a run does that is refused while another one tries).
+//!
 //! **A connection that closes** is opened again and signed in again, but only for a request that
 //! is the same however often it is made (a read, a set of a property): a request that makes or
 //! sends something (`HttpRequest::is_repeatable` is false) whose answer was lost after it went out
@@ -69,6 +73,7 @@ use mailcraft_ui_egui::ews_calendar::EwsCalendarJob;
 use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 
 use crate::download_places::{Place, Places};
+use crate::ews_known_sign_in::{Asked, Next, Refusal, SignIns, Trial, Waiting};
 
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
@@ -116,6 +121,15 @@ struct SignIn {
     /// The held connection is the first request's, which has not signed in yet: the NTLM sign-in
     /// goes on it, so that a run shakes hands with the server once, not twice.
     unsigned: bool,
+    /// The held connection was opened for the one more try of a refused sign-in: no other takes its
+    /// place, whose certificate nobody looked at.
+    no_other: bool,
+    /// The server took the sign-in of the request made last: the head of a 200 came, whatever became
+    /// of its body, to a request that carried the sign-in itself. (One on a connection signed in
+    /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
+    taken: bool,
+    /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
+    certificate: Option<Vec<u8>>,
 }
 
 /// One HTTPS exchange after another with the server of one account.
@@ -141,6 +155,14 @@ pub(crate) struct Transport {
     /// the one it has.
     places: Option<Places>,
     place: Mutex<Option<Place>>,
+    /// The sign-ins servers took before.
+    known: Arc<SignIns>,
+    /// How the one more try ends that this run was refused beside, or made itself.
+    waiting: Mutex<Waiting>,
+    /// The certificates that connections show, one after another, the last one from then on: the
+    /// loopback server has none.
+    #[cfg(test)]
+    shows: Mutex<Vec<Vec<u8>>>,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -167,7 +189,39 @@ impl Transport {
             stop: None,
             places: None,
             place: Mutex::new(None),
+            known: crate::ews_known_sign_in::of_this_run(),
+            waiting: Mutex::default(),
+            #[cfg(test)]
+            shows: Mutex::default(),
         }
+    }
+
+    /// What stands for the certificate shown on a connection to `url`: its `hash`, nothing for a
+    /// connection to this machine that has none, `None` for a certificate that can't be told by one.
+    fn shown(&self, url: &str, hash: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        #[cfg(test)]
+        {
+            let mut shows = self.shows.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(first) = shows.first().cloned() {
+                if shows.len() > 1 {
+                    shows.remove(0);
+                }
+                return Some(first);
+            }
+        }
+        if url.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://")) { hash } else { Some(Vec::new()) }
+    }
+
+    /// [`Transport::shown`] of `connection`.
+    fn certificate_of(&self, connection: &Connection, url: &str) -> Option<Vec<u8>> {
+        self.shown(url, connection.end_point_hash())
+    }
+
+    /// For `account`: what a run of it waited to hear of its sign-in, its next one hears.
+    #[must_use]
+    pub(crate) fn of_account(mut self, account: mailcraft_model::Id) -> Self {
+        self.waiting = Mutex::new(Waiting::of(account));
+        self
     }
 
     /// With what calls the run off: once it is set, the answer that carries a whole message is given
@@ -250,6 +304,11 @@ impl Transport {
         let _ = self.asked.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
     }
 
+    /// The account's owner is told that the password was turned down, and asked for it.
+    pub(crate) fn told(&self) {
+        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).told(&self.known);
+    }
+
     /// Why the sign-in could not be had, when that stopped the run.
     pub(crate) fn auth_problem(&self) -> Option<AuthProblem> {
         *self.auth_problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -286,36 +345,165 @@ impl Transport {
     }
 
     /// One request on a connection of its own (no sign-in held): with the request's own credential
-    /// (Basic), or with none.
-    fn alone(&self, request: &HttpRequest, with_credential: bool) -> Result<mailcraft_net::https::Response, TransportError> {
-        self.alone_with(request, with_credential, request.body())
-    }
-
-    /// [`Transport::alone`] with `body` in place of the request's own.
-    fn alone_with(&self, request: &HttpRequest, with_credential: bool, body: &[u8]) -> Result<mailcraft_net::https::Response, TransportError> {
+    /// (Basic), or with none. `on_head` as [`mailcraft_net::https::send_heard`] has it.
+    fn alone(
+        &self,
+        request: &HttpRequest,
+        with_credential: bool,
+        on_head: &mut dyn FnMut(u16, Option<Vec<u8>>),
+    ) -> Result<mailcraft_net::https::Response, TransportError> {
         let authorization = with_credential.then(|| request.field("authorization")).flatten();
         let fields = Self::fields(request, authorization);
         let ask = mailcraft_net::https::Request {
             method: request.method().as_str(),
             url: request.url(),
             fields: &fields,
-            body,
+            body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
         let answer = if request.carries_whole_message() {
-            mailcraft_net::https::send_heard(&ask, patience_for(request), &|| self.take_place(), &|| self.stopped())
+            mailcraft_net::https::send_heard(&ask, patience_for(request), &|| self.take_place(), &|| self.stopped(), on_head)
         } else {
-            mailcraft_net::https::send(&ask)
+            mailcraft_net::https::send_told(&ask, patience_for(request), on_head)
         };
         answer.map_err(|error| self.judged_for(error, request))
     }
 
+    /// `ask`, which is `request` made ready, on `connection`: in its place and called off with the run
+    /// when a whole message comes with it. `on_head` as [`Connection::send_told`] has it.
+    fn on_connection(
+        &self,
+        connection: &mut Connection,
+        ask: &mailcraft_net::https::Request<'_>,
+        request: &HttpRequest,
+        on_head: &mut dyn FnMut(u16),
+    ) -> Result<mailcraft_net::https::Response, NetError> {
+        if request.carries_whole_message() {
+            connection.send_heard(ask, patience_for(request), &|| self.take_place(), &|| self.stopped(), on_head)
+        } else {
+            connection.send_told(ask, on_head)
+        }
+    }
+
+    /// `request` signed in with Basic, on a connection of its own.
+    fn over_basic(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        state.certificate = None;
+        self.alone(request, true, &mut |status, hash| {
+            (state.certificate, state.taken) = (self.shown(request.url(), hash), status == 200);
+        })
+        .map(Self::response)
+    }
+
+    /// One request, signed in. A refusal is tried once more when this server took the sign-in before.
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        let settles = match self.next(&asked) {
+            Next::Send => None,
+            Next::Settle(trial) => Some(trial),
+            Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
+            Next::Wait => return Err(TransportError::Unreachable),
+        };
+        let answer = self.send_once(&mut state, request);
+        if let Some(trial) = settles {
+            self.over(trial, &state, &answer);
+            return answer;
+        }
+        if let Some(certificate) = state.certificate.as_deref().filter(|_| state.taken) {
+            self.known.taken(&asked, certificate);
+        }
+        let answer = answer?;
+        if answer.status() != 401 {
+            return Ok(answer);
+        }
+        let basic = state.scheme != Some(Scheme::Ntlm);
+        let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
+        self.send_again(&mut state, request, trial, answer)
+    }
+
+    /// What goes for `asked`, before anything of it is sent.
+    fn next(&self, asked: &Asked) -> Next {
+        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(&self.known, asked)
+    }
+
+    /// `trial` was answered with `answer`, which may say nothing of the password.
+    fn over(&self, trial: Trial, state: &SignIn, answer: &Result<HttpResponse, TransportError>) {
+        if state.taken {
+            trial.taken(state.certificate.as_deref());
+        } else if self.auth_problem().is_none() && answer.as_ref().is_ok_and(|answer| answer.status() == 401) {
+            trial.refused();
+        }
+    }
+
+    /// The one more try of a request answered 401 on a connection that showed `certificate`, if it
+    /// is to be had; `None` when the refusal counts. A refusal that says nothing (another run is
+    /// trying the same sign-in) is no answer. Either way nothing more is sent before it is known how
+    /// the try ended.
+    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
+        if self.auth_problem().is_some() {
+            return Ok(None);
+        }
+        let refusal = self.known.refused(asked, certificate, basic, Instant::now());
+        if !matches!(refusal, Refusal::Counts) {
+            self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(&self.known, asked);
+        }
+        match refusal {
+            Refusal::Counts => Ok(None),
+            // (The server did nothing with the request.)
+            Refusal::Unclear => Err(TransportError::Unreachable),
+            Refusal::TryOnce(trial) => {
+                log::info!("exchange: a sign-in this server took before was refused; it is tried once more on a new connection");
+                Ok(Some(trial))
+            }
+        }
+    }
+
+    /// `request`, which the server answered with the 401 `refused` and so did nothing with, once more
+    /// on a new connection, signed in anew. Nothing goes to a server that shows another certificate.
+    fn send_again(&self, state: &mut SignIn, request: &HttpRequest, trial: Trial, refused: HttpResponse) -> Result<HttpResponse, TransportError> {
+        state.connection = None;
+        // (Its place goes back before it connects, as for any connection made again: with only so
+        // many, waiting for one while holding one could be waiting for itself.)
+        self.leave_place();
+        if self.stopped() {
+            return Err(TransportError::Aborted);
+        }
+        let mut connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+        let certificate = self.certificate_of(&connection, request.url());
+        if !trial.same_server(certificate.as_deref()) {
+            trial.refused();
+            return Ok(refused);
+        }
+        let answer = if state.scheme == Some(Scheme::Ntlm) {
+            // (As the first request's connection: not signed in yet.)
+            state.connection = Some(connection);
+            (state.unsigned, state.no_other) = (true, true);
+            let answer = self.over_ntlm(state, request);
+            state.no_other = false;
+            answer
+        } else {
+            let fields = Self::fields(request, request.field("authorization"));
+            let ask = mailcraft_net::https::Request {
+                method: request.method().as_str(),
+                url: request.url(),
+                fields: &fields,
+                body: request.body(),
+                max_response: request.max_response_bytes(),
+                trusted: &self.trusted,
+            };
+            let answer = self.on_connection(&mut connection, &ask, request, &mut |status| state.taken = status == 200);
+            answer.map(Self::response).map_err(|error| self.judged_for(error, request))
+        };
+        self.over(trial, state, &answer);
+        answer
+    }
+
+    fn send_once(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        state.taken = false;
         match state.scheme {
-            Some(Scheme::Basic) => self.alone(request, true).map(Self::response),
-            Some(Scheme::Ntlm) => self.over_ntlm(&mut state, request),
+            Some(Scheme::Basic) => self.over_basic(state, request),
+            Some(Scheme::Ntlm) => self.over_ntlm(state, request),
             None => {
                 // The first request goes with no credential: the server says how to sign in. It goes
                 // with no body (a message being sent is not uploaded to be turned away, and then
@@ -336,18 +524,18 @@ impl Transport {
                 let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
-                    return self.alone(request, true).map(Self::response);
+                    return self.over_basic(state, request);
                 }
                 match auth::choose(&answer.challenges) {
                     Ok(Scheme::Basic) => {
                         state.scheme = Some(Scheme::Basic);
-                        self.alone(request, true).map(Self::response)
+                        self.over_basic(state, request)
                     }
                     Ok(Scheme::Ntlm) => {
                         state.scheme = Some(Scheme::Ntlm);
                         state.connection = Some(probe);
                         state.unsigned = true;
-                        self.over_ntlm(&mut state, request)
+                        self.over_ntlm(state, request)
                     }
                     Err(error) => {
                         self.note(match error {
@@ -365,12 +553,14 @@ impl Transport {
     /// A connection signed in with NTLM (its three legs), and the third leg's credential, which
     /// the first request on it carries: `held`, the first request's connection when it is still open,
     /// or a new one. `Err(answer)` is what the run takes for the answer when the
-    /// server said something else than a challenge, or the sign-in could not be completed.
+    /// server said something else than a challenge, or the sign-in could not be completed. With
+    /// `no_other`, a `held` connection that turns out to be closed is a failure.
     fn ntlm_open(
         &self,
         credentials: &NtlmCredentials,
         request: &HttpRequest,
         mut held: Option<Connection>,
+        no_other: bool,
     ) -> Result<Result<(Connection, Secret), HttpResponse>, TransportError> {
         let (connection, signed) = loop {
             let reused = held.is_some();
@@ -404,7 +594,7 @@ impl Transport {
             // The first request's connection was closed by a server or proxy that said nothing of it
             // (no `Connection: close`): the sign-in legs have no body, so nothing of the request went
             // out, and a new connection signs in once more, whatever the request is.
-            if reused && matches!(&signed, Err(ntlm::SignInError::Exchange(error)) if mailcraft_net::https::is_closed(error)) {
+            if reused && !no_other && matches!(&signed, Err(ntlm::SignInError::Exchange(error)) if mailcraft_net::https::is_closed(error)) {
                 continue;
             }
             break (connection, signed);
@@ -436,18 +626,73 @@ impl Transport {
         on_data: &mut dyn FnMut(&[u8]) -> bool,
     ) -> Result<HttpResponse, TransportError> {
         self.count_request();
+        let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        match self.next(&asked) {
+            Next::Send => {}
+            Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
+            // (A stream is never the first request, which alone may settle it.)
+            Next::Settle(_) | Next::Wait => return Err(TransportError::Unreachable),
+        }
+        // (Taken when the answer begins: it may go on for half an hour.)
+        let mut taken = |certificate: Option<&[u8]>| {
+            if let Some(certificate) = certificate {
+                self.known.taken(&asked, certificate);
+            }
+        };
+        let (answer, certificate) = self.stream_once(request, None, poll, total, stop, &mut taken, on_data)?;
+        if answer.status() != 401 {
+            return Ok(answer);
+        }
+        let basic = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme != Some(Scheme::Ntlm);
+        let Some(trial) = self.one_more(&asked, certificate.as_deref(), basic)? else { return Ok(answer) };
+        let connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+        if !trial.same_server(self.certificate_of(&connection, request.url()).as_deref()) {
+            trial.refused();
+            return Ok(answer);
+        }
+        let mut trial = Some(trial);
+        let mut taken = |certificate: Option<&[u8]>| {
+            if let Some(trial) = trial.take() {
+                trial.taken(certificate);
+            }
+        };
+        let (again, _) = self.stream_once(request, Some(connection), poll, total, stop, &mut taken, on_data)?;
+        if let Some(trial) = trial.filter(|_| again.status() == 401 && self.auth_problem().is_none()) {
+            trial.refused();
+        }
+        Ok(again)
+    }
+
+    /// [`Transport::stream`], once: on `held`, a new connection not signed in yet, or one of its own.
+    /// `taken` is told once that the server took the sign-in, as soon as the head of a `200` has come, with
+    /// the certificate of the connection, which comes back beside the answer too.
+    #[allow(clippy::too_many_arguments)]
+    fn stream_once(
+        &self,
+        request: &HttpRequest,
+        held: Option<Connection>,
+        poll: Duration,
+        total: Duration,
+        stop: &dyn Fn() -> bool,
+        taken: &mut dyn FnMut(Option<&[u8]>),
+        on_data: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<(HttpResponse, Option<Vec<u8>>), TransportError> {
         let scheme = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme;
         let (mut connection, third) = match scheme {
-            Some(Scheme::Basic) => (Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?, None),
+            Some(Scheme::Basic) => match held {
+                Some(connection) => (connection, None),
+                None => (Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?, None),
+            },
             Some(Scheme::Ntlm) => {
                 let Some(credentials) = &self.ntlm else { return Err(TransportError::Other) };
-                match self.ntlm_open(credentials, request, None)? {
+                match self.ntlm_open(credentials, request, held, true)? {
                     Ok((connection, secret)) => (connection, Some(secret)),
-                    Err(answer) => return Ok(answer),
+                    Err(answer) => return Ok((answer, None)),
                 }
             }
             None => return Err(TransportError::Other),
         };
+        let certificate = self.certificate_of(&connection, request.url());
         let authorization = third.as_ref().map(Secret::expose).or_else(|| request.field("authorization"));
         let fields = Self::fields(request, authorization);
         let ask = mailcraft_net::https::Request {
@@ -458,11 +703,18 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        connection.send_streaming(&ask, poll, total, stop, on_data).map(Self::response).map_err(|error| {
+        // (Not with its first bytes: they may be long in coming, or never come.)
+        let mut head = |status: u16| {
+            if status == 200 {
+                taken(certificate.as_deref());
+            }
+        };
+        let answer = connection.send_streaming(&ask, poll, total, stop, &mut head, on_data).map(Self::response).map_err(|error| {
             // A wait that `stop` ended, or that ran out its time, is the caller's own doing: no word of the server's,
             // and nothing to warn of.
             if mailcraft_net::https::is_too_slow(&error) { TransportError::Other } else { self.judged_for(error, request) }
-        })
+        })?;
+        Ok((answer, certificate))
     }
 
     /// A request on the held connection, opened and signed in when there is none. A connection that
@@ -484,12 +736,18 @@ impl Transport {
             let fresh = probe || !open;
             let mut third: Option<Secret> = None;
             if fresh {
-                state.unsigned = false;
+                (state.unsigned, state.certificate) = (false, None);
                 let held = state.connection.take().filter(|_| probe);
-                match self.ntlm_open(credentials, request, held)? {
+                match self.ntlm_open(credentials, request, held, state.no_other)? {
                     Ok((connection, secret)) => {
                         third = Some(secret);
+                        state.certificate = self.certificate_of(&connection, request.url());
                         state.connection = Some(connection);
+                        // (Called off while it signed in: the message isn't asked for, whether or
+                        // not the connection could still carry the request.)
+                        if request.carries_whole_message() && self.stopped() {
+                            return Err(TransportError::Aborted);
+                        }
                     }
                     // That answer is the run's.
                     Err(answer) => return Ok(answer),
@@ -505,11 +763,7 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            let answer = if request.carries_whole_message() {
-                connection.send_heard(&ask, patience_for(request), &|| self.take_place(), &|| self.stopped())
-            } else {
-                connection.send(&ask)
-            };
+            let answer = self.on_connection(connection, &ask, request, &mut |status| state.taken = third.is_some() && status == 200);
             match answer {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
@@ -821,7 +1075,7 @@ pub(crate) fn run_mail_following(
         Ok(client) => client,
         Err(why) => return emit(mailcraft_ews::failed_run(request, why)),
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let mut lap = Lap::start(transport.requests_asked());
     crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
@@ -830,6 +1084,9 @@ pub(crate) fn run_mail_following(
         // How it signed in: File › Info says so.
         if let Some(scheme) = transport.scheme_name() {
             scheme.clone_into(&mut piece.signed_in_with);
+        }
+        if piece.auth_refused {
+            transport.told();
         }
         emit(piece);
     }));
@@ -859,14 +1116,20 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport =
-        Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password)).with_stop(cancel).with_places(places);
+    let transport = Transport::new(&request.trusted)
+        .of_account(request.account)
+        .with_ntlm(ntlm_key(&request.username, &request.email, password))
+        .with_stop(cancel)
+        .with_places(places);
     // (A busy server is waited out without a place.)
     let mut pause = |ms: u32| {
         transport.leave_place();
         wait(cancel, ms)
     };
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
+    // (No [`Transport::told`] for a sign-in refused here: a download doesn't ask the owner for the
+    // password. Taken as told, the next one would send the refused password again; the account's
+    // next run still has to hear of it, and asks.)
     settled_fetch(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem())
 }
 
@@ -930,7 +1193,7 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let run = crate::block_on::block_on(mailcraft_ews::automatic_replies(
         &client,
         &transport,
@@ -939,7 +1202,11 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
         cancel,
         &mut |ms| wait(cancel, ms.min(MOST_RESOLVE_WAIT_MS)),
     ));
-    auto_replies_result(out, request.change.is_some(), run, transport.problem().as_ref(), transport.auth_problem())
+    let out = auto_replies_result(out, request.change.is_some(), run, transport.problem().as_ref(), transport.auth_problem());
+    if out.auth_refused {
+        transport.told();
+    }
+    out
 }
 
 /// How a job of the automatic replies that failed begins its line: a change that never went, or
@@ -991,7 +1258,7 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     for text in request.texts.iter().take(MAX_RESOLVE_TEXTS) {
         let Some(lookup) = ResolveNames::new(text) else { continue };
         let mut tries = 0u8;
@@ -1018,6 +1285,9 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
             Err(error) => {
                 out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
                 out.error = Some(resolve_words(&error, transport.problem().as_ref(), transport.auth_problem()));
+                if out.auth_refused {
+                    transport.told();
+                }
                 return out;
             }
         }
@@ -1049,7 +1319,7 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     // Whether the account's own entry may still be looked up by its address, for its
     // organisation: when the address book was read without one (now, or the generation held,
     // which the server publishes still), or the server's own answer says it can't be had. Not
@@ -1071,6 +1341,11 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             let said = resolve_words(&error, transport.problem().as_ref(), transport.auth_problem());
             let why = said.split_once(": ").map_or(said.as_str(), |(_, why)| why);
             out.error = Some(format!("{LINE}: {why}"));
+            // (Nobody is asked for the password after a download nobody asked for: the account's
+            // next run still has to hear of it.)
+            if out.auth_refused && !request.quiet {
+                transport.told();
+            }
         }
         // (The server's own answer: asked again a day later, not a minute later.)
         Err(OabError::NotPublished) => {
@@ -1207,12 +1482,15 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
             };
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, request, cancel, &mut pause));
     let mut result = settled_directory(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem());
     if let Some(scheme) = transport.scheme_name() {
         scheme.clone_into(&mut result.signed_in_with);
+    }
+    if result.auth_refused {
+        transport.told();
     }
     result
 }
@@ -1220,3 +1498,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
 #[cfg(test)]
 #[path = "ews_runner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_stray_refusal_tests.rs"]
+mod stray_refusal_tests;
