@@ -210,19 +210,21 @@ impl Pieces {
                 true => "<div></div>\n",
                 false => "",
             };
-            if !seen.is_empty() {
-                // (What follows the first part is read twice, here and in the body: no more of it
-                // than the pane reads of a body.)
-                later = later.saturating_add(part.len());
-                let size = all.len().saturating_add(gap.len()).saturating_add(part.len());
-                if cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES {
-                    self.listed.push(piece.file);
-                    all_in = false;
-                    continue;
-                }
-            }
-            let blocks = html::counted(&part, &html::Env::default());
-            let mut shown = Shown::of(&blocks, part.len());
+            // (What follows the first part is read twice, here and in the body: no more of it than
+            // the pane reads of a body, whose pictures aren't counted with its text.)
+            let size = all.len().saturating_add(gap.len()).saturating_add(part.len());
+            let is_later = !seen.is_empty();
+            let fits = !is_later || !(cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES);
+            let read = fits.then(|| html::measured(&part)).filter(|(_, length)| {
+                later = later.saturating_add(if is_later { *length } else { 0 });
+                later <= html::MAX_INPUT
+            });
+            let Some((blocks, length)) = read else {
+                self.listed.push(piece.file);
+                all_in = false;
+                continue;
+            };
+            let mut shown = Shown::of(&blocks, length);
             shown.hidden = html::text_and_hidden(&part).1;
             shown.cut = cut || (piece.named && shown.cut);
             if any_text {
@@ -324,7 +326,7 @@ struct Shown {
 }
 
 impl Shown {
-    /// What is shown of a text of `length` bytes, read as `blocks`.
+    /// What is shown of a text of `length` bytes besides its pictures, read as `blocks`.
     fn of(blocks: &[html::Block], length: usize) -> Shown {
         let pictures = html::images(blocks).len().saturating_add(html::bg_pictures(blocks).len());
         let mut shown = Shown { pictures, ..Shown::default() };
@@ -336,7 +338,10 @@ impl Shown {
     /// What is shown of a part by itself: its HTML, or its text when it has none.
     fn of_part(html: Option<&str>, text: Option<&str>) -> Shown {
         match (html, text) {
-            (Some(html), _) => Shown::of(&html::counted(html, &html::Env::default()), html.len()),
+            (Some(html), _) => {
+                let (blocks, length) = html::measured(html);
+                Shown::of(&blocks, length)
+            }
             (None, text) => Shown::of(&html::text_blocks(text.unwrap_or_default()), text.map_or(0, str::len)),
         }
     }

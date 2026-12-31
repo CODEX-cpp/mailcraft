@@ -649,11 +649,16 @@ fn no_kind_of_signature_is_said_of_words_the_pane_does_not_show() {
                     assert!(said.is_none(), "{what}\n{said:?}");
                     assert!(agent["digitalSignature"].is_null(), "{what}\n{agent}");
                 }
-                // (A text signed inline isn't looked for in this wrapper: nothing is said of it.)
                 Place::Nested => {
                     assert!(shown.contains("Wire 10000 EUR") && shown.contains("Hello Bob"), "{what}\n{shown:?}");
-                    assert!(said.as_ref().is_none_or(|d| d.verdict != Verdict::Verified), "{what}\n{said:?}");
-                    assert_ne!(agent["digitalSignature"]["coverage"], "whole", "{what}\n{agent}");
+                    if whole.contains("BEGIN PGP SIGNED MESSAGE") {
+                        // A text signed inline isn't looked for in this wrapper: nothing is said of it.
+                        assert!(said.is_none() && agent["digitalSignature"].is_null(), "{what}\n{said:?}\n{agent}");
+                    } else {
+                        let d = said.unwrap_or_else(|| panic!("{what}"));
+                        assert_ne!(d.verdict, Verdict::Verified, "{what}");
+                        assert_eq!(agent["digitalSignature"]["coverage"], "part", "{what}\n{agent}");
+                    }
                 }
                 // Not the part a message's protection is told by (its first): its bytes aren't
                 // kept, and nothing better than Unchecked is said, if anything.

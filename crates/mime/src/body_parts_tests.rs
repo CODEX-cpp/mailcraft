@@ -352,6 +352,28 @@ fn a_part_whose_words_come_after_what_is_read_is_listed() {
     assert!(!m.body.text.contains("Tail"));
 }
 
+/// A picture written into a part isn't text: the pane reads that many bytes besides its pictures, and
+/// so does what is joined.
+#[test]
+fn a_large_picture_written_into_a_part_does_not_make_its_text_too_long() {
+    let picture = |text: &str| {
+        let data = "iVBORw0KGgoA".repeat(mailcraft_html::MAX_INPUT / 12 + 40_000);
+        format!("<div>{text}</div><img src=\"data:image/png;base64,{data}\">")
+    };
+    let long = "word ".repeat(mailcraft_html::MAX_INPUT / 5 + 10);
+    let of_exchange = |text: &str| named("text/html", "ATT00001.htm", "attachment", &picture(text));
+    for first in ["First", ""] {
+        // Beside another part, by itself (the first shows nothing), and with one more after it.
+        let m = read(&multi("mixed", "b", &[&plain(first), DOCX, &of_exchange("Second")]));
+        assert_eq!((shown(&m), names(&m)), (format!("{first} Second").trim().to_string(), vec!["plan.docx"]));
+        let m = read(&multi("mixed", "b", &[&plain(first), DOCX, &of_exchange("Second"), DOCX, &html("Third")]));
+        assert_eq!((shown(&m), names(&m)), (format!("{first} Second Third").trim().to_string(), vec!["plan.docx", "plan.docx"]));
+        // Too long without its picture, it is a file besides, as before.
+        let m = read(&multi("mixed", "b", &[&plain(first), DOCX, &of_exchange(&long)]));
+        assert_eq!(names(&m), ["plan.docx", "ATT00001.htm"]);
+    }
+}
+
 #[test]
 fn a_footer_is_not_taken_for_a_part_of_a_word() {
     let with = |said: &str| {
