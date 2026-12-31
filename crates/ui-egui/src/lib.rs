@@ -3639,6 +3639,7 @@ impl MailApp {
     /// input the user hasn't given yet opens its dialog; one that writes a file asks where (or, in
     /// the browser, downloads it); a failure shows in the status bar.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let params = mailcraft_engine::p::plain_numbers(params);
         // Cleared again in `execute`. A refusal said before that (another window's mailbox, a
         // message that can't be left) must not repeat an earlier command's words.
         self.last_error = None;
@@ -3984,6 +3985,7 @@ impl MailApp {
     /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let params = mailcraft_engine::p::plain_numbers(params);
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
         self.last_error = None;
