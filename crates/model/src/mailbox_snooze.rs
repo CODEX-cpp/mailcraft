@@ -481,10 +481,11 @@ impl Mailbox {
 
     /// The messages that stay in a Snoozed folder without a time as nothing says whose the one kept for
     /// their Message-ID is ([`KeptSnooze::unclear`]), and that the owner wasn't told of: one for each
-    /// Message-ID, each told of once.
-    pub fn unclear_snoozes(&mut self) -> Vec<Id> {
+    /// Message-ID, each told of once. And whether that was noted of any ([`KeptSnooze::told`]), also with
+    /// none to tell of: then the mailbox is to be saved.
+    pub fn unclear_snoozes(&mut self) -> (Vec<Id>, bool) {
         let untold = |k: &KeptSnooze| k.unclear && !k.told;
-        let mut found = Vec::new();
+        let (mut found, mut noted) = (Vec::new(), false);
         for account in self.accounts.iter().filter(|a| a.snoozes_kept.iter().any(untold)).map(|a| a.id).collect::<Vec<_>>() {
             let Some(snoozed) = self.snoozed_folder(account) else { continue };
             let mut first: HashMap<String, Id> = HashMap::new();
@@ -495,13 +496,13 @@ impl Mailbox {
             // (Told of before under that Message-ID: that said it.)
             let said: HashSet<String> = a.snoozes_kept.iter().filter(|k| k.told).map(|k| k.message_id.clone()).collect();
             for k in a.snoozes_kept.iter_mut().filter(|k| untold(k) && first.contains_key(&k.message_id)) {
-                k.told = true;
+                (k.told, noted) = (true, true);
                 found.extend(first.get(&k.message_id).filter(|_| !said.contains(&k.message_id)));
             }
         }
         found.sort_unstable();
         found.dedup();
-        found
+        (found, noted)
     }
 
     fn hand_on_snoozes(&mut self, account: Id, arrived: &[Id], is: fn(&KeptSnooze, &crate::Message) -> bool) -> usize {

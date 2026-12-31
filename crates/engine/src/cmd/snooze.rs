@@ -214,8 +214,8 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
     // download, and a walk through every message of a large mailbox at each one adds up.)
     s.due_rules.update(&s.mailbox.messages);
     let lang = s.interface_language;
-    let unclear = s.mailbox.unclear_snoozes();
-    if !unclear.is_empty() {
+    let (unclear, noted) = s.mailbox.unclear_snoozes();
+    if noted {
         s.mailbox_changed();
     }
     let of = |s: &Session, id: &Id, text: &str| {

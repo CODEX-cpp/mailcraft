@@ -528,6 +528,25 @@ fn a_time_kept_since_a_switch_that_is_unclear_is_told_of_once_too() {
 }
 
 #[test]
+fn a_second_unclear_time_of_a_message_id_told_of_is_noted_in_the_saved_mailbox() {
+    let (mut s, account, _) = graph();
+    told_otherwise(&mut s, account, true, true);
+    s.mailbox.forget_gone_with_folders(account);
+    let whole = |s: &mut Session| apply_graph_mail(s, GraphMailResult { whole: true, ..graph_piece(account) }).unwrap();
+    assert_eq!(whole(&mut s)["said"].as_array().map(Vec::len), Some(1));
+    // (The same message was snoozed to another time too.)
+    let kept = &mut s.mailbox.account_mut(account).unwrap().snoozes_kept;
+    let mut more = kept[0].clone();
+    (more.told, more.snooze.until) = (false, more.snooze.until + 60);
+    kept.push(more);
+    s.dirty = false;
+    let rev = s.rev();
+    assert!(whole(&mut s)["said"].is_null(), "told of already");
+    assert!(s.mailbox.account(account).unwrap().snoozes_kept.iter().all(|k| k.told));
+    assert!(s.dirty && s.rev() != rev, "it is saved");
+}
+
+#[test]
 fn a_snooze_refused_for_a_message_says_why_with_no_time_given() {
     let (mut s, _, m) = graph();
     s.mailbox.message_mut(m).unwrap().draft = true;
