@@ -1127,6 +1127,9 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
         wait(cancel, ms)
     };
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
+    // (No [`Transport::told`] for a sign-in refused here: a download doesn't ask the owner for the
+    // password. Taken as told, the next one would send the refused password again; the account's
+    // next run still has to hear of it, and asks.)
     settled_fetch(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem())
 }
 

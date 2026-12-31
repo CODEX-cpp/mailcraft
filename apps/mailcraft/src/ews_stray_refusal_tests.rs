@@ -8,7 +8,7 @@
 use std::sync::Barrier;
 
 use mailcraft_model::Id;
-use mailcraft_model::sync::{EwsDirectoryRequest, EwsResolveRequest};
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsFetchRequest, EwsResolveRequest};
 use serde_json::json;
 
 use super::*;
@@ -523,6 +523,38 @@ fn the_owner_is_told_of_an_address_book_turned_down_only_when_they_asked_for_it(
         server.misbehaves.lock().unwrap().changed = false;
         let went = whole_run(&server, 1);
         assert!(went.errors.is_empty() && !went.auth_refused, "{:?}", went.errors);
+    }
+}
+
+/// A message's download asks nobody for the password: once it was turned down, no download sends it
+/// again, and the account's next run is the one that asks for it.
+#[test]
+fn a_download_leaves_a_password_turned_down_for_the_next_run_to_ask_for() {
+    for mode in MODES {
+        let (server, trial) = while_another_tries(mode);
+        assert!(!whole_run(&server, 1).auth_refused);
+        trial.refused();
+        assert_eq!(refused(&server), 1);
+        let request = EwsFetchRequest {
+            account: 1,
+            email: "account1@example.org".into(),
+            url: server.url.clone(),
+            username: USER.into(),
+            ids: vec!["an-invented-id".into()],
+            ..Default::default()
+        };
+        for _ in 0..3 {
+            let went = run_fetch_with(&request, PASSWORD, &Arc::default(), &Places::of(1));
+            assert!(went.fetched.is_empty() && !went.offline && !went.errors.is_empty(), "{went:?}");
+        }
+        assert_eq!(refused(&server), 0, "nothing was sent for them");
+        assert!(whole_run(&server, 1).auth_refused, "the owner is asked");
+        assert_eq!(refused(&server), 0);
+        // The same password, typed again: right by now.
+        server.misbehaves.lock().unwrap().changed = false;
+        let went = whole_run(&server, 1);
+        assert!(went.errors.is_empty() && !went.auth_refused, "{:?}", went.errors);
+        assert!(!run_fetch_with(&request, PASSWORD, &Arc::default(), &Places::of(1)).errors.iter().any(|line| line.contains("password")));
     }
 }
 
