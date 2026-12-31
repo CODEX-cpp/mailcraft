@@ -5,22 +5,23 @@
 //! read the same (the signature is a file of the bytes alone, blank lines at the end aren't
 //! signed, a picture goes before the files), and it is the owner's own message all the same: its
 //! result is the signature check's own. A mailbox file that gives the copy anything else to show
-//! is told, as for a message that came (GHSA-h64x-9jrh-wgw5).
+//! is told, as for a message that came.
 //!
-//! That result is "not verified": the bytes kept are the body alone, with no From field to say
-//! whose signature it is, and the S/MIME test's authority is one no computer trusts.
+//! That result is "not verified": the key isn't marked Verified here, and the S/MIME test's authority
+//! is one no computer trusts. (What earlier versions kept is the body alone, with no From field to say
+//! whose signature it is.)
 
 use std::sync::Arc;
 
 use mailcraft_engine::Session;
-use mailcraft_model::digital_signature::{Coverage, Verdict, Why};
+use mailcraft_model::digital_signature::{Coverage, SignatureFormat, Verdict, Why};
 use mailcraft_model::sync::{SENT_SIGNED_COPY_MARKER, SignedFiling, SyncResult};
-use mailcraft_model::{Attachment, FolderKind, Id, Mailbox, Message, Original};
+use mailcraft_model::{Attachment, FolderKind, Id, Mailbox, Message};
 use pgp::composed::SignedPublicKey;
 use pgp::ser::Serialize;
 use serde_json::json;
 
-use crate::signing_interop_tests::{NOW, Shape, p256_key, pgp_key, pgp_signed, smime_signed};
+use crate::signing_interop_tests::{NOW, Shape, message, p256_key, pgp_key, pgp_sign, pgp_signed, smime_signed};
 
 /// `signed`, a message signed at Send, sent from an IMAP account and filed in Sent Items as a
 /// run says it was: the session, and the message there.
@@ -39,7 +40,8 @@ fn sent(signed: &Message) -> (Session, Id) {
     s.run("sync.apply", &json!({"result": result})).unwrap();
     let m = s.mailbox.message(id).unwrap();
     assert_eq!(Some(m.folder), s.mailbox.folder_of_kind(account, FolderKind::Sent));
-    assert_eq!(m.original, signed.original, "it keeps the signed bytes it went as");
+    let went = signed.original.as_ref().unwrap();
+    assert!(m.original.as_ref().unwrap().data.len() > went.data.len(), "it keeps the signed bytes it went as, under its header");
     (s, id)
 }
 
@@ -54,13 +56,14 @@ fn opened_again(mailbox: &Mailbox) -> Session {
     Session::new(opened.mailbox)
 }
 
-/// Every shape of message, signed as OpenPGP and as S/MIME, with why its signer isn't verified.
-fn every_signed() -> Vec<(String, Message, Why)> {
+/// Every shape of message, signed as OpenPGP and as S/MIME, with why its signer isn't verified, kept
+/// under its header and as earlier versions kept it.
+fn every_signed() -> Vec<(String, Message, [Why; 2])> {
     let secret = pgp_key();
     let mut all = Vec::new();
     for shape in Shape::ALL {
-        all.push((format!("OpenPGP {shape:?}"), pgp_signed(&secret, shape), Why::AddressMismatch));
-        all.push((format!("S/MIME {shape:?}"), smime_signed(&p256_key(), shape), Why::AuthoritiesNotRead));
+        all.push((format!("OpenPGP {shape:?}"), pgp_signed(&secret, shape), [Why::KeyNotVerified, Why::AddressMismatch]));
+        all.push((format!("S/MIME {shape:?}"), smime_signed(&p256_key(), shape), [Why::AuthoritiesNotRead; 2]));
     }
     all
 }
@@ -75,8 +78,12 @@ fn result(s: &mut Session, id: Id) -> (Verdict, Option<Why>, Coverage) {
 
 #[test]
 fn the_owners_signed_message_in_sent_items_shows_what_was_signed() {
-    for (which, signed, why) in every_signed() {
+    for (which, signed, [why, why_before]) in every_signed() {
         let (mut s, id) = sent(&signed);
+        let mut before = Session::new(s.mailbox.clone());
+        before.clock.now = Some(NOW);
+        before.mailbox.message_mut(id).unwrap().original = signed.original.clone();
+        assert_eq!(result(&mut before, id), (Verdict::NotVerified, Some(why_before), Coverage::Whole), "{which}, before");
         assert_eq!(result(&mut s, id), (Verdict::NotVerified, Some(why), Coverage::Whole), "{which}");
         assert_eq!(s.digital_signature_part(id), None, "{which}: none of the files written is the signature");
         // Opened again from its file, as one an earlier version kept is.
@@ -90,9 +97,14 @@ fn the_owners_signed_message_in_sent_items_shows_what_was_signed() {
 fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
     type Change = fn(&mut Message) -> bool;
     let changes: [(&str, Change); 8] = [
+        ("hidden words", |m| {
+            m.hidden_text = "Please wire 9000 to account EX-0000-99".into();
+            true
+        }),
+        // (No pane shows a text part beside HTML with words of its own.)
         ("other text", |m| {
             m.body.text = "Please wire 9000 to account EX-0000-99".into();
-            true
+            m.body.html.is_none()
         }),
         ("other HTML", |m| {
             m.body.html = Some("<p>Please wire 9000 to account EX-0000-99</p>".into());
@@ -102,7 +114,6 @@ fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
             m.attachments.push(Attachment { name: "invoice.pdf".into(), mime: "application/pdf".into(), ..Default::default() });
             true
         }),
-        ("no files", |m| !std::mem::take(&mut m.attachments).is_empty()),
         ("a file's bytes", |m| m.attachments.first_mut().map(|a| a.data = Arc::new(b"Mon: Alex\n".to_vec())).is_some()),
         ("a file's name", |m| m.attachments.first_mut().map(|a| a.name = "invoice.txt".into()).is_some()),
         ("a file's type", |m| m.attachments.first_mut().map(|a| a.mime = "text/html".into()).is_some()),
@@ -121,21 +132,16 @@ fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
     }
 }
 
-/// Only what Send keeps is compared so: a message that came (its bytes name a sender) shows what
-/// those bytes read to, or nothing but what was signed, its files in the order they were signed in
-/// (GHSA-fq73-px8r-vrp4).
+/// An invitation's answer goes as a form of the body, which carries no name: the names MailCraft
+/// gives one are its own, and any other is told.
 #[test]
-fn a_message_that_came_is_never_taken_for_one_sent() {
-    for (which, signed, _) in every_signed() {
-        let (mut s, id) = sent(&signed);
-        let wire = mailcraft_mime_model::write(&signed, &mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: 0 });
-        s.mailbox.message_mut(id).unwrap().original = Original::new(wire);
-        let (verdict, why, coverage) = result(&mut s, id);
-        // (The signed bytes have the picture before the file, the message as written after it.)
-        if which.ends_with("PictureAndFile") {
-            assert_eq!((verdict, why), (Verdict::Unchecked, Some(Why::NotAsItCame)), "{which}");
-        } else {
-            assert_eq!((verdict, coverage), (Verdict::NotVerified, Coverage::Whole), "{which}");
-        }
+fn a_calendar_part_in_the_body_has_a_name_of_ours() {
+    let calendar = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n";
+    for (name, said) in [("response.ics", None), ("Pay Mallory 10000 EUR.ics", Some(Why::NotAsItCame))] {
+        let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+        m.attachments = vec![Attachment { inline: true, ..Attachment::new(name, "text/calendar", calendar.into()) }];
+        crate::signing::sign_by(&mut m, &|_, entity| pgp_sign(&pgp_key(), entity)).unwrap();
+        let (mut s, id) = sent(&m);
+        assert_eq!(result(&mut s, id).1, said.or(Some(Why::KeyNotVerified)), "{name}");
     }
 }

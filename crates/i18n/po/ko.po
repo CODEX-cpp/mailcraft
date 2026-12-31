@@ -27568,6 +27568,12 @@ msgstr "규칙이 메시지에 하는 일"
 msgid "What the rule {name} does"
 msgstr "규칙 {name}이(가) 하는 일"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
+msgstr "이 메시지에 표시되는 내용은 도착했을 때의 내용과 다르므로, 디지털 서명은 지금 보이는 내용에 대한 것이 아닙니다."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy

@@ -314,7 +314,7 @@ fn an_html_second_part_in_the_clear_keeps_no_original() {
 }
 
 /// A message changed here after it came shows other words than were signed: the check of the bytes
-/// it came as is no word for them, and that is what is said (GHSA-h64x-9jrh-wgw5).
+/// it came as is no word for them, and that is what is said.
 #[test]
 fn what_the_mailbox_shows_besides_what_was_signed_is_not_verified() {
     for message in [WITH_KEY, INLINE] {

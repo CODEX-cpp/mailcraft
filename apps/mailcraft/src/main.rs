@@ -132,6 +132,8 @@ mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
 #[cfg(test)]
+mod signed_as_it_came_tests;
+#[cfg(test)]
 mod signed_sent_copy_tests;
 mod signing;
 #[cfg(test)]

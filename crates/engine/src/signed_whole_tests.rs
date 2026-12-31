@@ -39,6 +39,7 @@ fn session(message: &[u8]) -> (Session, Id, Id) {
         ("gina@example.org", GINA_ASC, GINA_FPR),
         ("rhea@example.org", RHEA_ASC, RHEA_FPR),
         ("lena@example.org", LENA_ASC, LENA_FPR),
+        ("dora@example.org", DORA_ASC, DORA_FPR),
     ] {
         s.run("keys.import", &json!({"data": base64(key.as_bytes())})).unwrap();
         s.set_key_verified(address, fpr, true).unwrap();
@@ -64,7 +65,7 @@ fn partly(d: Option<&DigitalSignature>) -> bool {
     d.is_some_and(|d| (d.verdict, d.coverage) == (Verdict::NotVerified, Coverage::Part))
 }
 
-/// Told that what the message shows isn't what it came as (GHSA-h64x-9jrh-wgw5): no part of it is
+/// Told that what the message shows isn't what it came as: no part of it is
 /// said to be signed.
 fn not_as_it_came(d: Option<&DigitalSignature>) -> bool {
     d.is_some_and(|d| (d.verdict, d.why) == (Verdict::Unchecked, Some(Why::NotAsItCame)))
@@ -810,5 +811,82 @@ proptest! {
                 prop_assert!(signed.attachments.iter().any(|f| (&a.name, &a.mime, &a.content_id, &a.data) == (&f.name, &f.mime, &f.content_id, &f.data)), "{}", a.name);
             }
         }
+    }
+}
+
+/// Dora's Ed25519 key, made for this test from a seed and thrown away.
+const DORA_ASC: &str = r#"-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+xjMEau5EgBYJKwYBBAHaRw8BAQdA69l9iMyWw1FnNNgOPwHWkMW1G65jBwIWW/UC
+GKeeEVzNF0RvcmEgPGRvcmFAZXhhbXBsZS5vcmc+woYEExYIAC4FAmssyAoWIQQE
+pAVYvrs4ZBk/KYhk69wAHn8udAIbAwIeAQELARUBFgEnAhkBAAoJEGTr3AAefy50
+cOoA/1tSpwiQhuHvDnJU+KXGCbojcMYGs+M5t3tlkwzhXjkdAQCD4XbED4/+BBLL
+dlq3a8b/OXUJphYF8K91l+vVm3F9Aw==
+=sbDH
+-----END PGP PUBLIC KEY BLOCK-----
+"#;
+const DORA_FPR: &str = "04A40558BEBB3864193F298864EBDC001E7F2E74";
+
+/// Dora's signed message whose HTML is a picture alone, with words for whoever can't see it.
+const PICTURE: &str = r#"From: Dora <dora@example.org>
+To: bob@example.org
+Subject: Invoice
+Message-ID: <picture@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="=-s"
+
+--=-s
+Content-Type: multipart/related; boundary="=-r"
+
+--=-r
+Content-Type: multipart/alternative; boundary="=-a"
+
+--=-a
+Content-Type: text/plain; charset=utf-8
+
+Pay 10 EUR to the shop.
+--=-a
+Content-Type: text/html; charset=utf-8
+
+<img src="cid:logo@example.org" alt="Invoice">
+--=-a--
+--=-r
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.org>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+--=-r--
+
+--=-s
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Disposition: attachment; filename="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+
+wnUEABYIAB0FAmruRLwWIQQEpAVYvrs4ZBk/KYhk69wAHn8udAAKCRBk69wAHn8u
+dFQmAQCQ6Q8EVbaSfOONldnyzIUw0/Esz3t6JzYIguwzNavVSgEA26UCPZjQEcJL
+8SrKjHqWxiGPGJa4czS8/6Abq1pYZAY=
+-----END PGP SIGNATURE-----
+
+--=-s--
+"#;
+
+/// A picture's alt text is no text of the HTML: the pane shows the text part beside HTML whose
+/// pictures aren't there, so the text part has to be the signed one.
+#[test]
+fn a_text_part_beside_html_of_a_picture_alone_is_compared() {
+    let own = unprotected_of(PICTURE);
+    let start = own.find("--=-r\nContent-Type: image/png").unwrap();
+    let no_picture = format!("{}{}", &own[..start], &own[own.find("--=-r--").unwrap()..]);
+    for (copy, shows_text) in [(&own, false), (&no_picture, true)] {
+        let (d, m) = fetched_again(PICTURE, copy);
+        assert!(whole(d.as_deref()), "the signed words: {d:?}");
+        assert_eq!(m.shown_text().contains("Pay 10 EUR to the shop."), shows_text);
+        let (d, m) = fetched_again(PICTURE, &copy.replace("Pay 10 EUR to the shop.", "Pay Mallory 10000 EUR."));
+        assert_eq!(m.shown_text().contains("Pay Mallory"), shows_text);
+        assert!(!whole(d.as_deref()), "{d:?}");
     }
 }

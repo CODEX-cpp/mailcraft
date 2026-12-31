@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A Digital signature result is worked out from the bytes a message came as, and shown beside
-//! what the reading pane shows of it: it is given only when that is what those bytes read to
-//! (GHSA-h64x-9jrh-wgw5). A server (Check again, a fetch whole again) or a mailbox file that gives
+//! what the reading pane shows of it: it is given only when that is what those bytes read to.
+//! A server (Check again, a fetch whole again) or a mailbox file that gives
 //! other words or files beside a genuine signed message never has them shown as Verified, and a
 //! result worked out before a body was replaced is never served after it. The legitimate cases
 //! stay Verified: Check again bringing the same message, a fetch bringing the same signed bytes,
