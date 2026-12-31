@@ -357,9 +357,11 @@ fn a_certificate_question_goes_when_undo_or_redo_puts_another_server_back() {
         // The run with the server named now stopped at its certificate.
         a.ews_certificate.insert(account, "ab".repeat(32));
         a.jmap_refused.insert(account);
+        a.ews_signed_in.insert(account, "ntlm".into());
         a.execute(command, json!({})).unwrap();
         assert_eq!(a.session.mailbox.account(account).and_then(|x| x.ews.as_ref()).map(|e| e.url.as_str()), Some(server), "{command}");
         assert!(!a.ews_certificate.contains_key(&account), "{command}: the question was the other server's");
+        assert!(!a.ews_signed_in.contains_key(&account), "{command}: how it signed in was too");
         a.passwords.insert(account, "not-a-real-password".into());
         a.session.view.module = Module::Calendar;
         let before = asked.borrow().len();
