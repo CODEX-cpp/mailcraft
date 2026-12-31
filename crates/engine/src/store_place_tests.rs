@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A mailbox file in a folder somebody else can write, replaced while it is open by a link to a
-//! file of the owner's (GHSA-q56f-72ch-wpgm): nothing at the end of that link is written, made or
+//! file of the owner's: nothing at the end of that link is written, made or
 //! removed, and an owner's own link, there from the start, goes on working.
 
 use std::collections::BTreeMap;

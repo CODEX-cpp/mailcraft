@@ -768,9 +768,16 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   without that keeps it in a new file with "unsaved" in its name, and says so at the next start. A
   folder that was moved or renamed in the folder it was in is found again (not on Windows), and what
   is read comes from there. No mailbox is begun, or saved under a new name, where a link leads to
-  nothing. A name the owner gives to save to is followed as it is then. Not closed: a folder swapped in the middle of
-  one save, after it was looked at (`crates/engine/src/store_place_tests.rs`,
-  `store_linked_files_tests.rs`; GHSA-q56f-72ch-wpgm).
+  nothing. A name the owner gives to save to is followed as it is then. Not closed: a folder swapped
+  in the middle of one save, one import or one change of encryption, or of the look for what such a
+  change left, after it was looked at: files of content, an unfinished copy of the mailbox, or a line
+  in what is noted of its encryption, may be left in the other folder (in the clear when encryption
+  is being turned off). The mailbox file there is not replaced. Nor is a folder
+  told from another that took its very name, no link, when the one it was isn't found beside it:
+  that is what one put back from a backup, or on a drive that came back, looks like (while the
+  folder above can't be listed, nothing is written)
+  (`crates/engine/src/store_place_tests.rs`, `store_linked_files_tests.rs`,
+  `store_names_tests.rs`).
 - **A link beside a mailbox is not followed**, but for its content folder. A mailbox may be in a
   folder that others write to, who can leave a link at any name MailCraft gives a file or folder of
   its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
@@ -782,8 +789,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   of what it leads to. Documents of calendar and contacts servers are neither read, kept nor removed
   through a link, and the mailbox isn't encrypted while one is in the place of their folder.
   `crates/engine/src/store_planted_tests.rs` lists every such name and plants a link at each, and
-  `crates/engine/tests/deleting_sites.rs` lists the places that open a file to write or remove one
-  (GHSA-44wv-w45c-prf4).
+  `crates/engine/tests/deleting_sites.rs` lists the places that open a file to write or remove one.
 - **The content folder may be a link**, by its owner's choice (on another disk): new content is
   saved through it, nothing in it is removed, and the owner is told that. So somebody who puts such
   a link there can have MailCraft add files to a folder the owner can write: message content, named

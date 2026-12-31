@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A mailbox opened from a folder somebody else can write (GHSA-44wv-w45c-prf4): whatever link is
+//! A mailbox opened from a folder somebody else can write: whatever link is
 //! left there at a name MailCraft gives a file or a folder beside the mailbox, what is at its end is
 //! never written, emptied, removed from or made. (A content folder is the one that may be a link by its owner's
 //! choice, on another disk: files are added there, and what was there stays.)

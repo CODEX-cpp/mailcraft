@@ -53,7 +53,7 @@ fn work_beside_a_mailbox_shares_the_lock_this_program_has_and_no_others() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// In a folder somebody else can write, a link left at the lock's name (GHSA-44wv-w45c-prf4): no
+/// In a folder somebody else can write, a link left at the lock's name: no
 /// file is made where it leads, and none there is locked. The link goes, and a lock file of its own takes
 /// its place, so that the mailbox is guarded.
 #[cfg(unix)]

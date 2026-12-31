@@ -371,7 +371,7 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
 }
 
 /// Links left at the names of the lock and of the `.instance` file, in a folder somebody else can
-/// write (GHSA-44wv-w45c-prf4): the window starts, and what they lead to is neither made, written
+/// write: the window starts, and what they lead to is neither made, written
 /// nor removed, when it starts or when it closes.
 #[cfg(unix)]
 #[test]
