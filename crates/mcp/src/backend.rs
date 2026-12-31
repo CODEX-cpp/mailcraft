@@ -51,6 +51,9 @@ pub struct Remote {
     /// The app at the other end has proved it holds the key (`auth.challenge`): until it has,
     /// neither the key nor a request is sent.
     verified: bool,
+    /// A request with the key was accepted on this connection: the app reads a line longer than
+    /// [`MAX_LINE`] only then.
+    authorised: bool,
     find_key: KeyFinder,
     /// What the owner allowed the agent in advance (`--allow`). Every request carries it in its
     /// `agent` field, set here and never from a tool's arguments: the app knows the request is
@@ -162,6 +165,7 @@ impl Remote {
             send_key: false,
             key: None,
             verified: false,
+            authorised: false,
             find_key,
             allow: Vec::new(),
             unanswered: None,
@@ -205,6 +209,7 @@ impl Remote {
         self.conn = None;
         self.key = None;
         self.verified = false;
+        self.authorised = false;
         let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {}", self.addr));
         for sa in self.addr.to_socket_addrs()? {
             match TcpStream::connect_timeout(&sa, Duration::from_millis(800)) {
@@ -278,6 +283,24 @@ impl Remote {
         Ok(req.to_string())
     }
 
+    /// Before a `line` longer than the app reads from a connection it doesn't know (one with a
+    /// file in it, #2862): a request that only shows the key. The app's answer when it refused it.
+    fn authorise_for(&mut self, line: &str) -> std::io::Result<Option<Value>> {
+        if line.len() < MAX_LINE || self.authorised || !self.verified {
+            return Ok(None);
+        }
+        let Some(key) = &self.key else { return Ok(None) };
+        let auth = json!({"id": 0, "method": "auth", "key": key}).to_string();
+        let reply = match self.roundtrip(&auth, MAX_LINE) {
+            Ok(reply) => reply,
+            Err(Trip::NotSent(e) | Trip::Lost(e)) => return Err(e),
+            Err(Trip::TooLong) => return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "too long an answer")),
+        };
+        let v: Value = serde_json::from_str(reply.trim()).unwrap_or(Value::Null);
+        self.authorised = v.get("ok").and_then(Value::as_bool) == Some(true);
+        Ok((!self.authorised).then_some(v))
+    }
+
     /// Write one line and read its answer, of at most `max` bytes (over that, the connection is
     /// dropped).
     fn roundtrip(&mut self, line: &str, max: usize) -> Result<String, Trip> {
@@ -326,7 +349,13 @@ impl Remote {
                 Ok(()) => {
                     let line = self.request_line(id, method, params)?;
                     let max = if self.verified { MAX_REPLY } else { MAX_LINE };
-                    self.roundtrip(&line, max)
+                    match self.authorise_for(&line) {
+                        Ok(None) => self.roundtrip(&line, max),
+                        // Refused: said as a request's own refusal is (a key gone stale is read again).
+                        Ok(Some(refusal)) => return Ok(refusal),
+                        // The request itself never left.
+                        Err(e) => Err(Trip::NotSent(e)),
+                    }
                 }
                 Err(e) => Err(Trip::NotSent(e)),
             };

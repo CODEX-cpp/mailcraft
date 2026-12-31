@@ -130,6 +130,29 @@ fn every_request_is_marked_as_an_agents() {
 }
 
 #[test]
+fn shows_the_key_before_a_line_with_a_file_in_it() {
+    // The app has a new key when the file is sent: the first try is refused, the second goes.
+    let asked = AtomicUsize::new(0);
+    let (port, seen) = fake_app(move |req| {
+        Some(match req["method"].as_str() {
+            Some("auth.challenge") => (prove(req, "k1"), false),
+            Some("auth") if asked.fetch_add(1, Ordering::SeqCst) == 0 => (json!({"ok": false, "error": "unauthorized"}), true),
+            _ => (json!({"ok": true, "result": 1}), false),
+        })
+    });
+    let mut r = Remote::connect_with(&format!("127.0.0.1:{port}"), fixed_key("k1")).unwrap();
+    let methods = |n: usize| -> Vec<String> { (0..n).map(|_| seen.recv_timeout(WAIT).unwrap()["method"].as_str().unwrap().into()).collect() };
+    let file = json!({"command": "compose.attach", "params": {"data": "x".repeat(MAX_LINE)}});
+    r.call("mailbox.inspect", json!({})).unwrap();
+    assert_eq!(methods(1), ["mailbox.inspect"], "an ordinary request needs nothing before it");
+    r.call("engine.execute", file.clone()).unwrap();
+    assert_eq!(methods(3), ["auth", "auth", "engine.execute"]);
+    // Once a connection.
+    r.call("engine.execute", file).unwrap();
+    assert_eq!(methods(1), ["engine.execute"]);
+}
+
+#[test]
 fn reads_the_key_again_on_a_new_connection() {
     // The app restarted with a new key: the old key is refused (and the connection closed).
     let (port, seen) = fake_app(|req| {
