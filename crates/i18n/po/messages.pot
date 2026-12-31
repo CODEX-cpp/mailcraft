@@ -4522,6 +4522,11 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr ""
 
@@ -20098,6 +20103,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 msgid "The server lists no other address."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
 msgstr ""
 
 #. what a command says

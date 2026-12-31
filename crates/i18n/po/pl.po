@@ -5453,6 +5453,12 @@ msgstr "Nie udało się utworzyć folderu „{name}” na serwerze"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Nie udało się utworzyć folderu „{name}” na serwerze. Być może już tam jest, ale nie masz do niego dostępu"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Nie udało się utworzyć folderu „{name}” na serwerze: istnieje już folder o tej nazwie"
 
@@ -24278,6 +24284,12 @@ msgstr "Serwer jest zajęty. Spróbuj ponownie za kilka minut."
 #, fuzzy
 msgid "The server lists no other address."
 msgstr "Serwer nie podaje żadnego innego adresu."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Serwer utworzył folder „{name}”, ale nie masz do niego dostępu. Wiadomości poczekają, aż właściciel da Ci dostęp."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

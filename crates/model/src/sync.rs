@@ -1143,7 +1143,9 @@ pub struct SyncResult {
     /// it stays, and is shown again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub delete_refused: Vec<Deleted>,
-    /// Mailboxes made on the server, whether or not the move they were made for went through.
+    /// Mailboxes made on the server, whether or not the move they were made for went through. Not one
+    /// that the server made without access for this account: it is no folder's mailbox until a list
+    /// has it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
     /// What became of [`SyncRequest::places`]: the messages the server took. One that isn't here

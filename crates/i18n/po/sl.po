@@ -5461,6 +5461,12 @@ msgstr "Mape „{name}“ na strežniku ni bilo mogoče ustvariti"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Mape »{name}« ni bilo mogoče ustvariti v strežniku. Morda je tam že, vendar nimate dostopa"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Mape „{name}“ na strežniku ni bilo mogoče ustvariti: obstaja že druga mapa s tem imenom"
 
@@ -24320,6 +24326,12 @@ msgstr "Strežnik je zaseden. Čez nekaj minut poskusite znova."
 #, fuzzy
 msgid "The server lists no other address."
 msgstr "Strežnik ne navaja nobenega drugega naslova."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Strežnik je ustvaril mapo »{name}«, vendar nimate dostopa do nje. Sporočila čakajo, dokler vam lastnik ne da dostopa."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

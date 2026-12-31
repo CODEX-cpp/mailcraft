@@ -5450,6 +5450,12 @@ msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "\"{name}\" klasörü sunucuda oluşturulamadı. Orada zaten bulunuyor, ancak erişiminiz olmayabilir"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı: bu adda başka bir klasör zaten var"
 
@@ -24243,6 +24249,12 @@ msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
 #, fuzzy
 msgid "The server lists no other address."
 msgstr "Sunucu başka bir adres listelemiyor."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Sunucu \"{name}\" klasörünü oluşturdu, ancak klasöre erişiminiz yok. İletiler, sahibi size erişim verene kadar bekler."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

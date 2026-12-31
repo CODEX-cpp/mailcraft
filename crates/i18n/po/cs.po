@@ -5452,6 +5452,12 @@ msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit. Možná už tam je, ale nemáte k ní přístup"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit: už tam je jiná složka s tímto názvem"
 
@@ -24278,6 +24284,12 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The server lists no other address."
 msgstr "Server neuvádí žádnou další adresu."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Server složku „{name}“ vytvořil, ale nemáte k ní přístup. Zprávy počkají, dokud vám její vlastník nedá přístup."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
