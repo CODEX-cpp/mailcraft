@@ -340,3 +340,57 @@ fn mail_whose_server_wont_say_its_conversation_threads_by_its_headers_once_asked
     assert_eq!(s.mailbox.message(y).unwrap().folder, inbox, "the other invoice is left where it was");
     assert_ne!(s.mailbox.message(x).unwrap().folder, inbox);
 }
+
+/// A question the owner sent to themselves and their answer to it, each in Sent Items and in the
+/// Inbox: the ids are those of the question sent and arrived, and of the answer sent and arrived.
+fn to_oneself() -> (Session, [Id; 4]) {
+    let mut mb = Mailbox::with_local_account("Avery", "avery@example.org");
+    let account = mb.accounts[0].id;
+    let (inbox, sent) = (mb.folder_of_kind(account, FolderKind::Inbox).unwrap(), mb.folder_of_kind(account, FolderKind::Sent).unwrap());
+    let me = mailcraft_model::Address::new("Avery", "avery@example.org");
+    let question = |folder, when| Message { from: me.clone(), ..mail(folder, "Shopping", "q@example.org", when) };
+    let answer = |folder, when| Message {
+        from: me.clone(),
+        in_reply_to: "q@example.org".into(),
+        references: vec!["q@example.org".into()],
+        ..mail(folder, "RE: Shopping", "a@example.org", when)
+    };
+    let ids = [question(sent, 1_000), question(inbox, 1_001), answer(sent, 2_000), answer(inbox, 2_001)].map(|m| mb.add_message(m).unwrap());
+    let mut s = Session::new(mb);
+    run(&mut s, "view.conversations", json!({"value": true}));
+    (s, ids)
+}
+
+#[test]
+fn a_message_sent_to_oneself_counts_once_in_the_reading_pane_and_the_list() {
+    let (mut s, [q_sent, q_here, a_sent, a_here]) = to_oneself();
+    for (kind, question, answer) in [("inbox", q_here, a_here), ("sent", q_sent, a_sent)] {
+        run(&mut s, "folder.select", json!({"kind": kind}));
+        assert_eq!(*s.conversation(answer), [question, answer], "the copies of the folder read: {kind}");
+        let rows = s.rows();
+        assert_eq!((rows.len(), rows[0].size(), rows[0].others.len()), (1, 2, 0), "{kind}");
+        // Opened, the row lists what it counts.
+        run(&mut s, "mail.select", json!({"id": answer}));
+        run(&mut s, "mail.expandConversation", json!({"id": answer}));
+        assert_eq!(s.rows().len(), 3, "{kind}");
+        run(&mut s, "mail.expandConversation", json!({"id": answer}));
+    }
+    // With the answer that arrived in the bin, the one sent is what the conversation has.
+    run(&mut s, "folder.select", json!({"kind": "inbox"}));
+    run(&mut s, "mail.delete", json!({"ids": [a_here]}));
+    assert_eq!(*s.conversation(q_here), [q_here, a_sent]);
+    assert_eq!(s.rows()[0].size(), 2);
+}
+
+#[test]
+fn another_message_with_the_id_of_a_sent_one_is_not_taken_for_its_copy() {
+    let (mut s, [_, q_here, a_sent, a_here]) = to_oneself();
+    // (An id is what its sender writes: somebody else's hides nothing of what the owner sent.)
+    let mut other = s.mailbox.message(a_here).unwrap().clone();
+    other.from.email = "someone@elsewhere.example".into();
+    other.id = 0;
+    let other = s.mailbox.add_message(other).unwrap();
+    run(&mut s, "mail.delete", json!({"ids": [a_here]}));
+    let thread = s.conversation(q_here);
+    assert!(thread.contains(&a_sent) && thread.contains(&other), "{thread:?}");
+}

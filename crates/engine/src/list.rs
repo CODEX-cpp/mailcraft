@@ -671,6 +671,15 @@ pub(crate) fn listing(
         // reply in Sent Items is part of it (#503). (A search lists what it finds where it looks.)
         if query.is_empty() {
             elsewhere(s, &me, kept.as_deref(), (&threads, &index), &mut out, &mut kept_only);
+            // One the owner sent to themselves counts once, as in the reading pane: the copy listed
+            // here, else the one that arrived.
+            let sent = mb.sent_folders();
+            for row in out.iter_mut().filter(|r| !r.others.is_empty()) {
+                let all: Vec<&Message> = row.members.iter().chain(&row.others).filter_map(|id| mb.message(*id)).collect();
+                let members = &row.members;
+                let twice = mailcraft_model::second_copies(&sent, &all, |m| members.contains(&m.id));
+                row.others.retain(|id| !twice.contains(id));
+            }
         }
         let newest = |id: &Id| std::cmp::Reverse(mb.message(*id).map(|m| (when(m), m.id)));
         for row in &mut out {

@@ -4587,8 +4587,16 @@ impl Mailbox {
             .filter_map(|x| self.message(x))
             .filter(|x| x.account == m.account && !skips.contains(&x.folder))
             .collect();
+        // (Sent to oneself, it is there twice: the one read, or of the folder it is read in.)
+        let twice = crate::second_copies(&self.sent_folders(), &v, |x| x.id == id || x.folder == m.folder);
+        v.retain(|x| !twice.contains(&x.id));
         v.sort_by_key(|x| (x.date, x.id));
         v.into_iter().map(|x| x.id).collect()
+    }
+
+    /// Every account's Sent Items, for [`second_copies`].
+    pub fn sent_folders(&self) -> HashSet<Id> {
+        self.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect()
     }
 
     /// The folders of `account` a conversation read in `folder` leaves out: its Deleted Items and
