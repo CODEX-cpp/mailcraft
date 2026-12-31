@@ -1,0 +1,1 @@
+- Agent approval questions now show all outgoing details, and moving a draft into a sending Outbox is refused.

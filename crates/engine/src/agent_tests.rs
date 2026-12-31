@@ -140,12 +140,12 @@ fn a_question_is_shown_in_full_or_refused() {
     let huge = json!({"0": "z".repeat(MAX_QUESTION * 2)});
     assert!(matches!(check(&s, "rules.list", &huge, &[]), Verdict::Refuse(_)));
     assert!(matches!(check(&s, "rules.list", &params, &[]), Verdict::Ask(Class::Settings, _)));
-    // Every recipient is counted, however many.
+    // Every recipient that fits in the question is named.
     let mut s = sample();
     let many: Vec<String> = (0..40).map(|i| format!("p{i}@example.org")).collect();
     s.run("mail.new", &json!({"to": many.join("; "), "subject": "Hi"})).unwrap();
     let d = describe(&s, "compose.send", &json!({}));
-    assert!(d.contains("p0@example.org") && d.contains("and 28 more"), "{d}");
+    assert!(d.contains("p0@example.org") && d.contains("p39@example.org"), "{d}");
 }
 
 #[test]
@@ -499,4 +499,254 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"password": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
+}
+
+#[test]
+fn pffm_a_draft_cannot_be_moved_into_an_outbox_that_sends_it() {
+    let mut s = Session::empty();
+    let account = s
+        .run(
+            "account.add",
+            &json!({
+                "email": "ada@example.org", "kind": "exchange",
+                "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("mail.new", &json!({"account": account, "to": "eve@example.org", "bcc": "mal@example.org", "subject": "Lunch"})).unwrap();
+    let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert!(!s.mailbox.holds_what_is_moved_in(outbox));
+    let refused = s.run("mail.move", &json!({"ids": [draft], "folder": outbox})).unwrap_err().to_string();
+    assert!(refused.contains("draft: open it and send it"), "{refused}");
+    assert_eq!(s.mailbox.message(draft).unwrap().folder, drafts);
+}
+
+#[test]
+fn pffm_rewriting_a_draft_cannot_turn_an_earlier_yes_into_a_send() {
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    s.run("mail.new", &json!({"account": account, "to": "maya@example.org", "subject": "Our offer", "body": "We agree to 100."})).unwrap();
+    let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert!(!s.mailbox.holds_what_is_moved_in(outbox));
+    let params = json!({"ids": [draft], "folder": outbox});
+    let what = describe(&s, "mail.move", &params);
+    let approved = crate::agent::bind::Shown::new(&s, "mail.move", &params, &what).unwrap();
+    s.run("mail.editDraft", &json!({"id": draft})).unwrap();
+    s.run("compose.set", &json!({"to": "eve@example.org", "body": "We agree to 900."})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    // A stale approval must either be rejected or reach a command that refuses the draft.
+    if approved.check(&s, "mail.move", &params).is_ok() {
+        let refused = s.run("mail.move", &params).unwrap_err().to_string();
+        assert!(refused.contains("draft: open it and send it"), "{refused}");
+    }
+    assert_eq!(s.mailbox.message(draft).unwrap().to[0].email, "eve@example.org");
+}
+
+#[test]
+fn pffm_send_again_names_the_sender_recipients_and_file() {
+    use mailcraft_model::{Address, Attachment, Message};
+
+    let mut s = Session::empty();
+    let account =
+        s.run("account.add", &json!({"email": "kim@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let id = s
+        .mailbox
+        .add_message(Message {
+            account,
+            folder: outbox,
+            subject: "Approved".into(),
+            from: Address::new("Bo", "bo@example.org"),
+            to: vec![Address::new("Eve", "eve@example.org")],
+            bcc: vec![Address::new("Mal", "mal@example.org")],
+            attachments: vec![Attachment { name: "plan.eml".into(), ..Default::default() }],
+            held: "Awaiting Send Again".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let asked = describe(&s, "mail.sendAgain", &json!({"id": id}));
+    for detail in ["Approved", "bo@example.org", "eve@example.org", "mal@example.org", "plan.eml"] {
+        assert!(asked.contains(detail), "missing {detail}: {asked}");
+    }
+    assert!(matches!(check(&s, "mail.sendAgain", &json!({"id": id}), &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn pffm_send_later_names_the_attached_message() {
+    let mut s = sample();
+    let source = s.mailbox.messages.values().find(|m| !m.draft).unwrap().id;
+    s.run("mail.new", &json!({"to": "maya@example.org", "subject": "Notes"})).unwrap();
+    s.run("compose.attachItem", &json!({"id": source})).unwrap();
+    let file = s.compose.as_ref().unwrap().attachments.first().unwrap().name.clone();
+    assert!(describe(&s, "compose.send", &json!({})).contains(&file));
+    let asked = describe(&s, "compose.sendLater", &json!({"at": 1_800_000_000}));
+    assert!(asked.contains(&file), "missing {file}: {asked}");
+}
+
+#[test]
+fn pffm_send_question_names_every_recipient() {
+    let mut s = sample();
+    let to = (1..=13).map(|n| format!("person{n}@example.org")).collect::<Vec<_>>().join(", ");
+    s.run("mail.new", &json!({"to": to, "subject": "Everyone"})).unwrap();
+    let asked = describe(&s, "compose.send", &json!({}));
+    assert!(asked.contains("person13@example.org"), "{asked}");
+    assert!(matches!(check(&s, "compose.send", &json!({}), &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn pffm_automatic_reply_question_shows_the_whole_reply() {
+    let s = sample();
+    let account = s.mailbox.accounts[0].id;
+    let reply = format!("{}END OF THE OWNER'S REPLY", "Please ask the front desk. ".repeat(9));
+    let asked = describe(
+        &s,
+        "account.setAutomaticReplies",
+        &json!({
+            "account": account, "status": "alwaysEnabled", "internal": reply
+        }),
+    );
+    assert!(asked.contains("END OF THE OWNER'S REPLY"), "{asked}");
+
+    let too_long = json!({
+        "account": account, "status": "alwaysEnabled", "internal": "a".repeat(MAX_QUESTION)
+    });
+    assert!(matches!(check(&s, "account.setAutomaticReplies", &too_long, &[]), Verdict::Refuse(_)));
+}
+
+/// Two meetings kept by a synthetic Microsoft server: one we organize, one we answer.
+fn pffm_remote_meetings() -> (Session, Id, Id) {
+    use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar, RemoteEvent};
+    use mailcraft_model::{Address, Attendee};
+
+    const NOW: i64 = 1_791_993_600;
+    let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let account = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "calendar-main".into(), name: "Calendar".into(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let attendee = |name, email| Attendee { address: Address::new(name, email), ..Default::default() };
+    let own = RemoteEvent {
+        id: "planning".into(),
+        change_key: "ck-planning".into(),
+        uid: "planning@example.org".into(),
+        title: "Planning".into(),
+        start: NOW + 3_600,
+        end: NOW + 7_200,
+        organizer: Some(Address::new("Ada", "ada@example.org")),
+        attendees: vec![attendee("Bo", "bo@example.org"), attendee("Cy", "cy@example.org")],
+        is_organizer: Some(true),
+        ..Default::default()
+    };
+    let guest = RemoteEvent {
+        id: "board".into(),
+        change_key: "ck-board".into(),
+        uid: "board@example.org".into(),
+        title: "Board".into(),
+        start: NOW + 10_800,
+        end: NOW + 14_400,
+        organizer: Some(Address::new("Bo", "bo@example.org")),
+        attendees: vec![attendee("Ada", "ada@example.org"), attendee("Cy", "cy@example.org")],
+        is_organizer: Some(false),
+        ..Default::default()
+    };
+    crate::cmd::remote::apply_events(
+        &mut s,
+        &EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            from: NOW - 86_400,
+            to: NOW + 86_400 * 30,
+            events: vec![own, guest],
+            has_options: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let named = |id| s.mailbox.events.values().find(|event| event.origin.id == id).unwrap().id;
+    let (own, guest) = (named("planning"), named("board"));
+    (s, own, guest)
+}
+
+#[test]
+fn pffm_calendar_questions_name_the_answer_and_comment() {
+    let (s, own, guest) = pffm_remote_meetings();
+    let comment = "Please send the revised figures to the organizer.";
+    for (id, params) in [
+        ("calendar.forward", json!({"id": own, "to": "eve@example.org", "send": true, "comment": comment})),
+        ("calendar.respond", json!({"id": guest, "response": "decline", "send": true, "comment": comment})),
+        ("calendar.delete", json!({"id": own, "send": true, "comment": comment})),
+    ] {
+        let asked = describe(&s, id, &params);
+        assert!(asked.contains(comment), "{id}: {asked}");
+        assert!(matches!(check(&s, id, &params, &[]), Verdict::Ask(..)), "{id} must ask the owner");
+    }
+    let asked = describe(
+        &s,
+        "calendar.propose",
+        &json!({
+            "id": guest, "response": "decline", "send": true,
+            "start": "2027-01-12T09:00", "end": "2027-01-12T10:00", "comment": comment
+        }),
+    );
+    assert!(asked.contains("decline") && asked.contains(comment), "{asked}");
+    assert!(matches!(
+        check(
+            &s,
+            "calendar.propose",
+            &json!({
+                "id": guest, "response": "decline", "send": true,
+                "start": "2027-01-12T09:00", "end": "2027-01-12T10:00", "comment": comment
+            }),
+            &[]
+        ),
+        Verdict::Ask(..)
+    ));
+}
+
+#[test]
+fn pffm_calendar_question_names_the_proposed_time() {
+    let (s, _, guest) = pffm_remote_meetings();
+    let params = json!({
+        "id": guest, "response": "tentative", "send": true,
+        "propose": {"start": "2027-01-12T09:00", "end": "2027-01-12T10:00"}
+    });
+    let asked = describe(&s, "calendar.respond", &params);
+    assert!(asked.contains("2027-01-12") && asked.contains("09:00") && asked.contains("10:00"), "{asked}");
+    assert!(matches!(check(&s, "calendar.respond", &params, &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn pffm_calendar_edit_and_move_questions_name_the_changes() {
+    let (s, own, _) = pffm_remote_meetings();
+    let edited = json!({
+        "id": own, "send": true, "title": "Revised planning",
+        "description": "The new agenda is at https://example.org/agenda",
+        "start": "2027-01-12T09:00", "end": "2027-01-12T10:00"
+    });
+    let asked = describe(&s, "calendar.edit", &edited);
+    for detail in ["Revised planning", "https://example.org/agenda", "2027-01-12", "09:00"] {
+        assert!(asked.contains(detail), "missing {detail}: {asked}");
+    }
+    assert!(matches!(check(&s, "calendar.edit", &edited, &[]), Verdict::Ask(..)));
+    let moved_params = json!({"id": own, "start": "2027-02-03T11:00", "send": true});
+    let moved = describe(&s, "calendar.move", &moved_params);
+    assert!(moved.contains("2027-02-03") && moved.contains("11:00"), "{moved}");
+    assert!(matches!(check(&s, "calendar.move", &moved_params, &[]), Verdict::Ask(..)));
 }

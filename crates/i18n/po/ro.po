@@ -31482,7 +31482,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "acea cutie poștală este deschisă în altă fereastră MailCraft; închideți-o întâi acolo"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "acest mesaj este o ciornă: deschideți-l și trimiteți-l"

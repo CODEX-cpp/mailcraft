@@ -435,7 +435,7 @@ fn may_send(v: &Value, people: usize, doing: &str) -> Result<bool, CmdError> {
 }
 
 /// The note that goes with a cancellation or an answer: lines of text, not too long.
-fn comment(v: &Value) -> String {
+pub(crate) fn comment(v: &Value) -> String {
     let words = p::str(v, "comment").unwrap_or("");
     words.chars().filter(|c| *c == '\n' || !c.is_control()).take(mailcraft_model::remote::MAX_COMMENT).collect::<String>().trim().to_string()
 }

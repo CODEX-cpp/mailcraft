@@ -2665,6 +2665,86 @@ fn quoted(s: &str) -> String {
     if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{c}\u{201d}") }
 }
 
+/// Show text an agent asks to send, in full or past the question limit. The latter is refused
+/// by `check`, never offered as a shortened question. Control characters cannot draw over it.
+fn shown_whole(s: &str) -> String {
+    s.chars().take(MAX_QUESTION + 1).map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
+
+fn quoted_whole(s: &str) -> String {
+    format!("\u{201c}{}\u{201d}", shown_whole(s))
+}
+
+/// Every address or file name is shown; a list too large to show makes the question too long.
+fn list_whole<'a>(items: impl IntoIterator<Item = &'a str>, separator: &str) -> String {
+    let mut out = String::new();
+    let mut count = 0;
+    for (index, item) in items.into_iter().enumerate() {
+        if index > 0 {
+            out.push_str(separator);
+            count += separator.chars().count();
+        }
+        for c in item.chars() {
+            out.push(if c.is_control() { ' ' } else { c });
+            count += 1;
+            if count > MAX_QUESTION {
+                return "x".repeat(MAX_QUESTION + 1);
+            }
+        }
+        if count > MAX_QUESTION {
+            return "x".repeat(MAX_QUESTION + 1);
+        }
+    }
+    out
+}
+
+fn attached_files(files: &[mailcraft_model::Attachment]) -> String {
+    if files.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " with {} ({})",
+            plural(files.len(), "{n} attachment", "{n} attachments"),
+            list_whole(files.iter().map(|file| file.name.as_str()), ", ")
+        )
+    }
+}
+
+fn comment_said(params: &Value) -> String {
+    let comment = crate::cmd::calendar::comment(params);
+    if comment.is_empty() { String::new() } else { format!(", with comment {}", quoted_whole(&comment)) }
+}
+
+fn proposed_time(params: &Value) -> String {
+    let start = p::str(params, "start").unwrap_or("a time not given");
+    let end = p::str(params, "end").unwrap_or("a time not given");
+    format!("{} to {}", shown_whole(start), shown_whole(end))
+}
+
+/// Serialize a changed call without first allocating its possibly hostile, unbounded JSON.
+/// The sentinel cannot be approved: `check` refuses every question over `MAX_QUESTION`.
+fn capped_json(value: &Value) -> String {
+    struct Limited(Vec<u8>);
+    impl std::io::Write for Limited {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.0.len().saturating_add(bytes.len()) > MAX_QUESTION * 4 {
+                return Err(std::io::Error::other("question too long"));
+            }
+            self.0.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut out = Limited(Vec::new());
+    if serde_json::to_writer(&mut out, value).is_err() {
+        return "x".repeat(MAX_QUESTION + 1);
+    }
+    String::from_utf8(out.0).unwrap_or_else(|_| "x".repeat(MAX_QUESTION + 1))
+}
+
 /// A person's name in quotes, as names are shown (#454): one line, without what shows nothing.
 fn quoted_name(name: &str) -> String {
     let c = mailcraft_names::shown(name, 80);
@@ -3114,6 +3194,7 @@ fn delete_text(s: &Session, params: &Value) -> String {
     };
     let mut what = format!("delete {named} from the calendar");
     append_reaches(&mut what, &reaches(s, "calendar.delete", params));
+    what.push_str(&comment_said(params));
     what
 }
 
@@ -3341,17 +3422,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             Some(c) => {
                 let to: Vec<String> =
                     [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()].into_iter().flat_map(|l| addresses(Some(&Value::String(l.to_string())))).collect();
-                let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
-                let files = if c.attachments.is_empty() {
-                    String::new()
-                } else {
-                    let names: Vec<String> = c.attachments.iter().take(5).map(|a| clip(&a.name, 40)).collect();
-                    format!(" with {} ({})", plural(c.attachments.len(), "{n} attachment", "{n} attachments"), names.join(", "))
-                };
+                let to = if to.is_empty() { "nobody yet".to_string() } else { list_whole(to.iter().map(String::as_str), "; ") };
+                let files = attached_files(&c.attachments);
                 let how = encryption_text(s, c);
                 // From a sender address other than the account's own, said (#797).
-                let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                format!("send {}{from} to {to}{files}{}{how}", quoted(&c.subject), signing_text(s, c))
+                let from = if c.from.is_empty() { String::new() } else { format!(" from {}", shown_whole(&c.from)) };
+                format!("send {}{from} to {to}{files}{}{how}", quoted_whole(&c.subject), signing_text(s, c))
             }
             None => "send the message being written".to_string(),
         },
@@ -3372,13 +3448,39 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .into_iter()
                         .flat_map(|l| addresses(Some(&Value::String(l.to_string()))))
                         .collect();
-                    let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
+                    let to = if to.is_empty() { "nobody yet".to_string() } else { list_whole(to.iter().map(String::as_str), "; ") };
                     // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116; signed
                     // and from where too, #2424.)
-                    let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                    format!("send {}{from} to {to}, not before {when}{}{}", quoted(&c.subject), signing_text(s, c), encryption_text(s, c))
+                    let from = if c.from.is_empty() { String::new() } else { format!(" from {}", shown_whole(&c.from)) };
+                    format!(
+                        "send {}{from} to {to}{}, not before {when}{}{}",
+                        quoted_whole(&c.subject),
+                        attached_files(&c.attachments),
+                        signing_text(s, c),
+                        encryption_text(s, c)
+                    )
                 }
                 None => format!("send the message being written, not before {when}"),
+            }
+        }
+        "mail.sendAgain" => {
+            let message = p::message_strict(params).ok().flatten().or(s.reading()).and_then(|id| s.mailbox.message(id));
+            match message {
+                Some(m) => {
+                    let to = list_whole(m.to.iter().map(|a| a.email.as_str()), "; ");
+                    let cc =
+                        if m.cc.is_empty() { String::new() } else { format!(", Cc {}", list_whole(m.cc.iter().map(|a| a.email.as_str()), "; ")) };
+                    let bcc =
+                        if m.bcc.is_empty() { String::new() } else { format!(", Bcc {}", list_whole(m.bcc.iter().map(|a| a.email.as_str()), "; ")) };
+                    format!(
+                        "send {} again from {} to {}{cc}{bcc}{}",
+                        quoted_whole(&m.subject),
+                        shown_whole(&m.from.email),
+                        if to.is_empty() { "nobody yet" } else { &to },
+                        attached_files(&m.attachments)
+                    )
+                }
+                None => "send the selected message again".to_string(),
             }
         }
         "mail.react" => {
@@ -3477,14 +3579,35 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 status => {
                     let when =
                         if status == "scheduled" { format!(" from {} to {}", clip(st("start"), 20), clip(st("end"), 20)) } else { String::new() };
-                    let reply = |k: &str| p::str(params, k).map(|t| format!(", {k}: {}", quoted(&clip(t, 200)))).unwrap_or_default();
+                    let reply = |k: &str| p::str(params, k).map(|t| format!(", {k}: {}", quoted_whole(t))).unwrap_or_default();
                     format!("have the server of {account} answer mail on the owner's behalf{when}{}{}", reply("internal"), reply("external"))
                 }
             }
         }
-        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), some(&addresses(params.get("to")), 12)),
-        "calendar.propose" => format!("propose another time for {} to its organizer", event_title(s, id, params)),
-        "calendar.respond" => format!("answer {} ({}) and tell its organizer", event_title(s, id, params), clip(st("response"), 20)),
+        "calendar.forward" => format!(
+            "forward {} to {}{}",
+            event_title(s, id, params),
+            list_whole(addresses(params.get("to")).iter().map(String::as_str), "; "),
+            comment_said(params)
+        ),
+        "calendar.propose" => {
+            let response = if matches!(st("response"), "decline" | "declined") { "decline" } else { "tentative" };
+            format!(
+                "answer {} ({response}) and propose {} to its organizer{}",
+                event_title(s, id, params),
+                proposed_time(params),
+                comment_said(params)
+            )
+        }
+        "calendar.respond" => {
+            let proposal = params.get("propose").filter(|v| !v.is_null()).map_or_else(String::new, |v| format!(", proposing {}", proposed_time(v)));
+            format!(
+                "answer {} ({}) and tell its organizer{proposal}{}",
+                event_title(s, id, params),
+                shown_whole(st("response")),
+                comment_said(params)
+            )
+        }
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
             let key = if id == "ui.unsubscribe" { "message" } else { "id" };
@@ -3518,9 +3641,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let to = if who.is_empty() {
                 "the people it has invited".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), list_whole(who.iter().map(String::as_str), "; "))
             };
-            format!("{label}: {}, and write to {to}", event_title(s, id, params))
+            let changes =
+                if matches!(id, "calendar.edit" | "calendar.move") { format!(", with changes {}", capped_json(params)) } else { String::new() };
+            format!("{label}: {}, and write to {to}{changes}", event_title(s, id, params))
         }
         "ui.eventWindow" => {
             let who = addresses(params.get("attendees"));

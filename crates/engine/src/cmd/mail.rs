@@ -981,6 +981,14 @@ fn not_junk(s: &mut Session, v: &Value) -> CmdResult {
 fn move_to(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::req_id(v, "folder")?;
     let ids = targets_whole(s, v)?;
+    // A draft needs Send's question about its recipients. Moving it into an Outbox that sends
+    // automatically would skip that question; a holding Outbox still waits for Send Again.
+    if s.mailbox.is_send_queue(folder)
+        && !s.mailbox.holds_what_is_moved_in(folder)
+        && ids.iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.draft))
+    {
+        return Err(fail("that message is a draft: open it and send it"));
+    }
     let before = s.rows();
     let mut moved = Vec::new();
     let mut crossed = Vec::new();
