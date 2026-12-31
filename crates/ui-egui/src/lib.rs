@@ -4140,6 +4140,7 @@ impl MailApp {
                 self.favorites_due(account);
             }
         }
+        let mut secrets_said = None;
         if let (Ok(_), Some(gone)) = (&r, leaving) {
             let account = gone.id;
             // The Google grants it holds in memory are taken before anything is forgotten (#2196).
@@ -4174,7 +4175,10 @@ impl MailApp {
             // told to check, unless the store gave a refresh token to send with it.)
             let unsure = unattributed || (access_alone && stored.is_empty());
             self.revoke_google_grants(held.into_iter().chain(stored).collect(), unsure);
+            let shown = self.status_msg.take();
             self.forget_account_secrets(&gone);
+            secrets_said = self.status_msg.as_ref().map(|(said, _)| said.clone());
+            self.status_msg = self.status_msg.take().or(shown);
         }
         // An appointment of its calendar server's that stays on this computer.
         if let Ok(answer) = &r
@@ -4184,8 +4188,8 @@ impl MailApp {
             if id == "sync.forgetRemote" {
                 self.say_dav(mailcraft_engine::p::id(&params, "account").unwrap_or_default(), lines);
             } else if !lines.is_empty() {
-                // (No account is left to keep it with.)
-                self.status(lines.join(" "));
+                // (No account is left to keep it with. After what was said of a sign-in that may have stayed.)
+                self.status(secrets_said.into_iter().chain(lines).collect::<Vec<_>>().join(" "));
             }
         }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
