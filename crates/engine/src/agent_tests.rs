@@ -12,6 +12,84 @@ fn sample() -> Session {
     Session::new(crate::sample::mailbox(1_791_993_600, 0))
 }
 
+#[test]
+fn a_move_approval_cannot_follow_a_changed_destination_address() {
+    let mut s = sample();
+    let message = *s.mailbox.messages.keys().next().unwrap();
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": [message], "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    assert!(question.contains("first@example.org"), "{question}");
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+
+    let opening = s.openings();
+    s.run("account.edit", &json!({"id": destination, "email": "second@example.org"})).unwrap();
+    assert_eq!(s.openings(), opening);
+    assert!(describe(&s, "mail.move", &params).contains("second@example.org"));
+    assert_eq!(answered(&s, "mail.move", &params, &[], Class::Send), Verdict::Run);
+    assert!(shown.check(&s, "mail.move", &params).is_err(), "the old approval still reaches a changed account address");
+}
+
+#[test]
+fn a_move_approval_cannot_follow_a_changed_destination_server() {
+    let mut s = sample();
+    let message = *s.mailbox.messages.keys().next().unwrap();
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": [message], "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+
+    let opening = s.openings();
+    s.run("account.edit", &json!({"id": destination, "incoming": {"host": "second.example.org", "security": "tls"}})).unwrap();
+    assert_eq!(s.openings(), opening);
+    assert_eq!(s.mailbox.account(destination).unwrap().incoming.as_ref().unwrap().host, "second.example.org");
+    assert_eq!(describe(&s, "mail.move", &params), question);
+    assert_eq!(answered(&s, "mail.move", &params, &[], Class::Send), Verdict::Run);
+    assert!(shown.check(&s, "mail.move", &params).is_err(), "the old approval still reaches a changed IMAP host");
+}
+
+#[test]
+fn a_move_approval_keeps_the_messages_still_in_their_source_folder() {
+    let mut s = sample();
+    let source = folder_of(&s, FolderKind::Inbox);
+    let messages: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == source).map(|m| m.id).take(2).collect();
+    assert_eq!(messages.len(), 2);
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": messages, "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+    assert_eq!(shown.check(&s, "mail.move", &params), Ok(bind::Reach::All));
+
+    let archive = folder_of(&s, FolderKind::Archive);
+    s.mailbox.move_messages(&[messages[1]], archive).unwrap();
+    let still_here = json!({"ids": [messages[0]], "folder": folder});
+    assert_eq!(shown.check(&s, "mail.move", &still_here), Ok(bind::Reach::All));
+}
+
 fn folder_of(s: &Session, kind: FolderKind) -> Id {
     s.mailbox.folders.iter().find(|f| f.kind == kind).map(|f| f.id).unwrap()
 }

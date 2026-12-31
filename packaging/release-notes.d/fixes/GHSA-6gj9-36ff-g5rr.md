@@ -1,0 +1,1 @@
+- An agent's approved mail move now stops if its destination account or server changes while the question is open.

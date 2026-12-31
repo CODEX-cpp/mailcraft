@@ -246,6 +246,9 @@ pub struct Shown {
     /// The calendar items (or the one event a legacy one-event command names) and the destination
     /// state, independent of unrelated UI selection.
     pinned: Option<Pinned>,
+    /// The folder and server a counted `mail.move` question offered. Source messages may fall
+    /// out of its counted set before the yes, but this destination must stay the same.
+    move_destination: Option<u64>,
     /// For a send: how the message would be Encrypted (form, keys, recipients) or not, and the key it
     /// would be signed with, as a digest keyed for this question alone. A key removed or replaced
     /// since the question changes it without changing the message, and the yes is then for another
@@ -366,6 +369,7 @@ impl Shown {
         if shape.is_some() && pinned.is_none() {
             return None;
         }
+        let move_destination = if id == "mail.move" { Some(move_destination(&keys, s, params)?) } else { None };
         let encryption = encryption(&keys, s, id, params);
         Some(Shown {
             object,
@@ -379,6 +383,7 @@ impl Shown {
             people: people(s, id, object, params),
             dav,
             pinned,
+            move_destination,
             encryption,
         })
     }
@@ -423,6 +428,9 @@ impl Shown {
             return Err(format!(
                 "how the message `{id}` would send is Digitally signed or Encrypted has changed since the owner was asked (the signing key, or a recipient's key, was added, removed or replaced): nothing was done. Ask the owner again"
             ));
+        }
+        if id == "mail.move" && self.move_destination != move_destination(&self.keys, s, params) {
+            return changed();
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
@@ -847,6 +855,42 @@ fn routing(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
 
 fn written<T: serde::Serialize>(out: &mut Digest, value: &T) -> Option<()> {
     serde_json::to_writer(out, value).ok()
+}
+
+/// A counted Move keeps its source messages by their original folders, separately. Hold the
+/// destination by the folder's identity and where its account will place mail, without the
+/// account's sync cursors or other settings that may change while the question waits.
+fn move_destination(keys: &RandomState, s: &Session, params: &Value) -> Option<u64> {
+    let folder = p::id(params, "folder").and_then(|id| s.mailbox.folder(id))?;
+    let account = s.mailbox.account(folder.account)?;
+    let mut out = Digest(keys.build_hasher());
+    written(
+        &mut out,
+        &(folder.id, folder.account, folder.parent, &folder.name, &folder.kind, &folder.remote, folder.server.as_ref().map(|server| &server.id)),
+    )?;
+    mail_route(&mut out, account)?;
+    // Shared mailboxes and online archives use their owner's sign-in and server. Their own
+    // account settings alone cannot hold a question to that connection.
+    match s.mailbox.owner_of(account.id).or_else(|| s.mailbox.archive_owner(account.id)) {
+        Some(owner) => {
+            out.0.write_u8(1);
+            mail_route(&mut out, owner)?;
+        }
+        None => out.0.write_u8(0),
+    }
+    Some(out.0.finish())
+}
+
+fn mail_route(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
+    written(
+        out,
+        &(account.id, &account.email, &account.kind, &account.username, &account.incoming, account.shared_of, account.archive_of, &account.goa),
+    )?;
+    written(out, &account.oauth.as_ref().map(|oauth| (&oauth.provider, &oauth.client_id, &oauth.tenant, &oauth.directory)))?;
+    written(out, &account.jmap.as_ref().map(|server| (&server.session, server.bearer)))?;
+    written(out, &account.ews.as_ref().map(|server| (&server.url, &server.username, &server.trusted)))?;
+    written(out, &account.zimbra.as_ref().map(|server| (&server.url, &server.username, &server.trusted)))?;
+    Some(())
 }
 
 /// The identity of the calendar and contacts server of the account `account.davSet` or
