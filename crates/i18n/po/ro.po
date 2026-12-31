@@ -36500,6 +36500,18 @@ msgstr "{read} din {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Se folosește în schimb semnătura obișnuită a contului."
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Portul {port} folosește STARTTLS, nu TLS: alegeți STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Portul {port} folosește TLS, nu STARTTLS: alegeți TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy

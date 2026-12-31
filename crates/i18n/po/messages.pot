@@ -30173,6 +30173,16 @@ msgstr ""
 msgid "{reason} Using the account's usual signature instead."
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{result} · {time}"

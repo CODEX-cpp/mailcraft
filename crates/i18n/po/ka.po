@@ -36271,6 +36271,18 @@ msgstr "{read} / {total} მბ"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} სანაცვლოდ გამოიყენება ანგარიშის ჩვეულებრივი ხელმოწერა."
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. პორტი {port} იყენებს STARTTLS-ს და არა TLS-ს: აირჩიეთ STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. პორტი {port} იყენებს TLS-ს და არა STARTTLS-ს: აირჩიეთ TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy

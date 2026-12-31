@@ -36506,6 +36506,18 @@ msgstr "{read} z {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Zamiast niego używany jest zwykły podpis konta."
 
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Port {port} używa STARTTLS, a nie TLS: wybierz STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Port {port} używa TLS, a nie STARTTLS: wybierz TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
