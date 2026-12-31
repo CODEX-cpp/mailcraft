@@ -383,6 +383,20 @@ fn a_message_sent_to_oneself_counts_once_in_the_reading_pane_and_the_list() {
 }
 
 #[test]
+fn a_search_lists_both_copies_of_a_message_sent_to_oneself_and_deletes_both() {
+    let (mut s, [_, _, a_sent, a_here]) = to_oneself();
+    run(&mut s, "view.search", json!({"query": "subject:RE", "scope": "mailbox"}));
+    let rows = s.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].members, [a_here, a_sent], "each is what the search found, where it found it");
+    let row = rows[0].id;
+    run(&mut s, "mail.select", json!({"id": row}));
+    run(&mut s, "mail.delete", json!({}));
+    let binned = |id: Id| s.mailbox.message(id).and_then(|m| s.mailbox.folder(m.folder)).map(|f| f.kind);
+    assert_eq!([a_here, a_sent].map(binned), [Some(FolderKind::Deleted); 2]);
+}
+
+#[test]
 fn another_message_with_the_id_of_a_sent_one_is_not_taken_for_its_copy() {
     let (mut s, [_, q_here, a_sent, a_here]) = to_oneself();
     // (An id is what its sender writes: somebody else's hides nothing of what the owner sent.)
