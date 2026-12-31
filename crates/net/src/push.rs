@@ -1602,7 +1602,8 @@ impl<'a> Push<'a> {
             return Err(another_of_that_name(&above));
         }
         if let Err(e) = imap.create(&raw) {
-            // (Not in the server's list, and yet its name is taken: one server's CONTACTADMIN is that.)
+            // (Not in the server's list, and yet its name is taken: one server's CONTACTADMIN is that.
+            // Another's can be any refusal, so it says "may", and the server's own words follow.)
             let taken = refused_with(&e, &["ALREADYEXISTS", "CONTACTADMIN"]);
             let e = NetError::from(e);
             let what = if taken {
