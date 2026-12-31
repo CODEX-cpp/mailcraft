@@ -96,11 +96,17 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a command not for agents, or a param that names a file, is refused;
 - a command that needs the owner and isn't allowed is asked about over the window (Don't is the
   default); the reply comes when the owner answers (`{"ok": false, "error": "the owner said no
-  …"}` for no, and one with the `reason` `ownerSilent` after 50 s without an answer; the control
-  channel waits 60 s for the window's answer, then answers an error that starts with `timeout`
+  …"}` for no, and one with the `reason` `ownerSilent` after 50 s without an answer, the window
+  minimized or not; the control channel waits 60 s for the window's answer, then answers an error
+  that starts with `timeout`
   ([Requests the window doesn't answer](#requests-the-window-doesnt-answer))); a `mail.delete`,
   `mail.deletePermanently` or `mail.move` that names a message not in the mailbox is refused,
   never asked about (#503);
+- a command that reads a message of which only its server's preview is here (`mail.get`,
+  `mail.saveAttachment`, `mail.saveAllAttachments`, `mail.viewSource`, `mail.details`,
+  `file.exportMessage`) waits for the window to download it, and the reply comes once it is here
+  (within 45 s), or says why it couldn't be
+  ([MCP: older mail](mcp.md#agents-get-only-what-the-owner-allows));
 - closing, replacing or discarding a message the owner has typed in (until it is closed, saved
   or not), or an appointment, a contact or a task with changes of theirs that aren't saved (in
   the dialog, or an appointment's window of its own), is asked about every time, whatever `allow`

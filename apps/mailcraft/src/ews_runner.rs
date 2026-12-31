@@ -904,6 +904,7 @@ pub(crate) fn settled_fetch(
     auth: Option<AuthProblem>,
 ) -> GraphFetchResult {
     if let Some(auth) = auth {
+        result.auth_refused = false;
         result.errors.insert(0, format!("Couldn't download the messages from the server: {}", auth.words()));
         return result;
     }
