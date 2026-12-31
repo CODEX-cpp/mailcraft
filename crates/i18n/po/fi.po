@@ -5414,6 +5414,12 @@ msgstr "kansiota \"{name}\" ei voitu luoda palvelimelle"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Kansiota \"{name}\" ei voitu luoda palvelimelle. Se voi olla siellä jo, ilman käyttöoikeutta sinulle"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "kansiota \"{name}\" ei voitu luoda palvelimelle: siellä on jo samanniminen kansio"
 
@@ -24136,6 +24142,12 @@ msgstr "Palvelin on varattu. Yritä uudelleen muutaman minuutin kuluttua."
 #, fuzzy
 msgid "The server lists no other address."
 msgstr "Palvelin ei luettele muita osoitteita."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Palvelin loi kansion \"{name}\", mutta sinulla ei ole siihen käyttöoikeutta. Viestit odottavat, kunnes kansion omistaja antaa sinulle oikeuden."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
