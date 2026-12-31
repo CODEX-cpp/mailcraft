@@ -374,8 +374,6 @@ fn still_there(s: &mut Session, account: Id, href: &str, took: &mut Took) -> boo
     let offset_at = super::remote::offset_of(s);
     let Some(c) = s.mailbox.event_changes.get_mut(at) else { return false };
     c.asked = false;
-    // (No undo brings the doubt back.)
-    took.told = true;
     let (id, settled) = (c.event, !c.unsettled());
     let differs = |now: &Event| c.base.as_deref().is_none_or(|base| super::remote::dav_differs(base, now, &offset_at));
     if settled && s.mailbox.events.get(&id).is_some_and(|now| !differs(now)) {
@@ -1619,8 +1617,31 @@ pub(crate) fn after_undo(out: &mut Mailbox, now: &Mailbox) -> usize {
             None => out.event_changes.push(c),
         }
     }
+    still_settled(out, now);
     read_since(out, now);
     gone
+}
+
+/// Whether the server deleted an appointment is its to say, and no undo's: a deletion asked of it in
+/// `out` that an answer or a read has settled since is in no doubt again. So `now` says, of an appointment
+/// it has or has a change of; of any other `out` keeps the doubt. A change that waited for that alone
+/// has nothing left to send.
+fn still_settled(out: &mut Mailbox, now: &Mailbox) {
+    let served = now.events.values().map(|e| (e.origin.account, e.origin.id.as_str())).filter(|(_, id)| !id.is_empty());
+    let mut settled: HashSet<(Id, &str)> = served.chain(now.event_changes.iter().map(|c| (c.account, c.remote.as_str()))).collect();
+    for c in now.event_changes.iter().filter(|c| c.asked) {
+        settled.remove(&(c.account, c.remote.as_str()));
+    }
+    let mut changes = std::mem::take(&mut out.event_changes);
+    changes.retain_mut(|c| {
+        if !c.asked || !settled.contains(&(c.account, c.remote.as_str())) {
+            return true;
+        }
+        c.asked = false;
+        let as_it_was = |b: &Event| out.event(c.event).is_some_and(|e| *e == Event { origin: e.origin.clone(), ..b.clone() });
+        c.unsettled() || c.kind != EventChangeKind::Update || !c.base.as_deref().is_some_and(as_it_was)
+    });
+    out.event_changes = changes;
 }
 
 /// The appointment whose put `made` may have reached the server isn't to be there after an undo:

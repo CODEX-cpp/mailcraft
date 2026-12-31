@@ -4616,9 +4616,9 @@ fn a_refused_deletion_stays_settled_when_a_later_edit_is_undone() {
     let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
     s.run("calendar.edit", &json!({"id": e, "title": "Mine"})).unwrap();
     gone_answer(&mut s, id, mailcraft_model::DavGone::Refused);
-    // (Whether there is a step to undo or not.)
-    let _ = s.undo();
-    assert!(s.mailbox.event_changes.iter().all(|c| !c.asked));
+    assert!(s.undo(), "the edit is still the owner's to undo");
+    assert_eq!(titles(&s), ["Vom Server"]);
+    assert!(s.mailbox.event_changes.is_empty(), "nothing is left to send");
     let said = s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
     assert_eq!(said["messages"], json!([]), "the server has it");
 }
@@ -4641,4 +4641,75 @@ fn a_refused_deletion_is_settled_before_a_listing_that_came_with_it() {
         assert!(!s.mailbox.events.values().any(|e| e.title == "Vom Server"), "with its state: {with_state}");
         assert!(s.mailbox.event_changes.is_empty(), "with its state: {with_state}");
     }
+}
+
+/// The whole read that shows the appointment of `theirs` as it was.
+fn shown_as_it_was(s: &mut Session, id: Id) {
+    apply(s, id, None, vec![read(vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))], true, true, "t2")]);
+}
+
+fn in_no_doubt(s: &mut Session, id: Id) {
+    assert!(s.mailbox.event_changes.iter().all(|c| !c.asked));
+    let said = s.run("account.davOff", &json!({"id": id, "discard": true})).unwrap();
+    assert_eq!(said["messages"], json!([]), "the server has it");
+}
+
+#[test]
+fn a_doubt_a_read_settled_stays_settled_when_a_later_edit_is_undone() {
+    let (mut s, id, _kept) = undone_unread(false);
+    let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
+    s.run("calendar.edit", &json!({"id": e, "title": "Mine"})).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::Refused);
+    shown_as_it_was(&mut s, id);
+    assert!(s.undo());
+    assert_eq!(titles(&s), ["Vom Server"]);
+    in_no_doubt(&mut s, id);
+}
+
+#[test]
+fn a_doubt_a_read_settled_stays_settled_when_the_deletion_is_done_again() {
+    let (mut s, id, _kept) = undone_unread(true);
+    shown_as_it_was(&mut s, id);
+    assert!(s.mailbox.event_changes.is_empty());
+    assert!(s.redo());
+    assert!(s.mailbox.event_changes.iter().all(|c| !c.asked), "this one wasn't asked for yet");
+    // (It goes now, as any deletion.)
+    assert_eq!(deletes(&mut s, id).len(), 1);
+}
+
+#[test]
+fn a_doubt_a_read_settled_for_a_deletion_stays_settled_when_that_is_undone() {
+    let (mut s, id, _kept) = undone_unread(false);
+    assert!(s.redo());
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    // (Changed there: a read is asked for, and shows it as it was.)
+    gone_answer(&mut s, id, mailcraft_model::DavGone::Changed);
+    shown_as_it_was(&mut s, id);
+    assert!(s.mailbox.event_changes.iter().all(|c| !c.asked));
+    assert!(s.undo());
+    assert_eq!(titles(&s), ["Vom Server"]);
+    in_no_doubt(&mut s, id);
+}
+
+#[test]
+fn a_doubt_nothing_settled_outlasts_an_undo_to_before_the_appointment_came() {
+    let (mut s, id) = session();
+    s.run("people.new", &json!({"displayName": "Bo"})).unwrap();
+    let _kept = kept(&mut s);
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))], true, true, "t1")]);
+    let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    assert!(s.undo());
+    s.run("calendar.edit", &json!({"id": e, "title": "Mine"})).unwrap();
+    let mut steps = 0;
+    while s.mailbox.events.values().any(|e| e.origin.id.ends_with("a.ics")) {
+        assert!(s.undo(), "back to before it came");
+        steps += 1;
+    }
+    for _ in 0..steps {
+        assert!(s.redo());
+    }
+    assert!(s.mailbox.event_changes.iter().any(|c| c.asked), "the server may have deleted it still");
 }
