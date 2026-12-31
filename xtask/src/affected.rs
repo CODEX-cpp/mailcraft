@@ -102,8 +102,9 @@ pub struct Plan {
     pub linux_only: bool,
     /// The matrix includes macOS (the merge queue alone).
     pub macos: bool,
-    /// Windows and macOS test the workspace in parts, a machine each (`test_parts.rs`). Not on a
-    /// push to main or a run by hand: main saves the build cache, which has to be a whole build's.
+    /// Windows and macOS test the workspace in parts, a machine each (`test_parts.rs`); Linux is
+    /// governed by `linux_in_parts`. Not on a push to main or a run by hand: main saves the build
+    /// cache, which has to be a whole build's.
     pub in_parts: bool,
     /// Linux tests in parts too: a pull request alone. The merge queue keeps Linux whole, so that
     /// every change is built with the whole workspace's features before it reaches main.
