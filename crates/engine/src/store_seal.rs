@@ -596,10 +596,11 @@ pub(super) fn set_file(file: &Path, vault: Option<Arc<Vault>>) {
     });
 }
 
-/// The mailbox known at `was` is at `now`: its folder was moved.
+/// The mailbox known at `was` is at `now`: its folder was moved. (It is known at both: whoever is about to write a
+/// part of it may have asked where it is before that was noted. What is opened at `was` later says for itself.)
 pub(super) fn moved(was: &Path, now: &Path) {
     unlocked(|u| {
-        if let Some(vault) = u.by_file.remove(was) {
+        if let Some(vault) = u.by_file.get(was).cloned() {
             u.by_file.insert(now.to_path_buf(), vault);
         }
     });

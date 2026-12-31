@@ -131,24 +131,28 @@ const WRITING: &[(&str, usize, &str)] = &[
 ];
 
 /// What says where a mailbox file is.
-const WHERE: &[&str] = &["store::resolve(", "store::resolved(", "canonicalize("];
+const WHERE: &[&str] = &["store::resolve(", "resolved(", "convert::file_of(", "canonicalize("];
 
 /// The file, how many calls of [`WHERE`] it has outside its tests, and what each is for.
 const LOOKING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft-cli/src/main.rs", 2, "whose lock it is, compared"),
     ("apps/mailcraft/src/attachment_render.rs", 1, "a picture to be read"),
     ("apps/mailcraft/src/key_holders/pkcs11.rs", 1, "a module's name, compared"),
-    ("apps/mailcraft/src/single_instance.rs", 2, "the mailbox a start names, before it is open; a lock's name, compared"),
+    (
+        "apps/mailcraft/src/single_instance.rs",
+        4,
+        "the mailbox a start names, before it is open; where the file that tells of this window goes; a lock's name, compared",
+    ),
     ("apps/mailcraft/src/wipe.rs", 2, "two names compared"),
     ("crates/engine/src/dav_raw.rs", 3, "where a mailbox is as it is opened; two folders compared"),
     ("crates/engine/src/io.rs", 2, "two names compared"),
-    ("crates/engine/src/mailbox_lock.rs", 2, "the name of the lock file, beside the mailbox as it is found at that moment"),
-    ("crates/engine/src/store.rs", 3, "where a name leads as it is opened; a folder's own place, compared"),
+    ("crates/engine/src/mailbox_lock.rs", 3, "the name of the lock file, beside the mailbox as it is found at that moment"),
+    ("crates/engine/src/store.rs", 4, "where a name leads as it is opened; a folder's own place, compared"),
     ("crates/engine/src/store_convert.rs", 3, "two names compared; a disk"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
     ("crates/engine/src/test_support.rs", 1, "a test's"),
     ("crates/mcp/src/files.rs", 3, "the folder an agent may use"),
-    ("crates/ui-egui/src/data_removal.rs", 1, "two names compared"),
+    ("crates/ui-egui/src/data_removal.rs", 2, "two names compared; what the owner is shown before all of it goes"),
     ("crates/ui-egui/src/unconfirmed.rs", 1, "a name compared"),
 ];
 
@@ -156,7 +160,7 @@ const LOOKING: &[(&str, usize, &str)] = &[
 /// that may write, and how often it is read only.
 const IN_STORE: &[&str] = &["resolve(", "resolve_now(", "canonicalize("];
 const LOOKING_IN_STORE: &[(&str, usize, &str)] = &[
-    ("crates/engine/src/store.rs", 28, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
+    ("crates/engine/src/store.rs", 29, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
     ("crates/engine/src/store_convert.rs", 17, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
 ];

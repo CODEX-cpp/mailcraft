@@ -1016,7 +1016,8 @@ fn remember(path: &Path, file: &Path, write: bool) -> bool {
     lock(&ACCEPTED).remove(file);
     let (note, link) = (Note::read(file), link_line(path, file));
     let due = note.plain || !note.sealed || link.as_ref().is_some_and(|link| !note.links.contains(link) && note.links.len() < NOTE_LINKS);
-    if due && write {
+    // (Asked again: this may be on a thread of its own, long after the first look.)
+    if due && write && place_of(path).is_ok_and(|now| now == *file) {
         let noted = Note::change(file, |note| {
             note.plain = false;
             note.sealed = true;
@@ -1069,7 +1070,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
         seal::nameable(&file)?;
     }
     // What an earlier one that was cut short left is seen to first, by the owner: the two must never mix.
-    look(path, ours.is_some());
+    look(&file, ours.is_some());
     if fs::symlink_metadata(beside(&file, CONVERTING)).is_ok() {
         return Err(LEFT_ALONE.into());
     }
@@ -2047,13 +2048,21 @@ pub(crate) fn look_later(path: &Path) {
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {
         let path = path.to_path_buf();
+        #[cfg(test)]
+        LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         // (With no thread to be had, the next opening does it.)
         let _ = std::thread::Builder::new().name("mailbox look".into()).spawn(move || {
             look_beside(&path);
             drop(ours);
+            #[cfg(test)]
+            LOOKS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         });
     }
 }
+
+/// For a test: how many of [`look_later`]'s threads are at work.
+#[cfg(test)]
+pub(super) static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// What `marker` left beside the mailbox `file` other than folders: files saves and the conversion were
 /// writing, and, beside one that is `sealed`, its word index and the plain copies that were to go.

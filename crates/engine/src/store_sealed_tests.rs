@@ -17,6 +17,9 @@ mod linked;
 
 #[path = "store_linked_files_tests.rs"]
 mod linked_files;
+#[cfg(unix)]
+#[path = "store_names_tests.rs"]
+mod names;
 
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [

@@ -554,7 +554,7 @@ fn all_of(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 /// The place of the mailbox at `path` as it was noted when it was opened: nothing was asked of it since.
 fn not_asked_since(path: &Path) {
     let place = take_place(path).unwrap();
-    set_place(Place { away: None, sought: None, ..place });
+    lock(places()).add(Place { away: None, sought: None, ..place });
 }
 
 /// The folder of an open mailbox, or its file, was exchanged, and the very next thing done is one that writes or
@@ -567,7 +567,7 @@ fn whatever_comes_first_after_an_exchange_leaves_the_other_folder_alone() {
     type First = fn(&crate::Session, &Path);
     // (As a session keeps it, from when it was opened.)
     fn opened_as(path: &Path) -> PathBuf {
-        lock(places()).get(&key_of(path)).unwrap().keys[1].clone()
+        lock(places()).find(&key_of(path)).unwrap().1.names.last().unwrap().path.clone()
     }
     let ways: &[(&str, First)] = &[
         ("stash", |_, path| drop(stash(path, &Digest::of(b"written ahead"), b"written ahead"))),
@@ -874,13 +874,13 @@ fn a_look_is_noted_only_of_the_place_it_was_at() {
     let t = Temp::new("own-noted");
     let path = t.file();
     save(&path, &secret_mailbox(1)).unwrap();
-    let was = lock(places()).get(&key_of(&path)).cloned().unwrap();
-    set_place(Place { real: Some(t.0.join("another")), ..was.clone() });
-    instead_of(&was, Place { away: Some(t.0.join("found")), ..was.clone() });
-    let now = lock(places()).get(&key_of(&path)).cloned().unwrap();
+    let (id, was) = lock(places()).find(&key_of(&path)).unwrap();
+    lock(places()).put(id, Place { real: Some(t.0.join("another")), ..was.clone() });
+    instead_of(id, &was, Place { away: Some(t.0.join("found")), ..was.clone() });
+    let (_, now) = lock(places()).find(&key_of(&path)).unwrap();
     assert!(now.away.is_none() && now.real == Some(t.0.join("another")));
-    instead_of(&now, Place { away: Some(t.0.join("found")), ..now.clone() });
-    assert_eq!(lock(places()).get(&key_of(&path)).unwrap().away, Some(t.0.join("found")));
+    instead_of(id, &now, Place { away: Some(t.0.join("found")), ..now.clone() });
+    assert_eq!(lock(places()).find(&key_of(&path)).unwrap().1.away, Some(t.0.join("found")));
 }
 
 /// Content is let go of from memory only while its own file is there, not a link to one as long.
@@ -1207,7 +1207,7 @@ fn a_look_that_fails_is_not_remembered() {
     let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
     // (Nothing is known of where it is yet.)
     let place = take_place(&path).unwrap();
-    set_place(Place { away: None, sought: None, ..place });
+    lock(places()).add(Place { away: None, sought: None, ..place });
     fs::File::open(&t.0).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
     let mode = |mode| fs::set_permissions(&t.0, fs::Permissions::from_mode(mode)).unwrap();
     mode(0o300);
@@ -1589,4 +1589,320 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
             }
         }
     }
+}
+
+/// A mailbox has several names, and none is lost when its folder is moved with a link left behind: with that link
+/// turned to another folder, none of them leads there, whichever was asked in between.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_keeps_every_name_it_was_opened_by() {
+    for sealed in [false, true] {
+        for first in [0, 1, 2] {
+            for asked in [0, 1, 2] {
+                let why = format!("encrypted: {sealed}, asked first by {first}, then by {asked}");
+                let t = Temp::in_memory(&format!("own-names-kept-{sealed}-{first}-{asked}"));
+                let (disk, theirs, key) = (t.0.join("disk"), t.0.join("theirs"), Sealed::new());
+                fs::create_dir_all(disk.join("mail")).unwrap();
+                fs::create_dir(&theirs).unwrap();
+                let (real, there) = (disk.join("mail/m.mailcraft"), theirs.join("m.mailcraft"));
+                save(&real, &secret_mailbox(3)).unwrap();
+                save(&there, &secret_mailbox(2)).unwrap();
+                fs::create_dir_all(beside(&there, PLAIN_DAV).join("5")).unwrap();
+                fs::write(beside(&there, PLAIN_DAV).join("5/x"), "theirs").unwrap();
+                if sealed {
+                    key.encrypt(&real);
+                }
+                chosen_anew(&real);
+                assert!(link(&disk, &t.0.join("link")));
+                assert!(link(&real, &t.0.join("m.mailcraft")));
+                let path = if first == 2 { t.0.join("m.mailcraft") } else { t.0.join("link/mail/m.mailcraft") };
+                let mut s = session_at(&path);
+                let names = [path.clone(), real.clone(), settled_at(&path)];
+                for moved in ["mail2", "mail3"] {
+                    let is = if moved == "mail2" { "mail" } else { "mail2" };
+                    fs::rename(disk.join(is), disk.join(moved)).unwrap();
+                    let _ = fs::remove_file(disk.join("mail"));
+                    assert!(link(&disk.join(moved), &disk.join("mail")));
+                    assert!(!is_elsewhere(&names[first]), "{why}");
+                }
+                fs::remove_file(disk.join("mail")).unwrap();
+                assert!(link(&theirs, &disk.join("mail")));
+                let before = all_of(&theirs);
+                touch(&mut s.mailbox);
+                assert!(save(&path, &s.mailbox).unwrap_err().contains(ELSEWHERE), "{why}");
+                let mut words = crate::words::Words::open(&names[asked], s.mailbox.messages.values().cloned().collect());
+                words.wait();
+                crate::dav_raw::drop_all(&names[asked], 5);
+                crate::dav_raw::settle();
+                drop(words);
+                assert!(all_of(&theirs) == before && names.iter().all(|name| is_elsewhere(name)), "{why}");
+            }
+        }
+    }
+}
+
+/// A mailbox begun while its folder isn't there yet is that very file once the folder is: neither what a link at its
+/// name leads to, nor what one at its folder's does.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_begun_before_its_folder_follows_no_link_put_there_since() {
+    for at in ["nothing", "the file", "the folder"] {
+        let t = Temp::new(&format!("own-begun-{}", at.len()));
+        let (theirs, folder) = (t.0.join("theirs"), t.0.join("new/mail"));
+        fs::create_dir(&theirs).unwrap();
+        save(&theirs.join("m.mailcraft"), &mailbox(2)).unwrap();
+        let (path, before) = (folder.join("m.mailcraft"), all_of(&theirs));
+        begin_at(&path);
+        assert!(!is_elsewhere(&path));
+        assert!(save(&path, &mailbox(3)).is_err(), "there is no folder");
+        match at {
+            "the file" => {
+                fs::create_dir_all(&folder).unwrap();
+                assert!(link(&theirs.join("m.mailcraft"), &path));
+            }
+            "the folder" => {
+                fs::create_dir(t.0.join("new")).unwrap();
+                assert!(link(&theirs, &folder));
+            }
+            _ => fs::create_dir_all(&folder).unwrap(),
+        }
+        let saved = save(&path, &mailbox(3));
+        assert!(all_of(&theirs) == before, "a link at {at}");
+        assert_eq!(saved.is_ok(), at == "nothing", "a link at {at}");
+        if saved.is_ok() {
+            // From then on it is known as any other is.
+            fs::rename(&folder, t.0.join("new/aside")).unwrap();
+            assert!(link(&theirs, &folder) && is_elsewhere(&path));
+        }
+    }
+}
+
+/// Another folder with the very name of an open mailbox's: the mailbox's own when it was put back from a backup (its
+/// own is nowhere beside it), another's when its own is beside it; and while that can't be told, nothing is written.
+#[cfg(unix)]
+#[test]
+fn a_folder_of_the_same_name_is_the_mailboxs_own_only_when_its_own_is_not_beside_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let t = Temp::new("own-replaced");
+    let (dir, aside, far) = (t.0.join("up/mail"), t.0.join("up/old"), t.0.join("far"));
+    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir(&far).unwrap();
+    let path = dir.join("m.mailcraft");
+    save(&path, &mailbox(3)).unwrap();
+    let copy = |from: &Path, to: &Path| {
+        for (file, bytes) in all_of(from) {
+            let to = to.join(file.strip_prefix(from).unwrap_or(&file));
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::write(to, bytes).unwrap();
+        }
+    };
+    let mut s = session_at(&path);
+    // Put back from a backup.
+    fs::rename(&dir, far.join("1")).unwrap();
+    copy(&far.join("1"), &dir);
+    touch(&mut s.mailbox);
+    save(&path, &s.mailbox).unwrap();
+    assert_eq!(open(&path).unwrap().unavailable, 0);
+    // Its own is beside it, but the folder they are in can't be listed.
+    let mut s = session_at(&path);
+    fs::rename(&dir, &aside).unwrap();
+    copy(&aside, &dir);
+    let before = all_of(&dir);
+    let mode = |mode| fs::set_permissions(t.0.join("up"), fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o300);
+    let listed = fs::read_dir(t.0.join("up")).is_ok();
+    touch(&mut s.mailbox);
+    let saved = save(&path, &s.mailbox);
+    mode(0o700);
+    assert!(saved.unwrap_err().contains(ELSEWHERE), "(listed: {listed})");
+    assert!(all_of(&dir) == before);
+    // Once it can be, it is found; and stays another's when its own is gone after that.
+    assert_eq!(away_at(&path), Some(fs::canonicalize(&aside).unwrap().join("m.mailcraft")));
+    fs::rename(&aside, far.join("2")).unwrap();
+    assert!(save(&path, &s.mailbox).unwrap_err().contains(ELSEWHERE));
+    assert!(all_of(&dir) == before);
+    // Its own back in its place: all is well again.
+    fs::remove_dir_all(&dir).unwrap();
+    fs::rename(far.join("2"), &dir).unwrap();
+    save(&path, &s.mailbox).unwrap();
+}
+
+/// A copy that isn't made, for something is at its name, takes nothing away of what is known of the mailbox there.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_is_refused_forgets_no_open_mailbox() {
+    let t = Temp::new("own-copy-refused");
+    let (dir, theirs) = (t.0.join("mail"), t.0.join("theirs"));
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(&theirs).unwrap();
+    let (path, from) = (dir.join("m.mailcraft"), t.0.join("from.mailcraft"));
+    save(&path, &mailbox(3)).unwrap();
+    save(&from, &mailbox(2)).unwrap();
+    let _s = session_at(&path);
+    assert!(save_copy(&from, &path, &mailbox(2)).is_err());
+    fs::rename(&dir, t.0.join("aside")).unwrap();
+    assert!(link(&theirs, &dir));
+    assert!(is_elsewhere(&path));
+}
+
+/// A mailbox saved whole by a second name of the one that is open is open by that name from then on.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_kept_by_another_of_its_names_is_open_by_that() {
+    let t = Temp::new("own-other-name");
+    let dir = t.0.join("mail");
+    fs::create_dir(&dir).unwrap();
+    let (real, by_link) = (dir.join("m.mailcraft"), t.0.join("m.mailcraft"));
+    save(&real, &mailbox(3)).unwrap();
+    assert!(link(&real, &by_link));
+    chosen_anew(&real);
+    let _s = session_at(&by_link);
+    save_single(&real, &mailbox(2)).unwrap();
+    left(&by_link);
+    is_kept_at(&real);
+    // (So it is found when its folder is moved.)
+    fs::rename(&dir, t.0.join("aside")).unwrap();
+    fs::create_dir(&dir).unwrap();
+    assert_eq!(resolve(&real), fs::canonicalize(t.0.join("aside")).unwrap().join("m.mailcraft"));
+}
+
+/// With the folder of a mailbox gone, a document kept for it makes none of its name: that would be taken for it.
+#[test]
+fn a_document_makes_no_folder_for_a_mailbox_that_is_away() {
+    let t = Temp::new("own-no-folder");
+    let (dir, far) = (t.0.join("mail"), t.0.join("far"));
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(&far).unwrap();
+    let path = dir.join("m.mailcraft");
+    save(&path, &mailbox(3)).unwrap();
+    let mut s = session_at(&path);
+    fs::rename(&dir, far.join("mail")).unwrap();
+    crate::dav_raw::Store::open(&path, 5).keep("/a.ics", "\"1\"", "BEGIN:VCALENDAR", 0, &HashMap::new);
+    crate::dav_cards::Cards::open(&path, 5).keep("/a.vcf", "\"1\"", "BEGIN:VCARD");
+    crate::dav_raw::settle();
+    assert!(!dir.exists());
+    touch(&mut s.mailbox);
+    assert!(save(&path, &s.mailbox).is_err());
+    // (A drive that is back.)
+    fs::rename(far.join("mail"), &dir).unwrap();
+    save(&path, &s.mailbox).unwrap();
+}
+
+/// A folder moved about for ever takes no more than so much memory; past it the mailbox is elsewhere, and no name
+/// it had leads to another.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_has_so_many_names_and_no_more() {
+    let t = Temp::in_memory("own-many-names");
+    let (dir, theirs) = (t.0.join("mail"), t.0.join("theirs"));
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(&theirs).unwrap();
+    let path = dir.join("m.mailcraft");
+    save(&path, &mailbox(1)).unwrap();
+    let _s = session_at(&path);
+    let mut is = dir.clone();
+    for n in 0..MAX_NAMES + 50 {
+        let to = t.0.join(format!("mail{n}"));
+        fs::rename(&is, &to).unwrap();
+        let _ = fs::remove_file(&dir);
+        assert!(link(&to, &dir));
+        is = to;
+        let _ = is_elsewhere(&path);
+    }
+    let names = lock(places()).find(&key_of(&path)).unwrap().1.names.len();
+    assert!((MAX_NAMES..MAX_NAMES + 5).contains(&names), "{names}");
+    assert!(is_elsewhere(&path) && away_at(&path).is_some_and(|at| at.starts_with(fs::canonicalize(&is).unwrap())));
+    fs::remove_file(&dir).unwrap();
+    assert!(link(&theirs, &dir) && is_elsewhere(&path));
+}
+
+/// Where a mailbox is, is asked before it is read, and again when its folder was moved: a link turned in between is
+/// never taken for the place, and what is known stays known.
+#[cfg(unix)]
+#[test]
+fn a_link_turned_in_the_middle_of_a_look_is_not_taken_for_the_place() {
+    let relink = |to: &Path, at: &Path| {
+        let _ = fs::remove_file(at);
+        assert!(link(to, at));
+    };
+    for to_nothing in [false, true] {
+        let t = Temp::new(&format!("own-turned-{to_nothing}"));
+        let (dir, moved, theirs, by) = (t.0.join("disk/mail"), t.0.join("disk/mail2"), t.0.join("theirs"), t.0.join("by"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir(&theirs).unwrap();
+        save(&dir.join("m.mailcraft"), &mailbox(3)).unwrap();
+        save(&theirs.join("m.mailcraft"), &mailbox(2)).unwrap();
+        chosen_anew(&dir.join("m.mailcraft"));
+        chosen_anew(&theirs.join("m.mailcraft"));
+        let before = all_of(&theirs);
+        relink(&dir, &by);
+        let path = by.join("m.mailcraft");
+        // As it is opened.
+        let (to, at) = (if to_nothing { t.0.join("nothing") } else { theirs.clone() }, by.clone());
+        BEFORE_OPENED.set(Some(Box::new(move || relink(&to, &at))));
+        let mut mb = open(&path).unwrap().mailbox;
+        relink(&theirs, &by);
+        assert!(is_elsewhere(&path), "to nothing: {to_nothing}");
+        relink(&dir, &by);
+        assert!(!is_elsewhere(&path));
+        // As its folder is found moved.
+        fs::rename(&dir, &moved).unwrap();
+        relink(&moved, &by);
+        let (to, at) = (if to_nothing { t.0.join("nothing") } else { theirs.clone() }, by.clone());
+        BEFORE_MOVED.set(Some(Box::new(move || relink(&to, &at))));
+        let _ = is_elsewhere(&path);
+        assert!(BEFORE_MOVED.take().is_none());
+        relink(&theirs, &by);
+        touch(&mut mb);
+        assert!(save(&path, &mb).unwrap_err().contains(ELSEWHERE), "to nothing: {to_nothing}");
+        assert!(all_of(&theirs) == before);
+        relink(&moved, &by);
+        save(&path, &mb).unwrap();
+    }
+}
+
+/// What a change of encryption left when it was cut short before anything was made doesn't stop the next one, also
+/// when the mailbox is opened by a link to its file.
+#[cfg(unix)]
+#[test]
+fn a_change_cut_short_at_once_stops_no_later_one_through_a_link() {
+    let t = Temp::new("own-cut-short");
+    fs::create_dir(t.0.join("mail")).unwrap();
+    let (real, path, key) = (t.0.join("mail/m.mailcraft"), t.0.join("m.mailcraft"), Sealed::new());
+    save(&real, &secret_mailbox(2)).unwrap();
+    assert!(link(&real, &path));
+    let _s = session_at(&path);
+    fs::write(beside(&real, convert::CONVERTING), b"plain\n").unwrap();
+    key.encrypt(&path);
+    assert_eq!(sealed_id(&path).unwrap(), Some(key.id));
+}
+
+/// In a folder with very many others (a temporary one), one put back from a backup is told from another's all the same.
+#[cfg(unix)]
+#[test]
+fn a_folder_among_very_many_is_told_from_another() {
+    let t = Temp::in_memory("own-among-many");
+    let (up, far) = (t.0.join("up"), t.0.join("far"));
+    let dir = up.join("mail");
+    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir(&far).unwrap();
+    for n in 0..MAX_BESIDE + 500 {
+        fs::create_dir(up.join(format!("d{n}"))).unwrap();
+    }
+    let path = dir.join("m.mailcraft");
+    save(&path, &mailbox(1)).unwrap();
+    let mut mb = open(&path).unwrap().mailbox;
+    let put_back = |from: &Path| {
+        fs::create_dir(&dir).unwrap();
+        fs::copy(from.join("m.mailcraft"), &path).unwrap();
+    };
+    fs::rename(&dir, far.join("1")).unwrap();
+    put_back(&far.join("1"));
+    touch(&mut mb);
+    save(&path, &mb).unwrap();
+    // Its own beside it: another's, wherever it comes in the list.
+    fs::rename(&dir, up.join("aside")).unwrap();
+    put_back(&up.join("aside"));
+    touch(&mut mb);
+    assert!(save(&path, &mb).unwrap_err().contains(ELSEWHERE));
 }

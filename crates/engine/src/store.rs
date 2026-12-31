@@ -70,7 +70,7 @@
 //! Not in the browser, which has no folder to keep content in: there the mailbox stays one file.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -263,7 +263,7 @@ fn vault_of(file: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
 /// whoever writes one of them beside it.
 pub(crate) fn kept_at(path: &Path) -> Result<(PathBuf, Option<Arc<seal::Vault>>), String> {
     match seen_at(path) {
-        Ok(file) => vault_of(&file).map(|vault| (file, vault)),
+        Ok(file) => vault_at(path, &file).map(|vault| (file, vault)),
         Err(Some(file)) => Ok((file, seal::of_file(path))),
         Err(None) => Err(crate::io::elsewhere_text().to_string()),
     }
@@ -271,7 +271,13 @@ pub(crate) fn kept_at(path: &Path) -> Result<(PathBuf, Option<Arc<seal::Vault>>)
 
 /// What the mailbox at `path` is sealed with, whatever is at its name now.
 fn own_vault(path: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
-    seen_at(path).map_or_else(|_| Ok(seal::of_file(path)), |file| vault_of(&file))
+    seen_at(path).map_or_else(|_| Ok(seal::of_file(path)), |file| vault_at(path, &file))
+}
+
+/// [`vault_of`] the mailbox at `path`, whose file is `file`. With nothing there (its folder is gone, or a link on
+/// the way leads nowhere) it is what it was when it was last there.
+fn vault_at(path: &Path, file: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
+    Ok(vault_of(file)?.or_else(|| if is_gone(file) { seal::of_file(path) } else { None }))
 }
 
 /// Why nothing is written over a file that took an encrypted mailbox's place.
@@ -402,7 +408,7 @@ fn leads_to_nothing(to: &Path, leads: &Path) -> String {
 
 /// [`save_elsewhere`]; `gone`: no file was there, nor a link, when that was looked at.
 fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Result<(Saved, usize), String> {
-    let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).get(&key_of(to)).cloned());
+    let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).own(&key_of(to)).map(|(_, place)| place.clone()));
     let documents = [PLAIN_DAV, SEALED_DAV].into_iter().filter(|end| fresh && is_gone(&beside(to, end))).collect::<Vec<_>>();
     #[cfg(test)]
     if let Some(hook) = BEFORE_PLACE.take() {
@@ -444,7 +450,7 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
         }
         take_place(to);
         if let Some(before) = before {
-            set_place(before);
+            lock(places()).add(before);
         }
     }
     moved
@@ -496,9 +502,10 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
 /// be read) in a folder beside it; encrypted, when the mailbox is, with the same key, so that the copy gives
 /// nothing away.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
-    let saved = save_new(Some(from), to, mailbox);
+    // (After an error nothing of `to` is noted, or what was there before is.)
+    let (saved, _) = save_new(Some(from), to, mailbox)?;
     take_place(to);
-    Ok(saved?.0.bytes)
+    Ok(saved.bytes)
 }
 
 /// Held to read by whatever writes a part of a mailbox outside a save (content written ahead, a
@@ -560,8 +567,9 @@ fn get_moved(path: &Path, was: &Path, r: &Ref) -> Option<Vec<u8>> {
 ///
 /// For reading, and for saying where it is. Whoever writes, renames or removes something there asks [`place_of`].
 pub(crate) fn resolve(path: &Path) -> PathBuf {
-    let Some(place) = lock(places()).get(&key_of(path)).filter(|place| place.open).cloned() else { return resolve_now(path) };
-    seen_at(path).unwrap_or_else(|away| away.or(place.led).unwrap_or_else(|| path.to_path_buf()))
+    let key = key_of(path);
+    let Some((_, place)) = lock(places()).find(&key).filter(|(_, place)| place.open) else { return resolve_now(path) };
+    seen_at(path).unwrap_or_else(|away| away.unwrap_or_else(|| place.led(&key).unwrap_or_else(|| path.to_path_buf())))
 }
 
 /// Where the mailbox at `path` is, for whoever writes, renames or removes something beside it: found by the one
@@ -578,7 +586,7 @@ pub(crate) fn place_of(path: &Path) -> Result<PathBuf, String> {
 /// that name, by which it is known here: what the name leads to is never taken for the mailbox.
 pub(crate) fn settled_at(path: &Path) -> PathBuf {
     let Ok(file) = standing(path) else { return key_of(path) };
-    let known = lock(places()).get(&key_of(path)).map(|place| place.full.clone());
+    let known = lock(places()).find(&key_of(path)).map(|(_, place)| place.full);
     known.unwrap_or_else(|| seal::full_now(&file))
 }
 
@@ -615,12 +623,9 @@ fn leads_to(path: &Path) -> PathBuf {
 /// The file a mailbox path stood for when it was opened, or chosen for a mailbox to be kept in.
 #[derive(Clone, PartialEq)]
 struct Place {
-    /// What it is found under: its path, and that path with its folder resolved ([`crate::dav_raw::place`]) as
-    /// it was then.
-    keys: [PathBuf; 2],
-    /// Where the path led, when it was a link.
-    led: Option<PathBuf>,
-    /// That file with the folder it is in resolved, where that could be.
+    /// What it is found under, the path it was opened by first ([`Places`]).
+    names: Vec<Name>,
+    /// That file with the folder it is in resolved, or as it will be once that folder is made ([`real_to_be`]).
     real: Option<PathBuf>,
     /// That file as the disk spells it, by which what it is encrypted with is known.
     full: PathBuf,
@@ -633,6 +638,16 @@ struct Place {
     away: Option<PathBuf>,
     /// It wasn't found in the folder above, which was last changed then: until it changes again it isn't there.
     sought: Option<SystemTime>,
+    /// The folder that has its folder's name and is another's: that one was found beside it once.
+    another: Option<FolderId>,
+}
+
+/// A name of a mailbox file, whole.
+#[derive(Clone, Debug, PartialEq)]
+struct Name {
+    path: PathBuf,
+    /// Where it led, when it was a link.
+    led: Option<PathBuf>,
 }
 
 /// Which folder a folder is, however it is reached and whatever it is called. (The time it was made as well: a
@@ -659,50 +674,138 @@ fn folder_id(dir: &Path) -> Option<FolderId> {
     }
 }
 
+/// Whether the entry `it` of a folder, which couldn't be looked at, may be the folder `id`: its number is read with
+/// its name. (What is mounted beside it and doesn't answer has another.)
+fn may_be(it: &fs::DirEntry, id: FolderId) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::DirEntryExt::ino(it) == id.number;
+    #[cfg(not(unix))]
+    {
+        let _ = (it, id);
+        true
+    }
+}
+
 /// Where the file `was`, in the folder `id`, is now that its path leads elsewhere: there still, or in that folder
 /// under another name beside where it was. `None` when the folder isn't found; `sought` is then when the folder
-/// above was last changed ([`Place::sought`]), and `known` where it was found before.
-fn found_again(was: &Path, id: Option<FolderId>, known: Option<&Path>, sought: &mut Option<SystemTime>) -> Option<PathBuf> {
-    let (dir, name) = (was.parent()?, was.file_name()?);
+/// above was last changed ([`Place::sought`]), and `known` where it was found before. An error when not all of the
+/// folder above could be looked at, `most` entries of it: it may be there.
+fn found_again(
+    was: &Path,
+    id: Option<FolderId>,
+    known: Option<&Path>,
+    sought: &mut Option<SystemTime>,
+    most: usize,
+) -> std::io::Result<Option<PathBuf>> {
+    let (Some(dir), Some(name)) = (was.parent(), was.file_name()) else { return Ok(None) };
     if (id.is_some() && folder_id(dir) == id) || (id.is_none() && fs::canonicalize(dir).is_ok_and(|now| now == dir)) {
-        return Some(was.to_path_buf());
+        return Ok(Some(was.to_path_buf()));
     }
-    let id = id?;
+    let Some(id) = id else { return Ok(None) };
     if let Some(at) = known.filter(|at| at.parent().and_then(folder_id) == Some(id)) {
-        return Some(at.to_path_buf());
+        return Ok(Some(at.to_path_buf()));
     }
-    let above = dir.parent()?;
+    let Some(above) = dir.parent() else { return Ok(None) };
     // (One changed just now may change again with the same time.)
     let settled = |at: &SystemTime| at.elapsed().is_ok_and(|since| since > Duration::from_secs(2));
     let stamp = fs::metadata(above).and_then(|m| m.modified()).ok().filter(settled);
     if stamp.is_some() && stamp == *sought {
-        return None;
+        return Ok(None);
     }
     *sought = None;
     #[cfg(test)]
     SOUGHT.set(SOUGHT.get() + 1);
-    let mut all_seen = true;
-    for entry in fs::read_dir(above).ok()?.take(10_000) {
+    let (mut all_seen, mut n) = (true, 0usize);
+    let entries = match fs::read_dir(above) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        entries => entries?,
+    };
+    for entry in entries.take(most) {
+        n = n.saturating_add(1);
         let Ok((entry, kind)) = entry.and_then(|e| e.file_type().map(|kind| (e, kind))) else {
             all_seen = false;
             continue;
         };
-        if kind.is_dir() {
+        // (Past the first ones, by its number alone: a look at each would take too long.)
+        if kind.is_dir() && (n <= MAX_BESIDE || may_be(&entry, id)) {
             match folder_id(&entry.path()) {
-                Some(it) if it == id => return Some(entry.path().join(name)),
-                seen => all_seen &= seen.is_some(),
+                Some(it) if it == id => return Ok(Some(entry.path().join(name))),
+                seen => all_seen &= seen.is_some() || !may_be(&entry, id),
             }
         }
     }
     // (Only a look at all there is says that it isn't there.)
     *sought = stamp.filter(|_| all_seen);
-    None
+    if all_seen && n < most { Ok(None) } else { Err(std::io::Error::other("not all that is beside it could be looked at")) }
 }
 
-/// By path, as [`shared`] has them, and by the path with its folder resolved
-/// ([`crate::dav_raw::place`]).
-fn places() -> &'static Mutex<HashMap<PathBuf, Place>> {
-    static PLACES: OnceLock<Mutex<HashMap<PathBuf, Place>>> = OnceLock::new();
+/// The most entries of the folder above that [`found_again`] looks at, for whoever only asks where a mailbox is.
+const MAX_BESIDE: usize = 10_000;
+
+/// The same, when it is to be told, once, whether a folder is another's: a temporary folder may have very many.
+const MAX_LISTED: usize = 1_000_000;
+
+/// The mailbox files this program knows the place of, and by which names.
+///
+/// **What holds here:** a mailbox has the path it was opened by, that path with its folder resolved
+/// ([`crate::dav_raw::place`]), the file it led to, and that file as the disk spells it. Opening it adds them
+/// ([`stands_at`]), and so does the look that finds its folder moved with a link left behind ([`seen_at`]); nothing
+/// else does. None of them goes before the mailbox is closed ([`left`]), nor means another mailbox until then,
+/// but the one path its owner opens anew: a name nothing is known of is taken as the disk has it. With
+/// [`MAX_NAMES`] of them it gets no more, and is elsewhere when its folder is moved again.
+#[derive(Default)]
+struct Places {
+    last: u64,
+    all: BTreeMap<u64, Place>,
+    by_name: HashMap<PathBuf, Vec<u64>>,
+}
+
+impl Places {
+    /// The place `key` is a name of: the open mailbox opened by it, else an open one it is another name of (the
+    /// first that was: what works on that one still asks by it), else the last that was closed.
+    fn find(&self, key: &Path) -> Option<(u64, Place)> {
+        let named = || self.by_name.get(key).into_iter().flatten().filter_map(|id| Some((*id, self.all.get(id)?)));
+        let mut open = named().filter(|(_, place)| place.open);
+        let found = open.clone().find(|(_, place)| place.is_own(key)).or_else(|| open.next());
+        found.or_else(|| named().next_back()).map(|(id, place)| (id, place.clone()))
+    }
+
+    /// The place of the mailbox that was opened by `key` itself.
+    fn own(&self, key: &Path) -> Option<(u64, &Place)> {
+        self.by_name.get(key)?.iter().filter_map(|id| Some((*id, self.all.get(id)?))).find(|(_, place)| place.is_own(key))
+    }
+
+    fn put(&mut self, id: u64, place: Place) {
+        self.remove(id);
+        for name in &place.names {
+            let ids = self.by_name.entry(name.path.clone()).or_default();
+            ids.push(id);
+            ids.sort_unstable();
+        }
+        self.all.insert(id, place);
+    }
+
+    fn add(&mut self, place: Place) {
+        self.last = self.last.saturating_add(1);
+        self.put(self.last, place);
+    }
+
+    fn remove(&mut self, id: u64) -> Option<Place> {
+        let place = self.all.remove(&id)?;
+        for name in &place.names {
+            if let Some(ids) = self.by_name.get_mut(&name.path) {
+                ids.retain(|it| *it != id);
+                if ids.is_empty() {
+                    self.by_name.remove(&name.path);
+                }
+            }
+        }
+        Some(place)
+    }
+}
+
+fn places() -> &'static Mutex<Places> {
+    static PLACES: OnceLock<Mutex<Places>> = OnceLock::new();
     PLACES.get_or_init(Default::default)
 }
 
@@ -716,56 +819,120 @@ fn real_file(file: &Path) -> Option<PathBuf> {
     Some(fs::canonicalize(dir).ok()?.join(file.file_name()?))
 }
 
+/// [`real_file`], of one whose folder isn't there yet: as it will be, once that is made. What is a link by then was
+/// put there by somebody else.
+fn real_to_be(file: &Path) -> Option<PathBuf> {
+    let file = key_of(file);
+    let there = file.parent()?.ancestors().find(|at| fs::symlink_metadata(at).is_ok())?;
+    Some(fs::canonicalize(there).ok()?.join(file.strip_prefix(there).ok()?))
+}
+
 /// The mailbox at `path` is the file `file` from now on ([`standing`]); `open`: the one that is open here.
 fn stands_at(path: &Path, file: &Path, open: bool) {
-    set_place(Place::now(path, file, open));
+    is_at(path, Place::now(path, file, open));
+}
+
+/// The place of the mailbox at `path` is `new` from now on. Whoever reads or writes the file first asks for its place
+/// before that, not after: a link may be turned meanwhile.
+fn is_at(path: &Path, mut new: Place) {
+    let (key, mut places) = (key_of(path), lock(places()));
+    // (Opened anew by the same path: it has the names it had while it is the same one. A closed one's names go.)
+    let known: BTreeSet<u64> = new.names.iter().filter_map(|name| places.by_name.get(&name.path)).flatten().copied().collect();
+    for id in known {
+        let own = places.all.get(&id).is_some_and(|place| place.is_own(&key));
+        if (own || places.all.get(&id).is_some_and(|place| !place.open))
+            && let Some(was) = places.remove(id)
+            && own
+            && was.open
+            && was.is_same(&new)
+        {
+            new.also(was.names);
+        }
+    }
+    places.add(new);
 }
 
 impl Place {
     fn now(path: &Path, file: &Path, open: bool) -> Place {
-        let (led, real) = ((file != path).then(|| file.to_path_buf()), real_file(file));
+        let (led, real, full) = ((file != path).then(|| file.to_path_buf()), real_file(file).or_else(|| real_to_be(file)), seal::full_now(file));
         let folder = real.as_deref().and_then(Path::parent).and_then(folder_id);
-        let keys = [key_of(path), crate::dav_raw::place(path)];
-        Place { keys, led, real, full: seal::full_now(file), open, folder, away: None, sought: None }
+        let mut place = Place { names: Vec::new(), real, full, open, folder, away: None, sought: None, another: None };
+        place.also([key_of(path), crate::dav_raw::place(path)].map(|path| Name { path, led: led.clone() }));
+        place.also([Some(key_of(file)), place.real.clone(), Some(place.full.clone())].into_iter().flatten().map(|path| Name { path, led: None }));
+        place
+    }
+
+    /// `names` are names of it too, those among them it hasn't got.
+    fn also(&mut self, names: impl IntoIterator<Item = Name>) {
+        for name in names {
+            if !self.names.iter().any(|it| it.path == name.path) {
+                self.names.push(name);
+            }
+        }
+    }
+
+    fn is_own(&self, key: &Path) -> bool {
+        self.names.first().is_some_and(|name| name.path == key)
+    }
+
+    /// Where the name `key` led.
+    fn led(&self, key: &Path) -> Option<PathBuf> {
+        self.names.iter().find(|name| name.path == key).and_then(|name| name.led.clone())
+    }
+
+    /// The name `key` leads to `file` now, where the mailbox is.
+    fn leads(&mut self, key: &Path, file: &Path) {
+        if let Some(name) = self.names.iter_mut().find(|name| name.path == key) {
+            name.led = (file != key).then(|| file.to_path_buf());
+        }
+    }
+
+    /// Whether `other` is the same file in the same folder.
+    fn is_same(&self, other: &Place) -> bool {
+        self.real.is_some() && self.real == other.real && self.folder == other.folder
     }
 }
 
-fn set_place(place: Place) {
+/// Note `new` as the place `id`, which was `was` when it was looked at; not over what somebody else noted since.
+fn instead_of(id: u64, was: &Place, new: Place) {
     let mut places = lock(places());
-    for key in place.keys.clone() {
-        places.insert(key, place.clone());
+    if places.all.get(&id) == Some(was) {
+        places.put(id, new);
     }
 }
 
-/// `new` noted instead of `was`; not over what somebody else noted since `was` was looked at.
-fn instead_of(was: &Place, new: Place) {
+/// The folder of the mailbox `was` was moved, and it is `now`: it is there by every name it has, those of `now` too,
+/// for each path it is open by. `key` is the name that was asked.
+fn moved_to(id: u64, was: &Place, key: &Path, now: &Place) {
     let mut places = lock(places());
-    let old: Vec<&PathBuf> = was.keys.iter().filter(|key| places.get(*key) == Some(was)).collect();
-    if old.is_empty() {
+    if places.all.get(&id) != Some(was) {
         return;
     }
-    for key in old {
-        places.remove(key);
-    }
-    for key in new.keys.clone() {
-        places.insert(key, new.clone());
+    let same: Vec<u64> = places.all.iter().filter(|(_, place)| place.is_same(was)).map(|(id, _)| *id).collect();
+    for id in same {
+        let Some(mut place) = places.all.get(&id).cloned() else { continue };
+        (place.real, place.full, place.away, place.sought) = (now.real.clone(), now.full.clone(), None, None);
+        place.also(now.names.iter().filter(|name| name.path != key).cloned());
+        if let Some(name) = now.names.first() {
+            place.leads(key, name.led.as_deref().unwrap_or(key));
+        }
+        places.put(id, place);
     }
 }
 
-/// What is known of the place of `path`, taken out.
+/// What is known of the place of the mailbox opened by `path`, taken out. (Not of one `path` is another name of.)
 fn take_place(path: &Path) -> Option<Place> {
     let mut places = lock(places());
-    let place = places.remove(&key_of(path))?;
-    places.remove(&place.keys[0]);
-    places.remove(&place.keys[1]);
-    Some(place)
+    let (id, _) = places.own(&key_of(path))?;
+    places.remove(id)
 }
 
 /// The mailbox at `path` is the one that is open here from now on, or isn't any more.
 fn set_open(path: &Path, open: bool) {
-    let known = lock(places()).get(&key_of(path)).cloned();
-    if let Some(place) = known {
-        set_place(Place { open, ..place });
+    let (key, mut places) = (key_of(path), lock(places()));
+    let own = places.own(&key).map(|(id, _)| id);
+    if let Some(place) = own.and_then(|id| places.all.get_mut(&id)) {
+        place.open = open;
     }
 }
 
@@ -792,6 +959,10 @@ pub(crate) fn out_of_reach(path: &Path) -> bool {
     place_of(path).is_err()
 }
 
+/// The most names one mailbox is known by: with more, its folder moved yet again counts as another place, so that
+/// moving it about for ever takes no more memory (none of them is forgotten).
+const MAX_NAMES: usize = 1_000;
+
 /// Where the open mailbox at `path` really is while its name leads to another place, when that is known.
 pub fn away_at(path: &Path) -> Option<PathBuf> {
     seen_at(path).err().flatten()
@@ -806,15 +977,16 @@ pub fn left(path: &Path) {
 /// at that name by now.
 fn full_of_open(file: &Path) -> Option<PathBuf> {
     // (Asked for every piece of content.)
-    if lock(places()).is_empty() {
+    if lock(places()).all.is_empty() {
         return None;
     }
     let (key, real) = (key_of(file), real_file(file));
     let places = lock(places());
-    let place = places.get(&key).filter(|place| place.open);
-    let at = |of: &Option<PathBuf>| of.as_deref() == Some(file);
-    let named = |place: &&Place| place.open && (at(&place.led) || at(&place.away) || (real.is_some() && place.real == real));
-    place.or_else(|| places.values().find(named)).map(|place| place.full.clone())
+    if let Some((_, place)) = places.find(&key).filter(|(_, place)| place.open) {
+        return Some(place.full);
+    }
+    let at = |place: &Place| place.away.as_deref() == Some(file) || (real.is_some() && place.real == real);
+    places.all.values().find(|place| place.open && at(place)).map(|place| place.full.clone())
 }
 
 /// The mailbox kept in no file until now was saved whole at `path`, and is open there from now on.
@@ -843,26 +1015,53 @@ pub(crate) fn standing(path: &Path) -> Result<PathBuf, String> {
 fn seen_at(path: &Path) -> Result<PathBuf, Option<PathBuf>> {
     let (key, now) = (key_of(path), resolve_now(path));
     // (The disk is asked with no lock held: one that doesn't answer stops nobody else.)
-    let Some(place) = lock(places()).get(&key).cloned() else { return Ok(now) };
-    let note = |away: Option<PathBuf>, sought: Option<SystemTime>| {
-        if place.away != away || place.sought != sought {
-            instead_of(&place, Place { away, sought, ..place.clone() });
+    let Some((id, place)) = lock(places()).find(&key) else { return Ok(now) };
+    let note = |new: Place| {
+        if new != place {
+            instead_of(id, &place, new);
         }
     };
     // (With its folder gone for now, writing there says so itself.)
-    let (Some(was), Some(is)) = (&place.real, real_file(&now)) else { return Ok(place.led.clone().unwrap_or_else(|| path.to_path_buf())) };
-    if *was == is {
-        note(None, None);
-        return Ok(place.led.clone().unwrap_or_else(|| path.to_path_buf()));
+    let Some(is) = real_file(&now) else { return Ok(now) };
+    // (Where it is was never known: this can't be told to be that.)
+    let Some(was) = &place.real else { return Err(None) };
+    let folder = is.parent().and_then(folder_id);
+    // (Another folder may have its name by now. When it was ever found beside that one, that is another's; when it
+    // wasn't, this is the same one as far as can be told: put back from a backup, or on a drive that came back.)
+    let replaced = place.folder.is_some() && folder.is_some() && folder != place.folder;
+    let is_another = *was == is
+        && replaced
+        && (place.another == folder
+            || match found_again(was, place.folder, place.away.as_deref(), &mut None, MAX_LISTED) {
+                Ok(found) => found.is_some(),
+                // (It can't be told now. Nothing is noted: the next look may.)
+                Err(_) => return Err(None),
+            });
+    if *was == is && !is_another {
+        let mut there = Place { away: None, sought: None, folder: folder.or(place.folder), ..place.clone() };
+        if now != path {
+            there.leads(&key, &now);
+        }
+        note(there);
+        return Ok(now);
     }
-    if was.file_name() == is.file_name() && place.folder.is_some() && is.parent().and_then(folder_id) == place.folder {
-        seal::moved(&place.full, &seal::full_now(&now));
-        instead_of(&place, Place::now(path, &now, place.open));
+    if was.file_name() == is.file_name() && place.folder.is_some() && folder == place.folder && place.names.len() < MAX_NAMES {
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_MOVED.take() {
+            hook();
+        }
+        let new = Place::now(path, &now, place.open);
+        // (A link turned since: what was asked now is of another place. The next look tells.)
+        if new.real.as_ref() != Some(&is) || new.folder != folder {
+            return Err(None);
+        }
+        seal::moved(&place.full, &new.full);
+        moved_to(id, &place, &key, &new);
         return Ok(now);
     }
     let mut sought = place.sought;
-    let away = found_again(was, place.folder, place.away.as_deref(), &mut sought);
-    note(away.clone(), sought);
+    let away = found_again(was, place.folder, place.away.as_deref(), &mut sought, MAX_BESIDE).ok().flatten();
+    note(Place { away: away.clone(), sought, another: if is_another { folder } else { place.another }, ..place.clone() });
     Err(away)
 }
 
@@ -881,7 +1080,8 @@ pub fn is_elsewhere(path: &Path) -> bool {
 
 /// [`is_elsewhere`], for the file `file` that an open mailbox's path led to.
 fn is_exchanged(file: &Path) -> bool {
-    let path = lock(places()).iter().find(|(_, place)| place.open && place.led.as_deref() == Some(file)).map(|(path, _)| path.clone());
+    let of = |place: &Place| place.names.iter().find(|name| name.led.as_deref() == Some(file)).map(|name| name.path.clone());
+    let path = lock(places()).all.values().filter(|place| place.open).find_map(of);
     is_elsewhere(path.as_deref().unwrap_or(file))
 }
 
@@ -2886,13 +3086,18 @@ fn open_file(path: &Path, progress: &OpenProgress, launch: Launch) -> Result<(Op
     let shared = shared(path);
     let mut st = lock(&shared.state);
     let file = there_now(path);
+    let place = Place::now(path, &file, true);
     let opened = open_locked(&mut st, path, &file, progress, launch)?;
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_OPENED.take() {
+        hook();
+    }
     // (What is beside a link is brought to a mailbox, not to whatever file it leads to.)
     if resolve_now(path) != path {
         crate::dav_raw::bring(path, &file, vault_of(&file)?.as_deref());
     }
     // (Only now: a mailbox open here stays where it is when what is at its path doesn't open.)
-    stands_at(path, &file, true);
+    is_at(path, place);
     Ok(opened)
 }
 
@@ -4469,10 +4674,11 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
             (st.doubted, st.look) = (true, true);
         }
     }
+    let known = lock(places()).find(&key_of(path)).is_some();
+    let new = (!known).then(|| Place::now(path, &file, true));
     let saved = write_index(&mut st, &file, mailbox, &held, &shared.progress).map_err(|e| format!("{}: {e}", path.display()))?;
-    let known = lock(places()).contains_key(&key_of(path));
-    if !known {
-        stands_at(path, &file, true);
+    if let Some(new) = new {
+        is_at(path, new);
     }
     st.newest = seq;
     // What the file names now needs no other protection.
@@ -4525,6 +4731,7 @@ pub(crate) fn save_single_with(
         Ok(Some(_)) => return Err(format!("{}: an encrypted mailbox is kept there; save the copy under another name", path.display())),
         Err(e) => return Err(format!("{}: {e}", path.display())),
     }
+    let place = Place::now(path, &target, false);
     let mut file = AtomicFile::create(&target).map_err(|e| format!("{}: {e}", path.display()))?;
     // (A message `load` brings is as the mailbox in memory has it: one whose move into an online
     // archive the server hasn't made is written where `for_disk` put it back, #1834 review.)
@@ -4546,9 +4753,9 @@ pub(crate) fn save_single_with(
     // still waiting to be written has had its turn.
     let (pins, named_before) = (std::mem::take(&mut st.pins), std::mem::take(&mut st.named_before));
     *st = State { newest: next_seq(), swept: st.swept, pins, named_before, ..State::default() };
-    // (Of the open mailbox it is known already.)
-    if !lock(places()).get(&key_of(path)).is_some_and(|place| place.open) {
-        stands_at(path, &target, false);
+    // (Of the mailbox that is open by it, it is known already.)
+    if !lock(places()).own(&key_of(path)).is_some_and(|(_, place)| place.open) {
+        is_at(path, place);
     }
     Ok(bytes)
 }
@@ -5137,6 +5344,10 @@ thread_local! {
     static BEFORE_SAVE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, between the look whether anything is at a new place and that place being noted.
     static BEFORE_PLACE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// The same, between reading a mailbox file and noting that it is open.
+    static BEFORE_OPENED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// The same, once a mailbox's folder was found moved, before that is noted.
+    static BEFORE_MOVED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, when a whole save has written the content, before the file as it was is kept.
     static BEFORE_KEEPING: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// How many times a folder was looked through for one that was moved ([`found_again`]).
