@@ -123,10 +123,12 @@ impl MailApp {
     }
 
     /// `before` signs in as somebody else, or at another server, than it did: the passwords and
-    /// sign-ins in memory for it and for the shared mailboxes read with it are forgotten, and so is
+    /// sign-ins in memory for it and for the shared mailboxes and archive read with it are forgotten, and so is
     /// what was read or is about to be done with the old one.
     pub(crate) fn forget_changed_sign_in(&mut self, before: &Account) {
-        let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(|a| a.shared_of == Some(before.id)).map(|a| a.id).collect();
+        let id = Some(before.id);
+        let with_it = |a: &&Account| a.shared_of == id || a.archive_of == id;
+        let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(with_it).map(|a| a.id).collect();
         whose.insert(before.id);
         self.forget_kept(&Whose::SignIns(&|id| whose.contains(&id)));
         // The automatic replies as the old sign-in's mailbox has them, and a change that waits to

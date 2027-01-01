@@ -6938,16 +6938,9 @@ impl Mailbox {
     pub fn repair(&mut self) -> Vec<String> {
         let mut fixed = Vec::new();
         self.clamp_organisation_domains();
-        // Nothing of an online archive is kept between runs of the program (#1818).
-        if self.forget_archive_mail() {
-            fixed.push("what was held of an online archive taken away; it is read from the server again".to_string());
-        }
         if self.rules.len() > MAX_RULES {
             self.rules.truncate(MAX_RULES);
             fixed.push(format!("rules cut to {MAX_RULES}"));
-        }
-        if self.give_archive_rules_to_owners() {
-            fixed.push("rules made for an online archive given to its owner".to_string());
         }
         let mut saved_searches = self.repair_search_favorites();
         if self.repair_all_accounts_favorites() {
@@ -7205,6 +7198,16 @@ impl Mailbox {
                 seen.insert(a.id);
                 fixed.push("an account id corrected".into());
             }
+        }
+        // Nothing of an online archive is kept between runs of the program (#1818). (Once each
+        // account has an id of its own: an archive is judged by its own, never by another
+        // account's that had the same id, which would be taken away in its place; and its rules go
+        // to its own owner.)
+        if self.forget_archive_mail() {
+            fixed.push("what was held of an online archive taken away; it is read from the server again".to_string());
+        }
+        if self.give_archive_rules_to_owners() {
+            fixed.push("rules made for an online archive given to its owner".to_string());
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
         // password may go to (#209).

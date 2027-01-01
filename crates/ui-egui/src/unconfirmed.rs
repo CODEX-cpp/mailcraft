@@ -224,7 +224,12 @@ impl MailApp {
 
     /// Where each account of the open mailbox connects to, one line per account.
     pub fn account_servers(&self) -> Vec<String> {
-        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server()).map(line).collect()
+        let mb = &self.session.mailbox;
+        let mut accounts = mb.accounts_in_order();
+        // (An online archive is reached at its listed owner's server: any other that says it is
+        // one reaches its own, and is shown.)
+        accounts.extend(mb.accounts.iter().filter(|a| a.is_archive() && mb.archive_owner(a.id).is_none()));
+        accounts.into_iter().filter(|a| a.kind.has_server()).map(line).collect()
     }
 
     /// A mailbox has just taken the place of the one before: it is unconfirmed when it names
