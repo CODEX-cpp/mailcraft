@@ -65,6 +65,12 @@ pub fn will_sign(s: &Session, c: &Compose) -> Result<Option<SigningKey>, &'stati
     account.signing.key.as_ref().and_then(SigningKey::checked).map(Some).ok_or(NO_KEY)
 }
 
+/// Whether the message being written goes with a Digital signature, as it stands.
+pub(crate) fn signs_now(s: &Session) -> Option<bool> {
+    let c = s.compose.as_ref()?;
+    Some(s.mailbox.account(c.account).or(s.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)))
+}
+
 /// Sign: on or off for the message being written, or the other way round from what it would be.
 fn sign(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["value"])?;
@@ -75,8 +81,7 @@ fn sign(s: &mut Session, v: &Value) -> CmdResult {
     };
     let c = s.compose.as_ref().ok_or_else(|| fail("no message is being written"))?;
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).cloned();
-    let now = account.as_ref().is_some_and(|a| a.signing.signs(c.sign));
-    let on = wanted.unwrap_or(!now);
+    let on = wanted.or(signs_now(s).map(|now| !now)).unwrap_or(false);
     if on && account.as_ref().is_some_and(|a| !can_sign(a)) {
         return Err(fail(NOT_HERE));
     }

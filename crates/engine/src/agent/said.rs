@@ -141,7 +141,9 @@ pub(super) fn rest(s: &Session, id: &str, params: &Value, what: &str) -> String 
     };
     let whole = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty() && what.contains(&plain(text)));
     let sign_in = |key: &str, value: &Value| matches!(id, "account.add" | "account.edit") && SIGN_IN.contains(&key) && whole(value);
-    let left = given.iter().filter(|(key, value)| !in_words(id, key) && !sign_in(key, value));
+    // (To which side a switch goes is said after it, by [`super::describe`].)
+    let side = |key: &str, value: &Value| key == "value" && value.is_boolean();
+    let left = given.iter().filter(|(key, value)| !in_words(id, key) && !sign_in(key, value) && !side(key, value));
     let said: Vec<String> = left.map(|(key, value)| one(s, key, value)).collect();
     if said.is_empty() { String::new() } else { format!("; with {}", said.join(", ")) }
 }

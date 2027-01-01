@@ -44,6 +44,7 @@ mod others;
 use others::drafts_said;
 pub(crate) use others::{carries_elsewhere, others_read, shared_drafts, undo_puts};
 pub(crate) mod kept;
+pub mod switch;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::composing::BegunBy;
@@ -3750,9 +3751,14 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     // Whatever else the call gives that its sentence doesn't say in words (a command without a
     // sentence of its own shows the whole call).
     let label = s.registry.get(id).map(|c| c.label).unwrap_or(id);
-    if !what.contains(&run_text(s, label, id, &bare)) {
+    let whole = what.contains(&run_text(s, label, id, &bare));
+    if !whole {
         let rest = said::rest(s, id, &bare, &what);
         what.push_str(&rest);
+    }
+    // To which side a setting goes.
+    if let Some(on) = p::bool(&bare, "value").filter(|_| whole || !said::in_words(id, "value")) {
+        what.push_str(if on { "; switched on" } else { "; switched off" });
     }
     // What it puts where other people read it, and where that is.
     if let Some(clause) = others::clause(s, id, &bare) {

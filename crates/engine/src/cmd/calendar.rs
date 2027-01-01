@@ -1437,10 +1437,19 @@ fn reminder(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"id": id, "reminder": minutes}))
 }
 
+/// Whether Private or Teams Meeting (`id`), as its params say, is put on the event or taken off.
+pub(crate) fn switches(s: &Session, id: &str, v: &Value) -> Result<bool, CmdError> {
+    let before = changing(s, v)?;
+    if id == "calendar.private" {
+        return Ok(p::bool(v, "value").unwrap_or(!before.private));
+    }
+    Ok(meeting::as_changed(&before, id, v)?.online.is_some())
+}
+
 fn private(s: &mut Session, v: &Value) -> CmdResult {
     let before = changing(s, v)?;
     let id = before.id;
-    let private = p::bool(v, "value").unwrap_or(!before.private);
+    let private = switches(s, "calendar.private", v)?;
     // A meeting the owner organizes is private for everyone invited: they are told.
     let send = may_change(s, v, &before, &Event { private, ..before.clone() })?;
     s.mailbox.event_mut(id)?.private = private;
