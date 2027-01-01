@@ -1021,3 +1021,25 @@ fn r5_a_run_refused_by_the_server_from_before_does_not_cost_the_password_for_the
     send(&mut app, &pipe, r4_wrong(id));
     assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some(TYPED));
 }
+
+/// Another user of the same mail server: what the one before signed in with, in memory and in the
+/// credential store under the name both have, is not theirs. Nor is it by an undo.
+#[test]
+fn another_user_of_the_same_server_gets_nothing_of_the_one_before() {
+    let store = Store::default();
+    let (mut a, id, _) = imap_run(&store);
+    a.adopt_password(id, TYPED.into());
+    let key = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
+    a.remember("password", id, TYPED);
+    assert_eq!(store.get(&key).as_deref(), Some(TYPED));
+    a.execute("account.edit", json!({"id": id, "name": "Avery"})).unwrap();
+    assert!(a.passwords.contains_key(&id) && store.get(&key).is_some(), "a name changes nothing");
+    a.execute("account.edit", json!({"id": id, "username": "grace"})).unwrap();
+    assert_eq!(MailApp::secret_key("password", a.session.mailbox.account(id).unwrap()), key, "the store has one name for both");
+    assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
+    a.adopt_password(id, "of-grace".into());
+    a.remember("password", id, "of-grace");
+    a.execute("edit.undo", json!({})).unwrap();
+    assert_ne!(a.session.mailbox.account(id).unwrap().login(), "grace");
+    assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
+}

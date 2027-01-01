@@ -4212,6 +4212,7 @@ impl MailApp {
                 || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
             if mail_key_changed {
+                || before.login() != after.login()
                 self.forget_changed_sign_in(&before);
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
                 // settings change, above, or with the account.)
@@ -4246,6 +4247,10 @@ impl MailApp {
                     self.forget_changed_sign_in(&was_account);
                 } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
                     self.outgoing_passwords.remove(&account);
+                    // So it would another user's password, which was kept since.
+                    if after.as_ref().is_some_and(|after| was_account.login() != after.login()) {
+                        self.forget_mail_secrets(&was_account);
+                    }
                 }
             }
         }
