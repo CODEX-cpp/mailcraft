@@ -1912,7 +1912,7 @@ fn already_open(why: single_instance::Why) {
         }
         single_instance::Why::Older => "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again.",
         single_instance::Why::NotOurs => {
-            "MailCraft already has this mailbox open. What you opened wasn't handed to it, because others can write to the file that says how to reach it. Open it from the MailCraft window, or keep the mailbox in a folder and on a drive where files can be yours alone."
+            "MailCraft already has this mailbox open, in a place where others may be able to change the file that says how to reach its window, so nothing was handed to it. Go to the MailCraft window and open your file or link there, or keep the mailbox in your own user folder."
         }
     };
     let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("MailCraft").set_description(what).show();

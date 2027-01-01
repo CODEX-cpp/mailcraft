@@ -800,6 +800,7 @@ fn a_stale_address_does_not_keep_a_start_from_opening_the_mailbox() {
 }
 
 /// A listener that holds `key` and answers as a window does.
+#[cfg(unix)]
 fn holder(key: &'static str) -> (u16, Receiver<String>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -845,6 +846,106 @@ fn an_address_others_may_have_written_is_not_gone_by() {
     assert!(seen.try_iter().any(|line| line.contains("maya")));
     drop(window);
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// What is at the `.instance` name must be the file itself: a link, or a second name of a file, leads
+/// to one of this user's that says what somebody else wanted it to.
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_address_was_is_not_gone_by() {
+    let mailbox = temp_mailbox("linked-address");
+    let _window = first_of(start(&mailbox, &[]));
+    let (port, seen) = holder("a key of their own");
+    let info = beside(&mailbox, "instance");
+    let saved = mailbox.with_file_name("saved.json");
+    write_key_file(&saved, &json!({"port": port, "key": "a key of their own"}).to_string()).unwrap();
+    for hard in [false, true] {
+        std::fs::remove_file(&info).unwrap();
+        if hard { std::fs::hard_link(&saved, &info) } else { std::os::unix::fs::symlink(&saved, &info) }.unwrap();
+        for args in [strings(&[LINK]), Vec::new()] {
+            let started = start_within(&mailbox, &args, Duration::from_millis(100));
+            assert!(matches!(&started, Start::Unreachable(r) if r.why == Why::NotOurs), "hard link: {hard}, {args:?}");
+            assert_eq!(seen.try_iter().count(), 0, "hard link: {hard}, {args:?}: asked");
+        }
+    }
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// A start with nothing to open brings the window forward also where others may write the address:
+/// all it says is that it was started, without even the desktop's token.
+#[cfg(unix)]
+#[test]
+fn a_plain_start_says_only_that_it_was_started_where_others_may_write_the_address() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mailbox = temp_mailbox("plain");
+    let window = first_of(start(&mailbox, &[]));
+    let info = beside(&mailbox, "instance");
+    let loosen = || std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o666)).unwrap();
+    loosen();
+    let plain = || start_with(&mailbox, &[], Duration::from_secs(5), Some("a-token".into()));
+    assert!(matches!(plain(), Start::Handed));
+    assert_eq!(window.handed_over(), Some(Handed::default()));
+    let (port, seen) = holder("a key of their own");
+    write_key_file(&info, &json!({"port": port, "key": "a key of their own"}).to_string()).unwrap();
+    loosen();
+    assert!(matches!(plain(), Start::Handed));
+    let request = seen.try_iter().last().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&request).unwrap(), json!({"key": "a key of their own", "open": []}));
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// Which folders are the user's own on Windows, by real paths as Windows gives them.
+#[test]
+fn on_windows_only_what_is_inside_a_folder_of_the_users_is_their_own() {
+    let maya = r"\\?\C:\Users\maya";
+    for (place, own, expected) in [
+        (r"\\?\C:\Users\maya\Mail\m.mailcraft.instance", maya, true),
+        (r"\\?\C:\Users\maya\m.instance", r"\\?\C:\Users\maya\", true),
+        (r"\\?\UNC\files\homes\maya\AppData\MailCraft\m.instance", r"\\?\UNC\files\homes\maya\AppData\MailCraft", true),
+        // Other places, and names that only begin the same.
+        (r"\\?\D:\Mail\m.instance", maya, false),
+        (r"\\?\C:\Mail\m.instance", maya, false),
+        (r"\\?\C:\Users\Public\m.instance", maya, false),
+        (r"\\?\C:\Users\maya2\m.instance", maya, false),
+        (r"\\?\C:\Users\maya", maya, false),
+        (r"\\?\D:\Users\maya\m.instance", maya, false),
+        (r"\\?\UNC\files\C:\Users\maya\m.instance", maya, false),
+        // A whole drive or share, and a path that isn't a real one.
+        (r"\\?\D:\m.instance", r"\\?\D:\", false),
+        (r"\\?\D:\m.instance", r"\\?\D:", false),
+        (r"\\?\UNC\files\homes\m.instance", r"\\?\UNC\files\homes", false),
+        (r"C:\Users\maya\m.instance", r"C:\Users\maya", false),
+        (r"\\?\C:\m.instance", "", false),
+    ] {
+        assert_eq!(is_inside(place, own), expected, "{place} in {own}");
+    }
+}
+
+/// The same with real folders: a mailbox in the user's profile, one in the folder every user of the
+/// computer shares, and that one through a junction in the profile.
+#[cfg(windows)]
+#[test]
+fn on_windows_links_are_handed_over_only_in_the_users_own_folders() {
+    let own = temp_mailbox("own-folder");
+    let shared = PathBuf::from(std::env::var_os("PUBLIC").unwrap()).join(format!("mailcraft-instance-test-{}", std::process::id()));
+    let junction = own.with_file_name("junction");
+    std::fs::create_dir_all(junction.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&shared).unwrap();
+    let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&junction).arg(&shared).status().unwrap();
+    assert!(made.success());
+    for (mailbox, ours) in [(own.clone(), true), (shared.join("m.mailcraft"), false), (junction.join("j.mailcraft"), false)] {
+        let window = first_of(start(&mailbox, &[]));
+        let started = start_within(&mailbox, &strings(&[LINK]), Duration::from_secs(5));
+        assert_eq!(matches!(&started, Start::Handed), ours, "{}", mailbox.display());
+        assert_eq!(matches!(&started, Start::Unreachable(r) if r.why == Why::NotOurs), !ours, "{}", mailbox.display());
+        assert_eq!(window.handed_over().is_some(), ours);
+        // Started again with nothing to open, the window comes forward in all three.
+        assert!(matches!(start_within(&mailbox, &[], Duration::from_secs(5)), Start::Handed), "{}", mailbox.display());
+        assert_eq!(window.handed_over(), Some(Handed::default()));
+    }
+    std::fs::remove_dir(&junction).unwrap();
+    let _ = std::fs::remove_dir_all(&shared);
+    let _ = std::fs::remove_dir_all(own.parent().unwrap());
 }
 
 /// A window of an earlier version refuses the challenge as a line without the key: the start says so

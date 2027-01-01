@@ -355,10 +355,35 @@ impl std::fmt::Display for ReadError {
 /// (`\\.\pipe\…`) is not covered there, and is refused only once it is open.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn regular_file(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    open_regular(path, 0)
+}
+
+/// The same, and the file of that name itself: a link to one, or a file that has other names too, is
+/// [`ReadError::NotAFile`]. For a file MailCraft always makes new.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn regular_file_itself(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    if std::fs::symlink_metadata(path).map_err(ReadError::Io)?.is_symlink() {
+        return Err(ReadError::NotAFile);
+    }
+    // One put there since is not followed either.
+    #[cfg(unix)]
+    {
+        let file = open_regular(path, libc::O_NOFOLLOW)?;
+        let names = std::os::unix::fs::MetadataExt::nlink(&file.metadata().map_err(ReadError::Io)?);
+        if names == 1 { Ok(file) } else { Err(ReadError::NotAFile) }
+    }
+    #[cfg(not(unix))]
+    open_regular(path, 0)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_regular(path: &std::path::Path, flags: i32) -> Result<std::fs::File, ReadError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK | flags);
+    #[cfg(not(unix))]
+    let _ = flags;
     let file = options.open(path).map_err(ReadError::Io)?;
     if !file.metadata().map_err(ReadError::Io)?.is_file() {
         return Err(ReadError::NotAFile);
@@ -367,12 +392,17 @@ pub fn regular_file(path: &std::path::Path) -> Result<std::fs::File, ReadError> 
 }
 
 /// Whether `file` is this user's, and nobody else may read or write it, by its owner and its mode:
-/// what MailCraft writes for itself alone is (0600). Where files have neither (Windows), yes.
+/// what MailCraft writes for itself alone is (0600). Never on a volume of which macOS says that
+/// every file is whoever's looks at it. Where files have neither (Windows), yes.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn is_this_users_alone(file: &std::fs::File) -> std::io::Result<bool> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
+        #[cfg(target_os = "macos")]
+        if rustix::fs::fstatfs(file)?.f_flags & libc::MNT_IGNORE_OWNERSHIP.unsigned_abs() != 0 {
+            return Ok(false);
+        }
         let about = file.metadata()?;
         Ok(about.uid() == rustix::process::geteuid().as_raw() && about.mode() & 0o077 == 0)
     }

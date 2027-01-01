@@ -52,6 +52,9 @@ pub mod import_mbox;
 pub mod import_pst;
 pub mod import_tree;
 pub mod io;
+#[cfg(test)]
+#[cfg(unix)]
+mod io_itself_tests;
 pub mod keys;
 #[cfg(test)]
 mod keys_tests;

@@ -840,7 +840,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   started with doesn't open it again: the first start holds a lock beside it (`<mailbox>.lock`, let go of by the system however the
   program ends) and listens on `127.0.0.1`, on a port the system picks, for a later start's one
   line; the port and 32 random bytes from the operating system are in `<mailbox>.instance`,
-  created 0600 on Unix (elsewhere the owner's own settings folder) and removed on exit. A later
+  created 0600 on Unix (on Windows with the rights its folder gives) and removed on exit. A later
   start (a second click, a `mailto:` link, a file opened from the file manager) connects only to
   loopback and first has the listener prove it is the window that wrote that file: it sends a random
   nonce, and the window answers HMAC-SHA256 over it and both ends of that connection, keyed with the
@@ -849,9 +849,14 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   else, and keeps that connection's place from its first line on. Only then does it send the key and what it was
   started with, and exit. After a crash the port may be another program's, another user's even: that
   one can't answer, and is told neither the link nor the file's path. In a folder others can write to,
-  the `.instance` file itself may be somebody else's, with a key of theirs: on Unix a start goes by it
-  only when the file it opened is this user's and nobody else may read or write it, and else hands over
-  nothing and says so. Whoever takes the mailbox's
+  the `.instance` file itself may be somebody else's, with a key of theirs. So a start hands a link or
+  a path over only by one that is judged to be this user's alone: on Linux, macOS and the BSDs by the
+  owner and the mode of the file it opened (0600, and not on a volume of which macOS ignores the
+  ownership); on Windows by its folder, whose real path must be in the user's profile or MailCraft's
+  settings folder, so that a mailbox kept elsewhere, on `D:\` say, is handed none. Else it says so,
+  and the owner opens the thing from the window. A start with nothing to open then sends only that it
+  was started, without the desktop's token, which brings the window forward. A link in the file's
+  place, or a file with a second name, is refused altogether. Whoever takes the mailbox's
   lock, a window or `mailcraft-cli`, removes an `.instance` a run that is gone left behind. An older
   MailCraft that is still open can't answer either and is handed nothing. A key is compared in
   constant time, and a line without the right one changes nothing. What is handed over is hostile input:

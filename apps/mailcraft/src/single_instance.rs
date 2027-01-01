@@ -11,7 +11,8 @@
 //! system lets go of it however the program ends, so a crash leaves nothing to clean up), and
 //! `<mailbox>.instance`, the port and a random key (mode 0600 on Unix; elsewhere what the
 //! mailbox's folder allows, which is the user's own unless the mailbox was put somewhere shared),
-//! removed on exit.
+//! removed on exit. A later start tells a window nothing but that it was started, unless nobody else
+//! can have written that file ([`open_info`]).
 //!
 //! The hand-over is a trust boundary (`docs/threat-model.md`) in both directions. The port an
 //! `.instance` file names may be another program's by now, another user's even, so a later start
@@ -51,7 +52,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mailcraft_control_key::proof;
-use mailcraft_engine::io::Format;
+use mailcraft_engine::io::{Format, ReadError};
 use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
 
@@ -113,7 +114,7 @@ pub enum Why {
     Silent,
     /// The window is of a MailCraft that can't prove itself to this one.
     Older,
-    /// Others can write the file that says where the window listens, so it may not be the window's.
+    /// Others may have written the file that says where the window listens, or it is a link.
     NotOurs,
 }
 
@@ -611,15 +612,49 @@ fn prove(conn: &Conn, key: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether `place` is inside the folder `own`, both the real paths as Windows gives them
+/// (`\\?\C:\…`, `\\?\UNC\…`), in which links, short names and case are settled. A whole drive or
+/// share is nobody's own.
+fn is_inside(place: &str, own: &str) -> bool {
+    let Some(rest) = own.strip_prefix(r"\\?\") else { return false };
+    let least = if rest.starts_with(r"UNC\") { 4 } else { 2 };
+    rest.split('\\').filter(|name| !name.is_empty()).count() >= least
+        && place.strip_prefix(own.trim_end_matches('\\')).is_some_and(|inside| inside.starts_with('\\'))
+}
+
+/// The `.instance` file, and whether nobody but this user can have written it: by its owner and mode
+/// or, on Windows, which says neither without `unsafe`, by its being in the user's profile or the
+/// settings folder. A link, which MailCraft never makes there, is refused.
+fn open_info(info: &Path) -> Result<(std::fs::File, bool), Refusal> {
+    let failed = |e: String| format!("{}: {e}", info.display());
+    let (place, own_folder) = if cfg!(windows) {
+        // The real folder is judged, and the file opened in that one, whatever a link leads to since.
+        let (folder, name) = info.parent().zip(info.file_name()).ok_or("no folder")?;
+        let place = std::fs::canonicalize(folder).map_err(|e| failed(e.to_string()))?.join(name);
+        let own = [std::env::home_dir(), mailcraft_control_key::settings_dir()];
+        let own = own.into_iter().flatten().filter_map(|own| std::fs::canonicalize(own).ok());
+        let inside = own.into_iter().any(|own| place.to_str().zip(own.to_str()).is_some_and(|(place, own)| is_inside(place, own)));
+        (place, inside)
+    } else {
+        (info.to_path_buf(), true)
+    };
+    let file = mailcraft_engine::io::regular_file_itself(&place).map_err(|e| match e {
+        ReadError::NotAFile => Refusal { why: Why::NotOurs, detail: failed("a link, or not a file".into()) },
+        e => failed(e.to_string()).into(),
+    })?;
+    let alone = own_folder && mailcraft_engine::io::is_this_users_alone(&file).map_err(|e| failed(e.to_string()))?;
+    Ok((file, alone))
+}
+
 fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), Refusal> {
-    let file = mailcraft_engine::io::regular_file(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
-    // Its key proves only that the listener is who wrote it.
-    if !mailcraft_engine::io::is_this_users_alone(&file).map_err(|e| format!("{}: {e}", info_path.display()))? {
-        return Err(Refusal {
-            why: Why::NotOurs,
-            detail: format!("{}: others than this user can read or write it, or it is theirs", info_path.display()),
-        });
+    let (file, alone) = open_info(info_path)?;
+    // Its key proves only that the listener is who wrote it. One that others may have written is told
+    // that MailCraft was started, which brings the window forward if it is the window, and no more.
+    if !alone && !args.is_empty() {
+        let detail = format!("{}: others than this user may have written it", info_path.display());
+        return Err(Refusal { why: Why::NotOurs, detail });
     }
+    let token = token.filter(|_| alone);
     let mut info = Vec::new();
     file.take(MAX_INFO).read_to_end(&mut info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
