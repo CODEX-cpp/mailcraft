@@ -465,7 +465,6 @@ fn answered(op: &ContactOp, (status, retry_after): (u16, Option<&str>), body: &[
             outcome.error = if status == 0 { "no answer".into() } else { format!("Microsoft Graph is busy or failed (status {status})") };
         }
         ContactResult::Refused => {
-            outcome.conflict = op.kind == ContactChangeKind::Change && matches!(status, 409 | 412);
             let code = code_name(body, &[token, sent]).map(|code| format!(": {code}")).unwrap_or_default();
             outcome.error = format!("Microsoft Graph refused it (status {status}{code})");
         }

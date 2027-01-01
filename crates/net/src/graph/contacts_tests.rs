@@ -456,7 +456,6 @@ fn every_refusal_maps_as_the_events_do_and_busy_stops_the_rest() {
         let second = op(ContactChangeKind::Delete, "ada=", &[], RemoteContact::default());
         let done = push_contacts_at(&server.url(""), TOKEN, &upload(vec![first, second]));
         assert_eq!((done.outcomes[0].result, done.outcomes[0].status), (result, status), "{status} {kind:?}");
-        assert_eq!(done.outcomes[0].conflict, matches!(status, 409 | 412) && kind == ContactChangeKind::Change, "{status} {kind:?}");
         let stopped = result == ContactResult::Failed;
         assert_eq!(done.outcomes.len(), if stopped { 1 } else { 2 }, "{status}");
         if status == 429 {

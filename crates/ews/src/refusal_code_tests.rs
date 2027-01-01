@@ -259,30 +259,8 @@ fn a_contact_refused_with_a_code_of_no_words_here_names_the_code() {
             let outcomes = result.contacts_uploaded.expect("the change was answered").outcomes;
             assert_eq!(outcomes.len(), 1);
             assert_eq!(outcomes[0].result, ContactResult::Refused, "{kind:?}: {:?}", outcomes[0]);
-            assert!(!outcomes[0].conflict);
             assert_named(&outcomes[0].error, code);
             assert_warned_as_logged(code, &format!("{kind:?}"));
-        }
-    }
-}
-
-/// A change refused as the contact is a newer one there says so, for it to be made to that one; a deletion
-/// refused so is given up, as it was.
-#[test]
-fn a_change_refused_for_a_newer_contact_says_so() {
-    for (kind, operation) in [(ContactChangeKind::Change, "UpdateItem"), (ContactChangeKind::Delete, "DeleteItem")] {
-        for code in ["ErrorIrresolvableConflict", "ErrorStaleObject"] {
-            let standin = StandIn::new();
-            let refusing = Refusing { inner: &standin, operation, code };
-            let request = EwsDirectoryRequest {
-                account: 1,
-                email: "ada@example.org".into(),
-                url: URL.into(),
-                contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![contact_op(kind)] }),
-                ..Default::default()
-            };
-            let outcomes = directory(&refusing, &request).contacts_uploaded.expect("the change was answered").outcomes;
-            assert_eq!((outcomes[0].result, outcomes[0].conflict), (ContactResult::Refused, kind == ContactChangeKind::Change), "{kind:?} {code}");
         }
     }
 }

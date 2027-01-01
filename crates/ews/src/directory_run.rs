@@ -2465,8 +2465,8 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
             | ResponseCode::MailboxUnavailable { .. }
             | ResponseCode::TimeoutExpired,
         ) => (ContactResult::Failed, "the server couldn't do it just now"),
-        // Changed on the server since it was read: the change goes onto the newer version the read
-        // that follows brings.
+        // Changed on the server since it was read: the server's version is kept, and the owner
+        // told (the read that follows brings it).
         Asked::Code(ResponseCode::ChangeKeyRequired) => (ContactResult::Refused, CHANGED_THERE),
         Asked::Code(ResponseCode::Other(code)) if code == "ErrorIrresolvableConflict" || code == "ErrorStaleObject" => {
             (ContactResult::Refused, CHANGED_THERE)
@@ -2501,7 +2501,6 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
         Asked::Lost if matches!(outcome.op.kind, ContactChangeKind::Create) => (ContactResult::Done, ""),
         _ => (ContactResult::Failed, "the server's answer couldn't be used"),
     };
-    outcome.conflict = outcome.op.kind == ContactChangeKind::Change && error == CHANGED_THERE;
     outcome.result = result;
     outcome.error = error.to_owned();
     outcome
