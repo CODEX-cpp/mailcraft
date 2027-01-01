@@ -8107,6 +8107,10 @@ impl MailApp {
     /// Bring File › Signatures back with the signature that couldn't be kept still open: `false`
     /// when that was done already for what it is now, so the owner has been told what closing the
     /// window (`closing`), or leaving the page, does to it.
+            // (Refused, as something was typed meanwhile, say: what was read of the file goes.)
+            if r.is_err() {
+                opening::forget_unopened(&id, &params);
+            }
     fn hold_signature(&mut self, closing: bool) -> bool {
         let now =
             self.session.signature_edit.as_ref().map(|e| SignatureHeld { closing, signature: e.signature.clone(), text: e.body.text().clone() });
@@ -8230,7 +8234,7 @@ impl MailApp {
             && let Some((id, params)) = self.after_save.take()
         {
             self.running_after_save = true;
-            let r = self.run(&id, params);
+            let r = self.run(&id, params.clone());
             self.running_after_save = false;
             self.after_save_outcome = Some(match r {
                 Ok(result) => json!({"command": id, "ok": true, "result": result}),
