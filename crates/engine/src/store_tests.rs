@@ -2095,6 +2095,8 @@ mod format3;
 
 #[path = "store_session_tests.rs"]
 mod in_session;
+#[path = "store_removed_tests.rs"]
+mod removed_tests;
 
 #[path = "store_shown_tests.rs"]
 mod shown;

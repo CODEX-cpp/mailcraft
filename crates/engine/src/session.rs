@@ -6985,6 +6985,15 @@ impl Session {
         if result.is_ok() && self.agent.is_some() {
             crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
         }
+        // Mail that went for good, not by a server's word: the mailbox file keeps nothing of it.
+        #[cfg(not(target_arch = "wasm32"))]
+        if result.is_ok()
+            && self.mailbox.messages.len() < messages_at_run
+            && !id.starts_with("sync.")
+            && let Some(kept) = self.path.as_deref().filter(|kept| path.as_deref() == Some(*kept))
+        {
+            crate::store::write_whole_when_saved(kept);
+        }
         self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {
             Ok(_) => {
