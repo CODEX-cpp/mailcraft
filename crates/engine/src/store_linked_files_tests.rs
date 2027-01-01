@@ -534,19 +534,20 @@ fn is_whole(path: &Path, mb: &Mailbox, key: Option<&Sealed>, missing: usize, why
 #[test]
 fn nothing_new_is_put_beside_a_mailbox_that_is_out_of_reach() {
     for how in [Exchanged::Aside, Exchanged::Gone] {
-        let t = Temp::new(&format!("own-out-of-reach-{how:?}"));
-        let Some((s, theirs)) = exchanged(&t, how, None, None) else { return };
-        let before = snapshot(&theirs);
-        let report = crate::import_pst::report::Report { file: "old.pst".into(), ..Default::default() };
-        let written = crate::import_pst::write_report(&s, &report);
-        let backup = crate::cmd::graph_switch::prepare_backup(&s, 1).map(|(at, _)| at);
-        assert!(snapshot(&theirs) == before, "{how:?}: {written:?}");
-        if how == Exchanged::Aside && cfg!(unix) {
-            let own = |at: &Path| at.parent() == Some(t.0.join("mail (old)").as_path());
-            assert!(own(Path::new(&written.unwrap())) && own(&backup.unwrap()), "{how:?}");
-        } else {
-            assert_eq!(written, None, "{how:?}");
-            assert!(backup.unwrap_err().to_string().contains(ELSEWHERE), "{how:?}");
+        for t in Temp::either_way(&format!("own-out-of-reach-{how:?}")) {
+            let Some((s, theirs)) = exchanged(&t, how, None, None) else { return };
+            let before = snapshot(&theirs);
+            let report = crate::import_pst::report::Report { file: "old.pst".into(), ..Default::default() };
+            let written = crate::import_pst::write_report(&s, &report);
+            let backup = crate::cmd::graph_switch::prepare_backup(&s, 1).map(|(at, _)| at);
+            assert!(snapshot(&theirs) == before, "{how:?}: {written:?}");
+            if how == Exchanged::Aside && cfg!(unix) {
+                let own = |at: &Path| at.parent() == fs::canonicalize(t.0.join("mail (old)")).ok().as_deref();
+                assert!(own(Path::new(&written.unwrap())) && own(&backup.unwrap()), "{how:?}");
+            } else {
+                assert_eq!(written, None, "{how:?}");
+                assert!(backup.unwrap_err().to_string().contains(ELSEWHERE), "{how:?}");
+            }
         }
     }
 }
@@ -1191,21 +1192,22 @@ fn a_move_that_fails_leaves_no_documents_behind() {
 #[cfg(unix)]
 #[test]
 fn a_folder_that_isn_t_found_is_not_looked_for_at_every_question() {
-    let t = Temp::new("own-sought");
-    let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
-    let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
-    let away = t.0.join("theirs/away");
-    fs::rename(&moved, &away).unwrap();
-    let long_ago = |dir: &Path| fs::File::open(dir).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
-    long_ago(&t.0);
-    let before = SOUGHT.get();
-    for _ in 0..5 {
-        assert!(is_elsewhere(&path) && out_of_reach(&path));
+    for t in Temp::either_way("own-sought") {
+        let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
+        let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
+        let away = t.0.join("theirs/away");
+        fs::rename(&moved, &away).unwrap();
+        let long_ago = |dir: &Path| fs::File::open(dir).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+        long_ago(&t.0);
+        let before = SOUGHT.get();
+        for _ in 0..5 {
+            assert!(is_elsewhere(&path) && out_of_reach(&path));
+        }
+        assert_eq!(SOUGHT.get() - before, 1);
+        // Back again, beside its old place.
+        fs::rename(&away, &moved).unwrap();
+        assert!(away_at(&path).is_some_and(|at| at.starts_with(fs::canonicalize(&moved).unwrap())));
     }
-    assert_eq!(SOUGHT.get() - before, 1);
-    // Back again, beside its old place.
-    fs::rename(&away, &moved).unwrap();
-    assert!(away_at(&path).is_some_and(|at| at.starts_with(&moved)));
 }
 
 /// A look through the folder above that didn't work says nothing of what is there.
@@ -1213,20 +1215,21 @@ fn a_folder_that_isn_t_found_is_not_looked_for_at_every_question() {
 #[test]
 fn a_look_that_fails_is_not_remembered() {
     use std::os::unix::fs::PermissionsExt as _;
-    let t = Temp::new("own-unlisted");
-    let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
-    let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
-    // (Nothing is known of where it is yet.)
-    let place = take_place(&path).unwrap();
-    lock(places()).add(Place { away: None, sought: None, ..place });
-    fs::File::open(&t.0).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
-    let mode = |mode| fs::set_permissions(&t.0, fs::Permissions::from_mode(mode)).unwrap();
-    mode(0o300);
-    let listed = fs::read_dir(&t.0).is_ok();
-    let found = away_at(&path);
-    mode(0o700);
-    assert!(listed || found.is_none(), "(who may list any folder shows nothing here)");
-    assert!(away_at(&path).is_some_and(|at| at.starts_with(&moved)));
+    for t in Temp::either_way("own-unlisted") {
+        let Some((s, _)) = exchanged(&t, Exchanged::Aside, None, None) else { return };
+        let (path, moved) = (s.path.clone().unwrap(), t.0.join("mail (old)"));
+        // (Nothing is known of where it is yet.)
+        let place = take_place(&path).unwrap();
+        lock(places()).add(Place { away: None, sought: None, ..place });
+        fs::File::open(&t.0).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+        let mode = |mode| fs::set_permissions(&t.0, fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o300);
+        let listed = fs::read_dir(&t.0).is_ok();
+        let found = away_at(&path);
+        mode(0o700);
+        assert!(listed || found.is_none(), "(who may list any folder shows nothing here)");
+        assert!(away_at(&path).is_some_and(|at| at.starts_with(fs::canonicalize(&moved).unwrap())));
+    }
 }
 
 /// A plain mailbox with a backup beside it, all of its content outside its file: the mailbox and the backup.
@@ -1611,42 +1614,44 @@ fn a_mailbox_keeps_every_name_it_was_opened_by() {
         for first in [0, 1, 2] {
             for asked in [0, 1, 2] {
                 let why = format!("encrypted: {sealed}, asked first by {first}, then by {asked}");
-                let t = Temp::in_memory(&format!("own-names-kept-{sealed}-{first}-{asked}"));
-                let (disk, theirs, key) = (t.0.join("disk"), t.0.join("theirs"), Sealed::new());
-                fs::create_dir_all(disk.join("mail")).unwrap();
-                fs::create_dir(&theirs).unwrap();
-                let (real, there) = (disk.join("mail/m.mailcraft"), theirs.join("m.mailcraft"));
-                save(&real, &secret_mailbox(3)).unwrap();
-                save(&there, &secret_mailbox(2)).unwrap();
-                fs::create_dir_all(beside(&there, PLAIN_DAV).join("5")).unwrap();
-                fs::write(beside(&there, PLAIN_DAV).join("5/x"), "theirs").unwrap();
-                if sealed {
-                    key.encrypt(&real);
+                let name = format!("own-names-kept-{sealed}-{first}-{asked}");
+                for t in [Temp::in_memory(&name), Temp::in_memory(&format!("{name}-itself")).below_a_link()] {
+                    let (disk, theirs, key) = (t.0.join("disk"), t.0.join("theirs"), Sealed::new());
+                    fs::create_dir_all(disk.join("mail")).unwrap();
+                    fs::create_dir(&theirs).unwrap();
+                    let (real, there) = (disk.join("mail/m.mailcraft"), theirs.join("m.mailcraft"));
+                    save(&real, &secret_mailbox(3)).unwrap();
+                    save(&there, &secret_mailbox(2)).unwrap();
+                    fs::create_dir_all(beside(&there, PLAIN_DAV).join("5")).unwrap();
+                    fs::write(beside(&there, PLAIN_DAV).join("5/x"), "theirs").unwrap();
+                    if sealed {
+                        key.encrypt(&real);
+                    }
+                    chosen_anew(&real);
+                    assert!(link(&disk, &t.0.join("link")));
+                    assert!(link(&real, &t.0.join("m.mailcraft")));
+                    let path = if first == 2 { t.0.join("m.mailcraft") } else { t.0.join("link/mail/m.mailcraft") };
+                    let mut s = session_at(&path);
+                    let names = [path.clone(), crate::dav_raw::place(&real), settled_at(&path)];
+                    for moved in ["mail2", "mail3"] {
+                        let is = if moved == "mail2" { "mail" } else { "mail2" };
+                        fs::rename(disk.join(is), disk.join(moved)).unwrap();
+                        let _ = fs::remove_file(disk.join("mail"));
+                        assert!(link(&disk.join(moved), &disk.join("mail")));
+                        assert!(!is_elsewhere(&names[first]), "{why}");
+                    }
+                    fs::remove_file(disk.join("mail")).unwrap();
+                    assert!(link(&theirs, &disk.join("mail")));
+                    let before = all_of(&theirs);
+                    touch(&mut s.mailbox);
+                    assert!(save(&path, &s.mailbox).unwrap_err().contains(ELSEWHERE), "{why}");
+                    let mut words = crate::words::Words::open(&names[asked], s.mailbox.messages.values().cloned().collect());
+                    words.wait();
+                    crate::dav_raw::drop_all(&names[asked], 5);
+                    crate::dav_raw::settle();
+                    drop(words);
+                    assert!(all_of(&theirs) == before && names.iter().all(|name| is_elsewhere(name)), "{why}");
                 }
-                chosen_anew(&real);
-                assert!(link(&disk, &t.0.join("link")));
-                assert!(link(&real, &t.0.join("m.mailcraft")));
-                let path = if first == 2 { t.0.join("m.mailcraft") } else { t.0.join("link/mail/m.mailcraft") };
-                let mut s = session_at(&path);
-                let names = [path.clone(), real.clone(), settled_at(&path)];
-                for moved in ["mail2", "mail3"] {
-                    let is = if moved == "mail2" { "mail" } else { "mail2" };
-                    fs::rename(disk.join(is), disk.join(moved)).unwrap();
-                    let _ = fs::remove_file(disk.join("mail"));
-                    assert!(link(&disk.join(moved), &disk.join("mail")));
-                    assert!(!is_elsewhere(&names[first]), "{why}");
-                }
-                fs::remove_file(disk.join("mail")).unwrap();
-                assert!(link(&theirs, &disk.join("mail")));
-                let before = all_of(&theirs);
-                touch(&mut s.mailbox);
-                assert!(save(&path, &s.mailbox).unwrap_err().contains(ELSEWHERE), "{why}");
-                let mut words = crate::words::Words::open(&names[asked], s.mailbox.messages.values().cloned().collect());
-                words.wait();
-                crate::dav_raw::drop_all(&names[asked], 5);
-                crate::dav_raw::settle();
-                drop(words);
-                assert!(all_of(&theirs) == before && names.iter().all(|name| is_elsewhere(name)), "{why}");
             }
         }
     }

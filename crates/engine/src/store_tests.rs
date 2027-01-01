@@ -23,6 +23,23 @@ impl Temp {
         if cfg!(target_os = "linux") && memory.is_dir() { Temp::within(memory, name) } else { Temp::new(name) }
     }
 
+    /// The same by a name that goes through a link above it, as the temporary folder's does on macOS and an owner's home
+    /// may anywhere: what is given there isn't how the disk spells it. (Where no link can be made, without one.)
+    fn below_a_link(self) -> Temp {
+        let at = Temp(beside(&self.0, "-linked"));
+        let _ = fs::remove_file(&at.0).or_else(|_| fs::remove_dir(&at.0));
+        if !link(&self.0, &at.0) {
+            return self;
+        }
+        std::mem::forget(self);
+        at
+    }
+
+    /// One of each.
+    fn either_way(name: &str) -> [Temp; 2] {
+        [Temp::new(name), Temp::new(&format!("{name}-itself")).below_a_link()]
+    }
+
     fn within(root: &Path, name: &str) -> Temp {
         let dir = root.join(format!("mailcraft-store-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -38,7 +55,10 @@ impl Temp {
 
 impl Drop for Temp {
     fn drop(&mut self) {
+        // (Through a link above it, the folder itself too.)
+        let real = fs::canonicalize(&self.0);
         let _ = fs::remove_dir_all(&self.0);
+        let _ = real.map(fs::remove_dir_all);
     }
 }
 

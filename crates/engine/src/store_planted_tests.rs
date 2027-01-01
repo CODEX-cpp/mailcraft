@@ -585,32 +585,33 @@ planted! {
 /// or on another disk): all of it works, and what is beside it is beside the file the link leads to.
 #[test]
 fn a_mailbox_its_owner_keeps_behind_a_link_goes_on_working() {
-    let t = Temp::new("planted-owners-link");
-    let (settings, drive) = (t.0.join("settings"), t.0.join("drive"));
-    fs::create_dir_all(&settings).unwrap();
-    fs::create_dir_all(&drive).unwrap();
-    let (link, file) = (settings.join(STEM), drive.join(STEM));
-    prepare(&file);
-    symlink("../drive/mailbox.mailcraft", &link).unwrap();
-    let mut steps = 0;
-    let failed = life(&link, |step| {
-        steps += 1;
-        assert_eq!(fs::read_link(&link).unwrap(), Path::new("../drive/mailbox.mailcraft"), "after `{step}`");
-        assert_eq!(entries(&settings), Vec::<String>::new(), "after `{step}` nothing is beside the link");
-        match step {
-            "lock" => assert!(beside(&file, ".lock").is_file()),
-            "append" => assert!(beside(&file, ".blobs/headers-1.pack").is_file()),
-            "words" => assert!(words_file(&link) == beside(&file, WORDS) && beside(&file, WORDS).is_file()),
-            _ => {}
-        }
-    });
-    assert_eq!(failed, Vec::<String>::new());
-    assert!(steps > 20);
-    // And so does one whose whole folder is a link.
-    let whole = t.0.join("linked");
-    symlink(&drive, &whole).unwrap();
-    prepare(&file);
-    assert_eq!(life(&whole.join(STEM), |_| {}), Vec::<String>::new());
+    for t in Temp::either_way("planted-owners-link") {
+        let (settings, drive) = (t.0.join("settings"), t.0.join("drive"));
+        fs::create_dir_all(&settings).unwrap();
+        fs::create_dir_all(&drive).unwrap();
+        let (link, file) = (settings.join(STEM), drive.join(STEM));
+        prepare(&file);
+        symlink("../drive/mailbox.mailcraft", &link).unwrap();
+        let mut steps = 0;
+        let failed = life(&link, |step| {
+            steps += 1;
+            assert_eq!(fs::read_link(&link).unwrap(), Path::new("../drive/mailbox.mailcraft"), "after `{step}`");
+            assert_eq!(entries(&settings), Vec::<String>::new(), "after `{step}` nothing is beside the link");
+            match step {
+                "lock" => assert!(beside(&file, ".lock").is_file()),
+                "append" => assert!(beside(&file, ".blobs/headers-1.pack").is_file()),
+                "words" => assert!(words_file(&link) == beside(&fs::canonicalize(&file).unwrap(), WORDS) && beside(&file, WORDS).is_file()),
+                _ => {}
+            }
+        });
+        assert_eq!(failed, Vec::<String>::new());
+        assert!(steps > 20);
+        // And so does one whose whole folder is a link.
+        let whole = t.0.join("linked");
+        symlink(&drive, &whole).unwrap();
+        prepare(&file);
+        assert_eq!(life(&whole.join(STEM), |_| {}), Vec::<String>::new());
+    }
 }
 
 /// A mailbox whose content folder is a link goes on being saved, into the folder the link leads to: its owner
