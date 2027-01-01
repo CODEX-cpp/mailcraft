@@ -794,9 +794,9 @@ pub struct Services {
     /// background thread: the copy kept before an account switches to Microsoft Graph, which can
     /// take a while for a large mailbox. Without one (tests, scripts) the copy is written in
     /// place by `account.graphSwitch`.
-    /// (The mailbox's own file, the copy's, and what goes in it.)
+    /// (The mailbox's own file, the copy's, and what goes in it; how many pieces of content couldn't be read.)
     #[allow(clippy::type_complexity)]
-    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
+    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<usize, String>>>>,
     /// Desktop: walk, read and parse a folder of mbox files on a background thread
     /// (`mailcraft_engine::import_tree::load_path`), so that neither the look at it nor the
     /// import holds the window up (#420). The job carries the folder and a shared progress the
@@ -8774,9 +8774,9 @@ impl MailApp {
         let result = self.save_where_it_is();
         #[cfg(not(target_arch = "wasm32"))]
         if let (Err(why), Some(path)) = (&result, self.session.path.clone())
-            && mailcraft_engine::store::is_elsewhere(&path)
+            && mailcraft_engine::store::out_of_sight(&path).is_some()
         {
-            // Nothing is written where the mailbox's name leads now, and nothing of it is lost: all of it goes
+            // Nothing is written where the mailbox's name leads now, or its folder is gone, and nothing of it is lost: all of it goes
             // into a new file, which the next start tells of.
             let own = self.services.data_folder.as_ref().map(|folder| folder.path.clone());
             let (path, missing, waiting) =

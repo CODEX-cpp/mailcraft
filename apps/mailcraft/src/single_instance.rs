@@ -535,7 +535,10 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
 }
 
 fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
-    let info = std::fs::read(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+    // (A plain file of a few lines: neither through a link, nor a pipe, nor without end.)
+    let mut info = Vec::new();
+    let read = mailcraft_engine::store::open_own(info_path, |o| o.read(true)).and_then(|f| f.take(MAX_LINE as u64).read_to_end(&mut info));
+    read.map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
     let key = info.get("key").and_then(Value::as_str).ok_or("no key")?;

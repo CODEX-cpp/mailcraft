@@ -661,9 +661,11 @@ fn an_open_asked_for_while_closing_waits_is_refused_and_an_open_alone_never_clos
 #[cfg(unix)]
 #[test]
 fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
-    for (gone, importing) in [(false, false), (false, true), (true, false)] {
-        let why = format!("gone: {gone}, importing: {importing}");
-        let tmp = Temp::new(&format!("exchanged-{gone}-{importing}"));
+    // (Whether another has its name by then; or the folder is simply not there.)
+    for (gone, importing, exchanged) in [(false, false, true), (false, true, true), (true, false, true), (false, false, false), (true, false, false)]
+    {
+        let why = format!("gone: {gone}, importing: {importing}, another there: {exchanged}");
+        let tmp = Temp::new(&format!("exchanged-{gone}-{importing}-{exchanged}"));
         let (dir, theirs, own) = (tmp.0.join("mail"), tmp.0.join("theirs"), tmp.0.join("own"));
         for dir in [&dir, &theirs, &own] {
             std::fs::create_dir(dir).unwrap();
@@ -684,7 +686,9 @@ fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
         } else {
             std::fs::rename(&dir, tmp.0.join("moved")).unwrap();
         }
-        std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        if exchanged {
+            std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        }
         let id = unread(&app);
         app.execute("mail.markRead", json!({"id": id})).unwrap();
         if importing {

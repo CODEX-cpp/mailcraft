@@ -134,7 +134,7 @@ fn a_block_written_again_after_its_pack_was_cut_short_is_named_where_it_is_now()
     let again = Ref::of(&changed.message(id).unwrap().header_block.data);
     assert_ne!(pack::find(&dir, &again.hash), Some(last), "the block written again is still named at its old place");
     assert_eq!(
-        pack::read(&dir, &again),
+        pack::find(&dir, &again.hash).and_then(|loc| pack::read_at(&dir, loc, &again)),
         Some(changed.message(id).unwrap().header_block.data.to_vec()),
         "the block written again reads back where it is named"
     );
@@ -291,7 +291,7 @@ fn blocks_a_development_build_kept_a_file_each_are_read_and_moved_into_a_pack() 
     let tmp = Temp::new("pack-dev-format-4");
     let path = tmp.file();
     dev_format_4(&path, &mb);
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     let loose: Vec<PathBuf> = mb.messages.values().map(|m| blob_file(&path, &m.header_block.data)).collect();
     assert!(loose.iter().all(|f| f.is_file()) && packs(&path).is_empty());
     clear_cache();
@@ -336,7 +336,7 @@ fn a_file_of_format_3_is_upgraded_into_a_pack_end_to_end() {
     }
     clear_cache();
     open_for_window(&path, &OpenProgress::default()).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     // The file as it was is kept for the MailCraft before this one, as it was.
     let before = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".before-")).unwrap();
     assert_eq!(fs::read(before.path()).unwrap(), bytes);
@@ -359,7 +359,7 @@ fn a_header_block_name_is_two_or_four_numbers_and_nothing_else() {
     assert_eq!(loose.headers.as_ref().unwrap().at, None);
     let packed = read(json!({"headers": [hash, 5, 2, 9]})).unwrap();
     assert_eq!(packed.headers.as_ref().unwrap().at, Some(pack::Loc { pack: 2, at: 9 }));
-    assert_eq!(packed.pack(), Some(2));
+    assert_eq!(packed.parts().headers_at.map(|at| at.pack), Some(2));
     assert!(packed.hashes().next().is_none(), "a block in a pack is no content file");
     for bad in [
         json!({"headers": [hash]}),
@@ -511,7 +511,7 @@ fn a_save_after_another_program_wrote_a_fresh_pack_names_where_the_blocks_are_no
     }
     // And what it names is in a pack that is there.
     let on_disk: Vec<u32> = pack::on_disk(&blob_dir(&path)).into_iter().map(|(n, _)| n).collect();
-    let (_, named) = named_by(&path).unwrap().unwrap();
+    let named = named_by(&path).unwrap().unwrap().packs;
     assert!(named.iter().all(|n| on_disk.contains(n)), "{named:?} {on_disk:?}");
 }
 

@@ -183,6 +183,10 @@ pub const AWAY: &str =
 /// encrypted, and what it names, isn't known.
 pub const COPY_AWAY: &str = "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again";
 
+/// Why nothing is converted while what is noted beside the mailbox of its encryption can't be read.
+pub const NOTE_AWAY: &str =
+    "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again";
+
 /// Why nothing is converted, or tidied up, by a program that doesn't hold the mailbox's lock.
 pub const ELSEWHERE: &str = "the mailbox is open in another MailCraft: close it there, and try again";
 
@@ -252,7 +256,7 @@ fn places(path: &Path) -> Vec<PathBuf> {
     if file != path {
         out.push(path.to_path_buf());
     }
-    for link in Note::read(&file).links {
+    for link in Note::read(&file).unwrap_or_default().links {
         if !out.contains(&link) && leads_here(&link, &file) {
             out.push(link);
         }
@@ -331,6 +335,24 @@ pub fn unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
     let mut out = all_unsaved_in(dir, path);
     out.retain(|p| !begins_sealed(p));
     out
+}
+
+/// The mailboxes, whichever they are of, that are in the folder `dir` because they couldn't be saved in their place: the
+/// files alone, the last kept at the end.
+pub fn unsaved_mailboxes(dir: &Path) -> Vec<PathBuf> {
+    let when = |name: &str| {
+        let when = name.strip_suffix(&format!(".{}", crate::io::MAILBOX_EXT))?.rsplit_once(" unsaved ")?.1;
+        when.parse::<u64>().ok().filter(|_| when.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let mut out: Vec<(u64, PathBuf)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(MAX_ENTRIES)
+        .filter_map(|e| e.file_name().to_str().and_then(when).map(|when| (when, e.path())))
+        .collect();
+    out.sort();
+    out.into_iter().map(|(_, path)| path).collect()
 }
 
 /// [`unsaved_in`], the encrypted ones too.
@@ -440,13 +462,14 @@ thread_local! {
     pub(super) static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Remove a content file of the content folder `dir`. Whether it went.
+/// Remove a content file of the content folder `dir`, or a pack, right after [`Watch::holds`] said yes: a plain file, and
+/// only while every step on the way to it is a folder of its own. Whether it went.
 fn remove_content(dir: &Path, file: &Path) -> bool {
     #[cfg(test)]
     if UNREMOVABLE.get() {
         return false;
     }
-    remove_within(dir, file)
+    matches!(kind_within(dir, file), Ok(Some(kind)) if kind.is_file()) && fs::remove_file(file).is_ok()
 }
 
 /// [`header_of`] the mailbox file from the renaming on.
@@ -831,7 +854,8 @@ impl Marker {
         }
         // Turned off, and noted so once it was ([`finish`]): since then a save may have written the file
         // whole, and it begins otherwise.
-        if self.switched && head.is_none() && matches!(from, Is::Sealed(id) if { let note = Note::read(file); note.plain && note.ids.contains(id) }) {
+        if self.switched && head.is_none() && matches!(from, Is::Sealed(id) if Note::read(file).is_ok_and(|note| note.plain && note.ids.contains(id)))
+        {
             return Some(true);
         }
         // (Elsewhere the old file may only be what hasn't arrived yet of a switch made there.)
@@ -871,12 +895,19 @@ impl Note {
         }
     }
 
-    fn read(file: &Path) -> Note {
+    /// Empty when there is none; what isn't a plain file, as a link, which isn't followed, is none. An error when it
+    /// can't be read, or has another name as well: what it says isn't known then, and nothing may be written over it.
+    fn read(file: &Path) -> std::io::Result<Note> {
+        let at = beside(file, NOTE);
         let mut bytes = Vec::new();
-        let read = crate::io::regular_file(&beside(file, NOTE)).ok().and_then(|f| f.take(1 << 20).read_to_end(&mut bytes).ok());
+        let read = open_single(&at, |o| o.read(true)).and_then(|f| f.take(1 << 20).read_to_end(&mut bytes));
         let mut out = Note::default();
-        if read.is_none() {
-            return out;
+        match read {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || fs::symlink_metadata(&at).is_ok_and(|m| !m.file_type().is_file()) => {
+                return Ok(out);
+            }
+            Err(e) => return Err(e),
         }
         for line in String::from_utf8_lossy(&bytes).lines() {
             match line.split_once(' ') {
@@ -890,12 +921,12 @@ impl Note {
                 Some(_) => {}
             }
         }
-        out
+        Ok(out)
     }
 
     /// Change what is remembered beside `file`; with nothing left to remember, the note goes.
     fn change(file: &Path, change: impl FnOnce(&mut Note)) -> Result<(), String> {
-        let was = Note::read(file);
+        let was = Note::read(file).map_err(|e| format!("{}: it can't be read ({e})", beside(file, NOTE).display()))?;
         let mut note = was.clone();
         change(&mut note);
         if note == was {
@@ -927,7 +958,7 @@ impl Note {
 /// may still have their keys.
 pub fn earlier_ids(path: &Path) -> Vec<MailboxId> {
     let file = resolve(path);
-    let mut ids = Note::read(&file).ids;
+    let mut ids = Note::read(&file).unwrap_or_default().ids;
     // (Where that couldn't be noted, `<file>.converting` stayed, and says it: `finish`.)
     if let Some(Is::Sealed(id)) = Marker::read(&file).and_then(|marker| marker.from) {
         ids.insert(id);
@@ -968,7 +999,8 @@ pub fn in_sealed_place(path: &Path) -> bool {
     if !matches!(header_of(&file), Ok(None | Some(None))) {
         return false;
     }
-    let note = Note::read(&file);
+    // (With what was noted out of reach, it may have been encrypted.)
+    let note = Note::read(&file).unwrap_or_else(|_| Note { sealed: true, ..Note::default() });
     // (A folder that can't be listed has something in it for all that is known.)
     let holds = || {
         fs::symlink_metadata(&sealed).is_ok_and(|m| m.file_type().is_dir())
@@ -1014,7 +1046,10 @@ fn remember(path: &Path, file: &Path, write: bool) -> bool {
         return false;
     }
     lock(&ACCEPTED).remove(file);
-    let (note, link) = (Note::read(file), link_line(path, file));
+    let (Ok(note), link) = (Note::read(file), link_line(path, file)) else {
+        log::warn!("{}: what is noted of its encryption can't be read, and is left as it is", file.display());
+        return false;
+    };
     let due = note.plain || !note.sealed || link.as_ref().is_some_and(|link| !note.links.contains(link) && note.links.len() < NOTE_LINKS);
     // (Asked again: this may be on a thread of its own, long after the first look.)
     if due && write && place_of(path).is_ok_and(|now| now == *file) {
@@ -1080,7 +1115,11 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     } else if kept_aside(&file, &FAMILIES).iter().any(|p| is_stand_in(p)) {
         return Err(COPY_AWAY.into());
     }
-    if !is_index(&file)? || crate::store_before::format_on_disk(&file) != Some(INDEX_VERSION) {
+    // (What is noted would be written over, and says beside which links more copies may be.)
+    if Note::read(&file).is_err() {
+        return Err(NOTE_AWAY.into());
+    }
+    if !is_index(&file)? || crate::store_before::format_on_disk(&file).map_err(io_error)? != Some(INDEX_VERSION) {
         return Err("the mailbox file is in an older form: save the mailbox, and try again".into());
     }
     if let Some(stamp) = &mut st.stamp
@@ -1131,8 +1170,9 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                 // (With the disk full this may fail until something is gone from it.)
                 let mut said = marker.run.is_none() || Marker::add(&file, "undone\n").is_ok();
                 let as_it_was = || header_now(&file).ok().map(|head| head.is_some_and(|head| head.is_some()) == from.vault.is_some());
-                let left = remove_form(&to, &Keep::default(), &mut Watch::new(&file, &as_it_was)).again;
-                let temps = temporaries(&file, false).into_iter().filter(|p| !gone(p)).count();
+                let mut watch = Watch::new(&file, &as_it_was);
+                let left = remove_form(&to, &Keep::default(), &mut watch).again;
+                let temps = temporaries(&file, false).into_iter().filter(|p| !watch.holds() || !gone(p)).count();
                 if left || temps > 0 {
                     said = said || Marker::add(&file, "undone\n").is_ok();
                     if !said {
@@ -1145,7 +1185,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
                         Refused::Missing(_) => REMAINS.into(),
                         Refused::Why(why) => format!("{why}\n{REMAINS}"),
                     });
-                } else {
+                } else if watch.holds() {
                     let _ = fs::remove_file(beside(&file, CONVERTING));
                 }
                 pack::forget(&to.content);
@@ -1222,7 +1262,7 @@ fn write_other(
     }
     let there = Stamp::of(file, len, None).ok_or("the mailbox file changed; try again")?;
     let budget = open_budget();
-    let read = fs::File::open(file).map_err(io_error)?;
+    let read = regular(file).map_err(io_error)?;
     let old = index::replay_within(std::io::BufReader::with_capacity(1 << 20, read), len, index::MAX_RECORDS, Some(&budget), &opener(from))?;
     if old.tail != Tail::Clean || old.lost_saves > 0 || old.lost_records > 0 {
         return Err("part of the mailbox file couldn't be read: save the mailbox, and try again".into());
@@ -1593,7 +1633,7 @@ fn opener(form: &Form) -> impl Fn(&MailboxId) -> Result<Arc<Vault>, String> + '_
 
 /// Whether the file just written says what the old one does, record by record.
 fn check(written: &Path, len: u64, to: &Form, said: &HashMap<Key, Fp>, rest: &Fp) -> Result<(), String> {
-    let read = fs::File::open(written).map_err(io_error)?;
+    let read = regular(written).map_err(io_error)?;
     let new = index::replay_within(std::io::BufReader::with_capacity(1 << 20, read), len, index::MAX_RECORDS, Some(&open_budget()), &opener(to))
         .map_err(|e| format!("{NOT_READ_BACK} ({e})"))?;
     let whole = new.tail == Tail::Clean
@@ -1667,7 +1707,7 @@ fn read_named(form: &Form, name: &Digest, len: u64) -> std::io::Result<Option<(R
     let mut bytes = Vec::new();
     let expected = usize::try_from(len).map_err(|_| std::io::Error::other("not enough memory to read it"))?;
     bytes.try_reserve_exact(expected.saturating_add(1)).map_err(|_| std::io::Error::other("not enough memory to read it"))?;
-    fs::File::open(&file)?.take(len.saturating_add(1)).read_to_end(&mut bytes)?;
+    open_own(&file, |o| o.read(true))?.take(len.saturating_add(1)).read_to_end(&mut bytes)?;
     let bytes = match &form.vault {
         None => bytes,
         Some(vault) => match vault.open(Role::Content, &name.0, bytes) {
@@ -1815,7 +1855,9 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
         let _ = fs::remove_file(beside(file, CONVERTING));
         sync_dir_of(file);
     }
-    forget_plain(file);
+    if watch.holds() {
+        forget_plain(file);
+    }
     Ok(left)
 }
 
@@ -1862,18 +1904,20 @@ struct Left {
 /// doesn't keep a folder of ours that is empty otherwise.
 const LITTER: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
-/// Remove the folder `dir`, once nothing is in it but [`LITTER`].
-fn remove_emptied(dir: &Path) {
+/// Remove the folder `dir`, once nothing is in it but [`LITTER`], while `watch` holds.
+fn remove_emptied(dir: &Path, watch: &mut Watch<'_>) {
     let within: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().take(LITTER.len() + 1).collect();
     let litter = |e: &fs::DirEntry| {
         e.file_type().is_ok_and(|t| t.is_file()) && e.file_name().to_str().is_some_and(|n| LITTER.iter().any(|l| l.eq_ignore_ascii_case(n)))
     };
     if within.iter().all(litter) {
-        for e in &within {
+        for e in within.iter().filter(|_| watch.holds()) {
             let _ = fs::remove_file(e.path());
         }
     }
-    let _ = fs::remove_dir(dir);
+    if watch.holds() {
+        let _ = fs::remove_dir(dir);
+    }
 }
 
 /// Remove the content and documents of `form`, but for `keep`: only files named as ours are and
@@ -1896,6 +1940,11 @@ fn remove_form(form: &Form, keep: &Keep, watch: &mut Watch<'_>) -> Left {
             if !real(&sub.path()) {
                 continue;
             }
+            // (Another mailbox's folder isn't looked through.)
+            if !watch.holds() {
+                out.again = true;
+                break;
+            }
             for entry in listed(&sub.path(), &mut out.again) {
                 let name = entry.file_name();
                 let ours = entry.file_type().is_ok_and(|t| t.is_file())
@@ -1908,14 +1957,14 @@ fn remove_form(form: &Form, keep: &Keep, watch: &mut Watch<'_>) -> Left {
                     removing();
                 }
             }
-            remove_emptied(&sub.path());
+            remove_emptied(&sub.path(), watch);
         }
-        for (n, _) in pack::on_disk(&form.content) {
-            if !keep.pack_stays(n) && (!watch.holds() || !pack::remove(&form.content, n)) {
+        for (n, path) in pack::on_disk(&form.content) {
+            if !keep.pack_stays(n) && (!watch.holds() || !remove_content(&form.content, &path)) {
                 out.again = true;
             }
         }
-        remove_emptied(&form.content);
+        remove_emptied(&form.content, watch);
         if real(&form.content) {
             out.left.push(form.content.clone());
         }
@@ -1970,6 +2019,7 @@ fn is_due(path: &Path) -> bool {
 /// [`look_beside`], of the mailbox file `file`, for who has its state and, when it is `locked`, the mailbox's
 /// lock (there may be no locks to be had: then what may still be being written isn't noted as given up).
 fn look(file: &Path, locked: bool) {
+    let ground = Ground::of(file, file, file);
     let Some(marker) = Marker::read(file) else { return };
     // Only beside a mailbox that opens: one whose key isn't here is left as it is.
     let Ok(vault) = vault_of(file) else { return };
@@ -1980,7 +2030,7 @@ fn look(file: &Path, locked: bool) {
     let no_folders = [&other.content, &other.documents].iter().all(|dir| fs::symlink_metadata(dir).is_err());
     // Cut short as it was written, before anything else was made.
     if marker.run.is_none() && !marker.broken && no_folders {
-        let _ = fs::remove_file(beside(file, CONVERTING));
+        ground.remove(&beside(file, CONVERTING));
         return;
     }
     let standing = marker.standing(file);
@@ -1997,7 +2047,7 @@ fn look(file: &Path, locked: bool) {
             && no_folders
             && parts_left(file, &marker, vault.is_some()).is_empty()
         {
-            drop_void(file, &marker);
+            drop_void(file, &marker, &ground);
         } else if let Err(e) = Note::change(file, |note| note.unsure = true) {
             log::warn!("{}: that couldn't be noted ({e})", file.display());
         }
@@ -2011,9 +2061,10 @@ fn look(file: &Path, locked: bool) {
         return;
     }
     if no_folders && parts_left(file, &marker, vault.is_some()).is_empty() {
-        let _ = fs::remove_file(beside(file, CONVERTING));
-        sync_dir_of(file);
-        forget_plain(file);
+        if ground.remove(&beside(file, CONVERTING)) {
+            sync_dir_of(file);
+            forget_plain(file);
+        }
         return;
     }
     log::warn!("{}: files from a change of its encryption are beside it, for its owner to see to (File › Info)", file.display());
@@ -2021,7 +2072,7 @@ fn look(file: &Path, locked: bool) {
 
 /// Remove a `<file>.converting` of this computer's that is void, with nothing else beside the mailbox
 /// `file`: what comes there later is no more anybody's to remove without it ([`remove_left`]).
-fn drop_void(file: &Path, marker: &Marker) {
+fn drop_void(file: &Path, marker: &Marker, ground: &Ground) {
     let noted = Note::change(file, |note| {
         note.unsure = false;
         // (Only it may have said so: `earlier_ids`.)
@@ -2031,7 +2082,7 @@ fn drop_void(file: &Path, marker: &Marker) {
     });
     match noted {
         Ok(()) => {
-            let _ = fs::remove_file(beside(file, CONVERTING));
+            ground.remove(&beside(file, CONVERTING));
             sync_dir_of(file);
         }
         Err(e) => log::warn!("{}: what a change of its encryption left beside it couldn't be noted yet ({e})", file.display()),
@@ -2155,7 +2206,7 @@ pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
     if let Err(e) = note_change(file, sealed) {
         log::warn!("{}: what is remembered of its encryption couldn't be written ({e})", file.display());
     }
-    let other = other_form(file, sealed);
+    let (other, ground) = (other_form(file, sealed), Ground::of(file, file, file));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_secs());
     let mut out = Vec::new();
     for dir in [&other.content, &other.documents] {
@@ -2166,11 +2217,18 @@ pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
             .map(|n| beside(dir, &if n == 0 { format!("{ASIDE}{now}") } else { format!("{ASIDE}{now}-{n}") }))
             .find(|to| fs::symlink_metadata(to).is_err())
             .ok_or("no name is free to move it to")?;
+        // (Another mailbox's folder isn't moved.)
+        if !ground.holds() {
+            return Err(crate::io::elsewhere_text().to_string());
+        }
         pack::forget(dir);
         fs::rename(dir, &to).map_err(|e| format!("{}: {e}", dir.display()))?;
         out.push(to);
     }
     if unfinished(path) {
+        if !ground.holds() {
+            return Err(crate::io::elsewhere_text().to_string());
+        }
         fs::remove_file(beside(file, CONVERTING)).map_err(io_error)?;
     }
     sync_dir_of(file);
@@ -2209,7 +2267,7 @@ pub(super) fn is_marker_broken(path: &Path) -> bool {
 /// Whether that doesn't fit the mailbox file there is now, so that it is only moved aside.
 pub fn left_alone(path: &Path) -> bool {
     let file = &resolve(path);
-    unfinished(path) && (Note::read(file).unsure || Marker::read(file).is_some_and(|marker| marker.void || marker.broken))
+    unfinished(path) && (Note::read(file).map_or(true, |note| note.unsure) || Marker::read(file).is_some_and(|marker| marker.void || marker.broken))
 }
 
 /// The bytes free for this user on the disk `file` is on, where that can be asked.

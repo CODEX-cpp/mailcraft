@@ -28,32 +28,35 @@ pub(crate) const AFTER: &str = "after-";
 
 /// The format the mailbox file at `path` is in on disk: an index file's number, or for the JSON
 /// file of earlier forms (1 and 2, which never named a number above that) [`SPLIT_VERSION`].
-/// `None`: there is none, or it can't be read.
-pub fn format_on_disk(path: &Path) -> Option<u32> {
+/// `None`: there is none, or nothing is in it. An error when it can't be read: it may be any then.
+pub fn format_on_disk(path: &Path) -> io::Result<Option<u32>> {
     let mut head = [0u8; 24];
-    let mut file = fs::File::open(path).ok()?;
+    let mut file = match crate::io::regular_file(path) {
+        Ok(file) => file,
+        Err(crate::io::ReadError::Io(e)) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(crate::io::ReadError::Io(e)) => return Err(e),
+        Err(e) => return Err(io::Error::other(e.to_string())),
+    };
     let mut read = 0;
-    while read < head.len() {
-        match file.read(head.get_mut(read..)?) {
+    while let Some(rest) = head.get_mut(read..).filter(|rest| !rest.is_empty()) {
+        match file.read(rest) {
             Ok(0) => break,
             Ok(n) => read += n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
+            Err(e) => return Err(e),
         }
     }
     if read == 0 {
-        return None;
+        return Ok(None);
     }
-    if head.starts_with(&INDEX_MAGIC[..]) {
-        let number: [u8; 4] = head.get(INDEX_MAGIC.len()..INDEX_MAGIC.len() + 4)?.try_into().ok()?;
-        return Some(u32::from_le_bytes(number));
-    }
-    // (An encrypted mailbox's: the number of the log inside, `store::seal`.)
-    if head.starts_with(&crate::io::SEALED_MAGIC[..]) {
-        let number: [u8; 4] = head.get(20..24)?.try_into().ok()?;
-        return Some(u32::from_le_bytes(number));
-    }
-    Some(SPLIT_VERSION)
+    // (After the mark an encrypted mailbox begins with: the number of the log inside, `store::seal`.)
+    let at = match &head {
+        head if head.starts_with(&INDEX_MAGIC[..]) => INDEX_MAGIC.len(),
+        head if head.starts_with(&crate::io::SEALED_MAGIC[..]) => 20,
+        _ => return Ok(Some(SPLIT_VERSION)),
+    };
+    let number = head.get(at..at.saturating_add(4)).and_then(|number| number.try_into().ok());
+    Ok(number.map(u32::from_le_bytes))
 }
 
 /// `<file>.<what><version>` beside `path`.
@@ -78,7 +81,8 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     if !safe(version) {
         return Err(io::Error::other("not a version"));
     }
-    let Some(format) = format_on_disk(path) else { return Ok(None) };
+    let ground = crate::store::Ground::of(path, path, path);
+    let Some(format) = format_on_disk(path)? else { return Ok(None) };
     if format >= writing {
         return Ok(None);
     }
@@ -87,6 +91,7 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     // link somebody left at that name isn't: it goes, not what it leads to.
     match fs::symlink_metadata(&kept) {
         Ok(there) if there.is_file() => return Ok(Some(kept)),
+        Ok(_) if !ground.holds() => return Err(io::Error::other(crate::io::elsewhere_text().to_string())),
         Ok(_) => fs::remove_file(&kept).or_else(|_| fs::remove_dir(&kept))?,
         Err(_) => {}
     }
@@ -105,7 +110,7 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     };
     for older in kept_beside(path, BEFORE) {
         if older != kept && ours(&older) {
-            let _ = fs::remove_file(older);
+            ground.remove(&older);
         }
     }
     Ok(Some(kept))
@@ -153,11 +158,19 @@ pub fn put_back(path: &Path, version: &str) -> io::Result<bool> {
     if !fs::symlink_metadata(&before).is_ok_and(|m| m.is_file()) {
         return Ok(false);
     }
+    let ground = crate::store::Ground::of(path, path, path);
+    let elsewhere = || io::Error::other(crate::io::elsewhere_text().to_string());
     if fs::symlink_metadata(path).is_ok() {
         if fs::symlink_metadata(&after).is_ok() {
             return Err(io::Error::other("a newer file is kept already"));
         }
+        if !ground.holds() {
+            return Err(elsewhere());
+        }
         fs::rename(path, &after)?;
+    }
+    if !ground.holds() {
+        return Err(elsewhere());
     }
     if let Err(e) = fs::rename(&before, path) {
         let _ = fs::rename(&after, path);
@@ -207,7 +220,7 @@ mod tests {
         let dir = scratch("this");
         let path = dir.join("mailbox.mailcraft");
         store::save(&path, &mailbox()).unwrap();
-        assert_eq!(format_on_disk(&path), Some(INDEX_VERSION));
+        assert_eq!(format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
         let mut opened = store::open(&path).unwrap();
         remove_first(&mut opened.mailbox);
         store::save(&path, &opened.mailbox).unwrap();
@@ -215,7 +228,7 @@ mod tests {
         // The JSON file of the forms before: kept as `.format1` by the store, and only so.
         let json = dir.join("old.mailcraft");
         fs::write(&json, crate::io::write_mailbox(&mailbox()).unwrap()).unwrap();
-        assert_eq!(format_on_disk(&json), Some(SPLIT_VERSION));
+        assert_eq!(format_on_disk(&json).unwrap(), Some(SPLIT_VERSION));
         let mut opened = store::open(&json).unwrap();
         remove_first(&mut opened.mailbox);
         store::save(&json, &opened.mailbox).unwrap();
@@ -240,7 +253,7 @@ mod tests {
         let path = dir.join("m.mailcraft");
         assert_eq!(keep_before_newer_format(&path, 4, "0.6.0").unwrap(), None, "no file");
         put(&path, &index_of(3));
-        assert_eq!(format_on_disk(&path), Some(3));
+        assert_eq!(format_on_disk(&path).unwrap(), Some(3));
         assert_eq!(keep_before_newer_format(&path, 3, "0.6.0").unwrap(), None, "the same format");
         let first = keep_before_newer_format(&path, 4, "0.6.0").unwrap().unwrap();
         assert_eq!(first, dir.join("m.mailcraft.before-0.6.0"));

@@ -63,7 +63,7 @@ pub use mailcraft_model::dav_down::{MAX_ACCOUNT_RAW, MAX_RAW};
 use mailcraft_model::Id;
 
 use crate::store::seal::{EXTRA, Role, Vault};
-use crate::store::{folder_within, kind_within, listing_within, remove_within};
+use crate::store::{Ground, folder_within, kind_within, listing_within};
 
 /// The name a resource's document is kept under.
 pub fn name_of(href: &str) -> String {
@@ -166,6 +166,8 @@ struct Now {
     root: PathBuf,
     dir: PathBuf,
     vault: Option<Arc<Vault>>,
+    /// By which anything there is removed.
+    ground: Ground,
 }
 
 /// What a document's sealing is bound to: where it is kept, and its name there.
@@ -184,7 +186,8 @@ impl Folder {
         let (file, vault) = crate::store::kept_at(&self.mailbox).ok()?;
         let root = crate::store::dav_dir_at(&file);
         let dir = self.place.split('/').fold(root.clone(), |dir, part| dir.join(part));
-        Some(Now { root, dir, vault })
+        let ground = Ground::of(&self.mailbox, &file, &root);
+        Some(Now { root, dir, vault, ground })
     }
 
     /// The whole file of `href` as it was put.
@@ -330,10 +333,11 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
     let (from, to) = (link.with_file_name(name), crate::store::dav_dir(file));
     // (What a run that stopped half way left, in either form, also where nothing is to be brought any more.)
     let half = crate::store::half_brought(file);
+    let (ground, beside_link) = (Ground::of(file, file, file), Ground::of(&from, &from, &from));
     if half.iter().any(|dir| std::fs::symlink_metadata(dir).is_ok())
         && let Ok(_ours) = crate::mailbox_lock::share(file)
     {
-        for dir in &half {
+        for dir in half.iter().filter(|_| ground.holds()) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -348,7 +352,12 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
         Ok(Root::Missing) if vault.is_none() && std::fs::rename(&from, &to).is_ok() => return,
         Ok(Root::Missing) => {
             let part = crate::store::bringing(&to);
-            let clear = || std::fs::remove_dir_all(&part).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+            let clear = || match std::fs::symlink_metadata(&part) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+                Ok(_) if ground.holds() => std::fs::remove_dir_all(&part),
+                Ok(_) => Err(anothers()),
+            };
             let made = clear().and_then(|()| copy_all(&from, &part, None, vault)).and_then(|()| match root_state(&part)? {
                 Root::Missing => Ok(()),
                 _ => std::fs::rename(&part, &to),
@@ -360,7 +369,8 @@ pub(crate) fn bring(link: &Path, file: &Path, vault: Option<&Vault>) {
         Ok(Root::Other) => Err(std::io::Error::other("something else is in their place")),
         Err(e) => Err(e),
     };
-    if let Err(e) = brought.and_then(|()| std::fs::remove_dir_all(&from)) {
+    let removed = brought.and_then(|()| if beside_link.holds() { std::fs::remove_dir_all(&from) } else { Err(anothers()) });
+    if let Err(e) = removed {
         log::warn!("{}: the documents kept there couldn't be brought beside the mailbox file ({e})", from.display());
     }
 }
@@ -456,7 +466,7 @@ impl Store {
             crate::store::while_form_stays(|| {
                 // (A mailbox that changed form meanwhile calls it otherwise: a sweep takes it.)
                 if let Some(now) = folder.now() {
-                    remove_within(&now.root, &now.dir.join(file));
+                    now.ground.remove(&now.dir.join(file));
                 }
             });
         }));
@@ -690,7 +700,7 @@ pub fn drop_one(mailbox_file: &Path, account: Id, href: &str) {
     writer::run(Box::new(move || {
         crate::store::while_form_stays(|| {
             if let Some(now) = folder.now() {
-                remove_within(&now.root, &now.dir.join(disk_name(now.vault.as_deref(), &name)));
+                now.ground.remove(&now.dir.join(disk_name(now.vault.as_deref(), &name)));
             }
         });
     }));
@@ -716,9 +726,9 @@ fn sweep_now(folder: &Folder, keep: &HashSet<String>) {
         let folder_there = in_the_way(&now.root, &now.dir).unwrap_or(now.root);
         return record(&place(&folder.mailbox), folder_there, &e);
     }
-    for (entry, _) in listing_within(&now.root, &now.dir, MOST, &Cell::new(false)) {
+    for (entry, _) in now.ground.listing(&now.dir, MOST, &Cell::new(false)) {
         if entry.file_name().to_str().is_some_and(|file| is_ours(file) && !keep.contains(file)) {
-            remove_within(&now.root, &entry.path());
+            now.ground.remove(&entry.path());
         }
     }
 }
@@ -777,11 +787,11 @@ pub fn drop_all(mailbox: &Path, account: Id) {
     writer::run(Box::new(move || {
         crate::store::while_form_stays(|| {
             let Ok(file) = crate::store::place_of(&mailbox) else {
-                return record(&mailbox, crate::store::dav_dir(&mailbox), &std::io::Error::other("it is another mailbox's"));
+                return record(&mailbox, crate::store::dav_dir(&mailbox), &anothers());
             };
             let root = crate::store::dav_dir_at(&file);
             match root_state(&root) {
-                Ok(Root::Folder) => let_go(&mailbox, &root, &account.to_string()),
+                Ok(Root::Folder) => let_go(&mailbox, &root, &account.to_string(), &Ground::of(&mailbox, &file, &root)),
                 Ok(Root::Missing) => {}
                 Ok(Root::Other) => record(&mailbox, root, &std::io::Error::other("it is a link or not a folder")),
                 Err(e) => record(&mailbox, root, &e),
@@ -790,17 +800,25 @@ pub fn drop_all(mailbox: &Path, account: Id) {
     }));
 }
 
+/// Why nothing goes from a folder that took the place of the mailbox's.
+fn anothers() -> std::io::Error {
+    std::io::Error::other("it is another mailbox's")
+}
+
 /// Renames the folder `name` of `root` out of the way and removes it; when the rename is refused,
 /// removes what can be removed where it is.
-fn let_go(mailbox: &Path, root: &Path, name: &str) {
+fn let_go(mailbox: &Path, root: &Path, name: &str, ground: &Ground) {
     let (live, gone) = (root.join(name), root.join(gone_name(name)));
+    if !ground.holds() {
+        return record(mailbox, live, &anothers());
+    }
     match std::fs::rename(&live, &gone) {
         Ok(()) => {
             resolve(mailbox, &live);
-            remove_folder(mailbox, gone);
+            remove_folder(mailbox, gone, ground);
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => resolve(mailbox, &live),
-        Err(_) => remove_folder(mailbox, live),
+        Err(_) => remove_folder(mailbox, live, ground),
     }
 }
 
@@ -826,9 +844,10 @@ pub fn retry_removals(mailbox: &Path) {
             Err(e) => return record(&mailbox, root, &e),
         };
         resolve(&mailbox, &root);
+        let ground = Ground::of(&mailbox, &file, &root);
         for entry in entries.take(200_000) {
             match entry {
-                Ok(entry) if entry.file_name().to_str().is_some_and(is_gone) => remove_folder(&mailbox, entry.path()),
+                Ok(entry) if entry.file_name().to_str().is_some_and(is_gone) => remove_folder(&mailbox, entry.path(), &ground),
                 Ok(_) => {}
                 Err(e) => record(&mailbox, root.clone(), &e),
             }
@@ -879,7 +898,10 @@ pub fn place(mailbox_file: &Path) -> PathBuf {
 
 /// Removes `dir` (a folder that isn't there is no error), recording what the computer refuses
 /// and forgetting a refusal it has now made good.
-fn remove_folder(mailbox: &Path, dir: PathBuf) {
+fn remove_folder(mailbox: &Path, dir: PathBuf, ground: &Ground) {
+    if !ground.holds() {
+        return record(mailbox, dir, &anothers());
+    }
     let removed = match std::fs::symlink_metadata(&dir) {
         // (On Windows a link to a folder is removed as a folder is.)
         Ok(m) if !m.is_dir() => std::fs::remove_file(&dir).or_else(|e| std::fs::remove_dir(&dir).map_err(|_| e)),

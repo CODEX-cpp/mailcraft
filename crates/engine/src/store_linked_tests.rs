@@ -258,8 +258,9 @@ fn content_ways() -> Vec<(&'static str, fn(&Path, &[ContentRef]))> {
             remove_unwritten(path);
         }),
         ("remove a pack", |path, _| {
-            for (n, _) in pack::on_disk(&blob_dir(path)) {
-                pack::remove(&blob_dir(path), n);
+            let dir = blob_dir(path);
+            for (n, _) in pack::on_disk(&dir) {
+                pack::remove(&Ground::of(path, path, &dir), &dir, n);
             }
         }),
     ]

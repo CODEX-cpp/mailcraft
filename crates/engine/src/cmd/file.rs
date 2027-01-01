@@ -394,7 +394,7 @@ fn goes_to(s: &mut Session, to: &std::path::Path, new: bool) -> Result<Moved, St
     Ok(Moved { saved, missing, waiting, whole })
 }
 
-/// At the end, when the mailbox's name leads to another place and nothing is written there: all of it goes into
+/// At the end, when the mailbox's name leads to another place, or its folder is gone, and nothing is written there: all of it goes into
 /// a new file of its own, beside its real one or, where that can't be, in `spare`, MailCraft's own folder. An
 /// import under way doesn't stop it: what it brought in so far is kept, as at any other end. Where it is, and
 /// what of it [`goes_to`] counts.
@@ -423,7 +423,8 @@ pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<
 /// The mailbox kept at `s.path` gives way to the one at `path`.
 #[cfg(not(target_arch = "wasm32"))]
 fn leaves(s: &Session, path: Option<&std::path::Path>) {
-    if let Some(was) = s.path.as_deref().filter(|was| Some(*was) != path) {
+    // (The same one by another way of writing its path stays open.)
+    if let Some(was) = s.path.as_deref().filter(|was| !path.is_some_and(|path| crate::store::is_one_name(was, path))) {
         crate::store::left(was);
     }
 }

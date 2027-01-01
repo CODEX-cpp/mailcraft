@@ -729,3 +729,24 @@ fn what_another_window_tells_of_itself_stays() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// What tells of the first window is read from a plain file alone: a pipe keeps nobody waiting, a link isn't followed.
+#[cfg(unix)]
+#[test]
+fn what_tells_of_a_window_is_read_from_a_plain_file() {
+    let mailbox = temp_mailbox("info");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let (theirs, linked, pipe) = (dir.join("theirs"), dir.join("linked"), dir.join("pipe"));
+    std::fs::write(&theirs, r#"{"port": 0, "key": "k"}"#).unwrap();
+    std::os::unix::fs::symlink(&theirs, &linked).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send([theirs, linked, pipe].map(|at| try_hand_over(&at, &[], None, &mut false).unwrap_err()));
+    });
+    let [plain, linked, pipe] = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(plain, "no port", "it was read");
+    assert!(linked != "no port" && pipe != "no port", "{linked}; {pipe}");
+    let _ = std::fs::remove_dir_all(dir);
+}

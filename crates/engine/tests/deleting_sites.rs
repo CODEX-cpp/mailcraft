@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Every place where MailCraft removes a file or a folder is listed here, with why it can only be one of
-//! its own: a new one fails this test until it says so. In a mailbox's folders a file goes through
-//! `store::remove_within`, which looks at every step on the way to it
-//! (`crates/engine/src/store_linked_tests.rs` runs each of those ways).
+//! its own: a new one fails this test until it says so. Beside a mailbox, and in its folders, a file goes
+//! through `store::Ground`, which looks at every step on the way to it, and asks where the mailbox is right
+//! before (`crates/engine/src/store_linked_tests.rs` runs each of those ways, `store_ground_tests.rs` with the
+//! folder exchanged between two removals); what goes there by its name asks `Ground::holds` first.
 //!
 //! So is every place that opens or writes a file by its name itself: a file beside a mailbox, or in its
 //! folders, that is written into where it is goes through `store::open_own`, which opens a plain file and
@@ -28,19 +29,15 @@ const REMOVING: &[(&str, usize, &str)] = &[
     (
         "crates/engine/src/store.rs",
         10,
-        "remove_within itself; and by name: temporaries just made, what stands where a folder is made, folders emptied, documents just copied",
+        "Ground::remove itself; and by name: temporaries just made, what stands where a folder is made, folders emptied, documents just copied",
     ),
     (
         "crates/engine/src/dav_raw.rs",
         7,
         "the temporary just written; what was brought half way, by name; the whole folder of an account let go of or brought, itself looked at",
     ),
-    ("crates/engine/src/store_convert.rs", 12, "the other form's files after a look at each folder; by name beside the mailbox"),
-    (
-        "crates/engine/src/store_before.rs",
-        4,
-        "copies beside the mailbox named after a version of MailCraft; what isn't a file in the place of one, itself",
-    ),
+    ("crates/engine/src/store_convert.rs", 10, "the other form's files after a look at each folder; by name beside the mailbox"),
+    ("crates/engine/src/store_before.rs", 3, "the temporary just written; what isn't a file in the place of one, itself"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
     ("crates/engine/src/words.rs", 3, "the word index, by name"),
     ("crates/engine/src/mailbox_lock.rs", 2, "a link in the lock file's place, itself"),
@@ -147,7 +144,7 @@ const LOOKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/dav_raw.rs", 3, "where a mailbox is as it is opened; two folders compared"),
     ("crates/engine/src/io.rs", 2, "two names compared"),
     ("crates/engine/src/mailbox_lock.rs", 3, "the name of the lock file, beside the mailbox as it is found at that moment"),
-    ("crates/engine/src/store.rs", 4, "where a name leads as it is opened; a folder's own place, compared"),
+    ("crates/engine/src/store.rs", 5, "where a name leads as it is opened; a folder's own place, compared"),
     ("crates/engine/src/store_convert.rs", 3, "two names compared; a disk"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
     ("crates/engine/src/test_support.rs", 1, "a test's"),
@@ -208,13 +205,13 @@ const MAKING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/opened_files.rs", 2, "opened attachments, in the temporary folder"),
     ("apps/mailcraft/src/picture_cache.rs", 7, "the pictures, in MailCraft's own data"),
     ("apps/mailcraft/src/self_update.rs", 24, "the program and its updates"),
-    ("apps/mailcraft/src/single_instance.rs", 2, "the folder of a mailbox about to be opened; the file that tells of this window, read"),
+    ("apps/mailcraft/src/single_instance.rs", 3, "the folder of a mailbox about to be opened; the file that tells of a window, read (2)"),
     ("apps/mailcraft/src/unconfirmed_flow.rs", 1, "a test"),
     ("crates/engine/src/dav_raw.rs", 7, "in the folder kept_at or place_of gives; bring, of the file being opened"),
     ("crates/engine/src/mailbox_lock.rs", 1, "the lock file"),
     ("crates/engine/src/store.rs", 22, "these functions themselves; content, in the folder of standing or kept_at; a copy of the file, after a look"),
     ("crates/engine/src/store_before.rs", 6, "copies beside the file standing gives"),
-    ("crates/engine/src/store_convert.rs", 5, "beside the file standing gives"),
+    ("crates/engine/src/store_convert.rs", 7, "beside the file standing gives; content and the note, read"),
     ("crates/engine/src/store_pack.rs", 6, "in the folder it is given by a save"),
     ("crates/engine/src/store_stream.rs", 5, "in the folder of kept_at, or of the file being opened"),
     ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
@@ -261,7 +258,7 @@ fn count(text: &str, calls: &[&str]) -> usize {
 
 #[test]
 fn every_place_that_removes_something_is_listed() {
-    all_listed(REMOVES, REMOVING, "In a mailbox's folders use store::remove_within");
+    all_listed(REMOVES, REMOVING, "Beside a mailbox and in its folders use store::Ground");
 }
 
 #[test]

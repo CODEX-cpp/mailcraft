@@ -348,7 +348,7 @@ fn after_signing_in_the_mail_run_goes_ahead() {
 }
 
 /// A host that writes the copy in the background: the test says when it is done, and how.
-type Done = Arc<Mutex<Option<(std::path::PathBuf, mailcraft_model::Mailbox, mpsc::Sender<Result<(), String>>)>>>;
+type Done = Arc<Mutex<Option<(std::path::PathBuf, mailcraft_model::Mailbox, mpsc::Sender<Result<usize, String>>)>>>;
 
 fn copying_host(app: &mut MailApp) -> Done {
     let pending: Done = Arc::default();
@@ -380,7 +380,7 @@ fn the_page_says_the_copy_is_being_saved_and_the_switch_waits_for_it() {
     assert_eq!(path, dir.join("mailbox (backup 2026-10-14).mailcraft"));
     assert_eq!(mailbox.account(account).map(|a| a.graph_switch), Some(GraphSwitch::NotAsked));
     mailcraft_engine::store::save_single(&path, &mailbox).unwrap();
-    tx.send(Ok(())).unwrap();
+    tx.send(Ok(0)).unwrap();
     h.run_steps(6);
     assert_eq!(page(&h), None);
     assert_eq!(h.state().session.mailbox.account(account).unwrap().kind, AccountKind::Microsoft);
@@ -460,7 +460,7 @@ fn a_copy_written_for_a_mailbox_that_was_replaced_switches_nobody() {
     // Another file is opened, with an account of the same id that is on IMAP with Microsoft.
     app.session.replace_mailbox(same_mailbox_again(), None);
     app.drop_secrets_if_replaced();
-    tx.send(Ok(())).ok();
+    tx.send(Ok(0)).ok();
     app.poll_graph_switch_copy();
     assert!(app.graph_switch_copy.is_none() && app.session.graph_switch_backup.is_none());
     assert!(app.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft()), "switched without being asked");
@@ -475,7 +475,7 @@ fn a_copy_that_finishes_after_a_swap_the_window_has_not_noticed_yet_is_dropped()
     app.services.write_copy = Some(Box::new(move |_, _, _| rx.lock().unwrap().take().unwrap_or_else(|| mpsc::channel().1)));
     app.switch_to_graph(account, "switchWithout").unwrap();
     app.session.replace_mailbox(same_mailbox_again(), None);
-    tx.send(Ok(())).unwrap();
+    tx.send(Ok(0)).unwrap();
     app.poll_graph_switch_copy();
     assert!(app.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft()), "switched without being asked");
     let _ = std::fs::remove_dir_all(dir);
@@ -492,4 +492,21 @@ fn a_mailbox_waiting_for_its_servers_to_be_confirmed_starts_no_switch() {
     assert!(app.graph_switch_tried.is_empty());
     assert!(app.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft()));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A copy that some pieces are missing from never passes for a whole one.
+#[test]
+fn what_the_copy_is_without_is_said() {
+    let (mut app, account, dir) = app("copy-gaps");
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    let (path, mailbox, tx) = pending.lock().unwrap().take().unwrap();
+    mailcraft_engine::store::save_single(&path, &mailbox).unwrap();
+    tx.send(Ok(3)).unwrap();
+    h.run_steps(6);
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().kind, AccountKind::Microsoft);
+    let said = status(&h);
+    assert!(said.contains("mailbox (backup 2026-10-14).mailcraft") && said.contains("3 files of the mailbox couldn't be read"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

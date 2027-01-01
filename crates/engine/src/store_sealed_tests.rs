@@ -352,7 +352,7 @@ fn an_older_mailcraft_takes_it_for_a_newer_ones() {
     let e = crate::io::read_mailbox(&bytes).unwrap_err();
     assert!(e.contains("encrypted"), "{e}");
     assert_eq!(crate::io::Format::detect("mail.bin", &bytes), Some(crate::io::Format::Mailbox));
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
 }
 
 /// The frames of a sealed file after its header: where each begins, its kind.

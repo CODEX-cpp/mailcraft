@@ -1723,7 +1723,10 @@ fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
         Ok(index) => index,
         Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
-            let _ = std::fs::remove_file(file);
+            // (Asked again: reading it may have taken a while, and another's may be there by now.)
+            if crate::store::keeps_words(file) {
+                let _ = std::fs::remove_file(file);
+            }
             Some(Index::new(Some(file.to_path_buf())))
         }
         Err(_) => None,

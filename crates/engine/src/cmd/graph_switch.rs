@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.graphSwitch", "Switch to Microsoft Graph", "File › Info", graph_switch)
             .pure()
             .params(
-                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name, and makes the account one kept in step through Microsoft Graph; its mail comes down afresh (snoozed mail keeps its Return times), what is only on this computer stays"#,
+                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name (answers how many pieces of its content couldn't be read, and are missing from that copy, as `unavailable`), and makes the account one kept in step through Microsoft Graph; its mail comes down afresh (snoozed mail keeps its Return times), what is only on this computer stays"#,
             )
             .when(has_imap_microsoft),
     ]
@@ -99,12 +99,13 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
     // What won't reach the IMAP server now: the changes not pushed. (The Outbox stays, and is sent
     // through Graph.) All of it is in the backup, which is written first.
     let left_behind = left_behind(s, account);
-    let backup = back_up(s, account)?;
+    let (backup, unavailable) = back_up(s, account)?;
     let done = switch(s, account)?;
     Ok(json!({
         "account": account,
         "switched": true,
         "backup": backup,
+        "unavailable": unavailable,
         "dropped": done.dropped,
         "drafts": done.drafts,
         "kept": done.kept,
@@ -121,25 +122,25 @@ pub fn left_behind(s: &Session, account: Id) -> usize {
 }
 
 /// Write the whole mailbox, as it is now, beside the mailbox file, with today's date in its name
-/// and its content in folders of its own; answers where. In the copy, `account` is as it was before its owner was asked:
+/// and its content in folders of its own; answers where, and how many pieces of the content couldn't be read. In the copy, `account` is as it was before its owner was asked:
 /// opened again, it is asked again rather than switched by itself. A mailbox that isn't kept in a
 /// file isn't switched: there would be nowhere to keep the copy.
 ///
 /// A copy the window already had written off its own thread for `account`
 /// ([`Session::graph_switch_backup`]) is taken instead, while it is still there.
 #[cfg(not(target_arch = "wasm32"))]
-fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
-    if let Some((_, path)) = s.graph_switch_backup.take().filter(|(of, path)| *of == account && path.is_file()) {
-        return Ok(path.to_string_lossy().into_owned());
+fn back_up(s: &mut Session, account: Id) -> Result<(String, usize), CmdError> {
+    if let Some((_, path, missing)) = s.graph_switch_backup.take().filter(|(of, path, _)| *of == account && path.is_file()) {
+        return Ok((path.to_string_lossy().into_owned(), missing));
     }
     let (target, copy) = prepare_backup(s, account)?;
     let from = s.path.clone().unwrap_or_default();
-    crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
-    Ok(target.to_string_lossy().into_owned())
+    let missing = crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
+    Ok((target.to_string_lossy().into_owned(), missing))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
+fn back_up(_: &mut Session, _: Id) -> Result<(String, usize), CmdError> {
     Err(fail("the browser can't keep a copy of the mailbox beside it: switch in the desktop app"))
 }
 

@@ -381,7 +381,7 @@ fn life(path: &Path, mut each: impl FnMut(&str)) -> Vec<String> {
     }
     // Going back to the version before, from a file it wrote.
     let _ = save(path, &mb);
-    if crate::store_before::format_on_disk(&file) == Some(INDEX_VERSION) {
+    if crate::store_before::format_on_disk(&file).unwrap() == Some(INDEX_VERSION) {
         make_older(&file);
     }
     start_again(path);
@@ -677,7 +677,7 @@ fn what_a_save_let_go_of_is_not_removed_through_a_link() {
     plant(&blob_dir(&path), &blob_dir(&theirs));
     let was = state_of(&home);
     assert_eq!(forget_due(&path, 1).removed, 0);
-    assert!(!pack::remove(&blob_dir(&path), 1), "nor a pack a rewrite gave up");
+    assert!(!pack::remove(&Ground::of(&path, &resolve(&path), &blob_dir(&path)), &blob_dir(&path), 1), "nor a pack a rewrite gave up");
     assert_eq!(state_of(&home), was);
 }
 

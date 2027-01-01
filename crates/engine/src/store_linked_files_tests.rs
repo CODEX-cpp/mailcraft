@@ -5,6 +5,11 @@
 
 use super::*;
 
+#[path = "store_followed_tests.rs"]
+mod followed;
+#[path = "store_ground_tests.rs"]
+mod ground;
+
 const THEIRS: &str = "Host somewhere\n  User ada\n";
 
 /// A link at `at` to a file of somebody else's, or (`there` false) to nothing. `None` where this user
@@ -748,8 +753,9 @@ fn messages_written_ahead_go_where_the_mailbox_is_by_then() {
 /// mailbox.
 #[test]
 fn a_folder_exchanged_while_the_old_form_goes_gets_no_note() {
-    for sealed in [false, true] {
-        let t = Temp::new(&format!("own-note-{sealed}"));
+    // (Among them right before the first file goes, and between the folders of two digits.)
+    for (sealed, after) in [false, true].into_iter().flat_map(|sealed| [0, 1, 2, 5, 9].map(|after| (sealed, after))) {
+        let t = Temp::new(&format!("own-note-{sealed}-{after}"));
         let (dir, theirs, key) = (t.0.join("mail"), t.0.join("theirs"), Sealed::new());
         for (dir, messages) in [(&dir, 3), (&theirs, 2)] {
             fs::create_dir(dir).unwrap();
@@ -764,7 +770,7 @@ fn a_folder_exchanged_while_the_old_form_goes_gets_no_note() {
         let before = all_of(&theirs);
         let (from, aside, to) = (dir.clone(), t.0.join("mail (old)"), theirs.clone());
         convert::WHILE_REMOVING.set(Some((
-            1,
+            after,
             Box::new(move || {
                 fs::rename(&from, aside).unwrap();
                 can_link(&to, &from);
@@ -776,7 +782,7 @@ fn a_folder_exchanged_while_the_old_form_goes_gets_no_note() {
             convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default())
         };
         assert!(done.is_ok() && convert::WHILE_REMOVING.take().is_none());
-        assert!(all_of(&theirs) == before, "encrypted: {sealed}: {:?}", files(&theirs));
+        assert!(all_of(&theirs) == before, "encrypted: {sealed}, after {after}: {:?}", files(&theirs));
     }
 }
 
@@ -864,7 +870,7 @@ fn content_behind_a_linked_folder_of_two_digits_is_not_there() {
     save(&whole, &mb).unwrap();
     assert!(copy_content(&whole, &to, &open(&whole).unwrap().mailbox).unwrap() > 0);
     let (dir, folders) = (blob_dir(&to), Folders::new());
-    assert!(kept_on_disk(&named, false).iter().all(|r| present(&dir, r, &folders)));
+    assert!(kept_on_disk(&named).iter().all(|r| present(&dir, r, &folders)));
 }
 
 /// What a look at the disk found out about where a mailbox is is noted only of the place that was looked at: not over
@@ -971,13 +977,18 @@ fn a_mailbox_whose_folder_was_exchanged_is_kept_elsewhere() {
             let dir = t.0.join("kept");
             fs::create_dir(&dir).unwrap();
             let new = dir.join("new.mailcraft");
+            clear_cache();
+            // (The other mailbox's two messages have the very header lines of this one's first two: read there, by
+            // what they are, when its own folder is gone. Not with the key of an encrypted one.)
+            let blocks = blocks_on_disk(&s.mailbox).len().saturating_sub(if sealed { 0 } else { 2 });
             let r = s.run("file.saveAs", &serde_json::json!({"path": new.to_string_lossy()})).unwrap_or_else(|e| panic!("{why}: {e}"));
             // (A folder is found again where it was moved to by what it is, which only Unix tells.)
             let whole = how == Exchanged::Led || (how == Exchanged::Aside && cfg!(unix));
             let missing = r["unavailable"].as_u64().unwrap() as usize;
             assert_eq!(missing == 0, whole, "{why}: {r}");
             assert_eq!(s.path.as_deref(), Some(&*new), "{why}");
-            is_whole(&new, &s.mailbox, key, missing, &why);
+            // (Opening counts no header lines: the message is as one read before they were kept.)
+            is_whole(&new, &s.mailbox, key, missing.saturating_sub(blocks), &why);
             if sealed {
                 assert_nothing_in_the_clear(&dir, &s.mailbox);
             }

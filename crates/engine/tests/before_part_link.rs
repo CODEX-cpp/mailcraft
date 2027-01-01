@@ -33,7 +33,7 @@ fn older_mailbox(file: &Path, mode: u32) -> Vec<u8> {
     bytes[at..at + 4].copy_from_slice(&(store::INDEX_VERSION - 1).to_le_bytes());
     fs::write(file, &bytes).unwrap();
     fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
-    assert_eq!(store_before::format_on_disk(file), Some(store::INDEX_VERSION - 1));
+    assert_eq!(store_before::format_on_disk(file).unwrap(), Some(store::INDEX_VERSION - 1));
     bytes
 }
 
@@ -70,7 +70,7 @@ fn opening_an_older_mailbox_never_writes_through_a_link_left_at_the_copys_name()
     assert!(meta.is_file(), "the kept copy is a file of its own, not the link");
     assert_eq!(meta.permissions().mode() & 0o777, 0o600, "the copy is the owner's alone");
     assert_eq!(fs::read(&kept).unwrap(), old, "the copy holds the file as it was");
-    assert_eq!(store_before::format_on_disk(&file), Some(store::INDEX_VERSION));
+    assert_eq!(store_before::format_on_disk(&file).unwrap(), Some(store::INDEX_VERSION));
     // Going back puts it in the mailbox file's place.
     assert!(store_before::put_back(&file, VERSION).unwrap());
     assert_eq!(fs::read(&file).unwrap(), old);
@@ -111,7 +111,7 @@ fn a_link_left_at_the_kept_files_name_is_replaced_by_the_file_as_it_was() {
             if second_names { open() } else { without_second_names(open) }.unwrap();
             assert!(fs::symlink_metadata(&kept).unwrap().is_file());
             assert_eq!(fs::read(&kept).unwrap(), old);
-            assert_eq!(store_before::format_on_disk(&file), Some(store::INDEX_VERSION));
+            assert_eq!(store_before::format_on_disk(&file).unwrap(), Some(store::INDEX_VERSION));
             assert_eq!(fs::read(&victim).unwrap(), b"the owner's own file");
             assert_eq!(fs::read_dir(root.join("home")).unwrap().count(), 1, "nothing was made where the link leads");
         }

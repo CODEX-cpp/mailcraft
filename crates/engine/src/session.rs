@@ -1906,10 +1906,11 @@ pub struct Session {
     /// aside unasked, or anybody's asking for it. Never a command's parameter.
     pub(crate) saving: Saving,
     /// A copy of the mailbox the window had the host write off its own thread before switching an
-    /// account to Microsoft Graph (the account, where the copy is): `account.graphSwitch` takes it
+    /// account to Microsoft Graph (the account, where the copy is, and how many
+    /// pieces of content it is without): `account.graphSwitch` takes it
     /// instead of writing one itself ([`crate::cmd::graph_switch::prepare_backup`]). Set only by
     /// the window once the copy is on disk, never by a command's params. Never saved.
-    pub graph_switch_backup: Option<(Id, PathBuf)>,
+    pub graph_switch_backup: Option<(Id, PathBuf, usize)>,
     /// Zimbra accounts may be added and kept in step through a Zimbra server's web service: the
     /// switch for testing, off until a tester has confirmed it on a server of their own. Set by the
     /// host (`MAILCRAFT_ZIMBRA=1`), never by a command's params. Never saved.
