@@ -1263,6 +1263,14 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"from": from.iso(), "to": to.iso(), "events": items}))
 }
 
+/// The address of the organizer that `calendar.respond` (and so `calendar.propose`) with `v`
+/// answers, read as the command reads it, for an agent's question: the invitation's in the mail,
+/// or the appointment's. `None` when it has none.
+pub(crate) fn answers_to(s: &Session, v: &Value) -> Option<String> {
+    let organizer = if v.get("message").is_some() { invitation::organizer(s, v) } else { s.mailbox.event(target(s, v).ok()?)?.organizer.clone() };
+    organizer.map(|who| who.email).filter(|email| !email.trim().is_empty())
+}
+
 fn respond(s: &mut Session, v: &Value) -> CmdResult {
     // An invitation in the mail is answered through what it says (`calendar.invitation`).
     // (Named wrongly, it is refused there, never taken for the selected appointment, #553.)

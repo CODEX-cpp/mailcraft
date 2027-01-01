@@ -299,6 +299,11 @@ fn answers_invitation(s: &Session, m: &Arc<Message>, invitation: &Invitation) ->
     Ok(answer_in(s, m)?.filter(to_it).map(|answer| answer.event.title))
 }
 
+/// Whom an answer to the invitation that `v` names goes to: its organizer.
+pub(super) fn organizer(s: &Session, v: &Value) -> Option<mailcraft_model::Address> {
+    read(s, v).ok()?.event.organizer
+}
+
 /// What on the calendar a message is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum About {

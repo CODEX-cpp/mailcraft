@@ -236,8 +236,11 @@ pub struct Shown {
     keys: RandomState,
     /// A folder emptied or deleted, and the messages and folders that go with it.
     held: Option<Held>,
-    /// Everybody a calendar command writes to, in full (the question names the first few).
+    /// Everybody a calendar command writes to, in full, as the question names them.
     people: Vec<String>,
+    /// The messages a Move puts in an Outbox, each with whom it goes to, as the question said it
+    /// ([`super::put_in_outbox`]).
+    outgoing: Vec<(Id, String)>,
     /// Where the account a calendar and contacts server command acts on had its server when the
     /// question was asked (homes, user name, pin), as a digest keyed for this question alone: the
     /// text of the question names none of it, and a yes must not reach another server than the
@@ -383,6 +386,7 @@ impl Shown {
             keys,
             held,
             people: people(s, id, object, params),
+            outgoing: super::put_in_outbox(s, id, params),
             dav,
             answer,
             answer_only: false,
@@ -437,6 +441,11 @@ impl Shown {
             return changed();
         }
         if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
+            return changed();
+        }
+        // (A Move isn't described again, below: what it puts in an Outbox is held to what was said
+        // of it here, each of the messages still there: an agent may write to a draft meanwhile.)
+        if super::put_in_outbox(s, id, params).iter().any(|now| !self.outgoing.contains(now)) {
             return changed();
         }
         if encryption(&self.keys, s, id, params) != self.encryption {
@@ -536,7 +545,7 @@ fn as_ruled(r: &Rule) -> Rule {
     Rule { server: None, refused: String::new(), unanswered: false, ..r.clone() }
 }
 
-/// Everybody a calendar command would write to, in full: the question names only the first few.
+/// Everybody a calendar command would write to, in full, as the question names them.
 /// Read through the one recipient reader ([`super::reaches`]) so the yes is held to the people
 /// the command would actually reach — a cancellation's invitees or a decline's organizers.
 fn people(s: &Session, id: &str, object: Object, params: &Value) -> Vec<String> {

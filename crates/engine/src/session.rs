@@ -6393,6 +6393,34 @@ impl Session {
             || step.touched.changed_keys()
     }
 
+    /// The changes to events that write to people and that undoing (`redo`: redoing) brings back:
+    /// those of the step that the mailbox hasn't got.
+    fn undo_sent_changes(&self, redo: bool) -> impl Iterator<Item = &mailcraft_model::remote::EventChange> {
+        let step = if redo { self.redo.last() } else { self.history.last() };
+        step.into_iter().flat_map(|step| crate::agent::new_sends(&self.mailbox, &step.mailbox))
+    }
+
+    /// Whom those changes write to, for the owner's question about the step: the people a meeting
+    /// is forwarded to, the organizer it is answered to, else everybody invited to it, before the
+    /// change or after it.
+    pub(crate) fn undo_writes_to(&self, redo: bool) -> Vec<String> {
+        use mailcraft_model::remote::EventChangeKind;
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        let mut who = Vec::new();
+        for c in self.undo_sent_changes(redo) {
+            for event in step.mailbox.event(c.event).into_iter().chain(c.base.as_deref()) {
+                match c.kind {
+                    EventChangeKind::Forward => {}
+                    EventChangeKind::Respond => who.extend(event.organizer.iter().map(|a| a.email.clone())),
+                    _ => who.extend(event.attendees.iter().map(|a| a.address.email.clone())),
+                }
+            }
+            who.extend(c.to.iter().map(|a| a.email.clone()));
+        }
+        who.retain(|email| !email.trim().is_empty());
+        who
+    }
+
     /// Whether undoing (`redo`: redoing) puts back a change that other people see or that goes to
     /// an account's To Do: a meeting's, a to-do's in a list shared with other people, a to-do put
     /// in an account's To Do, or the owner's answer about local to-dos.

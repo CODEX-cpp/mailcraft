@@ -28,6 +28,8 @@ pub mod bind;
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
+#[cfg(test)]
+mod recipients_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
@@ -1587,7 +1589,7 @@ fn made_in_outlook_suffix(s: &Session, id: &str, params: &Value) -> String {
 /// [`made_in_outlook_suffix`] for what is made (`by_rules`: what the rules give mail).
 fn made_suffix(s: &Session, made: &MadeInOutlook, by_rules: bool) -> String {
     let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| quoted(&a.email)).collect();
-    let whose = if whose.is_empty() { String::new() } else { format!(" of {}", some(&whose, 3)) };
+    let whose = if whose.is_empty() { String::new() } else { format!(" of {}", all(&whose)) };
     let names: Vec<String> = made.names.iter().map(|n| quoted(n)).collect();
     let (what, it, is) = match names.as_slice() {
         [one] => (format!("the category {one}"), "it", "is"),
@@ -1605,7 +1607,7 @@ fn made_suffix(s: &Session, made: &MadeInOutlook, by_rules: bool) -> String {
 fn made_in_outlook_text(s: &Session, id: &str, params: &Value) -> String {
     let Some(made) = makes_in_outlook(s, id, params) else { return String::new() };
     let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| quoted(&a.email)).collect();
-    let whose = if whose.is_empty() { String::new() } else { format!(" of {}", some(&whose, 3)) };
+    let whose = if whose.is_empty() { String::new() } else { format!(" of {}", all(&whose)) };
     let name = made.names.iter().map(|n| quoted(n)).next().unwrap_or_default();
     let on = match id {
         "mail.categorize" => messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default()),
@@ -2696,11 +2698,77 @@ fn plain(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
-/// Up to `n` of `items`, then how many more there are.
+/// Every one of `items`, in full: what a yes reaches (the people it writes to, the senders it
+/// trusts) is never left to "and N more", and a list too long to read is refused by
+/// [`MAX_QUESTION`] instead.
+fn all(items: &[String]) -> String {
+    items.iter().map(|x| plain(x)).collect::<Vec<_>>().join("; ")
+}
+
+/// Up to `n` of `items`, then how many more there are: for the names of categories alone, never
+/// for whom or what a yes reaches ([`all`]).
 fn some(items: &[String], n: usize) -> String {
     let more = items.len().saturating_sub(n);
     let shown = items.iter().take(n).map(|x| plain(x)).collect::<Vec<_>>().join("; ");
     if more == 0 { shown } else { format!("{shown} and {more} more") }
+}
+
+/// Whom a message goes to, as it follows the message in a question, in full: a yes to a send is
+/// a yes to each of them, a Bcc as much as a To. ` to a; b` when all are on the To line, else each
+/// line by its name (`, To: a, Cc: b, Bcc: c`). An entry with a `,`, `;` or `:` in it is quoted, so
+/// that none passes for the start of another line.
+fn recipients_text(to: &[String], cc: &[String], bcc: &[String]) -> String {
+    let entry = |x: &String| if x.contains([',', ';', ':']) { format!("\u{201c}{x}\u{201d}") } else { x.clone() };
+    let line = |on: &[String]| all(&on.iter().map(entry).collect::<Vec<_>>());
+    match (to.is_empty(), cc.is_empty() && bcc.is_empty()) {
+        (true, true) => " to nobody yet".to_string(),
+        (false, true) => format!(" to {}", line(to)),
+        _ => [("To", to), ("Cc", cc), ("Bcc", bcc)]
+            .into_iter()
+            .filter(|(_, on)| !on.is_empty())
+            .map(|(name, on)| format!(", {name}: {}", line(on)))
+            .collect(),
+    }
+}
+
+/// [`recipients_text`] of the message being written `c`, as its lines are typed.
+fn compose_recipients(c: &crate::Compose) -> String {
+    let on = |line: &str| addresses(Some(&Value::String(line.to_string())));
+    recipients_text(&on(&c.to), &on(&c.cc), &on(&c.bcc))
+}
+
+/// A message kept in the mailbox with everyone it goes to when it is sent, for a question whose
+/// yes sends it: the addresses, which are what the mail is given to, and not the names beside them.
+fn sent_text(m: &mailcraft_model::Message) -> String {
+    let on = |line: &[mailcraft_model::Address]| -> Vec<String> {
+        line.iter().map(|a| if a.email.trim().is_empty() { a.name.clone() } else { a.email.clone() }).filter(|a| !a.trim().is_empty()).collect()
+    };
+    format!("{}{}", quoted(&m.subject), recipients_text(&on(&m.to), &on(&m.cc), &on(&m.bcc)))
+}
+
+/// [`messages_text`] for messages that a yes sends, or puts where they are sent from: every one
+/// of them, each with everyone it goes to ([`sent_text`]).
+fn sent_messages_text(s: &Session, ids: &[Id]) -> String {
+    let each: Vec<String> = ids.iter().map(|id| s.mailbox.message(*id).map_or_else(|| "one that isn't there".to_string(), sent_text)).collect();
+    format!("{} ({})", plural(ids.len(), "{n} message", "{n} messages"), each.join(", and "))
+}
+
+/// The messages a `mail.move` puts in an Outbox, each as its question says it ([`sent_text`]);
+/// none for any other command. The window doesn't describe a move again on the yes (it takes the
+/// messages still where they were counted, #503), so the binding holds each to this ([`bind`]).
+fn put_in_outbox(s: &Session, id: &str, params: &Value) -> Vec<(Id, String)> {
+    if id != "mail.move" || !p::id(params, "folder").is_some_and(|f| is_outbox(&s.mailbox, f)) {
+        return Vec::new();
+    }
+    taken(params).into_iter().filter_map(|m| Some((m, sent_text(s.mailbox.message(m)?)))).collect()
+}
+
+/// The organizer a `calendar.respond` or `calendar.propose` writes to, named.
+fn organizer_text(s: &Session, params: &Value) -> String {
+    match crate::cmd::calendar::answers_to(s, params) {
+        Some(who) => format!("its organizer ({})", all(&[who])),
+        None => "its organizer (whose address this mailbox doesn't have)".to_string(),
+    }
 }
 
 /// The addresses in a list the way params write them (`a@x; b@y`, or an array).
@@ -2828,7 +2896,7 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
 /// The event a calendar call is about: the one `params` creates, or the one it names (or that is
 /// selected), and when it starts.
 fn event_title(s: &Session, id: &str, params: &Value) -> String {
-    if matches!(id, "calendar.new" | "calendar.newMeeting") {
+    if matches!(id, "calendar.new" | "calendar.newMeeting" | "people.meeting") {
         let (title, start) = (p::str(params, "title").unwrap_or(""), p::str(params, "start").unwrap_or(""));
         let at = if start.is_empty() { String::new() } else { format!(" at {}", clip(start, 40)) };
         return format!("the new event {}{at}", quoted(title));
@@ -2902,7 +2970,7 @@ pub(crate) struct Reaches {
 }
 
 impl Reaches {
-    /// Everybody the command writes to, in full: the question names the first few, and the yes
+    /// Everybody the command writes to, in full: the question names each of them, and the yes
     /// is held to all of them.
     pub(crate) fn people(&self) -> Vec<String> {
         let mut who: Vec<String> = Vec::new();
@@ -2934,9 +3002,9 @@ impl Reaches {
         }
         if !self.answer.is_empty() {
             let to = if self.answer.len() == 1 {
-                format!("its organizer ({})", some(&self.answer, 1))
+                format!("its organizer ({})", all(&self.answer))
             } else {
-                format!("each organizer ({})", some(&self.answer, 8))
+                format!("each organizer ({})", all(&self.answer))
             };
             out.push(format!("send an answer (a decline) to {to}"));
         }
@@ -2950,13 +3018,13 @@ impl Reaches {
     }
 }
 
-/// `n people (a; b; …; k people without an address)`, the question naming the first few of
-/// them, and saying how many it can't name.
+/// `n people (a; b; …; k people without an address)`, the question naming every one of them,
+/// and saying how many it can't name.
 fn people_text(who: &[String], unnamed: usize) -> String {
     let named = match (who.is_empty(), unnamed) {
-        (_, 0) => some(who, 8),
+        (_, 0) => all(who),
         (true, _) => nameless_text(unnamed),
-        (false, _) => format!("{}; {}", some(who, 8), nameless_text(unnamed)),
+        (false, _) => format!("{}; {}", all(who), nameless_text(unnamed)),
     };
     format!("{} ({named})", plural(who.len().saturating_add(unnamed), "{n} person", "{n} people"))
 }
@@ -2984,6 +3052,13 @@ pub(crate) fn reaches(s: &Session, id: &str, params: &Value) -> Reaches {
     match id {
         "calendar.delete" => delete_reaches(s, params),
         "calendar.paste" => paste_reaches(s, params),
+        // (Read as the command makes the meeting: the contact is invited with those it names.)
+        "people.meeting" => {
+            let fields = crate::cmd::people::meeting_params(s, params).unwrap_or_default();
+            let on = |k: &str| mailcraft_model::Address::parse_list(p::str(&fields, k).unwrap_or(""));
+            let other = on("attendees").into_iter().chain(on("optional")).map(|a| a.email).collect();
+            finished(Reaches { other, ..Default::default() })
+        }
         _ => finished(Reaches { other: invitees(s, params), ..Default::default() }),
     }
 }
@@ -3163,10 +3238,10 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
     match crate::cmd::encrypting::will_encrypt(s, c) {
         crate::cmd::encrypting::Will::Encrypted { .. } => " (Encrypted)".to_string(),
         crate::cmd::encrypting::Will::ClearBecause { addresses } => {
-            format!(" (goes UNENCRYPTED: no single Public key for {})", some(&addresses, 6))
+            format!(" (goes UNENCRYPTED: no single Public key for {})", without_key_text(&addresses))
         }
         crate::cmd::encrypting::Will::Missing { addresses, .. } => {
-            format!(" (it will be stopped: no Public key for {})", some(&addresses, 6))
+            format!(" (it will be stopped: no Public key for {})", without_key_text(&addresses))
         }
         crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: several keys for a recipient)".to_string(),
         // Not Encrypted while the owner encrypts some mail and didn't turn it off for this
@@ -3180,6 +3255,13 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
         }
         _ => String::new(),
     }
+}
+
+/// The recipients without a Public key: named, or, when there are many, counted, as the question
+/// has named each of them already on its line and naming them twice would only have it refused as
+/// too long.
+fn without_key_text(who: &[String]) -> String {
+    if who.len() > 6 { format!("{} of the recipients", who.len()) } else { all(who) }
 }
 
 /// What the message being written will be at Send, for the question about sending it: Digitally
@@ -3313,10 +3395,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .map(|(address, format, fingerprint)| {
                             let fp = crate::digital_signature::fingerprint_digits(fingerprint);
                             let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
-                            format!("{} ({format} key …{tail})", quoted(&clip(address, 80)))
+                            // (Every address, whole: the yes has later mail from each checked
+                            // with the key, and mail to it Encrypted to it.)
+                            format!("\u{201c}{}\u{201d} ({format} key …{tail})", plain(address))
                         })
                         .collect();
-                    format!(" ({})", some(&named, 3))
+                    format!(" ({})", all(&named))
                 }
                 Some(_) => " (none of its keys is for an address)".to_string(),
                 None => String::new(),
@@ -3339,9 +3423,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "compose.send" => match s.compose_named(params) {
             Some(c) => {
-                let to: Vec<String> =
-                    [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()].into_iter().flat_map(|l| addresses(Some(&Value::String(l.to_string())))).collect();
-                let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
+                let to = compose_recipients(c);
                 let files = if c.attachments.is_empty() {
                     String::new()
                 } else {
@@ -3351,7 +3433,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 let how = encryption_text(s, c);
                 // From a sender address other than the account's own, said (#797).
                 let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                format!("send {}{from} to {to}{files}{}{how}", quoted(&c.subject), signing_text(s, c))
+                format!("send {}{from}{to}{files}{}{how}", quoted(&c.subject), signing_text(s, c))
             }
             None => "send the message being written".to_string(),
         },
@@ -3368,22 +3450,22 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .map_or_else(|| "a time not given".to_string(), |w| format!("{} {:02}:{:02}", w.date.iso(), w.hour, w.minute));
             match s.compose_named(params) {
                 Some(c) => {
-                    let to: Vec<String> = [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()]
-                        .into_iter()
-                        .flat_map(|l| addresses(Some(&Value::String(l.to_string()))))
-                        .collect();
-                    let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
+                    let to = compose_recipients(c);
                     // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116; signed
                     // and from where too, #2424.)
                     let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                    format!("send {}{from} to {to}, not before {when}{}{}", quoted(&c.subject), signing_text(s, c), encryption_text(s, c))
+                    format!("send {}{from}{to}, not before {when}{}{}", quoted(&c.subject), signing_text(s, c), encryption_text(s, c))
                 }
                 None => format!("send the message being written, not before {when}"),
             }
         }
         "mail.react" => {
             let emoji = crate::cmd::react::canonical(st("emoji")).unwrap_or("an emoji");
-            format!("send {emoji} as a reaction to the sender of {}", messages_text(s, &taken(params)))
+            let ids = taken(params);
+            // (Whom the command writes to: the sender, and never a Reply-To.)
+            let to = ids.first().and_then(|m| s.mailbox.message(*m)).and_then(|m| crate::cmd::react::recipient(s, m));
+            let to = to.map(|to| format!(" ({})", plain(&to.email))).unwrap_or_default();
+            format!("send {emoji} as a reaction to the sender{to} of {}", messages_text(s, &ids))
         }
         "mail.setSendTime" => {
             let when = match params.get("at") {
@@ -3392,9 +3474,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     .map(|at| s.wall_at(at))
                     .map_or_else(|| "a time not given".to_string(), |w| format!("{} {:02}:{:02}", w.date.iso(), w.hour, w.minute)),
             };
-            let ids = taken(params);
-            format!("let {} go not before {when}", messages_text(s, &ids))
+            format!("let {} go not before {when}", sent_messages_text(s, &taken(params)))
         }
+        "mail.sendAgain" => format!("send again {} held in an Outbox", sent_messages_text(s, &taken(params))),
         "mail.move" | "mail.copy" => {
             // What the agent names (#620), read as the command reads them (#503, #451).
             let ids = taken(params);
@@ -3407,9 +3489,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // An IMAP account's holds what is put there (#607), and so does a JMAP account's
                 // what is moved there (#1074).
                 Some(f) if s.mailbox.holds_what_is_moved_in(f.id) => {
-                    format!("{verb} {} into the Outbox of {}, held there unsent until Send Again", messages_text(s, &ids), account(f.account))
+                    format!("{verb} {} into the Outbox of {}, held there unsent until Send Again", sent_messages_text(s, &ids), account(f.account))
                 }
-                _ => format!("put {} in the Outbox, which sends them", messages_text(s, &ids)),
+                _ => format!("put {} in the Outbox, which sends them", sent_messages_text(s, &ids)),
             }
         }
         // (Never into the Outbox itself: `import` puts mail elsewhere, or refuses it.)
@@ -3482,8 +3564,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 }
             }
         }
-        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), some(&addresses(params.get("to")), 12)),
-        "calendar.propose" => format!("propose another time for {} to its organizer", event_title(s, id, params)),
+        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), all(&addresses(params.get("to")))),
+        "calendar.propose" => format!("propose another time for {} to {}", event_title(s, id, params), organizer_text(s, params)),
         "calendar.respond" => {
             // (Through a calendar server it is for all of a series, as the window's own question says.)
             let series = match crate::cmd::dav_answers::series_asked_about(s, params) {
@@ -3491,7 +3573,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some((true, true)) => ", for the series but not for the days of it that were changed on their own (they are answered separately)",
                 _ => "",
             };
-            format!("answer {} ({}) and tell its organizer{series}", event_title(s, id, params), clip(st("response"), 20))
+            format!("answer {} ({}) and tell {}{series}", event_title(s, id, params), clip(st("response"), 20), organizer_text(s, params))
         }
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
@@ -3512,21 +3594,17 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // refused before this question, `verdict`).
             let mails: Vec<String> =
                 taken(&json!({"ids": params.get("mail")})).into_iter().take(MAX_UNSUBSCRIBE_MAIL).filter_map(|m| unsubscribe_mail(s, m)).collect();
-            let writes = if id == "ui.unsubscribeMany" && !mails.is_empty() {
-                format!(", and writing {}", some(&mails, MAX_UNSUBSCRIBE_MAIL))
-            } else {
-                String::new()
-            };
+            let writes = if id == "ui.unsubscribeMany" && !mails.is_empty() { format!(", and writing {}", all(&mails)) } else { String::new() };
             format!("unsubscribe from the lists of {} by their servers{writes}", messages_text(s, &ids))
         }
         _ if BATCH.contains(&id) && is_batch(s, id, params) => batch_text(s, id, params, label),
         _ if id == "calendar.delete" => delete_text(s, params),
-        _ if id.starts_with("calendar.") && p::bool(params, "send") == Some(true) => {
+        _ if (id.starts_with("calendar.") || id == "people.meeting") && p::bool(params, "send") == Some(true) => {
             let who = reaches(s, id, params).people();
             let to = if who.is_empty() {
                 "the people it has invited".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
             };
             format!("{label}: {}, and write to {to}", event_title(s, id, params))
         }
@@ -3535,7 +3613,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let to = if who.is_empty() {
                 "nobody (no one is invited)".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
             };
             format!("{} the appointment or meeting in its window, which can make the account's server write to {to}", clip(st("do"), 20))
         }
@@ -3556,7 +3634,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 if others.is_empty() {
                     "(no contacts)".to_string()
                 } else {
-                    format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), some(&others, 8))
+                    format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), all(&others))
                 },
                 name(p::id(params, "keep"))
             )
@@ -3582,7 +3660,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let who = if names.is_empty() {
                 "(no contacts)".to_string()
             } else {
-                format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), some(&names, 8))
+                format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), all(&names))
             };
             format!("move {who} into {into}, deleting them where they are now")
         }
@@ -3716,6 +3794,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // What else a yes to the accounts covers (#661): a change that writes to people.
             if reverts == Some(Class::Accounts) && s.undo_sends_items(redo) {
                 does.push(format!("puts {SENT_ITEMS} back as they were"));
+            }
+            let told = unique(s.undo_writes_to(redo));
+            if !told.is_empty() {
+                does.push(format!("writes to {}", people_text(&told, 0)));
             }
             // The rules and the like it puts back when it is asked about for something else
             // (#661), and the categories those rules give mail and have made in Outlook.
@@ -4008,7 +4090,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     who.push(e);
                 }
             }
-            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { some(&who, 12) };
+            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { all(&who) };
             if id == "junk.blockSender" {
                 format!("add {who} to the Blocked Senders, whose new mail goes to Junk E-mail, and move {} there", messages_text(s, &ids))
             } else {
@@ -4425,7 +4507,7 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
         then.push("show a desktop alert".to_string());
     }
     if let Some(server) = r.server.as_ref().filter(|s| !s.unknown.is_empty()) {
-        then.push(format!("and more that MailCraft can't show ({})", some(&server.unknown, 6)));
+        then.push(format!("and more that MailCraft can't show ({})", all(&server.unknown)));
     }
     let then = then.join(", ");
     if except.is_empty() { format!("when {when}: {then}") } else { format!("when {when}, except if {except}: {then}") }
@@ -4465,16 +4547,20 @@ fn value_text(v: &Value) -> String {
     }
 }
 
-/// Whether `after` has a change to an event that makes a server write to people and that `before`
+/// The changes to events that make a server write to people and that `after` has and `before`
 /// hasn't: also an answer to a meeting in place of another one, or with another note or time.
-pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
-    after.event_changes.iter().filter(|c| c.send).any(|c| {
+pub(crate) fn new_sends<'a>(before: &'a Mailbox, after: &'a Mailbox) -> impl Iterator<Item = &'a mailcraft_model::remote::EventChange> {
+    after.event_changes.iter().filter(|c| c.send).filter(|c| {
         !before.event_changes.iter().any(|b| {
             (b.send, b.account, b.kind, b.event, &b.token) == (true, c.account, c.kind, c.event, &c.token)
                 && (&b.series, b.occurrence) == (&c.series, c.occurrence)
                 && (b.response, &b.comment, &b.proposed) == (c.response, &c.comment, &c.proposed)
         })
     })
+}
+
+pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
+    new_sends(before, after).next().is_some()
 }
 
 /// What a command did that its grant didn't cover: mail put into an Outbox (it would be sent),
