@@ -166,7 +166,7 @@ pub struct Decrypted {
     /// What that check rested on (the keys, what GnuPG trusts, the day, and the authorities): when
     /// any of it changes, what was opened is let go of and opened again, so that a verdict is never
     /// kept past what it rested on.
-    signed_on: Option<(crate::digital_signature::Basis, Arc<mailcraft_smime::Anchors>)>,
+    signed_on: Option<(crate::digital_signature::SignerBasis, Arc<mailcraft_smime::Anchors>)>,
     pub format: SignatureFormat,
     /// See [`Plain::authenticated`].
     pub authenticated: bool,
@@ -654,7 +654,7 @@ impl Session {
     fn signed_on_changed(&self, d: &Decrypted) -> bool {
         let Some((basis, anchors)) = &d.signed_on else { return false };
         let Some(stored) = self.mailbox.messages.get(&d.id) else { return true };
-        !Arc::ptr_eq(anchors, &self.signatures.anchors) || !basis.same_but_bytes(&crate::digital_signature::basis(self, stored))
+        !Arc::ptr_eq(anchors, &self.signatures.anchors) || *basis != crate::digital_signature::signer_basis(self, stored)
     }
 
     /// Message `id`'s opened entry is let go of when the check of the signature inside it rested
@@ -726,7 +726,7 @@ impl Session {
         // (The signer's certificate the check found is kept now, as the next command would: what
         // the check rests on is then what it will be.)
         self.keep_found_certificates();
-        let signed_on = signature.is_some().then(|| (crate::digital_signature::basis(self, stored), self.signatures.anchors.clone()));
+        let signed_on = signature.is_some().then(|| (crate::digital_signature::signer_basis(self, stored), self.signatures.anchors.clone()));
         Some(Decrypted {
             id: stored.id,
             signed_on,

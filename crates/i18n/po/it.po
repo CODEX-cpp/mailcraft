@@ -797,6 +797,12 @@ msgid "A file dialog is already open."
 msgstr "Una finestra di selezione file è già aperta."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "Un file è stato rimosso qui da questo messaggio, quindi la sua firma digitale non può più essere verificata."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -27877,6 +27883,12 @@ msgstr "Novità"
 #, fuzzy
 msgid "What's New"
 msgstr "Novità"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "Ciò che è conservato qui di questo messaggio non è uguale a quando è arrivato o è stato inviato, quindi la sua firma digitale non dice nulla al riguardo."
 
 #. interface
 #: crates/ui-egui/src/updates.rs

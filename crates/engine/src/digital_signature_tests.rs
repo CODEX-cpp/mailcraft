@@ -704,3 +704,23 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
 }
+
+/// What a message shows is hashed once for each change of it, however often its row is drawn,
+/// and any change of it is seen.
+#[test]
+fn what_a_message_shows_is_hashed_once_for_each_change() {
+    use std::sync::atomic::Ordering;
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    s.digital_signature(ids[0]).unwrap();
+    for _ in 0..100 {
+        assert!(s.digital_signature_known(ids[0]).is_some());
+    }
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 1);
+    // A change that shows nothing else keeps the result.
+    s.mailbox.message_mut(ids[0]).unwrap().read ^= true;
+    assert!(s.digital_signature_known(ids[0]).is_some());
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 2);
+    s.mailbox.message_mut(ids[0]).unwrap().body.text.push('!');
+    assert!(s.digital_signature_known(ids[0]).is_none(), "other text is seen");
+}

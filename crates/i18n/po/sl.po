@@ -803,6 +803,12 @@ msgid "A file dialog is already open."
 msgstr "Pogovorno okno za datoteko je že odprto."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "Iz tega sporočila je bila tukaj odstranjena datoteka, zato njegovega digitalnega podpisa ni več mogoče preveriti."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -28066,6 +28072,12 @@ msgstr ""
 #, fuzzy
 msgid "What's New"
 msgstr "Kaj je novega"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "Kar je tukaj shranjeno od tega sporočila, ni enako kot ob prejemu ali pošiljanju, zato njegov digitalni podpis o tem ne pove ničesar."
 
 #. interface
 #: crates/ui-egui/src/updates.rs

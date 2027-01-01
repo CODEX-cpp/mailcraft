@@ -797,6 +797,12 @@ msgid "A file dialog is already open."
 msgstr "ფაილის დიალოგი უკვე გახსნილია."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "ამ წერილიდან აქ ფაილი წაიშალა, ამიტომ მისი ციფრული ხელმოწერის შემოწმება აღარ შეიძლება."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -27935,6 +27941,12 @@ msgstr ""
 #, fuzzy
 msgid "What's New"
 msgstr "რა არის ახალი"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "რაც ამ წერილიდან აქ ინახება, არ არის იგივე, რაც მოსვლისას ან გაგზავნისას იყო, ამიტომ მისი ციფრული ხელმოწერა მასზე არაფერს ამბობს."
 
 #. interface
 #: crates/ui-egui/src/updates.rs
