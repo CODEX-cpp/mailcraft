@@ -856,6 +856,8 @@ impl Session {
     /// file of the one alone, blank lines at the end aren't signed, a picture in the body goes before
     /// the files). It is that message when it has the same body and the same files, one for one: no
     /// more and no fewer, and those in the body and the others each in the order they were signed in.
+    /// (So are the calendar parts, and the parts of one `Content-ID`, of a message that isn't the
+    /// owner's own: [`Self::is_owners_own`].)
     /// (Whoever it is from: one that passes says what was signed and nothing else.) A body is the same
     /// too when this version makes the very bytes that were signed from the message; an earlier one
     /// wrote some otherwise.
@@ -900,8 +902,8 @@ impl Session {
         // (Each file with what the window makes of it once it marked the pictures its HTML draws.)
         let mut marked = read.clone();
         mailcraft_mime_model::mark_drawn(&mut marked);
-        let files = read.attachments.iter().zip(&marked.attachments).enumerate().filter(|(i, _)| *i != own).map(|(_, f)| f);
-        let (inline, mut others): (Vec<_>, Vec<_>) = files.partition(|(f, _)| f.inline);
+        let files = read.attachments.iter().zip(&marked.attachments).enumerate().filter(|(i, _)| *i != own);
+        let (inline, mut others): (Vec<_>, Vec<_>) = files.partition(|(_, (f, _))| f.inline);
         let data = |i: usize| self.content(here.id, Part::Attachment(i)).ok();
         // The first calendar part with a method is a form of the body, which goes before the files.
         let form = here
@@ -909,17 +911,40 @@ impl Session {
             .iter()
             .enumerate()
             .position(|(i, a)| is_form(a) && data(i).is_some_and(|d| mailcraft_mime::calendar_method(&d).is_some()));
-        let sent_form = if form.is_some() && !others.is_empty() { Some(others.remove(0).0) } else { None };
+        let sent_form = if form.is_some() && !others.is_empty() { Some(others.remove(0)) } else { None };
         let (mut inline, mut others) = (inline.into_iter().peekable(), others.into_iter().peekable());
+        // The window answers the first invitation and draws the first part of a `Content-ID`: where each
+        // of them was signed has to rise, wherever it stands.
+        let owners = self.is_owners_own(here, bytes);
+        let (mut calendar, mut parts) = (None, HashMap::new());
+        let mut rises = |a: &mailcraft_model::Attachment, at: usize| {
+            let after = |last: &mut Option<usize>| last.replace(at).is_none_or(|last| last < at);
+            (!a.is_calendar() || after(&mut calendar))
+                && (a.content_id.is_empty() || after(parts.entry(a.content_id.to_ascii_lowercase()).or_default()))
+        };
         here.attachments.iter().enumerate().all(|(i, a)| {
-            if form == Some(i) {
-                return sent_form.is_some_and(|f| data(i).is_some_and(|data| is_sent_form(a, &data, f)));
-            }
-            let is = |(f, marked): &(&mailcraft_model::Attachment, &mailcraft_model::Attachment)| {
-                written_as(a, f, marked) && data(i).is_some_and(|data| data == f.data)
+            let signed = if form == Some(i) {
+                sent_form.filter(|(_, (f, _))| data(i).is_some_and(|data| is_sent_form(a, &data, f)))
+            } else {
+                let is = |(_, (f, marked)): &(usize, (&mailcraft_model::Attachment, &mailcraft_model::Attachment))| {
+                    written_as(a, f, marked) && data(i).is_some_and(|data| data == f.data)
+                };
+                inline.next_if(is).or_else(|| others.next_if(is))
             };
-            inline.next_if(is).or_else(|| others.next_if(is)).is_some()
+            signed.is_some_and(|(at, _)| owners || rises(a, at))
         })
+    }
+
+    /// Whether `here` is from the owner, and `bytes`, what it was sent as, from nobody else. Its files
+    /// needn't stand in the order they were written in: 0.19 kept an invitation after other calendars
+    /// so, and there is nobody to answer. (A signature over bytes with no sender is never Verified.)
+    fn is_owners_own(&self, here: &Message, bytes: &[u8]) -> bool {
+        self.mailbox.is_owners(&here.from.email)
+            && match mailcraft_mime::sender(bytes) {
+                mailcraft_mime::Sender::Missing => true,
+                mailcraft_mime::Sender::One(email) => self.mailbox.is_owners(&email),
+                mailcraft_mime::Sender::Unclear => false,
+            }
     }
 
     /// Whether what this version signs of `here` ([`mailcraft_mime_model::signable`]) is `content`. Its
@@ -1413,10 +1438,10 @@ const SIGNATURE_FILES: [&str; 12] = [
 
 /// The names a calendar part that is a form of the body has here (what MailCraft calls an invitation
 /// or its answer): it is written without it.
-const CALENDAR_FORMS: [&str; 3] = ["invite.ics", "response.ics", "meeting.ics"];
+pub(crate) const CALENDAR_FORMS: [&str; 3] = ["invite.ics", "response.ics", "meeting.ics"];
 
 /// Whether `a`, a file of the owner's own message, may be a form of its body when it is sent.
-fn is_form(a: &mailcraft_model::Attachment) -> bool {
+pub(crate) fn is_form(a: &mailcraft_model::Attachment) -> bool {
     a.inline && a.content_id.is_empty() && a.mime.trim().eq_ignore_ascii_case("text/calendar")
 }
 

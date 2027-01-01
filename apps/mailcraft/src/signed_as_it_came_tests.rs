@@ -17,7 +17,7 @@ use serde_json::json;
 use crate::signing_interop_tests::{NOW, certificate, p256_key, pgp_key, pgp_sign, smime_sign};
 
 /// What is signed, in LF lines, by what is particular to it. `\u{e9}` stands for a byte of ISO 8859-1.
-const ENTITIES: [(&str, &str); 19] = [
+const ENTITIES: [(&str, &str); 20] = [
     ("flowed", "Content-Type: text/plain; charset=utf-8; format=flowed; delsp=yes\n\nThe first line goes  \non here, and  \nends.\n\n-- \nOwner\n"),
     ("Latin 1", "Content-Type: text/plain; charset=iso-8859-1\nContent-Transfer-Encoding: 8bit\n\nA caf\u{e9} at noon.\n"),
     (
@@ -70,6 +70,10 @@ const ENTITIES: [(&str, &str); 19] = [
     (
         "an invitation",
         "Content-Type: multipart/alternative; boundary=a\n\n--a\nContent-Type: text/plain\n\nLunch on Friday.\n--a\nContent-Type: text/html\n\n<p>Lunch on Friday.</p>\n--a\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\n\nBEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:1@example.org\nDTSTART:20261225T120000Z\nSUMMARY:Lunch\nEND:VEVENT\nEND:VCALENDAR\n--a--\n",
+    ),
+    (
+        "an invitation after another calendar",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/calendar; method=REQUEST; name=\"other.ics\"\nContent-Disposition: attachment\n\nBEGIN:VCALENDAR\nMETHOD:REQUEST\nX-DAY:2\nEND:VCALENDAR\n--m\nContent-Type: multipart/alternative; boundary=a\n\n--a\nContent-Type: text/plain\n\nLunch on Friday.\n--a\nContent-Type: text/calendar; method=REQUEST\n\nBEGIN:VCALENDAR\nMETHOD:REQUEST\nX-DAY:1\nEND:VCALENDAR\n--a--\n--m--\n",
     ),
     (
         "several texts",

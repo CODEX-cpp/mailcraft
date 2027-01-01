@@ -2811,6 +2811,7 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
     let (body, mut attachments, at) = body_and_attachments(c, &message_id, !sending);
     if sending {
         attachments.iter_mut().for_each(as_it_is_written);
+        calendars_as_they_are_written(&mut attachments);
     }
     // Its HTML signature, unless the body is a draft's, which says it all itself. (In plain text,
     // the pictures of one opened from a draft are gone.)
@@ -2866,6 +2867,20 @@ fn as_it_is_written(a: &mut Attachment) {
     a.name.retain(|c| !matches!(c, '\r' | '\n' | '\0'));
     if a.mime == "message/rfc822" && !a.name.is_empty() && !is_eml(&a.name) {
         a.name.push_str(".eml");
+    }
+}
+
+/// Puts the calendar part that is a form of the body before the files, as it is written, and makes a
+/// file of every other one: a form is written without its name, which a file forwarded keeps.
+fn calendars_as_they_are_written(attachments: &mut [Attachment]) {
+    use crate::digital_signature::{CALENDAR_FORMS, is_form};
+    let ours = |a: &Attachment| a.name.is_empty() || CALENDAR_FORMS.contains(&a.name.as_str());
+    let form = attachments.iter().position(|a| is_form(a) && ours(a) && mailcraft_mime::calendar_method(&a.data).is_some());
+    for (_, a) in attachments.iter_mut().enumerate().filter(|(i, a)| Some(*i) != form && a.is_calendar()) {
+        a.inline = false;
+    }
+    if let Some(before) = form.and_then(|i| attachments.get_mut(..=i)) {
+        before.rotate_right(1);
     }
 }
 

@@ -450,7 +450,11 @@ fn every_kind_of_message_sent_is_signed_whole_where_it_is_kept_and_where_it_come
             let Some(m) = m else { continue };
             let (mut s, id) = sent(&m);
             // (Nobody's key is known here for the alias: all there is to say is that.)
+            // (Its calendars, when 0.19 kept them in another order than it wrote them in, could have been
+            // moved by anybody: that is told of a message that isn't from an address of the owner's.)
+            let moved = what.starts_with("an invitation after") || what.starts_with("two invitations") && m.body.html.is_some();
             let good = |kept: &str, (verdict, why, coverage): (Verdict, Option<Why>, Coverage)| match kept {
+                "from an alias" if moved => why == Some(Why::NotAsItCame),
                 "from an alias" => why == Some(Why::NoPublicKey),
                 _ => {
                     (verdict, coverage) == (Verdict::NotVerified, Coverage::Whole) && matches!(why, Some(Why::KeyNotVerified | Why::AddressMismatch))
@@ -584,4 +588,72 @@ fn files_of_a_sent_message_are_in_the_order_they_were_signed_in() {
             assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{}", files[1].name);
         }
     }
+}
+
+/// `m`, signed, as Kit has it: listed as it was written, over the bytes it came as.
+fn received_as_written(m: &Message) -> (Session, Id) {
+    let (s, id) = sent(&signed(m.clone()));
+    let original = s.mailbox.message(id).unwrap().original.clone();
+    let mut mb = Mailbox::with_local_account("Kit", "kit@example.net");
+    let folder = mb.inbox().unwrap();
+    let id = mb.add_message(Message { id: 0, account: 0, folder, original, sign_with: None, ..m.clone() }).unwrap();
+    let mut s = Session::new(mb);
+    s.clock.now = Some(NOW);
+    (s, id)
+}
+
+/// The answer buttons are for the first invitation, and the pane draws the first part of a
+/// `Content-ID`: wherever each was signed, in the body or as a file, the first is the one signed first.
+#[test]
+fn the_first_invitation_and_picture_are_the_ones_signed_first() {
+    let calendar = |name: &str, inline: bool, day: u8| Attachment {
+        inline,
+        ..Attachment::new(name, "text/calendar", format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nX-DAY:{day}\r\nEND:VCALENDAR\r\n").into_bytes())
+    };
+    let picture = |id: &str, inline: bool, n: u8| Attachment {
+        inline,
+        content_id: id.into(),
+        ..Attachment::new("logo.png", "image/png", [b"\x89PNG\r\n\x1a\n".as_slice(), &[n]].concat())
+    };
+    for files in [
+        [calendar("invite.ics", true, 1), calendar("other.ics", false, 2)],
+        [calendar("", true, 1), Attachment { mime: "application/octet-stream".into(), ..calendar("other.ICS", false, 2) }],
+        [picture("logo@example.org", true, 1), picture("LOGO@example.org", false, 2)],
+    ] {
+        let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+        (m.body.html, m.attachments) = (Some("<p>The rota.</p><img src=\"cid:logo@example.org\">".into()), files.to_vec());
+        let (mut s, id) = received_as_written(&m);
+        assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified), "{}", files[1].name);
+        s.mailbox.message_mut(id).unwrap().attachments.reverse();
+        assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{}", files[1].name);
+        // (Nor is it the owner's own for the mailbox saying so.)
+        s.mailbox.message_mut(id).unwrap().from.email = "kit@example.net".into();
+        assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{}", files[1].name);
+        // The owner's own, kept by 0.19 as it was written: nothing was moved, and it isn't told.
+        m.attachments.reverse();
+        let (mut s, id) = sent(&signed(m));
+        assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified), "{}", files[1].name);
+    }
+}
+
+/// A calendar file of a received message, shown in its body under a name of its own, goes on under
+/// that name when it is forwarded, and the copy in Sent Items says what was signed.
+#[test]
+fn a_forwarded_calendar_file_keeps_its_name() {
+    let mut s = Session::new(Mailbox::with_local_account("Owner", "owner@example.org"));
+    s.clock.now = Some(NOW);
+    let folder = s.mailbox.inbox().unwrap();
+    let calendar = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n";
+    let mut came = message(SignatureFormat::OpenPgp, "", Shape::TextWithout);
+    came.attachments = vec![Attachment { inline: true, ..Attachment::new("Kickoff.ics", "text/calendar", calendar.into()) }];
+    let id = s.mailbox.add_message(Message { id: 0, account: 0, folder, sign_with: None, ..came }).unwrap();
+    s.run("mail.forward", &json!({"id": id})).unwrap();
+    s.run("compose.set", &json!({"to": "kit@example.net"})).unwrap();
+    s.run("compose.send", &json!({})).unwrap();
+    let mut m = s.mailbox.messages.values().find(|m| m.id != id).unwrap().as_ref().clone();
+    m.sign_with = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout).sign_with;
+    let (mut s, id) = sent(&signed(m));
+    assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
+    let under = s.mailbox.message(id).unwrap().original.clone().unwrap().data;
+    assert_eq!(mailcraft_mime_model::parse_fetched(&under).attachments[0].name, "Kickoff.ics");
 }
