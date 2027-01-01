@@ -670,9 +670,14 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   servers it goes to and the name it signs in with (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
   under the address alone, Graph and Microsoft's sign-in page being fixed): an account that names
   other servers or another user, such as one in a mailbox from a file, finds nothing and asks.
-  Changing an account's server or user drops what was kept for the old one, and so does removing the account.
-  Secrets kept before this move once, for the mailbox the window starts with, to the servers of
-  its accounts (`MailApp::secret_key`, `MailApp::migrate_secrets`).
+  Changing an account's server or user, also by Undo, drops what was kept for the old one, and so does removing
+  the account: under every name it is noted to have had for that address. An entry the store won't let go of is found under no name an account has.
+  What 0.19 kept, under a name without the user, is looked at only when nothing is under the full
+  name, for the owner's own mailbox alone, and never once that account was changed or removed, had a newer one, or
+  remembering was turned off: a hash of the name then says that it ended, in the sealed part of `ui.json`, and while that part
+  can't be read no such name is used (`crates/ui-egui/src/secret_read.rs`). A user name changed in the mailbox file by another program
+  while such an entry still waits can't be told: it goes to the same address at the same servers.
+  Secrets from before names had servers move once, for the mailbox the window starts with.
 - A mailbox opened from a file (File › Open, a double-click, a drop) is **unconfirmed** until the
   owner has seen where each of its accounts connects and confirmed it (`crates/ui-egui/src/unconfirmed.rs`).
   Nothing of it reaches a server: no automatic Send/Receive, no quiet push, a manual Send/Receive

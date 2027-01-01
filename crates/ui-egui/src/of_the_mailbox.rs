@@ -144,6 +144,7 @@ impl MailApp {
             match self.session.mailbox.account(was.id).cloned() {
                 Some(now) if now != *was => self.forget_what_changed(was, &now, undone),
                 None if undone => {
+                    self.forget_account_secrets(was);
                     self.drop_changed_dav_secrets(was);
                     self.forget_changed_sign_in(was);
                 }
@@ -181,9 +182,8 @@ impl MailApp {
     }
 
     /// The account `was` is `now` this: what was kept for the servers, the user or the provider it no
-    /// longer has is not given to the new ones, and the owner is asked again. What the change
-    /// doesn't touch stays. `undone`: by Undo or Redo, which leave in the credential store what is
-    /// under a name that isn't the account's now.
+    /// longer has is not given to the new ones, nor left in the credential store, and the owner is
+    /// asked again. What the change doesn't touch stays. `undone`: by Undo or Redo.
     fn forget_what_changed(&mut self, was: &Account, now: &Account, undone: bool) {
         use mailcraft_host::secrets::{OAUTH_CLIENT, user_of};
         let renamed = |kind: &str| Self::secret_key(kind, was) != Self::secret_key(kind, now);
@@ -198,13 +198,15 @@ impl MailApp {
         // (Another client id or directory leaves a Microsoft account's names as they are.)
         let oauth = |a: &Account| a.oauth.as_ref().map(|o| (o.provider, o.client_id.clone(), o.tenant.clone()));
         let another = was.kind != now.kind || oauth(was) != oauth(now) || user_of(was) != user_of(now);
-        if another || renamed("password") || renamed("refresh") || undone && !same {
+        let changed = another || renamed("password") || renamed("refresh");
+        if changed || undone && !same {
             self.forget_changed_sign_in(was);
-            // (Under a name that is still the account's the store would give the other's back.)
-            if !undone || another && !renamed("refresh") {
+            if changed {
                 let mut kinds = vec!["password", "refresh"];
-                kinds.extend((!undone && !Self::outgoing_sign_in_stays(was, now)).then_some("smtp"));
-                kinds.extend((!undone && renamed(OAUTH_CLIENT)).then_some(OAUTH_CLIENT));
+                // (The outgoing server's has the incoming one in its name: it goes from the store
+                // with that, and stays in memory where that server is as it was.)
+                kinds.extend((renamed("smtp") || !Self::outgoing_sign_in_stays(was, now)).then_some("smtp"));
+                kinds.extend(renamed(OAUTH_CLIENT).then_some(OAUTH_CLIENT));
                 self.forget_secrets(was, &kinds, false);
             }
             if !undone {
@@ -213,9 +215,7 @@ impl MailApp {
         } else if renamed("smtp") {
             // An outgoing server that names a sign-in of its own is its own identity (#1089): a new
             // name for it forgets that password only, never the account's.
-            if !undone {
-                self.forget_secrets(was, &["smtp"], false);
-            }
+            self.forget_secrets(was, &["smtp"], false);
             self.outgoing_passwords.remove(&was.id);
         }
     }

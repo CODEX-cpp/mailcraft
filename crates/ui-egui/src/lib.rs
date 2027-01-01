@@ -5292,16 +5292,29 @@ impl MailApp {
     }
 
     /// Drop what is remembered of these `kinds` for the account as it is, and, `with_dav`, its
-    /// calendar and contacts server's passwords.
+    /// calendar and contacts server's passwords; and what is noted of these for its address and is
+    /// under no name an account here has now: what it had before, which the store didn't let go of.
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, kinds: &[&str], with_dav: bool) {
-        let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
         self.end_old_names(kinds.iter().filter_map(|kind| mailcraft_host::secrets::nameless_secret_key(kind, a)));
+        let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it (an Undo of the removal would otherwise bring them back).
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(dav.iter().cloned());
         }
-        let named = kinds.iter().flat_map(|kind| self.secret_keys_of(kind, a)).chain(dav).collect::<Vec<_>>();
+        let mut named = kinds.iter().flat_map(|kind| self.secret_keys_of(kind, a)).chain(dav).collect::<Vec<_>>();
+        let accounts = &self.session.mailbox.accounts;
+        // (With what 0.19 kept for the others, which may not have been looked for yet.)
+        let names = |b: &mailcraft_model::Account| {
+            let of = |kind: &&str| [Some(Self::secret_key(kind, b)), mailcraft_host::secrets::nameless_secret_key(kind, b)];
+            kinds.iter().flat_map(of).flatten().chain(Self::dav_secret_keys(b)).collect::<Vec<_>>()
+        };
+        let in_use: std::collections::HashSet<String> = accounts.iter().flat_map(names).collect();
+        let address = a.email.trim().to_ascii_lowercase();
+        let earlier = kinds.iter().copied().chain(with_dav.then_some(mailcraft_host::secrets::DAV_PASSWORD));
+        let earlier: Vec<String> = earlier.map(|kind| format!("{kind}:{address}|")).collect();
+        let noted = self.ui.remembered_keys.iter().filter(|key| !in_use.contains(*key) && earlier.iter().any(|name| key.starts_with(name)));
+        named.extend(noted.cloned());
         for key in &named {
             self.secret_cache.remove(key);
         }
@@ -5703,6 +5716,11 @@ impl MailApp {
             return;
         };
         if self.secret_cache.get(&key).is_none_or(|stored| **stored == *wrong) {
+            // (It may have come from an old name, and not be written under the account's own.)
+            let from_store = self.secret_cache.remove(&key).is_some();
+            let old =
+                self.session.mailbox.account(account).and_then(|a| mailcraft_host::secrets::nameless_secret_key(kind, a)).filter(|_| from_store);
+            self.end_old_names(old.clone());
             if let Some(store) = &self.services.secrets {
                 old.iter().chain([&key]).for_each(|name| store.delete(name));
             }
@@ -5715,11 +5733,6 @@ impl MailApp {
             return;
         }
         held.remove(&account);
-            // (It may have come from an old name, and not be written under the account's own.)
-            let from_store = self.secret_cache.remove(&key).is_some();
-            let old =
-                self.session.mailbox.account(account).and_then(|a| mailcraft_host::secrets::nameless_secret_key(kind, a)).filter(|_| from_store);
-            self.end_old_names(old.clone());
         if let Some(older) = self.older_passwords.remove(&(account, outgoing)) {
             held.insert(account, older.password);
             self.session.password_restored(account, outgoing, older.waits);
