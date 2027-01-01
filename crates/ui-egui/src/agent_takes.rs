@@ -56,7 +56,7 @@ fn takes(app: &MailApp, id: &str) -> Option<(&'static str, Value)> {
     let s = &app.session;
     let (key, taken) = match id {
         "ui.alwaysDownloadPictures" => return Some(("sender", json!(s.mailbox.message(s.reading()?)?.from.email))),
-        "ui.graphSwitch" | "ui.switchToGraph" => ("account", s.mailbox.accounts.iter().find(|a| a.on_imap_with_microsoft())?.id),
+        "ui.graphSwitch" | "ui.switchToGraph" => ("account", s.mailbox.each_account().find(|a| a.on_imap_with_microsoft())?.id),
         "ui.connectMicrosoft" | "ui.checkCalendar" => ("account", *s.microsoft_calendar_accounts().first()?),
         "ui.connectFavorites" => ("account", app.favorites_account(&Value::Null).ok()?),
         // (None while Add Account is at its sign-in: the page is for that one, and the question says so.)

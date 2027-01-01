@@ -15,6 +15,7 @@
 # <path> <reads>  # why
 
 # Storage: the body kept outside memory, brought in, let go of, hashed, written whole.
+crates/engine/src/agent/bind.rs 1  # whether what a message holds is as it was when the owner was asked: its body compared whole, never shown
 crates/engine/src/agent/others.rs 2  # whether a draft in a shared mailbox's Drafts is as it was before an agent's command: its body compared whole, never shown
 crates/engine/src/cmd/check_again.rs 6  # whether a draft's text part is here at all: empty, or the placeholder of one that is missing; its server's body taken in its place
 crates/engine/src/cmd/gone_folders.rs 2  # whether a gone folder's message and its copy are the same: the text part byte for byte or by its kept SHA-256, an unfetched copy's kept preview

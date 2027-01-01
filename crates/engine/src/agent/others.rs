@@ -507,7 +507,7 @@ pub(super) fn verb_said(s: &Session, id: &str, params: &Value) -> Option<String>
 pub(super) fn rule_bin(s: &Session, from: Option<Id>) -> Option<Id> {
     let mb = &s.mailbox;
     let read = |a: &Id| mb.folder_of_kind(*a, FolderKind::Deleted).is_some_and(|bin| others_read(mb, bin));
-    mb.accounts.iter().map(|a| a.id).filter(|a| from.is_none_or(|f| f == *a)).find(read)
+    mb.each_account().map(|a| a.id).filter(|a| from.is_none_or(|f| f == *a)).find(read)
 }
 
 /// What a rule for the mail of `from` does with a message it deletes, when others read Deleted Items.
@@ -635,7 +635,7 @@ fn items(before: &Mailbox, after: &Mailbox) -> bool {
 /// written in it new or changed since `before`: its members read it there; or one on its way to its
 /// account's server with what another account has ([`carries_elsewhere`]).
 fn drafts(before: &Mailbox, after: &Mailbox, writing: Option<Id>) -> bool {
-    let shared: HashSet<Id> = after.accounts.iter().filter(|a| a.is_shared() && after.keeps_drafts_on_server(a.id)).map(|a| a.id).collect();
+    let shared: HashSet<Id> = after.each_account().filter(|a| a.is_shared() && after.keeps_drafts_on_server(a.id)).map(|a| a.id).collect();
     let same = |b: &Message, m: &Message| {
         (&b.subject, &b.body, &b.to, &b.cc, &b.bcc, &b.attachments) == (&m.subject, &m.body, &m.to, &m.cc, &m.bcc, &m.attachments)
     };
@@ -647,7 +647,7 @@ fn drafts(before: &Mailbox, after: &Mailbox, writing: Option<Id>) -> bool {
         None => !empty(m) && before.messages.iter().any(|(was, b)| b.draft && writing != Some(*was) && b.account != m.account && same(b, m)),
     };
     let goes = |id: Id, m: &Message| shared.contains(&m.account) || (after.keeps_drafts_on_server(m.account) && (m.brought_in || came(id, m)));
-    after.accounts.iter().any(|a| after.keeps_drafts_on_server(a.id))
+    after.each_account().any(|a| after.keeps_drafts_on_server(a.id))
         && after
             .messages
             .iter()
@@ -659,7 +659,7 @@ fn drafts(before: &Mailbox, after: &Mailbox, writing: Option<Id>) -> bool {
 /// members see them. (Which of its folders its mail is in, read or flagged, tells them nothing of
 /// the owner's.)
 fn names(before: &Mailbox, after: &Mailbox) -> bool {
-    let shared: HashSet<Id> = after.accounts.iter().filter(|a| a.is_shared() && before.account(a.id).is_some()).map(|a| a.id).collect();
+    let shared: HashSet<Id> = after.each_account().filter(|a| a.is_shared() && before.account(a.id).is_some()).map(|a| a.id).collect();
     let labels: HashSet<Id> = after.folders.iter().filter(|f| !shared.contains(&f.account) && labels_read(after, f.id)).map(|f| f.id).collect();
     if shared.is_empty() && labels.is_empty() {
         return false;

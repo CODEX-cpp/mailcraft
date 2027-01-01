@@ -3043,7 +3043,7 @@ fn compose_recipients(c: &crate::Compose) -> String {
 /// Whether mail can go from more than one account, so that a question about a send says which.
 fn several_senders(s: &Session) -> bool {
     let own = |a: &&mailcraft_model::Account| !a.email.trim().is_empty() && !a.is_archive();
-    s.mailbox.accounts.iter().filter(own).count() > 1
+    s.mailbox.each_account().filter(own).count() > 1
 }
 
 /// ` from ada@example.org`: whom the message being written goes out as, when it isn't the one
@@ -3718,7 +3718,7 @@ fn takes_account(s: &Session, id: &str, params: &Value) -> Option<Id> {
         return None;
     }
     match id {
-        "account.graphSwitch" => s.mailbox.accounts.iter().find(|a| a.on_imap_with_microsoft()).map(|a| a.id),
+        "account.graphSwitch" => s.mailbox.each_account().find(|a| a.on_imap_with_microsoft()).map(|a| a.id),
         "account.addSharedMailbox" => crate::cmd::shared::owner(s, params).ok(),
         "calendar.openShared" => crate::cmd::calendar_opened::account_of(s, params).ok(),
         "junk.list" => crate::cmd::junk::list_account(s, params).ok(),

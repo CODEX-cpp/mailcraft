@@ -25,7 +25,7 @@ use crate::{Session, p};
 /// The folders of `mb` that are Sent Items of an account a server keeps: any account's but this
 /// computer's own.
 fn sent_on_servers(mb: &Mailbox) -> HashSet<Id> {
-    let served: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind != AccountKind::Local).map(|a| a.id).collect();
+    let served: HashSet<Id> = mb.each_account().filter(|a| a.kind != AccountKind::Local).map(|a| a.id).collect();
     mb.folders.iter().filter(|f| f.kind == FolderKind::Sent && served.contains(&f.account)).map(|f| f.id).collect()
 }
 
