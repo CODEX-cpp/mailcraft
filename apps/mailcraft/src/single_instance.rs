@@ -50,7 +50,7 @@ use mailcraft_engine::io::Format;
 use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
 
-use crate::control_server::{keys_match, random_key, write_key_file};
+use crate::control_server::{ConnectionLimit, keys_match, random_key, write_key_file};
 
 /// Longer lines are refused.
 pub(crate) const MAX_LINE: usize = 1 << 20;
@@ -363,9 +363,10 @@ fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
     guard.held().info = Some(info_path);
     let key: Arc<str> = key.into();
     std::thread::spawn(move || {
+        let limit = ConnectionLimit::default();
         for stream in listener.incoming().flatten() {
             let (tx, wake, key) = (tx.clone(), wake.clone(), key.clone());
-            std::thread::spawn(move || serve(stream, &tx, &wake, &key));
+            limit.serve(stream, move |stream| serve(stream, &tx, &wake, &key));
         }
     });
     guard

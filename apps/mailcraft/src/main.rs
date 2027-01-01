@@ -111,6 +111,8 @@ mod launch;
 #[cfg(test)]
 mod listed_twice_flow;
 mod logging;
+#[cfg(test)]
+mod loopback_limit_tests;
 #[cfg(target_os = "macos")]
 mod menubar;
 mod opened_files;
