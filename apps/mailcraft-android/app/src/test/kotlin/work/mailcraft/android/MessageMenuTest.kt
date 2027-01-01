@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.ide.common.rendering.api.SessionParams
@@ -79,7 +80,9 @@ class MessageMenuTest {
 
     private fun find(node: SemanticsNode, description: String): SemanticsNode? =
         node.children.firstNotNullOfOrNull { c ->
-            if (c.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(description) == true) c else find(c, description)
+            val said = c.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+                c.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            if (description in said) c else find(c, description)
         }
 
     @Composable
@@ -95,6 +98,31 @@ class MessageMenuTest {
                 }
             },
         ) { content() }
+    }
+
+    private fun tapInTheBar(label: String, triaged: MutableList<Triage>, left: MutableList<Unit>) {
+        val reading = tools(triaged, left)
+        paparazzi.snapshot {
+            ShellShots.Fixed {
+                Tap(label) {
+                    val ui = ReadingShots.ui(Corpus.plain)
+                    MessagePage(EnglishTexts, view.id, ui, ReadingActions.None, reading, draft = false, light = false, 300.dp, {}, {}) {}
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theBarUnderAMessageArchivesAndDeletesItAndGoesBackToTheList() {
+        val triaged = mutableListOf<Triage>()
+        val left = mutableListOf<Unit>()
+        tapInTheBar("Archive", triaged, left)
+        tapInTheBar("Delete", triaged, left)
+        assertEquals(listOf(Triage.Archive, Triage.Delete), triaged)
+        assertEquals(2, left.size)
+        // A draft is deleted from there, never archived; without a list there is nothing to act on.
+        assertEquals(listOf(Triage.Delete), barTriages(listed = true, draft = true))
+        assertEquals(emptyList<Triage>(), barTriages(listed = false, draft = false))
     }
 
     @Test

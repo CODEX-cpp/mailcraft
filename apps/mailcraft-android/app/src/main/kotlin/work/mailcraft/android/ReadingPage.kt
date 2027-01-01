@@ -94,6 +94,9 @@ internal fun MessagePage(
             Modifier.weight(1f),
         )
         HorizontalDivider()
-        ReplyBar(texts, draft) { actions.onCompose(startFor(it, id)) }
+        ReplyBar(
+            texts, draft, barTriages(tools.context != null, draft),
+            onTriage = { tools.putAway(it, rowOf(opened.view)) },
+        ) { actions.onCompose(startFor(it, id)) }
     }
 }
