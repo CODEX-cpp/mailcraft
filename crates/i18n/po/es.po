@@ -11459,6 +11459,12 @@ msgstr "El correo espera a enviarse: no hay permiso para enviarlo mediante el se
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "El correo se envió sin confirmación de entrega: el servidor de correo de Outlook.com no las ofrece"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "El correo que eliminó aún se puede leer en el archivo del buzón, que no se pudo escribir sin él: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

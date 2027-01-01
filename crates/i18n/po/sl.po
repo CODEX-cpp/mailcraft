@@ -11519,6 +11519,12 @@ msgstr "Pošta čaka na pošiljanje: tokrat ni dovoljenja, da bi jo poslali prek
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "Pošta je šla brez potrdila o dostavi: poštni strežnik Outlook.com jih ne ponuja"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Odstranjeno pošto je še vedno mogoče prebrati v datoteki poštnega predala, ki je ni bilo mogoče zapisati brez nje: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

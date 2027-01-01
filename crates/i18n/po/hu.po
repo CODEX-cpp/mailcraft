@@ -11454,6 +11454,12 @@ msgstr "A levél küldésre vár: ezúttal nincs engedély az Outlook.com levele
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "A levél kézbesítési visszaigazolás nélkül ment el: az Outlook.com levelezőkiszolgálója nem kínál ilyet"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Az eltávolított levelek még olvashatók a postafiókfájlban, mert azt nem sikerült nélkülük kiírni: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

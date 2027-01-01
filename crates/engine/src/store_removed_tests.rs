@@ -149,6 +149,211 @@ fn a_large_mailbox_waits_longer_than_a_small_one_and_an_hour_at_most() {
     assert_eq!(whole_again_after(u64::MAX), Duration::from_secs(3600));
 }
 
+/// Sets what happens at each step of writing the file whole, on this thread, until it is dropped.
+struct Steps;
+
+impl Steps {
+    fn of(at: impl FnMut(&str) -> Result<(), String> + 'static) -> Steps {
+        AT_STEP.set(Some(Box::new(at)));
+        Steps
+    }
+
+    /// The disk is full at `step`; how often it was got to is counted.
+    fn full_at(step: &'static str) -> (Steps, std::rc::Rc<std::cell::Cell<usize>>) {
+        let tries = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counted = tries.clone();
+        let steps = Steps::of(move |at| {
+            if at != step {
+                return Ok(());
+            }
+            counted.set(counted.get() + 1);
+            Err("no space left on device".into())
+        });
+        (steps, tries)
+    }
+}
+
+impl Drop for Steps {
+    fn drop(&mut self) {
+        AT_STEP.set(None);
+    }
+}
+
+/// The folder as it stands now, in another: what a program that stopped here leaves.
+fn as_left(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if from.is_dir() { as_left(&from, &to) } else { fs::copy(&from, &to).map(|_| ()).unwrap() }
+    }
+}
+
+#[test]
+fn stopped_anywhere_the_removal_and_what_else_was_unsaved_are_on_disk() {
+    let tmp = Temp::new("removed-stopped");
+    let path = tmp.file();
+    let (mut s, _, theirs, stays) = two_accounts(&path);
+    s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+    s.mailbox.message_mut(stays).unwrap().subject = "Edited just before.".into();
+    let (left, seen) = (Temp::new("removed-stopped-left"), std::rc::Rc::new(std::cell::RefCell::new(Vec::new())));
+    let steps = {
+        let (from, to, seen) = (tmp.0.clone(), left.0.clone(), seen.clone());
+        Steps::of(move |step| {
+            as_left(&from, &to.join(step));
+            seen.borrow_mut().push(step.to_string());
+            Ok(())
+        })
+    };
+    assert!(save(&path, &s.mailbox).unwrap().compacted);
+    drop(steps);
+    assert_eq!(*seen.borrow(), ["begun", "written", "renamed"]);
+    for step in seen.borrow().iter() {
+        let there = left.0.join(step).join(path.file_name().unwrap());
+        let mb = open(&there).unwrap().mailbox;
+        assert!(mb.message(theirs).is_none(), "{step}: it went");
+        assert_eq!(mb.message(stays).unwrap().subject, "Edited just before.", "{step}");
+        // Opened after that, the next save finishes it.
+        let mut mb = mb;
+        mb.message_mut(stays).unwrap().read ^= true;
+        save(&there, &mb).unwrap();
+        assert!(!holds(&there, GONE[0]), "{step}");
+    }
+}
+
+#[test]
+fn a_full_disk_is_not_filled_again_by_every_save_and_the_owner_hears_of_it() {
+    for step in ["begun", "written"] {
+        let tmp = Temp::new(&format!("removed-full-{step}"));
+        let path = tmp.file();
+        let (mut s, _, theirs, stays) = two_accounts(&path);
+        flip(&mut s, stays);
+        save(&path, &s.mailbox).unwrap();
+        s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+        let (steps, tries) = Steps::full_at(step);
+        for _ in 0..5 {
+            flip(&mut s, stays);
+            assert!(!save(&path, &s.mailbox).unwrap().compacted);
+        }
+        assert_eq!(tries.get(), 1, "{step}");
+        assert!(removed_mail_stays(&path).unwrap().contains("no space"));
+        let now = peek(&path);
+        assert!(now.message(theirs).is_none() && now.message(stays).unwrap().read == s.mailbox.message(stays).unwrap().read);
+        assert!(!fs::read_dir(&tmp.0).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".tmp")));
+        // Removing more doesn't make it try sooner; time does, and then the pause is longer.
+        let more = first_with(&s.mailbox, |m| m.id != stays);
+        s.run("mail.deletePermanently", &json!({"ids": [more]})).unwrap();
+        save(&path, &s.mailbox).unwrap();
+        assert_eq!(tries.get(), 1);
+        let (sh, first) = (shared(&path), lock(&shared(&path).state).not_whole.as_ref().unwrap().pause(0));
+        let later = || {
+            let mut st = lock(&sh.state);
+            let n = st.not_whole.as_mut().unwrap();
+            n.at = n.at.checked_sub(n.pause(0)).unwrap();
+        };
+        later();
+        flip(&mut s, stays);
+        save(&path, &s.mailbox).unwrap();
+        assert_eq!(tries.get(), 2);
+        assert_eq!(lock(&sh.state).not_whole.as_ref().unwrap().pause(0), first * 2);
+        // There is room again.
+        drop(steps);
+        later();
+        flip(&mut s, stays);
+        assert!(save(&path, &s.mailbox).unwrap().compacted);
+        assert!(!holds(&path, GONE[0]) && removed_mail_stays(&path).is_none());
+    }
+}
+
+#[test]
+fn the_pause_grows_to_six_hours() {
+    let of = |tries, live| NotWhole { at: Instant::now(), tries, why: String::new() }.pause(live).as_secs();
+    assert_eq!([of(1, 0), of(2, 0), of(5, 0), of(40, 0), of(1, 1 << 30), of(u32::MAX, u64::MAX)], [60, 120, 960, 21_600, 3600, 21_600]);
+}
+
+#[test]
+fn mail_removed_while_the_file_is_written_whole_goes_at_the_save_after() {
+    let tmp = Temp::new("removed-meanwhile");
+    let path = tmp.file();
+    let (mut s, leaving, theirs, stays) = two_accounts(&path);
+    // (No mail in the account any more, so only what was asked for tells that something is to go.)
+    s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+    let earlier = (s.mailbox.clone(), next_seq());
+    let steps = {
+        let path = path.clone();
+        Steps::of(move |step| {
+            if step == "written" {
+                write_whole_when_saved(&path);
+            }
+            Ok(())
+        })
+    };
+    assert!(save_as_of(&path, &earlier.0, earlier.1).unwrap().compacted);
+    drop(steps);
+    s.mailbox.remove_account(leaving).unwrap();
+    flip(&mut s, stays);
+    assert!(save(&path, &s.mailbox).unwrap().compacted);
+    assert!(!holds(&path, "lou@leaving.example"));
+}
+
+#[test]
+fn an_older_state_written_whole_for_its_own_reason_leaves_what_was_asked_since() {
+    let tmp = Temp::new("removed-older-whole");
+    let path = tmp.file();
+    let (mut s, leaving, theirs, stays) = two_accounts(&path);
+    s.mailbox.remove_messages(&[theirs]).unwrap();
+    save(&path, &s.mailbox).unwrap();
+    flip(&mut s, stays);
+    let (earlier, seq) = (s.mailbox.clone(), next_seq());
+    s.run("account.remove", &json!({"id": leaving})).unwrap();
+    // The older state finds the file gone, and writes it whole.
+    lock(&shared(&path).state).disk = None;
+    assert!(save_as_of(&path, &earlier, seq).unwrap().compacted);
+    assert!(holds(&path, "lou@leaving.example"));
+    assert!(save(&path, &s.mailbox).unwrap().compacted);
+    assert!(!holds(&path, "lou@leaving.example"));
+}
+
+#[test]
+fn a_file_somebody_else_wrote_meanwhile_is_kept() {
+    let tmp = Temp::new("removed-other-writer");
+    let path = tmp.file();
+    let (mut s, _, theirs, stays) = two_accounts(&path);
+    s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+    let steps = {
+        let path = path.clone();
+        Steps::of(move |step| {
+            if step == "written" {
+                fs::write(&path, b"somebody else's").unwrap();
+            }
+            Ok(())
+        })
+    };
+    assert!(!save(&path, &s.mailbox).unwrap().compacted);
+    drop(steps);
+    assert_eq!(fs::read(&path).unwrap(), b"somebody else's");
+    flip(&mut s, stays);
+    save(&path, &s.mailbox).unwrap();
+    assert!(whole(&path) == loaded(&path, &s.mailbox));
+    let aside = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".changed-")).unwrap();
+    assert_eq!(fs::read(aside.path()).unwrap(), b"somebody else's");
+}
+
+/// Only what the owner removes for good is asked to go at once.
+#[test]
+fn a_draft_let_go_of_and_what_a_server_takes_ask_for_nothing() {
+    let tmp = Temp::new("removed-asked");
+    let path = tmp.file();
+    let (mut s, _, theirs, stays) = two_accounts(&path);
+    let asked = || shared(&path).whole_from.load(Ordering::Relaxed) != 0;
+    s.mailbox.message_mut(stays).unwrap().draft = true;
+    s.run("mail.deletePermanently", &json!({"ids": [stays]})).unwrap();
+    assert!(!asked());
+    s.run("mail.delete", &json!({"ids": [theirs]})).unwrap();
+    assert!(!asked());
+    s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+    assert!(asked());
+}
+
 /// No room, or no right, to write the file again: the removal itself is saved all the same.
 #[cfg(unix)]
 #[test]

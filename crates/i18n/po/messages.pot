@@ -9517,6 +9517,11 @@ msgstr ""
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 msgid "Mail, accounts and sign-ins on this phone"

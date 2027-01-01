@@ -11452,6 +11452,12 @@ msgstr "메일 전송 대기 중: 이번 실행에서는 Outlook.com의 메일 �
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "메일이 배달 확인 없이 전송되었습니다. Outlook.com의 메일 서버에서 배달 확인을 제공하지 않습니다"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "제거한 메일을 사서함 파일에서 아직 읽을 수 있습니다. 해당 메일을 빼고 파일을 쓸 수 없었습니다: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

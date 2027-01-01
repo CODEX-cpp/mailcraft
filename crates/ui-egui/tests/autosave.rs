@@ -289,6 +289,38 @@ fn closing_during_a_download_closes_once_what_it_was_closed_with_is_written() {
     assert!(app.close_requested());
 }
 
+/// Mail deleted for good is still in the file when that can't be written again: the owner hears it, once.
+#[cfg(unix)]
+#[test]
+fn removed_mail_that_stays_in_the_file_is_told_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = Temp::new("removed-stays");
+    let path = tmp.0.join("mailbox.mailcraft");
+    let ctx = egui::Context::default();
+    let script = Arc::new(Scripted::default());
+    let mut app = app(&path, Box::new(Handle(script.clone())));
+    store::save(&path, &app.session.mailbox).unwrap();
+    let id = unread(&app);
+    app.execute("mail.deletePermanently", json!({"ids": [id]})).unwrap();
+    let allow = |mode| std::fs::set_permissions(&tmp.0, std::fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    if std::fs::write(tmp.0.join("probe"), b"").is_ok() {
+        allow(0o700);
+        return;
+    }
+    let saved = store::save(&path, &app.session.mailbox);
+    allow(0o700);
+    saved.unwrap();
+    let mut said = || {
+        app.status_msg = None;
+        script.answers.lock().unwrap().push(SaveReport { path: path.clone(), rev: app.session.rev(), result: Ok(()) });
+        app.logic(&ctx);
+        app.status_msg.clone().is_some_and(|m| m.0.starts_with("Mail you removed can still be read"))
+    };
+    assert!(said());
+    assert!(!said());
+}
+
 #[test]
 fn a_save_that_fails_while_closing_keeps_the_window_open_until_closed_again() {
     // Review of R6.3: closing went on waiting after a save that failed, and the window closed

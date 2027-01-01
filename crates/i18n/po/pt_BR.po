@@ -11471,6 +11471,12 @@ msgstr "O email espera para ser enviado: não há permissão para enviá-lo pelo
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "O email foi enviado sem confirmação de entrega: o servidor de email do Outlook.com não as oferece"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Os e-mails removidos ainda podem ser lidos no arquivo da caixa de correio, que não pôde ser gravado sem eles: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

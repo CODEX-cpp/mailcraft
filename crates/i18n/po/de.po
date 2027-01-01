@@ -10935,6 +10935,12 @@ msgstr "Mail wartet auf den Versand: Für diesen Durchlauf gibt es keine Erlaubn
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "Mail ging ohne Übermittlungsbestätigung: Der Mailserver von Outlook.com bietet keine an"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Entfernte E-Mails sind in der Postfachdatei noch lesbar, weil sie nicht ohne sie geschrieben werden konnte: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

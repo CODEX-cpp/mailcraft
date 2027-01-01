@@ -118,6 +118,23 @@ fn whole_again_after(live: u64) -> Duration {
     Duration::from_secs((live >> 18).min(60 * 60))
 }
 
+/// Why the file couldn't be written whole without the mail that was removed, when that was last
+/// tried, and how often in a row.
+struct NotWhole {
+    at: Instant,
+    tries: u32,
+    why: String,
+}
+
+impl NotWhole {
+    /// How long it isn't tried again: a minute at least (and as long as [`whole_again_after`]), twice as
+    /// long after each try, six hours at most. A full disk is not filled again by every save.
+    fn pause(&self, live: u64) -> Duration {
+        let first = whole_again_after(live).max(Duration::from_secs(60));
+        first.saturating_mul(1 << self.tries.saturating_sub(1).min(16)).min(Duration::from_secs(6 * 60 * 60))
+    }
+}
+
 /// A body or an attachment up to this many bytes stays in the mailbox file.
 pub const INLINE_MAX: usize = 1024;
 
@@ -1173,6 +1190,8 @@ struct State {
     swept: Option<Instant>,
     /// When the file was last written whole here.
     whole_at: Option<Instant>,
+    /// It couldn't be since, to be rid of removed mail ([`without_the_removed`]).
+    not_whole: Option<NotWhole>,
     /// What this program still holds in memory that the file let go of: messages whose record
     /// was replaced or removed, while something keeps them (an Undo step). A sweep leaves the
     /// content they keep on disk alone, so that going back to one of them and saving it finds
@@ -1289,6 +1308,8 @@ struct Shared {
     /// A state handed over after this one ([`next_seq`]; 0: none) is written whole
     /// ([`write_whole_when_saved`]).
     whole_from: AtomicU64,
+    /// Why mail that was removed is still in the file ([`removed_mail_stays`]).
+    stays: Mutex<Option<String>>,
     /// Content found missing since the last save, for [`State::lost`]. Apart from `state`, so that
     /// a look for it never waits for a save being written.
     lost: Mutex<HashSet<Digest>>,
@@ -3881,8 +3902,10 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
         }
     }
     let saved = write_index(&mut st, &resolve(path), mailbox, &held, &shared.progress).map_err(|e| format!("{}: {e}", path.display()))?;
-    if saved.compacted {
-        // (Unless it was asked for again meanwhile.)
+    *lock(&shared.stays) = st.not_whole.as_ref().map(|n| n.why.clone());
+    // (Only what was asked for before this state was taken, and not again meanwhile: an older state,
+    // written whole for a reason of its own, still has the mail that was removed since.)
+    if saved.compacted && (1..seq).contains(&whole_from) {
         let _ = shared.whole_from.compare_exchange(whole_from, 0, Ordering::Relaxed, Ordering::Relaxed);
     }
     st.newest = seq;
@@ -4669,7 +4692,7 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     if records == 0 {
         st.disk = Some(d);
         saved.unchanged = saved.blobs == 0;
-        return Ok(saved);
+        return without_the_removed(st, path, mailbox, held, progress, saved);
     }
     // When what was appended outgrows what the file says, or would pass what is opened, it is
     // written whole instead (which refuses only when the mailbox itself is too big to open); so
@@ -4700,18 +4723,6 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
             ..whole
         });
     }
-    // So is it when it would go on holding mail that was removed: that mail is to be read nowhere. A
-    // file that can't be written whole (a full disk) says at least that it went, and is next time.
-    if d.taken_out && st.whole_at.is_none_or(|at| at.elapsed() >= whole_again_after(d.live)) {
-        let _ = writer.done();
-        let live = live.unwrap_or_else(|| pack_live(&dir, Some(&d), mailbox, &pinned));
-        match compact(st, path, mailbox, None, live, &pinned, progress) {
-            Ok(whole) => {
-                return Ok(Saved { blobs: saved.blobs + whole.blobs, blob_bytes: saved.blob_bytes + whole.blob_bytes, ..whole });
-            }
-            Err(e) => log::warn!("{}: removed mail stays in the file until it can be written whole ({e})", path.display()),
-        }
-    }
     if let Err(e) = append(path, d.len.saturating_sub(group.len() as u64), &group) {
         // What the file holds now is for the next save to find out: it writes it whole.
         st.stamp = None;
@@ -4726,7 +4737,29 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     // (A header block moves into a pack only at a whole rewrite: nothing to remove here.)
     let _ = writer.done();
     saved.bytes = group.len() as u64;
-    Ok(saved)
+    without_the_removed(st, path, mailbox, held, progress, saved)
+}
+
+/// The file says all of `mailbox` (`saved`), but may hold mail that was removed, which is to be read
+/// nowhere: it is written whole then, when that is due. One that can't be (a full disk) stays as it
+/// is, and nothing more is written to it here: what this save had to say is on the disk already.
+fn without_the_removed(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref], progress: &Progress, saved: Saved) -> Result<Saved, String> {
+    let Some(live) = st.disk.as_ref().filter(|d| d.taken_out).map(|d| d.live) else { return Ok(saved) };
+    let waits = st.whole_at.is_some_and(|at| at.elapsed() < whole_again_after(live));
+    if waits || st.not_whole.as_ref().is_some_and(|n| n.at.elapsed() < n.pause(live)) {
+        return Ok(saved);
+    }
+    let pinned = pinned_blocks(st, held);
+    let pack_live = pack_live(&blob_dir(path), st.disk.as_ref(), mailbox, &pinned);
+    match compact(st, path, mailbox, None, pack_live, &pinned, progress) {
+        Ok(whole) => Ok(Saved { blobs: saved.blobs + whole.blobs, blob_bytes: saved.blob_bytes + whole.blob_bytes, ..whole }),
+        Err(why) => {
+            log::warn!("{}: removed mail stays in the file until it can be written whole ({why})", path.display());
+            let tries = st.not_whole.as_ref().map_or(1, |n| n.tries.saturating_add(1));
+            st.not_whole = Some(NotWhole { at: Instant::now(), tries, why });
+            Ok(saved)
+        }
+    }
 }
 
 /// Write what the mailbox file at `path` names, was found missing and `mailbox` has in memory, the
@@ -4889,6 +4922,8 @@ fn compact_with(
     pinned: &[Ref],
     progress: &Progress,
 ) -> Result<Saved, String> {
+    #[cfg(test)]
+    at_step("begun")?;
     // (An earlier form of the file than this one is kept as `.format<n>` already.)
     let legacy = matches!(keep, Some(Keep::Legacy(_) | Keep::Streamed(_)));
     let keep = keep.map(Keep::name);
@@ -4962,7 +4997,16 @@ fn compact_with(
         }
     }
     let Summed { inner, sum, len } = out.out;
+    #[cfg(test)]
+    at_step("written")?;
+    // Writing it all took a while: what somebody else put there meanwhile is not written over (the
+    // next save keeps it aside).
+    if st.stamp.as_mut().is_some_and(|s| !s.ours(path)) {
+        return Err("the mailbox file changed while it was being saved".into());
+    }
     inner.commit().map_err(io_error)?;
+    #[cfg(test)]
+    at_step("renamed")?;
     let (given_up, moved) = pack.done();
 
     // What the pack took the place of goes, unless a file kept aside (after damage, another
@@ -4993,6 +5037,7 @@ fn compact_with(
     saved.bytes = d.len;
     saved.compacted = true;
     st.whole_at = Some(Instant::now());
+    st.not_whole = None;
     st.disk = Some(d);
     Ok(saved)
 }
@@ -5257,6 +5302,25 @@ pub fn forget_when_saved(path: &Path, rev: u64, refs: impl IntoIterator<Item = C
 /// to the file would leave it there to be read.)
 pub(crate) fn write_whole_when_saved(path: &Path) {
     shared(path).whole_from.store(next_seq(), Ordering::Relaxed);
+}
+
+/// Why mail that was removed for good can still be read in the mailbox file at `path`, which couldn't
+/// be written again without it when that was last tried. A later save tries again.
+pub fn removed_mail_stays(path: &Path) -> Option<String> {
+    lock(&shared(path).stays).clone()
+}
+
+#[cfg(test)]
+type Step = Box<dyn FnMut(&str) -> Result<(), String>>;
+#[cfg(test)]
+thread_local! {
+    /// What a test does at each step of writing a file whole, on its own thread; an error stops it there.
+    static AT_STEP: std::cell::RefCell<Option<Step>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn at_step(step: &str) -> Result<(), String> {
+    AT_STEP.with_borrow_mut(|at| at.as_mut().map_or(Ok(()), |at| at(step)))
 }
 
 fn forget_with_cap(path: &Path, rev: u64, refs: impl IntoIterator<Item = ContentRef>, cap: usize) -> usize {

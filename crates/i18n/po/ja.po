@@ -11450,6 +11450,12 @@ msgstr "メールは送信待ち: 今回は Outlook.com のメールサーバー
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "メールは配信確認なしで送信されました: Outlook.com のメールサーバーは配信確認を提供していません"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "削除したメールはメールボックスファイルでまだ読み取れます。それを除いて書き込むことができませんでした: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

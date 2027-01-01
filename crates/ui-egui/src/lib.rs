@@ -2957,6 +2957,9 @@ pub struct MailApp {
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
+    /// It was said that removed mail is still in the mailbox file ([`mailcraft_engine::store::removed_mail_stays`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    stays_said: bool,
     /// What was last said of the browser's storage not taking the mailbox (`autosave`).
     unkept_said: Option<opening::StoredState>,
     /// The mailbox kept in the browser as it was downloaded last: a replace writes only over that.
@@ -3306,6 +3309,8 @@ impl MailApp {
             password_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
+            #[cfg(not(target_arch = "wasm32"))]
+            stays_said: false,
             unkept_said: None,
             stored_copy: None,
             swap_copied: None,
@@ -8367,6 +8372,17 @@ impl MailApp {
                     self.saved_rev = self.saved_rev.max(report.rev);
                     if report.rev == self.session.rev() {
                         self.session.dirty = false;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let stays = mailcraft_engine::store::removed_mail_stays(&report.path);
+                        let said = std::mem::replace(&mut self.stays_said, stays.is_some());
+                        if let Some(e) = stays.filter(|_| !said) {
+                            self.status(i18n::fmt(
+                                tl!("Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"),
+                                &[("error", &e)],
+                            ));
+                        }
                     }
                 }
                 Err(e) => {
