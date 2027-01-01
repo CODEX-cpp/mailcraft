@@ -422,3 +422,23 @@ fn undo_leaves_a_message_that_waits_after_a_bcc_recipient_had_theirs() {
         }
     }
 }
+
+/// Flagged before its answer was lost, a message is unflagged by Undo and still held.
+#[test]
+fn undo_takes_back_a_flag_put_on_before_the_answer_was_lost() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    let before = s.mailbox.message(id).unwrap().flag;
+    s.run("mail.flag", &json!({"id": id})).unwrap();
+    let flagged = s.mailbox.message(id).unwrap().flag;
+    assert_ne!(before, flagged);
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let held = s.mailbox.message(id).unwrap().held.clone();
+    assert!(!held.is_empty());
+    for (command, flag) in [("edit.undo", before), ("edit.redo", flagged)] {
+        s.run(command, &json!({})).unwrap();
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!((m.flag, &m.held), (flag, &held), "{command}");
+        assert_eq!(left_to_send(&s, a).0, [id], "{command}");
+    }
+}
