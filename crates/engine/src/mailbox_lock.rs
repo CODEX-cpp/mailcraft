@@ -47,7 +47,9 @@ struct Held {
 
 static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
 
-/// The lock beside `mailbox`: keep it for as long as the mailbox is held. `Ok(None)` when
+/// The lock beside `mailbox`: keep it for as long as the mailbox is held. Whoever takes it removes
+/// the `.instance` file of a window that ended without closing: the port it names may be another
+/// program's by now. `Ok(None)` when
 /// there is no lock to be had (no lock file, a file system without locks): not guarded.
 pub fn lock(mailbox: &Path) -> Result<Option<Lock>, Taken> {
     take(mailbox, false)
@@ -91,6 +93,8 @@ fn take(mailbox: &Path, share: bool) -> Result<Option<Lock>, Taken> {
     }
     match file.try_lock() {
         Ok(()) => {
+            // (Beside the very lock file that was taken, whatever has the folder's name by now.)
+            let _ = std::fs::remove_file(path.with_extension("instance"));
             let file = Arc::new(file);
             all.push(Held { path, file: Arc::downgrade(&file), lent: share });
             Ok(Some(Lock(file)))

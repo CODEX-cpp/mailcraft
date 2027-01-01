@@ -805,9 +805,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   people invited.
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
-  HMAC-SHA256 over it keyed with the control key (`auth.challenge`,
-  [control protocol](control-protocol.md#keys)). A program that only took the loopback port, before
-  the app or instead of it, gets neither the key nor a request.
+  HMAC-SHA256 keyed with the control key over the nonce, a direction label and both ends of that
+  TCP connection (`auth.challenge`, [control protocol](control-protocol.md#keys)). A program that
+  only took the loopback port, before the app or instead of it, gets neither the key nor a
+  request; nor does one on another loopback address (`[::1]`, another `127.x`) that passes the
+  challenge on to the app, since the app's answer names the relay's own connection. An SSH tunnel
+  is such a relay and is refused as well; for an app on another computer the bridge runs there.
 - Counts are bounded as well as sizes. A message keeps at most 2,000 recipients (`To`, `Cc` and
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8
@@ -980,10 +983,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   started with doesn't open it again: the first start holds a lock beside it (`<mailbox>.lock`, let go of by the system however the
   program ends) and listens on `127.0.0.1`, on a port the system picks, for a later start's one
   line; the port and 32 random bytes from the operating system are in `<mailbox>.instance`,
-  created 0600 on Unix (elsewhere the owner's own settings folder) and removed on exit. A later
+  created 0600 on Unix (on Windows with the rights its folder gives) and removed on exit. A later
   start (a second click, a `mailto:` link, a file opened from the file manager) connects only to
-  loopback, sends the key and what it was started with, and exits; a key is compared in constant
-  time, and a line without the right one changes nothing. What is handed over is hostile input:
+  loopback and first has the listener prove it is the window that wrote that file: it sends a random
+  nonce, and the window answers HMAC-SHA256 over it and both ends of that connection, keyed with the
+  key, as the control port answers the MCP bridge. The nonce comes with the same made with the two
+  ends the other way round, which shows the window that the start has the key: it answers nobody
+  else, and keeps that connection's place from its first line on. Only then does it send the key and what it was
+  started with, and exit. After a crash the port may be another program's, another user's even: that
+  one can't answer, and is told neither the link nor the file's path. In a folder others can write to,
+  the `.instance` file itself may be somebody else's, with a key of theirs. So a start hands a link or
+  a path over only by one that is judged to be this user's alone: on Linux, macOS and the BSDs by the
+  owner and the mode of the file it opened (0600, and not on a volume of which macOS ignores the
+  ownership); on Windows by its folder, whose real path must be in the user's profile or MailCraft's
+  settings folder, so that a mailbox kept elsewhere, on `D:\` say, is handed none. Else it says so,
+  and the owner opens the thing from the window. A start with nothing to open then sends only that it
+  was started, without the desktop's token, which brings the window forward. A link in the file's
+  place, or a file with a second name, is refused altogether. Whoever takes the mailbox's
+  lock, a window or `mailcraft-cli`, removes an `.instance` a run that is gone left behind. An older
+  MailCraft that is still open can't answer either and is handed nothing. A key is compared in
+  constant time, and a line without the right one changes nothing. What is handed over is hostile input:
   one line of at most 1 MB, at most 256 things of at most 32 KB each, and each kept only when it
   is a `mailto:` link (which the compose command reads as RFC 6068 says, taking only the
   recipients, the subject and the body, without line breaks in a header) or the whole path of a
@@ -1017,8 +1036,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   together, 100,000 characters of text, 20 web addresses, each `http` or `https`; names lose their
   folders and the text its control characters (`mailcraft_engine::shared`). No web address opens
   one. Another user can't reach the window: the key file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
-  already open and does not open the mailbox twice; a crashed run's lock is gone, and its stale
-  `.instance` is replaced. The sample mailbox and a run without preferences that names no
+  already open and does not open the mailbox twice; it gives a listener a few seconds for a whole
+  answer, however slowly that comes, so one that stalls can't hold it. A crashed run's lock is gone. The sample mailbox and a run without preferences that names no
   `--mailbox` take no lock and don't listen at the start (`apps/mailcraft/src/single_instance.rs`). A
   `.mailcraft` file the window opens later (File › Open, a recent one, a drop, a hand-over) or saves
   to has its lock taken first, before anything is read or asked, while the open mailbox's is still
@@ -1041,6 +1060,19 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   MailCraft can so hold these up, which the phone says; it can't answer them. The rest of the app
   takes touches under another app's window, Archive, Delete and the question before deleting for
   good included.
+- **Idle connections to the loopback ports.** Any user of the computer can connect to the hand-over's
+  port and the control port. A connection that has not shown the key gets little: at most 16 per
+  port at a time, and one more takes the place of the one that has waited longest, so that idle
+  ones neither use up threads and file handles nor keep the owner's own out; of its line only the
+  fields that show the key are kept, so that it takes no more memory than its own 1 MB; one deadline for the
+  whole request (5 seconds for the hand-over, 30 for the control port), not one per byte; and a
+  listener that rests 100 ms when the system has no connection to give. Connections that showed the
+  key keep their place, at most 32 per port (`apps/mailcraft/src/loopback.rs`); a later start and the
+  MCP bridge show it in their first line, before they send anything to be done. Until that line is
+  read, somebody who opens new connections fast enough can have theirs sent away too: nothing was
+  asked by then, and they connect again, a start for 8 seconds and the bridge for 5, and then say
+  that MailCraft wasn't reached. Somebody that fast can slow these two ports down, as anything
+  that uses up the processor does.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without
   the bridge's `agent` marking for the owner's own script, so an agent that can run a shell or read

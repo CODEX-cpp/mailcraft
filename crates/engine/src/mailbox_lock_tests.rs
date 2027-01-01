@@ -79,3 +79,25 @@ fn a_link_at_the_locks_name_is_not_followed() {
     assert!(lock(&mailbox).unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Whoever takes the lock, a window or not, clears away the address a window that ended without
+/// closing left: no start may follow it to whatever listens there by now.
+#[test]
+fn whoever_takes_the_lock_clears_the_address_of_a_window_that_is_gone() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-lock-stale-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mailbox = dir.join("m.mailcraft");
+    let address = beside(&mailbox, "instance");
+    std::fs::write(&address, "old").unwrap();
+    let held = lock(&mailbox).unwrap();
+    assert!(held.is_some() && !address.exists());
+    // The one who has the lock listens there: nobody who is refused the lock touches it.
+    std::fs::write(&address, "live").unwrap();
+    assert_eq!(lock(&mailbox).unwrap_err(), Taken);
+    assert!(share(&mailbox).unwrap().is_some());
+    assert!(address.exists());
+    drop(held);
+    assert!(share(&mailbox).unwrap().is_some());
+    assert!(!address.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

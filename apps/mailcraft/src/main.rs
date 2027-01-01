@@ -38,6 +38,8 @@ mod clipboard;
 mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
+#[cfg(test)]
+mod control_relay_tests;
 mod control_server;
 #[cfg(test)]
 mod control_unanswered_tests;
@@ -112,6 +114,9 @@ mod launch;
 #[cfg(test)]
 mod listed_twice_flow;
 mod logging;
+mod loopback;
+#[cfg(test)]
+mod loopback_limit_tests;
 #[cfg(target_os = "macos")]
 mod menubar;
 mod opened_files;
@@ -1908,12 +1913,17 @@ fn content_later(
 
 /// Said when the mailbox is open in a MailCraft that doesn't answer: opening it a second time
 /// would let two windows save over each other, so this start ends here.
-fn already_open() {
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("MailCraft")
-        .set_description("MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again.")
-        .show();
+fn already_open(why: single_instance::Why) {
+    let what = match why {
+        single_instance::Why::Silent => {
+            "MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again."
+        }
+        single_instance::Why::Older => "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again.",
+        single_instance::Why::NotOurs => {
+            "MailCraft already has this mailbox open, in a place where others may be able to change the file that says how to reach its window, so nothing was handed to it. Go to the MailCraft window and open your file or link there, or keep the mailbox in your own user folder."
+        }
+    };
+    let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("MailCraft").set_description(what).show();
 }
 
 fn main() -> eframe::Result {
@@ -2022,7 +2032,7 @@ fn main() -> eframe::Result {
             single_instance::Start::Handed => return Ok(()),
             single_instance::Start::Unreachable(why) => {
                 log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
-                already_open();
+                already_open(why.why);
                 return Ok(());
             }
         },
