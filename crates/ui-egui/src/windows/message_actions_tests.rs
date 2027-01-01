@@ -173,7 +173,7 @@ fn a_closed_window_no_longer_reads_with_its_message() {
         app.session.mailbox.message_mut(id).unwrap().unfetched = true;
         app.execute("ui.openWindow", json!({"message": id})).unwrap();
         harness.run_steps(4);
-        assert_eq!(harness.state().session.reads_in_own_window(), Some(id));
+        assert_eq!(harness.state().session.reads_in_own_windows(), [id]);
         if escape {
             harness.key_press(egui::Key::Escape);
         } else {
@@ -181,6 +181,6 @@ fn a_closed_window_no_longer_reads_with_its_message() {
         }
         harness.run_steps(4);
         assert!(harness.state().windows.is_empty(), "{escape}");
-        assert_eq!(harness.state().session.reads_in_own_window(), None, "{escape}");
+        assert!(harness.state().session.reads_in_own_windows().is_empty(), "{escape}");
     }
 }

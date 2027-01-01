@@ -462,19 +462,108 @@ fn a_window_closed_meanwhile_reads_nothing() {
         let (mut s, x, y) = two(|x, _| x.unfetched = true);
         run(&mut s, "view.readingPane", json!({"value": pane}));
         run(&mut s, "mail.select", json!({"id": y, "open": true}));
-        assert_eq!(s.reads_in_own_window(), Some(y));
+        assert_eq!(s.reads_in_own_windows(), [y]);
         // (A click on its row meanwhile changes nothing.)
         run(&mut s, "mail.select", json!({"id": y}));
         if closed {
             s.own_window_closed(x);
-            assert_eq!(s.reads_in_own_window(), Some(y), "another's window");
+            assert_eq!(s.reads_in_own_windows(), [y], "another's window");
             s.own_window_closed(y);
-            assert_eq!(s.reads_in_own_window(), None);
+            assert!(s.reads_in_own_windows().is_empty());
         }
         s.mailbox.message_mut(x).unwrap().unfetched = false;
         let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
         assert_eq!(read(&s, x), expected, "{pane} {closed}");
     }
+}
+
+/// A window of its own shows its message whatever is selected meanwhile, and each of several does
+/// (#3651 review).
+#[test]
+fn another_message_selected_meanwhile_leaves_open_windows_their_wait() {
+    for closed in [false, true] {
+        let (mut s, ids) = session(|inbox| {
+            let second = "The other shelves arrive on Friday morning. Please keep the back door free for them.";
+            let (mut x, y) = (mail(inbox, 1, FIRST, &[]), mail(inbox, 2, &outlook("Tuesday is fine.", FIRST), &[1]));
+            let (mut v, mut w) = (mail(inbox, 3, second, &[]), mail(inbox, 4, &outlook("Friday too.", second), &[3]));
+            (x.unfetched, v.unfetched) = (true, true);
+            w.body.text = w.body.text.replace("00:16", "00:50");
+            vec![x, y, v, w, mail(inbox, 5, "Nothing to do with it.", &[])]
+        });
+        let [x, y, v, w, z] = ids[..] else { panic!("five") };
+        run(&mut s, "mail.select", json!({"id": y, "open": true}));
+        run(&mut s, "mail.select", json!({"id": w, "open": true}));
+        run(&mut s, "mail.select", json!({"id": z}));
+        assert_eq!(s.reads_in_own_windows(), [y, w]);
+        if closed {
+            s.own_window_closed(y);
+        }
+        for id in [x, v] {
+            s.mailbox.message_mut(id).unwrap().unfetched = false;
+            let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        }
+        assert_eq!(read(&s, x), !closed, "{closed}");
+        assert!(read(&s, v), "{closed}");
+        assert!(s.read_along.is_empty(), "{closed}");
+    }
+}
+
+/// One that became unread again (at the server, say) and is clicked in the list is still shown in its
+/// window once another is selected, with File › Options' delay too (#3651 review).
+#[test]
+fn a_message_in_its_window_clicked_in_the_list_waits_on() {
+    for delay in [0, 5] {
+        let (mut s, x, y) = two(|x, _| x.unfetched = true);
+        run(&mut s, "file.options", json!({"readDelay": delay}));
+        run(&mut s, "mail.select", json!({"id": y, "open": true}));
+        s.mailbox.message_mut(y).unwrap().read = false;
+        run(&mut s, "mail.select", json!({"id": y}));
+        assert_eq!(s.reads_in_own_windows(), [y], "{delay}");
+        run(&mut s, "mail.select", json!({"ids": []}));
+        s.mailbox.message_mut(x).unwrap().unfetched = false;
+        let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        assert!(read(&s, x), "{delay}");
+    }
+}
+
+/// A message opened that an open window reads too, as another text it waited for is gone, counts once.
+#[test]
+fn one_opened_and_read_with_another_counts_once() {
+    let (mut s, ids) = session(|inbox| {
+        let (x, mut y) = (mail(inbox, 1, FIRST, &[]), mail(inbox, 3, &outlook("Tuesday is fine.", FIRST), &[1, 2]));
+        let mut v = mail(inbox, 2, "More of it.", &[1]);
+        v.unfetched = true;
+        y.in_reply_to = v.message_id.clone();
+        vec![x, v, y, mail(inbox, 9, "Nothing to do with it.", &[])]
+    });
+    let [x, v, y, _] = ids[..] else { panic!("four") };
+    run(&mut s, "mail.select", json!({"id": y, "open": true}));
+    assert!(read(&s, x));
+    assert_eq!(s.reads_in_own_windows(), [y]);
+    s.mailbox.message_mut(x).unwrap().read = false;
+    s.mailbox.messages.remove(&v);
+    s.mailbox_changed();
+    let folder = s.view.folder;
+    assert_eq!((s.rows().len(), s.folder_counts().unread(folder)), (2, 2));
+    run(&mut s, "mail.select", json!({"id": x}));
+    assert!(read(&s, x));
+    assert_eq!(s.folder_counts().unread(folder), 1, "the other one");
+}
+
+/// However many are opened with no window behind them, as an agent may, few wait.
+#[test]
+fn only_so_many_wait() {
+    let (mut s, ids) = session(|inbox| {
+        (1..=60)
+            .map(|n| {
+                let mut m = mail(inbox, n, "To come.", &[]);
+                m.unfetched = true;
+                m
+            })
+            .collect()
+    });
+    ids.iter().for_each(|id| drop(run(&mut s, "mail.select", json!({"id": id, "open": true}))));
+    assert_eq!(s.reads_in_own_windows(), ids[40..]);
 }
 
 #[test]
@@ -496,7 +585,7 @@ fn another_mailbox_starts_afresh() {
     assert!(s.kept_unread.contains(&x));
     let (other, ..) = two(|_, _| {});
     s.replace_mailbox(other.mailbox.clone(), None);
-    assert!(s.kept_unread.is_empty() && s.read_along.is_none());
+    assert!(s.kept_unread.is_empty() && s.read_along.is_empty());
     run(&mut s, "folder.select", json!({"kind": "inbox"}));
     run(&mut s, "mail.select", json!({"id": y}));
     assert!(read(&s, x));
@@ -545,7 +634,7 @@ fn a_command_that_fails_keeps_the_wait() {
     let (mut s, _, y) = two(|x, _| x.unfetched = true);
     run(&mut s, "mail.select", json!({"id": y}));
     let waits = s.read_along.clone();
-    assert_eq!(waits.as_ref().map(|w| w.shown), Some(y));
+    assert_eq!(waits.iter().map(|w| w.shown).collect::<Vec<_>>(), [y]);
     assert!(s.run("mail.select", &json!({"id": 99_999})).is_err());
     assert_eq!(s.read_along, waits);
 }

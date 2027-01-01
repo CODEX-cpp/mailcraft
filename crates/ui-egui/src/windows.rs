@@ -829,10 +829,12 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     Ok(json!({"closed": closed, "open": left}))
 }
 
-/// The session is told when the window of the message it waits to read others with is closed.
+/// The session is told when the window of a message it waits to read others with is closed.
 fn no_longer_read(app: &mut MailApp) {
-    if let Some(id) = app.session.reads_in_own_window().filter(|id| app.windows.of_message(*id).is_none()) {
-        app.session.own_window_closed(id);
+    for id in app.session.reads_in_own_windows() {
+        if app.windows.of_message(id).is_none() {
+            app.session.own_window_closed(id);
+        }
     }
 }
 
@@ -1389,6 +1391,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // The message being written in the window that has the keyboard is the current one (#286).
     compose_window::follow_focus(app, ctx);
     let_go_of_gone(app);
+    // (Here too: with no window left, what follows isn't come to.)
+    no_longer_read(app);
     // A dialog acts on what its module's window shows: gone with it, it has nothing to act on.
     if let Some(DialogOwner::Module(owner)) = dialog_owner(app)
         && !app.windows.open.iter().any(|w| w.id == owner)

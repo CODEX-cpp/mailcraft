@@ -8,6 +8,7 @@
 //! waits for an answer, and one the owner marked unread. A reply leaves out the files and may leave
 //! out the pictures of what it quotes: a message is read with it all the same.
 
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
 use mailcraft_model::shown::ShownBudget;
@@ -29,6 +30,10 @@ const MOST_READ: u64 = 8 << 20;
 #[cfg(not(target_arch = "wasm32"))]
 const LONGEST: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// The most messages that wait for texts at once: more than the window opens windows. (An agent may
+/// open any number, and closes none.)
+const WAITING: usize = 20;
+
 /// The message marked read by opening it, while texts are still to come from the server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Waiting {
@@ -47,22 +52,54 @@ pub(crate) fn read_now(s: &mut Session, id: Id, window: bool) -> Vec<Id> {
     read
 }
 
-/// The earlier messages read with the one opened, now that a text waited for has come from the
-/// server, while that one is still selected and shown, and File › Options still marks it.
+/// The earlier messages read with those opened, now that a text waited for has come from the
+/// server, while the one that carries them is still shown, selected or in a window of its own, and
+/// File › Options still marks it.
 pub(crate) fn arrived(s: &mut Session) -> Vec<Id> {
-    let Some(waiting) = s.read_along.take() else { return Vec::new() };
+    let mut read: Vec<Id> = Vec::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    let started = std::time::Instant::now();
+    for waiting in std::mem::take(&mut s.read_along) {
+        // (Several windows may wait for the same text: the rest is for the next command.)
+        #[cfg(not(target_arch = "wasm32"))]
+        if started.elapsed() >= LONGEST {
+            s.read_along.push(waiting);
+            continue;
+        }
+        for id in arrived_for(s, waiting) {
+            if !read.contains(&id) {
+                read.push(id);
+            }
+        }
+    }
+    read
+}
+
+fn arrived_for(s: &mut Session, waiting: Waiting) -> Vec<Id> {
     let (id, window) = (waiting.shown, waiting.window);
-    let shown = window || s.view.reading_pane != crate::session::Pane::Off;
-    if s.sel.messages != [id] || !shown || !s.prefs.mark_read_on_open || s.mailbox.message(id).is_none() {
+    let shown = window || (s.sel.messages == [id] && s.view.reading_pane != crate::session::Pane::Off);
+    if !shown || !s.prefs.mark_read_on_open || s.mailbox.message(id).is_none() {
         return Vec::new();
     }
     // (Away in the calendar, say, it is looked at when the mail is back in view.)
     let away = !window && s.view.module != crate::session::Module::Mail;
     if away || waiting.texts.iter().all(|x| s.mailbox.message(*x).is_some_and(|m| m.unfetched)) {
-        s.read_along = Some(waiting);
+        s.read_along.push(waiting);
         return Vec::new();
     }
     read_with(s, id, window)
+}
+
+/// Notes what is waited for, the oldest let go of past [`WAITING`].
+fn wait(s: &mut Session, waiting: Waiting) {
+    if let Some(has) = s.read_along.iter_mut().find(|w| w.shown == waiting.shown) {
+        *has = Waiting { window: has.window || waiting.window, ..waiting };
+        return;
+    }
+    if s.read_along.len() >= WAITING {
+        s.read_along.remove(0);
+    }
+    s.read_along.push(waiting);
 }
 
 /// The unread messages of the conversation of `id` that are read with it. Notes those whose text
@@ -76,15 +113,23 @@ fn read_with(s: &mut Session, id: Id, window: bool) -> Vec<Id> {
     let date = shown.date;
     if shown.unfetched {
         // (What it answers may only be known once it is here.)
-        s.read_along = Some(Waiting { shown: id, texts: vec![id], window });
+        wait(s, Waiting { shown: id, texts: vec![id], window });
         return Vec::new();
     }
-    let answers: Vec<String> = shown.references.iter().chain(std::iter::once(&shown.in_reply_to)).cloned().collect();
+    // (The browser has no clock here: the bounds on size are what holds there.)
+    #[cfg(not(target_arch = "wasm32"))]
+    let started = std::time::Instant::now();
+    #[cfg(not(target_arch = "wasm32"))]
+    let out_of_time = || started.elapsed() >= LONGEST;
+    #[cfg(target_arch = "wasm32")]
+    let out_of_time = || false;
+    let answers: HashSet<String> = shown.references.iter().chain(std::iter::once(&shown.in_reply_to)).cloned().collect();
     let conversation = s.conversation(id);
     let earlier: Vec<Id> = conversation
         .iter()
         .rev()
         .copied()
+        .take_while(|_| !out_of_time())
         .filter(|x| *x != id && !s.kept_unread.contains(x))
         .filter(|x| s.mailbox.message(*x).is_some_and(|m| m.date <= date && may_be_read_with(m) && answers.contains(&m.message_id)))
         .take(MOST)
@@ -94,15 +139,8 @@ fn read_with(s: &mut Session, id: Id, window: bool) -> Vec<Id> {
     }
     let texts: Vec<Id> = earlier.iter().copied().filter(|x| s.mailbox.message(*x).is_some_and(|m| m.unfetched)).collect();
     if !texts.is_empty() {
-        s.read_along = Some(Waiting { shown: id, texts, window });
+        wait(s, Waiting { shown: id, texts, window });
     }
-    // (The browser has no clock here: the bounds on size are what holds there.)
-    #[cfg(not(target_arch = "wasm32"))]
-    let started = std::time::Instant::now();
-    #[cfg(not(target_arch = "wasm32"))]
-    let out_of_time = || started.elapsed() >= LONGEST;
-    #[cfg(target_arch = "wasm32")]
-    let out_of_time = || false;
     let mut budget = ShownBudget { work: MOST_READ, out_of_time: &out_of_time };
     let mut left = MOST_READ;
     let Some(page) = whole(s, id, &mut left).and_then(|m| Page::of(&m, &mut budget)) else { return Vec::new() };

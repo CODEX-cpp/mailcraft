@@ -1980,10 +1980,10 @@ pub struct Session {
     /// has done ([`Session::mark_opened`]): selecting is a reading command, so that a click or
     /// an arrow key doesn't copy the mailbox and compare it afterwards.
     pub(crate) opened: Vec<Id>,
-    /// The message just marked read by opening it, while the text of it or of earlier messages of
-    /// its conversation (those here) is still to come from the server
-    /// ([`crate::cmd::read_along::arrived`]).
-    pub(crate) read_along: Option<crate::cmd::read_along::Waiting>,
+    /// The message just marked read by opening it, and those in windows of their own, each while the
+    /// text of it or of earlier messages of its conversation (those here) is still to come from the
+    /// server ([`crate::cmd::read_along::arrived`]).
+    pub(crate) read_along: Vec<crate::cmd::read_along::Waiting>,
     /// The messages marked unread on purpose since the mailbox was opened: only opening them
     /// reads them.
     pub(crate) kept_unread: Arc<HashSet<Id>>,
@@ -2400,7 +2400,7 @@ impl Session {
             unpushed_cache: Default::default(),
             list_builds: 0,
             opened: Vec::new(),
-            read_along: None,
+            read_along: Vec::new(),
             kept_unread: Arc::default(),
             waiting_read: None,
             read_waits: 0,
@@ -3256,7 +3256,15 @@ impl Session {
     /// are carried through it as through any read mark alone ([`Session::list_stands`]).
     /// Otherwise the command's own comparison sees it.
     fn mark_opened_read(&mut self, ids: &[Id], light: bool, counts_before: Option<Arc<crate::counts::FolderCounts>>) {
-        let old: Vec<Arc<Message>> = ids.iter().filter_map(|id| self.mailbox.messages.get(id)).filter(|m| !m.read && !m.draft).cloned().collect();
+        // (Each once: one opened may be read with another's text that just came too.)
+        let mut seen = HashSet::new();
+        let old: Vec<Arc<Message>> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .filter_map(|id| self.mailbox.messages.get(id))
+            .filter(|m| !m.read && !m.draft)
+            .cloned()
+            .collect();
         if old.is_empty() {
             return;
         }
@@ -3301,18 +3309,16 @@ impl Session {
         self.mark_opened_read(&read, true, None);
     }
 
-    /// The message opened in a window of its own that waits for texts from a server, to mark read
-    /// the earlier messages it carries: until [`Session::own_window_closed`].
-    pub fn reads_in_own_window(&self) -> Option<Id> {
-        self.read_along.as_ref().filter(|w| w.window).map(|w| w.shown)
+    /// The messages opened in windows of their own that wait for texts from a server, to mark read
+    /// the earlier messages they carry: until [`Session::own_window_closed`].
+    pub fn reads_in_own_windows(&self) -> Vec<Id> {
+        self.read_along.iter().filter(|w| w.window).map(|w| w.shown).collect()
     }
 
     /// The window of its own that showed message `id` is closed: only the reading pane may show it
-    /// now, and what it waits for ([`Session::reads_in_own_window`]) is marked read only if it does.
+    /// now, and what it waits for ([`Session::reads_in_own_windows`]) is marked read only if it does.
     pub fn own_window_closed(&mut self, id: Id) {
-        if let Some(waiting) = self.read_along.as_mut().filter(|w| w.shown == id) {
-            waiting.window = false;
-        }
+        self.read_along.iter_mut().filter(|w| w.shown == id).for_each(|w| w.window = false);
     }
 
     /// Messages `ids`, waiting since `wait` ([`Session::waiting_read`]), are to be marked read now
@@ -5745,7 +5751,7 @@ impl Session {
         self.kept_for_now.clear();
         self.rules_unread.clear();
         self.kept_unread = Arc::default();
-        self.read_along = None;
+        self.read_along.clear();
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
         }

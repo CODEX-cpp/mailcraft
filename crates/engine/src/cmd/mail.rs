@@ -314,15 +314,20 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     s.opened.clear();
     s.waiting_read = None;
     // (Selected again, or opened in a window of its own by a double click, the message just read
-    // waits for texts to come as it did.)
-    let along = s.read_along.take().filter(|w| s.shown == Some(w.shown) || (w.window && s.sel.messages == [w.shown]));
+    // waits for texts to come as it did; one in a window of its own does whatever is selected.)
+    let now_shown = s.shown;
+    s.read_along.retain(|w| w.window || now_shown == Some(w.shown));
     let Some(unread) = shown_unread(s, open) else {
-        s.read_along = along.map(|w| super::read_along::Waiting { window: w.window || open, ..w });
+        s.read_along.iter_mut().filter(|w| now_shown == Some(w.shown)).for_each(|w| w.window |= open);
         return;
     };
     if open || s.prefs.read_delay == 0 {
-        s.opened = super::read_along::read_now(s, unread, open);
+        // (Shown in a window of its own already, it is there still.)
+        let window = open || s.read_along.iter().any(|w| w.window && w.shown == unread);
+        s.read_along.retain(|w| w.shown != unread);
+        s.opened = super::read_along::read_now(s, unread, window);
     } else {
+        s.read_along.retain(|w| w.window || w.shown != unread);
         wait_to_read(s, unread);
     }
 }
@@ -335,7 +340,7 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
 pub(crate) fn mark_when_shown(s: &mut Session) {
     mark_opened(s, false);
     if let Some(unread) = std::mem::take(&mut s.opened).first().copied() {
-        s.read_along = None;
+        s.read_along.retain(|w| w.window || w.shown != unread);
         wait_to_read(s, unread);
     }
 }
@@ -1073,9 +1078,7 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
 /// its seconds in the reading pane are up (#1757), nor is it read with a reply that carries it.
 fn keep_unread(s: &mut Session, ids: &[Id]) {
     std::sync::Arc::make_mut(&mut s.kept_unread).extend(ids);
-    if s.read_along.as_ref().is_some_and(|w| ids.contains(&w.shown)) {
-        s.read_along = None;
-    }
+    s.read_along.retain(|w| !ids.contains(&w.shown));
     if s.waiting_read.is_some_and(|(id, _)| ids.contains(&id)) {
         s.waiting_read = None;
     }
