@@ -70,6 +70,9 @@ pub(crate) struct Touched {
     /// Of those, the ones whose read mark, flag, answered mark or flag's date it changed, and
     /// which of the four: undone, only those go back, and the others stay as they are by then.
     changed_flags: BTreeMap<Id, [bool; 4]>,
+    /// Of those, the ones it held in the Outbox or let go from there (Send Again): undone, only
+    /// these are let go or held again.
+    changed_hold: BTreeSet<Id>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -256,6 +259,9 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if a.follow_up != b.follow_up {
                     t.follow_up_changed.insert(id);
+                }
+                if a.held != b.held {
+                    t.changed_hold.insert(id);
                 }
                 let flags = [a.read != b.read, a.flag != b.flag, a.answered != b.answered, a.flag_due != b.flag_due];
                 if flags.contains(&true) {
@@ -723,15 +729,22 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     // So is one that may have gone already (#3632), where the step would let it go, make a draft of
-    // it, call it refused, or take it away with what the Outbox says of it. (What the owner did with
-    // it as it is held, a flag, a move, a deletion, is undone and redone as ever; so is the send of
-    // one known not to have gone.)
+    // it, call it refused, or take it away with what the Outbox says of it; and one a server refused
+    // since, which a step that has nothing to do with that would let go. (What the owner did with
+    // it as it is held, a flag, a move, a deletion, is undone and redone as ever; so is Send Again,
+    // while nothing came of it, and the send of one known not to have gone.)
     let deleted_again = |m: &Message| touched.redo && touched.changed_messages.contains(&m.id);
-    let as_doubtful = |before: &Message, m: &Message| before.held == m.held && before.blind_sent == m.blind_sent;
+    let stays_beside = |before: &Message, m: &Message| {
+        let gone = crate::cmd::graph_send::held_as_perhaps_gone(m);
+        let not_its_hold = crate::cmd::graph_send::may_have_gone(m) || !touched.changed_hold.contains(&m.id);
+        before.blind_sent != m.blind_sent || (before.held != m.held && not_its_hold && (gone || !before.draft))
+    };
     let in_doubt = |m: &Message| {
-        crate::cmd::graph_send::held_as_perhaps_gone(m)
-            && now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
-            && out.messages.get(&m.id).map_or(!deleted_again(m), |before| !as_doubtful(before, m))
+        now.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
+            && match out.messages.get(&m.id) {
+                Some(before) => stays_beside(before, m),
+                None => crate::cmd::graph_send::held_as_perhaps_gone(m) && !deleted_again(m),
+            }
     };
     let stay: Vec<Arc<Message>> = now.messages.values().filter(|m| m.sending || in_doubt(m)).cloned().collect();
     // The draft it was sent from doesn't come back beside it either: that would go a second time.
@@ -744,12 +757,14 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         }
     }
     for mut m in stay {
-        // (A flag put on or taken off by the step goes back all the same.)
-        if touched.changed_messages.contains(&m.id)
-            && let Some(before) = out.messages.get(&m.id).filter(|before| (before.flag, before.flag_due) != (m.flag, m.flag_due))
+        // (The read mark, the flag and the answered mark the step changed go back all the same:
+        // `flags_back` takes these, and of the others what is there now.)
+        let marks = |m: &Message| (m.read, m.flag, m.flag_due, m.answered);
+        if touched.changed_flags.contains_key(&m.id)
+            && let Some(before) = out.messages.get(&m.id).filter(|before| marks(before) != marks(&m))
         {
             let m = Arc::make_mut(&mut m);
-            (m.flag, m.flag_due) = (before.flag, before.flag_due);
+            (m.read, m.flag, m.flag_due, m.answered) = marks(before);
         }
         out.messages.insert(m.id, m);
     }

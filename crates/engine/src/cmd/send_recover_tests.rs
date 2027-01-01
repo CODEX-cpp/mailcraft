@@ -442,3 +442,59 @@ fn undo_takes_back_a_flag_put_on_before_the_answer_was_lost() {
         assert_eq!(left_to_send(&s, a).0, [id], "{command}");
     }
 }
+
+/// Send Again undone before anything was sent: the message is held as it was, whoever had a copy of
+/// theirs before, and that they had is kept. Redone, it waits to be sent once more.
+#[test]
+fn undo_holds_a_message_again_that_was_to_be_sent_again() {
+    for had in [&[][..], &["ada@lumen.example".to_string()][..]] {
+        let (mut s, a) = imap();
+        let id = queued(&mut s, a);
+        crate::cmd::graph_send::note_blind_sent(&mut s.mailbox, a, id, had);
+        apply(&mut s, SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() });
+        let held = s.mailbox.message(id).unwrap().held.clone();
+        assert!(!held.is_empty());
+        s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+        for (command, is) in [("edit.undo", held.as_str()), ("edit.redo", ""), ("edit.undo", held.as_str())] {
+            s.run(command, &json!({})).unwrap();
+            let m = s.mailbox.message(id).unwrap();
+            assert_eq!((m.held.as_str(), m.blind_sent.as_slice()), (is, had), "{command} {had:?}");
+            assert_eq!(to_send(&s, a).is_empty(), !is.is_empty(), "{command} {had:?}");
+            assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command} {had:?}");
+        }
+    }
+}
+
+/// What was done with a message before its send came back is undone, and nothing of what the server
+/// said with it: a refused message isn't let go again, nor one that may have gone.
+#[test]
+fn undo_takes_back_the_marks_and_never_what_came_of_the_send() {
+    for refused in [true, false] {
+        for command in ["mail.markUnread", "mail.flag", "mail.categorize"] {
+            let (mut s, a) = imap();
+            let id = queued(&mut s, a);
+            let marks = |s: &Session| {
+                let m = s.mailbox.message(id).unwrap();
+                (m.read, m.flag, m.categories.clone())
+            };
+            let before = marks(&s);
+            let name = s.mailbox.categories[0].name.clone();
+            s.run(command, &json!({"ids": [id], "category": name})).unwrap();
+            let after = marks(&s);
+            assert_ne!(before, after, "{command}");
+            let result = match refused {
+                true => SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() },
+                false => SyncResult { account: a, unsure: vec![id], ..Default::default() },
+            };
+            apply(&mut s, result);
+            let held = s.mailbox.message(id).unwrap().held.clone();
+            assert!(!held.is_empty());
+            for (step, is) in [("edit.undo", &before), ("edit.redo", &after)] {
+                s.run(step, &json!({})).unwrap();
+                assert_eq!(&marks(&s), is, "{command} {step}, refused: {refused}");
+                assert_eq!(s.mailbox.message(id).unwrap().held, held, "{command} {step}, refused: {refused}");
+                assert!(to_send(&s, a).is_empty(), "{command} {step}, refused: {refused}");
+            }
+        }
+    }
+}
