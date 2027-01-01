@@ -8,8 +8,10 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.mailcraft_mobile.Core
@@ -157,7 +159,17 @@ internal interface CalendarBackend {
 
     suspend fun run(command: String, params: String): Outcome
 
-    suspend fun importIcs(name: String, bytes: ByteArray): Outcome
+    /** What the calendar file [name] holds, as the core reads it; nothing of it is brought in. */
+    suspend fun lookAtIcs(name: String, bytes: ByteArray): IcsLook
+
+    suspend fun importIcs(bytes: ByteArray): Outcome
+}
+
+/** What a calendar file another app handed over holds ([name] is made safe to show), or why it can't be read. */
+internal sealed interface IcsLook {
+    data class Holds(val name: String, val events: Int, val tasks: Int) : IcsLook
+
+    data class Refused(val reason: String) : IcsLook
 }
 
 /** What the browse views have of the range: loading, the events, or a failure. */
@@ -224,6 +236,8 @@ internal class CalendarController(
     private val weekStart: () -> DayOfWeek,
     private val now: () -> LocalDateTime,
     private val texts: Texts,
+    /** Waits a moment after one question was answered, so that the tap is not taken for the next one's too. */
+    private val settle: suspend () -> Unit = { delay(SETTLE_MS) },
 ) {
     private val _state = MutableStateFlow(CalendarUiState(anchor = now().toLocalDate(), today = now().toLocalDate()))
     val state: StateFlow<CalendarUiState> = _state
@@ -382,6 +396,10 @@ internal class CalendarController(
                 deleteParams(ask.detail.id, ask.occurrence.takeIf { occurrenceOnly }, send),
                 done = CalendarPage.Browse,
             )
+            is Ask.Import -> scope.launch {
+                report(backend.importIcs(ask.bytes), editor = false)
+                refresh()
+            }
         }
     }
 
@@ -397,13 +415,24 @@ internal class CalendarController(
         _state.update { it.copy(ask = Ask.Delete(detail, occurrence)) }
     }
 
-    /** An .ics file the owner opened: its events go into the calendar. */
-    fun importIcs(name: String, bytes: ByteArray) {
-        scope.launch {
-            val outcome = backend.importIcs(name, bytes)
-            report(outcome, editor = false)
-            refresh()
+    /**
+     * A calendar file another app handed over: the owner is asked first ([Ask.Import]), told what it
+     * holds, and nothing of it is brought in without a yes. Returns once the question is up; while
+     * another is, this one waits for it to be answered, and never takes its place under a finger.
+     */
+    suspend fun askImport(name: String, bytes: ByteArray) {
+        val ask = when (val look = backend.lookAtIcs(name, bytes)) {
+            is IcsLook.Refused -> return report(look.reason)
+            is IcsLook.Holds -> Ask.Import(look, bytes)
         }
+        if (ask.holds.events == 0 && ask.holds.tasks == 0) return report(importedNote(0, 0, texts))
+        do {
+            if (_state.value.ask != null) {
+                _state.first { it.ask == null }
+                settle()
+            }
+            val free = _state.value
+        } while (free.ask != null || !_state.compareAndSet(free, free.copy(ask = ask)))
     }
 
     private fun run(command: String, params: String, done: CalendarPage?) {
@@ -456,6 +485,8 @@ internal class CalendarController(
         }
     }
 }
+
+private const val SETTLE_MS = 500L
 
 /** The Rust core as the controller's backend. */
 internal class CoreCalendarBackend(private val core: Core, private val texts: Texts) : CalendarBackend {
@@ -551,9 +582,15 @@ internal class CoreCalendarBackend(private val core: Core, private val texts: Te
         Outcome.Refused(reasonOf(e) ?: texts.t("That could not be done."))
     }
 
-    override suspend fun importIcs(name: String, bytes: ByteArray): Outcome = try {
-        val said = core.execute("file.import", fileImportParams(name, bytes))
-        Outcome.Done(importedNote(said, texts))
+    override suspend fun lookAtIcs(name: String, bytes: ByteArray): IcsLook = try {
+        core.calendarFile(name, bytes).let { IcsLook.Holds(it.name, it.events.toInt(), it.tasks.toInt()) }
+    } catch (_: CoreException) {
+        IcsLook.Refused(texts.t("That file could not be read as a calendar."))
+    }
+
+    override suspend fun importIcs(bytes: ByteArray): Outcome = try {
+        val done = core.importCalendarFile(bytes)
+        Outcome.Done(importedNote(done.events.toInt(), done.tasks.toInt(), texts))
     } catch (e: CoreException) {
         Outcome.Refused(reasonOf(e) ?: texts.t("That file could not be read as a calendar."))
     }

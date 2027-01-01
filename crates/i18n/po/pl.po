@@ -9539,14 +9539,14 @@ msgstr "Ignoruj słowa zawierające cyfry"
 msgid "Illustrations"
 msgstr "Ilustracje"
 
-#. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "Importuj"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import Calendar File"
 msgstr "Importuj plik kalendarza"
@@ -9629,8 +9629,8 @@ msgstr "Importuj klucz OpenPGP"
 msgid "Import an OpenPGP key (.asc)…"
 msgstr "Importuj klucz OpenPGP (.asc)…"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import the appointments and tasks in {name} into your calendar?"
 msgstr "Zaimportować terminy i zadania z pliku {name} do kalendarza?"
@@ -35328,7 +35328,7 @@ msgstr[1] "{n} pobrane obrazy są przechowywane na tym telefonie ({size})."
 msgstr[2] "{n} pobranych obrazów jest przechowywanych na tym telefonie ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -36254,8 +36254,8 @@ msgstr[0] "{n} pozostaje na tym komputerze"
 msgstr[1] "{n} pozostają na tym komputerze"
 msgstr[2] "{n} pozostaje na tym komputerze"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"

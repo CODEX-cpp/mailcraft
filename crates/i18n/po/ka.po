@@ -9519,14 +9519,14 @@ msgstr "ციფრების შემცველი სიტყვებ�
 msgid "Illustrations"
 msgstr "ილუსტრაციები"
 
-#. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "იმპორტი"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import Calendar File"
 msgstr "კალენდრის ფაილის იმპორტი"
@@ -9609,8 +9609,8 @@ msgstr "OpenPGP გასაღების იმპორტი"
 msgid "Import an OpenPGP key (.asc)…"
 msgstr "OpenPGP გასაღების იმპორტი (.asc)…"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import the appointments and tasks in {name} into your calendar?"
 msgstr "გსურთ ფაილში {name} არსებული ჩანაწერებისა და დავალებების იმპორტი თქვენს კალენდარში?"
@@ -35208,7 +35208,7 @@ msgstr[0] "ჩამოტვირთული სურათები ({n}) �
 msgstr[1] "ჩამოტვირთული სურათები ({n}) ამ ტელეფონზე ინახება ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -36035,8 +36035,8 @@ msgid_plural "{n} stay on this computer"
 msgstr[0] "ამ კომპიუტერზე რჩება: {n}"
 msgstr[1] "ამ კომპიუტერზე რჩება: {n}"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"

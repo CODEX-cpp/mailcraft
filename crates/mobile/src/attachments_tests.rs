@@ -279,3 +279,24 @@ fn a_row_is_judged_on_the_whole_name_and_the_type() {
         "{listed:?}"
     );
 }
+
+#[test]
+fn a_file_from_another_app_says_what_it_holds_and_adds_nothing_until_it_is_imported() {
+    let two = ICS.replace(
+        "END:VCALENDAR",
+        "BEGIN:VEVENT\r\nUID:two@example.org\r\nDTSTART:20261021T100000Z\r\nSUMMARY:Review\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:three@example.org\r\nSUMMARY:Water the plants\r\nEND:VTODO\r\nEND:VCALENDAR",
+    );
+    let (core, _) = core_with(vec![], FakePlatform::new());
+    let before = held(&core);
+    let file = block_on(core.calendar_file("../plans\u{202e}.ics".into(), two.clone().into_bytes())).unwrap();
+    assert_eq!((file.name.as_str(), file.events, file.tasks), ("plans_.ics", 2, 1));
+    assert_eq!(held(&core), before, "nothing is added by looking");
+    assert_eq!(block_on(core.calendar_file(String::new(), two.clone().into_bytes())).unwrap().name, "calendar.ics");
+    let done = block_on(core.import_calendar_file(two.into_bytes())).unwrap();
+    assert_eq!((done.events, done.tasks), (2, 1));
+    // What isn't a calendar by its own bytes is refused by both.
+    for not in [b"BEGIN:VCARD\r\nFN:Ada\r\nEND:VCARD\r\n".to_vec(), b"{}".to_vec(), Vec::new(), vec![b' '; 9 << 20]] {
+        assert!(matches!(block_on(core.calendar_file("a.ics".into(), not.clone())), Err(CoreError::BadRequest { .. })));
+        assert!(matches!(block_on(core.import_calendar_file(not)), Err(CoreError::BadRequest { .. })));
+    }
+}

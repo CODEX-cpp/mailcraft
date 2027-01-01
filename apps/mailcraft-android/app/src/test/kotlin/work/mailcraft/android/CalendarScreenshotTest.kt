@@ -91,6 +91,16 @@ class PhoneCalendarScreenshotTest {
         2f,
         CalendarShots.state(CalendarMode.Agenda, page = CalendarPage.Editor(CalendarShots.draft)),
     )
+
+    /** A calendar file another app handed over: the question before any of it is added. */
+    private fun importing() = CalendarShots.state(CalendarMode.Agenda)
+        .copy(ask = Ask.Import(IcsLook.Holds("Garden club 2027.ics", events = 12, tasks = 1), ByteArray(0)))
+
+    @Test
+    fun importLight100() = shoot("calendar_phone_import_light_100", false, 1f, importing())
+
+    @Test
+    fun importDark200() = shoot("calendar_phone_import_dark_200", true, 2f, importing())
 }
 
 /** The same on a tablet. */

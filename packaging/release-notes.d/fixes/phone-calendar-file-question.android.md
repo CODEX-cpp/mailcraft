@@ -1,0 +1,1 @@
+- A calendar file that another app opens with MailCraft is no longer added at once. MailCraft asks first, and says what the file is called and how many events and tasks it holds.

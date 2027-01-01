@@ -131,7 +131,7 @@ mod tests;
 mod zone_tests;
 
 pub use accounts::{Permission, PermissionOutcome, PermissionState, SignInOutcome};
-pub use attachments::{AttachmentCheck, AttachmentFile, CalendarImported, OpenVerdict, attachment_check};
+pub use attachments::{AttachmentCheck, AttachmentFile, CalendarFile, CalendarImported, OpenVerdict, attachment_check};
 pub use compose::{
     ComposeFile, ComposeFormat, ComposeKind, ComposeParagraph, ComposePicture, ComposeSpan, ComposeStart, ComposeView, FromChoice, ListMark,
     RecipientLine, RecipientRecord, SentRecord, SuggestionRecord,

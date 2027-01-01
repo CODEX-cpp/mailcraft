@@ -487,6 +487,21 @@ pub fn count_messages(name: &str, bytes: &[u8]) -> Option<usize> {
     }
 }
 
+/// A calendar file, as [`import`] reads one.
+fn read_calendar(s: &Session, bytes: &[u8]) -> mailcraft_ical::IcsFile {
+    // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+    let whole = mailcraft_charset::fold::mended(bytes);
+    // (Times in a zone become the times of the zone the calendar is shown in.)
+    mailcraft_ical::parse(&String::from_utf8_lossy(&whole), &crate::cmd::remote::offset_of(s))
+}
+
+/// How many events and tasks a calendar file holds, as [`import`] would take them (for a question
+/// asked before an import).
+pub fn count_calendar(s: &Session, bytes: &[u8]) -> (usize, usize) {
+    let file = read_calendar(s, bytes);
+    (file.events.len(), file.tasks.len())
+}
+
 /// The kind of account the folder an import was meant for belongs to, as the log names it (#1401).
 fn kind_name(kind: AccountKind) -> &'static str {
     match kind {
@@ -585,11 +600,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             put_mail(s, name, format, folder, messages, NotIn::default(), |_| ())
         }
         Format::Ics => {
-            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
-            let whole = mailcraft_charset::fold::mended(bytes);
-            let text = String::from_utf8_lossy(&whole);
-            // (Times in a zone become the times of the zone the calendar is shown in.)
-            let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
+            let file = read_calendar(s, bytes);
             if file.events.is_empty() && file.tasks.is_empty() {
                 return Err(failed!("{name} has no events or tasks", name));
             }

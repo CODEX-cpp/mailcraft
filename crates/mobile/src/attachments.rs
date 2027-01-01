@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::fetch_api::in_opening;
 use crate::message::sniff;
+use crate::text::count_of;
 use crate::{Core, CoreError};
 
 /// The most bytes of one attachment handed over: the desktop's cap for one file.
@@ -82,6 +83,16 @@ pub struct AttachmentFile {
 /// What a calendar file brought in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarImported {
+    pub events: u32,
+    pub tasks: u32,
+}
+
+/// What a calendar file from another app holds, for the question the owner is asked before any of it
+/// is brought in.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CalendarFile {
+    /// The name the other app gave it, made safe to show.
+    pub name: String,
     pub events: u32,
     pub tasks: u32,
 }
@@ -240,6 +251,23 @@ impl Core {
             import_calendar(s, &file.bytes)
         })
         .await
+    }
+
+    /// What the calendar file another app handed over holds (`name` is what that app calls it).
+    /// Nothing is brought in: the owner is asked first, with this.
+    pub async fn calendar_file(&self, name: String, bytes: Vec<u8>) -> Result<CalendarFile, CoreError> {
+        refuse_unless_calendar(&bytes)?;
+        self.call_holding(bytes.len(), move |s| {
+            let (events, tasks) = mailcraft_engine::io::count_calendar(s, &bytes);
+            Ok(CalendarFile { name: opening::file_name_or(tail(&name, LOOKED_AT), CALENDAR_NAME), events: count_of(events), tasks: count_of(tasks) })
+        })
+        .await
+    }
+
+    /// Brings a calendar file's events and tasks into the calendar, the owner having said yes to
+    /// what [`Core::calendar_file`] said of these very bytes.
+    pub async fn import_calendar_file(&self, bytes: Vec<u8>) -> Result<CalendarImported, CoreError> {
+        self.call_holding(bytes.len(), move |s| import_calendar(s, &bytes)).await
     }
 }
 

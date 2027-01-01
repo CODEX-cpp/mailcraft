@@ -472,7 +472,7 @@ private const val DEFAULT_COUNT = 10
 
 // ---- Questions ----------------------------------------------------------------------------------
 
-/** What the owner is asked before a command that makes a server write to people. */
+/** What the owner is asked ([Ask]). */
 @Composable
 internal fun AskDialog(texts: Texts, ask: Ask, actions: CalendarActions) {
     val (title, buttons) = when (ask) {
@@ -488,12 +488,19 @@ internal fun AskDialog(texts: Texts, ask: Ask, actions: CalendarActions) {
             emptyList()
         }
         is Ask.Delete -> deleteChoices(texts, ask, actions)
+        is Ask.Import -> texts.t("Import Calendar File") to
+            listOf(texts.t("Import") to { actions.onAnswerAsk(null, false) })
     }
     AlertDialog(
         onDismissRequest = actions.onCancelAsk,
         title = { Text(title) },
         text = {
             Column {
+                if (ask is Ask.Import) {
+                    val question = texts.t("Import the appointments and tasks in {name} into your calendar?")
+                    Text(question.replace("{name}", ask.holds.name))
+                    Text(importCounts(ask.holds, texts), modifier = Modifier.padding(vertical = Small))
+                }
                 buttons.forEach { (label, action) ->
                     TextButton(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) }
                 }
