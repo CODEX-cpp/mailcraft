@@ -251,7 +251,7 @@ impl MailApp {
 
     /// What is kept in memory for accounts that are gone from the open mailbox is forgotten.
     pub(crate) fn forget_gone_sign_ins(&mut self) {
-        let here: HashSet<Id> = self.session.mailbox.accounts.iter().map(|a| a.id).collect();
+        let here: HashSet<Id> = self.session.mailbox.each_account().map(|a| a.id).collect();
         self.forget_kept(&Whose::AllBut(&here));
     }
 
@@ -261,7 +261,7 @@ impl MailApp {
     pub(crate) fn forget_changed_sign_in(&mut self, before: &Account) {
         let id = Some(before.id);
         let with_it = |a: &&Account| a.shared_of == id || a.archive_of == id;
-        let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(with_it).map(|a| a.id).collect();
+        let mut whose: HashSet<Id> = self.session.mailbox.each_account().filter(with_it).map(|a| a.id).collect();
         whose.insert(before.id);
         self.forget_kept(&Whose::SignIns(&whose));
         if !self.session.mailbox.account(before.id).is_some_and(|now| Self::outgoing_sign_in_stays(before, now)) {

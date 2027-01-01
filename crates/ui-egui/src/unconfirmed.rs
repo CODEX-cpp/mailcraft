@@ -237,7 +237,7 @@ impl MailApp {
         let mut accounts = mb.accounts_in_order();
         // (An online archive is reached at its listed owner's server: any other that says it is
         // one reaches its own, and is shown.)
-        accounts.extend(mb.accounts.iter().filter(|a| a.is_archive() && mb.archive_owner(a.id).is_none()));
+        accounts.extend(mb.each_account().filter(|a| a.is_archive() && mb.archive_owner(a.id).is_none()));
         accounts.into_iter().filter(|a| a.kind.has_server()).map(line).collect()
     }
 

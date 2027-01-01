@@ -104,7 +104,7 @@ impl MailApp {
         let Some(store) = self.services.secrets.clone() else { return };
         // (Two accounts that could have made one old entry: it is neither's.)
         let mut made_by = std::collections::HashMap::<String, usize>::new();
-        for old in self.session.mailbox.accounts.iter().filter_map(|a| mailcraft_host::secrets::nameless_secret_key("password", a)) {
+        for old in self.session.mailbox.each_account().filter_map(|a| mailcraft_host::secrets::nameless_secret_key("password", a)) {
             let made_by = made_by.entry(old).or_default();
             *made_by = made_by.saturating_add(1);
         }

@@ -4072,7 +4072,7 @@ impl MailApp {
         let composing = windows::compose_window::pane_compose(self).is_some();
         // The accounts as they are, to be compared with what the command makes of them: whatever
         // changes one, and however its params spell it, is seen.
-        let accounts = (self.session.openings(), self.session.mailbox.accounts.clone());
+        let accounts = (self.session.openings(), self.session.mailbox.each_account().cloned().collect::<Vec<_>>());
         if let Some(r) = self.through_saver(id, &params) {
             return r;
         }
