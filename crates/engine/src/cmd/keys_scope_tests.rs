@@ -435,13 +435,12 @@ fn a_key_for_the_owners_own_address_alone_waits_for_their_word() {
 }
 
 /// What the owner is asked about an agent's import says of every key and address what the import
-/// then does: whether it is trusted, and which becomes the owner's own encryption key. Every kind of
-/// file, with each address given and with none, on an empty store and on one where the owner has
-/// vouched for some of the keys.
+/// then does: trusted is only one the owner vouched for already. Every kind of file, with each address
+/// given and with none, on an empty store and on one where the owner has vouched for some of the keys.
 #[test]
 fn the_question_says_of_every_key_what_the_import_does() {
     let files: [&[u8]; 8] = [MAYA_CERT, OWNER_CERT, &cy_cert(), THREE_PEM.as_bytes(), MAYA_ASC, OWNER_ASC, CY_ASC.as_bytes(), THREE_ASC.as_bytes()];
-    let (mut trusted, mut own, mut not) = (0, 0, 0);
+    let (mut trusted, mut not) = (0, 0);
     for (n, file) in files.iter().enumerate() {
         for only in [None, Some(CY), Some(MAYA), Some(OWNER)] {
             for vouched in [None, Some(MAYA), Some(OWNER)] {
@@ -460,6 +459,7 @@ fn the_question_says_of_every_key_what_the_import_does() {
                 let vouched_before: Vec<(String, String)> = (s.mailbox.public_keys.iter())
                     .flat_map(|(a, keys)| keys.iter().filter(|k| k.is_owners()).map(move |k| (a.to_string(), k.fingerprint.clone())))
                     .collect();
+                s.agent = Some(crate::agent::Class::ALL.to_vec());
                 let asked = crate::agent::describe(&s, "keys.import", &params);
                 let Ok(answer) = s.run("keys.import", &params) else {
                     assert!(asked.contains("none of its keys is for an address"), "file {n}: {asked}");
@@ -469,28 +469,19 @@ fn the_question_says_of_every_key_what_the_import_does() {
                 for e in entries {
                     let address = e["address"].as_str().unwrap();
                     let digits = crate::digital_signature::fingerprint_digits(e["fingerprint"].as_str().unwrap());
-                    let trust = match (e["confirmed"].as_bool().unwrap(), address == OWNER) {
-                        (true, true) => "trusted, and becomes your own encryption key",
-                        (true, false) if vouched_before.iter().any(|(a, f)| a == address && f != e["fingerprint"].as_str().unwrap()) => {
-                            "trusted, IN PLACE OF one you vouched for"
-                        }
-                        (true, false) => "trusted",
-                        (false, _) => "not trusted",
-                    };
+                    let before = vouched_before.iter().any(|(a, f)| a == address && f == e["fingerprint"].as_str().unwrap());
+                    assert_eq!(e["confirmed"], before, "file {n}, {only:?}, {vouched:?}: {address}");
+                    let trust = if before { "trusted already" } else { "not trusted until you confirm it" };
                     let said =
                         format!("\u{201c}{address}\u{201d} ({} key …{}, {trust})", e["format"].as_str().unwrap(), &digits[digits.len() - 16..]);
                     assert!(asked.contains(&said), "file {n}, {only:?}, {vouched:?}: {said:?} isn't in {asked:?}");
-                    match trust {
-                        "trusted" | "trusted, IN PLACE OF one you vouched for" => trusted += 1,
-                        "not trusted" => not += 1,
-                        _ => own += 1,
-                    }
+                    *(if before { &mut trusted } else { &mut not }) += 1;
                 }
                 assert_eq!(asked.matches(" key …").count(), entries.len(), "every key and address, each once: {asked}");
             }
         }
     }
-    assert!(trusted > 0 && own > 0 && not > 0, "{trusted} {own} {not}");
+    assert!(trusted > 0 && not > 0, "{trusted} {not}");
 }
 
 /// The certificates of one address in a file (a renewed one with the one before), not the owner's,
@@ -551,21 +542,60 @@ fn a_key_for_an_alias_of_the_owners_waits_for_their_word() {
     }
 }
 
-/// An agent's import that makes a key the owner's own is asked about in the window each time,
-/// whatever it was allowed in advance; any other import is a change of settings as before.
+/// An import by an agent, whatever it was allowed, or by a script on the control channel is never the owner's
+/// word: with the address given too the key waits for Confirm address, beside or in place of none; the owner's
+/// own import is their word as it was.
 #[test]
-fn an_agent_never_sets_the_owners_own_key_without_their_yes() {
-    use crate::agent::{Access, Class, Verdict, check, classify};
-    let (s, _) = session();
-    let own = |address: &str| json!({"data": CY_CERT_B64, "address": address});
-    for address in [OWNER.to_string(), format!(" {} ", OWNER.to_uppercase())] {
-        assert_eq!(classify(&s, "keys.import", &own(&address)), Access::Asked(Class::Settings), "{address}");
-        assert!(matches!(check(&s, "keys.import", &own(&address), &Class::ALL), Verdict::Ask(Class::Settings, _)), "{address}");
+fn only_the_owners_import_says_whose_a_key_is() {
+    use crate::agent::{Access, Class, classify};
+    for address in [OWNER, MAYA] {
+        let data = if address == OWNER { OWNER_CERT } else { MAYA_CERT };
+        let params = json!({"data": STANDARD.encode(data), "address": format!(" {} ", address.to_uppercase())});
+        let alone = json!({"data": STANDARD.encode(data)});
+        for (agent, driven) in [(Some(Class::ALL.to_vec()), false), (None, true)] {
+            for params in [&params, &alone] {
+                let (mut s, _) = session();
+                assert_eq!(classify(&s, "keys.import", params), Access::Owner(Class::Settings));
+                (s.agent, s.driven) = (agent.clone(), driven);
+                let v = s.run("keys.import", params).unwrap();
+                assert_eq!(v["imported"][0]["confirmed"], false, "{address}");
+                assert!(v["note"].as_str().unwrap().contains("Confirm address"), "{v}");
+                let kept = s.mailbox.public_keys.of(address)[0].clone();
+                assert_eq!(kept.source, KeySource::Unconfirmed, "{address}");
+                (s.agent, s.driven) = (None, false);
+                confirm(&mut s, address, kept.format, &kept.fingerprint);
+                assert!(s.mailbox.public_keys.of(address)[0].vouched(address == OWNER), "{address}: by the owner's word");
+            }
+        }
+        let (mut s, _) = session();
+        let v = s.run("keys.import", &params).unwrap();
+        assert!(v["imported"][0]["confirmed"] == true && v.get("note").is_none(), "{v}");
     }
-    for other in [own(MAYA), json!({"data": CY_CERT_B64})] {
-        assert_eq!(classify(&s, "keys.import", &other), Access::Owner(Class::Settings));
-        assert_eq!(check(&s, "keys.import", &other, &[Class::Settings]), Verdict::Run);
-    }
+}
+
+/// Nor does an agent's or a script's import of a key kept already change which of two the owner vouched for
+/// is used.
+#[test]
+fn a_scripts_import_again_doesnt_choose_between_the_owners_keys() {
+    let (mut s, a) = session();
+    let given = |key: &[u8]| json!({"data": STANDARD.encode(key), "address": MAYA});
+    s.clock.now = Some(NOW - 200);
+    s.run("keys.import", &given(MAYA_ASC)).unwrap();
+    s.clock.now = Some(NOW - 100);
+    s.run("keys.import", &given(&other_maya())).unwrap();
+    let used = |s: &mut Session| {
+        let will = encrypted_to(s, a, MAYA);
+        let Will::Encrypted { to, .. } = &will else { panic!("{will:?}") };
+        to.recipients[0].fingerprint.clone()
+    };
+    let newer = used(&mut s);
+    (s.driven, s.clock.now) = (true, Some(NOW));
+    let v = s.run("keys.import", &given(MAYA_ASC)).unwrap();
+    assert_eq!(v["imported"][0]["confirmed"], true, "still theirs");
+    s.driven = false;
+    assert_eq!(used(&mut s), newer);
+    s.run("keys.import", &given(MAYA_ASC)).unwrap();
+    assert_ne!(used(&mut s), newer, "the owner's own does");
 }
 
 /// `der` as a PEM certificate.
@@ -896,19 +926,21 @@ fn other_maya() -> Vec<u8> {
 }
 
 /// An agent, whatever it was allowed in advance, neither puts a key in the place of one the owner vouched
-/// for nor takes that one away without their yes in the window.
+/// for, nor takes that one away without their yes in the window.
 #[test]
 fn an_agent_never_replaces_a_key_the_owner_vouched_for_without_their_yes() {
-    use crate::agent::{Access, Class, classify, describe};
-    let (mut s, _) = session();
-    let other = json!({"data": STANDARD.encode(other_maya()), "address": MAYA});
-    assert_eq!(classify(&s, "keys.import", &other), Access::Owner(Class::Settings), "nothing to take the place of");
+    use crate::agent::{Access, Class, classify};
+    let (mut s, a) = session();
     import(&mut s, MAYA_CERT);
-    assert_eq!(classify(&s, "keys.import", &other), Access::Asked(Class::Settings));
-    assert!(describe(&s, "keys.import", &other).contains("IN PLACE OF"), "{}", describe(&s, "keys.import", &other));
-    // (With no address given it only waits beside it.)
-    assert_eq!(classify(&s, "keys.import", &json!({"data": STANDARD.encode(other_maya())})), Access::Owner(Class::Settings));
     let fingerprint = s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone();
+    // One it brings only waits beside it.
+    s.agent = Some(Class::ALL.to_vec());
+    s.run("keys.import", &json!({"data": STANDARD.encode(other_maya()), "address": MAYA})).unwrap();
+    s.agent = None;
+    assert_eq!(s.mailbox.public_keys.of(MAYA).len(), 2);
+    let will = encrypted_to(&mut s, a, MAYA);
+    let Will::Encrypted { to, .. } = &will else { panic!("{will:?}") };
+    assert_eq!(to.recipients[0].fingerprint, fingerprint);
     let remove = json!({"address": MAYA.to_uppercase(), "fingerprint": fingerprint.to_lowercase()});
     assert_eq!(classify(&s, "keys.remove", &remove), Access::Asked(Class::Settings));
     kept_as(&mut s, MAYA, "unconfirmed");
@@ -1172,6 +1204,36 @@ fn only_the_owners_undo_and_redo_bring_back_their_word_for_a_key() {
             assert_eq!(classify(&s, back, &json!({})), Access::Owner(Class::Settings), "{case}");
             assert!(crate::agent::describe(&s, back, &json!({})).contains("Public keys"), "{case}");
         }
+    }
+}
+
+/// Nor does a step say it again where it doesn't count today: for an address that is the owner's own by now, or
+/// beside a Verified mark, either of which may be taken away later.
+#[test]
+fn a_word_for_a_key_that_doesnt_count_today_is_the_owners_to_bring_back_too() {
+    use crate::agent::{Access, classify};
+    for (case, step) in [("alias", "edit.undo"), ("verified", "edit.redo")] {
+        let (mut s, a) = session();
+        if case == "alias" {
+            collect_maya_cert(&mut s);
+            confirm(&mut s, MAYA, SignatureFormat::Smime, &"BB".repeat(32));
+            s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": MAYA}]})).unwrap();
+            s.run("keys.remove", &json!({"address": MAYA, "fingerprint": "BB".repeat(32)})).unwrap();
+        } else {
+            collect_maya_pgp(&mut s);
+            let pgp = s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone();
+            confirm(&mut s, MAYA, SignatureFormat::OpenPgp, &pgp);
+            s.run("edit.undo", &json!({})).unwrap();
+            assert!(s.mailbox.public_keys.set_verified(MAYA, &pgp, true));
+        }
+        let word = |s: &Session| s.mailbox.public_keys.of(MAYA).iter().any(|k| k.source == KeySource::Imported);
+        assert_eq!(classify(&s, step, &json!({})), Access::Never, "{case}");
+        s.driven = true;
+        let refused = s.run(step, &json!({})).unwrap_err().to_string();
+        assert!(refused.contains("whose a Public key is") && !word(&s), "{case}: {refused}");
+        s.driven = false;
+        s.run(step, &json!({})).unwrap();
+        assert!(word(&s), "{case}: the owner's own");
     }
 }
 

@@ -195,7 +195,7 @@ pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> boo
 const OWN_KEY_KEPT: Duration = Duration::from_secs(300);
 /// How long a look for it that found none is kept (#2222).
 const NOT_FOUND_KEPT: Duration = Duration::from_secs(60);
-/// How long an answer is waited for: past it there is no own key, until the look ends after all.
+/// How long an answer is waited for: past it there is no own key at that address, until the look ends after all.
 const LOOK_LASTS: Duration = Duration::from_secs(120);
 
 /// What looking for the owner's own key does ([`own_key`]).
@@ -205,12 +205,31 @@ type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, Stri
 struct Known {
     format: SignatureFormat,
     address: String,
-    /// Since when an answer is waited for.
-    asked: Option<Instant>,
-    /// Whether the look for it is going on.
-    looking: bool,
+    /// Since when a look for it is going on.
+    looking: Option<Instant>,
     /// What the last one came to, and when.
     found: Option<(Instant, Result<Vec<u8>, String>)>,
+}
+
+/// A look going on: whatever way it ends, a panic included, what it came to is kept and the window drawn.
+struct Going {
+    known: Arc<Mutex<Vec<Known>>>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    format: SignatureFormat,
+    address: String,
+    found: Result<Vec<u8>, String>,
+}
+
+impl Drop for Going {
+    fn drop(&mut self) {
+        let found = std::mem::replace(&mut self.found, Err(String::new()));
+        if let Ok(mut known) = self.known.lock()
+            && let Some(k) = known.iter_mut().find(|k| k.format == self.format && k.address == self.address)
+        {
+            (k.looking, k.found) = (None, Some((Instant::now(), found)));
+        }
+        (self.wake)();
+    }
 }
 
 /// Keeps a draft that is to be Encrypted Encrypted (#30 part 7): to the owner's own key alone, with
@@ -236,17 +255,17 @@ impl DraftSealer {
 
     /// The owner's own key in `format` for `address`, or why there is none, from a look a while ago;
     /// `None` while it is being looked for, for as long as [`LOOK_LASTS`]. One kept a while is looked for
-    /// again meanwhile. One look at a time in each form: a store that never answers holds one thread.
+    /// again meanwhile. One look at a time for each address and form, so that only one that was looked for is
+    /// ever not found: a store that never answers holds a thread for each of the owner's accounts.
     fn key(&self, format: SignatureFormat, address: &str, now: i64) -> Option<Result<Vec<u8>, String>> {
         let mut known = self.known.lock().ok()?;
         let at = match known.iter().position(|k| k.format == format && k.address == address) {
             Some(at) => at,
             None => {
-                known.push(Known { format, address: address.to_string(), asked: None, looking: false, found: None });
+                known.push(Known { format, address: address.to_string(), looking: None, found: None });
                 known.len().saturating_sub(1)
             }
         };
-        let busy = known.iter().any(|k| k.format == format && k.looking);
         let k = known.get_mut(at)?;
         let kept = |found: &Result<Vec<u8>, String>| if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT };
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
@@ -259,25 +278,20 @@ impl DraftSealer {
         if fresh {
             return answer;
         }
-        if !busy {
-            (k.looking, k.asked) = (true, Some(Instant::now()));
+        let since = k.looking.unwrap_or_else(Instant::now);
+        if k.looking.is_none() {
+            k.looking = Some(since);
             let (known, look, wake, address) = (self.known.clone(), self.look, self.wake.clone(), address.to_string());
             let looking = std::thread::Builder::new().name("own-key".into()).spawn(move || {
-                let found = look(format, &address, None, now);
-                if let Ok(mut known) = known.lock()
-                    && let Some(k) = known.iter_mut().find(|k| k.format == format && k.address == address)
-                {
-                    (k.asked, k.looking, k.found) = (None, false, Some((Instant::now(), found)));
-                }
-                wake();
+                let mut going = Going { known, wake, format, address, found: Err("the look for your own key broke off".into()) };
+                going.found = look(format, &going.address, None, now);
             });
             if let Err(e) = looking {
                 log::warn!("no thread to look for your own key on: {e}");
-                (k.looking, k.found) = (false, Some((Instant::now(), Err(e.to_string()))));
+                (k.looking, k.found) = (None, Some((Instant::now(), Err(e.to_string()))));
             }
         }
-        let waited = k.asked.get_or_insert_with(Instant::now).elapsed();
-        answer.or_else(|| (waited >= self.lasts).then(|| Err("your own key wasn't found in time".to_string())))
+        answer.or_else(|| (since.elapsed() >= self.lasts).then(|| Err("your own key wasn't found in time".to_string())))
     }
 }
 

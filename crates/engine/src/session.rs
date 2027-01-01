@@ -6228,9 +6228,10 @@ impl Session {
         }
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) would leave a Public key vouched for that
-    /// isn't now, whatever of the step does it: the owner's word, which nobody else gives. Worked out
-    /// as the undo would, on a copy, as for [`Session::undo_takes`].
+    /// Whether undoing the last step (or redoing, `redo`) would bring back the owner's word for a Public
+    /// key, which nobody else gives: say again where it came from, though its address is one it doesn't
+    /// count for today or the key is Verified too, or leave it vouched for when it isn't now, whatever of
+    /// the step does that. Worked out as the undo would, on a copy, as for [`Session::undo_takes`].
     pub fn undo_vouches(&self, redo: bool) -> bool {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
         let now = self.as_run_finds();
@@ -6240,7 +6241,9 @@ impl Session {
         back.public_keys.iter().any(|(at, keys)| {
             keys.iter().any(|k| {
                 let same = |n: &&PublicKey| n.format == k.format && n.fingerprint == k.fingerprint;
-                vouched(&back, at, k) && !now.public_keys.of(at).iter().find(same).is_some_and(|n| vouched(&now, at, n))
+                let today = now.public_keys.of(at).iter().find(same);
+                (k.source.is_owners_word() && today.is_none_or(|n| n.source != k.source))
+                    || (vouched(&back, at, k) && !today.is_some_and(|n| vouched(&now, at, n)))
             })
         })
     }

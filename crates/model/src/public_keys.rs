@@ -86,6 +86,11 @@ impl KeySource {
         }
     }
 
+    /// Whether it is the owner's word, given in any version, that the key is its address's.
+    pub fn is_owners_word(self) -> bool {
+        self.is_imported() || self == KeySource::Chosen
+    }
+
     /// Whether the owner imported it as the key of its address.
     fn is_imported(self) -> bool {
         matches!(self, KeySource::Imported | KeySource::Own)
@@ -125,7 +130,7 @@ pub struct PublicKey {
 impl PublicKey {
     /// Whether the owner vouched for it: Verified, imported for its address, or chosen.
     pub fn is_owners(&self) -> bool {
-        self.verified || self.source.is_imported() || self.source == KeySource::Chosen
+        self.verified || self.source.is_owners_word()
     }
 
     /// Whether the owner vouched for it as the key of its address, which is one of `own` theirs or

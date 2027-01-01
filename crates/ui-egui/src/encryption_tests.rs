@@ -359,6 +359,50 @@ fn the_line_says_that_the_owners_own_key_is_being_looked_up() {
     assert!(app.status_msg.as_ref().is_some_and(|(said, _)| said.contains("being looked up")), "{:?}", app.status_msg);
 }
 
+/// The owner has no key of their own, and the message isn't drawn (the Calendar is in front): the background save
+/// that waits for the look comes as soon as it has ended or is given up on, not five minutes later, when what was
+/// found is too old again and a new look begins.
+#[test]
+fn a_message_that_isnt_drawn_is_saved_once_the_look_for_the_owners_own_key_is_over() {
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
+    /// A look that takes so many seconds, found none, and holds for two minutes, as the host's does.
+    struct Takes(i64, std::sync::Mutex<Option<i64>>);
+    impl Sealer for Takes {
+        fn seal(&self, form: SignatureFormat, address: &str, _: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
+            Err(if self.finds_own_key(form, address, now) == OwnKey::LookingUp { NotSealed::LookingUp } else { "none found".into() })
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, now: i64) -> OwnKey {
+            let mut began = self.1.lock().unwrap();
+            if began.is_none_or(|at| now - at >= self.0 + 120) {
+                *began = Some(now);
+            }
+            if began.is_some_and(|at| now - at < self.0) { OwnKey::LookingUp } else { OwnKey::NotFound }
+        }
+    }
+    for lasts in [1, 120] {
+        let mut app = app();
+        app.run("view.calendar", json!({})).unwrap();
+        app.session.sealer = Some(std::sync::Arc::new(Takes(lasts, Default::default())));
+        app.session.compose.as_mut().unwrap().dirty = true;
+        let ctx = egui::Context::default();
+        let tried_again = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let asked = tried_again.clone();
+        ctx.set_request_repaint_callback(move |i| {
+            asked.fetch_or(i.delay == std::time::Duration::from_secs(10), std::sync::atomic::Ordering::SeqCst);
+        });
+        let saved = |app: &mut MailApp, secs: i64| {
+            app.session.clock.now = Some(NOW + secs);
+            app.draft_autosave_tick(&ctx);
+            app.session.mailbox.messages.values().any(|m| m.draft && m.subject == "Rota")
+        };
+        assert!(!saved(&mut app, 0) && !saved(&mut app, 300), "{lasts}: the look begins");
+        assert!(tried_again.load(std::sync::atomic::Ordering::SeqCst), "{lasts}: the window draws itself again");
+        assert!(lasts == 1 || !saved(&mut app, 300 + lasts - 1), "{lasts}: still looking");
+        assert!(saved(&mut app, 300 + lasts), "{lasts}: over");
+        assert!(!app.session.compose.as_ref().unwrap().dirty, "{lasts}");
+    }
+}
+
 /// A key the owner said was Kit's by mistake, and undid: no Redo of a script's says it again, by the command or
 /// by keys it injects. The owner's own Ctrl+Y does.
 #[test]

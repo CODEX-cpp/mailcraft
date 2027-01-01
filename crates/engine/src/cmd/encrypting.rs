@@ -594,6 +594,16 @@ pub fn looking_up(s: &Session, account: &Account) -> bool {
     s.sealer.as_ref().is_some_and(|host| forms(account).map(|f| host.finds_own_key(f, &address, s.now())).contains(&OwnKey::LookingUp))
 }
 
+/// Whether saving the message `compose` as a draft would be refused for now because the host is still
+/// looking for the owner's own key ([`seal_draft`]); asking has it look.
+pub fn save_waits(s: &Session, compose: u64) -> bool {
+    let Some(c) = s.composing_by_id(compose).filter(|c| keeps_draft_here(s, c)) else { return false };
+    let (Some(host), Some(account)) = (&s.sealer, s.mailbox.account(c.account).or(s.mailbox.default_account())) else { return false };
+    let address = account.email.trim().to_lowercase();
+    let known = forms(account).map(|f| host.finds_own_key(f, &address, s.now()));
+    known.contains(&OwnKey::LookingUp) && !known.contains(&OwnKey::Found)
+}
+
 /// Why a draft kept Encrypted can't be opened to edit yet.
 pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted";
 

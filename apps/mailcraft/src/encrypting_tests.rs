@@ -508,28 +508,63 @@ fn the_owners_own_key_is_looked_up_without_keeping_the_window_waiting() {
 }
 
 /// A store that never answers: past a limit there is no own key, so that the owner is asked and told what to do,
-/// and no other look in that form is begun beside the one that hangs.
+/// and no other look for that address is begun beside the one that hangs.
 #[test]
 fn a_look_that_never_ends_is_given_up_on_and_not_repeated() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
-    static LOOKS: AtomicUsize = AtomicUsize::new(0);
     fn hangs(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
-        LOOKS.fetch_add(1, Ordering::SeqCst);
         std::thread::sleep(std::time::Duration::from_secs(600));
         Err("too late".into())
     }
     let form = SignatureFormat::Smime;
-    let mut sealer = crate::encrypting::DraftSealer::looking_with(hangs, Arc::new(|| {}));
+    // (Each look holds the wake from before its thread runs: how many are going on.)
+    let wake = Arc::new(|| {});
+    let mut sealer = crate::encrypting::DraftSealer::looking_with(hangs, wake.clone());
+    let looks = || Arc::strong_count(&wake) - 2;
     assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+    assert_eq!(looks(), 1);
     sealer.lasts = std::time::Duration::ZERO;
-    for address in ["ada@example.org", "ada@example.org", "office@example.org"] {
-        assert_eq!(sealer.finds_own_key(form, address, NOW), OwnKey::NotFound, "{address}");
-        assert!(sealer.seal(form, address, b"x", NOW).is_err());
+    for _ in 0..3 {
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
+        assert!(sealer.seal(form, "ada@example.org", b"x", NOW).is_err());
     }
-    while LOOKS.load(Ordering::SeqCst) == 0 {
-        std::thread::yield_now();
+    assert_eq!(looks(), 1);
+}
+
+/// A look for one address that hangs says nothing of another's: that one is looked for itself.
+#[test]
+fn only_an_address_looked_for_is_not_found() {
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
+    fn adas_hangs(_: SignatureFormat, address: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        if address == "ada@example.org" {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        }
+        Err(format!("none for {address}"))
     }
-    assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let woken = std::sync::Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(adas_hangs, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::Smime;
+    for address in ["ada@example.org", "office@example.org"] {
+        assert_eq!(sealer.finds_own_key(form, address, NOW), OwnKey::LookingUp, "{address}");
+    }
+    wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the other address was looked for");
+    assert_eq!(sealer.seal(form, "office@example.org", b"x", NOW), Err(NotSealed::from("none for office@example.org")));
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+}
+
+/// A look that breaks off has ended: no own key, and the window is told, rather than waited for.
+#[test]
+fn a_look_that_breaks_off_has_ended() {
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    fn breaks(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        panic!("a look that breaks off, for a test")
+    }
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let woken = std::sync::Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(breaks, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::OpenPgp;
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+    wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the window is told");
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
 }

@@ -1044,12 +1044,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
-        // Which key the owner's own copies are Encrypted to is theirs to say, each time.
-        // Nor does an agent have a key take the place of one the owner vouched for, by bringing
-        // another or by taking that one away, without their yes.
-        "keys.import" if crate::cmd::keys::makes_own_key(s, params) || crate::cmd::keys::replaces_key(s, params) => {
-            return Access::Asked(Class::Settings);
-        }
+        // An agent has no other key take the place of one the owner vouched for, by taking that one
+        // away, without their yes. (One it imports is never vouched for, so none does that way.)
         "keys.remove" if crate::cmd::keys::removes_vouched(s, params) => return Access::Asked(Class::Settings),
         _ => {}
     }
@@ -3342,7 +3338,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                             let fp = crate::digital_signature::fingerprint_digits(&k.fingerprint);
                             let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
                             // (Every address, whole, and whether the key is trusted for it: the yes
-                            // has later mail to it Encrypted to that key.)
+                            // to the import never is the owner's word for that.)
                             format!("\u{201c}{}\u{201d} ({} key …{tail}, {})", plain(&k.address), k.format, k.trust())
                         })
                         .collect();
