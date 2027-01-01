@@ -10,8 +10,11 @@
 //!    an ordinary Send/Receive; the switch waits, offline included, and happens with the first
 //!    answer after one that left nothing waiting. Nothing is ever pushed by the switch itself.
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
-//!    file, with the date in its name, as one file that holds everything (`store::save_single`).
-//!    Nothing is changed unless that worked.
+//!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
+//!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
+//!    content beside it). Nothing is changed unless that worked: one that would lack anything a
+//!    message keeps on disk isn't written, nor one file larger than MailCraft reads ([`TOO_LARGE`]).
+//!    A copy the window had written while the mailbox changed is written again.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
 //!    through Graph; nothing is told to any server. The Return times of snoozed mail are kept for
@@ -134,7 +137,7 @@ fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
     }
     let (target, copy) = prepare_backup(s, account)?;
     let from = s.path.clone().unwrap_or_default();
-    crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
+    crate::store::save_copy(&from, &target, &copy).map_err(|e| if e == TOO_LARGE { fail(TOO_LARGE) } else { fail(copy_failed(&e)) })?;
     Ok(target.to_string_lossy().into_owned())
 }
 
@@ -158,6 +161,20 @@ pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, M
     }
     Ok((target, copy))
 }
+
+/// The copy for `account` couldn't be written: a switch that had waited for its IMAP server doesn't go
+/// on waiting for it, as the server isn't why. Its owner is asked again.
+pub fn call_off(s: &mut Session, account: Id) {
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && a.graph_switch == GraphSwitch::Switching
+    {
+        a.graph_switch = GraphSwitch::NotAsked;
+        s.mailbox_changed();
+    }
+}
+
+/// Why nothing changed, when the mailbox is more than the copy, one file, holds.
+pub const TOO_LARGE: &str = "your mailbox is too large for the copy that is saved first, so nothing was changed";
 
 /// Why nothing changed, when the copy couldn't be written.
 pub fn copy_failed(why: &str) -> String {

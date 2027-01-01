@@ -417,6 +417,157 @@ fn a_copy_that_cant_be_written_leaves_the_account_on_imap() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The mailbox changes, as when its owner flags another message.
+fn change(h: &mut Harness<'static, MailApp>) {
+    let id = h.state().session.mailbox.messages.values().find(|m| m.flag == mailcraft_model::FlagStatus::None).unwrap().id;
+    h.state_mut().execute("mail.flag", json!({"id": id})).unwrap();
+}
+
+/// The host is done with the copy it was asked for: where it is, and the mailbox in it.
+fn written(pending: &Done) -> (std::path::PathBuf, mailcraft_model::Mailbox) {
+    let (path, mailbox, tx) = pending.lock().unwrap().take().expect("a copy is being written");
+    mailcraft_engine::store::save_single(&path, &mailbox).unwrap();
+    tx.send(Ok(())).unwrap();
+    (path, mailbox)
+}
+
+/// What changed while the copy was written isn't in it: it is written again, over the first, before
+/// the switch (#3336 review).
+#[test]
+fn a_mailbox_that_changed_while_its_copy_was_written_is_copied_again() {
+    let (mut app, account, dir) = app("copy-changed");
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    change(&mut h);
+    let (first, _) = written(&pending);
+    h.run_steps(4);
+    assert!(h.state().session.mailbox.account(account).unwrap().on_imap_with_microsoft(), "the copy is out of date");
+    assert!(says(&h, "Saving a copy of your mailbox before the switch…"));
+    // (A page closed meanwhile stays closed.)
+    h.state_mut().set_dialog(None);
+    change(&mut h);
+    let _ = written(&pending);
+    h.run_steps(4);
+    assert_eq!(page(&h), None);
+    let now = h.state().session.mailbox.messages.clone();
+    let (last, copy) = written(&pending);
+    assert!(last == first && copy.messages == now);
+    h.run_steps(6);
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().kind, AccountKind::Microsoft);
+    assert!(status(&h).contains("mailbox (backup 2026-10-14).mailcraft"), "{}", status(&h));
+    assert!(!dir.join("mailbox (backup 2026-10-14, 2).mailcraft").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_mailbox_that_never_rests_is_not_copied_for_ever() {
+    let (mut app, account, dir) = app("copy-restless");
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    let mut copies = 0;
+    while pending.lock().unwrap().is_some() && copies < 20 {
+        change(&mut h);
+        let _ = written(&pending);
+        copies += 1;
+        h.run_steps(4);
+    }
+    assert_eq!(copies, 3);
+    assert_eq!(page(&h), None);
+    let a = h.state().session.mailbox.account(account).unwrap();
+    assert_eq!((a.on_imap_with_microsoft(), a.graph_switch), (true, GraphSwitch::NotAsked));
+    assert_eq!(
+        status(&h),
+        "owner@contoso.example couldn't switch to Microsoft Graph: your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+    );
+    // Asked for again, it goes on once the mailbox rests.
+    h.state_mut().switch_to_graph(account, "switch").unwrap();
+    let _ = written(&pending);
+    h.run_steps(6);
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().kind, AccountKind::Microsoft);
+    assert!(!dir.join("mailbox (backup 2026-10-14, 2).mailcraft").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What came to wait for the IMAP server while the copy was written goes there before the next one.
+#[test]
+fn what_waits_since_the_copy_was_begun_goes_to_the_server_before_the_next() {
+    let (mut app, account, dir) = app("copy-waits");
+    app.services.sync = Some(Box::new(|req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    let session = &mut h.state_mut().session;
+    let outbox = session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let id = session.mailbox.add_message(Message { account, folder: outbox, subject: "On its way".into(), ..Default::default() }).unwrap();
+    session.mailbox_changed();
+    let (first, _) = written(&pending);
+    h.run_steps(6);
+    assert!(pending.lock().unwrap().is_none(), "not while something waits");
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().graph_switch, GraphSwitch::Switching);
+    // Sent: the switch goes on by itself.
+    let session = &mut h.state_mut().session;
+    session.mailbox.messages.remove(&id);
+    session.mailbox_changed();
+    h.run_steps(6);
+    assert_eq!(written(&pending).0, first);
+    h.run_steps(6);
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().kind, AccountKind::Microsoft);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_mailbox_too_large_for_the_copy_says_so_plainly() {
+    let (mut app, account, dir) = app("copy-large");
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    let (_, _, tx) = pending.lock().unwrap().take().unwrap();
+    tx.send(Err(mailcraft_engine::cmd::graph_switch::TOO_LARGE.into())).unwrap();
+    h.run_steps(6);
+    assert!(h.state().session.mailbox.account(account).unwrap().on_imap_with_microsoft());
+    assert_eq!(
+        status(&h),
+        "owner@contoso.example couldn't switch to Microsoft Graph: your mailbox is too large for the copy that is saved first, so nothing was changed"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One that had waited for its server isn't left waiting for it: the server was reached (#3336 review).
+#[test]
+fn a_copy_that_cant_be_written_ends_a_switch_that_waited() {
+    let (mut app, account, dir) = app("copy-fails-waited");
+    app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+    app.services.sync = Some(Box::new(|req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    h.run_steps(4);
+    let (_, _, tx) = pending.lock().unwrap().take().expect("nothing waits any more: it goes ahead by itself");
+    tx.send(Err("part of the message \"Figures\" can't be read".into())).unwrap();
+    h.run_steps(6);
+    assert!(status(&h).contains("part of the message \"Figures\" can't be read"), "{}", status(&h));
+    assert_eq!(page(&h), None);
+    let a = h.state().session.mailbox.account(account).unwrap();
+    assert_eq!((a.on_imap_with_microsoft(), a.graph_switch), (true, GraphSwitch::NotAsked));
+    // The next Send/Receive doesn't write another; asked for by its owner, it is the first question.
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    h.run_steps(6);
+    assert!(pending.lock().unwrap().is_none());
+    h.state_mut().execute("ui.graphSwitch", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(!super::waiting_wording("owner@contoso.example", 0).iter().any(|line| says(&h, line)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A run whose mail came a piece at a time, as every run of the desktop host's does, ended
 /// without a word in the log that the mail didn't come: it did, before the job's own answer.
 #[test]

@@ -34064,6 +34064,18 @@ msgstr "furnizorul de identitate nu oferă ce s-a cerut: verificați domeniile s
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresele furnizorului de identitate trebuie să înceapă cu https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "cutia poștală este prea mare pentru copia care se salvează întâi, așa că nu s-a schimbat nimic"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "cutia poștală s-a tot schimbat în timp ce se salva copia, așa că contul rămâne pe IMAP. Încercați din nou într-un moment mai liniștit"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

@@ -33918,6 +33918,18 @@ msgstr "ID プロバイダーが要求されたものを提供しません。OAu
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID プロバイダーのアドレスは https:// で始まる必要があります"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "メールボックスが大きすぎて、最初に保存するコピーを作成できないため、何も変更されていません"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "コピーの保存中もメールボックスが変更され続けたため、アカウントは IMAP のままです。変更の少ないときにもう一度お試しください"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
