@@ -172,7 +172,24 @@ pub fn shown(address: &str) -> String {
 /// [`shown`] of the whole address, for a question that must not cut it. `None` for what is no
 /// address, or is longer before the @ than is read here.
 pub fn shown_whole(address: &str) -> Option<String> {
-    (address.chars().count() <= MAX_READ).then(|| shown_to(address, usize::MAX)).flatten()
+    let shown = (address.chars().count() <= MAX_READ).then(|| shown_to(address, usize::MAX)).flatten()?;
+    let (local, domain) = shown.rsplit_once('@')?;
+    Some(format!("{}@{domain}", told_apart(local)))
+}
+
+/// The part before the @ with each letter that is drawn like a Latin one (`а`, Cyrillic) written as
+/// its code, when it stands among Latin ones or the whole part is made of such. (`иван` stays a word.)
+fn told_apart(local: &str) -> String {
+    // (A Latin letter with an accent is seen to have it.)
+    let accented = |c: char| ('\u{c0}'..='\u{24f}').contains(&c);
+    let passes =
+        |c: char| !c.is_ascii() && !accented(c) && matches!(skeleton(c.encode_utf8(&mut [0; 4])).as_str(), s if !s.is_empty() && s.is_ascii());
+    let strange = |c: &char| !c.is_ascii() && c.is_alphanumeric();
+    // (The codes [`shown_local`] wrote are no letters of the address; one only makes this stricter.)
+    if !local.chars().any(|c| c.is_ascii_alphabetic()) && !local.chars().filter(strange).all(passes) {
+        return local.to_string();
+    }
+    local.chars().map(|c| if passes(c) { format!("<U+{:04X}>", u32::from(c)) } else { c.to_string() }).collect()
 }
 
 fn shown_to(address: &str, most: usize) -> Option<String> {

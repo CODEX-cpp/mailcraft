@@ -378,6 +378,14 @@ impl Contact {
         (self.by_agent, self.owner_addresses, self.doubted) = (true, Some(owners), doubted);
     }
 
+    /// [`Contact::mark_by_agent`] of one that came unmarked with a mailbox an agent opened: it may
+    /// well be the owner's, and nobody noted whose. What it tells is in doubt.
+    pub fn mark_opened(&mut self, old: Option<&Contact>) {
+        let doubt = if self.by_agent { Vec::new() } else { self.addresses_with_name() };
+        self.mark_by_agent(old);
+        self.doubted.extend(doubt.into_iter().filter(|(address, _)| !address.is_empty()));
+    }
+
     /// The owner made the contact their own: nothing of it is an agent's any more.
     pub fn confirm(&mut self) {
         (self.by_agent, self.owner_addresses, self.doubted) = (false, None, Vec::new());
