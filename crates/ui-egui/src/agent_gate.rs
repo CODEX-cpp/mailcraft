@@ -157,7 +157,10 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
             queue(app, req, id, params, (Class::Send, what), allow, warnings)
         }
         Verdict::Refuse(why) => err(why),
-        Verdict::Ask(class, what) => queue(app, req, id, params, (class, what), allow, warnings),
+        Verdict::Ask(class, what) => match crate::agent_takes::no_side(app, id, &params) {
+            Some(why) => err(why),
+            None => queue(app, req, id, params, (class, what), allow, warnings),
+        },
     }
 }
 

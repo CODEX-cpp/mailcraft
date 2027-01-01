@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a window's command takes when an agent's call names nothing: the first account that signs
-//! in with Microsoft, the meeting selected, the message being read or its sender. It is put in the call before the
+//! in with Microsoft, the meeting selected, the message being read or its sender, and the side a switch goes to. It is put in the call before the
 //! owner is asked, so that the question names it and the yes is for it, whatever is first or
 //! selected by then.
 
-use mailcraft_engine::p;
+use mailcraft_engine::{agent::switch, p};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -48,7 +48,48 @@ pub(crate) fn named(app: &MailApp, id: &str, mut params: Value) -> Value {
     {
         fields.insert(key.into(), taken);
     }
+    if params.get("value").is_none_or(Value::is_null)
+        && is_switch(app, id)
+        && let Some(on) = side(app, id).or_else(|| switch::side(&app.session, id, &params))
+        && let Some(fields) = params.as_object_mut()
+    {
+        fields.insert("value".into(), json!(on));
+    }
     params
+}
+
+/// Why the owner isn't asked about a switch whose call doesn't say to which side, which
+/// [`named`] couldn't tell either.
+pub(crate) fn no_side(app: &MailApp, id: &str, params: &Value) -> Option<String> {
+    (is_switch(app, id) && !params.get("value").is_some_and(Value::is_boolean))
+        .then(|| format!("`{id}` needs a `value`, true or false: the owner is asked about the one or the other"))
+}
+
+fn is_switch(app: &MailApp, id: &str) -> bool {
+    let doc = app.session.registry.get(id).map(|c| c.params);
+    doc.or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.3)).is_some_and(switch::is)
+}
+
+/// The side a window's own switch goes to without a `value`.
+fn side(app: &MailApp, id: &str) -> Option<bool> {
+    let ui = &app.ui;
+    let now = match id {
+        "ui.rememberSignIn" => ui.remember_sign_in,
+        "ui.downloadPicturesAutomatically" => ui.download_pictures,
+        "ui.downloadPicturesFromContacts" => ui.download_pictures_from_contacts,
+        "ui.keepPictures" => ui.keep_pictures,
+        "ui.senderImages" => ui.sender_images,
+        "ui.privateTitles" => ui.private_titles,
+        "ui.closeToTray" => ui.close_to_tray,
+        "ui.dockBadge" => ui.dock_badge,
+        "ui.repliesInWindow" => ui.replies_in_window,
+        "ui.attachmentPictures" => ui.attachment_pictures,
+        "ui.removeTrackingCodes" => ui.remove_tracking_codes,
+        "ui.updateCheck" => ui.update_check == crate::updates::UpdateCheck::On,
+        "ui.updateInstall" => ui.update_install,
+        _ => return None,
+    };
+    Some(!now)
 }
 
 /// The param that names it, and what the command takes without it, as the command finds it.

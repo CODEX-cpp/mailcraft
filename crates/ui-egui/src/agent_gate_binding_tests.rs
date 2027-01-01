@@ -358,7 +358,12 @@ fn rows(a: &MailApp) -> Vec<(String, String, Setup)> {
     let mut rows: Vec<(String, String, Setup)> = ROWS.iter().map(|(id, p, s)| (id.to_string(), p.to_string(), *s)).collect();
     for c in a.session.registry.all() {
         if c.id.starts_with("calendar.") && agent::access(c.id) == Some(Access::Safe) && !rows.iter().any(|r| r.0 == c.id) {
-            rows.push((c.id.to_string(), r#"{"send": true}"#.to_string(), Setup::None));
+            let params = match c.id {
+                "calendar.categorize" => r#"{"send": true, "category": "Travel"}"#,
+                "calendar.showCalendar" => r#"{"send": true, "id": $calendar}"#,
+                _ => r#"{"send": true}"#,
+            };
+            rows.push((c.id.to_string(), params.to_string(), Setup::None));
         }
     }
     rows
@@ -1345,6 +1350,7 @@ const TAKES: &[(&str, &str)] = &[
     ("people.edit", "Qcontact"),
     ("calendar.new", "calendar \u{201c}Calendar\u{201d}"),
     ("calendar.newMeeting", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.categorize", "Qevent"),
     ("calendar.edit", "Qevent"),
     ("calendar.move", "Qevent"),
     ("calendar.respond", "Qevent"),
@@ -1375,6 +1381,88 @@ fn named_things(a: &mut MailApp, i: &Ids) {
     (c.first, c.last, c.display_name) = ("Qcontact".into(), String::new(), String::new());
     mb.task_mut(i.task).unwrap().title = "Qtask".into();
     mb.event_mut(i.event).unwrap().title = "Qevent".into();
+}
+
+/// To which side a question says a switch goes.
+fn said_side(what: &str) -> Option<bool> {
+    let says = |words: &[&str]| words.iter().any(|w| what.contains(w));
+    match (says(&["switched on", "switch on", "put the category"]), says(&["switched off", "switch off", "turn Sign off", "take the category"])) {
+        (on, off) if on != off => Some(on),
+        _ => None,
+    }
+}
+
+/// Every command that is asked about and that its documentation lets switch to the other side: its
+/// question says which side that is, and once it is there, the other one.
+#[test]
+fn a_question_says_to_which_side_a_switch_goes() {
+    let (mut wrong, mut seen) = (Vec::new(), BTreeSet::new());
+    for (id, text, setup) in rows(&app()) {
+        let mut a = app();
+        let doc = a.session.registry.get(&id).map(|c| c.params).or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.3)).unwrap();
+        if !agent::switch::is(doc) || !seen.insert(id.clone()) {
+            continue;
+        }
+        let i = ids(&a);
+        for (command, p) in [("tasks.select", i.task), ("calendar.select", i.event)] {
+            a.execute(command, json!({"id": p})).unwrap();
+        }
+        set_up(&mut a, setup, &i);
+        let mut call = params(&text.replace("$folder", "1"), &i);
+        call.as_object_mut().unwrap().remove("value");
+        let (now, _rx) = agent(&mut a, &id, call.clone());
+        let Some(asked) = a.asking.pop_front() else {
+            wrong.push(format!("{id}: not asked, answered {now:?}"));
+            continue;
+        };
+        let side = said_side(&asked.what);
+        // As the command reads it: switched there, the other side is next. (Two that this copy and
+        // the sample's calendar refuse are put there by hand.)
+        let on = side == Some(true);
+        call["value"] = json!(on);
+        let set = match id.as_str() {
+            "ui.updateInstall" => Ok(json!(a.ui.update_install = on)),
+            "calendar.teamsMeeting" => Ok(json!(a.session.mailbox.event_mut(i.event).unwrap().online = on.then(Default::default))),
+            _ => a.execute(&id, call.clone()),
+        };
+        call.as_object_mut().unwrap().remove("value");
+        let _ = agent(&mut a, &id, call);
+        let next = a.asking.pop_front().map(|q| q.what);
+        // (Signing a message again, and taking a category off, need no yes.)
+        let other =
+            next.as_deref().and_then(said_side).or(matches!(id.as_str(), "compose.sign" | "mail.categorize" | "people.categorize").then_some(!on));
+        if side.is_none() || set.is_err() || other != Some(!on) {
+            wrong.push(format!("{id}: asked {:?}, set {set:?}, then {next:?}", asked.what));
+        }
+    }
+    assert!(seen.len() > 20, "{seen:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The yes is for the side the question said, also when the owner has switched it there meanwhile.
+#[test]
+fn a_switch_goes_to_the_side_the_owner_was_asked_about() {
+    for id in ["ui.downloadPicturesAutomatically", "ui.rememberSignIn", "calendar.deleteAnsweredRequests"] {
+        let mut a = app();
+        let (_, rx) = agent(&mut a, id, json!({}));
+        let side = said_side(&a.asking.front().unwrap().what).unwrap();
+        a.execute(id, json!({"value": side})).unwrap();
+        answer(&mut a, true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true, "{id}");
+        let _ = agent(&mut a, id, json!({}));
+        assert_eq!(said_side(&a.asking.front().unwrap().what), Some(!side), "{id}: it is where the owner said");
+    }
+}
+
+/// One whose side nobody can tell, or whose `value` is no side, is not asked about.
+#[test]
+fn a_switch_without_a_side_is_refused() {
+    for value in ["on", "false"] {
+        let mut a = app();
+        let (now, _rx) = agent(&mut a, "ui.keepPictures", json!({"value": value}));
+        assert!(a.asking.is_empty());
+        assert!(now.unwrap()["error"].as_str().unwrap().contains("needs a `value`"));
+    }
 }
 
 /// Every command that is asked about, of the window and of the engine, run without what it is about:
