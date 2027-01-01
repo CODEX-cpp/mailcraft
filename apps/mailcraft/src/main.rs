@@ -111,6 +111,7 @@ mod launch;
 #[cfg(test)]
 mod listed_twice_flow;
 mod logging;
+mod loopback;
 #[cfg(test)]
 mod loopback_limit_tests;
 #[cfg(target_os = "macos")]

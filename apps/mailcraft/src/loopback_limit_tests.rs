@@ -1,70 +1,129 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Unauthenticated loopback clients cannot occupy an unbounded number of workers.
+//! Loopback clients without the key cannot occupy an unbounded number of workers, nor keep the
+//! owner's own connections out: the real control port and the real hand-over.
 
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-const PENDING_LIMIT: usize = 32;
+use serde_json::{Value, json};
 
-fn idle_clients(port: u16) -> Vec<TcpStream> {
-    let clients: Vec<_> = (0..PENDING_LIMIT).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();
-    std::thread::sleep(Duration::from_millis(500));
-    clients
+use crate::control_server::serve_on;
+use crate::single_instance::{Guard, Start, start, start_within};
+
+/// More idle connections than a listener has places.
+const IDLE: usize = 40;
+const KEY: &str = "synthetic-key";
+
+fn connect(port: u16) -> TcpStream {
+    let client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    client
 }
 
-fn closed_by_server(mut client: TcpStream) -> bool {
-    client.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-    match client.read(&mut [0]) {
+fn closed_by_server(client: &mut TcpStream) -> bool {
+    match client.read(&mut [0; 64]) {
         Ok(0) => true,
-        Err(error) if error.kind() == ErrorKind::ConnectionReset => true,
-        _ => false,
+        Err(error) => matches!(error.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted),
+        // (A refusal, and then the end.)
+        Ok(_) => closed_by_server(client),
     }
 }
 
-fn answered_after_a_slot_frees(port: u16) -> bool {
-    for _ in 0..20 {
-        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        client.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
-        if client.write_all(b"{}\n").is_ok() && matches!(client.read(&mut [0; 1]), Ok(1)) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    false
-}
-
-#[test]
-fn control_server_rejects_clients_beyond_its_pending_limit() {
+fn control() -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    let _requests = crate::control_server::serve_on(listener, egui::Context::default(), "synthetic-key".into(), Duration::from_secs(30), false);
-    let mut idle = idle_clients(port);
-    let extra = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    assert!(closed_by_server(extra), "excess control client stayed connected");
-    drop(idle.pop());
-    assert!(answered_after_a_slot_frees(port), "control listener did not reuse a freed slot");
+    let requests = serve_on(listener, egui::Context::default(), KEY.into(), Duration::from_secs(30), false);
+    std::thread::spawn(move || {
+        for request in requests {
+            let _ = request.reply.send(json!({"ok": true, "result": {}}));
+        }
+    });
+    port
+}
+
+fn ask(client: &mut TcpStream) -> Value {
+    writeln!(client, "{}", json!({"id": 1, "key": KEY, "method": "mailbox.inspect"})).unwrap();
+    let mut answer = String::new();
+    let _ = BufReader::new(client).read_line(&mut answer);
+    serde_json::from_str(&answer).unwrap_or_default()
+}
+
+/// A window on a mailbox of its own, and the port it listens on.
+fn window(name: &str) -> (PathBuf, Guard, u16) {
+    let folder = std::env::temp_dir().join(format!("mailcraft-loopback-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let mailbox = folder.join("synthetic.mailcraft");
+    let Start::First(guard, _) = start(&mailbox, &[]) else { panic!("could not start the synthetic mailbox instance") };
+    let port = told_port(&mailbox);
+    (mailbox, guard, port)
+}
+
+fn told_port(mailbox: &Path) -> u16 {
+    let info: Value = serde_json::from_slice(&std::fs::read(mailbox.with_file_name("synthetic.mailcraft.instance")).unwrap()).unwrap();
+    u16::try_from(info["port"].as_u64().unwrap()).unwrap()
 }
 
 #[test]
-fn single_instance_rejects_clients_beyond_its_pending_limit() {
-    let folder = std::env::temp_dir().join(format!("mailcraft-pending-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let mailbox = folder.join("synthetic.mailcraft");
-    let crate::single_instance::Start::First(guard, _) = crate::single_instance::start(&mailbox, &[]) else {
-        panic!("could not start the synthetic mailbox instance");
+fn the_control_port_sends_the_longest_idle_away_and_serves_the_owner() {
+    let port = control();
+    // The owner's own, which has shown the key: it keeps its place whatever comes after it.
+    let mut owner = connect(port);
+    assert_eq!(ask(&mut owner)["ok"], true);
+    let mut idle: Vec<_> = (0..IDLE).map(|_| connect(port)).collect();
+    assert!(closed_by_server(&mut idle[0]), "the longest idle one stayed");
+    assert_eq!(ask(&mut connect(port))["ok"], true, "a new connection with the key is served");
+    assert_eq!(ask(&mut owner)["ok"], true, "the owner's first connection is still there");
+}
+
+#[test]
+fn a_later_start_gets_through_idle_connections_that_keep_coming_back() {
+    let (mailbox, guard, port) = window("idle");
+    let stop = Arc::new(AtomicBool::new(false));
+    // Somebody without the key who holds more connections than there are places, and opens one again
+    // whenever one is closed.
+    let crowd = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let mut idle: Vec<TcpStream> = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                idle.retain(|c| {
+                    let _ = c.set_nonblocking(true);
+                    let mut c = c;
+                    matches!(c.read(&mut [0; 64]), Err(e) if e.kind() == ErrorKind::WouldBlock)
+                });
+                while idle.len() < IDLE {
+                    idle.push(TcpStream::connect(("127.0.0.1", port)).unwrap());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
     };
-    let info: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("synthetic.mailcraft.instance")).unwrap()).unwrap();
-    let port = u16::try_from(info["port"].as_u64().unwrap()).unwrap();
-    let mut idle = idle_clients(port);
-    let extra = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let closed = closed_by_server(extra);
-    drop(idle.pop());
-    let answered = answered_after_a_slot_frees(port);
+    std::thread::sleep(Duration::from_millis(300));
+    let link = "mailto:maya@lumen.example";
+    let started = start_within(&mailbox, &[link.into()], Duration::from_secs(4));
+    stop.store(true, Ordering::Relaxed);
+    crowd.join().unwrap();
+    assert!(matches!(started, Start::Handed), "the later start did not get through");
+    assert_eq!(guard.handed_over().map(|h| h.open), Some(vec![link.to_string()]));
     guard.close();
-    drop(guard);
-    std::fs::remove_dir_all(folder).unwrap();
-    assert!(closed, "excess instance client stayed connected");
-    assert!(answered, "instance listener did not reuse a freed slot");
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// The time for a later start's line is for all of it, not for each byte.
+#[test]
+fn a_line_that_comes_byte_by_byte_does_not_keep_its_place() {
+    let (mailbox, guard, port) = window("drip");
+    let mut slow = connect(port);
+    let began = Instant::now();
+    while slow.write_all(b" ").is_ok() && began.elapsed() < Duration::from_secs(12) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(began.elapsed() < Duration::from_secs(8), "still open after {:?}", began.elapsed());
+    guard.close();
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }

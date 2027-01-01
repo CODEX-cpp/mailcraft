@@ -1,0 +1,1 @@
+- Idle connections from another program or user of the computer no longer keep MailCraft from opening or saving files, or later starts from reaching its window. The control port keeps at most 32 connections with the key at once.

@@ -50,7 +50,8 @@ use mailcraft_engine::io::Format;
 use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
 
-use crate::control_server::{ConnectionLimit, keys_match, random_key, write_key_file};
+use crate::control_server::{keys_match, random_key, write_key_file};
+use crate::loopback::{Conn, listen};
 
 /// Longer lines are refused.
 pub(crate) const MAX_LINE: usize = 1 << 20;
@@ -59,7 +60,7 @@ pub(crate) const MAX_ARGS: usize = 256;
 pub(crate) const MAX_ARG: usize = 32 * 1024;
 /// The most message files one start can hand over (each is an import and a window).
 pub(crate) const MAX_MESSAGES: usize = 32;
-/// How long either side waits for the other on the connection.
+/// How long either side gives the other on the connection, for a whole line however slowly it comes.
 const ANSWER: Duration = Duration::from_secs(5);
 /// How long a later start keeps trying to reach the first (which may itself be starting).
 const REACH: Duration = Duration::from_secs(8);
@@ -361,19 +362,14 @@ fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
         return guard;
     }
     guard.held().info = Some(info_path);
-    let key: Arc<str> = key.into();
-    std::thread::spawn(move || {
-        let limit = ConnectionLimit::default();
-        for stream in listener.incoming().flatten() {
-            let (tx, wake, key) = (tx.clone(), wake.clone(), key.clone());
-            limit.serve(stream, move |stream| serve(stream, &tx, &wake, &key));
-        }
-    });
+    if let Err(e) = listen(listener, ANSWER, move |conn| serve(&conn, &tx, &wake, &key)) {
+        log::error!("a second MailCraft won't be able to reach this one: {e}");
+    }
     guard
 }
 
 /// One line, at most [`MAX_LINE`] long; `None` for anything else.
-pub(crate) fn read_line(stream: &TcpStream) -> Option<String> {
+pub(crate) fn read_line(stream: impl Read) -> Option<String> {
     let mut buf = Vec::new();
     let n = BufReader::new(stream).take(MAX_LINE as u64 + 1).read_until(b'\n', &mut buf).ok()?;
     if n == 0 || buf.len() > MAX_LINE {
@@ -383,14 +379,13 @@ pub(crate) fn read_line(stream: &TcpStream) -> Option<String> {
 }
 
 /// A later start's one request: its key and what it was started with.
-fn serve(mut stream: TcpStream, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
-    let _ = stream.set_read_timeout(Some(ANSWER));
-    let _ = stream.set_write_timeout(Some(ANSWER));
-    let Some(request) = read_line(&stream).and_then(|line| serde_json::from_str::<Value>(&line).ok()) else { return };
-    if !keys_match(request.get("key").and_then(Value::as_str).unwrap_or(""), key) {
-        let _ = writeln!(stream, "{}", json!({"ok": false}));
+fn serve(conn: &Conn, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
+    let Some(request) = read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()) else { return };
+    if !keys_match(request.get("key").and_then(Value::as_str).unwrap_or(""), key) || !conn.keyed() {
+        let _ = conn.say(&json!({"ok": false}));
         return;
     }
+    // Looking at the files it names takes the time it takes; only the answer is waited for.
     let mut handed = sorted(request.get("open"));
     // A token that isn't one is dropped; the links still open.
     handed.token = request.get("token").and_then(Value::as_str).and_then(token_checked);
@@ -398,14 +393,15 @@ fn serve(mut stream: TcpStream, tx: &Sender<Handed>, wake: &Mutex<Option<egui::C
         // (What was refused is not written down: a link can name people.)
         log::warn!("a later start handed over {} things that aren't links or files MailCraft opens", handed.refused);
     }
+    conn.set_deadline(Some(ANSWER));
     if tx.send(handed).is_err() {
-        let _ = writeln!(stream, "{}", json!({"ok": false}));
+        let _ = conn.say(&json!({"ok": false}));
         return;
     }
     if let Some(ctx) = wake.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         ctx.request_repaint();
     }
-    let _ = writeln!(stream, "{}", json!({"ok": true}));
+    let _ = conn.say(&json!({"ok": true}));
 }
 
 /// What a later start sent under `open`: at most [`MAX_ARGS`] things are looked at, and those
@@ -529,9 +525,8 @@ fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, deliver
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
     let key = info.get("key").and_then(Value::as_str).ok_or("no key")?;
-    let mut stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
-    let _ = stream.set_read_timeout(Some(ANSWER));
-    let _ = stream.set_write_timeout(Some(ANSWER));
+    let stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
+    let conn = Conn::new(stream, ANSWER);
     // An older MailCraft reads only `key` and `open`, so the extra field is ignored there; a start
     // without a token (or an older one) sends none.
     let mut request = json!({"key": key, "open": args});
@@ -544,8 +539,9 @@ fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, deliver
         line = json!({"key": key, "open": args}).to_string();
     }
     *delivery_uncertain = true;
-    writeln!(stream, "{line}").map_err(|e| e.to_string())?;
-    let answer = read_line(&stream).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
+    (&conn).write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+    conn.set_deadline(Some(ANSWER));
+    let answer = read_line(&conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
     match answer.get("ok").and_then(Value::as_bool) {
         Some(true) => Ok(()),
         Some(false) => {

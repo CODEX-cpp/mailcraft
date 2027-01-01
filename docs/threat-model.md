@@ -884,6 +884,15 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   held; one another window has open is refused and the open mailbox stays as it was. Once the
   window has the other file open, later starts are told of it and the old lock is let go of; after
   File › New nothing is held (#517).
+- **Idle connections to the loopback ports.** Any user of the computer can connect to the hand-over's
+  port and the control port. A connection that has not shown the key gets little: at most 16 per
+  port at a time, and one more takes the place of the one that has waited longest, so that idle
+  ones neither use up threads and file handles nor keep the owner's own out; one deadline for the
+  whole request (5 seconds for the hand-over, 30 for the control port), not one per byte; and a
+  listener that rests 100 ms when the system has no connection to give. Connections that showed the
+  key keep their place, at most 32 per port (`apps/mailcraft/src/loopback.rs`). Somebody who opens
+  new connections as fast as the computer can still slow these two ports down, as anything that
+  uses up its processor does.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without
   the bridge's `agent` marking for the owner's own script, so an agent that can run a shell or read

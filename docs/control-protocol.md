@@ -60,6 +60,9 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
   the bridge says so when an older app answers with it.
 - The key is checked on every request. A missing or wrong key gets
   `{"ok": false, "error": "unauthorized"}`, and the app closes the connection.
+- At most 16 connections that have not shown the key are kept at once: one more takes the place of
+  the one that has waited longest, which is closed. At most 32 that have shown it are open at once;
+  one more gets `{"ok": false, "error": "too many connections"}` and is closed.
 - A line over 1 MiB gets `{"ok": false, "error": "line too long"}`, and the app closes the
   connection.
 - A connection that sends no authorised request within 30 s of being accepted is closed. That is
