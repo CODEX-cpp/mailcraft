@@ -31302,8 +31302,14 @@ msgstr "lastnik"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "dela sporočila \"{subject}\" ni mogoče prebrati, zato ni bilo nič spremenjeno. Če to sporočilo izbrišete, lahko preklopite, vendar se izbriše tudi v svojem poštnem strežniku, ki ga morda še ima v celoti"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "dela sporočila \"{subject}\" v mapi {folder} računa {account} ni mogoče prebrati, zato ni bilo nič spremenjeno. Preklopite lahko, ko ga trajno izbrišete"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "dela sporočila \"{subject}\" v mapi {folder} računa {account} ni mogoče prebrati, zato ni bilo nič spremenjeno. Preklopite lahko, ko ga trajno izbrišete, vendar se s tem izbriše tudi v svojem poštnem strežniku, ki ga morda še ima v celoti"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

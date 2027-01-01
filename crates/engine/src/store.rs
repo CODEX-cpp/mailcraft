@@ -397,7 +397,7 @@ fn copy_whole(from: &Path, to: &Path, mailbox: &Mailbox, said: &std::cell::Cell<
         if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
             return Ok(m);
         }
-        Err(why(unreadable(&m.subject)))
+        Err(why(unreadable(mailbox, &m)))
     };
     if !sealed {
         let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));

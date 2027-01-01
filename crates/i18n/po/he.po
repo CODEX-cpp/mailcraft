@@ -31159,8 +31159,14 @@ msgstr "בעלים"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "לא ניתן לקרוא חלק מההודעה \"{subject}\", ולכן דבר לא השתנה. אם ההודעה הזאת תימחק אפשר יהיה לעבור, אבל היא תימחק גם בשרת הדואר שלה, שאולי עדיין מחזיק את כולה"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "לא ניתן לקרוא חלק מההודעה \"{subject}\" בתיקייה {folder} של {account}, ולכן דבר לא השתנה. אפשר יהיה לעבור לאחר מחיקתה לצמיתות"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "לא ניתן לקרוא חלק מההודעה \"{subject}\" בתיקייה {folder} של {account}, ולכן דבר לא השתנה. אפשר יהיה לעבור לאחר מחיקתה לצמיתות, אבל כך היא תימחק גם בשרת הדואר שלה, שאולי עדיין מחזיק את כולה"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

@@ -200,13 +200,32 @@ pub(crate) fn message_too_large(subject: &str) -> Text {
     )
 }
 
-/// Why nothing changed, when part of the message `subject` isn't there for the copy, and the way out.
+/// Why nothing changed, when part of the message `m` of `mb` isn't there for the copy, and the way
+/// out. The copy is of the whole mailbox: the message may be in any account, and in Deleted Items too,
+/// so only deleting it permanently helps; and which folder it is in is said.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn unreadable(subject: &str) -> Text {
-    said!(
-        "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it",
-        subject = named(subject)
-    )
+pub(crate) fn unreadable(mb: &Mailbox, m: &Message) -> Text {
+    let subject = named(&m.subject);
+    let folder = mb.folder(m.folder).map_or(Arg::Plain(String::new()), |f| match f.kind.default_name() {
+        usual if usual == f.name => Arg::folder(usual),
+        _ => Arg::Plain(clean_name(&f.name).unwrap_or_default()),
+    });
+    let account = mb.account(m.account).map(|a| a.shown_name(120)).unwrap_or_default();
+    if on_imap(m) || m.server.is_some() {
+        said!(
+            "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it",
+            subject = subject,
+            folder = folder,
+            account = account
+        )
+    } else {
+        said!(
+            "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently",
+            subject = subject,
+            folder = folder,
+            account = account
+        )
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]

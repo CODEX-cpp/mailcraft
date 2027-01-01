@@ -25855,7 +25855,12 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
 msgstr ""
 
 #. why a command can't run

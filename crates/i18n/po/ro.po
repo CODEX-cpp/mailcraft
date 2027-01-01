@@ -31224,8 +31224,14 @@ msgstr "owner"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "o parte a mesajului \"{subject}\" nu poate fi citită, așa că nu s-a schimbat nimic. Dacă ștergeți acel mesaj, puteți trece, dar el se șterge și de pe serverul său de e-mail, care poate îl mai are în întregime"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "o parte a mesajului \"{subject}\" din {folder} al contului {account} nu poate fi citită, așa că nu s-a schimbat nimic. Puteți trece după ce îl ștergeți definitiv"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "o parte a mesajului \"{subject}\" din {folder} al contului {account} nu poate fi citită, așa că nu s-a schimbat nimic. Puteți trece după ce îl ștergeți definitiv, dar astfel se șterge și de pe serverul său de e-mail, care poate îl mai are în întregime"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

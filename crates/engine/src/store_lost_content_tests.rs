@@ -1124,7 +1124,7 @@ fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
         }
         let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
         assert!(e.contains("so nothing was changed") && e.contains(&format!("\"{}\"", m.subject)), "{e}");
-        assert!(e.contains("If you delete that message you can switch, but it is deleted on its mail server too"), "{e}");
+        assert!(e.contains("in Inbox of ") && e.contains("deletes it on its mail server too"), "{e}");
         assert!(s.mailbox.accounts[0].on_imap_with_microsoft() && s.mailbox.messages.len() == mb.messages.len());
         assert_eq!(s.mailbox.accounts[0].graph_switch, mb.accounts[0].graph_switch);
         assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
@@ -1155,6 +1155,38 @@ fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
 }
 
+/// What the refusal says to do does help, for a message of the account and for one that only is on this
+/// computer; an ordinary delete doesn't, as the copy holds Deleted Items too.
+#[test]
+fn a_message_that_stops_the_switch_does_not_once_it_is_deleted_permanently() {
+    for local in [false, true] {
+        let mut mb = on_microsoft_imap(24);
+        let account = mb.accounts[0].id;
+        let (text, _) = text_and_file(&mb);
+        if local {
+            let here = mb.add_account(mailcraft_model::Account { name: "On this computer".into(), ..Default::default() });
+            let folder = mb.add_folder(here, None, "Recipes").unwrap();
+            let m = mb.message_mut(text).unwrap();
+            (m.account, m.folder, m.uid, m.synced) = (here, folder, 0, None);
+        }
+        let tmp = Temp::new(&format!("graph-backup-way-out-{local}"));
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        clear_cache();
+        let mut s = session_at(&path);
+        fs::remove_file(blob_file(&path, mb.message(text).unwrap().body.text.as_bytes())).unwrap();
+        let switch = |s: &mut Session| s.run("account.graphSwitch", &json!({"account": account, "answer": "switchWithout"}));
+        let e = switch(&mut s).unwrap_err().to_string();
+        assert!(e.contains("deleted it permanently"), "{e}");
+        assert_eq!((e.contains("in Recipes of On this computer"), e.contains("mail server")), (local, !local), "{e}");
+        s.run("mail.delete", &json!({"ids": [text]})).unwrap();
+        let e = switch(&mut s).unwrap_err().to_string();
+        assert!(e.contains("in Deleted Items of "), "{e}");
+        s.run("mail.deletePermanently", &json!({"ids": [text]})).unwrap();
+        assert_eq!(switch(&mut s).unwrap()["switched"].as_bool(), Some(true), "{local}");
+    }
+}
+
 /// (One message holds 4 MB under test: `stream::MAX_ITEM`.)
 #[test]
 fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
@@ -1173,6 +1205,10 @@ fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
     assert!(!e.contains("another folder"), "advice for another command: {e}");
     assert!(s.mailbox.accounts[0].on_imap_with_microsoft());
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
+    // And what it says to do helps.
+    let plan = s.mailbox.message(id).unwrap().attachments.iter().position(|a| a.name == "plan.bin").unwrap();
+    s.run("mail.removeAttachment", &json!({"id": id, "index": plan})).unwrap();
+    assert_eq!(s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap()["switched"].as_bool(), Some(true));
 }
 
 /// A copy MailCraft was closed in the middle of is as large as the mailbox, and in the clear: a later
@@ -1208,6 +1244,23 @@ fn a_backup_never_finished_is_swept_once_it_is_old() {
     for name in &not_ours {
         assert!(tmp.0.join(name).exists(), "{name}");
     }
+    // Nor what goes by such a name and isn't a file of ours, however old: a folder, a link (or what it
+    // leads to), or a file whose time is still to come.
+    let folder = tmp.0.join(format!("{backup}.4711-1a2b-5.tmp"));
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("kept"), b"kept").unwrap();
+    let ahead = tmp.0.join(format!("{backup}.4711-1a2b-6.tmp"));
+    fs::write(&ahead, b"{}").unwrap();
+    fs::OpenOptions::new().write(true).open(&ahead).unwrap().set_modified(SystemTime::now() + Duration::from_secs(86_400)).unwrap();
+    #[cfg(unix)]
+    let link = tmp.0.join(format!("{backup}.4711-1a2b-7.tmp"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(tmp.0.join(&backup), &link).unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    assert_eq!(sweep(&path, Duration::ZERO).unwrap().removed, 0);
+    assert!(folder.join("kept").exists() && ahead.exists() && tmp.0.join(&backup).exists());
+    #[cfg(unix)]
+    assert!(fs::symlink_metadata(&link).is_ok());
 }
 
 /// Found gone at opening, which says so: it comes down again with the rest of the account's mail.

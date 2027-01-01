@@ -31083,8 +31083,14 @@ msgstr "所有者"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "メッセージ \"{subject}\" の一部を読み取れないため、何も変更されていません。このメッセージを削除すると切り替えられますが、メールサーバーからも削除されます。サーバーには完全なものがまだ残っている可能性があります"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "{account} の {folder} にあるメッセージ \"{subject}\" の一部を読み取れないため、何も変更されていません。このメッセージを完全に削除すると切り替えられます"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "{account} の {folder} にあるメッセージ \"{subject}\" の一部を読み取れないため、何も変更されていません。このメッセージを完全に削除すると切り替えられますが、メールサーバーからも削除されます。サーバーには完全なものがまだ残っている可能性があります"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

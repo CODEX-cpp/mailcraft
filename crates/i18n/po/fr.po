@@ -30497,8 +30497,14 @@ msgstr "owner"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "une partie du message \"{subject}\" est illisible, rien n'a donc été modifié. Si vous supprimez ce message, vous pourrez basculer, mais il sera aussi supprimé sur son serveur de messagerie, qui l'a peut-être encore en entier"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "une partie du message \"{subject}\" dans {folder} de {account} est illisible, rien n'a donc été modifié. Vous pourrez basculer une fois ce message supprimé définitivement"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "une partie du message \"{subject}\" dans {folder} de {account} est illisible, rien n'a donc été modifié. Vous pourrez basculer une fois ce message supprimé définitivement, mais il sera alors aussi supprimé sur son serveur de messagerie, qui l'a peut-être encore en entier"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

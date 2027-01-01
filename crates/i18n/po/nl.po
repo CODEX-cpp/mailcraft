@@ -30503,8 +30503,14 @@ msgstr "eigenaar"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "een deel van het bericht \"{subject}\" kan niet worden gelezen, dus er is niets gewijzigd. Als u dat bericht verwijdert, kunt u overschakelen, maar het wordt ook verwijderd op zijn mailserver, die het misschien nog helemaal heeft"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "een deel van het bericht \"{subject}\" in {folder} van {account} kan niet worden gelezen, dus er is niets gewijzigd. U kunt overschakelen zodra u het definitief hebt verwijderd"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "een deel van het bericht \"{subject}\" in {folder} van {account} kan niet worden gelezen, dus er is niets gewijzigd. U kunt overschakelen zodra u het definitief hebt verwijderd, maar daarmee wordt het ook verwijderd op zijn mailserver, die het misschien nog helemaal heeft"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

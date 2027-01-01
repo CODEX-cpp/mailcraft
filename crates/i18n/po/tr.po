@@ -31161,8 +31161,14 @@ msgstr "sahip"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "\"{subject}\" iletisinin bir bölümü okunamıyor, bu nedenle hiçbir şey değiştirilmedi. Bu iletiyi silerseniz geçebilirsiniz, ancak ileti, tamamı hâlâ orada olabilecek posta sunucusundan da silinir"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "{account} hesabının {folder} klasöründeki \"{subject}\" iletisinin bir bölümü okunamıyor, bu nedenle hiçbir şey değiştirilmedi. İletiyi kalıcı olarak sildikten sonra geçebilirsiniz"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "{account} hesabının {folder} klasöründeki \"{subject}\" iletisinin bir bölümü okunamıyor, bu nedenle hiçbir şey değiştirilmedi. İletiyi kalıcı olarak sildikten sonra geçebilirsiniz, ancak bu, tamamı hâlâ orada olabilecek posta sunucusundan da siler"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

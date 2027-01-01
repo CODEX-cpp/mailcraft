@@ -31159,8 +31159,14 @@ msgstr "მფლობელი"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it"
-msgstr "წერილის \"{subject}\" ნაწილი ვერ იკითხება, ამიტომ არაფერი შეცვლილა. თუ ამ წერილს წაშლით, გადასვლას შეძლებთ, მაგრამ ის წაიშლება მის საფოსტო სერვერზეც, სადაც შესაძლოა ჯერ კიდევ სრულად იყოს"
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "წერილის \"{subject}\" ნაწილი (საქაღალდე {folder}, ანგარიში {account}) ვერ იკითხება, ამიტომ არაფერი შეცვლილა. გადასვლას შეძლებთ მისი სამუდამოდ წაშლის შემდეგ"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "წერილის \"{subject}\" ნაწილი (საქაღალდე {folder}, ანგარიში {account}) ვერ იკითხება, ამიტომ არაფერი შეცვლილა. გადასვლას შეძლებთ მისი სამუდამოდ წაშლის შემდეგ, მაგრამ ამით ის წაიშლება მის საფოსტო სერვერზეც, სადაც შესაძლოა ჯერ კიდევ სრულად იყოს"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs

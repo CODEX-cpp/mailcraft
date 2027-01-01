@@ -836,8 +836,10 @@ fn why_the_copy_failed_is_said_in_the_windows_language() {
     h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
     let (_, _, tx) = pending.lock().unwrap().take().unwrap();
     let why = mailcraft_i18n::said!(
-        "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it",
-        subject = "Zahlen 4711"
+        "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it",
+        subject = "Zahlen 4711",
+        folder = mailcraft_i18n::Arg::folder("Inbox"),
+        account = "owner@contoso.example"
     );
     let german = why.in_lang(mailcraft_i18n::Lang::German);
     assert_ne!(german, why.to_string(), "it is in the catalogue");
