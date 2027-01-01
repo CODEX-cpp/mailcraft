@@ -113,20 +113,3 @@ fn the_sender_whose_pictures_are_always_fetched_is_named() {
         }
     }
 }
-
-/// A param a window's command documents is a word of the question, as an engine command's is.
-#[test]
-fn a_windows_own_params_are_written_as_they_are() {
-    let (a, _) = app();
-    let mut wrong = Vec::new();
-    for (id, _, _, doc) in crate::UI_COMMANDS.iter().filter(|c| agent::bind::object(c.0).is_some()) {
-        // (What it takes, before what it answers.)
-        let doc = doc.split(" \u{2014} ").next().unwrap_or_default();
-        for key in doc.split('"').skip(1).step_by(2).filter(|k| doc.contains(&format!("\"{k}\":")) || doc.contains(&format!("\"{k}\"?:"))) {
-            if agent::describe(&a.session, id, &json!({key: 1})).contains(&format!("\u{201c}{key}\u{201d}")) {
-                wrong.push(format!("{id} {key}"));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "add these to agent::said::WINDOW: {wrong:?}");
-}

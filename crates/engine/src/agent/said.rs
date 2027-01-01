@@ -146,22 +146,9 @@ pub(super) fn rest(s: &Session, id: &str, params: &Value, what: &str) -> String 
     if said.is_empty() { String::new() } else { format!("; with {}", said.join(", ")) }
 }
 
-/// The params only a window's commands have, whose documentation isn't here.
-const WINDOW: &[&str] = &[
-    "action",
-    "confirmed",
-    "diagnostics",
-    "do",
-    "domain",
-    "forgetNames",
-    "freeBusy",
-    "install",
-    "newMail",
-    "quiet",
-    "save",
-    "scheduling",
-    "smtpPassword",
-];
+/// The params only a window's commands have, of those whose question has a sentence of its own:
+/// their documentation isn't here.
+const WINDOW: &[&str] = &["freeBusy", "save"];
 
 /// Whether `key` is a param some command has, by its documentation: written as a word of the
 /// question's own. Any other is the agent's text, and is quoted.

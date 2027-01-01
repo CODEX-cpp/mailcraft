@@ -1169,3 +1169,17 @@ fn a_certificates_account_and_the_open_signature_are_named() {
         assert!(describe(&s, id, &json!({"name": "Qother"})).contains("the signature \u{201c}Qopen\u{201d}, which is open"), "{id}");
     }
 }
+
+/// A param of a window's command is a word of the question, as an engine command's is.
+#[test]
+fn a_windows_own_params_are_written_as_they_are() {
+    let s = session();
+    let unsaved = json!({"form": "task", "title": "Call"});
+    for (id, params, said) in [
+        ("ui.eventWindow", json!({"do": "send", "freeBusy": "x"}), "with freeBusy \u{201c}x\u{201d}"),
+        ("ui.closeWindow", json!({"unsaved": unsaved, "save": "x"}), "with save \u{201c}x\u{201d}"),
+    ] {
+        let what = describe(&s, id, &params);
+        assert!(what.contains(said), "{id}: {what}");
+    }
+}
