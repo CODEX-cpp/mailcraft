@@ -496,7 +496,7 @@ fn what_no_server_has_is_counted_offline_and_held_back_too() {
     let (runner, _) = stand_in();
     let (core, platform, account) = signed_in(runner);
     block_on(core.background_sync(10_000)).unwrap();
-    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 0, changes: 0 });
+    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 0, changes: 0, only_here: 0 });
     *platform.net.lock().unwrap() = NetworkKind::Offline;
     block_on(core.hold_background_sync(account, true)).unwrap();
     block_on(core.call(move |s| {
@@ -514,7 +514,7 @@ fn what_no_server_has_is_counted_offline_and_held_back_too() {
     }))
     .unwrap();
     assert!(!block_on(core.changes_waiting()).unwrap(), "no run is asked for");
-    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 2, changes: 1 });
+    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 2, changes: 1, only_here: 0 });
 }
 
 #[test]

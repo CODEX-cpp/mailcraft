@@ -11,40 +11,20 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use mailcraft_engine::Session;
-use mailcraft_engine::cmd::account;
-use mailcraft_engine::sync_driver::round::server_accounts;
 use mailcraft_host::sync::Adopted;
 use mailcraft_i18n::Lang;
-use mailcraft_model::{AccountKind, FolderKind};
+use mailcraft_model::AccountKind;
 
 use crate::core::CancelOnDrop;
+use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
 use crate::sync::{SyncAnswer, SyncHost, SyncStatus, SyncSummary, Wake};
-use crate::text::count_of;
 use crate::{Core, CoreError, SignInOutcome, SignInsForgotten};
 
 /// The shortest and the longest time a background sync is given (the system gives a worker some
 /// minutes; a `0` or a day is a mistake).
 const LEAST_BUDGET_MS: u64 = 500;
 const MOST_BUDGET_MS: u64 = 10 * 60 * 1000;
-
-/// What no server has of the owner's ([`Core::not_sent`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct NotSent {
-    /// The messages in the Outbox, held ones and those with a Send time too.
-    pub messages: u32,
-    /// The changes (a message deleted, moved, marked or written) their servers haven't been told.
-    pub changes: u32,
-}
-
-fn not_sent(s: &Session) -> NotSent {
-    let mb = &s.mailbox;
-    let outboxes = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox);
-    let messages = outboxes.map(|f| mb.messages_in(f.id).count()).sum();
-    // (The copy of a message that was sent is nothing unsent.)
-    let change = |id| account::unpushed(s, id).saturating_sub(account::sent_copies_waiting(s, id));
-    NotSent { messages: count_of(messages), changes: count_of(server_accounts(s).into_iter().map(change).sum()) }
-}
 
 #[uniffi::export]
 impl Core {

@@ -2140,6 +2140,11 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
 }
 
+/// The messages of an IMAP `account` that wait to be put on its server: [`unpushed`] counts each.
+pub fn messages_to_place(s: &Session, account: Id) -> HashSet<Id> {
+    s.mailbox.queued.iter().filter_map(|q| to_place(&s.mailbox, account, q)).map(|(m, ..)| m.id).collect()
+}
+
 /// How many of [`unpushed`] are copies of sent messages for the server's mailbox for sent mail.
 /// Each run spends one of the few tries a copy has (#2657): none is to be made for them alone.
 pub fn sent_copies_waiting(s: &Session, account: Id) -> usize {
