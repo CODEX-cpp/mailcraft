@@ -1,0 +1,472 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What the window holds that belongs to the open mailbox or to one of its accounts, and lets go of
+//! when another mailbox takes its place, or when an account signs in otherwise or goes.
+//!
+//! Accounts, folders and items are named by ids that are counted in each mailbox, so the same
+//! number names something else in another one. **No password, sign-in, open dialog or late answer of
+//! one mailbox, or of one sign-in, is ever used for another that took its place.**
+//!
+//! Both lists here are exhaustive: a new field of [`MailApp`] doesn't build until
+//! [`MailApp::forget_kept`] says what becomes of it, and a new [`Dialog`] or [`Form`] until
+//! [`of_the_mailbox`] does. Put a field that holds a secret, or an account's or an item's id, among
+//! those that are forgotten.
+
+use std::collections::HashSet;
+
+use mailcraft_model::{Account, Id};
+
+use crate::MailApp;
+use crate::dialogs::Dialog;
+use crate::forms::Form;
+
+/// Whether `dialog` is about the open mailbox (an account, a folder, an item or the message being
+/// written in it, or something typed for it): it closes when another mailbox takes the place of
+/// that one.
+pub(crate) fn of_the_mailbox(dialog: &Dialog) -> bool {
+    match dialog {
+        Dialog::Print(_)
+        | Dialog::Folder { .. }
+        | Dialog::SearchFavorite { .. }
+        | Dialog::MoveItems(_)
+        | Dialog::AddReminder(_)
+        | Dialog::SendLater(_)
+        | Dialog::Snooze(_)
+        | Dialog::DavPassword(_)
+        | Dialog::DavSettings(_)
+        | Dialog::ReplyTo { .. }
+        | Dialog::SharedMailbox { .. }
+        | Dialog::OpenCalendar { .. }
+        | Dialog::Subscribe { .. }
+        | Dialog::Link { .. }
+        | Dialog::DateTime { .. }
+        | Dialog::WordCount { .. }
+        | Dialog::Password { .. }
+        | Dialog::DiscardDraft { .. }
+        | Dialog::Confirm { .. }
+        | Dialog::GraphSwitch { .. }
+        | Dialog::Meeting(_)
+        | Dialog::FolderProperties(_)
+        | Dialog::AutomaticReplies(_)
+        | Dialog::MergeContacts(_)
+        | Dialog::Senders(_)
+        | Dialog::DigitalSignatures(_)
+        | Dialog::SigningPin(_)
+        | Dialog::EncryptStop(_)
+        | Dialog::MoveContacts(_)
+        | Dialog::Pick(_)
+        | Dialog::NameChoice(_)
+        | Dialog::ViewSource(_)
+        | Dialog::FindReplace(_)
+        | Dialog::Spelling(_)
+        | Dialog::Symbol(_) => true,
+        Dialog::Form(form) => match form {
+            Form::Event(_) | Form::Contact(_) | Form::Task(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => true,
+            // (Closed before this is asked, stopping what they asked of the host:
+            // `clear_jobs_on_replace`.)
+            Form::Account(_) | Form::GnomeAccounts(_) => true,
+        },
+        // They know the mailbox they were opened on, and say that the import stopped.
+        Dialog::ImportTree(_) | Dialog::ImportPst(_) => false,
+        #[cfg(not(target_arch = "wasm32"))]
+        Dialog::ImportMbox(_) => false,
+        // The program's own, or words to read: they name nothing of a mailbox that they act on.
+        // (The owner's own keys are this computer's.)
+        Dialog::Commands { .. }
+        | Dialog::GoToDate { .. }
+        | Dialog::Report { .. }
+        | Dialog::Refused { .. }
+        | Dialog::About(_)
+        | Dialog::ReportProblem(_)
+        | Dialog::Security(_) => false,
+    }
+}
+
+/// Whose things [`MailApp::forget_kept`] lets go of.
+enum Whose<'a> {
+    /// The open mailbox's, whole.
+    Mailbox,
+    /// Those of these accounts' sign-ins alone.
+    SignIns(&'a dyn Fn(Id) -> bool),
+}
+
+impl MailApp {
+    /// Another mailbox took the place of the open one: the dialog that is about the old one closes.
+    /// (After `clear_jobs_on_replace`, which closes the ones with a host's work under way.)
+    pub(crate) fn close_dialog_of_the_mailbox(&mut self) {
+        // (And whatever waits behind a form.)
+        self.dialog_next = None;
+        if self.dialog.as_ref().is_some_and(of_the_mailbox) {
+            self.set_dialog(None);
+        }
+    }
+
+    /// Whether `account` still signs in as, and where, `asked_for` did, for which its password was
+    /// asked: only then is what was typed sent ([`Dialog::Password`]).
+    pub(crate) fn still_asked_for(&self, account: Id, asked_for: Option<&Account>) -> bool {
+        let Some((before, now)) = asked_for.zip(self.session.mailbox.account(account)) else { return false };
+        Self::same_sign_in_identity(before, now) && Self::secret_key("smtp", before) == Self::secret_key("smtp", now)
+    }
+
+    /// Everything kept in memory for the mailbox that was open is forgotten: another took its place,
+    /// or MailCraft's data was removed.
+    pub(crate) fn forget_kept_of_mailbox(&mut self) {
+        self.subscribed.forget_addresses();
+        self.forget_kept(&Whose::Mailbox);
+    }
+
+    /// What is kept in memory for accounts that are gone from the open mailbox is forgotten (0 is
+    /// the account being set up).
+    pub(crate) fn forget_gone_sign_ins(&mut self) {
+        let here: HashSet<Id> = self.session.mailbox.accounts.iter().map(|a| a.id).collect();
+        self.forget_kept(&Whose::SignIns(&|id| id != 0 && !here.contains(&id)));
+    }
+
+    /// `before` signs in as somebody else, or at another server, than it did: the passwords and
+    /// sign-ins in memory for it and for the shared mailboxes read with it are forgotten, and so is
+    /// what was read or is about to be done with the old one.
+    pub(crate) fn forget_changed_sign_in(&mut self, before: &Account) {
+        let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(|a| a.shared_of == Some(before.id)).map(|a| a.id).collect();
+        whose.insert(before.id);
+        self.forget_kept(&Whose::SignIns(&|id| whose.contains(&id)));
+        // The automatic replies as the old sign-in's mailbox has them, and a change that waits to
+        // go to it; and other people's times as it may see them.
+        let waited = whose.iter().any(|id| self.session.driver.auto_replies.waiting.contains_key(id) || self.session.driver.auto_replies.held.contains_key(id));
+        self.session.driver.auto_replies.forget_accounts(&whose);
+        self.session.driver.free_busy.forget_accounts(&whose);
+        for id in &whose {
+            self.session.auto_replies.remove(id);
+        }
+        if waited {
+            self.status(crate::auto_replies::Unchanged::Unknown.said());
+        }
+        // The people of its address list, on screen or on their way.
+        if self.address_book.as_ref().is_some_and(|book| whose.contains(&book.account())) {
+            self.address_book = None;
+        }
+        let theirs = match &self.dialog {
+            Some(Dialog::AutomaticReplies(draft)) => whose.contains(&draft.account),
+            Some(Dialog::NameChoice(_)) => true,
+            _ => false,
+        };
+        if theirs {
+            self.set_dialog(None);
+        }
+    }
+
+    /// Lets go of what is `whose`. Every field is named: one that is forgotten, or `_` with why it
+    /// stays.
+    fn forget_kept(&mut self, whose: &Whose) {
+        let all = matches!(whose, Whose::Mailbox);
+        let gone = |id: &Id| match whose {
+            Whose::Mailbox => true,
+            Whose::SignIns(theirs) => theirs(*id),
+        };
+        let MailApp {
+            // Forgotten below.
+            passwords,
+            outgoing_passwords,
+            older_passwords,
+            tokens,
+            graph_tokens,
+            shared_calendar_tokens,
+            shared_refused,
+            jmap_refused,
+            ews_refused,
+            ews_unreadable,
+            ews_signed_in,
+            ews_certificate,
+            ews_carried,
+            dav_passwords,
+            client_secrets,
+            secret_cache,
+            read_forgotten,
+            sync_after_secrets,
+            signed_in_grant,
+            sync_asking,
+            sync_declined,
+            categories_put_off,
+            smtp_send_waits,
+            shared_page_given,
+            shared_send_refused,
+            archive_reads,
+            archive_failed,
+            jmap_send_asks,
+            organisation_asked,
+            address_lists,
+            people_picked,
+            left_with_changes,
+            open_shared,
+            secret_read,
+            secrets_asked,
+            sync_password,
+            sync_outgoing_password,
+            ews_ask_again,
+            password_ask_again,
+            shared_next,
+            setup_sign_in,
+            setup_client,
+            resolving,
+            address_book,
+            favorites_next,
+            sync_next,
+            mail_only_next,
+            // Let go of by `drop_secrets_if_replaced` itself, or by what it calls (`close_dialog_of_the_mailbox`,
+            // `clear_jobs_on_replace`, `forget_folder_look`, `forget_graph_switch`, `judge_mailbox`…).
+            dialog: _,
+            dialog_next: _,
+            asking: _,
+            auto_replies: _,
+            fetching: _,
+            tasks: _,
+            rules: _,
+            category_sync: _,
+            free_busy: _,
+            calendar: _,
+            ews_calendar: _,
+            approvals: _,
+            signing_in: _,
+            job_sign_ins: _,
+            server_searching: _,
+            unsubscribing: _,
+            owner_chose: _,
+            decrypt_dwell: _,
+            decrypting: _,
+            folder_look: _,
+            ews_on_screen: _,
+            graph_switch_copy: _,
+            graph_switch_shown: _,
+            graph_switch_tried: _,
+            graph_switch_waiting_shown: _,
+            unconfirmed: _,
+            held: _,
+            secrets_opening: _,
+            shared_address_judged: _,
+            sync_rx: _,
+            graph_rx: _,
+            graph_pieces: _,
+            send_gate: _,
+            sync_run: _,
+            inbox_run: _,
+            inbox_check: _,
+            idle: _,
+            ews_extra: _,
+            graph_after_sign_in: _,
+            shared_check_next: _,
+            shared_checking: _,
+            sync_refused: _,
+            graph_pieces_taken: _,
+            graph_answered: _,
+            graph_signer: _,
+            sync_signer: _,
+            sync_totals: _,
+            graph_problems: _,
+            token_retried: _,
+            // About the run under way, which was called off: set anew when the next one starts.
+            sync_password_kept: _,
+            sync_outbox_left: _,
+            ews_run_trouble: _,
+            ews_run_said: _,
+            ews_run_marks: _,
+            ews_run_took: _,
+            ews_run_follows: _,
+            ews_run_stopped: _,
+            ews_more: _,
+            ews_turn: _,
+            ews_push_checked: _,
+            ews_extra_checked: _,
+            jmap_made: _,
+            // They carry the opening of the mailbox (or what the item itself is) and compare it when they are
+            // used, or forget themselves at their next look.
+            subscribed: _,
+            dav: _,
+            attached_files: _,
+            attached_names: _,
+            attachment_selection: _,
+            attachment_preview: _,
+            pending_attachment_preview: _,
+            advanced_search: _,
+            advanced_search_held: _,
+            alerts: _,
+            later: _,
+            file_dialog: _,
+            mailbox_encryption: _,
+            sign_in_troubles_said: _,
+            categories_looked: _,
+            remote_pictures: _,
+            windows: _,
+            read_wait: _,
+            encryption_shown: _,
+            drawn: _,
+            listed_count: _,
+            copy_hint: _,
+            contact_pictures: _,
+            signature_checks: _,
+            reminders: _,
+            // Messages being written, by numbers that are never used again; `execute` forgets the drafts.
+            quote_auto_edited: _,
+            quote_owner_opened: _,
+            quote_agent_started: _,
+            quote_agent_drafts: _,
+            body_focus_wanted: _,
+            recipient_focus_wanted: _,
+            gifs_arriving: _,
+            // What goes on for accounts that were removed, whatever is open: each holds all it needs.
+            revoking: _,
+            revoking_sign_ins: _,
+            google_not_revoked: _,
+            microsoft_removed: _,
+            ending_sessions: _,
+            dav_forgetting: _,
+            dav_forget_queue: _,
+            dav_forget_refused: _,
+            secrets_noted: _,
+            // Words about what happened, which nothing acts on.
+            sync_problems: _,
+            refused_docs: _,
+            logged_problems: _,
+            status_msg: _,
+            refused: _,
+            last_error: _,
+            ran: _,
+            print_job: _,
+            after_save_outcome: _,
+            // The program's, this computer's or the window's own.
+            session: _,
+            trust_anchors_arriving: _,
+            row_checks_left: _,
+            row_checks_wanted: _,
+            security: _,
+            ui: _,
+            spelling_ignored: _,
+            spelling_rev: _,
+            services: _,
+            integrated_titlebar: _,
+            search_text: _,
+            search_focus: _,
+            search_box_shown: _,
+            signature_focus_wanted: _,
+            signatures_shown: _,
+            date_format_draft: _,
+            signature_note: _,
+            signature_file_preview: _,
+            signature_file_history: _,
+            signature_rename: _,
+            input_trail: _,
+            reveal_selection: _,
+            reveal_centered: _,
+            list_page_rows: _,
+            seal_settings: _,
+            settings_seal: _,
+            settings_unread: _,
+            software_drawing: _,
+            own_mailbox: _,
+            secrets_trouble: _,
+            epoch: _,
+            control_epoch: _,
+            decrypted_drawn: _,
+            decryption_gen: _,
+            ews_frame_budget: _,
+            control_rx: _,
+            shot_token: _,
+            queued_shots: _,
+            shot_images: _,
+            pending_shots: _,
+            synthetic: _,
+            edit_keys: _,
+            edit_keys_waited: _,
+            styled: _,
+            applied_theme: _,
+            motion: _,
+            applied_language: _,
+            fonts_frames: _,
+            frame_ms: _,
+            sent_title: _,
+            quit_requested: _,
+            window_hidden: _,
+            in_tray: _,
+            wants_main: _,
+            data_removed: _,
+            data_removal: _,
+            autosave: _,
+            offer_setup: _,
+            offer_graph_switch: _,
+            overlay_scroll_bars: _,
+            headless_shots: _,
+            driven: _,
+            fetch_driven: _,
+            snooze_last: _,
+            follow_up_last: _,
+            last_autosave: _,
+            unkept_said: _,
+            stored_copy: _,
+            swap_copied: _,
+            draft_saved_at: _,
+            saved_rev: _,
+            save_progress: _,
+            closing_after_save: _,
+            close_ready: _,
+            close_anyway: _,
+            signature_held: _,
+            leaving: _,
+            after_save: _,
+            after_search: _,
+            running_after_save: _,
+            ctx: _,
+            opened_waiting: _,
+            shown_zone: _,
+            hit: _,
+            sync_panel: _,
+            by_hand: _,
+            sender_images: _,
+            out_of_sight: _,
+            text_selection: _,
+            updates: _,
+            opening: _,
+            reading_ahead: _,
+            swapping: _,
+        } = self;
+        passwords.retain(|id, _| !gone(id));
+        outgoing_passwords.retain(|id, _| !gone(id));
+        older_passwords.retain(|(id, _), _| !gone(id));
+        tokens.retain(|id, _| !gone(id));
+        graph_tokens.retain(|id, _| !gone(id));
+        shared_calendar_tokens.retain(|id, _| !gone(id));
+        shared_refused.retain(|id, _| !gone(id));
+        jmap_refused.retain(|id| !gone(id));
+        ews_refused.retain(|id| !gone(id));
+        ews_unreadable.retain(|id, _| !gone(id));
+        ews_signed_in.retain(|id, _| !gone(id));
+        ews_certificate.retain(|id, _| !gone(id));
+        ews_carried.retain(|id, _| !gone(id));
+        if !all {
+            return;
+        }
+        dav_passwords.clear();
+        client_secrets.clear();
+        secret_cache.clear();
+        read_forgotten.clear();
+        sync_after_secrets.clear();
+        signed_in_grant.clear();
+        sync_asking.clear();
+        sync_declined.clear();
+        categories_put_off.clear();
+        smtp_send_waits.clear();
+        shared_page_given.clear();
+        shared_send_refused.clear();
+        archive_reads.clear();
+        archive_failed.clear();
+        jmap_send_asks.clear();
+        organisation_asked.clear();
+        address_lists.clear();
+        people_picked.clear();
+        left_with_changes.clear();
+        *open_shared = Default::default();
+        (*secret_read, *secrets_asked, *sync_password, *sync_outgoing_password) = (None, None, None, None);
+        (*ews_ask_again, *password_ask_again, *shared_next) = (None, None, None);
+        (*setup_sign_in, *setup_client) = (None, None);
+        (*resolving, *address_book) = (None, None);
+        // (What the next sign-in was to ask for, for an account of the old mailbox.)
+        (*favorites_next, *sync_next, *mail_only_next) = (false, false, false);
+    }
+}

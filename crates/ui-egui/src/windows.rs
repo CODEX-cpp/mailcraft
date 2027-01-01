@@ -886,9 +886,16 @@ pub(crate) fn dialog_refuses(app: &mut MailApp, id: &str) -> Option<String> {
     })
 }
 
-/// Whether `id` opens another mailbox while a module's window (#287) has the dialog.
+/// Whether `id` opens another mailbox while a module's window (#287) has the dialog, or while the
+/// dialog is a form with changes that aren't saved, which closes with the mailbox it was filled in for.
+/// (Account setup is given up with it, as it always was: [`crate::jobs`].)
 pub(crate) fn takes_the_dialog(app: &MailApp, id: &str) -> bool {
-    matches!(id, "file.new" | "file.open") && matches!(dialog_owner(app), Some(DialogOwner::Module(_)))
+    let typed = || match &app.dialog {
+        Some(crate::dialogs::Dialog::Form(Form::Account(_) | Form::GnomeAccounts(_))) => false,
+        Some(crate::dialogs::Dialog::Form(form)) => form.changed(),
+        _ => false,
+    };
+    matches!(id, "file.new" | "file.open") && (matches!(dialog_owner(app), Some(DialogOwner::Module(_))) || typed())
 }
 
 /// What another mailbox in view would lose (#494): the windows of appointments of this one close

@@ -326,7 +326,10 @@ mod opened_message;
 mod opened_message_tests;
 pub mod opening;
 mod organisation;
-pub mod out_of_sight;
+pub mod of_the_mailbox;
+#[cfg(test)]
+mod of_the_mailbox_tests;
+mod out_of_sight;
 #[cfg(test)]
 mod out_of_sight_tests;
 pub mod own_keys;
@@ -4155,21 +4158,10 @@ impl MailApp {
             self.cancel_pending_sign_in(account);
             // What the window keeps for it (the command took what came from its server).
             self.forget_favorites(account);
-            self.graph_tokens.remove(&account);
-            self.passwords.remove(&account);
-            self.outgoing_passwords.remove(&account);
-            self.older_passwords.retain(|(id, _), _| *id != account);
             self.dav_passwords.retain(|(id, _), _| *id != account);
             // An own identity provider is given its refresh token back, when it says where
             // (RFC 7009): on a thread of the host's, best effort; it is forgotten here either way.
             self.revoke_own_sign_in(&gone);
-            self.tokens.remove(&account);
-            self.jmap_refused.remove(&account);
-            self.ews_refused.remove(&account);
-            self.ews_unreadable.remove(&account);
-            self.ews_carried.remove(&account);
-            self.ews_signed_in.remove(&account);
-            self.ews_certificate.remove(&account);
             // Then the one the credential store holds, read just before it is deleted; all are
             // sent to be revoked, and the removal goes on whatever comes of that (#2196).
             let (stored, unattributed) = self.google_grants_stored(&gone, &held);
@@ -4178,6 +4170,11 @@ impl MailApp {
             let unsure = unattributed || (access_alone && stored.is_empty());
             self.revoke_google_grants(held.into_iter().chain(stored).collect(), unsure);
             self.forget_account_secrets(&gone);
+        }
+        // What was kept for an account goes with it, however it went (the shared mailboxes of one
+        // that was removed, an undo).
+        if r.is_ok() {
+            self.forget_gone_sign_ins();
         }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
         // given to the new (#209).
@@ -4206,19 +4203,14 @@ impl MailApp {
             let mail_key_changed = oauth_changed(&before, &after)
                 || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
+            if mail_key_changed || !Self::same_sign_in_identity(&before, &after) {
+                self.forget_changed_sign_in(&before);
+            }
             if mail_key_changed {
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
                 // settings change, above, or with the account.)
                 self.forget_mail_secrets(&before);
-                self.passwords.remove(&before.id);
-                self.outgoing_passwords.remove(&before.id);
-                self.tokens.remove(&before.id);
-                self.graph_tokens.remove(&before.id);
                 self.forget_favorites(before.id);
-                self.jmap_refused.remove(&before.id);
-                self.ews_refused.remove(&before.id);
-                self.ews_signed_in.remove(&before.id);
-                self.ews_certificate.remove(&before.id);
             } else if outgoing_key_changed {
                 self.forget_outgoing_secret(&before);
                 self.outgoing_passwords.remove(&before.id);
@@ -4245,12 +4237,7 @@ impl MailApp {
                     {
                         self.forget_account_refresh(&was_account);
                     }
-                    self.passwords.remove(&account);
-                    self.outgoing_passwords.remove(&account);
-                    self.tokens.remove(&account);
-                    self.graph_tokens.remove(&account);
-                    self.jmap_refused.remove(&account);
-                    self.ews_refused.remove(&account);
+                    self.forget_changed_sign_in(&was_account);
                 } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
                     self.outgoing_passwords.remove(&account);
                 }
@@ -6310,64 +6297,10 @@ impl MailApp {
         let opening = self.session.openings();
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
-            // (And whatever waits behind a form, which stays.)
-            self.dialog_next = None;
-            // A question about the mailbox that was open goes with it: it names messages and
-            // accounts by ids, which the other mailbox may have too (#503). So does a calendar
-            // server's password being typed: it would be held for the other mailbox's account, and
-            // the window that sets up its servers would save them for it (#2412).
-            // (And the stop before an Encrypted send, which names its message the same way:
-            // CodeRabbit on #1116.)
-            if matches!(
-                self.dialog,
-                Some(
-                    dialogs::Dialog::Confirm { .. }
-                        | dialogs::Dialog::SearchFavorite { .. }
-                        | dialogs::Dialog::DavPassword(..)
-                        | dialogs::Dialog::DavSettings(..)
-                        | dialogs::Dialog::EncryptStop(_)
-                        // Senders' ids and rows, and the folders listed, are the old mailbox's.
-                        | dialogs::Dialog::MoveItems(_)
-                        | dialogs::Dialog::Senders(_)
-                        | dialogs::Dialog::Snooze(_)
-                )
-            ) {
-                self.set_dialog(None);
-            }
-            // An agent's too.
+            // An agent's question about the mailbox that was open goes with it.
             agent_gate::forget(self);
             // The automatic replies' jobs and what waits to go up are the old mailbox's too.
             self.auto_replies_forget_if_replaced();
-            self.passwords.clear();
-            self.outgoing_passwords.clear();
-            self.dav_passwords.clear();
-            self.sync_password = None;
-            self.sync_outgoing_password = None;
-            self.secret_cache.clear();
-            self.secret_read = None;
-            self.read_forgotten.clear();
-            self.secrets_asked = None;
-            self.sync_after_secrets.clear();
-            self.tokens.clear();
-            self.graph_tokens.clear();
-            // (Whose grant each account's sign-in was: another mailbox may reuse the ids.)
-            self.signed_in_grant.clear();
-            self.jmap_refused.clear();
-            // (Typed for the old mailbox's accounts, whose ids another mailbox may reuse.)
-            self.client_secrets.clear();
-            self.ews_refused.clear();
-            // (Read from server pressed for the old mailbox's accounts, whose ids another may reuse.)
-            self.organisation_asked.clear();
-            self.jmap_send_asks.clear();
-            self.ews_ask_again = None;
-            self.password_ask_again = None;
-            self.older_passwords.clear();
-            self.ews_unreadable.clear();
-            self.ews_signed_in.clear();
-            self.ews_certificate.clear();
-            // (Another mailbox's accounts may have the same ids, #503.)
-            self.archive_reads.clear();
-            self.archive_failed.clear();
             self.forget_folder_look();
             // Work started for the old mailbox stays with it: every job is called off and its run
             // state forgotten, Send/Receive Progress included ([`jobs`]; what
@@ -6378,14 +6311,10 @@ impl MailApp {
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();
-            // The one question of keeping in step with Outlook, put or turned down for the old
-            // mailbox's accounts, goes too: its account ids may name others here (#661).
-            self.sync_asking.clear();
-            self.sync_declined.clear();
-            self.categories_put_off.clear();
-            self.smtp_send_waits.clear();
-            self.shared_page_given.clear();
-            self.shared_send_refused.clear();
+            // And everything else the window holds of it: the dialog about it, what was typed for
+            // its accounts, their sign-ins, and what goes by their ids ([`of_the_mailbox`]).
+            self.close_dialog_of_the_mailbox();
+            self.forget_kept_of_mailbox();
             // And a mailbox from a file is held back until its servers are confirmed.
             self.judge_mailbox();
             self.shared_address_judged = Some(opening);

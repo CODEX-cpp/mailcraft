@@ -1,0 +1,258 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What belongs to one mailbox, or to one sign-in, is never used for another that took its place.
+
+use std::sync::{Arc, Mutex, mpsc};
+
+use egui_kittest::Harness;
+use mailcraft_engine::Session;
+use mailcraft_model::{Id, Mailbox};
+use serde_json::{Value, json};
+
+use crate::dialogs::{self, Dialog};
+use crate::{MailApp, Services, Tokens};
+
+const NOW: i64 = 1_791_993_600;
+
+fn app() -> MailApp {
+    let mut a = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    a.autosave = false;
+    a.session.driver.set_auto_sync(false);
+    a
+}
+
+fn tokens() -> Tokens {
+    Tokens { access: "invented-access".into(), refresh: "invented-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() }
+}
+
+/// A window with a Microsoft account and two shared mailboxes read with it, all signed in.
+fn with_shared() -> (MailApp, Id, [Id; 2]) {
+    let mut a = app();
+    let owner = a.execute("account.add", json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let shared = ["support@example.org", "sales@example.org"]
+        .map(|address| a.execute("account.addSharedMailbox", json!({"account": owner, "address": address})).unwrap()["id"].as_u64().unwrap());
+    sign_in(&mut a, owner, shared);
+    (a, owner, shared)
+}
+
+fn sign_in(a: &mut MailApp, owner: Id, shared: [Id; 2]) {
+    a.tokens.insert(owner, tokens());
+    a.graph_tokens.insert(owner, tokens());
+    for id in shared {
+        a.graph_tokens.insert(id, tokens());
+        a.seed_shared_calendar_token(id, tokens());
+        a.shared_refused.insert(id, mailcraft_model::sync::SharedRefusal::NoAccess);
+    }
+}
+
+fn nothing_kept(a: &MailApp, id: Id) -> bool {
+    a.shared_calendar_access(id).is_empty() && !a.tokens.contains_key(&id) && !a.graph_tokens.contains_key(&id) && !a.shared_refused.contains_key(&id)
+}
+
+/// The same accounts with the same ids, in another mailbox.
+fn twin(a: &MailApp) -> Mailbox {
+    let mut twin = Mailbox::with_local_account("", "");
+    twin.accounts = a.session.mailbox.accounts.clone();
+    twin
+}
+
+#[test]
+fn a_shared_mailboxs_calendar_sign_in_goes_with_the_mailbox() {
+    let (mut a, owner, shared) = with_shared();
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.shared_calendar_access(shared[0]), "invented-access", "it stays while the mailbox does");
+    let other = twin(&a);
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(a.session.mailbox.account(shared[0]).is_some(), "the other mailbox has one of that id");
+    assert!([owner, shared[0], shared[1]].iter().all(|id| nothing_kept(&a, *id)));
+}
+
+#[test]
+fn what_an_account_was_signed_in_with_goes_with_it_and_its_shared_mailboxes() {
+    let (mut a, _, shared) = with_shared();
+    a.execute("account.removeSharedMailbox", json!({"id": shared[0]})).unwrap();
+    assert!(nothing_kept(&a, shared[0]));
+    assert_eq!(a.shared_calendar_access(shared[1]), "invented-access", "the other one's stays");
+    let (mut a, owner, shared) = with_shared();
+    a.execute("account.remove", json!({"id": owner})).unwrap();
+    assert!([owner, shared[0], shared[1]].iter().all(|id| nothing_kept(&a, *id)));
+}
+
+#[test]
+fn a_changed_sign_in_takes_its_shared_mailboxes_sign_ins_along_and_so_does_its_undo() {
+    let (mut a, owner, shared) = with_shared();
+    a.execute("account.edit", json!({"id": owner, "name": "Noor at work"})).unwrap();
+    assert_eq!(a.shared_calendar_access(shared[0]), "invented-access", "a name is no sign-in");
+    a.execute("account.edit", json!({"id": owner, "clientId": "another-client"})).unwrap();
+    assert!([owner, shared[0], shared[1]].iter().all(|id| nothing_kept(&a, *id)), "the edit");
+    sign_in(&mut a, owner, shared);
+    a.execute("edit.undo", json!({})).unwrap();
+    assert!([owner, shared[0], shared[1]].iter().all(|id| nothing_kept(&a, *id)), "the undo");
+}
+
+#[test]
+fn what_the_next_sign_in_was_to_ask_for_goes_with_the_mailbox() {
+    let (mut a, _, shared) = with_shared();
+    (a.favorites_next, a.sync_next, a.mail_only_next, a.shared_next) = (true, true, true, Some(shared[0]));
+    a.setup_sign_in = Some(Ok(tokens()));
+    let other = twin(&a);
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(!a.favorites_next && !a.sync_next && !a.mail_only_next && a.shared_next.is_none() && a.setup_sign_in.is_none());
+}
+
+#[test]
+fn removing_the_data_leaves_no_sign_in_in_memory() {
+    let (mut a, owner, shared) = with_shared();
+    a.client_secrets.insert(owner, (String::new(), "invented".into()));
+    a.outgoing_passwords.insert(owner, "invented".into());
+    a.forget_kept_of_mailbox();
+    assert!([owner, shared[0], shared[1]].iter().all(|id| nothing_kept(&a, *id)));
+    assert!(a.client_secrets.is_empty() && a.outgoing_passwords.is_empty());
+}
+
+type Went = Arc<Mutex<Vec<(String, String, String)>>>;
+
+/// A window with an Exchange server account whose password is being asked for, and who each run
+/// went for, where, and with what.
+fn asking() -> (MailApp, Id, Went) {
+    let (mut a, went) = (app(), Went::default());
+    let log = went.clone();
+    a.services.ews = Some(Box::new(move |job| {
+        log.lock().unwrap().push((job.request.email.clone(), job.request.url.clone(), job.secret.to_string()));
+        mpsc::channel().1
+    }));
+    let added = a.execute(
+        "account.add",
+        json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+    );
+    let id = added.unwrap()["id"].as_u64().unwrap();
+    assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "password");
+    let Some(Dialog::Password { password, .. }) = &mut a.dialog else { panic!("the password is asked for") };
+    *password = "invented-password".into();
+    (a, id, went)
+}
+
+fn window(app: MailApp) -> Harness<'static, MailApp> {
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(3);
+    h
+}
+
+fn enter(h: &mut Harness<'static, MailApp>) {
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
+#[test]
+fn a_password_being_typed_goes_with_its_mailbox() {
+    let (mut a, id, went) = asking();
+    let mut other = twin(&a);
+    let account = other.accounts.iter_mut().find(|a| a.id == id).unwrap();
+    account.email = "work@other.example".into();
+    account.ews.as_mut().unwrap().url = "https://mail.other.example/EWS/Exchange.asmx".into();
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(!matches!(a.dialog, Some(Dialog::Password { .. })), "{:?}", a.dialog.as_ref().map(Dialog::name));
+    let _ = a.confirm_servers();
+    let mut h = window(a);
+    enter(&mut h);
+    assert!(went.lock().unwrap().iter().all(|(.., secret)| secret != "invented-password"), "{went:?}");
+}
+
+/// A dialog about an item or an account closes with the mailbox; one of the program's own stays.
+#[test]
+fn a_dialog_about_the_mailbox_closes_with_it() {
+    let sample = || mailcraft_engine::sample::mailbox(NOW, 0);
+    for (name, params, stays) in [
+        ("folder", json!({}), false),
+        ("print", json!({}), false),
+        ("editContact", json!({}), false),
+        ("contact", json!({}), false),
+        ("event", json!({}), false),
+        ("task", json!({}), false),
+        ("categories", json!({}), false),
+        ("rules", json!({}), false),
+        ("junkOptions", json!({}), false),
+        ("moveContacts", json!({}), false),
+        ("sharedMailbox", json!({}), false),
+        ("openCalendar", json!({}), false),
+        ("subscribe", json!({}), false),
+        ("folderProperties", json!({}), false),
+        ("password", json!({}), false),
+        ("goToDate", json!({}), true),
+        ("commands", json!({}), true),
+        ("about", json!({}), true),
+        ("reportProblem", json!({}), true),
+    ] {
+        let mut a = MailApp::new(Session::at(sample(), NOW, 0), Services::default());
+        a.autosave = false;
+        let account = a.execute("account.add", json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].clone();
+        a.session.sel.contact = a.session.mailbox.contacts.keys().next().copied();
+        let mut asked: Value = params;
+        asked["account"] = account;
+        let dialog = dialogs::open_dialog(&mut a, name, &asked).unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(super::of_the_mailbox::of_the_mailbox(&dialog), !stays, "{name}");
+        a.set_dialog(Some(dialog));
+        a.session.replace_mailbox(sample(), None);
+        a.drop_secrets_if_replaced();
+        assert_eq!(a.dialog.is_some(), stays, "{name}");
+    }
+}
+
+/// What was typed in a form isn't lost with the mailbox without a word: New and Open wait for it.
+#[test]
+fn another_mailbox_waits_for_a_form_with_changes() {
+    let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    a.autosave = false;
+    let opening = a.session.openings();
+    let form = crate::forms::Form::open("contact", &a, &json!({})).unwrap();
+    a.set_dialog(Some(Dialog::Form(form)));
+    let mut h = window(a);
+    h.event(egui::Event::Text("Nadia".into()));
+    h.run_steps(3);
+    assert!(matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.changed()));
+    assert!(h.state_mut().execute("file.new", json!({})).is_err());
+    assert!(matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.changed()));
+    assert_eq!(h.state().session.openings(), opening);
+}
+
+/// A file chosen in the system's dialog for the mailbox that was open isn't written with the
+/// other's message of that id; a mailbox chosen to open is opened all the same.
+#[test]
+fn a_file_dialog_asked_for_one_mailbox_writes_nothing_of_another() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-of-the-mailbox-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for replaced in [false, true] {
+        let path = dir.join(format!("{replaced}.eml"));
+        let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+        a.autosave = false;
+        let answer: Arc<Mutex<Option<mpsc::Sender<Option<Vec<String>>>>>> = Default::default();
+        let kept = answer.clone();
+        a.services.file_dialog = Some(Box::new(move |_| {
+            let (tx, rx) = mpsc::channel();
+            *kept.lock().unwrap() = Some(tx);
+            rx
+        }));
+        let message = *a.session.mailbox.messages.keys().next().unwrap();
+        a.execute("mail.select", json!({"id": message})).ok();
+        a.run("file.exportMessage", json!({"id": message})).unwrap();
+        assert!(a.file_dialog.is_some(), "the system's dialog is asked for");
+        if replaced {
+            a.session.replace_mailbox(mailcraft_engine::sample::mailbox(NOW, 0), None);
+            a.drop_secrets_if_replaced();
+        }
+        answer.lock().unwrap().take().unwrap().send(Some(vec![path.to_string_lossy().into_owned()])).unwrap();
+        let came = crate::files::poll(&mut a).expect("it was answered");
+        assert_eq!((came.is_ok(), path.exists()), (!replaced, !replaced), "{came:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

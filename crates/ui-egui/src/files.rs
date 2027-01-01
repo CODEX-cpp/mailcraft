@@ -49,6 +49,17 @@ pub(crate) enum AfterPick {
     Pst,
 }
 
+impl AfterPick {
+    /// Whether what is picked is for the mailbox that was open when it was asked for.
+    fn of_the_mailbox(&self) -> bool {
+        match self {
+            AfterPick::Open(purpose, _) => purpose != "mailbox",
+            AfterPick::Export { command, .. } => command != "ui.reportProblem",
+            AfterPick::Tree | AfterPick::Pst | AfterPick::SignatureFile { .. } => true,
+        }
+    }
+}
+
 impl FileDialogRequest {
     /// Whether the dialog lets the owner pick several files: only to attach them, each in turn.
     pub fn picks_many(&self) -> bool {
@@ -64,6 +75,9 @@ pub struct PendingDialog {
     /// The window of the system the dialog was asked from, which comes forward again once it is
     /// answered (#1282).
     from: Option<u64>,
+    /// The mailbox it was asked for ([`mailcraft_engine::Session::openings`]): what is picked is
+    /// used for no other.
+    opening: u64,
 }
 
 /// A target that was removed, renamed or restored must not receive an earlier picker's result.
@@ -266,7 +280,7 @@ pub(crate) fn ask(app: &mut MailApp, req: FileDialogRequest, after: AfterPick) -
         FileDialogRequest::Save { name } => std::path::Path::new(name).extension().map(|e| e.to_string_lossy().into_owned()),
         _ => None,
     };
-    app.file_dialog = Some(PendingDialog { rx: show(req), after, ext, from: app.windows.focused });
+    app.file_dialog = Some(PendingDialog { rx: show(req), after, ext, from: app.windows.focused, opening: app.session.openings() });
     // A host that answered at once is handled right away.
     poll(app).unwrap_or(Ok(json!({"pending": "fileDialog"})))
 }
@@ -294,6 +308,13 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
     };
     let d = app.file_dialog.take()?;
     app.windows.refocus = d.from;
+    // Another mailbox took the place of the one it was asked for: a message of this one isn't
+    // written to the file chosen for that one's, nor a file brought into it.
+    if d.opening != app.session.openings() && d.after.of_the_mailbox() {
+        let said = tl!("Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want.").to_string();
+        app.status(said.clone());
+        return Some(Err(said));
+    }
     let mut picked = picked.unwrap_or_default();
     // Several files to attach: each in turn, and one that can't be (too large, unreadable) doesn't
     // keep the others out.
