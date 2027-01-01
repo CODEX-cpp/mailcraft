@@ -107,7 +107,10 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.unsubscribeMany"
         | "ui.retryPictures"
         | "ui.alwaysDownloadPictures"
-        | "mail.categorize" => Messages,
+        | "mail.categorize"
+        // (What they make or take out of the calendar is the message's.)
+        | "tasks.fromMessage"
+        | "calendar.removeCancelled" => Messages,
         // (Filing that puts the mail where other people read it within one account, and a category
         // put on a shared mailbox's mail.)
         "mail.archive" | "mail.junk" | "mail.notJunk" | "mail.snooze" | "mail.unsnooze" | "mail.returnDue" => Messages,
@@ -119,7 +122,7 @@ pub fn object(id: &str) -> Option<Object> {
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
         // (A new contact or a change put in a contacts folder other people read, or that a server keeps.)
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
-        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
+        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
         _ if id.starts_with("calendar.") && !CALENDARS.contains(&id) => Event,
@@ -969,6 +972,8 @@ fn move_destination(keys: &RandomState, s: &Session, params: &Value) -> Option<u
         &mut out,
         &(folder.id, folder.account, folder.parent, &folder.name, &folder.kind, &folder.remote, folder.server.as_ref().map(|server| &server.id)),
     )?;
+    // (Whose it is: the question says when others read it.)
+    written(&mut out, &super::others_read(&s.mailbox, folder.id))?;
     mail_route(&mut out, account)?;
     // Shared mailboxes and online archives use their owner's sign-in and server. Their own
     // account settings alone cannot hold a question to that connection.

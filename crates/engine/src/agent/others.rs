@@ -439,6 +439,14 @@ fn item_clause(s: &Session, id: &str, params: &Value) -> Option<String> {
         | "calendar.importance"
         | "calendar.responseOptions"
         | "calendar.teamsMeeting" => into(&[event(), named("calendar")], &calendars),
+        // An answer is written in the copy of the meeting there. (Declined, it goes from there.)
+        "calendar.respond"
+            if params.get("message").is_none()
+                && mailcraft_model::Response::parse(p::str(params, "response")?) != Some(mailcraft_model::Response::Declined) =>
+        {
+            let answers = named_event(s, params).filter(|e| !crate::cmd::dav_answers::is_theirs(s, e));
+            into(&[answers.map(|e| e.calendar)], &calendars)
+        }
         "calendar.paste" => {
             let (items, target) = (super::batch(s, id, params).ok()?, named("calendar"));
             let to: Vec<Option<Id>> = items.iter().map(|i| target.or_else(|| mb.event(i.id).map(|e| e.calendar))).collect();
@@ -519,7 +527,7 @@ pub(crate) fn undo_puts(s: &Session, redo: bool) -> bool {
     let Some(step) = (if redo { s.redo.last() } else { s.history.last() }) else { return false };
     let now = s.as_run_finds();
     let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &now, s.interface_language);
-    puts(&now, &back)
+    puts(&now, &back, None)
 }
 
 /// [`undo_puts`], as the undo's question says it.
@@ -537,7 +545,7 @@ pub(super) fn undo_said(s: &Session, redo: bool) -> Option<String> {
             address_of(s, account)
         ));
     }
-    if drafts(now, &back) || names(now, &back) {
+    if drafts(now, &back, None) || names(now, &back) {
         does.push("changes a draft, a folder's name or the categories of mail in a shared mailbox or another user's folder, where other people see it, or puts a draft on another account's server with what it holds of this one's".to_string());
     }
     if items(now, &back) {
@@ -548,12 +556,13 @@ pub(super) fn undo_said(s: &Session, redo: bool) -> Option<String> {
 
 /// Whether `after` has something where other people read it that `before` hadn't, by whatever path:
 /// mail or a folder in a folder others read, a shared mailbox's draft, a name there, a contact or
-/// an event; or mail of one account on its way onto another one's server.
-pub(super) fn puts(before: &Mailbox, after: &Mailbox) -> bool {
+/// an event; or mail of one account on its way onto another one's server. `writing`: the draft of
+/// the message being written.
+pub(super) fn puts(before: &Mailbox, after: &Mailbox, writing: Option<Id>) -> bool {
     files_into(before, after).is_some()
         || mail_onto(before, after)
         || folders_into(before, after).is_some()
-        || drafts(before, after)
+        || drafts(before, after, writing)
         || names(before, after)
         || items(before, after)
 }
@@ -628,17 +637,24 @@ fn items(before: &Mailbox, after: &Mailbox) -> bool {
 /// Whether `after` has a draft of a shared mailbox's, going up to its server, with what is
 /// written in it new or changed since `before`: its members read it there; or one on its way to its
 /// account's server with what another account has ([`carries_elsewhere`]).
-fn drafts(before: &Mailbox, after: &Mailbox) -> bool {
+fn drafts(before: &Mailbox, after: &Mailbox, writing: Option<Id>) -> bool {
     let shared: HashSet<Id> = after.accounts.iter().filter(|a| a.is_shared() && after.keeps_drafts_on_server(a.id)).map(|a| a.id).collect();
     let same = |b: &Message, m: &Message| {
         (&b.subject, &b.body, &b.to, &b.cc, &b.bcc, &b.attachments) == (&m.subject, &m.body, &m.to, &m.cc, &m.bcc, &m.attachments)
     };
-    let goes = |m: &Message| shared.contains(&m.account) || (m.brought_in && after.keeps_drafts_on_server(m.account));
+    // (Brought in by another account's content, or come from another account itself, moved or copied.
+    // Of the message being written, saved in the account it is now from, the composer knows the first.)
+    let empty = |m: &Message| m.attachments.is_empty() && m.subject.is_empty() && m.to.is_empty() && m.body == Default::default();
+    let came = |id: Id, m: &Message| match before.messages.get(&id) {
+        Some(b) => b.account != m.account && writing != Some(id),
+        None => !empty(m) && before.messages.iter().any(|(was, b)| b.draft && writing != Some(*was) && b.account != m.account && same(b, m)),
+    };
+    let goes = |id: Id, m: &Message| shared.contains(&m.account) || (after.keeps_drafts_on_server(m.account) && (m.brought_in || came(id, m)));
     after.accounts.iter().any(|a| after.keeps_drafts_on_server(a.id))
         && after
             .messages
             .iter()
-            .any(|(id, m)| m.draft && !m.local_only && goes(m) && !before.messages.get(id).is_some_and(|b| b.account == m.account && same(b, m)))
+            .any(|(id, m)| m.draft && !m.local_only && !before.messages.get(id).is_some_and(|b| b.account == m.account && same(b, m)) && goes(*id, m))
 }
 
 /// Whether a shared mailbox that was there in `before` has a folder with a new name, or mail whose

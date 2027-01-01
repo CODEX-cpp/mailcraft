@@ -1290,10 +1290,25 @@ fn proposer(s: &Session, invitation: &Invitation) -> Address {
     }
 }
 
-/// Whether the meeting that the invitation in the message `v` names is about, or the day of it, is in a
-/// calendar here.
-pub(super) fn is_on_calendar(s: &Session, v: &Value) -> bool {
-    read(s, v).is_ok_and(|invitation| !matches!(about(s, &invitation), About::Nothing))
+/// Whether declining the invitation in the message `v` names takes the meeting, or the day of it, out
+/// of a calendar here.
+pub(super) fn declines_away(s: &Session, v: &Value) -> bool {
+    let Ok(invitation) = read(s, v) else { return false };
+    let about = about(s, &invitation);
+    let Some(have) = about.event().and_then(|id| s.mailbox.event(id)).filter(|_| invitation.method == "REQUEST") else { return false };
+    // As [`respond`] has it: on the server that keeps it, or here.
+    if through_server(s, &invitation, about) {
+        return from_its_organizer(s, &invitation, have) && super::answer_removes(s, have);
+    }
+    !served(s, invitation.account) && !only_read(s, have) && (answered_there(s, have) || same_organizer(have, &invitation.event))
+}
+
+/// The meeting that a cancellation in the mail takes out of the calendar, when `calendar.removeCancelled`
+/// does so ([`remove_cancelled`]).
+pub(super) fn called_off(s: &Session, v: &Value) -> Option<Id> {
+    let invitation = read(s, v).ok().filter(|invitation| invitation.method == "CANCEL")?;
+    let id = about(s, &invitation).event()?;
+    s.mailbox.event(id).is_some_and(|e| may_call_off(s, &invitation, e)).then_some(id)
 }
 
 /// `calendar.respond {"message": id, "response": …, "send"?: bool, "comment"?: string}`: answer

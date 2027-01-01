@@ -256,6 +256,11 @@ fn what_stays_in_its_account_is_run() {
     let routes: &[Route] = &[
         ("a reply", |w| vec![("mail.reply", json!({"id": w.message}))], save),
         ("new text", |w| vec![("mail.new", json!({"account": w.work, "subject": "New", "body": "Hello"}))], save),
+        (
+            "new text, saved and then given the other account",
+            |w| vec![("mail.new", json!({"subject": "New", "body": "Hello"})), save(w), to_work(w)],
+            save,
+        ),
         ("a category", |_| vec![], |w| ("mail.categorize", json!({"ids": [w.message], "category": "Urgent"}))),
         ("an own calendar", |_| vec![], |w| ("calendar.edit", json!({"id": w.event, "title": "Scan"}))),
     ];
@@ -324,4 +329,81 @@ fn a_decline_that_removes_the_meeting_asks_as_a_deletion() {
     assert_eq!(agent::check(&w.s, "calendar.respond", &json!({"id": w.event, "response": "accept"}), &[]), Verdict::Run);
     w.s.run("calendar.respond", &decline).unwrap();
     assert!(w.s.mailbox.event(w.event).is_none());
+}
+
+/// A draft goes up to an account whose server keeps its drafts by the next Send/Receive: no move or
+/// copy takes one there from another account, whoever asks and whatever kind of account it was in.
+#[test]
+fn a_draft_is_neither_moved_nor_copied_to_an_account_that_keeps_drafts_on_its_server() {
+    use mailcraft_model::AccountKind;
+    for from_kind in [AccountKind::Imap, AccountKind::Microsoft, AccountKind::Exchange] {
+        for to_kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+            for (command, folder) in [
+                ("mail.move", FolderKind::Inbox),
+                ("mail.move", FolderKind::Drafts),
+                ("mail.copy", FolderKind::Inbox),
+                ("mail.copy", FolderKind::Drafts),
+            ] {
+                let name = format!("{command} {from_kind:?} to {to_kind:?} {folder:?}");
+                let mut w = world();
+                let other = json!({"email": "ada@third.example", "kind": "microsoft", "auth": "oauth2"});
+                let from = w.s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+                w.s.run("mail.new", &json!({"account": from, "subject": "Scan", "body": "Private"})).unwrap();
+                let draft = w.s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+                w.s.run("compose.close", &json!({})).unwrap();
+                w.s.mailbox.account_mut(from).unwrap().kind = from_kind;
+                w.s.mailbox.account_mut(w.work).unwrap().kind = to_kind;
+                let params = json!({"ids": [draft], "folder": w.s.mailbox.folder_of_kind(w.work, folder)});
+                let before = w.s.mailbox.clone();
+                for agent in [None, Some(Class::ALL.to_vec()), Some(Vec::new())] {
+                    w.s.agent = agent;
+                    let _ = w.s.run(command, &params);
+                    w.s.agent = None;
+                    assert!(!w.s.mailbox.messages.values().any(|m| m.account == w.work), "{name}");
+                    assert_eq!(w.s.mailbox.message(draft), before.message(draft), "{name}");
+                    // And no step back or forward takes it there.
+                    for step in ["edit.undo", "edit.redo"] {
+                        let _ = w.s.run(step, &json!({}));
+                        assert!(!w.s.mailbox.messages.values().any(|m| m.account == w.work), "{name}: {step}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The yes to a move is for a folder nobody else reads, when the question said no more.
+#[test]
+fn a_yes_to_a_move_is_held_to_who_reads_the_folder() {
+    let mut w = world();
+    let folder = w.s.mailbox.folder_of_kind(w.work, FolderKind::Inbox).unwrap();
+    let account = w.s.mailbox.account_mut(w.work).unwrap();
+    account.kind = mailcraft_model::AccountKind::Imap;
+    let f = w.s.mailbox.folder_mut(folder).unwrap();
+    (f.remote, f.theirs) = ("INBOX".into(), Some(false));
+    let params = json!({"ids": [w.message], "folder": folder});
+    let Verdict::Ask(_, what) = agent::check(&w.s, "mail.move", &params, &[]) else { panic!("not asked about") };
+    let shown = agent::bind::Shown::new(&w.s, "mail.move", &params, &what).unwrap();
+    assert!(shown.check(&w.s, "mail.move", &params).is_ok());
+    w.s.mailbox.folder_mut(folder).unwrap().theirs = Some(true);
+    assert!(shown.check(&w.s, "mail.move", &params).is_err());
+}
+
+/// An answer is written in the copy of the meeting, in whose calendar that is.
+#[test]
+fn an_answer_in_somebody_elses_calendar_is_asked_about() {
+    let mut w = world();
+    let calendar = w.s.mailbox.alloc_id();
+    let origin = Origin { account: w.work, id: "AAMkAD-colleague".into(), ..Default::default() };
+    w.s.mailbox.calendars.push(Calendar { id: calendar, name: "Bo".into(), origin, rights: Rights::Edit, ..Default::default() });
+    let e = w.s.mailbox.event_mut(w.event).unwrap();
+    e.calendar = calendar;
+    e.origin = Origin { account: w.work, id: "AAMkAD-meeting".into(), guest: true, ..Default::default() };
+    e.organizer = Some(Address::new("Cy", "cy@work.example"));
+    let accept = json!({"id": w.event, "response": "accept", "send": false});
+    let verdict = agent::check(&w.s, "calendar.respond", &accept, &[]);
+    assert!(matches!(verdict, Verdict::Ask(Class::Send, _)), "{verdict:?}");
+    assert!(unasked(&mut w.s, "calendar.respond", &accept).is_err());
+    w.s.agent = Some(vec![Class::Send]);
+    w.s.run("calendar.respond", &accept).unwrap();
 }

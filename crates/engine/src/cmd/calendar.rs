@@ -608,6 +608,9 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
         }
     }
     own_times.apply(s, e, v, (start.is_some(), end.is_some()))?;
+    if let Some(key) = ["attendees", "optional"].into_iter().find(|k| v.get(*k).is_some_and(|x| !x.is_null() && !x.is_string())) {
+        return Err(bad(one_line(key)));
+    }
     if v.get("attendees").is_some() || v.get("optional").is_some() {
         let mut list = parse_attendees(p::str(v, "attendees").unwrap_or(""), false)?;
         list.extend(parse_attendees(p::str(v, "optional").unwrap_or(""), true)?);
@@ -1372,16 +1375,38 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Whether an answer takes a meeting, or a day of one, out of the calendar: a decline of one that
-/// a server keeps, or of one in a calendar here that an invitation in the mail is about. For whoever
-/// asks the owner first.
+/// a server keeps and answers for, or of one in a calendar here that an invitation in the mail is
+/// about. A decline the command refuses takes nothing out. For whoever asks the owner first.
 pub(crate) fn declines_away(s: &Session, v: &Value) -> bool {
     if p::str(v, "response").and_then(Response::parse) != Some(Response::Declined) {
         return false;
     }
     if v.get("message").is_some() {
-        return invitation::is_on_calendar(s, v);
+        return invitation::declines_away(s, v);
     }
-    target(s, v).ok().and_then(|id| s.mailbox.event(id)).is_some_and(|e| kept_by(s, e).is_some())
+    target(s, v).ok().and_then(|id| s.mailbox.event(id)).is_some_and(|e| kept_by(s, e).is_some() && answer_removes(s, e))
+}
+
+/// Whether the server that keeps `e` takes an answer to it from here, by which a decline takes it
+/// out of the calendar: not its organizer's own, one in a group's calendar or one only read here, and
+/// not one on a calendar server, where a declined meeting stays ([`super::dav_answers`]).
+fn answer_removes(s: &Session, e: &Event) -> bool {
+    e.origin.guest
+        && !e.origin.id.is_empty()
+        && !remote::is_group_calendar(&s.mailbox, e.calendar)
+        && writable(s, e.calendar).is_ok()
+        && !invitation::of_dav(s, e)
+}
+
+/// The meeting that `calendar.removeCancelled` takes out of a calendar its server keeps, there too.
+pub(crate) fn cancels_on_server(s: &Session, v: &Value) -> Option<Id> {
+    invitation::called_off(s, v).filter(|id| s.mailbox.event(*id).is_some_and(|e| kept_by(s, e).is_some()))
+}
+
+/// Why `key` (`attendees`, `optional`) given as a list is refused: read as no text, it would take
+/// everybody off.
+pub(crate) fn one_line(key: &str) -> String {
+    format!("`{key}` is one text: \"a@x; b@y\"")
 }
 
 fn show_as(s: &mut Session, v: &Value) -> CmdResult {
@@ -1529,36 +1554,50 @@ fn remove_calendar(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"deleted": id, "events": events.len()}))
 }
 
-/// What is only on this computer goes into the main calendar of the account's server
-/// (`calendar.moveToAccount`): an appointment simply moves, and is made on the server; a meeting
-/// moves only when its invitations are to be sent; what can't go stays and says why. A calendar
-/// of the mailbox's own that is left empty goes away, unless the owner named it.
-fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
+/// What `calendar.moveToAccount` is about to do.
+pub(crate) struct Moving {
+    /// The calendar of the account's server.
+    pub target: Id,
+    account: Id,
+    /// The calendars on this computer it empties.
+    from: Vec<Id>,
+    pub events: Vec<Id>,
+}
+
+/// What `calendar.moveToAccount` would move with these params, or why it refuses.
+pub(crate) fn moving_to_account(s: &Session, v: &Value) -> Result<Moving, CmdError> {
     let Some((target, account)) = remote::server_calendar(&s.mailbox).map(|calendar| (calendar.id, calendar.origin.account)) else {
         return Err(fail("No account's server keeps a calendar here yet, so there is nowhere to move these to."));
     };
     writable(s, target)?;
-    let own = |s: &Session, calendar: Id| {
-        s.mailbox.calendar(calendar).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed())
+    let own = |c: &Calendar| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed();
+    let from: Vec<Id> = match p::id_strict(v, "calendar")? {
+        Some(id) => match s.mailbox.calendar(id) {
+            Some(c) if own(c) => vec![id],
+            Some(c) if c.is_subscribed() => return Err(fail("That calendar is a copy of one on the web: it stays where it is.")),
+            Some(_) => return Err(fail("That calendar is kept by an account's server already.")),
+            None => return Err(failed!("no calendar with id {id}", id)),
+        },
+        None => s.mailbox.calendars.iter().filter(|c| own(c)).map(|c| c.id).collect(),
     };
-    let from: Vec<Id> = match p::id(v, "calendar") {
-        Some(calendar) if own(s, calendar) => vec![calendar],
-        Some(calendar) if s.mailbox.calendar(calendar).is_some_and(Calendar::is_subscribed) => {
-            return Err(fail("That calendar is a copy of one on the web: it stays where it is."));
-        }
-        Some(calendar) if s.mailbox.calendar(calendar).is_some() => return Err(fail("That calendar is kept by an account's server already.")),
-        Some(calendar) => return Err(failed!("no calendar with id {id}", id = calendar)),
-        None => s.mailbox.calendars.iter().filter(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id).collect(),
-    };
-    let ids: Vec<Id> = s.mailbox.events.values().filter(|e| from.contains(&e.calendar)).map(|e| e.id).take(10_000).collect();
-    let meetings = ids.iter().filter(|id| s.mailbox.event(**id).is_some_and(|e| !e.attendees.is_empty())).count();
-    let send = p::bool(v, "send");
-    if meetings > 0 && send.is_none() {
+    let events: Vec<Id> = s.mailbox.events.values().filter(|e| from.contains(&e.calendar)).map(|e| e.id).take(10_000).collect();
+    let meetings = events.iter().filter(|id| s.mailbox.event(**id).is_some_and(|e| !e.attendees.is_empty())).count();
+    if meetings > 0 && p::bool(v, "send").is_none() {
         let which = if meetings == 1 { "1 of these is a meeting".to_string() } else { format!("{meetings} of these are meetings") };
         return Err(fail(format!(
             "{which} with people invited, and {TELLS_INVITE} Nothing was moved. Say \"send\": true to move them too and invite the people, or \"send\": false to move only the appointments."
         )));
     }
+    Ok(Moving { target, account, from, events })
+}
+
+/// What is only on this computer goes into the main calendar of the account's server
+/// (`calendar.moveToAccount`): an appointment simply moves, and is made on the server; a meeting
+/// moves only when its invitations are to be sent; what can't go stays and says why. A calendar
+/// of the mailbox's own that is left empty goes away, unless the owner named it.
+fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
+    let Moving { target, account, from, events: ids } = moving_to_account(s, v)?;
+    let send = p::bool(v, "send");
     let owner = s.mailbox.account(account).map(|a| a.address());
     let (mut moved, mut already, mut kept) = (0usize, 0usize, Vec::new());
     // What the account's calendars have already: the same title at the same time, repeating

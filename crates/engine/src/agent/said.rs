@@ -146,8 +146,25 @@ pub(super) fn rest(s: &Session, id: &str, params: &Value, what: &str) -> String 
     if said.is_empty() { String::new() } else { format!("; with {}", said.join(", ")) }
 }
 
+/// Whether `key` is a param some command has, by its documentation: written as a word of the
+/// question's own. Any other is the agent's text, and is quoted.
+fn is_documented(s: &Session, key: &str) -> bool {
+    is_word(key) && s.registry.all().iter().any(|c| c.params.contains(&format!("\"{key}\"")))
+}
+
+/// Whether a param's name is made as every command's are.
+fn is_word(key: &str) -> bool {
+    key.len() <= 40 && key.starts_with(|c: char| c.is_ascii_alphabetic()) && key.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The first param of a call whose name no command could have: text of the agent's own where the
+/// question has the names of params.
+pub(super) fn no_param(params: &Value) -> Option<&str> {
+    params.as_object()?.keys().map(String::as_str).find(|key| !is_word(key))
+}
+
 fn one(s: &Session, key: &str, value: &Value) -> String {
-    let name = plain(key);
+    let name = if is_documented(s, key) { key.to_string() } else { quoted(key) };
     match (named::by_key(s, key, value), value) {
         (Some(named), _) => format!("{name} {named}"),
         (None, given) if is_secret(key, given) => format!("a {name} {NOT_SHOWN}"),

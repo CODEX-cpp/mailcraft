@@ -237,7 +237,8 @@ const NOW_AND_THEN: &[Row] = &[
 /// is refused as too long to show.
 fn names_all(s: &Session, id: &str, params: &Value, who: &[String], long: bool) {
     match check(s, id, params, &[]) {
-        Verdict::Ask(Class::Send, what) => {
+        // (A change to an account's calendar first of all, and a send beside it.)
+        Verdict::Ask(class, what) if class == Class::Send || id == "calendar.moveToAccount" => {
             for one in who {
                 assert!(what.contains(one.as_str()), "{id} doesn't say it writes to {one}: {what}");
             }
@@ -396,5 +397,39 @@ fn a_question_about_public_keys_names_every_address() {
             assert!(!what.contains(" more"), "{what}");
         }
         other => panic!("{other:?}"),
+    }
+}
+
+/// What is moved from this computer to an account's server has the server invite the people in it.
+#[test]
+fn events_moved_to_an_account_name_it_their_number_and_everybody_invited() {
+    for (n, long) in [(13, false), (90, true)] {
+        let mut s = session();
+        // No server keeps a calendar: refused, and nobody is asked.
+        assert!(matches!(check(&s, "calendar.moveToAccount", &json!({"send": true}), &[]), Verdict::Refuse(_)));
+        let account =
+            s.run("account.add", &json!({"email": "ada@work.example", "kind": "microsoft", "auth": "oauth2"})).unwrap()["id"].as_u64().unwrap();
+        let target = s.mailbox.alloc_id();
+        let origin = Origin { account, ..Default::default() };
+        s.mailbox.calendars.push(mailcraft_model::Calendar {
+            id: target,
+            name: "Calendar".into(),
+            origin,
+            rights: mailcraft_model::Rights::Edit,
+            ..Default::default()
+        });
+        let (event, who) = meeting(&mut s, n, false);
+        s.mailbox.event_mut(event).unwrap().origin = Origin::default();
+        // Without a word on the invitations it refuses: before the question.
+        assert!(matches!(check(&s, "calendar.moveToAccount", &json!({}), &[]), Verdict::Refuse(_)));
+        names_all(&s, "calendar.moveToAccount", &json!({"send": true}), &who, long);
+        if !long {
+            let send = check(&s, "calendar.moveToAccount", &json!({"send": true}), &[Class::Accounts]);
+            assert!(matches!(send, Verdict::Ask(Class::Send, _)), "{send:?}");
+        }
+        let count = s.mailbox.events.values().filter(|e| e.origin.account != account).count();
+        let what = describe(&s, "calendar.moveToAccount", &json!({"send": false}));
+        assert!(what.contains("ada@work.example") && what.contains(&format!("move {count} events")), "{what}");
+        assert!(what.contains("people invited, stay") && !what.contains(&who[0]), "{what}");
     }
 }

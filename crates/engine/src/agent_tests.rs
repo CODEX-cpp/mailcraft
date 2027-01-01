@@ -260,11 +260,11 @@ fn a_question_is_shown_in_full_or_refused() {
     // A key that sorts first can't push the real params out of sight (of a command asked about
     // by its params, which Run Rules Now no longer is: it names the folder and the rule).
     let junk = "z".repeat(250);
-    let params = json!({"0": junk, "data": "visible-end", "name": "x"});
+    let params = json!({"a": junk, "data": "visible-end", "name": "x"});
     let d = describe(&s, "rules.list", &params);
     assert!(d.contains(&junk) && d.contains("visible-end"), "{d}");
     // Too long to show: refused, not cut.
-    let huge = json!({"0": "z".repeat(MAX_QUESTION * 2)});
+    let huge = json!({"a": "z".repeat(MAX_QUESTION * 2)});
     assert!(matches!(check(&s, "rules.list", &huge, &[]), Verdict::Refuse(_)));
     assert!(matches!(check(&s, "rules.list", &params, &[]), Verdict::Ask(Class::Settings, _)));
     // Every recipient is named, however many: never "and N more".

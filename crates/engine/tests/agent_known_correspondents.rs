@@ -875,3 +875,18 @@ fn a_contact_saved_by_an_older_version_raises_its_warnings() {
     s.mailbox = mailcraft_engine::io::read_mailbox(&file).unwrap();
     still_warned(&mut s, &phish(a, inbox, 999_404), "saved by 0.19");
 }
+
+/// The contacts of a mailbox an agent opened are marked by nobody, and may be the owner's: a name
+/// among them raises the warnings as the owner's own does.
+#[test]
+fn a_contact_of_a_mailbox_an_agent_opened_raises_its_warnings() {
+    let (s, _, _, _) = owner();
+    let data = mailcraft_charset::base64::STANDARD.encode(mailcraft_engine::io::write_mailbox(&s.mailbox).unwrap());
+    let mut s = Session::empty();
+    s.agent = Some(vec![Class::Mailbox]);
+    s.run("file.open", &json!({"name": "mine.mailcraft", "data": data})).unwrap();
+    s.agent = None;
+    let a = s.mailbox.accounts[0].id;
+    let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    still_warned(&mut s, &phish(a, inbox, 999_405), "opened by an agent");
+}

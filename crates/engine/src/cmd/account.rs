@@ -65,6 +65,11 @@ fn has_server(s: &Session) -> Option<&'static str> {
     }
 }
 
+/// Whether `host` can be a server's name or number.
+fn is_host(host: &str) -> bool {
+    !host.is_empty() && host.len() <= 253 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+}
+
 fn server(v: &Value, key: &str) -> Result<Option<Option<Server>>, CmdError> {
     match v.get(key) {
         None => Ok(None),
@@ -73,7 +78,7 @@ fn server(v: &Value, key: &str) -> Result<Option<Option<Server>>, CmdError> {
             let host = p::req_str(x, "host")?.trim().to_string();
             // A host name, not a URL: nothing that could smuggle a path, a user or a space. (One
             // cut short is another host.)
-            if host.is_empty() || host.len() > 253 || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) {
+            if !is_host(&host) {
                 return Err(bad(format!("`{key}.host` isn't a host name")));
             }
             let security = match p::str(x, "security") {
@@ -1040,7 +1045,7 @@ pub fn servers_text(a: &Account) -> String {
     // (Settings an account may not have are never used, [`Account::may_have_dav`]: nothing to show.)
     match a.dav.as_ref().filter(|_| a.may_have_dav()) {
         Some(dav) => {
-            let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {origin}")).collect();
+            let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {}", crate::agent::web(&origin))).collect();
             if parts.is_empty() {
                 return mail;
             }
@@ -1066,6 +1071,7 @@ pub fn connects_text(a: &Account) -> String {
 /// Where an account's mail goes, in words ([`servers_text`]).
 fn mail_servers_text(a: &Account) -> String {
     let one = |name: &str, s: &Option<Server>| match s {
+        Some(s) if !is_host(&s.host) => Some(format!("{name} {}, which is no server's name", crate::agent::web(&s.host))),
         Some(s) if s.port == 0 => Some(format!("{name} {}", s.host)),
         Some(s) => Some(format!("{name} {}:{}", s.host, s.port)),
         None => None,
@@ -1075,25 +1081,25 @@ fn mail_servers_text(a: &Account) -> String {
     }
     if a.kind == AccountKind::Jmap {
         return match a.jmap.as_ref().filter(|server| server.problem().is_none()) {
-            Some(server) => format!("jmap {}", jmap_origin(&server.session)),
+            Some(server) => format!("jmap {}", said_origin(&server.session)),
             None => "jmap, no server address that can be used".to_string(),
         };
     }
     if a.kind == AccountKind::Exchange {
         return match a.ews.as_ref().filter(|server| server.problem().is_none()) {
             Some(server) if !server.trusted.is_empty() => {
-                format!("exchange {}, trusting the certificate {}", jmap_origin(&server.url), pin_text(&server.trusted))
+                format!("exchange {}, trusting the certificate {}", said_origin(&server.url), pin_text(&server.trusted))
             }
-            Some(server) => format!("exchange {}", jmap_origin(&server.url)),
+            Some(server) => format!("exchange {}", said_origin(&server.url)),
             None => "exchange, no server address that can be used".to_string(),
         };
     }
     if a.kind == AccountKind::Zimbra {
         return match a.zimbra.as_ref().filter(|server| server.problem().is_none()) {
             Some(server) if !server.trusted.is_empty() => {
-                format!("zimbra {}, trusting the certificate {}", jmap_origin(&server.url), pin_text(&server.trusted))
+                format!("zimbra {}, trusting the certificate {}", said_origin(&server.url), pin_text(&server.trusted))
             }
-            Some(server) => format!("zimbra {}", jmap_origin(&server.url)),
+            Some(server) => format!("zimbra {}", said_origin(&server.url)),
             None => "zimbra, no server address that can be used".to_string(),
         };
     }
@@ -1116,6 +1122,11 @@ fn jmap_origin(session: &str) -> String {
     let Some((scheme, rest)) = session.split_once("://") else { return String::new() };
     let server = rest.split(['/', '?', '#']).next().unwrap_or_default();
     format!("{}://{}", scheme.to_ascii_lowercase(), server.to_ascii_lowercase())
+}
+
+/// [`jmap_origin`] as a question says it.
+fn said_origin(session: &str) -> String {
+    crate::agent::web(&jmap_origin(session))
 }
 
 /// What `account.list` says of a JMAP account's server: where it connects and whether the secret

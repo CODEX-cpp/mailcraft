@@ -7070,7 +7070,9 @@ impl Session {
             (Ok(_), Some(_)) if changes_owners_message(compose.as_ref(), self.compose.as_ref()) => Err(CmdError::Failed(format!(
                 "`{id}` would change the message the owner is writing, which is theirs until they close it; nothing was changed. Ask the owner to make the change, or to close the message first"
             ))),
-            (Ok(_), Some(allow)) if let Some(c) = crate::agent::overstep(id, &before.mailbox, &self.mailbox, allow) => {
+            (Ok(_), Some(allow))
+                if let Some(c) = crate::agent::overstep(id, &before.mailbox, &self.mailbox, compose.as_ref().and_then(|c| c.draft), allow) =>
+            {
                 Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed")))
             }
             // Or put mail among an account's sent mail on its server, or changed its contacts there.
@@ -7089,7 +7091,7 @@ impl Session {
         // pictures until the owner edits it (#891). Whatever the command, not only those that
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.
         if result.is_ok() && self.agent.is_some() {
-            crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
+            crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox, matches!(id, "file.open" | "file.new"));
             // Nor are whom mail an agent put into Sent Items or the Outbox went to known to the
             // sender and send warnings.
             crate::sender_warnings::mark_agent_mail(&before.mailbox, &mut self.mailbox);

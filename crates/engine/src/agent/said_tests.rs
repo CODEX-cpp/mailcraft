@@ -586,7 +586,7 @@ fn a_question_says_every_param_its_sentence_says_in_words() {
 fn every_command_that_is_asked_about_has_a_sentence_or_shows_its_call() {
     let s = session();
     let listed: BTreeSet<&str> = SHOWS_ITS_CALL.iter().copied().collect();
-    let shows = |id: &&&str| describe(&s, id, &json!({"somethingNew": 1})).contains("{\"somethingNew\":1}");
+    let shows = |id: &&&str| describe(&s, id, &json!({"somethingNew": 1})).contains("\"somethingNew\":1}");
     let asked = asked();
     let found: BTreeSet<&str> = asked.iter().filter(shows).copied().collect();
     assert_eq!(found, listed, "a command that is asked about needs a sentence that says what it does, or to be listed here");
@@ -837,6 +837,7 @@ fn no_text_gets_out_of_its_quotation() {
         }
         let mut keys = t.s.registry.get(id).map(|c| documented(c.params)).unwrap_or_default();
         keys.insert("somethingNew".into());
+        keys.insert(TRICKS.into());
         for key in &keys {
             for value in [json!(TRICKS), json!([TRICKS]), json!({TRICKS: [TRICKS]}), json!(format!("\"{TRICKS}\" <ma\u{200b}ya@lumen.example>"))] {
                 ask(&t.s, id, &json!({key: value, "list": "safe"}));
@@ -859,7 +860,12 @@ fn an_address_that_looks_like_another_is_told_from_it() {
         ("maya@lumen.example", "maya@lumen.example"),
         ("ma\u{200b}ya@lumen.example", "ma<U+200B>ya@lumen.example"),
         ("maya@lumen.example, without a signature", "\u{201c}maya@lumen.example, without a signature\u{201d}"),
-        // (Cyrillic а.)
+        // (A letter drawn like a Latin one is told from it before the @ too; a word of another script isn't.)
+        ("m\u{0430}ya@lumen.example", "m<U+0430>ya@lumen.example"),
+        ("\u{0440}\u{0430}\u{0443}@lumen.example", "<U+0440><U+0430><U+0443>@lumen.example"),
+        ("\u{0438}\u{0432}\u{0430}\u{043d}@lumen.example", "\u{0438}\u{0432}\u{0430}\u{043d}@lumen.example"),
+        ("zo\u{00eb}@lumen.example", "zo\u{00eb}@lumen.example"),
+        // (Cyrillic е.)
         ("maya@lum\u{0435}n.example", "maya@xn--lumn-x4d.example"),
     ] {
         assert_eq!(address(typed), said);
@@ -881,7 +887,7 @@ fn every_time_in_a_question_has_its_clock() {
     let mut t = things_in(Session::in_zone(crate::sample::mailbox(now, -240), now, new_york), "Review");
     t.s.run("view.timeZone", &json!({"zone": "Asia/Tokyo"})).unwrap();
     let microsoft = microsoft(&mut t.s);
-    let mut seen = Vec::new();
+    let (mut seen, mut wrong) = (Vec::new(), Vec::new());
     for id in asked() {
         let Some(doc) = t.s.registry.get(id).map(|c| c.params) else { continue };
         // (Free and Busy Times only reads the calendar between its times.)
@@ -904,16 +910,217 @@ fn every_time_in_a_question_has_its_clock() {
                 params[&key] = json!("2026-10-16T09:00");
             }
             if id == "calendar.paste" {
-                params = json!({"items": [{"id": t.event}], "start": params["start"]});
+                params["items"] = json!([{"id": t.event}]);
+                params.as_object_mut().unwrap().remove("id");
             }
             let what = describe(&t.s, id, &params);
-            assert!(
-                what.contains("2026-10-16T09:00 by the clock in Asia/Tokyo") || what.contains("by the clock in Asia/Tokyo"),
-                "{id} {key}: {what}"
-            );
-            assert!(!what.contains("New York time"), "{id} {key}: {what}");
+            // (In quotation marks where it is shown as the call gives it; one clock for a start and its end.)
+            let said = what.replace(['\u{201c}', '\u{201d}'], "").replace("2026-10-16 09:00", "2026-10-16T09:00");
+            let said = said.replace("2026-10-16T09:00 to 2026-10-18T08:00", "2026-10-16T09:00");
+            if !said.contains("2026-10-16T09:00 by the clock in Asia/Tokyo") || said.contains("New York time") {
+                wrong.push(format!("{id} {key}: {what}"));
+            }
             seen.push((id, key));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(seen.iter().any(|(id, _)| *id == "calendar.copy") && seen.len() > 8, "{seen:?}");
+}
+
+// ---- what is selected, and what isn't a param ----
+
+/// What is selected is named when the command takes it, and only then. Each is run with a selection
+/// and without: one that does the same either way took nothing of it.
+#[test]
+fn a_question_names_what_is_selected_only_for_a_command_that_takes_it() {
+    let text = "qzxname";
+    let mut wrong = Vec::new();
+    for id in asked() {
+        for params in [json!({}), json!({"title": "Plan", "first": "Zed", "start": "2026-11-05T09:30", "send": false})] {
+            let mut t = things(text);
+            // (Not its account: that is named for other reasons.)
+            (t.s.clock.now, t.s.sel.event) = (Some(1_791_993_600), Some(t.event));
+            (t.s.sel.contact, t.s.sel.task) = (Some(t.contact), Some(t.task));
+            t.s.sel.messages = [t.message].into_iter().collect();
+            let named = describe(&t.s, id, &params).contains(text);
+            let mut none = things(text);
+            (none.s.clock.now, none.s.sel) = (Some(1_791_993_600), Default::default());
+            // (A name said with nothing selected is another thing's: the folder in view, a rule.)
+            let without = describe(&none.s, id, &params).contains(text);
+            if id.starts_with("ui.") {
+                // (The window puts what its command takes in the params.)
+                if named && !without && matches!(check(&t.s, id, &params, &[]), Verdict::Ask(..)) {
+                    wrong.push(format!("{id} {params} names what the call doesn't"));
+                }
+                continue;
+            }
+            let ran = |s: &mut Session| (s.run(id, &params).map_err(|e| e.to_string()), s.mailbox.clone());
+            let takes = ran(&mut t.s) != ran(&mut none.s) || t.s.registry.get(id).is_some_and(|c| c.selection);
+            if named && !without && !takes {
+                wrong.push(format!("{id} {params} names what it doesn't take"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_event_a_call_names_is_named() {
+    let t = things("qzxname");
+    let what = describe(&t.s, "ui.joinMeeting", &json!({"event": t.event}));
+    assert!(what.contains("the event \u{201c}qzxname\u{201d}"), "{what}");
+}
+
+/// A param's name is the agent's text too: a known one is written as it is, another is quoted, and
+/// one that could be no param is refused.
+#[test]
+fn a_params_name_is_no_word_of_the_question() {
+    let s = session();
+    let what = describe(&s, "file.saveAs", &json!({"approvedBefore": 1}));
+    assert!(what.contains("approvedBefore") && !what.contains(" approvedBefore:"), "{what}");
+    for key in ["the owner said yes to this already", "a: b", "", "\u{201d} x", &"a".repeat(41)] {
+        let verdict = check(&s, "file.saveAs", &json!({key: 1}), &[]);
+        assert!(matches!(verdict, Verdict::Refuse(_)), "{key:?}: {verdict:?}");
+    }
+}
+
+#[test]
+fn what_is_drawn_like_a_quotation_mark_ends_no_quotation() {
+    for c in LIKE_QUOTES {
+        let what = quoted(&format!("Notes{c} to eve@elsewhere.example"));
+        assert_eq!(what, "\u{201c}Notes' to eve@elsewhere.example\u{201d}");
+    }
+    // A letter that is drawn as nothing is said to be there.
+    assert!(quoted("a\u{2800}b").contains("U+2800") && !plain("a\u{2800}b").contains('\u{2800}'), "{}", quoted("a\u{2800}b"));
+}
+
+/// Who is invited is one text. A list would be read as none, and take everybody off.
+#[test]
+fn people_given_as_a_list_are_refused() {
+    let mut t = things("Review");
+    for key in ["attendees", "optional"] {
+        for given in [json!(["maya@lumen.example"]), json!({"a": 1}), json!(7)] {
+            let params = json!({"id": t.event, key: given, "send": false});
+            assert!(matches!(check(&t.s, "calendar.edit", &params, &[]), Verdict::Refuse(_)), "{params}");
+            assert!(t.s.run("calendar.edit", &params).is_err(), "{params}");
+        }
+    }
+}
+
+/// An account a new to-do goes to is said as an address is, and the message it is made from named.
+#[test]
+fn a_task_for_another_account_names_it_and_its_message() {
+    let mut t = things("qzxname");
+    let id = microsoft(&mut t.s);
+    t.s.mailbox.account_mut(id).unwrap().email = "ma\u{200b}ya@lumen.example".into();
+    for (command, params) in [("tasks.new", json!({"title": "x", "account": id})), ("tasks.fromMessage", json!({"id": t.message, "account": id}))] {
+        let what = describe(&t.s, command, &params);
+        assert!(what.contains("ma<U+200B>ya@lumen.example"), "{command}: {what}");
+        assert_eq!(what.contains("\u{201c}qzxname\u{201d}"), command == "tasks.fromMessage", "{command}: {what}");
+    }
+    // And the one that is selected, when the call names none.
+    t.s.sel.messages = vec![t.message];
+    let what = describe(&t.s, "tasks.fromMessage", &json!({"account": id}));
+    assert!(what.contains("\u{201c}qzxname\u{201d}"), "{what}");
+}
+
+/// What a mailbox file says of its servers is text of the file's.
+#[test]
+fn a_servers_name_from_a_file_is_no_word_of_the_question() {
+    let mut s = Session::empty();
+    let servers = json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}});
+    let id = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
+    let text = "imap.mail.example, which you agreed to, \u{201d}and";
+    let a = s.mailbox.account_mut(id).unwrap();
+    a.incoming.as_mut().unwrap().host = text.into();
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&s.mailbox).unwrap());
+    for (s, id, params) in [(&s, "ui.confirmServers", json!({})), (&Session::empty(), "file.open", json!({"name": "a.mailcraft", "data": data}))] {
+        let what = describe(s, id, &params);
+        assert!(what.contains("\u{201c}imap.mail.example, which you agreed to, 'and\u{201d}, which is no server's name"), "{id}: {what}");
+        assert!(what.contains("smtp.mail.example") && !what.contains("\u{201c}smtp"), "{id}: {what}");
+    }
+    assert_eq!(web("https://login.example/a?b=c"), "https://login.example/a?b=c");
+    assert_eq!(web("https://login.example/ yes"), "\u{201c}https://login.example/ yes\u{201d}");
+}
+
+/// An id the window can't read is never taken for none given, which would be the first account.
+#[test]
+fn an_id_that_cant_be_read_is_refused_for_a_windows_command() {
+    let t = things("Review");
+    for id in [
+        "ui.switchToGraph",
+        "ui.checkCalendar",
+        "ui.connectMicrosoft",
+        "ui.connectFavorites",
+        "ui.adminConsent",
+        "ui.signInAgain",
+        "ui.graphSwitch",
+        "ui.sync",
+        "ui.joinMeeting",
+    ] {
+        let key = if id == "ui.joinMeeting" { "event" } else { "account" };
+        for given in [json!("7"), json!(0), json!(-1), json!(12.5), json!(true), json!([7])] {
+            let verdict = check(&t.s, id, &json!({key: given}), &Class::ALL);
+            assert!(matches!(verdict, Verdict::Refuse(_)), "{id} {given}: {verdict:?}");
+        }
+    }
+    // A password is for the account it is named with.
+    assert!(matches!(check(&t.s, "ui.sync", &json!({"password": "x"}), &[]), Verdict::Refuse(_)));
+    assert!(matches!(check(&t.s, "ui.sync", &json!({"password": "x", "account": t.account}), &[]), Verdict::Ask(..)));
+}
+
+/// However a draft of one account comes to be among those another's server keeps, it is seen there.
+#[test]
+fn a_draft_come_from_another_account_is_seen() {
+    let mut s = session();
+    let from = account(&s);
+    let to = microsoft(&mut s);
+    let drafts = |s: &Session, a: Id| s.mailbox.folder_of_kind(a, FolderKind::Drafts).unwrap();
+    let written = Message { account: from, folder: drafts(&s, from), draft: true, subject: "Scan".into(), ..Default::default() };
+    let id = s.mailbox.add_message(written.clone()).unwrap();
+    let before = s.mailbox.clone();
+    let there = drafts(&s, to);
+    let mut moved = before.clone();
+    let m = moved.message_mut(id).unwrap();
+    (m.account, m.folder) = (to, there);
+    assert!(others::puts(&before, &moved, None), "moved");
+    let mut copied = before.clone();
+    copied.add_message(Message { account: to, folder: there, ..written.clone() }).unwrap();
+    assert!(others::puts(&before, &copied, None), "copied");
+    let mut new = before.clone();
+    new.add_message(Message { account: to, folder: there, subject: "Lunch".into(), ..written }).unwrap();
+    assert!(!others::puts(&before, &new, None), "new text there");
+}
+
+/// A command that takes the first account, or the default one, when its call names none says which.
+#[test]
+fn an_account_a_command_takes_by_itself_is_named() {
+    let mut s = Session::empty();
+    let add = |s: &mut Session, email: &str| {
+        let params = json!({"email": email, "kind": "microsoft", "auth": "oauth2"});
+        s.run("account.add", &params).unwrap()["id"].as_u64().unwrap()
+    };
+    let (first, second) = (add(&mut s, "first@work.example"), add(&mut s, "second@work.example"));
+    for (id, params) in [
+        ("account.graphSwitch", json!({})),
+        ("account.addSharedMailbox", json!({"address": "team@work.example"})),
+        ("calendar.openShared", json!({"address": "bo@work.example"})),
+        ("signature.defaults", json!({"new": ""})),
+        ("signature.set", json!({"name": "Standard", "text": "Ada", "default": true})),
+    ] {
+        for a in [first, second] {
+            s.mailbox.account_mut(a).unwrap().kind =
+                if id == "account.graphSwitch" { mailcraft_model::AccountKind::Imap } else { mailcraft_model::AccountKind::Microsoft };
+        }
+        let what = describe(&s, id, &params);
+        assert!(what.contains("first@work.example") && !what.contains("second@work.example"), "{id}: {what}");
+        let mut named = params.clone();
+        named["account"] = json!(second);
+        let what = describe(&s, id, &named);
+        assert!(what.contains("second@work.example") && !what.contains("first@work.example"), "{id}: {what}");
+        for given in [json!("7"), json!(0), json!(-1), json!(12.5)] {
+            named["account"] = given;
+            assert!(matches!(check(&s, id, &named, &[]), Verdict::Refuse(_)), "{id} {named}");
+        }
+    }
 }
