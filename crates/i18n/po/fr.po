@@ -2098,7 +2098,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Un autre onglet MailCraft garde la boîte aux lettres conservée dans ce navigateur, ou on ne le sait pas encore : l'autre boîte aux lettres n'est pas enregistrée ici. Dès que cet onglet le peut, seul Remplacer la boîte aux lettres conservée l'écrit définitivement à la place de celle conservée."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Une autre boîte aux lettres a été ouverte entre-temps, rien n'a donc été modifié. Recommencez pour la boîte aux lettres voulue."
@@ -21605,6 +21605,12 @@ msgstr "Le serveur du compte n'a pas encore attribué à cette réunion de lien 
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "Le serveur du compte la crée à l'envoi de la réunion ; le lien pour rejoindre revient avec elle."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Les paramètres du compte ont changé depuis la demande du mot de passe : rien n'a été envoyé. Cliquez sur Envoyer/Recevoir pour qu'il vous soit redemandé."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

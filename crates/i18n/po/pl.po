@@ -2351,7 +2351,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Skrzynką przechowywaną w tej przeglądarce zarządza inna karta MailCraft albo jeszcze tego nie wiadomo: druga skrzynka nie jest tu zapisywana. Gdy ta karta będzie mogła, tylko Zastąp przechowywaną skrzynkę zapisze ją na stałe w miejsce przechowywanej."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "W międzyczasie otwarto inną skrzynkę pocztową, więc nic nie zmieniono. Zacznij ponownie w wybranej skrzynce."
@@ -22238,6 +22238,12 @@ msgstr "Serwer konta nie nadał jeszcze temu spotkaniu łącza do dołączenia."
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "Serwer konta tworzy je po wysłaniu spotkania; łącze do dołączenia wraca razem z nim."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Ustawienia konta zmieniły się od czasu zapytania o hasło: nic nie wysłano. Naciśnij Wyślij/Odbierz, aby podać je ponownie."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

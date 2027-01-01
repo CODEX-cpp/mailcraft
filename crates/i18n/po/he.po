@@ -2344,7 +2344,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה בדפדפן הזה, או שזה עדיין לא ידוע: תיבת הדואר האחרת לא נשמרת כאן. לאחר שלכרטיסייה זו תינתן הרשאה, רק 'החלפת תיבת הדואר השמורה' תכתוב אותה במקום השמורה, לצמיתות."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "בינתיים נפתחה תיבת דואר אחרת, ולכן דבר לא השתנה. יש להתחיל מחדש עבור תיבת הדואר הרצויה."
@@ -22205,6 +22205,12 @@ msgstr "שרת החשבון טרם יצר קישור להצטרפות לפגיש
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "שרת החשבון יוצר אותה בעת שליחת הפגישה; הקישור להצטרפות חוזר איתה."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "הגדרות החשבון השתנו מאז שהתבקשה הסיסמה: דבר לא נשלח. יש ללחוץ על שליחה/קבלה כדי להתבקש שוב."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

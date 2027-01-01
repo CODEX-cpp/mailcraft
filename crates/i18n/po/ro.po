@@ -2349,7 +2349,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "O altă filă MailCraft ține cutia poștală păstrată în acest browser, sau încă nu se știe: cealaltă cutie poștală nu este salvată aici. Când această filă va putea, doar Înlocuire cutie poștală păstrată o scrie peste cea păstrată, definitiv."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Între timp a fost deschisă altă cutie poștală, așa că nu s-a modificat nimic. Începeți din nou cu cutia poștală dorită."
@@ -22236,6 +22236,12 @@ msgstr "Serverul contului nu i-a dat încă acestei întâlniri un link de parti
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "Serverul contului îl creează când se trimite întâlnirea; linkul de participare vine odată cu ea."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Setările contului s-au schimbat de când a fost cerută parola: nu s-a trimis nimic. Apăsați Trimitere/Primire pentru a fi întrebat din nou."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

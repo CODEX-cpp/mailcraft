@@ -2342,7 +2342,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Un'altra scheda di MailCraft tiene la casella conservata in questo browser, oppure non si sa ancora: l'altra casella non viene salvata qui. Quando questa scheda potrà, solo Sostituisci la casella conservata la scriverà al posto di quella conservata, per sempre."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Nel frattempo è stata aperta un'altra cassetta postale, quindi non è stato modificato nulla. Ricomincia per la cassetta postale che vuoi."
@@ -22162,6 +22162,12 @@ msgstr "Il server dell'account non ha ancora assegnato a questa riunione un coll
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "Il server dell'account la crea quando la riunione viene inviata; il collegamento per partecipare arriva insieme."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Le impostazioni dell'account sono cambiate da quando è stata chiesta la password: non è stato inviato nulla. Premi Invia/Ricevi perché venga chiesta di nuovo."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

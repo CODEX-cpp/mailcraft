@@ -379,7 +379,7 @@ impl MailApp {
         if change.is_some() {
             self.session.sync_status.clear();
         }
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the answer is
+        // Only for the sign-in the job was started with: else the answer is
         // let go of whole. Its replies and its refusals are another mailbox's than the account's now.
         if !self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account) {
             if change.is_some() {

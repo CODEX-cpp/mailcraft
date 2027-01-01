@@ -98,7 +98,8 @@ fn putting_the_server_away_or_removing_the_account_forgets_them() {
     a.execute("account.davOff", json!({"id": id})).unwrap();
     assert!(a.dav_passwords.is_empty());
     let (mut a, id) = app();
-    a.dav_passwords.insert((id + 1000, A.into()), "other account".into());
+    let other = a.execute("account.add", json!({"email": "noor@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    a.dav_passwords.insert((other["id"].as_u64().unwrap(), A.into()), "other account".into());
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(a.dav_passwords.len(), 1, "only that account's go");
 }

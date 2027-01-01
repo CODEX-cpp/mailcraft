@@ -2346,7 +2346,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Egy másik MailCraft-lap kezeli az ebben a böngészőben tárolt postafiókot, vagy ez még nem ismert: a másik postafiók nem mentődik ide. Amint ez a lap megteheti, csak A tárolt postafiók cseréje írja végleg a tárolt fölé."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Időközben egy másik postafiók nyílt meg, ezért semmi sem változott. Kezdje újra annál a postafióknál, amelyiknél szeretné."
@@ -22173,6 +22173,12 @@ msgstr "A fiók kiszolgálója még nem adott csatlakozási hivatkozást ehhez a
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "A fiók kiszolgálója a meghívó elküldésekor hozza létre az értekezletet, és visszaküldi a csatlakozási hivatkozást."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "A fiók beállításai megváltoztak a jelszó bekérése óta: semmi sem lett elküldve. Nyomja meg a Küldés/Fogadás gombot az újbóli bekéréshez."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

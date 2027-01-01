@@ -280,15 +280,15 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
     // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
-    if crate::windows::takes_the_dialog(app, id) {
-        return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
-    }
-    let item = changing_in_the_dialog(app)?;
-    (matches!(id, "file.new" | "file.open") || crate::windows::takes_away(app, id, params, item)).then(|| {
-        format!(
+    if let Some(item) = changing_in_the_dialog(app)
+        && (matches!(id, "file.new" | "file.open") || crate::windows::takes_away(app, id, params, item))
+    {
+        return Some(format!(
             "`{id}` would take away what the owner is changing in the dialog and hasn't saved; nothing was done. Try again once the owner has saved or closed it"
-        )
-    })
+        ));
+    }
+    crate::windows::takes_the_dialog(app, id)
+        .then(|| format!("`{id}` would close a dialog that the owner has open; nothing was done. Try again once the owner has closed it"))
 }
 
 /// The appointment, contact or task the owner is changing in the dialog, with changes that

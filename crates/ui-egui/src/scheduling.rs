@@ -152,7 +152,7 @@ impl MailApp {
         let key = key.clone();
         self.free_busy.rx = None;
         let account = key.account;
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the answer is
+        // Only for the sign-in the job was started with: else the answer is
         // let go of whole (people's times as the old sign-in may see them, a token of its own that
         // was refused), and they are asked about again with the one the account has now.
         if !self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account) {

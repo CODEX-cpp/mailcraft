@@ -2340,7 +2340,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "다른 MailCraft 탭이 이 브라우저에 저장된 사서함을 보관하고 있거나, 아직 확인되지 않았습니다. 다른 사서함은 여기에 저장되지 않습니다. 이 탭에서 저장할 수 있게 된 뒤에는 저장된 사서함 바꾸기로만 저장된 사서함을 덮어쓰며, 되돌릴 수 없습니다."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "그사이에 다른 사서함이 열려 아무것도 변경하지 않았습니다. 원하는 사서함에서 다시 시작하세요."
@@ -22172,6 +22172,12 @@ msgstr "계정의 서버가 아직 이 모임에 참여할 수 있는 링크를 
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "모임이 전송되면 계정의 서버가 이를 생성합니다. 으로 가입할 수 있는 링크가 함께 돌아옵니다."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "암호를 요청한 후 계정 설정이 변경되어 아무것도 보내지 않았습니다. 다시 입력하려면 보내기/받기를 누르세요."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

@@ -191,9 +191,10 @@ fn a_typed_password_goes_only_to_the_address_and_server_it_was_asked_for() {
 #[test]
 fn a_dialog_about_the_mailbox_closes_with_it() {
     let sample = || mailcraft_engine::sample::mailbox(NOW, 0);
+    let mut not_open = Vec::new();
     for (name, params, stays) in [
-        ("folder", json!({}), false),
-        ("print", json!({}), false),
+        ("folder", json!({"mode": "rename"}), false),
+        ("print", json!({"message": true}), false),
         ("editContact", json!({}), false),
         ("contact", json!({}), false),
         ("event", json!({}), false),
@@ -217,14 +218,21 @@ fn a_dialog_about_the_mailbox_closes_with_it() {
         let account = a.execute("account.add", json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].clone();
         a.session.sel.contact = a.session.mailbox.contacts.keys().next().copied();
         let mut asked: Value = params;
+        if asked["message"] == true {
+            asked = json!({"ids": [a.session.mailbox.messages.keys().next()]});
+        }
         asked["account"] = account;
-        let dialog = dialogs::open_dialog(&mut a, name, &asked).unwrap_or_else(|| panic!("no {name}"));
+        let Some(dialog) = dialogs::open_dialog(&mut a, name, &asked) else {
+            not_open.push(name);
+            continue;
+        };
         assert_eq!(super::of_the_mailbox::of_the_mailbox(&dialog), !stays, "{name}");
         a.set_dialog(Some(dialog));
         a.session.replace_mailbox(sample(), None);
         a.drop_secrets_if_replaced();
         assert_eq!(a.dialog.is_some(), stays, "{name}");
     }
+    assert!(not_open.is_empty(), "{not_open:?}");
 }
 
 /// What was typed in a form isn't lost with the mailbox without a word: New and Open wait for it.

@@ -86,8 +86,10 @@ pub(crate) fn of_the_mailbox(dialog: &Dialog) -> bool {
 enum Whose<'a> {
     /// The open mailbox's, whole.
     Mailbox,
-    /// Those of these accounts' sign-ins alone.
-    SignIns(&'a dyn Fn(Id) -> bool),
+    /// Those of every account but the ones here, and the one being set up (0).
+    AllBut(&'a HashSet<Id>),
+    /// Those of the sign-in these accounts had: they stay, and sign in otherwise.
+    SignIns(&'a HashSet<Id>),
 }
 
 impl MailApp {
@@ -115,11 +117,10 @@ impl MailApp {
         self.forget_kept(&Whose::Mailbox);
     }
 
-    /// What is kept in memory for accounts that are gone from the open mailbox is forgotten (0 is
-    /// the account being set up).
+    /// What is kept in memory for accounts that are gone from the open mailbox is forgotten.
     pub(crate) fn forget_gone_sign_ins(&mut self) {
         let here: HashSet<Id> = self.session.mailbox.accounts.iter().map(|a| a.id).collect();
-        self.forget_kept(&Whose::SignIns(&|id| id != 0 && !here.contains(&id)));
+        self.forget_kept(&Whose::AllBut(&here));
     }
 
     /// `before` signs in as somebody else, or at another server, than it did: the passwords and
@@ -130,7 +131,7 @@ impl MailApp {
         let with_it = |a: &&Account| a.shared_of == id || a.archive_of == id;
         let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(with_it).map(|a| a.id).collect();
         whose.insert(before.id);
-        self.forget_kept(&Whose::SignIns(&|id| whose.contains(&id)));
+        self.forget_kept(&Whose::SignIns(&whose));
         // The automatic replies as the old sign-in's mailbox has them, and a change that waits to
         // go to it; and other people's times as it may see them.
         let waited = whose
@@ -161,11 +162,14 @@ impl MailApp {
     /// Lets go of what is `whose`. Every field is named: one that is forgotten, or `_` with why it
     /// stays.
     fn forget_kept(&mut self, whose: &Whose) {
-        let all = matches!(whose, Whose::Mailbox);
         let gone = |id: &Id| match whose {
             Whose::Mailbox => true,
-            Whose::SignIns(theirs) => theirs(*id),
+            Whose::AllBut(here) => *id != 0 && !here.contains(id),
+            Whose::SignIns(theirs) => theirs.contains(id),
         };
+        // (Each of these is kept with the server and the user it is for, and used for no other: an
+        // account that is still here keeps its own.)
+        let left = |id: &Id| !matches!(whose, Whose::SignIns(_)) && gone(id);
         let MailApp {
             // Forgotten below.
             passwords,
@@ -433,7 +437,6 @@ impl MailApp {
         } = self;
         passwords.retain(|id, _| !gone(id));
         outgoing_passwords.retain(|id, _| !gone(id));
-        older_passwords.retain(|(id, _), _| !gone(id));
         tokens.retain(|id, _| !gone(id));
         graph_tokens.retain(|id, _| !gone(id));
         shared_calendar_tokens.retain(|id, _| !gone(id));
@@ -444,15 +447,16 @@ impl MailApp {
         ews_signed_in.retain(|id, _| !gone(id));
         ews_certificate.retain(|id, _| !gone(id));
         ews_carried.retain(|id, _| !gone(id));
-        if !all {
+        older_passwords.retain(|(id, _), _| !left(id));
+        dav_passwords.retain(|(id, _), _| !left(id));
+        client_secrets.retain(|id, _| !left(id));
+        signed_in_grant.retain(|id, _| !left(id));
+        if !matches!(whose, Whose::Mailbox) {
             return;
         }
-        dav_passwords.clear();
-        client_secrets.clear();
         secret_cache.clear();
         read_forgotten.clear();
         sync_after_secrets.clear();
-        signed_in_grant.clear();
         sync_asking.clear();
         sync_declined.clear();
         categories_put_off.clear();

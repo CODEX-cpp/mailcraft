@@ -445,8 +445,9 @@ fn a_token_that_is_let_go_of_counts_as_no_renewal() {
         let (_, tx) = first(&hosts.replies);
         tx.send(AutoRepliesResult { account: owner, tokens: renewed, sign_in_refused: true, ..Default::default() }).unwrap();
         app.poll_auto_replies();
-        let waits = matches!(app.session.driver.auto_replies.trouble.get(&owner), Some(RepliesTrouble::SignInOver(given)) if *given == old);
-        assert_eq!(waits, over, "automatic replies, {change:?}");
+        // (The whole answer is let go of: nothing is said of the sign-in the account has now.)
+        let trouble = app.session.driver.auto_replies.trouble.get(&owner);
+        assert!(!matches!(trouble, Some(RepliesTrouble::SignInOver(_))), "automatic replies, {change:?}: {trouble:?}");
     }
 }
 

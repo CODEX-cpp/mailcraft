@@ -4211,10 +4211,8 @@ impl MailApp {
             let mail_key_changed = oauth_changed(&before, &after)
                 || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
-            if mail_key_changed || !Self::same_sign_in_identity(&before, &after) {
-                self.forget_changed_sign_in(&before);
-            }
             if mail_key_changed {
+                self.forget_changed_sign_in(&before);
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
                 // settings change, above, or with the account.)
                 self.forget_mail_secrets(&before);
