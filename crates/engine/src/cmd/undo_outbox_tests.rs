@@ -256,3 +256,36 @@ proptest! {
         play(2, waits, &steps);
     }
 }
+
+/// Of a message's categories only what the step changed goes back: one that its server gave it since
+/// stays, and so does one that its server took off.
+#[test]
+fn a_category_the_server_gave_since_stays() {
+    for kind in 0..3 {
+        for held in [false, true] {
+            let (mut s, _, _, id) = desk(kind, true);
+            let names: Vec<String> = s.mailbox.categories.iter().take(4).map(|c| c.name.clone()).collect();
+            let [first, step, server, gone] = names.as_slice() else { panic!("four categories") };
+            s.mailbox.message_mut(id).unwrap().categories = vec![first.clone(), gone.clone()];
+            s.run("mail.categorize", &json!({"ids": [id], "category": step})).unwrap();
+            s.run("mail.categorize", &json!({"ids": [id], "category": first})).unwrap();
+            if held {
+                came(&mut s, id, Came::Unsure);
+            }
+            let m = s.mailbox.message_mut(id).unwrap();
+            m.categories.retain(|c| c != gone);
+            m.categories.push(server.clone());
+            let now = |s: &Session| s.mailbox.message(id).unwrap().categories.iter().cloned().collect::<std::collections::BTreeSet<_>>();
+            let set = |names: &[&String]| names.iter().map(|n| (*n).clone()).collect();
+            let what = format!("kind {kind}, held: {held}");
+            assert_eq!(now(&s), set(&[step, server]), "{what}");
+            s.run("edit.undo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[first, step, server]), "{what}");
+            s.run("edit.undo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[first, server]), "{what}");
+            s.run("edit.redo", &json!({})).unwrap();
+            s.run("edit.redo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[step, server]), "{what}, redone");
+        }
+    }
+}
