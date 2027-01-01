@@ -678,18 +678,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   unconfirmed, nor is a file with no account that connects to a server.
 - The yes is for servers, not for what came with the file. Whose word a file is goes by who wrote it
   last: this installation notes what each mailbox came to as it saves it, in its settings and as hashes
-  (`store::own`). A file that is as noted holds nothing of anybody else's. What waits in any other, one
+  (`store::own`). A file as the newest save left it, in its place, holds nothing of anybody else's. An
+  earlier save given back (by a cloud folder, a backup, somebody who can write there), or a copy elsewhere,
+  is held as an earlier state: what waits in it may have gone already, and would go again. What waits in any other, one
   put in the owner's own mailbox's place included, is **held** as it is read, before anything acts on it
   or saves it: messages in an Outbox until Send Again, whatever the file says of them; its changes, to
   events, contacts, tasks and rules by the item and to its mail, folders, categories, reminders and
-  snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen every one of them, what it
-  does, for which account and who may be written to, and sends or discards them (`sync.sendHeldChanges`,
-  which an agent never runs). What the file claims of a server and a later run would act on is taken
+  snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
+  does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
+  sends or discards them (`sync.sendHeldChanges`, which an agent never runs, and a script only with the
+  word for what it was shown). The question's buttons take no input from the control channel, whatever an
+  agent was allowed. What the file claims of a server and a later run would act on is taken
   back. Changes the owner makes to that mailbox's mail while the switch is on wait with them; mail they
   send from it goes as ever.
 - The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
   owner has seen them and turned them on (`sync.useFileRules`, never an agent's), unless they are as last
   saved here. In a file without a server account too: one may be added.
+- A file may name any number of changes of any number of people. Holding them costs what the file is large:
+  they are counted, not copied, and those beyond the most a mailbox keeps waiting are left out and said.
+- At the first start after the update that began to keep notes, the mailbox in its own place is taken for the
+  owner's: its rules go on, what waits in it is asked about once. One named on the command line is not.
 - Who can write this installation's settings folder can make a file pass for its own; that is the owner's
   own user account, which could as well change the mailbox of a running MailCraft.
 - Nothing from before the yes, or the opening, can be undone to. An Outbox follows no folder of a
