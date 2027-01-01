@@ -361,6 +361,9 @@ fn a_mark_is_told_by_where_it_stands() {
         ("a\\r\n\\r\nb", "a\n\nb"),
         // One line, its words parted by one space.
         ("a\\r \\r b\\r", "a b"),
+        // An empty line between two of them leaves its space where the text keeps those (#3439).
+        ("a\\r \\r b\\r", "a  b"),
+        ("Head\\r \\r of stores", "Head  of stores"),
         ("in C:\\r\\r\nb", "in C:\\r\nb"),
     ];
     for (was, now) in marks {

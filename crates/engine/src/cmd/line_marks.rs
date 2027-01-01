@@ -37,9 +37,11 @@ fn only_marks(was: &str, now: &str) -> bool {
     }
     let same = |was: &[&str], now: &[&str]| was.len() == now.len() && was.iter().zip(now).all(|(w, n)| w == n || w.strip_suffix(MARK) == Some(n));
     if !was.contains('\n') {
-        let words = |text| str::split(text, ' ').filter(|w| *w != MARK).collect::<Vec<_>>();
-        let (was, now) = (words(was), words(now));
-        return same(&was, &now) || (was.is_empty() && now == [""]);
+        // (A mark alone is an empty line between two: its space is kept by some texts, and not by others.)
+        let all = |text| str::split(text, ' ').collect::<Vec<_>>();
+        let words = |text| all(text).into_iter().filter(|w| *w != MARK).collect::<Vec<_>>();
+        let (bare_was, bare_now) = (words(was), words(now));
+        return same(&all(was), &all(now)) || same(&bare_was, &bare_now) || (bare_was.is_empty() && bare_now == [""]);
     }
     same(&was.split('\n').collect::<Vec<_>>(), &now.split('\n').collect::<Vec<_>>())
 }
