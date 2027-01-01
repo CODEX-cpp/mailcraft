@@ -201,8 +201,8 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   summary of each message kept beside the pack (`Known`, `Trait`). Bodies get 8 MB in the window, whose
   searches are answered by the word index; the index itself is let go of after two minutes without a
   search, and read back from its file, on a thread of its own, once the search box is given the keyboard or
-  something is searched for. Whether it may stay on disk as the mailbox opens (it holds each message as it
-  is, and none that is gone) is looked at on a thread too (`words::keeps_well`). An account of a kind this program doesn't know (one a newer
+  something is searched for. Whether it may stay on disk as the mailbox opens (it holds no message that is
+  gone, and lacks few that are there) is looked at on a thread too (`words::keeps_well`). An account of a kind this program doesn't know (one a newer
   MailCraft added: `AccountKind::Unknown`) doesn't stop the file from opening: only what says
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going

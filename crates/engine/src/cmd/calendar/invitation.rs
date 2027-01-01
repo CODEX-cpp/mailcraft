@@ -217,7 +217,7 @@ fn read(s: &Session, v: &Value) -> Result<Invitation, CmdError> {
 }
 
 /// The meeting that `message` carries, the mailbox's `id` as it is or as a step of Undo has it.
-fn read_in(s: &Session, id: Id, message: &Arc<Message>) -> Result<Invitation, CmdError> {
+fn read_in(s: &Session, id: Id, message: &mailcraft_model::Mail) -> Result<Invitation, CmdError> {
     let is_calendar = |part: &Attachment| {
         let kind = part.mime.trim().to_ascii_lowercase();
         kind.starts_with("text/calendar") || kind.starts_with("application/ics") || part.name.to_ascii_lowercase().ends_with(".ics")
@@ -260,7 +260,7 @@ fn read_in(s: &Session, id: Id, message: &Arc<Message>) -> Result<Invitation, Cm
 const REPLY_FILE: &str = "response.ics";
 
 /// What the message `m` answers, when it is an answer by mail that was written here.
-fn answer_in(s: &Session, m: &Arc<Message>) -> Result<Option<Invitation>, CmdError> {
+fn answer_in(s: &Session, m: &mailcraft_model::Mail) -> Result<Option<Invitation>, CmdError> {
     if !m.attachments.iter().any(|part| part.name == REPLY_FILE) {
         return Ok(None);
     }
@@ -278,13 +278,13 @@ fn answer_in(s: &Session, m: &Arc<Message>) -> Result<Option<Invitation>, CmdErr
 }
 
 /// The title of the meeting when `m` is an answer by mail to just the calendar server's meeting `e`.
-pub(in crate::cmd) fn answers_event(s: &Session, m: &Arc<Message>, e: &Event) -> Result<Option<String>, CmdError> {
+pub(in crate::cmd) fn answers_event(s: &Session, m: &mailcraft_model::Mail, e: &Event) -> Result<Option<String>, CmdError> {
     let to_it = |answer: &Invitation| same_organizer(e, &answer.event) && servers_copies(s, answer).iter().any(|copy| copy.id == e.id);
     Ok(answer_in(s, m)?.filter(to_it).map(|answer| answer.event.title))
 }
 
 /// The same for what `invitation` invites to: the meeting, or the one day of a series.
-fn answers_invitation(s: &Session, m: &Arc<Message>, invitation: &Invitation) -> Result<Option<String>, CmdError> {
+fn answers_invitation(s: &Session, m: &mailcraft_model::Mail, invitation: &Invitation) -> Result<Option<String>, CmdError> {
     let here = remote::offset_of(s);
     let instant =
         |of: &Invitation| of.instance.as_ref().and_then(|(day, _)| of.event.origin.original.or_else(|| recurrence_instant(day, &of.event, &here)));
@@ -1370,7 +1370,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     if send {
         let same = |have: &&Event| have.origin.account == invitation.account && same_organizer(have, &invitation.event);
         let there: Vec<Id> = servers_copies(s, &invitation).into_iter().filter(same).map(|have| have.id).collect();
-        let answers = |s: &Session, m: &Arc<Message>| answers_invitation(s, m, &invitation);
+        let answers = |s: &Session, m: &mailcraft_model::Mail| answers_invitation(s, m, &invitation);
         taken = super::super::dav_answers::only_answer(s, owner.id, Route::Mail, &there, &answers)?.mails;
     }
     // Shown from a calendar that is only read here (a JMAP account's, #1072, a calendar server's,

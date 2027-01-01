@@ -630,6 +630,8 @@ mod in_step {
             std::thread::yield_now();
         }
         assert!(s.words().is_some(), "read by the start itself, not by the wait below");
+        let on_disk = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(!on_disk.windows(11).any(|w| w == b"nightingale"), "gone with nothing else asked for");
         s.wait_for_word_index();
         assert!(s.let_go_of_words(), "as the window's look out of sight does");
         let words = std::fs::read(crate::store::words_file(&path)).unwrap();
@@ -872,6 +874,26 @@ mod in_step {
         s.wake_words();
         let _ = s.rows();
         assert_eq!(s.list_builds(), builds_steady);
+    }
+
+    /// The box given the keyboard calls the index back: what is typed next waits for it as a search
+    /// that brings it back itself does, and no later one does (#3600 review).
+    #[test]
+    fn the_first_search_after_the_index_was_called_back_waits_for_it() {
+        let tmp = Temp::new("woken");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        s.wake_words();
+        assert!(!s.words_woken(), "it was there");
+        assert!(s.let_go_of_words());
+        s.view.search.clear();
+        s.wake_words();
+        let _ = s.rows();
+        assert!(s.words_woken(), "a list without a search doesn't wait");
+        let meeting = id_of(&s, "Meeting");
+        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        assert!(!s.words_woken());
     }
 
     #[test]

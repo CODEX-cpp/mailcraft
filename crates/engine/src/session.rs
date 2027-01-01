@@ -2200,12 +2200,17 @@ pub struct Session {
     /// [`Session::wake_words`].
     #[cfg(not(target_arch = "wasm32"))]
     words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
+    /// The index was called back before anything was searched for ([`Session::wake_words`]): the first
+    /// search after that waits for it too.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_woken: bool,
     /// How many times the word index was asked by a search ([`Session::searches`]).
     searches: u64,
     /// Whether the index left on disk may stay there, being looked at on a thread of its own
-    /// ([`Session::leave_words_on_disk`]), and the mailbox file it is of.
+    /// ([`Session::leave_words_on_disk`]), and the mailbox file it is of. Without the thread: it may
+    /// not, and is being read to be brought in step.
     #[cfg(not(target_arch = "wasm32"))]
-    words_check: Option<(std::path::PathBuf, std::thread::JoinHandle<bool>)>,
+    words_check: Option<(std::path::PathBuf, Option<std::thread::JoinHandle<bool>>)>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2485,6 +2490,8 @@ impl Session {
             words_retiring: None,
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_woken: false,
             searches: 0,
             #[cfg(not(target_arch = "wasm32"))]
             words_check: None,
@@ -3578,6 +3585,8 @@ impl Session {
             self.words_parked = None;
             back = search;
         }
+        // (Called back as the box was given the keyboard: what is typed next waits for what is left.)
+        back |= search && std::mem::take(&mut self.words_woken);
         let mut words = self.words.take().unwrap_or_else(|| crate::words::Words::open_of(&path, &self.mailbox));
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
@@ -3810,24 +3819,47 @@ impl Session {
             if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check)
                 && self.let_go_of_words()
             {
-                self.words_check = Some((path, check));
+                self.words_check = Some((path, Some(check)));
             }
         }
     }
 
     /// Takes in whether the word index left on disk may stay there ([`Session::leave_words_on_disk`]):
-    /// one that may not is read and brought in step now. Whether that is known yet.
+    /// one that may not is read now, and brought in step as soon as it was. Whether that is over.
     pub fn words_checked(&mut self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((path, check)) = self.words_check.take() {
-            if !check.is_finished() {
-                self.words_check = Some((path, check));
+            let reading = match check {
+                Some(check) if !check.is_finished() => {
+                    self.words_check = Some((path, Some(check)));
+                    return false;
+                }
+                Some(check) => {
+                    if check.join().unwrap_or(false) || self.path.as_ref() != Some(&path) {
+                        return true;
+                    }
+                    self.wake_words();
+                    true
+                }
+                None => false,
+            };
+            // (Here, not at the next list: with the window out of sight none is drawn. Let go of
+            // meanwhile, it was brought in step for that.)
+            if self.path.as_ref() != Some(&path) || !self.index_words || self.words_parked.is_some() {
+                return true;
+            }
+            if reading || self.words.is_none() {
+                self.words_in_step(false);
+                self.words_check = Some((path, None));
                 return false;
             }
-            if !check.join().unwrap_or(false) && self.path.as_ref() == Some(&path) {
-                self.wake_words();
-                // (Here, not at the next list: with the window out of sight none is drawn.)
-                self.words_in_step(false);
+            if self.words.as_ref().is_some_and(|words| !words.compared()) {
+                self.words_check = Some((path, None));
+                return false;
+            }
+            if let Some(mut words) = self.words.take() {
+                words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+                self.words = Some(words);
             }
         }
         true
@@ -3844,8 +3876,15 @@ impl Session {
     pub fn wake_words(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.words_parked.take().is_some() {
+            self.words_woken = true;
             self.list_cache = None;
         }
+    }
+
+    /// Whether the next search waits for the index called back.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn words_woken(&self) -> bool {
+        self.words_woken
     }
 
     /// Counts the times the word index's background finished: a list searched before it did is

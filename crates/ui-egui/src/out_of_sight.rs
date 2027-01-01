@@ -98,6 +98,12 @@ impl OutOfSight {
     pub fn done(&self) -> bool {
         self.done
     }
+
+    /// When a search was last in the box, as the wait goes from.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn waits_from(&self) -> Option<f64> {
+        self.searched
+    }
 }
 
 /// The wait: [`AFTER`], or `MAILCRAFT_FLUSH_AFTER_SECS` where that is a number of seconds.
@@ -285,14 +291,14 @@ pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
         app.out_of_sight.searched = None;
         return;
     }
-    if !app.session.words_come_back() {
-        // (One that is only in memory stays: it would be built again from every message.)
-        return;
-    }
     let since = *app.out_of_sight.searched.get_or_insert(now);
     let left = UNSEARCHED - (now - since) / 1000.0;
     if left > 0.0 {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(UNSEARCHED) + 0.5));
+    } else if !app.session.words_come_back() {
+        // (One that is only in memory stays: it would be built again from every message. Asked here
+        // alone, since it opens the mailbox file, which may be a network away.)
+        app.out_of_sight.searched = Some(now);
     } else if busy(app).is_some() || !app.session.let_go_of_words() {
         // (Mail that is coming is read into it as it comes.)
         app.out_of_sight.searched = Some(now);
