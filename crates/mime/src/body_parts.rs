@@ -5,7 +5,7 @@
 //! `multipart/mixed`. A part that the body can't show whole is listed as a file besides, so that
 //! nothing of a message is lost.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mailcraft_html as html;
 
@@ -304,8 +304,18 @@ impl Pieces {
     /// words, which are for the owner's search. And those longer than the pane reads. Whether
     /// the body shows all that the parts do.
     fn list_missing(&mut self, body: &Shown, parts: Vec<(Shown, (Place, Attachment))>) -> bool {
-        // (Which part a picture of the body is of isn't told: with one short, all are listed.)
-        let pictures = parts.iter().map(|(part, _)| part.pictures).sum::<usize>() <= body.pictures;
+        // (Which part a picture of the body is of isn't told: with one short, all that have it are listed.)
+        let mut short: HashMap<&str, usize> = HashMap::new();
+        for picture in parts.iter().flat_map(|(part, _)| &part.pictures) {
+            let n = short.entry(picture).or_default();
+            *n = n.saturating_add(1);
+        }
+        for picture in &body.pictures {
+            if let Some(n) = short.get_mut(picture.as_str()) {
+                *n = n.saturating_sub(1);
+            }
+        }
+        let short: HashSet<String> = short.into_iter().filter(|(_, n)| *n > 0).map(|(picture, _)| picture.to_owned()).collect();
         let hidden: HashSet<&str> = body.hidden.split_whitespace().collect();
         let mut rest = body.words.as_str();
         let mut whole = true;
@@ -314,7 +324,7 @@ impl Pieces {
             rest = at.unwrap_or(rest);
             // (Word by word: each look of the message has hidden words of its own, one after another.)
             let kept = part.hidden.split_whitespace().all(|word| hidden.contains(word));
-            let shown = at.is_some() && kept && (pictures || part.pictures == 0);
+            let shown = at.is_some() && kept && !part.pictures.iter().any(|picture| short.contains(picture));
             whole &= shown;
             if !shown || part.cut {
                 self.listed.push(file);
@@ -346,7 +356,8 @@ struct Shown {
     words: String,
     /// The words it hides, where they are asked for; of the whole body, those it shows as well.
     hidden: String,
-    pictures: usize,
+    /// The address of each picture, and the size of one written into it, whose address is only its type.
+    pictures: Vec<String>,
     /// It is longer than the pane reads, or lays out.
     cut: bool,
 }
@@ -354,7 +365,12 @@ struct Shown {
 impl Shown {
     /// What is shown of a text of `length` bytes besides its pictures, read as `blocks`.
     fn of(blocks: &[html::Block], length: usize) -> Shown {
-        let pictures = html::images(blocks).len().saturating_add(html::bg_pictures(blocks).len());
+        let drawn = html::images(blocks).into_iter().filter_map(|b| match &b.kind {
+            html::BlockKind::Image { src, width, height, .. } if src.starts_with("data:") => Some(format!("{src} {width:?} {height:?}")),
+            html::BlockKind::Image { src, .. } => Some(src.clone()),
+            _ => None,
+        });
+        let pictures = drawn.chain(html::bg_pictures(blocks).into_iter().map(|behind| format!("behind {}", behind.src))).collect();
         let mut shown = Shown { pictures, ..Shown::default() };
         let count = shown.read(blocks);
         shown.cut = length > html::MAX_INPUT || count >= html::MAX_BLOCKS;
@@ -430,9 +446,13 @@ fn shows_nothing(text: &str) -> bool {
         return false;
     }
     let blocks = html::parse_text(text);
-    // (A picture behind a box too, also one written into the message, which `parse_text` leaves out.)
+    // (A picture behind a box too, also one written into the message, which `parse_text` leaves out,
+    // and one that only a narrow pane or a dark one shows.)
     let lower = text.to_ascii_lowercase();
-    html::images(&blocks).is_empty() && !lower.split("background").skip(1).any(|rest| rest.trim_start().starts_with('=')) && !lower.contains("url(")
+    html::images(&blocks).is_empty()
+        && !lower.contains("<img")
+        && !lower.split("background").skip(1).any(|rest| rest.trim_start().starts_with('='))
+        && !lower.contains("url(")
 }
 
 /// Whether what follows `html` starts on a line of its own.

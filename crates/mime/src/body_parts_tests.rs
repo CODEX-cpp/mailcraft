@@ -533,3 +533,35 @@ fn a_part_of_a_background_picture_alone_is_not_empty() {
         assert!(kept, "{equals:?}");
     }
 }
+
+/// A part whose style sheet hides a picture of the one before and shows another in its place: as
+/// many pictures as before, and not the same ones.
+#[test]
+fn a_picture_that_another_part_hides_is_listed_though_as_many_are_shown() {
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let gif = "data:image/gif;base64,R0lGODlh";
+    let second = "<style>.old{display:none}.late{display:block}.box{background-image:url(cid:d@example.org)}</style><p>Second</p>\
+                  <img src=\"cid:b@example.org\">";
+    for first in [
+        "<style>.late{display:none}</style><p>First</p><img class=old src=\"cid:a@example.org\"><img class=late src=\"cid:c@example.org\">"
+            .to_string(),
+        format!("<style>.late{{display:none}}</style><p>First</p><img class=old src=\"{png}\"><img class=late src=\"{gif}\">"),
+        "<div class=box>First</div><img class=old src=\"cid:a@example.org\">".to_string(),
+    ] {
+        let m = read(&multi("mixed", "b", &[&html(&first), &named("text/html", "ATT00001.htm", "attachment", second)]));
+        assert_eq!((shown(&m).contains("Second"), names(&m)), (true, vec!["attachment.html"]), "{first}");
+    }
+    // The same picture in two parts, each shown, is no loss.
+    let logo = "<p>Words</p><img src=\"cid:a@example.org\">";
+    let m = read(&multi("mixed", "b", &[&html(logo), &named("text/html", "ATT00001.htm", "attachment", logo)]));
+    assert_eq!((shown(&m).matches("Words").count(), names(&m)), (2, vec![]));
+}
+
+/// A picture that only a narrow pane shows is one all the same.
+#[test]
+fn a_part_of_a_picture_for_a_narrow_pane_alone_is_not_empty() {
+    let narrow = "<style>img{display:none}@media(max-width:600px){img{display:block}}</style><img src=\"cid:diagram@example.org\">";
+    let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", narrow)]));
+    let kept = m.body.html.as_deref().is_some_and(|h| h.contains("cid:diagram@example.org")) || !m.attachments.is_empty();
+    assert!(kept);
+}
