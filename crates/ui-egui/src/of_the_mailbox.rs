@@ -4,8 +4,10 @@
 //! when another mailbox takes its place, or when an account signs in otherwise or goes.
 //!
 //! Accounts, folders and items are named by ids that are counted in each mailbox, so the same
-//! number names something else in another one. **No password, sign-in, open dialog or late answer of
-//! one mailbox, or of one sign-in, is ever used for another that took its place.**
+//! number names something else in another one. **No password, sign-in, open dialog, late answer or run
+//! that waits of one mailbox, or of one sign-in, is ever used for another that took its place.** What
+//! names no account (a Send/Receive of them all) is the mailbox's, and goes with it. An account is
+//! compared before and after every command ([`MailApp::after_accounts_changed`]).
 //!
 //! Both lists here are exhaustive: a new field of [`MailApp`] doesn't build until
 //! [`MailApp::forget_kept`] says what becomes of it, and a new [`Dialog`] or [`Form`] until
@@ -471,8 +473,10 @@ impl MailApp {
         client_secrets.retain(|id, _| !gone(id, Kept));
         signed_in_grant.retain(|id, _| !gone(id, Kept));
         address_lists.retain(|list| !gone(&list.account(), Kept));
-        // (Compared with the account as it was when the password in it was typed, as it goes on.)
-        sync_after_secrets.retain(|(_, asked_for)| !asked_for.as_ref().is_some_and(|a| gone(&a.id, Kept)));
+        // (A run that waits: of the accounts of this mailbox, one or all of them. What is typed in it is
+        // compared with the account as it was then, as it goes on.)
+        let all = matches!(whose, Whose::Mailbox);
+        sync_after_secrets.retain(|(_, asked_for)| !all && !asked_for.as_ref().is_some_and(|a| gone(&a.id, Kept)));
         // (Questions put or answered, and what is waited for: none is a secret, and the account is
         // still the owner's to be asked about.)
         sync_asking.retain(|id| !gone(id, Kept));

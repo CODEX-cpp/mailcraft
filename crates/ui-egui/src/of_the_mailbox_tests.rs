@@ -374,3 +374,41 @@ fn what_is_kept_for_an_account_is_decided_for_one_removed_and_for_one_changed() 
         assert_eq!(a.sync_declined.contains(&owner), !removed);
     }
 }
+
+/// A Send/Receive that waits for the credential store is the mailbox's it was pressed in: of one
+/// account or of all of them, it never goes on in the next.
+#[test]
+fn a_send_receive_that_waits_for_the_store_goes_with_its_mailbox() {
+    struct Empty;
+    impl crate::SecretStore for Empty {
+        fn get(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), crate::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) {}
+    }
+    for all in [true, false] {
+        let mut a = app();
+        a.services.secrets = Some(Arc::new(Empty));
+        let runs = Arc::new(Mutex::new(0));
+        let count = runs.clone();
+        a.services.sync = Some(Box::new(move |_| {
+            *count.lock().unwrap() += 1;
+            mpsc::channel().1
+        }));
+        let server = json!({"email": "noor@example.org", "incoming": {"host": "imap.example.org", "port": 993}, "outgoing": {"host": "smtp.example.org", "port": 465}});
+        let id = a.execute("account.add", server).unwrap()["id"].as_u64().unwrap();
+        let held = a.execute("ui.sync", if all { json!({}) } else { json!({"account": id}) }).unwrap();
+        assert_eq!(held["pending"], "secrets");
+        let other = twin(&a);
+        a.session.replace_mailbox(other, None);
+        a.drop_secrets_if_replaced();
+        // (Its servers are confirmed, so that nothing else keeps a run from starting.)
+        a.execute("ui.confirmServers", json!({})).ok();
+        assert!(a.sync_after_secrets.is_empty(), "all {all}");
+        crate::secret_read_tests::settle(&mut a);
+        assert!(!a.syncing() && *runs.lock().unwrap() == 0 && a.dialog.is_none(), "all {all}: nobody asked for it here");
+    }
+}
