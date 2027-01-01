@@ -39,7 +39,8 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
 - **The app proves itself first (`auth.challenge`).** The MCP bridge does not send the key to
   whatever listens on the port: a program that took the port before the app, or instead of it,
   would otherwise be handed the key and every request (and could then answer them). The bridge
-  sends `{"id": 0, "method": "auth.challenge", "params": {"nonce": "<16 to 128 hex digits>"}}`
+  sends `{"id": 0, "method": "auth.challenge", "params": {"nonce": "<16 to 128 hex digits>",
+  "mark": "<hex>"}}`
   with no key; the app answers `{"ok": true, "result": {"proof": "<hex>", "version": 2}}`, the
   proof being HMAC-SHA256, keyed with the control key (the key's text as bytes), over the text
   `mailcraft-control-v2 app-to-bridge <nonce> <bridge> <app>`: single spaces, the nonce as sent,
@@ -55,14 +56,21 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
   connection without sending the key or any request; it then reads the key again once, for an app
   that restarted on the port. A challenge authorises nothing and needs no key; a bad nonce gets an
   error and the app closes the connection. Owner scripts that send `key` themselves are
-  unchanged. The bridge and the app must be of the same release: neither makes nor takes the
+  unchanged. The `mark` is the same HMAC with `<bridge>` and `<app>` in each other's place: it
+  shows the app that the bridge holds the key, and is no answer to the challenge. A right one makes
+  the connection one that has shown the key where the next line counts them, and nothing else: each
+  request still needs the key. A wrong one gets `unauthorized` and is closed; a challenge without a
+  mark is answered as any. The bridge and the app must be of the same release: neither makes nor takes the
   earlier proof (`mailcraft-control-v1 `, over the nonce alone, which a relay could pass on), and
   the bridge says so when an older app answers with it.
 - The key is checked on every request. A missing or wrong key gets
   `{"ok": false, "error": "unauthorized"}`, and the app closes the connection.
 - At most 16 connections that have not shown the key are kept at once: one more takes the place of
-  the one that has waited longest, which is closed. At most 32 that have shown it are open at once;
+  the one that has waited longest, which is closed. (A bridge closed that way before its challenge
+  was read has sent no request yet: it connects again, for up to 5 s.) At most 32 that have shown it are open at once;
   one more gets `{"ok": false, "error": "too many connections"}` and is closed.
+- Of a line on a connection that has not shown the key the app keeps only the fields that show it
+  (`id`, `method`, `key`, `nonce`, `mark`; 256 bytes each): the rest is read past.
 - A line may be up to 1 MiB until the app has accepted a request with the key on the connection
   (`auth` is one), and up to 96 MiB after that: a file of 64 MB fits as base64 `data`. The part
   past the first 1 MiB must arrive within 5 minutes. Requests over 1 MiB hold at most 192 MiB together, over all connections.
@@ -78,9 +86,13 @@ file for the port it connects to, and reads it again on every new connection (th
 restarted). It sends the key only to loopback addresses (`127.0.0.0/8`, `::1`, `localhost`), and
 only to an app that proved it holds the key on that connection (above). The app listens on
 `127.0.0.1` alone, so that is the address to give. For
-any other host it sends no key, says so, and the app refuses its requests: to drive an app on
-another machine, forward its port to `127.0.0.1` (for example `ssh -L 7991:127.0.0.1:7991 host`)
-and set `MAILCRAFT_CONTROL_KEY` to that app's key.
+any other host it sends no key, says so, and the app refuses its requests.
+
+To drive an app on another computer, run the bridge on that computer, as the user the app runs as:
+the MCP client's command is `ssh HOST mailcraft-cli mcp --connect 127.0.0.1:7991` (with whatever
+else the bridge is to be given, `--allow` say), and the bridge finds the key file there. A
+forwarded port (`ssh -L`, or anything else that passes a connection on) doesn't work: the app's
+proof names the connection it came on, which isn't the bridge's, so the bridge sends nothing.
 
 ## Requests the window doesn't answer
 
