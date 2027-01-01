@@ -542,3 +542,96 @@ fn a_return_the_imap_server_never_heard_of_is_made_after_a_switch_without() {
     assert_ne!(of_account(&s, account, "Quarterly figures").folder, inbox);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An IMAP run's answer that comes in after the account changed under it: a listing with Projects,
+/// and a message that is new in the Inbox.
+fn late(s: &Session, ids: &Ids) -> mailcraft_model::sync::SyncResult {
+    use mailcraft_model::sync::{FolderDelta, ListedFolder};
+    let listed = |remote: &str, name: &str, kind| ListedFolder { remote: remote.into(), name: name.into(), kind, ..Default::default() };
+    mailcraft_model::sync::SyncResult {
+        account: ids.account,
+        email: OWNER.into(),
+        server: s.mailbox.account(ids.account).unwrap().sign_in_server(false),
+        listed: vec![listed("INBOX", "Inbox", FolderKind::Inbox), listed("Projects", "Projects", FolderKind::Custom)],
+        folders: vec![FolderDelta {
+            remote: "INBOX".into(),
+            kind: FolderKind::Inbox,
+            uid_validity: 7,
+            uid_seen: 12,
+            new: vec![message(0, "Late news", 12)],
+            ..Default::default()
+        }],
+        partial: true,
+        ..Default::default()
+    }
+}
+
+/// A message in the Outbox of `account`, marked as being sent, as a run that took it along left it.
+fn being_sent(s: &mut Session, account: Id, subject: &str) -> Id {
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_model::Address::new("", "kit@example.org")];
+    let id = s.mailbox.add_message(Message { to, ..message(outbox, subject, 0) }).unwrap();
+    s.send_marking(account, &[id]).unwrap();
+    id
+}
+
+/// The late answer `result` was left out, but for what it says was sent: nobody is asked to look for
+/// `sent`, and `waits`, which didn't go, goes with the next run.
+fn only_the_sent_is_taken(s: &mut Session, ids: &Ids, mut result: mailcraft_model::sync::SyncResult) {
+    use crate::cmd::account::{SyncTotals, apply_sync_part};
+    let (sent, waits) = (being_sent(s, ids.account, "Went"), being_sent(s, ids.account, "Waits"));
+    result.sent = vec![sent];
+    let folders = s.mailbox.folders.clone();
+    let mut run = SyncTotals::default();
+    let said = apply_sync_part(s, &mut run, result.clone()).unwrap();
+    assert_eq!((said["new"].as_u64(), said["sent"].as_u64()), (Some(0), Some(1)));
+    assert!(said["said"][0].as_str().unwrap().contains("was changed while its Send/Receive was under way"), "{said}");
+    // The rest of the run too, and the owner is told once.
+    (result.sent, result.partial) = (Vec::new(), false);
+    apply_sync_part(s, &mut run, result).unwrap();
+    assert_eq!((run.errors.len(), run.new, run.sent), (1, 0, 1), "{:?}", run.errors);
+    assert!(run.failed());
+    s.send_run_answered(ids.account);
+    assert!(s.mailbox.folders == folders, "no folder is made or tied to the old server");
+    assert!(!s.mailbox.messages.values().any(|m| m.subject == "Late news"));
+    let in_sent = s.mailbox.folder_of_kind(ids.account, FolderKind::Sent);
+    assert_eq!(s.mailbox.message(sent).map(|m| m.folder), in_sent, "neither sent again nor held");
+    assert_eq!(s.send_hold_unanswered(ids.account), None);
+    assert!(s.mailbox.message(waits).is_some_and(|m| m.held.is_empty() && Some(m.folder) != in_sent));
+}
+
+/// What an IMAP run still brings after the account went over to Graph isn't the account's any more:
+/// Graph brings the same mail, which would be here twice, and the folders are made again there.
+#[test]
+fn a_late_imap_answer_is_not_taken_into_a_switched_account() {
+    let (mut s, ids) = mailbox();
+    let result = late(&s, &ids);
+    switch(&mut s, ids.account).unwrap();
+    only_the_sent_is_taken(&mut s, &ids, result);
+    assert!(!s.mailbox.folders.iter().any(|f| f.name.contains("(2)")));
+    let asked = graph_mail_request(&s, ids.account).unwrap();
+    assert!(asked.changes.is_empty(), "{:?}", asked.changes);
+    // What was sent through Graph names no server, and is filed as ever.
+    let sent = being_sent(&mut s, ids.account, "Through Graph");
+    let result = mailcraft_model::sync::SyncResult { account: ids.account, sent: vec![sent], filed: vec![sent], ..Default::default() };
+    crate::cmd::account::apply_sync(&mut s, result).unwrap();
+    assert_eq!(s.mailbox.message(sent).map(|m| m.folder), s.mailbox.folder_of_kind(ids.account, FolderKind::Sent));
+}
+
+/// The same when the owner gave the account another server, or name to sign in with, under a run.
+#[test]
+fn a_late_answer_of_the_server_the_account_had_is_not_taken_in() {
+    for edit in [json!({"incoming": {"host": "imap.other.example"}}), json!({"username": "grace"})] {
+        let (mut s, ids) = mailbox();
+        s.mailbox.account_mut(ids.account).unwrap().oauth = None;
+        let result = late(&s, &ids);
+        let mut params = edit.clone();
+        params["id"] = json!(ids.account);
+        s.run("account.edit", &params).unwrap();
+        only_the_sent_is_taken(&mut s, &ids, result);
+        // One of the server it has now is.
+        let result = late(&s, &ids);
+        crate::cmd::account::apply_sync(&mut s, result).unwrap();
+        assert_eq!(s.mailbox.messages.values().filter(|m| m.subject == "Late news").count(), 1, "{edit}");
+    }
+}
