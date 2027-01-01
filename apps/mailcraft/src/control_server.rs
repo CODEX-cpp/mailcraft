@@ -20,7 +20,7 @@ use mailcraft_ui_egui::ControlRequest;
 use mailcraft_ui_egui::control::{Ticket, unanswered};
 use serde_json::{Value, json};
 
-use crate::loopback::{Conn, listen};
+use crate::loopback::{Conn, Opening, listen};
 
 /// How long the window's answer to a request is waited for, before the connection is told that none
 /// came ([`unanswered`]) and its next request is read.
@@ -42,6 +42,9 @@ const LARGE_LINE: Duration = Duration::from_secs(300);
 
 /// A connection that sends no authorised request in this time is closed.
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
+
+/// Why a connection with the key has no place (the MCP bridge goes by these words).
+const TOO_MANY: &str = "too many connections";
 
 /// The key file of a running control server; [`KeyFile::remove`] it when the window closes.
 pub struct KeyFile(PathBuf);
@@ -293,8 +296,9 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
         if line.trim().is_empty() {
             continue;
         }
-        let mut msg = match serde_json::from_str::<Value>(line.trim()) {
-            Ok(m) => m,
+        // Only what shows the key, until it has been.
+        let opening = match Opening::read(line.trim()) {
+            Ok(o) => o,
             // Close on a line that isn't JSON: an HTTP request (say, a web page's `fetch` to this
             // port) starts with a request line that never parses, so it can't carry a command in
             // its body, even before the key is checked.
@@ -303,31 +307,39 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
                 break;
             }
         };
-        // A file in it is kept once, in the params.
-        drop(line);
-        let id = msg.get("id").cloned().unwrap_or(Value::Null);
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("").to_string();
-        let params = msg.get_mut("params").map_or_else(|| json!({}), Value::take);
+        let method = opening.method();
         // The top-level `key`; `auth` may carry it in its params. For other methods `params.key`
         // is an ordinary parameter (`ui.key {"key": "Enter"}`).
-        let given =
-            msg.get("key").and_then(Value::as_str).or_else(|| if method == "auth" { params.get("key").and_then(Value::as_str) } else { None });
-        let reply = |mut v: Value| -> bool {
+        let given = opening.key().or_else(|| opening.params().filter(|_| method == "auth").and_then(Opening::key));
+        let reply_to = |id: &Value, mut v: Value| -> bool {
             if let Some(o) = v.as_object_mut() {
                 o.insert("id".into(), id.clone());
             }
             conn.say(&v).is_ok()
         };
+        let reply = |v: Value| reply_to(&opening.id, v);
         // The bridge asks the app to prove it holds the key before it sends the key (or anything
         // else): HMAC over the bridge's nonce and this connection's two ends. It needs no key
         // itself and does not authorise the connection; the deadline for a first authorised
-        // request still runs.
+        // request still runs. With the bridge's own mark, the same with the ends the other way
+        // round, it has shown that it holds the key, and keeps its place from this line on.
         if method == "auth.challenge" {
-            let nonce = params.get("nonce").and_then(Value::as_str).filter(|n| mailcraft_control_key::proof::valid_nonce(n));
+            let nonce = opening.params().and_then(Opening::nonce);
             let Some((bridge, app)) = ends else {
                 let _ = reply(json!({"ok": false, "error": "the connection's addresses are unknown, so nothing can be proved on it"}));
                 break;
             };
+            if let (Some(n), Some(mark)) = (nonce, opening.params().and_then(Opening::mark)) {
+                let refused = if !mailcraft_control_key::proof::proof_ok(key, n, app, bridge, mark) {
+                    Some("unauthorized")
+                } else {
+                    (!conn.keyed()).then_some(TOO_MANY)
+                };
+                if let Some(why) = refused {
+                    let _ = reply(json!({"ok": false, "error": why}));
+                    break;
+                }
+            }
             let proof = |n: &str| json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, n, bridge, app), "version": 2}});
             match nonce.map(|n| reply(proof(n))) {
                 Some(true) => continue,
@@ -347,7 +359,7 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
         if !authorised {
             // From here on its place is its own, for as long as it stays.
             if !conn.keyed() {
-                let _ = reply(json!({"ok": false, "error": "too many connections"}));
+                let _ = reply(json!({"ok": false, "error": TOO_MANY}));
                 break;
             }
             authorised = true;
@@ -360,6 +372,18 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
             }
             continue;
         }
+        let mut msg = match serde_json::from_str::<Value>(line.trim()) {
+            Ok(m) => m,
+            Err(e) => {
+                let _ = reply(json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
+                break;
+            }
+        };
+        // A file in it is kept once, in the params.
+        drop(line);
+        let id = msg.get("id").cloned().unwrap_or(Value::Null);
+        let reply = |v: Value| reply_to(&id, v);
+        let params = msg.get_mut("params").map_or_else(|| json!({}), Value::take);
         let keeper = match (held.bytes > 0).then(keeper).transpose() {
             Ok(keeper) => keeper,
             Err(e) => {
@@ -370,7 +394,7 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
                 continue;
             }
         };
-        let (req, rrx) = ControlRequest::new(method, params);
+        let (req, rrx) = ControlRequest::new(msg.get("method").and_then(Value::as_str).unwrap_or("").to_string(), params);
         // Marked by the MCP bridge (`agent`): the window's gate for agents decides, and asks the
         // owner about what needs them. A request without it is the owner's own script, unless
         // the window was started with `--control-agents-only`: then every request is an agent's

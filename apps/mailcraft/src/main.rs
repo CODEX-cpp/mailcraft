@@ -1905,11 +1905,22 @@ fn content_later(
 
 /// Said when the mailbox is open in a MailCraft that doesn't answer: opening it a second time
 /// would let two windows save over each other, so this start ends here.
-fn already_open() {
+fn already_open(why: single_instance::Why) {
+    let what = match why {
+        single_instance::Why::Silent => {
+            "MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again."
+        }
+        single_instance::Why::Older => {
+            "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again."
+        }
+        single_instance::Why::NotOurs => {
+            "MailCraft already has this mailbox open. What you opened wasn't handed to it, because others can write to the file that says how to reach it. Open it from the MailCraft window, or keep the mailbox in a folder and on a drive where files can be yours alone."
+        }
+    };
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)
         .set_title("MailCraft")
-        .set_description("MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again.")
+        .set_description(what)
         .show();
 }
 
@@ -2017,7 +2028,7 @@ fn main() -> eframe::Result {
             single_instance::Start::Handed => return Ok(()),
             single_instance::Start::Unreachable(why) => {
                 log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
-                already_open();
+                already_open(why.why);
                 return Ok(());
             }
         },

@@ -56,7 +56,7 @@ use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resol
 use serde_json::{Value, json};
 
 use crate::control_server::{keys_match, random_key, write_key_file};
-use crate::loopback::{Conn, listen};
+use crate::loopback::{Conn, Opening, listen};
 
 /// Longer lines are refused.
 pub(crate) const MAX_LINE: usize = 1 << 20;
@@ -69,6 +69,9 @@ pub(crate) const MAX_MESSAGES: usize = 32;
 const ANSWER: Duration = Duration::from_secs(5);
 /// How long a later start keeps trying to reach the first (which may itself be starting).
 const REACH: Duration = Duration::from_secs(8);
+
+/// How long it keeps trying once it knows that the window can't be handed anything.
+const CLOSING: Duration = Duration::from_secs(1);
 
 /// The longest activation token taken.
 pub(crate) const MAX_TOKEN: usize = 4096;
@@ -100,7 +103,37 @@ pub enum Start {
     /// Another MailCraft has it open and took what this one was started with: exit.
     Handed,
     /// Another MailCraft has it open and could not be reached: say so and exit.
-    Unreachable(String),
+    Unreachable(Refusal),
+}
+
+/// Why nothing was handed over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Nobody answered, or not as the window that has the mailbox open does.
+    Silent,
+    /// The window is of a MailCraft that can't prove itself to this one.
+    Older,
+    /// Others can write the file that says where the window listens, so it may not be the window's.
+    NotOurs,
+}
+
+/// Why nothing was handed over, for the owner ([`Why`]) and for the log.
+#[derive(Debug)]
+pub struct Refusal {
+    pub why: Why,
+    detail: String,
+}
+
+impl<T: Into<String>> From<T> for Refusal {
+    fn from(detail: T) -> Self {
+        Self { why: Why::Silent, detail: detail.into() }
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
 }
 
 /// What later starts handed over: the links and files that passed [`checked`], and how many
@@ -383,27 +416,32 @@ pub(crate) fn read_line(stream: impl Read) -> Option<String> {
 
 /// A later start's challenge, answered, and its one request: its key and what it was started with.
 fn serve(conn: &Conn, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
-    let next = || read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok());
-    let Some(mut request) = next() else { return };
+    // (The version tells a later start that this is no window of an earlier one, which says `ok`
+    // alone.)
+    let refuse = || {
+        let _ = conn.say(&json!({"ok": false, "version": 2}));
+    };
+    let Some(mut line) = read_line(conn) else { return };
+    // Only what shows the key, until it has been.
+    let Some(mut opening) = Opening::read(&line).ok() else { return };
     // Answered once, and only to a start that shows it has the key itself (the ends the other way
     // round: [`prove`]). That one keeps its place from its first line on, however many others come.
-    if let Some(nonce) = request.get("challenge").and_then(Value::as_str).filter(|n| proof::valid_nonce(n)) {
+    if let Some(nonce) = opening.nonce() {
         let Some((start, window)) = conn.ends() else { return };
-        let mark = request.get("mark").and_then(Value::as_str).unwrap_or("");
-        if !proof::proof_ok(key, nonce, window, start, mark) || !conn.keyed() {
-            let _ = conn.say(&json!({"ok": false}));
-            return;
+        if !proof::proof_ok(key, nonce, window, start, opening.mark().unwrap_or("")) || !conn.keyed() {
+            return refuse();
         }
         if conn.say(&json!({"proof": proof::proof(key, nonce, start, window)})).is_err() {
             return;
         }
-        let Some(after) = next() else { return };
-        request = after;
+        let Some(after) = read_line(conn) else { return };
+        let Ok(asked) = Opening::read(&after) else { return };
+        (line, opening) = (after, asked);
     }
-    if !keys_match(request.get("key").and_then(Value::as_str).unwrap_or(""), key) || !conn.keyed() {
-        let _ = conn.say(&json!({"ok": false}));
-        return;
+    if !keys_match(opening.key().unwrap_or(""), key) || !conn.keyed() {
+        return refuse();
     }
+    let Ok(request) = serde_json::from_str::<Value>(&line) else { return };
     // Looking at the files it names takes the time it takes; only the answer is waited for.
     let mut handed = sorted(request.get("open"));
     // A token that isn't one is dropped; the links still open.
@@ -414,8 +452,7 @@ fn serve(conn: &Conn, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, 
     }
     conn.set_deadline(Some(ANSWER));
     if tx.send(handed).is_err() {
-        let _ = conn.say(&json!({"ok": false}));
-        return;
+        return refuse();
     }
     if let Some(ctx) = wake.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         ctx.request_repaint();
@@ -517,7 +554,7 @@ fn whole(arg: &str) -> String {
 /// Give `args` to the instance `target` names, trying for as long as `reach`.
 fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Option<&str>) -> Start {
     let args: Vec<String> = args.iter().map(|a| whole(a)).collect();
-    let until = Instant::now() + reach;
+    let mut until = Instant::now() + reach;
     let mut why;
     loop {
         let mut delivery_uncertain = false;
@@ -525,7 +562,12 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
             Ok(()) => return Start::Handed,
             // The first window may already have queued the request. A free lock cannot tell
             // us whether it did, so neither send the request again nor process it here.
-            Err(e) if delivery_uncertain => return Start::Unreachable(format!("handover delivery could not be confirmed: {e}")),
+            Err(e) if delivery_uncertain => return Start::Unreachable(format!("handover delivery could not be confirmed: {e}").into()),
+            // Trying again changes nothing: only for as long as a window that is closing takes.
+            Err(e) if e.why != Why::Silent => {
+                until = until.min(Instant::now() + CLOSING);
+                why = e;
+            }
             Err(e) => why = e,
         }
         // The previous window may have released the mailbox while we were trying to reach it.
@@ -550,7 +592,7 @@ const MAX_INFO: u64 = 4096;
 ///
 /// The challenge carries a mark, the same made with the ends the other way round: it shows the
 /// window that this start has the key, without the key, and is no answer to the challenge itself.
-fn prove(conn: &Conn, key: &str) -> Result<(), String> {
+fn prove(conn: &Conn, key: &str) -> Result<(), Refusal> {
     let nonce = proof::new_nonce().ok_or("no random bytes for the challenge")?;
     let (window, start) = conn.ends().ok_or("the connection's addresses are unknown")?;
     let mark = proof::proof(key, &nonce, window, start);
@@ -558,13 +600,26 @@ fn prove(conn: &Conn, key: &str) -> Result<(), String> {
     let answer = read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
     let given = answer.get("proof").and_then(Value::as_str).unwrap_or("");
     if !proof::proof_ok(key, &nonce, start, window, given) {
-        return Err("what listens there did not prove it is the MailCraft that has the mailbox open (another program, or an older MailCraft)".into());
+        // (Another program may say so too: then the owner looks for an older window, and nothing was
+        // handed to either.)
+        if answer.get("ok") == Some(&Value::Bool(false)) && answer.get("version").is_none() {
+            let detail = "the MailCraft that has the mailbox open is an older one, which can't prove itself".to_string();
+            return Err(Refusal { why: Why::Older, detail });
+        }
+        return Err("what listens there did not prove it is the MailCraft that has the mailbox open".into());
     }
     Ok(())
 }
 
-fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
+fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), Refusal> {
     let file = mailcraft_engine::io::regular_file(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+    // Its key proves only that the listener is who wrote it.
+    if !mailcraft_engine::io::is_this_users_alone(&file).map_err(|e| format!("{}: {e}", info_path.display()))? {
+        return Err(Refusal {
+            why: Why::NotOurs,
+            detail: format!("{}: others than this user can read or write it, or it is theirs", info_path.display()),
+        });
+    }
     let mut info = Vec::new();
     file.take(MAX_INFO).read_to_end(&mut info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
@@ -593,9 +648,9 @@ fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, deliver
         Some(true) => Ok(()),
         Some(false) => {
             *delivery_uncertain = false;
-            Err("it refused".to_string())
+            Err("it refused".into())
         }
-        None => Err("invalid handover acknowledgement".to_string()),
+        None => Err("invalid handover acknowledgement".into()),
     }
 }
 

@@ -8,7 +8,8 @@
 //! at once, and one more takes the place of the one that has waited longest, so that idle
 //! connections never keep the owner's own out. Each has one deadline for all it does until then
 //! ([`Conn`]), however slowly its bytes come. Connections that showed the key have places of their
-//! own ([`MAX_KEYED`]) and are never sent away for a newer one.
+//! own ([`MAX_KEYED`]) and are never sent away for a newer one. Of a line that comes before the key
+//! was shown only what shows it is read ([`Opening`]), into nothing larger than the line itself.
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -18,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
 /// The most connections of one listener that have not shown the key yet.
@@ -208,6 +210,154 @@ impl Write for &Conn {
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+/// The longest text of a line's [`Opening`] that is kept: a key, a nonce and a proof are shorter.
+const MAX_SHOWN: usize = 256;
+
+/// What a line says before the key in it is looked at: these fields, each a short text or a number,
+/// and nothing else of it. A whole line as a tree (`Value`) can be a hundred times its size, so it
+/// is made into one only for who has the key.
+#[derive(Debug, Default)]
+pub(crate) struct Opening {
+    pub id: Value,
+    key: Value,
+    method: Value,
+    nonce: Value,
+    challenge: Value,
+    mark: Value,
+    params: Option<Box<Opening>>,
+}
+
+impl Opening {
+    pub(crate) fn read(line: &str) -> serde_json::Result<Self> {
+        serde_json::from_str(line)
+    }
+    pub(crate) fn key(&self) -> Option<&str> {
+        self.key.as_str()
+    }
+    pub(crate) fn method(&self) -> &str {
+        self.method.as_str().unwrap_or("")
+    }
+    /// The same fields in its `params`.
+    pub(crate) fn params(&self) -> Option<&Opening> {
+        self.params.as_deref()
+    }
+    /// A nonce to answer: the MCP bridge's (`nonce`) or a later start's (`challenge`).
+    pub(crate) fn nonce(&self) -> Option<&str> {
+        self.nonce.as_str().or(self.challenge.as_str()).filter(|n| mailcraft_control_key::proof::valid_nonce(n))
+    }
+    /// What shows, with the nonce, that the other end has the key.
+    pub(crate) fn mark(&self) -> Option<&str> {
+        self.mark.as_str()
+    }
+}
+
+/// One field of an [`Opening`]: a text of at most [`MAX_SHOWN`] bytes (a longer one is empty, which
+/// is no key, no method and no nonce), a number or a yes or no. A list or an object is nothing.
+struct Shown(Value);
+
+/// Read past what a list or an object holds, keeping none of it.
+fn pass_list<'de, A: SeqAccess<'de>>(mut list: A) -> Result<(), A::Error> {
+    while list.next_element::<IgnoredAny>()?.is_some() {}
+    Ok(())
+}
+
+impl<'de> Deserialize<'de> for Shown {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct One;
+        impl<'de> Visitor<'de> for One {
+            type Value = Shown;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("anything")
+            }
+            fn visit_str<E>(self, s: &str) -> Result<Shown, E> {
+                Ok(Shown(Value::from(if s.len() > MAX_SHOWN { "" } else { s })))
+            }
+            fn visit_bool<E>(self, v: bool) -> Result<Shown, E> {
+                Ok(Shown(v.into()))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<Shown, E> {
+                Ok(Shown(v.into()))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<Shown, E> {
+                Ok(Shown(v.into()))
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Shown, E> {
+                Ok(Shown(v.into()))
+            }
+            fn visit_unit<E>(self) -> Result<Shown, E> {
+                Ok(Shown(Value::Null))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, list: A) -> Result<Shown, A::Error> {
+                pass_list(list).map(|()| Shown(Value::Null))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Shown, A::Error> {
+                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                Ok(Shown(Value::Null))
+            }
+        }
+        from.deserialize_any(One)
+    }
+}
+
+impl<'de> Deserialize<'de> for Opening {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Fields;
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Opening;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("anything")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Opening, A::Error> {
+                let mut shown = Opening::default();
+                while let Some(Shown(name)) = map.next_key()? {
+                    let field = match name.as_str().unwrap_or("") {
+                        "id" => &mut shown.id,
+                        "key" => &mut shown.key,
+                        "method" => &mut shown.method,
+                        "nonce" => &mut shown.nonce,
+                        "challenge" => &mut shown.challenge,
+                        "mark" => &mut shown.mark,
+                        "params" => {
+                            shown.params = None;
+                            shown.params = Some(Box::new(map.next_value()?));
+                            continue;
+                        }
+                        _ => {
+                            map.next_value::<IgnoredAny>()?;
+                            continue;
+                        }
+                    };
+                    *field = map.next_value::<Shown>()?.0;
+                }
+                Ok(shown)
+            }
+            // Anything but an object has none of the fields.
+            fn visit_str<E>(self, _: &str) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_unit<E>(self) -> Result<Opening, E> {
+                Ok(Opening::default())
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, list: A) -> Result<Opening, A::Error> {
+                pass_list(list).map(|()| Opening::default())
+            }
+        }
+        from.deserialize_any(Fields)
     }
 }
 

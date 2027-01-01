@@ -366,6 +366,20 @@ pub fn regular_file(path: &std::path::Path) -> Result<std::fs::File, ReadError> 
     Ok(file)
 }
 
+/// Whether `file` is this user's, and nobody else may read or write it, by its owner and its mode:
+/// what MailCraft writes for itself alone is (0600). Where files have neither (Windows), yes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_this_users_alone(file: &std::fs::File) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let about = file.metadata()?;
+        Ok(about.uid() == rustix::process::geteuid().as_raw() && about.mode() & 0o077 == 0)
+    }
+    #[cfg(not(unix))]
+    file.metadata().map(|_| true)
+}
+
 /// The bytes of a file named from outside ([`regular_file`]), at most [`MAX_FILE`] of them.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {

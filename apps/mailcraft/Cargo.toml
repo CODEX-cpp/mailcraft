@@ -49,6 +49,7 @@ egui = { workspace = true }
 # tree: eframe runs on it; the same version, nothing added to it here (Linux and FreeBSD add their
 # features below).
 winit = { version = "0.30", default-features = false }
+serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 

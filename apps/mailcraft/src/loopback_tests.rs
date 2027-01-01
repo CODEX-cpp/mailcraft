@@ -16,18 +16,24 @@ fn port(within: Duration, serve: impl Fn(Conn) + Send + Sync + 'static) -> u16 {
 /// However many connect, no more threads than the places allow run at once.
 #[test]
 fn the_threads_are_bounded_while_many_connect() {
-    let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
-    let (count, highest) = (now.clone(), most.clone());
-    let port = port(Duration::from_secs(20), move |conn| {
+    let (now, most, all) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (count, highest, taken) = (now.clone(), most.clone(), all.clone());
+    let port = port(Duration::from_secs(60), move |conn| {
+        taken.fetch_add(1, Ordering::SeqCst);
         highest.fetch_max(count.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
         let _ = (&conn).read(&mut [0; 8]);
         // (Before the connection lets go of its place.)
         count.fetch_sub(1, Ordering::SeqCst);
     });
     let idle: Vec<_> = (0..300).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();
-    std::thread::sleep(Duration::from_secs(1));
+    // All have been taken, and those that were sent away have gone: only the newest still wait.
+    let began = Instant::now();
+    while all.load(Ordering::SeqCst) < idle.len() || now.load(Ordering::SeqCst) > MAX_WAITING {
+        assert!(began.elapsed() < Duration::from_secs(15), "{all:?} taken, {now:?} there");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(now.load(Ordering::SeqCst), MAX_WAITING);
     assert!(most.load(Ordering::SeqCst) <= MAX_WORKERS, "{most:?}");
-    assert_eq!(now.load(Ordering::SeqCst), MAX_WAITING, "only the newest still wait");
     drop(idle);
 }
 
