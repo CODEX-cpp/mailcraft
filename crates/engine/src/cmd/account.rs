@@ -70,9 +70,10 @@ fn server(v: &Value, key: &str) -> Result<Option<Option<Server>>, CmdError> {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
         Some(x) => {
-            let host: String = p::req_str(x, "host")?.trim().chars().take(253).collect();
-            // A host name, not a URL: nothing that could smuggle a path, a user or a space.
-            if host.is_empty() || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) {
+            let host = p::req_str(x, "host")?.trim().to_string();
+            // A host name, not a URL: nothing that could smuggle a path, a user or a space. (One
+            // cut short is another host.)
+            if host.is_empty() || host.len() > 253 || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) {
                 return Err(bad(format!("`{key}.host` isn't a host name")));
             }
             let security = match p::str(x, "security") {
@@ -582,6 +583,10 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     // (What a kept client secret is kept under, before the change.)
     let kept_for = secret_kept_under(a);
     let line = |k: &str| p::str(v, k).map(|t| t.replace(['\r', '\n'], " ").trim().chars().take(254).collect::<String>());
+    // (An address cut short is another address.)
+    if p::str(v, "email").is_some_and(|email| email.trim().chars().count() > 254) {
+        return Err(bad("`email` is longer than an e-mail address can be"));
+    }
     if let Some(e) = line("email") {
         a.email = e;
     }

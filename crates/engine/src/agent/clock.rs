@@ -148,10 +148,12 @@ pub(super) fn params_said(s: &Session, id: &str, params: &Value) -> Value {
             let (start, end, whole) = of_event(s, id, params);
             say("start", &|text| given(s, text, start, whole).map(|(at, by)| at + &by));
             say("end", &|text| given(s, text, end, whole).map(|(at, by)| at + &by));
-            if id == "calendar.edit" {
-                // (The day the occurrence starts on by the calendar's clock.)
-                let timed = super::named_event(s, params).is_some_and(|event| !event.all_day);
-                say("occurrence", &|text| Date::parse_iso(text).filter(|_| timed).map(|day| day.iso() + &by_calendar(s)));
+        }
+        // (These read no zone beside their times; a whole-day item goes to a day.)
+        "calendar.move" | "calendar.propose" => {
+            let whole = id == "calendar.move" && super::named_event(s, params).is_some_and(|event| event.all_day);
+            for key in ["start", "end"] {
+                say(key, &|text| given(s, text, None, whole).map(|(at, by)| at + &by));
             }
         }
         // (`due` and `start` are days, by no clock.)
@@ -160,6 +162,23 @@ pub(super) fn params_said(s: &Session, id: &str, params: &Value) -> Value {
             Some(moment(at, 'T', &offset_of(s)) + &by_calendar(s))
         }),
         _ => {}
+    }
+    // (The day an occurrence starts on by the calendar's clock.)
+    if matches!(id, "calendar.edit" | "calendar.move" | "calendar.propose" | "calendar.respond" | "calendar.forward") {
+        let timed = super::named_event(s, params).is_some_and(|event| !event.all_day);
+        say("occurrence", &|text| Date::parse_iso(text).filter(|_| timed).map(|day| day.iso() + &by_calendar(s)));
+    }
+    // The other time that goes along with an answer.
+    if id == "calendar.respond"
+        && let Some(Value::Object(propose)) = said.get_mut("propose")
+    {
+        for key in ["start", "end"] {
+            if let Some(Value::String(text)) = propose.get_mut(key)
+                && let Some((at, by)) = given(s, text, None, false)
+            {
+                *text = at + &by;
+            }
+        }
     }
     if matches!(id, "calendar.new" | "calendar.newMeeting" | "people.meeting")
         && let Value::Object(said) = &mut said
@@ -177,14 +196,17 @@ pub(super) fn params_said(s: &Session, id: &str, params: &Value) -> Value {
 pub(super) struct Clocks {
     calendar: Zone,
     computer: Zone,
-    times: [Option<Timestamp>; 3],
+    times: [Option<Timestamp>; 5],
 }
 
 impl Clocks {
     pub(super) fn now(s: &Session, params: &Value) -> Clocks {
-        let given = |key: &str| p::datetime(params, key).ok().flatten().map(|at| s.instant_of(at));
+        let of = |v: &Value, key: &str| p::datetime(v, key).ok().flatten().map(|at| s.instant_of(at));
+        let given = |key: &str| of(params, key);
+        // (Another time that goes along with an answer.)
+        let proposed = |key: &str| params.get("propose").and_then(|v| of(v, key));
         let reminder = crate::cmd::tasks::reminder(s, params).ok().flatten();
-        Clocks { calendar: s.zone(), computer: s.system_zone(), times: [given("start"), given("end"), reminder] }
+        Clocks { calendar: s.zone(), computer: s.system_zone(), times: [given("start"), given("end"), reminder, proposed("start"), proposed("end")] }
     }
 
     /// Whether a time in the question is still the moment it was.

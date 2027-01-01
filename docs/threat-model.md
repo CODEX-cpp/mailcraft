@@ -705,7 +705,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   again or given another time to go (a yes to a move there is held to the recipients shown); a
   forward, a meeting's invitees, the organizer an answer goes to, whom an undo writes to, the
   contacts merged or moved, the senders put on a junk list and the addresses keys are imported
-  for are named each one. A test holds every command asked as a send to it.
+  for are named each one. A test holds every command asked as a send to it. Every param a call gives
+  is in its question: in words, or else as it came (`crates/engine/src/agent/said.rs`), so that one
+  added later can't be left out; tests go through every command that asks. A number of messages that
+  are deleted or moved is said with their subjects, all of them while they can be read and else the
+  first three: the yes reaches the messages named in the call, which stay as they were counted.
+  A draft is sent by Send alone: none is moved or copied into an Outbox that sends what it holds.
   `ui.copyDiagnostics` is not available to agents.
   An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
   gives for an appointment is by that zone's clock, or by one the call names (`startZone`). So a

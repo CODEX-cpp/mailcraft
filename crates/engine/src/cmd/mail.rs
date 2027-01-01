@@ -978,9 +978,24 @@ fn not_junk(s: &mut Session, v: &Value) -> CmdResult {
     move_to_kind(s, &ids, FolderKind::Inbox)
 }
 
+/// Why a draft doesn't go into an Outbox that sends what is put there: as Send Again says it.
+pub(crate) const DRAFT_TO_OUTBOX: &str = "that message is a draft: open it and send it";
+
+/// Whether moving or copying `ids` into `folder` would send a draft, past all that Send looks at
+/// first: into an Outbox that sends what is put there. (One that holds it waits for Send Again,
+/// which refuses a draft.)
+pub(crate) fn sends_a_draft(s: &Session, ids: &[Id], folder: Id) -> bool {
+    s.mailbox.is_send_queue(folder)
+        && !s.mailbox.holds_what_is_moved_in(folder)
+        && ids.iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.draft))
+}
+
 fn move_to(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::req_id(v, "folder")?;
     let ids = targets_whole(s, v)?;
+    if sends_a_draft(s, &ids, folder) {
+        return Err(fail(DRAFT_TO_OUTBOX));
+    }
     let before = s.rows();
     let mut moved = Vec::new();
     let mut crossed = Vec::new();
@@ -999,6 +1014,9 @@ fn move_to(s: &mut Session, v: &Value) -> CmdResult {
 fn copy_to(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::req_id(v, "folder")?;
     let ids = targets(s, v)?;
+    if sends_a_draft(s, &ids, folder) {
+        return Err(fail(DRAFT_TO_OUTBOX));
+    }
     let mut copies = Vec::new();
     for id in &ids {
         copies.push(s.mailbox.copy_message_marked(*id, folder, u64::try_from(s.now()).unwrap_or_default())?);

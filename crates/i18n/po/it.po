@@ -31500,7 +31500,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "quella cassetta postale è aperta in un'altra finestra di MailCraft; chiudila prima lì"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "quel messaggio è una bozza: aprilo e invialo"

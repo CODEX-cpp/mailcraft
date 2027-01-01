@@ -217,6 +217,12 @@ pub(crate) fn range(s: &Session, v: &Value) -> Result<(Option<Timestamp>, Option
     Ok((start, end))
 }
 
+/// Who outside the organisation gets a reply now, as far as is known, for a question about a call
+/// that leaves it as it is.
+pub(crate) fn known_audience(s: &Session, v: &Value) -> Option<ExternalAudience> {
+    s.auto_replies.get(&account_of(s, v).ok()?).map(|known| known.audience)
+}
+
 fn set_command(s: &mut Session, v: &Value) -> CmdResult {
     let account = account_of(s, v)?;
     if s.prefs.offline {
