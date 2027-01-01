@@ -20266,7 +20266,7 @@ msgid "Snooze Reminders"
 msgstr "Herinneringen uitstellen"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Uitgesteld"
@@ -28494,6 +28494,12 @@ msgstr "een lijst bevat hoogstens {n} vermeldingen"
 #, fuzzy
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
 msgstr "een voor Bcc-ontvangers versleuteld bericht wordt verzonden met Verzenden/ontvangen, dat bijhoudt wie het zijne al heeft"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
+msgstr "een bericht dat een agent voor een gedeeld postvak schrijft, wordt niet op de achtergrond in de Concepten ervan opgeslagen: de leden zouden het daar lezen. Sla het op of verwerp het"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

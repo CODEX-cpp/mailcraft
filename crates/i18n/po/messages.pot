@@ -17266,7 +17266,7 @@ msgid "Snooze Reminders"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 msgid "Snoozed"
 msgstr ""
 
@@ -24175,6 +24175,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/session.rs
+msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
 msgstr ""
 
 #. what a command says

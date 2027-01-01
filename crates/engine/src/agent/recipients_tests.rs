@@ -172,6 +172,8 @@ const SENDS: &[Row] = &[
     ("ui.reportProblem", |_, _| Nobody("a report goes to the project")),
 ];
 
+const OTHERS_READ: &str = "it puts something where others read it, and the question names the place";
+
 /// The commands that are the agent's to run alone but for some of their calls, which are asked
 /// about, beside the calendar's ([`every_calendar_send_names_everybody_it_writes_to`]).
 const NOW_AND_THEN: &[Row] = &[
@@ -204,6 +206,23 @@ const NOW_AND_THEN: &[Row] = &[
     ("tasks.fromMessage", |_, _| Nobody("a task goes to the owner's own To Do")),
     ("category.set", |_, _| Nobody("a category goes to the owner's own list")),
     ("category.rename", |_, _| Nobody("a category goes to the owner's own list")),
+    // Asked about where other people read what they put there (`tests/others_read_gate.rs`).
+    ("compose.saveDraft", |_, _| Nobody(OTHERS_READ)),
+    ("compose.undoSend", |_, _| Nobody(OTHERS_READ)),
+    ("mail.cancelSend", |_, _| Nobody(OTHERS_READ)),
+    ("mail.replyAndDelete", |_, _| Nobody(OTHERS_READ)),
+    ("mail.archive", |_, _| Nobody(OTHERS_READ)),
+    ("mail.junk", |_, _| Nobody(OTHERS_READ)),
+    ("mail.notJunk", |_, _| Nobody(OTHERS_READ)),
+    ("mail.snooze", |_, _| Nobody(OTHERS_READ)),
+    ("mail.unsnooze", |_, _| Nobody(OTHERS_READ)),
+    ("mail.returnDue", |_, _| Nobody(OTHERS_READ)),
+    ("mail.clearCategories", |_, _| Nobody(OTHERS_READ)),
+    ("folder.new", |_, _| Nobody(OTHERS_READ)),
+    ("folder.rename", |_, _| Nobody(OTHERS_READ)),
+    ("folder.move", |_, _| Nobody(OTHERS_READ)),
+    ("people.new", |_, _| Nobody(OTHERS_READ)),
+    ("people.edit", |_, _| Nobody(OTHERS_READ)),
     ("ui.dialog", |_, _| Nobody("it closes a form")),
     ("ui.closeDialog", |_, _| Nobody("it closes a form")),
     ("ui.sync", |_, _| Nobody("a password goes to the account's own server")),

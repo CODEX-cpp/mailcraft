@@ -20795,7 +20795,7 @@ msgid "Snooze Reminders"
 msgstr "Posticipa promemoria"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Posticipato"
@@ -29089,6 +29089,12 @@ msgstr "un elenco contiene al massimo {n} voci"
 #, fuzzy
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
 msgstr "un messaggio crittografato per destinatari in Ccn viene inviato con Invia/Ricevi, che tiene traccia di chi ha già il suo"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
+msgstr "un messaggio che un agente scrive per una casella condivisa non viene salvato in background nelle sue Bozze: i suoi membri lo leggerebbero lì. Salvalo o scartalo"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

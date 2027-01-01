@@ -2517,10 +2517,23 @@ impl Session {
         if self.agent.is_some() {
             return Err(CmdError::Failed("a message is saved in the background by the window's own timer alone".into()));
         }
+        if self.kept_from_drafts(compose) {
+            return Err(CmdError::Failed(
+                "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it".into(),
+            ));
+        }
         let was = std::mem::replace(&mut self.saving, Saving::Background);
         let r = self.run("compose.saveDraft", &serde_json::json!({"compose": compose}));
         self.saving = was;
         r
+    }
+
+    /// Whether the message being written `compose` isn't saved behind the owner's back
+    /// ([`Session::save_in_background`]): an agent's for a shared mailbox, which would go up to its
+    /// Drafts, where its members read it. It goes there only when the owner
+    /// saves or sends it.
+    pub fn kept_from_drafts(&self, compose: u64) -> bool {
+        self.composing_by_id(compose).is_some_and(|c| !c.owner_changed && crate::agent::shared_drafts(self, c))
     }
 
     pub fn now(&self) -> Timestamp {
@@ -6365,6 +6378,10 @@ impl Session {
         // So does one it has made in Outlook again, or given another colour there: a deletion or
         // a rename undone after it went there, a new one or a colour redone (#661).
         if !self.undo_makes_categories(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        // And what it puts where other people read it within one account.
+        if crate::agent::undo_puts(self, redo) {
             return Some(Class::Send);
         }
         // And one that has a server give its own mail and events another name (#851), as the

@@ -91,6 +91,8 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$deleted", i.deleted),
         ("$outbox", i.outbox),
         ("$message", i.message),
+        ("$other", i.other),
+        ("$book", BOOK),
         ("$binned", i.binned),
         ("$contact2", i.contact2),
         ("$contact", i.contact),
@@ -130,7 +132,25 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
+    /// The account is an IMAP account on a server that says of no folder that it is the account's
+    /// own, so that whatever is filed is put where others may read it.
+    Theirs,
+    /// [`Setup::Theirs`], with the message snoozed and its time come.
+    TheirsDue,
+    /// [`Setup::Theirs`], with a message being written.
+    TheirsWriting,
+    /// [`Setup::Theirs`], with a message sent that waits its seconds in the Outbox.
+    TheirsSent,
+    /// The account is a shared mailbox, whose members read its folders' names, the categories of
+    /// its mail and its contacts; the message has a category.
+    Team,
 }
+
+/// The folder of [`Setup::Theirs`] and [`Setup::Team`] made here, by its name (`$folder`).
+const MADE: &str = "Made here";
+
+/// The contacts folder of [`Setup::Team`] (`$book`).
+const BOOK: Id = 9_000_001;
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
 /// what the owner does first. (The commands of the calendar that write to people when `send` is
@@ -305,6 +325,23 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // What is put where other people read it within one account.
+    ("mail.archive", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.junk", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.notJunk", r#"{"ids": [$binned]}"#, Setup::Theirs),
+    ("mail.snooze", r#"{"ids": [$message], "until": 1900000000}"#, Setup::TheirsDue),
+    ("mail.unsnooze", r#"{"ids": [$other]}"#, Setup::TheirsDue),
+    ("mail.returnDue", "{}", Setup::TheirsDue),
+    ("mail.replyAndDelete", r#"{"id": $message}"#, Setup::Theirs),
+    ("mail.cancelSend", r#"{"id": $message}"#, Setup::Theirs),
+    ("compose.undoSend", "{}", Setup::TheirsSent),
+    ("compose.saveDraft", "{}", Setup::TheirsWriting),
+    ("folder.move", r#"{"id": $folder, "parent": $deleted}"#, Setup::Theirs),
+    ("folder.new", r#"{"name": "Payroll", "account": $account}"#, Setup::Team),
+    ("folder.rename", r#"{"id": $folder, "name": "Payroll"}"#, Setup::Team),
+    ("mail.clearCategories", r#"{"ids": [$message]}"#, Setup::Team),
+    ("people.new", r#"{"displayName": "Helpdesk", "folder": $book}"#, Setup::Team),
+    ("people.edit", r#"{"id": $contact, "displayName": "Helpdesk"}"#, Setup::Team),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -412,6 +449,46 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
+        Setup::Theirs => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+            let made = mb.add_folder(i.account, None, MADE).unwrap();
+            for f in mb.folders.iter_mut().filter(|f| f.account == i.account && f.kind != FolderKind::Outbox && f.id != made) {
+                (f.remote, f.theirs) = (f.name.clone(), Some(true));
+            }
+        }
+        Setup::TheirsDue => {
+            // (Its Snoozed folder, one the server has.)
+            a.execute("mail.snooze", json!({"ids": [i.other], "until": NOW + 60})).unwrap();
+            a.session.clock.now = Some(NOW + 3600);
+            set_up(a, Setup::Theirs, i);
+        }
+        Setup::TheirsWriting => {
+            set_up(a, Setup::Theirs, i);
+            set_up(a, Setup::Writing, i);
+        }
+        Setup::TheirsSent => {
+            set_up(a, Setup::TheirsWriting, i);
+            a.session.prefs.undo_send_secs = 60;
+            a.session.run("compose.send", &json!({"confirmed": true})).unwrap();
+        }
+        Setup::Team => {
+            let mb = &mut a.session.mailbox;
+            mb.add_folder(i.account, None, MADE).unwrap();
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].shared_of = Some(i.account);
+            mb.message_mut(i.message).unwrap().categories = vec!["Red category".into()];
+            let book = mailcraft_model::contact_sync::ContactFolder {
+                id: BOOK,
+                account: i.account,
+                name: "Contacts".into(),
+                writable: true,
+                ..Default::default()
+            };
+            mb.contact_folders.push(book);
+            let c = mb.contact_mut(i.contact).unwrap();
+            (c.folder, c.origin.account) = (BOOK, i.account);
+        }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();
             if redo {
@@ -452,7 +529,8 @@ fn a_yes_reaches_nothing_but_what_the_question_showed_for_every_command() {
             a.execute(command, p).unwrap();
         }
         set_up(&mut a, setup, &i);
-        let (now, rx) = agent(&mut a, &id, params(&text, &i));
+        let made = a.session.mailbox.folders.iter().find(|f| f.name == MADE).map_or(0, |f| f.id);
+        let (now, rx) = agent(&mut a, &id, params(&text.replace("$folder", &made.to_string()), &i));
         if now.is_some() || a.asking.is_empty() {
             not_asked.push(format!("{id}: {now:?}"));
             continue;

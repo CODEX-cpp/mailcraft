@@ -20836,7 +20836,7 @@ msgid "Snooze Reminders"
 msgstr "Adiar Lembretes"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Adiado"
@@ -29145,6 +29145,12 @@ msgstr "uma lista guarda no máximo {n} entradas"
 #, fuzzy
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
 msgstr "uma mensagem criptografada para destinatários em Cco é enviada por Enviar/Receber, que acompanha quem já recebeu a sua"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
+msgstr "uma mensagem que um agente escreve para uma caixa compartilhada não é salva em segundo plano nos Rascunhos dela: seus membros a leriam ali. Salve-a ou descarte-a"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

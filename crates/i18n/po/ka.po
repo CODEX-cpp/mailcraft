@@ -20838,7 +20838,7 @@ msgid "Snooze Reminders"
 msgstr "შეხსენებების გადადება"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "გადადებულია"
@@ -29148,6 +29148,12 @@ msgstr "სია მაქსიმუმ {n} ჩანაწერს იტ�
 #, fuzzy
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
 msgstr "ფარული ასლის მიმღებებისთვის დაშიფრულ წერილს „გაგზავნა/მიღება“ აგზავნის, რომელიც აღრიცხავს, ვის აქვს უკვე თავისი"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
+msgstr "წერილი, რომელსაც აგენტი საერთო საფოსტო ყუთისთვის წერს, ფონურად არ ინახება მის მონახაზებში: მას იქ ყუთის წევრები წაიკითხავდნენ. შეინახეთ ან უარყავით"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
