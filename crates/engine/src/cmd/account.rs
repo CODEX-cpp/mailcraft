@@ -3936,6 +3936,30 @@ fn same_mail(a: &Message, b: &Message) -> bool {
     MailIdentity::of(a).fits(b)
 }
 
+/// Whether `theirs`, a copy just come down, may carry the files of the sent message `ours`: the same
+/// bytes, in any order, or as many of the same sizes where some aren't in memory. Not told of one
+/// that isn't here whole, nor of one Digitally signed or Encrypted, whose parts are others.
+fn may_have_same_files(ours: &Message, theirs: &Message) -> bool {
+    if theirs.partly_here() || theirs.looks_protected() {
+        return true;
+    }
+    let (a, b) = (&ours.attachments, &theirs.attachments);
+    let sorted = |of: &[mailcraft_model::Attachment]| {
+        let mut sizes: Vec<usize> = of.iter().map(mailcraft_model::Attachment::size).collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    if sorted(a) != sorted(b) {
+        return false;
+    }
+    let bytes = |of: &[mailcraft_model::Attachment]| {
+        let mut bytes: Vec<std::sync::Arc<Vec<u8>>> = of.iter().map(|f| f.data.clone()).collect();
+        bytes.sort_unstable();
+        bytes
+    };
+    !a.iter().chain(b).all(mailcraft_model::Attachment::is_loaded) || bytes(a) == bytes(b)
+}
+
 /// The message here that `theirs`, just come down into `folder`, is the server's copy of: one
 /// expected in that mailbox ([`OnServer::expected`]) with the same Message-ID, or, failing that
 /// (a server may give what it files an id of its own), one that is the same mail by its date,
@@ -3996,14 +4020,18 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
     let marked = theirs.header_values(mailcraft_mime::PLACE_HEADER).next().is_some();
     let loose = |m: &Message| {
         let same_id = m.snooze.and_then(|_| MailIdentity::same_id(&m.message_id, &theirs.message_id));
-        let open = if sent_marker(m).is_some() { !marked } else { m.placed.is_empty() };
+        let open = if sent_marker(m).is_some() { !marked && may_have_same_files(m, theirs) } else { m.placed.is_empty() };
         open && is_mail(m, same_id)
     };
     // (Of several alike in all else, the one that says the same goes first: each its own copy.)
-    let says_it = |m: &Message| loose(m) && m.shown_text().trim() == theirs.shown_text().trim();
-    let at = by_id
-        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(says_it)))
-        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
+    let says_it = |m: &Message| loose(m) && m.shown_text().trim() == theirs.shown_text().trim() && may_have_same_files(m, theirs);
+    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(says_it))).or_else(|| {
+        // (The copy of a sent message that none says, and that may be that of several, is nobody's:
+        // taken for the wrong one, a move or deletion of that one would reach another's copy.)
+        let mut may_be = expected.iter().enumerate().filter_map(|(at, id)| waiting(id).filter(|m| loose(m)).map(|m| (at, m)));
+        let (at, first) = may_be.next()?;
+        (sent_marker(first).is_none() || may_be.next().is_none()).then_some(at)
+    })?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
     mb.queued

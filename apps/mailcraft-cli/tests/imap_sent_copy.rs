@@ -2016,3 +2016,62 @@ fn a_message_sent_to_oneself_is_known_when_it_arrives() {
         assert_eq!(*rig.s.conversation(here), both, "forged: {forged}");
     }
 }
+
+/// Sent in the same second, alike in all but the file each carries, and filed by the server the other
+/// way round under ids of its own: each takes the copy with its file (#2864).
+#[test]
+fn of_messages_alike_in_all_but_their_files_each_takes_its_own_copy() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    let ids = send_alike(&mut rig, &["first", "second"]);
+    the_server_files(&rig, true, true);
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    // (Each file as base64 has it.)
+    for (id, file) in ids.iter().zip(["Zmlyc3Q=", "c2Vjb25k"]) {
+        let uid = rig.message(*id).uid;
+        let mut imap = rig.imap.world();
+        let there = imap.mailbox("Sent").messages.iter().find(|m| m.uid == uid).map(|m| String::from_utf8_lossy(&m.body).contains(file));
+        assert_eq!(there, Some(true), "{file}");
+    }
+}
+
+/// Another program's message alike in all but its file is no copy of one that waits; nor is one whose text
+/// the server changed, when it may be that of either of two. Of one alone it is, and so is the same.
+#[test]
+fn a_copy_that_may_be_anothers_is_taken_for_nobodys() {
+    let (file, text) = (("Zmlyc3Q=", "dGhpcmQ="), ("Hello.", "Hello, all."));
+    for (files, (from, to), taken) in
+        [(&["first"][..], (file.0, file.0), true), (&["first"], file, false), (&["first"], text, true), (&["same", "same"], text, false)]
+    {
+        let mut rig = Rig::new();
+        rig.imap.world().coremail = true;
+        let ids = send_alike(&mut rig, files);
+        let smtp = rig.smtp.world_handle();
+        // (In the run that sends it, before the server lists its mailboxes: a later one finds nothing waiting.)
+        let file_it = move |world: &mut ImapWorld| {
+            let sent = smtp.lock().unwrap().delivered[0].data.clone();
+            assert!(sent.contains(from), "{sent}");
+            let own = sent.split("\r\n").find(|line| line.starts_with("Message-ID: ")).unwrap().to_string();
+            let theirs = sent.replace(from, to).replace(&own, "Message-ID: <another@example.org>");
+            world.mailbox("Sent").messages.push(fake::FakeMessage::new(70, "\\Seen", theirs));
+        };
+        rig.imap.world().meanwhile = vec![("LIST".into(), Box::new(file_it))];
+        rig.sync();
+        assert_eq!(ids.iter().any(|id| rig.message(*id).uid == 70), taken, "{files:?} {to}");
+        assert_eq!(rig.here("Alike"), files.len() + usize::from(!taken), "{files:?} {to}");
+    }
+}
+
+/// Messages sent in one second, alike in all but the file each carries.
+fn send_alike(rig: &mut Rig, files: &[&str]) -> Vec<Id> {
+    rig.s.clock.now = Some(1_800_000_000);
+    let send = |file: &&str| {
+        let before: Vec<Id> = rig.s.mailbox.messages.keys().copied().collect();
+        rig.s.run("mail.new", &json!({"account": rig.account, "to": "kit@example.org", "subject": "Alike", "body": "Hello."})).unwrap();
+        let file = mailcraft_model::Attachment::new("list.bin", "application/octet-stream", file.as_bytes().to_vec());
+        rig.s.compose.as_mut().unwrap().attachments.push(file);
+        rig.s.run("compose.send", &json!({})).unwrap();
+        rig.s.mailbox.messages.values().find(|m| m.subject == "Alike" && !before.contains(&m.id)).unwrap().id
+    };
+    files.iter().map(send).collect()
+}
