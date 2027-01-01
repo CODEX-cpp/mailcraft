@@ -1990,7 +1990,7 @@ pub struct Session {
     pub(crate) counts_seen: Option<crate::counts::Seen>,
     /// The conversation last asked for ([`Session::conversation`]), as of the revision, message
     /// count and message it was worked out for.
-    conversation_cache: Option<((u64, usize, Id, u64), Arc<Vec<Id>>)>,
+    conversation_cache: Option<((u64, usize, Id, u64, usize), Arc<Vec<Id>>)>,
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
@@ -3200,20 +3200,22 @@ impl Session {
     /// account, same topic, one thread, oldest first), kept while the mailbox doesn't change:
     /// the reading pane asks at every frame.
     pub fn conversation(&mut self, id: Id) -> Arc<Vec<Id>> {
-        // (Texts brought into memory can be compared, which too long ones on disk aren't.)
-        let key = (self.rev, self.mailbox.messages.len(), id, self.loads);
+        let read = |s: &Self| s.text_digests.lock().map_or(0, |known| known.len());
+        let before = read(self);
+        // (Texts brought into memory can be compared, which too long ones on disk aren't; and so can
+        // those the list read since.)
+        let mut key = (self.rev, self.mailbox.messages.len(), id, self.loads, before);
         if let Some((at, thread)) = &self.conversation_cache
             && *at == key
         {
             return thread.clone();
         }
         let threads = self.threads();
-        let read = |s: &Self| s.text_digests.lock().map_or(0, |known| known.len());
-        let before = read(self);
         let thread = self.mailbox.conversation_in(&threads, id, &self.words_digest());
         // The list, built when no more were to be read, counts as this does now that they were.
         // (Its rows stand until then, as they do when texts were brought in: [`Session::rows_in_view`].)
-        if read(self) != before
+        key.4 = read(self);
+        if key.4 != before
             && self.digests_short.swap(false, std::sync::atomic::Ordering::Relaxed)
             && let Some(list) = &mut self.list_cache
         {

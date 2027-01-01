@@ -187,3 +187,43 @@ fn copies_in_two_sent_items_folders_never_hide_each_other() {
     assert!(mailcraft_model::second_copies(&[1, 2].into(), &[&one, &two], |_| false, &|_| None).is_empty());
     assert_eq!(mailcraft_model::second_copies(&[1].into(), &[&one, &two], |_| false, &|_| None), [1].into());
 }
+
+/// One conversation of more than are read in a go: the reading pane counts it again once the list has
+/// read the rest, and `mail.get` lists what the pane shows.
+#[test]
+fn the_reading_pane_counts_again_what_the_list_read_after_it() {
+    let tmp = Temp::new("self-sent-thread");
+    let path = tmp.file();
+    let ids = saved(&path, |text| text.replace('\n', "\r\n"));
+    let mut mb = whole(&path);
+    for n in 0..120 {
+        for id in ids {
+            let mut m = mb.message(id).unwrap().clone();
+            (m.id, m.message_id, m.in_reply_to) = (0, format!("q{n}@example.org"), "q@example.org".into());
+            m.body.text.push_str(&format!("Number {n}."));
+            m.body.html = None;
+            mb.add_message(m).unwrap();
+        }
+    }
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.run("view.conversations", &json!({"value": true})).unwrap();
+    s.run("folder.select", &json!({"kind": "inbox"})).unwrap();
+    assert!(s.conversation(ids[1]).len() > 121, "more than are read in a go");
+    for _ in 0..3 {
+        s.rows();
+        s.conversation(ids[1]);
+    }
+    assert_eq!((s.conversation(ids[1]).len(), s.rows()[0].size()), (121, 121));
+}
+
+/// `mail.get` lists of the conversation what the reading pane shows, also of texts on disk.
+#[test]
+fn an_agent_is_told_the_conversation_the_reading_pane_shows() {
+    let tmp = Temp::new("self-sent-get");
+    let path = tmp.file();
+    let [_, here] = saved(&path, |text| text.replace('\n', "\r\n"));
+    let mut s = session_without_bodies(&path);
+    assert_eq!(s.run("mail.get", &json!({"id": here})).unwrap()["conversation"], json!([here]));
+}
