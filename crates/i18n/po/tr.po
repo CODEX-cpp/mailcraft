@@ -5451,7 +5451,7 @@ msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı"
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
-msgstr "\"{name}\" klasörü sunucuda oluşturulamadı. Orada zaten bulunuyor, ancak erişiminiz olmayabilir"
+msgstr "\"{name}\" klasörü sunucuda oluşturulamadı. Orada zaten bulunuyor olabilir, ancak erişiminiz olmayabilir"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
