@@ -5,14 +5,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::{Id, Message};
+use crate::{Attachment, ContentRef, Id, MailIdentity, Message};
 
 /// Of the messages `of` one conversation, those to leave out so that each one the owner sent to
 /// themselves is there once. Of the two copies the one that is `kept` stays, else the one that
 /// arrived; where both are, both do. `sent` is every Sent Items ([`crate::Mailbox::sent_folders`]).
 ///
 /// They are two copies of one message by their Message-ID and who it is from; one in Sent Items and
-/// one that isn't: any others that say the same id are as they come.
+/// one that isn't: any others that say the same id are as they come. All of that is what a sender
+/// writes, so the two must be the same mail ([`MailIdentity::is_mail`]) and say the same too
+/// ([`says_the_same`]): a message that only claims to be the owner's never hides what they sent.
 pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message) -> bool) -> HashSet<Id> {
     let key = |m: &Message| (m.message_id.clone(), m.account, m.from.email.to_ascii_lowercase());
     let sent: HashMap<_, &Message> =
@@ -23,7 +25,7 @@ pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message
     }
     for arrived in of.iter().filter(|m| !m.draft) {
         let Some(went) = sent.get(&key(arrived)) else { continue };
-        if went.folder == arrived.folder {
+        if went.folder == arrived.folder || !MailIdentity::of(went).is_mail(arrived, Some(true)) || !says_the_same(went, arrived) {
             continue;
         }
         if !kept(went) {
@@ -33,4 +35,41 @@ pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message
         }
     }
     out
+}
+
+/// Whether the text, the HTML and the files of two messages are the same, by what is in memory or
+/// by the names of what is kept outside it. What isn't all here, or can't be compared so, isn't the
+/// same: both are shown then.
+fn says_the_same(a: &Message, b: &Message) -> bool {
+    if a.partly_here() || b.partly_here() || a.attachments.len() != b.attachments.len() {
+        return false;
+    }
+    let file = |f: &Attachment, g: &Attachment| f.name == g.name && same(part(f.is_loaded(), &f.data, f.kept), part(g.is_loaded(), &g.data, g.kept));
+    same(text(a), text(b)) && same(html(a), html(b)) && a.attachments.iter().zip(&b.attachments).all(|(f, g)| file(f, g))
+}
+
+/// The bytes of a part when they are in memory, and the name of what is kept of it outside.
+type Part<'a> = (Option<&'a [u8]>, Option<ContentRef>);
+
+fn part(here: bool, bytes: &[u8], kept: Option<ContentRef>) -> Part<'_> {
+    (here.then_some(bytes), kept)
+}
+
+fn text(m: &Message) -> Part<'_> {
+    let kept = m.kept.as_deref().and_then(|k| k.text);
+    // (Empty while it is kept outside.)
+    part(!m.body.text.is_empty() || kept.is_none(), m.body.text.trim().as_bytes(), kept)
+}
+
+fn html(m: &Message) -> Part<'_> {
+    (m.body.html.as_deref().map(|h| h.trim().as_bytes()), m.kept.as_deref().and_then(|k| k.html))
+}
+
+fn same(a: Part<'_>, b: Part<'_>) -> bool {
+    match (a, b) {
+        ((Some(a), _), (Some(b), _)) => a == b,
+        ((_, Some(a)), (_, Some(b))) => a == b,
+        ((None, None), (None, None)) => true,
+        _ => false,
+    }
 }

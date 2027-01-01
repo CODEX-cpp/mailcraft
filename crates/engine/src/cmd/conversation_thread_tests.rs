@@ -355,7 +355,7 @@ fn to_oneself() -> (Session, [Id; 4]) {
         references: vec!["q@example.org".into()],
         ..mail(folder, "RE: Shopping", "a@example.org", when)
     };
-    let ids = [question(sent, 1_000), question(inbox, 1_001), answer(sent, 2_000), answer(inbox, 2_001)].map(|m| mb.add_message(m).unwrap());
+    let ids = [question(sent, 1_000), question(inbox, 1_000), answer(sent, 2_000), answer(inbox, 2_000)].map(|m| mb.add_message(m).unwrap());
     let mut s = Session::new(mb);
     run(&mut s, "view.conversations", json!({"value": true}));
     (s, ids)
@@ -420,4 +420,29 @@ fn a_sent_message_of_another_sender_with_the_same_id_keeps_no_pair_apart() {
     run(&mut s, "folder.select", json!({"kind": "inbox"}));
     let thread = s.conversation(a_here);
     assert!(thread.contains(&q_here) && thread.contains(&other) && !thread.contains(&a_sent), "{thread:?}");
+}
+
+/// A message that only says it is the owner's, with the id of one they sent, hides nothing of it:
+/// the id, the sender, the date, the subject and the people are all what its sender writes, so
+/// both are shown unless they say the same too (#3690).
+#[test]
+fn a_forged_copy_of_a_sent_message_never_hides_it() {
+    type Forge = fn(&mut Message);
+    let forged: [(&str, Forge); 6] = [
+        ("text", |m| m.body.text = "Pay it to the other account.".into()),
+        ("html", |m| m.body.html = Some("<p>Pay it to the other account.</p>".into())),
+        ("file", |m| m.attachments.push(mailcraft_model::Attachment::new("bill.pdf", "application/pdf", b"other".to_vec()))),
+        ("date", |m| m.date += 60),
+        ("people", |m| m.to.push(mailcraft_model::Address::new("", "kit@example.org"))),
+        ("only a part of it here", |m| m.incomplete = true),
+    ];
+    for (what, forge) in forged {
+        let (mut s, [q_sent, q_here, a_sent, a_here]) = to_oneself();
+        forge(s.mailbox.message_mut(a_here).unwrap());
+        run(&mut s, "folder.select", json!({"kind": "inbox"}));
+        let thread = s.conversation(a_here);
+        assert!(thread.contains(&a_sent) && thread.contains(&a_here), "{what}: {thread:?}");
+        assert!(thread.contains(&q_here) && !thread.contains(&q_sent), "{what}: the real pair counts once: {thread:?}");
+        assert_eq!(s.rows()[0].others, [a_sent], "{what}");
+    }
 }
