@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import uniffi.mailcraft_mobile.ComposeStart
 
 private fun tools(
     triaged: MutableList<Triage>,
@@ -104,12 +105,12 @@ class MessageMenuTest {
         ) { content() }
     }
 
-    private fun tapInTheBar(label: String, reading: ReadingTools) {
+    private fun tapInTheBar(label: String, reading: ReadingTools, actions: ReadingActions = ReadingActions.None) {
         paparazzi.snapshot {
             ShellShots.Fixed {
                 Tap(label) {
                     val ui = ReadingShots.ui(Corpus.plain)
-                    MessagePage(EnglishTexts, view.id, ui, ReadingActions.None, reading, light = false, 300.dp, {}, {}) {}
+                    MessagePage(EnglishTexts, view.id, ui, actions, reading, light = false, 300.dp, {}, {}) {}
                 }
             }
         }
@@ -132,8 +133,14 @@ class MessageMenuTest {
         val triaged = mutableListOf<Triage>()
         val drafts = FolderItem(view.folder, null, "Drafts", "drafts", 0u)
         val reading = tools(triaged, mutableListOf(), listOf(AccountItem(view.account, "Bo", "bo@example.org", listOf(drafts))))
-        listOf("Archive", "Reply", "Delete").forEach { tapInTheBar(it, reading) }
+        val started = mutableListOf<ComposeStart>()
+        val actions = ReadingActions(
+            { _, _, _, _ -> }, { _, _ -> }, onAllow = {}, onDownloadNow = {}, onLink = { LinkResult.Ignored },
+            onCompose = { started += it },
+        )
+        listOf("Archive", "Reply", "Delete", "Edit draft").forEach { tapInTheBar(it, reading, actions) }
         assertEquals(listOf(Triage.Delete), triaged)
+        assertEquals(listOf<ComposeStart>(ComposeStart.Draft(view.id)), started)
     }
 
     @Test
