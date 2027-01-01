@@ -74,7 +74,7 @@ internal fun OutsideQuestion(
     onYes: () -> Unit,
     onNo: () -> Unit,
     guard: OutsideYes = remember { OutsideYes() },
-    body: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onNo,
@@ -93,7 +93,7 @@ internal fun OutsideQuestion(
                     guard.touched(down = it.actionMasked == MotionEvent.ACTION_DOWN, it.flags)
                 },
             ) {
-                body()
+                content()
                 if (guard.covered) {
                     Text(
                         texts.t("Another app is showing over this question. Close it, then answer."),
