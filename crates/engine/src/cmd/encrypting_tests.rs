@@ -2027,7 +2027,8 @@ fn a_marker_without_this_mailboxs_tag_is_not_looked_for() {
 }
 
 /// A draft with Encrypt on, saved as written (nothing here could keep it Encrypted), and moved into
-/// the Outbox of any kind of account: it is held here, or handed to a run that every sending path
+/// the Outbox of any kind of account: refused where that sends what is put there; and one that is there
+/// all the same is held here, or handed to a run that every sending path
 /// refuses, whole and never as the draft its server has. None goes in the clear.
 #[test]
 fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that_may_go() {
@@ -2047,10 +2048,16 @@ fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that
             s.run("compose.close", &json!({})).unwrap();
             s.mailbox.account_mut(a).unwrap().kind = kind;
             let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-            s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
+            let holds = matches!(kind, AccountKind::Imap | AccountKind::Jmap);
+            let moved = s.run("mail.move", &json!({"ids": [id], "folder": outbox}));
+            assert_eq!(moved.is_ok(), holds, "{kind:?}: into an Outbox that sends what is put there, no draft goes");
+            if !holds {
+                // (One that is there all the same: an earlier version moved it.)
+                assert_ne!(s.mailbox.message(id).unwrap().folder, outbox);
+                s.mailbox.move_messages(&[id], outbox).unwrap();
+            }
             let m = s.mailbox.message(id).unwrap();
             assert!(m.draft && m.encrypt == Some(true) && !m.sealed_draft, "{kind:?}");
-            let holds = matches!(kind, AccountKind::Imap | AccountKind::Jmap);
             let sends = crate::cmd::graph_send::sends(&s, a);
             assert_eq!(sends.len(), usize::from(!holds), "{kind:?}");
             for send in &sends {

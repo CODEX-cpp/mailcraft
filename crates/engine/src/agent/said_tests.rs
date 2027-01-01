@@ -417,6 +417,7 @@ const SHOWS_ITS_CALL: &[&str] = &[
     "ui.dictionary.add",
     "ui.dictionary.list",
     "ui.dictionary.remove",
+    "ui.dismissKeptUnsavedNotice",
     "ui.dismissSettingsNotice",
     "ui.dismissSoftwareNotice",
     "ui.dismissUpdateNotice",
