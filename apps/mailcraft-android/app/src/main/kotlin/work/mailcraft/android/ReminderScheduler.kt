@@ -91,6 +91,19 @@ internal class ReminderScheduler(
         plan.set.forEach { alarms.set(it, words) }
         true
     }
+
+    /**
+     * The data on the phone was removed: every alarm is called off and every notification taken away,
+     * snoozed and started ones too, and none is remembered (first, so that an alarm that comes
+     * meanwhile shows nothing).
+     */
+    suspend fun forget() = lock.withLock {
+        val was = withContext(io) { store.update { Remembered() to it } }
+        for (key in was.scheduled.keys + was.snoozed.keys + was.handled) {
+            alarms.cancel(key)
+            alarms.withdraw(key)
+        }
+    }
 }
 
 /** The core's next reminders, less those in [skip]; null when it can't say. */

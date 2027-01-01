@@ -25,7 +25,7 @@ internal class AndroidPlatform(
     foreground: () -> android.app.Activity?,
 ) : Platform {
     private val device = DeviceState(context)
-    private val secrets: SecretStore = SecretFiles(
+    private val secrets = SecretFiles(
         java.io.File(context.noBackupFilesDir, "secrets"),
         AesGcmSealer { KeystoreKey().get() },
     )
@@ -34,6 +34,9 @@ internal class AndroidPlatform(
     private val links = SystemLinks(context, foreground)
 
     override fun secrets(): SecretStore? = secrets
+
+    /** Every file of the credential store goes, one the core no longer knows by name too; true when none is left. */
+    fun forgetSignIns(): Boolean = secrets.clear()
 
     override fun redirect(): RedirectKind = RedirectKind.CustomScheme(Redirect.SCHEME)
 

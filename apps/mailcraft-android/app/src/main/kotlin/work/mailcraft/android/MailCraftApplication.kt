@@ -40,8 +40,12 @@ internal typealias Started = Phase<Opened>
 /** Holds the one [Core] for the life of the process. */
 class MailCraftApplication : Application() {
     /** Where the sign-in's redirect lands ([RedirectActivity]). */
-    internal val handback by lazy { SignInHandback(PendingSignIn(File(noBackupFilesDir, "pending-signin"))) }
+    internal val handback by lazy { SignInHandback(pendingSignIn) }
+    private val pendingSignIn by lazy { PendingSignIn(File(noBackupFilesDir, "pending-signin")) }
     private val foreground = ForegroundActivity()
+
+    /** Every window of the app, to start over when the data on the phone was removed. */
+    internal val windows = AppWindows(this)
 
     /** Outlives every window: the sign-in, the account work and the save in `onStop` run here. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -66,7 +70,7 @@ class MailCraftApplication : Application() {
 
             override fun onActivityPaused(activity: Activity) = foreground.paused(activity)
 
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = windows.created(activity)
 
             override fun onActivityStarted(activity: Activity) = Unit
 
@@ -74,7 +78,7 @@ class MailCraftApplication : Application() {
 
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
-            override fun onActivityDestroyed(activity: Activity) = Unit
+            override fun onActivityDestroyed(activity: Activity) = windows.destroyed(activity)
         })
         // Copies of attachments written for other programs to open are kept a day, not for good.
         runCatching { OpenedFiles(this).clearOld() }
@@ -231,8 +235,9 @@ class MailCraftApplication : Application() {
             // backup (the manifest's rules), as the mail is private.
             // The accounts the owner said "Not now" to are held from the core's opening, before
             // anything of its own starts (the core keeps them in memory only).
+            val platform = AndroidPlatform(applicationContext, handback, foreground::get)
             val core = Core.openHolding(
-                AndroidPlatform(applicationContext, handback, foreground::get),
+                platform,
                 File(noBackupFilesDir, "mailbox").path,
                 DeviceHolds(applicationContext).load().toList(),
             )
@@ -255,6 +260,7 @@ class MailCraftApplication : Application() {
                 roomFor = { account, storageMb -> settings?.roomForFirstSync(account, storageMb) ?: false },
                 holds = holds,
             )
+            val mail = MailListController(CoreMailSource(core))
             val made = SettingsController(
                 api = CoreSettings(
                     core = core,
@@ -263,11 +269,12 @@ class MailCraftApplication : Application() {
                     keep = { hub.saveNow() },
                     changed = { refreshRemindersSoon(core) },
                     holds = holds,
+                    forget = phoneStores(platform, hub, mail)::removed,
                 ),
                 scope = scope,
             )
             settings = made
-            Opened(core, hub, MailListController(CoreMailSource(core)), made, holds)
+            Opened(core, hub, mail, made, holds)
         } catch (_: CoreException) {
             null
         } catch (_: LinkageError) {
@@ -275,6 +282,21 @@ class MailCraftApplication : Application() {
         } catch (_: RuntimeException) {
             null
         }
+
+    /** What the app keeps beside the core's mailbox, to take away when the data on the phone is removed. */
+    private fun phoneStores(platform: AndroidPlatform, hub: AccountsHub, mail: MailListController) = PhoneStores(
+        context = applicationContext,
+        notices = notices,
+        reminders = reminders,
+        pending = pendingSignIn,
+        windows = windows,
+        screens = {
+            hub.forget()
+            mail.forget()
+        },
+        front = foreground::get,
+        signIns = platform::forgetSignIns,
+    )
 
     /** Wires the core that was opened to the rest of the app, on the main thread, before anything else sees it. */
     @Suppress("TooGenericExceptionCaught")

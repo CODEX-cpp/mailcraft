@@ -362,7 +362,14 @@ not in a release yet are marked "when the app is released".
 - **Your mailbox** is kept in the app's own folder on the phone, which Android does not copy to a
   cloud backup or to another phone (backup and device transfer are switched off for the app); the
   mailbox is fetched again from your provider when you set up a new phone. Uninstalling the app
-  removes everything it kept.
+  removes everything it kept. Settings › Remove local data removes the mailbox and every sign-in,
+  and with them what the app kept beside them that names anyone: its notifications, reminders, the
+  senders and domains you allow pictures from, downloaded pictures, copies of attachments you
+  opened, and the app's windows with their place in the recent apps. Your choices of how the app
+  looks and behaves stay.
+- **A calendar file another app opens with MailCraft** is read on the phone and nothing of it is
+  added until you say yes to a question that names the file and says how many events and tasks it
+  holds.
 - **Connections.** Every connection that carries your mail, a sign-in or anything of yours is
   encrypted (TLS). A picture you allowed whose address in the message is plain `http` is asked
   for over `https`, and stays a placeholder when its server has none. The Android app's network

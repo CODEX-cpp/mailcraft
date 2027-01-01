@@ -112,10 +112,8 @@ internal class SecretFiles(private val dir: File, private val sealer: Sealer) : 
         }
     }
 
-    /** Takes away every file of a store (the owner removed the last account, or reset the app). */
-    internal fun clear() {
-        dir.listFiles()?.forEach { it.delete() }
-    }
+    /** Takes away every file of the store (the owner removed the data on this phone); true when none is left. */
+    internal fun clear(): Boolean = emptyDirectory(dir)
 
     internal companion object {
         /** The longest secret kept: a refresh token is about 2 KB. */

@@ -101,6 +101,11 @@ internal class CoreSettings(
     private val changed: (Switches) -> Unit = {},
     /** The accounts held back from their first sync, forgotten with the data ([removeData]). */
     private val holds: FirstSyncHolds? = null,
+    /**
+     * Takes away what the app itself keeps of the mail ([PhoneData]), told whether the core's own part
+     * is gone; true when all of it is.
+     */
+    private val forget: suspend (coreDone: Boolean) -> Boolean,
 ) : SettingsApi {
     override fun codes(): List<String> =
         runCatching { keepOfflineCodes() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: OFFLINE_CODES
@@ -171,7 +176,9 @@ internal class CoreSettings(
                 null
             }
         }
-        return if (holds != null) holds.removing(remove) else remove()
+        val done = if (holds != null) holds.removing(remove) else remove()
+        // (Whatever the core came to, so that one failing leaves nothing of the other. Only both are a removal.)
+        return if (forget(done != null)) done else null
     }
 
     override suspend fun removalNoticeRead() {

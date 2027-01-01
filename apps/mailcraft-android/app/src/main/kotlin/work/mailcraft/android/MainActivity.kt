@@ -72,6 +72,11 @@ class MainActivity : AppCompatActivity() {
         incoming.value = incomingOf(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(Removals.SAVED_AT, Removals(this).current)
+    }
+
     /** Reads the calendar file [intent] carries, if it carries one, off the main thread. */
     private fun takeHandedOver(intent: Intent) {
         val resolver = applicationContext.contentResolver
@@ -79,7 +84,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // What was saved of this window before the data on the phone was removed is not brought back.
+        super.onCreate(savedInstanceState?.takeIf { it.getInt(Removals.SAVED_AT) == Removals(this).current })
         // A new window reads what it was opened with; a window made again after the app was put away
         // reads it again only when the file it carried was never taken in.
         if (savedInstanceState == null || window.handoff.readAgain) takeHandedOver(intent)
@@ -87,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) incoming.value = incomingOf(intent)
         val application = application as? MailCraftApplication
         application?.begin()
+        val startAt = application?.windows?.takeIf { savedInstanceState == null }?.startAt() ?: NavState()
         val starting = application?.started ?: MutableStateFlow(Phase.Failed)
         val version = getString(R.string.app_version)
         setContent {
@@ -126,7 +133,7 @@ class MainActivity : AppCompatActivity() {
                         val handedOver by window.handoff.file.collectAsState()
                         val asked = Asked({ incoming.value }, { incoming.value = null })
                         Root(
-                            started, version, chosen, handedOver, window.handoff::handled, window, asked,
+                            started, version, chosen, handedOver, window.handoff::handled, window, asked, startAt,
                             ReadingChoice(reading) { edit ->
                                 val next = edit(store.load())
                                 reading = next
@@ -209,13 +216,15 @@ internal fun Root(
     onHandled: () -> Unit = {},
     window: WindowModel? = null,
     asked: Asked = Asked.None,
+    startAt: NavState = NavState(),
     readingChoice: ReadingChoice = ReadingChoice(ReadingPrefs()) {},
     onLanguage: (String) -> Unit,
 ) {
     when (started) {
         is Phase.Ready ->
             CoreShell(
-                started.value, version, chosenLanguage, handedOver, onHandled, window, asked, readingChoice, onLanguage,
+                started.value, version, chosenLanguage, handedOver, onHandled, window, asked, startAt, readingChoice,
+                onLanguage,
             )
         Phase.Loading -> Opening()
         Phase.Failed -> Centered(stringResource(R.string.start_failed))
@@ -244,6 +253,7 @@ private fun CoreShell(
     onHandled: () -> Unit,
     window: WindowModel?,
     asked: Asked,
+    startAt: NavState,
     readingChoice: ReadingChoice,
     onLanguage: (String) -> Unit,
 ) {
@@ -349,6 +359,7 @@ private fun CoreShell(
             organiser = OrganiserActions(hosted.peopleActions, hosted.tasksActions),
         ),
         calendar = calendar.pane,
+        initialNav = startAt,
         requestTab = calendar.requestTab, onTabRequested = calendar.onTabRequested,
     )
 }
