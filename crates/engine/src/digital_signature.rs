@@ -771,7 +771,7 @@ impl Session {
         let mut marked = read.clone();
         mailcraft_mime_model::mark_drawn(&mut marked);
         let here = self.loaded_message_where(m.id, |_| false).ok();
-        let same = here.as_deref().is_some_and(|here| self.shows_read(here, &bytes, &read, &marked) || self.shows_sent(here, &bytes, &read, &marked));
+        let same = here.as_deref().is_some_and(|here| self.shows_read(here, &bytes, &read, &marked) || self.shows_sent(here, &bytes));
         let found = self.check_signed_bytes(m, &bytes, if same { Pane::Opened(&marked) } else { Pane::Stored });
         // The result is of the message as it came, and is shown beside what the mailbox says of
         // it: only when that is what those bytes say. A server (Check again, a fetch that
@@ -851,28 +851,25 @@ impl Session {
             && marked.attachments.iter().enumerate().all(|(i, b)| bytes_of(i, b))
     }
 
-    /// Whether `here` is the owner's own message as it was written, and `bytes`, read as `read`, the
-    /// signed message it was sent as: Sent Items keeps both (#2657), and they don't read the same (the
-    /// signature is a file of the one alone, blank lines at the end aren't signed, a picture in the
-    /// body goes before the files). It is that message when it has the same body and the same files,
-    /// one for one, in whatever order: no more and no fewer. (Whoever it is from: one that passes says
-    /// what was signed and nothing else.) A body is the same too when this version makes the very
-    /// bytes that were signed from the message; an earlier one wrote some otherwise.
-    fn shows_sent(&self, here: &Message, bytes: &[u8], read: &Message, marked: &Message) -> bool {
+    /// Whether `here` is the owner's own message as it was written, and `bytes` the signed message it
+    /// was sent as: Sent Items keeps both (#2657), and they don't read the same (the signature is a
+    /// file of the one alone, blank lines at the end aren't signed, a picture in the body goes before
+    /// the files). It is that message when it has the same body and the same files, one for one: no
+    /// more and no fewer, and those in the body and the others each in the order they were signed in.
+    /// (Whoever it is from: one that passes says what was signed and nothing else.) A body is the same
+    /// too when this version makes the very bytes that were signed from the message; an earlier one
+    /// wrote some otherwise.
+    fn shows_sent(&self, here: &Message, bytes: &[u8]) -> bool {
         let Some(signed) = mailcraft_mime::signed_parts(bytes).filter(|p| p.whole && p.kind != mailcraft_mime::SignedKind::SmimeOpaque) else {
             return false;
         };
-        // (The files in a `winmail.dat` are listed beside it where it is read, not where it was written.)
-        let attached;
-        let (read, marked) = if read.attachments.iter().any(|f| f.name.eq_ignore_ascii_case("winmail.dat") || f.mime.ends_with("ms-tnef")) {
-            let read = mailcraft_mime_model::parse_attached(bytes);
-            let mut marked = read.clone();
-            mailcraft_mime_model::mark_drawn(&mut marked);
-            attached = (read, marked);
-            (&attached.0, &attached.1)
-        } else {
-            (read, marked)
-        };
+        // (Written, no file is smaller than it is: none of too many or too large is read.)
+        if here.attachments.iter().fold(0usize, |n, a| n.saturating_add(a.size())) > bytes.len() {
+            return false;
+        }
+        // (As they were attached: those in a `winmail.dat` are listed where it is read, not where it was
+        // written, and a name the reader gives wasn't signed.)
+        let read = mailcraft_mime_model::parse_attached(bytes);
         let own = |f: &mailcraft_model::Attachment| {
             (f.mime.contains("pgp-signature") || f.mime.contains("pkcs7")) && f.data.as_slice() == signed.signature.as_slice()
         };
@@ -885,7 +882,8 @@ impl Session {
         let same_html = html.as_deref() == read.body.html.as_deref().map(str::trim_end);
         let same_text = || {
             let mut text = lines(&here.body.text);
-            // (The owner's own blank lines at the end aren't signed, however many. Anybody else's are few.)
+            // (The owner's own blank lines at the end aren't signed, however many. Anybody else's are few
+            // here; any number of line ends passes below, where the same bytes are made of them.)
             if self.mailbox.is_own_address(&here.from.email) {
                 text.truncate(text.trim_end_matches('\n').len());
             }
@@ -894,21 +892,33 @@ impl Session {
                 text = mailcraft_html::text_and_hidden(html).0;
             }
             let written = Message { body: mailcraft_model::Body { text, html: html.clone() }, ..Message::default() };
-            same_body(&written, read)
+            same_body(&written, &read)
         };
         if !(same_html && same_text()) && !self.makes_signed(here, &signed.content) {
             return false;
         }
-        // (Bytes are told by their digest: equal files are many where a hostile message wants them.)
-        let files = read.attachments.iter().zip(&marked.attachments).enumerate().filter(|(i, _)| *i != own);
-        let mut files: Vec<_> = files.map(|(_, (f, marked))| Sent::of(f, marked)).collect();
+        // (Each file with what the window makes of it once it marked the pictures its HTML draws.)
+        let mut marked = read.clone();
+        mailcraft_mime_model::mark_drawn(&mut marked);
+        let files = read.attachments.iter().zip(&marked.attachments).enumerate().filter(|(i, _)| *i != own).map(|(_, f)| f);
+        let (inline, mut others): (Vec<_>, Vec<_>) = files.partition(|(f, _)| f.inline);
+        let data = |i: usize| self.content(here.id, Part::Attachment(i)).ok();
+        // The first calendar part with a method is a form of the body, which goes before the files.
+        let form = here
+            .attachments
+            .iter()
+            .enumerate()
+            .position(|(i, a)| is_form(a) && data(i).is_some_and(|d| mailcraft_mime::calendar_method(&d).is_some()));
+        let sent_form = if form.is_some() && !others.is_empty() { Some(others.remove(0).0) } else { None };
+        let (mut inline, mut others) = (inline.into_iter().peekable(), others.into_iter().peekable());
         here.attachments.iter().enumerate().all(|(i, a)| {
-            // (None is read that no file left may be.)
-            let Some(w) = Written::of(a).filter(|w| files.iter().any(|f| w.is(f))) else { return false };
-            let Ok(data) = self.content(here.id, Part::Attachment(i)) else { return false };
-            let (whole, lines): ([u8; 32], _) = (sha2::Sha256::digest(data.as_slice()).into(), w.form.then(|| lines_digest(&data)));
-            let at = files.iter().position(|f| (f.digest == whole || lines.is_some() && f.lines == lines) && w.is(f));
-            at.map(|at| files.remove(at)).is_some()
+            if form == Some(i) {
+                return sent_form.is_some_and(|f| data(i).is_some_and(|data| is_sent_form(a, &data, f)));
+            }
+            let is = |(f, marked): &(&mailcraft_model::Attachment, &mailcraft_model::Attachment)| {
+                written_as(a, f, marked) && data(i).is_some_and(|data| data == f.data)
+            };
+            inline.next_if(is).or_else(|| others.next_if(is)).is_some()
         })
     }
 
@@ -1405,82 +1415,56 @@ const SIGNATURE_FILES: [&str; 12] = [
 /// or its answer): it is written without it.
 const CALENDAR_FORMS: [&str; 3] = ["invite.ics", "response.ics", "meeting.ics"];
 
+/// Whether `a`, a file of the owner's own message, may be a form of its body when it is sent.
+fn is_form(a: &mailcraft_model::Attachment) -> bool {
+    a.inline && a.content_id.is_empty() && a.mime.trim().eq_ignore_ascii_case("text/calendar")
+}
+
+/// Whether `f` is what the form `a` of the body was sent as, `data` being its bytes: it came without a
+/// name, and its line ends are the message's.
+fn is_sent_form(a: &mailcraft_model::Attachment, data: &[u8], f: &mailcraft_model::Attachment) -> bool {
+    let lines = |t: &[u8]| lf(t.trim_ascii_end()).map(|b| if b == b'\r' { b'\n' } else { b }).collect::<Vec<u8>>();
+    (a.name.is_empty() || CALENDAR_FORMS.contains(&a.name.as_str()))
+        && a.mime.len() <= "text/calendar".len().saturating_add(LEFT_OUT)
+        && f.name.is_empty()
+        && f.content_id.is_empty()
+        && f.mime == "text/calendar"
+        && lines(data) == lines(&f.data)
+}
+
 /// The most characters of a file's name, type or `Content-ID` that aren't written: what can't stand in
 /// a header. More would put what was signed out of sight.
 const LEFT_OUT: usize = 2;
 
-/// What a file of the owner's own message is written with.
-struct Written<'a> {
-    name: String,
-    kind: &'a str,
-    id: String,
-    inline: bool,
-    size: usize,
-    /// Whether it is a form of the body when it is sent.
-    form: bool,
-}
-
-impl<'a> Written<'a> {
-    fn of(a: &'a mailcraft_model::Attachment) -> Option<Self> {
-        let cleaned = |text: &str, out: fn(char) -> bool| {
-            let kept: String = text.chars().filter(|c| !out(*c)).collect();
-            (text.len().saturating_sub(kept.len()) <= LEFT_OUT).then_some(kept)
-        };
-        let kind = a.mime.trim();
-        (a.mime.len().saturating_sub(kind.len()) <= LEFT_OUT).then_some(())?;
-        Some(Written {
-            name: cleaned(&a.name, |c| matches!(c, '\r' | '\n' | '\0'))?,
-            kind,
-            id: cleaned(&a.content_id, |c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>'))?,
-            inline: a.inline,
-            size: a.size(),
-            form: a.inline && a.content_id.is_empty() && kind.eq_ignore_ascii_case("text/calendar"),
-        })
+/// Whether `a`, a file of the owner's own message, may be the file `f` of what was sent: called, shown
+/// and opened the same, or as `marked`, which is `f` once the window marked the pictures its HTML draws.
+fn written_as(a: &mailcraft_model::Attachment, f: &mailcraft_model::Attachment, marked: &mailcraft_model::Attachment) -> bool {
+    let cleaned = |text: &str, out: fn(char) -> bool| {
+        let kept: String = text.chars().filter(|c| !out(*c)).collect();
+        (text.len().saturating_sub(kept.len()) <= LEFT_OUT).then_some(kept)
+    };
+    if a.size() != f.data.len() {
+        return false;
     }
-
-    /// Whether it may be the file `f` of what was sent: called, shown and opened the same.
-    fn is(&self, f: &Sent<'_>) -> bool {
-        if self.form && f.lines.is_some() {
-            // (Its line ends are the message's.)
-            return (self.name.is_empty() || CALENDAR_FORMS.contains(&self.name.as_str()))
-                && self.size <= f.file.data.len().saturating_mul(2).saturating_add(MORE_SPACE);
-        }
-        // (An attached message that a server might change on the way goes as a file of no type.)
-        let message = self.kind.eq_ignore_ascii_case("message/rfc822");
-        let untyped = f.file.mime == "application/octet-stream";
-        let unnamed = if untyped && message { "message.eml" } else { f.unnamed.as_str() };
-        let untyped = untyped && (self.kind.is_empty() || message && crate::cmd::compose::is_eml(&f.file.name));
-        self.size == f.file.data.len()
-            && self.id == f.file.content_id
-            && (self.name == f.file.name || self.name.is_empty() && f.file.name == unnamed)
-            && [f.file, f.marked].iter().any(|f| self.inline == f.inline && (self.kind.eq_ignore_ascii_case(&f.mime) || untyped))
-    }
-}
-
-/// A file read from what was sent.
-struct Sent<'a> {
-    file: &'a mailcraft_model::Attachment,
-    /// It once the window marked the pictures its HTML draws.
-    marked: &'a mailcraft_model::Attachment,
-    /// What it is called when it is given no name.
-    unnamed: String,
-    /// What its bytes are told by, and its lines when it may be a form of the body: one has no name.
-    digest: [u8; 32],
-    lines: Option<[u8; 32]>,
-}
-
-impl<'a> Sent<'a> {
-    fn of(file: &'a mailcraft_model::Attachment, marked: &'a mailcraft_model::Attachment) -> Self {
-        let unnamed = mailcraft_mime::unnamed_file(&file.mime, &file.data);
-        let form = !file.inline && file.content_id.is_empty() && file.mime == "text/calendar" && file.name == unnamed;
-        Sent { file, marked, unnamed, digest: sha2::Sha256::digest(file.data.as_slice()).into(), lines: form.then(|| lines_digest(&file.data)) }
-    }
-}
-
-/// What the lines of `data` are told by, whichever ends each has and those after the last aside.
-fn lines_digest(data: &[u8]) -> [u8; 32] {
-    let lines: Vec<u8> = lf(data.trim_ascii_end()).map(|b| if b == b'\r' { b'\n' } else { b }).collect();
-    sha2::Sha256::digest(lines).into()
+    let (Some(name), Some(id)) = (
+        cleaned(&a.name, |c| matches!(c, '\r' | '\n' | '\0')),
+        cleaned(&a.content_id, |c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>')),
+    ) else {
+        return false;
+    };
+    let kind = a.mime.trim();
+    // (An attached message that a server might change on the way goes as a file of no type.)
+    let message = kind.eq_ignore_ascii_case("message/rfc822");
+    let untyped = f.mime == "application/octet-stream";
+    // A file with no name is read by one of its type's; only these are written with that name.
+    let unnamed = || mailcraft_mime::unnamed_file(&f.mime, &f.data);
+    let given =
+        || if untyped && message { f.name == "message.eml" } else { ["text/plain", "text/html"].contains(&f.mime.as_str()) && f.name == unnamed() };
+    let untyped = untyped && (kind.is_empty() || message && crate::cmd::compose::is_eml(&f.name));
+    a.mime.len().saturating_sub(kind.len()) <= LEFT_OUT
+        && id == f.content_id
+        && (name == f.name || f.name.is_empty() && name == unnamed() || name.is_empty() && given())
+        && [f, marked].iter().any(|f| a.inline == f.inline && (kind.eq_ignore_ascii_case(&f.mime) || untyped))
 }
 
 /// Whether `name` is the one of the file `read`, read now or as earlier versions did: one that called

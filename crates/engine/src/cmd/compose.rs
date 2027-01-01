@@ -2871,7 +2871,7 @@ fn as_it_is_written(a: &mut Attachment) {
 
 /// Whether `name` is that of a message's file.
 pub(crate) fn is_eml(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".eml")
+    name.as_bytes().last_chunk::<4>().is_some_and(|end| end.eq_ignore_ascii_case(b".eml"))
 }
 
 /// Prepare the body and its parts together so embedded HTML-signature pictures are decoded once

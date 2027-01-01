@@ -206,4 +206,7 @@ fn a_stream_is_left_shut_for_the_files_as_they_were_attached() {
     let shut = crate::parse_attached(&bytes);
     assert_eq!(names(&shut), ["winmail.dat"]);
     assert_eq!(*shut.attachments[0].data, stream);
+    // One that came without a name is given none.
+    let nameless = b"Content-Type: text/calendar\r\nContent-Disposition: attachment\r\n\r\nBEGIN:VCALENDAR\r\n";
+    assert_eq!((names(&parse(nameless)), names(&crate::parse_attached(nameless))), (vec!["invite.ics"], vec![""]));
 }

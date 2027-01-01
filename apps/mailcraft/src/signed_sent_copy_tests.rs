@@ -348,6 +348,26 @@ fn every_message() -> Vec<(String, Message)> {
         ("a picture beside".into(), vec![picture("image/png", false), file("a.txt", "text/plain")]),
         ("a picture of no type".into(), vec![picture("application/octet-stream", false)]),
         ("a key and a signature".into(), vec![file("signature.asc", "application/pgp-signature"), file("smime.p7s", "application/pkcs7-signature")]),
+        (
+            "pictures among files".into(),
+            vec![
+                file("a.txt", "text/plain"),
+                picture("image/png", true),
+                file("b.txt", "text/plain"),
+                calendar("c.ics", "\r\n", ""),
+                file("a.txt", "text/plain"),
+            ],
+        ),
+        (
+            "an invitation after other calendars".into(),
+            vec![
+                Attachment { inline: false, ..calendar("", "\r\n", "METHOD:REQUEST\r\n") },
+                calendar("a.ics", "\r\n", ""),
+                file("a.txt", "text/plain"),
+                calendar("meeting.ics", "\n", "METHOD:REPLY\n"),
+                calendar("b.ics", "\r\n", "METHOD:REQUEST\r\n"),
+            ],
+        ),
         ("a signed file".into(), vec![file("smime.p7m", "application/pkcs7-mime"), file("key.asc", "application/pgp-keys")]),
     ];
     let messages = [inner("Rota", "Mon: Kit"), inner("Rota", "Mon: d\u{e9}j\u{e0} "), inner("", "Mon: Kit"), b"no header".to_vec()];
@@ -501,17 +521,67 @@ fn a_file_of_a_sent_message_is_called_what_was_signed() {
     }
 }
 
-/// Many files of one name and size are each told from the others, in any order; and HTML of any size
+/// Many files of one name and size are each told from the others, in the order they were signed in; and HTML of any size
 /// beside no text is told by itself. (Both on the window's thread, where the signed bytes are few.)
 #[test]
 fn many_files_alike_and_large_html_are_told() {
     let mut m = written_in_0_19();
     m.attachments = (0..900u32).map(|n| Attachment::new("a.txt", "text/plain", [vec![b'x'; 600], n.to_be_bytes().to_vec()].concat())).collect();
     let (mut s, id) = sent(&signed(m));
-    s.mailbox.message_mut(id).unwrap().attachments.reverse();
     assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
+    s.mailbox.message_mut(id).unwrap().attachments.reverse();
+    assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
     let (mut s, id) = sent(&signed(written_in_0_19()));
     let stored = s.mailbox.message_mut(id).unwrap();
     (stored.body.text, stored.body.html) = (String::new(), Some("<p>The <b>rota</b>.</p>".repeat(1 << 20)));
     assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
+}
+
+/// An invitation attached as a file under the name the reader gives one without is that file: not a
+/// form of the body, whatever it is called there.
+#[test]
+fn an_attached_invitation_is_no_form_of_the_body() {
+    let calendar = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n";
+    for name in ["invite.ics", "", "response.ics", "meeting.ics"] {
+        for lines in ["\r\n", "\n"] {
+            let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+            m.attachments = vec![Attachment::new("invite.ics", "text/calendar", calendar.into())];
+            let (mut s, id) = sent(&signed(m));
+            assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
+            let file = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+            (file.inline, file.name, file.data) = (true, name.into(), Arc::new(calendar.replace("\r\n", lines).into_bytes()));
+            assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{name:?} {lines:?}");
+        }
+    }
+    // Nor is a file signed under the name one of its type is read by a file with no name.
+    let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+    m.attachments = vec![Attachment::new("attachment.pdf", "application/pdf", b"%PDF-1.4".to_vec())];
+    let (mut s, id) = sent(&signed(m));
+    s.mailbox.message_mut(id).unwrap().attachments[0].name.clear();
+    assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
+}
+
+/// The window answers the first invitation of a message and draws the first picture of a
+/// `Content-ID`: which is first is what was signed.
+#[test]
+fn files_of_a_sent_message_are_in_the_order_they_were_signed_in() {
+    let calendar = |name: &str, day: u8| Attachment {
+        inline: true,
+        ..Attachment::new(name, "text/calendar", format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nX-DAY:{day}\r\nEND:VCALENDAR\r\n").into_bytes())
+    };
+    let picture = |n: u8| Attachment {
+        inline: true,
+        content_id: "logo@example.org".into(),
+        ..Attachment::new("logo.png", "image/png", [b"\x89PNG\r\n\x1a\n".as_slice(), &[n]].concat())
+    };
+    for files in [[calendar("invite.ics", 1), calendar("other.ics", 2)], [picture(1), picture(2)]] {
+        for html in [None, Some("<p>The rota.</p><img src=\"cid:logo@example.org\">".to_string())] {
+            let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+            (m.body.html, m.attachments) = (html, files.to_vec());
+            let (mut s, id) = sent(&signed(m));
+            assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
+            s.mailbox.message_mut(id).unwrap().attachments.reverse();
+            assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{}", files[1].name);
+        }
+    }
 }

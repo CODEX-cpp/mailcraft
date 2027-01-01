@@ -80,9 +80,10 @@ pub fn parse(bytes: &[u8]) -> Message {
 }
 
 /// [`parse`] without opening a TNEF stream (`winmail.dat`): the files as they were attached, one for
-/// one, for a message to be compared with the one it was written from.
+/// one, for a message to be compared with the one it was written from. One that came without a name
+/// has none here ([`unnamed_file`] says what it is called).
 pub fn parse_attached(bytes: &[u8]) -> Message {
-    parse_walking(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, tnef: MAX_TNEF, ..Walk::default() })
+    parse_walking(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, tnef: MAX_TNEF, nameless: true, ..Walk::default() })
 }
 
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
@@ -342,6 +343,8 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// A file without a name is given none ([`parse_attached`]).
+    nameless: bool,
 }
 
 impl Walk {
@@ -411,7 +414,7 @@ impl Walk {
         let data = Arc::new(decode(body, &encoding));
         // An attached message with no name of its own goes by its subject (#3112), as Outlook
         // shows one: several `message.eml` say nothing of what they are.
-        let name = file_name.unwrap_or_else(|| unnamed_file(&mime, &data));
+        let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { unnamed_file(&mime, &data) });
         let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
