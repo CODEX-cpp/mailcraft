@@ -122,3 +122,27 @@ fn a_screenshot_of_a_day_ago_goes_when_the_next_is_taken() {
     assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
     assert_eq!(std::fs::read(elsewhere.path().join("letter.txt")).unwrap(), b"owner data");
 }
+
+/// The file an earlier version wrote at the same name each time goes too, once it is a day old: a
+/// plain file of this user's, never what a link there leads to.
+#[cfg(unix)]
+#[test]
+fn the_screenshot_an_earlier_version_left_goes() {
+    use mailcraft_ui_egui::control::sweep_screenshots_in;
+    let (temp, owner) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let place = TempPlace::at(temp.path());
+    let left = temp.path().join("mailcraft-screenshot.png");
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 60 * 60);
+    std::fs::write(&left, PNG).unwrap();
+    sweep_screenshots_in(&place);
+    assert!(left.exists(), "one of today may be a script's");
+    std::fs::File::options().write(true).open(&left).unwrap().set_modified(then).unwrap();
+    sweep_screenshots_in(&place);
+    assert!(!left.exists());
+    let target = owner.path().join("owner-file.png");
+    std::fs::write(&target, PNG).unwrap();
+    std::fs::File::options().write(true).open(&target).unwrap().set_modified(then).unwrap();
+    std::os::unix::fs::symlink(&target, &left).unwrap();
+    sweep_screenshots_in(&place);
+    assert!(target.exists() && std::fs::symlink_metadata(&left).is_ok());
+}

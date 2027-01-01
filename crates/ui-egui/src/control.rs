@@ -573,7 +573,7 @@ const SCREENSHOT: &str = "mailcraft-screenshot-";
 #[cfg(not(target_arch = "wasm32"))]
 pub fn write_private_screenshot(temp: &TempPlace, png: &[u8]) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write as _;
-    temp.sweep(is_screenshot_folder);
+    sweep_screenshots_in(temp);
     // (Taken away again when it goes out of scope, unless the picture was written whole.)
     let dir = temp.folder(SCREENSHOT)?;
     let path = dir.path().join("mailcraft-screenshot.png");
@@ -597,5 +597,12 @@ pub(crate) fn is_screenshot_folder(name: &str) -> bool {
 /// folders in the temporary folder, and nothing that only looks like one ([`TempPlace::sweep`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sweep_screenshots() {
-    TempPlace::system().sweep(is_screenshot_folder);
+    sweep_screenshots_in(&TempPlace::system());
+}
+
+/// (A version before these folders wrote each one over the last, for everyone to read.)
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sweep_screenshots_in(temp: &TempPlace) {
+    temp.sweep(is_screenshot_folder);
+    temp.sweep_file("mailcraft-screenshot.png");
 }

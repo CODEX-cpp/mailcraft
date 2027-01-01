@@ -66,6 +66,20 @@ impl TempPlace {
             }
         }
     }
+
+    /// Takes away the file `name` that a version before this one wrote at the same name each time, when
+    /// it is a plain file (never a link), this user's, and [`STALE`].
+    pub fn sweep_file(&self, name: &str) {
+        let path = self.0.join(name);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { return };
+        if meta.is_file()
+            && is_stale(&meta, SystemTime::now())
+            && is_owned_by(&meta, this_user())
+            && let Err(e) = std::fs::remove_file(&path)
+        {
+            log::warn!("a file an earlier version left in the temporary folder couldn't be taken away: {e}");
+        }
+    }
 }
 
 /// Whether `name` is one [`TempPlace::folder`] gives for `prefix`, to the letter.
@@ -76,8 +90,11 @@ pub fn is_made(name: &str, prefix: &str) -> bool {
 /// Whether what is at `path` is a real folder of `user`'s that nothing changed in for [`STALE`].
 fn is_leftover(path: &Path, now: SystemTime, user: Option<u32>) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
-    let old = meta.modified().ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age > STALE);
-    meta.is_dir() && old && is_owned_by(&meta, user)
+    meta.is_dir() && is_stale(&meta, now) && is_owned_by(&meta, user)
+}
+
+fn is_stale(meta: &std::fs::Metadata, now: SystemTime) -> bool {
+    meta.modified().ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age > STALE)
 }
 
 #[cfg(unix)]
