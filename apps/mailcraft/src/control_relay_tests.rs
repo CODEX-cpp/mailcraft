@@ -75,7 +75,9 @@ fn window_and_relay(relay_host: &str) -> Option<(u16, Receiver<(String, bool)>, 
             return Some((port, ran, seen));
         }
     }
-    assert!(cfg!(not(any(target_os = "linux", windows))), "no relay could listen on {relay_host}");
+    if cfg!(any(target_os = "linux", windows)) {
+        panic!("no relay could listen on {relay_host}");
+    }
     None
 }
 
