@@ -1747,14 +1747,13 @@ fn rule_onto_servers(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>, o
     }
 }
 
-/// The servers of `accounts`, as a question names them: at most three, and how many more.
+/// The servers of `accounts`, as a question names them in full.
 fn servers_named(s: &Session, accounts: &[Id]) -> String {
-    let named: Vec<String> =
-        accounts.iter().take(3).map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| plain(&a.email))).collect();
-    match accounts.len().saturating_sub(3) {
-        0 => named.join(", "),
-        more => format!("{} and {more} more", named.join(", ")),
-    }
+    accounts
+        .iter()
+        .map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| plain(&a.email)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The accounts whose new mail a change to the Safe or Blocked Senders lets through to the rules,
@@ -1823,7 +1822,7 @@ fn reads_me(r: &mailcraft_model::Rule) -> bool {
 
 /// What a question about a change of an account's address adds for the rules beside it that read
 /// that address ([`me_changes`]) and put mail onto another server: their
-/// names (at most five), and why.
+/// names, and why.
 fn me_beside_said(s: &Session, account: Id) -> String {
     reads_beside_said(s, account, reads_me, "this account's address (\"sent to me\", say)")
 }
@@ -1852,7 +1851,7 @@ fn read_beside(mb: &Mailbox, account: Id, r: &mailcraft_model::Rule, reads: fn(&
 
 /// What a question about a change that rules switched on here read ([`me_beside_said`]) adds for
 /// those for the mail of `account` (0: every account's) that put mail onto another server, beside
-/// a rule that reads it ([`read_beside`]): their names (at most five), and that the rules for that
+/// a rule that reads it ([`read_beside`]): their names, and that the rules for that
 /// mail read `what`.
 fn reads_beside_said(s: &Session, account: Id, reads: fn(&mailcraft_model::Rule) -> bool, what: &str) -> String {
     let mb = &s.mailbox;
@@ -1861,9 +1860,7 @@ fn reads_beside_said(s: &Session, account: Id, reads: fn(&mailcraft_model::Rule)
     if onto.is_empty() {
         return String::new();
     }
-    let more = onto.len().saturating_sub(5);
-    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
-    let names: Vec<String> = onto.iter().take(5).map(|(n, _)| n.clone()).collect();
+    let names: Vec<String> = onto.iter().map(|(n, _)| n.clone()).collect();
     let mut servers: Vec<Id> = Vec::new();
     for to in onto.iter().flat_map(|(_, to)| to) {
         if !servers.contains(to) {
@@ -1873,9 +1870,9 @@ fn reads_beside_said(s: &Session, account: Id, reads: fn(&mailcraft_model::Rule)
     let server = servers_named(s, &servers);
     by_count(
         onto.len(),
-        "; the rule {names}{more}, switched on here, puts mail onto the server of {server}, and the rules for that mail read {what}, so changing it may let more mail reach it",
-        "; the rules {names}{more}, switched on here, put mail onto the server of {server}, and the rules for that mail read {what}, so changing it may let more mail reach them",
-        &[("names", &names.join(", ")), ("more", &more), ("server", &server), ("what", what)],
+        "; the rule {names}, switched on here, puts mail onto the server of {server}, and the rules for that mail read {what}, so changing it may let more mail reach it",
+        "; the rules {names}, switched on here, put mail onto the server of {server}, and the rules for that mail read {what}, so changing it may let more mail reach them",
+        &[("names", &names.join(", ")), ("server", &server), ("what", what)],
     )
 }
 
@@ -1919,9 +1916,7 @@ fn beside_said_of(s: &Session, account: Id, rule: Id, on: bool, change: &str) ->
     let mut said = String::new();
     let onto: Vec<(String, Vec<Id>)> = beside_onto_server(s, account, rule, on).map(|(r, to)| (quoted(&r.name), to)).collect();
     if !onto.is_empty() {
-        let more = onto.len().saturating_sub(5);
-        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
-        let names: Vec<String> = onto.iter().take(5).map(|(n, _)| n.clone()).collect();
+        let names: Vec<String> = onto.iter().map(|(n, _)| n.clone()).collect();
         let mut servers: Vec<Id> = Vec::new();
         for to in onto.iter().flat_map(|(_, to)| to) {
             if !servers.contains(to) {
@@ -1931,9 +1926,9 @@ fn beside_said_of(s: &Session, account: Id, rule: Id, on: bool, change: &str) ->
         let server = servers_named(s, &servers);
         said.push_str(&by_count(
             onto.len(),
-            "; the rule {names}{more}, switched on, puts mail onto the server of {server}, and {change} may let more mail reach it",
-            "; the rules {names}{more}, switched on, put mail onto the server of {server}, and {change} may let more mail reach them",
-            &[("names", &names.join(", ")), ("more", &more), ("server", &server), ("change", change)],
+            "; the rule {names}, switched on, puts mail onto the server of {server}, and {change} may let more mail reach it",
+            "; the rules {names}, switched on, put mail onto the server of {server}, and {change} may let more mail reach them",
+            &[("names", &names.join(", ")), ("server", &server), ("change", change)],
         ));
     }
     said
@@ -3873,14 +3868,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // Send for the rules (#566): one that files mail onto another server is on after it,
                 // and more mail may reach it (the rules, the Safe or Blocked Senders or an address
                 // they read changed back).
-                let more = rule_names.len().saturating_sub(5);
-                let more = if more > 0 { format!(" and {more} more") } else { String::new() };
                 let server = servers_named(s, &rule_onto);
                 does.push(by_count(
                     rule_names.len(),
-                    "may let more new mail reach the rule {names}{more}, which files mail onto the server of {server}",
-                    "may let more new mail reach the rules {names}{more}, which file mail onto the server of {server}",
-                    &[("names", &rule_names.iter().take(5).cloned().collect::<Vec<_>>().join(", ")), ("more", &more), ("server", &server)],
+                    "may let more new mail reach the rule {names}, which files mail onto the server of {server}",
+                    "may let more new mail reach the rules {names}, which file mail onto the server of {server}",
+                    &[("names", &rule_names.join(", ")), ("server", &server)],
                 ));
                 // (And the categories the rules give mail and have made in Outlook, said once.)
                 if !with_settings && let Some(last) = does.last_mut() {

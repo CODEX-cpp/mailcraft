@@ -452,6 +452,52 @@ fn the_account_question_about_two_rules_that_read_its_address_agrees_in_number()
 }
 
 #[test]
+fn an_account_edit_question_names_every_rule_destination_server() {
+    let (s, source) = rules_to_destination_servers(4);
+    let params = json!({"id": source, "email": "changed@example.org"});
+    match check(&s, "account.edit", &params, &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("dest3@example.org"), "fourth destination was hidden: {question}"),
+        verdict => panic!("expected an owner question, got {verdict:?}"),
+    }
+}
+
+fn rules_to_destination_servers(count: usize) -> (Session, Id) {
+    let mut s = Session::empty();
+    let source = s.run("account.add", &json!({"email": "source@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    for n in 0..count {
+        let email = format!("dest{n}@example.org");
+        let account = s.run("account.add", &json!({"email": email, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+        let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        s.run(
+            "rules.add",
+            &json!({"name": format!("Rule {n}"), "account": source,
+            "conditions": [{"type": "toMe"}], "actions": [{"type": "moveTo", "value": inbox}]}),
+        )
+        .unwrap();
+    }
+    (s, source)
+}
+
+#[test]
+fn an_account_edit_refuses_too_many_rule_destination_servers() {
+    let (s, source) = rules_to_destination_servers(40);
+    let params = json!({"id": source, "email": "changed@example.org"});
+    let verdict = check(&s, "account.edit", &params, &[]);
+    assert!(matches!(verdict, Verdict::Refuse(_)), "the question could not show every destination: {verdict:?}");
+}
+
+#[test]
+fn a_rule_change_question_names_every_destination_server_beside_it() {
+    let (s, source) = rules_to_destination_servers(4);
+    let params = json!({"name": "New filter", "account": source, "conditions": [{"type": "subjectContains", "value": "invoice"}],
+        "actions": [{"type": "delete"}]});
+    match check(&s, "rules.add", &params, &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("dest3@example.org"), "fourth destination was hidden: {question}"),
+        verdict => panic!("expected an owner question, got {verdict:?}"),
+    }
+}
+
+#[test]
 fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     let mut s = Session::empty();
     let id = s
