@@ -241,6 +241,11 @@ impl MailApp {
     /// or MailCraft's data was removed.
     pub(crate) fn forget_kept_of_mailbox(&mut self) {
         self.subscribed.forget_addresses();
+        // (Said of the last one's file: of this one it is said anew.)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.stays_said = false;
+        }
         self.forget_kept(&Whose::Mailbox);
     }
 
@@ -455,6 +460,9 @@ impl MailApp {
             dav_forget_queue: _,
             dav_forget_refused: _,
             secrets_noted: _,
+            // (`forget_kept_of_mailbox` sets it anew: it is the mailbox file's, no account's.)
+            #[cfg(not(target_arch = "wasm32"))]
+                stays_said: _,
             // Words about what happened, which nothing acts on.
             sync_problems: _,
             refused_docs: _,

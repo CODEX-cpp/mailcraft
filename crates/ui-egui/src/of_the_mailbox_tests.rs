@@ -102,6 +102,19 @@ fn what_the_next_sign_in_was_to_ask_for_goes_with_the_mailbox() {
     assert!(!a.favorites_next && !a.sync_next && !a.mail_only_next && a.shared_next.is_none() && a.setup_sign_in.is_none());
 }
 
+/// That removed mail is still in the file was said of the last mailbox's: of this one's it is said anew.
+#[test]
+fn what_was_said_of_one_mailboxs_file_is_said_again_of_the_next_ones() {
+    let (mut a, ..) = with_shared();
+    a.stays_said = true;
+    a.drop_secrets_if_replaced();
+    assert!(a.stays_said, "the same mailbox: once is enough");
+    let other = twin(&a);
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(!a.stays_said);
+}
+
 #[test]
 fn removing_the_data_leaves_no_sign_in_in_memory() {
     let (mut a, owner, shared) = with_shared();
