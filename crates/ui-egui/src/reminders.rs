@@ -67,6 +67,23 @@ pub struct State {
     minimized: bool,
 }
 
+impl State {
+    /// Another mailbox took the place of the open one: what was due, put off or told of in that one,
+    /// and what was pressed in the window about it, says nothing of this one's.
+    pub(crate) fn forget(&mut self) {
+        self.showing.clear();
+        self.mail.clear();
+        self.snoozed.clear();
+        self.announced.clear();
+        // (Looked at afresh at once.)
+        self.looked = 0.0;
+        let mut shared = lock(&self.shared);
+        shared.rows.clear();
+        shared.mail.clear();
+        shared.actions.clear();
+    }
+}
+
 /// What the window shows, set from the main window; and what was done in it, for the main
 /// window to carry out.
 #[derive(Default)]

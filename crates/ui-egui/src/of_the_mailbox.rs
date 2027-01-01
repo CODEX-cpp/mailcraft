@@ -156,10 +156,6 @@ impl MailApp {
         if waited {
             self.status(crate::auto_replies::Unchanged::Unknown.said());
         }
-        // The people of its address list, on screen or on their way.
-        if self.address_book.as_ref().is_some_and(|book| whose.contains(&book.account())) {
-            self.address_book = None;
-        }
         let theirs = match &self.dialog {
             Some(Dialog::AutomaticReplies(draft)) => whose.contains(&draft.account),
             Some(Dialog::NameChoice(_)) => true,
@@ -173,14 +169,12 @@ impl MailApp {
     /// Lets go of what is `whose`. Every field is named: one that is forgotten, or `_` with why it
     /// stays.
     fn forget_kept(&mut self, whose: &Whose) {
-        let gone = |id: &Id| match whose {
+        use Changed::{Forgotten, Kept};
+        let gone = |id: &Id, changed: Changed| match whose {
             Whose::Mailbox => true,
             Whose::AllBut(here) => *id != 0 && !here.contains(id),
-            Whose::SignIns(theirs) => theirs.contains(id),
+            Whose::SignIns(theirs) => matches!(changed, Forgotten) && theirs.contains(id),
         };
-        // (Each of these is kept with the server and the user it is for, and used for no other: an
-        // account that is still here keeps its own.)
-        let left = |id: &Id| !matches!(whose, Whose::SignIns(_)) && gone(id);
         let MailApp {
             // Forgotten below.
             passwords,
@@ -231,8 +225,11 @@ impl MailApp {
             sync_next,
             mail_only_next,
             alerts,
+            reminders,
             // Let go of by `drop_secrets_if_replaced` itself, or by what it calls (`close_dialog_of_the_mailbox`,
-            // `clear_jobs_on_replace`, `forget_folder_look`, `forget_graph_switch`, `judge_mailbox`…).
+            // `clear_jobs_on_replace`, `forget_folder_look`, `forget_graph_switch`, `judge_mailbox`…). An
+            // answer for an account that is gone, or signs in otherwise now, is compared with the
+            // sign-in it was asked with as it comes (`job_sign_in`).
             dialog: _,
             dialog_next: _,
             asking: _,
@@ -321,7 +318,6 @@ impl MailApp {
             copy_hint: _,
             contact_pictures: _,
             signature_checks: _,
-            reminders: _,
             // Messages being written, by numbers that are never used again; `execute` forgets the drafts.
             quote_auto_edited: _,
             quote_owner_opened: _,
@@ -446,48 +442,66 @@ impl MailApp {
             reading_ahead: _,
             swapping: _,
         } = self;
-        passwords.retain(|id, _| !gone(id));
-        outgoing_passwords.retain(|id, _| !gone(id));
-        tokens.retain(|id, _| !gone(id));
-        graph_tokens.retain(|id, _| !gone(id));
-        shared_calendar_tokens.retain(|id, _| !gone(id));
-        shared_refused.retain(|id, _| !gone(id));
-        jmap_refused.retain(|id| !gone(id));
-        ews_refused.retain(|id| !gone(id));
-        ews_unreadable.retain(|id, _| !gone(id));
-        ews_signed_in.retain(|id, _| !gone(id));
-        ews_certificate.retain(|id, _| !gone(id));
-        ews_carried.retain(|id, _| !gone(id));
-        older_passwords.retain(|(id, _), _| !left(id));
-        dav_passwords.retain(|(id, _), _| !left(id));
-        client_secrets.retain(|id, _| !left(id));
-        signed_in_grant.retain(|id, _| !left(id));
+        // Kept for an account: each says what a changed sign-in does to it; with an account that is gone
+        // it always goes.
+        passwords.retain(|id, _| !gone(id, Forgotten));
+        outgoing_passwords.retain(|id, _| !gone(id, Forgotten));
+        tokens.retain(|id, _| !gone(id, Forgotten));
+        graph_tokens.retain(|id, _| !gone(id, Forgotten));
+        shared_calendar_tokens.retain(|id, _| !gone(id, Forgotten));
+        shared_refused.retain(|id, _| !gone(id, Forgotten));
+        jmap_refused.retain(|id| !gone(id, Forgotten));
+        ews_refused.retain(|id| !gone(id, Forgotten));
+        ews_unreadable.retain(|id, _| !gone(id, Forgotten));
+        ews_signed_in.retain(|id, _| !gone(id, Forgotten));
+        ews_certificate.retain(|id, _| !gone(id, Forgotten));
+        ews_carried.retain(|id, _| !gone(id, Forgotten));
+        shared_page_given.retain(|id| !gone(id, Forgotten));
+        archive_reads.retain(|id, _| !gone(id, Forgotten));
+        archive_failed.retain(|id| !gone(id, Forgotten));
+        ews_ask_again.take_if(|id| gone(id, Forgotten));
+        shared_next.take_if(|id| gone(id, Forgotten));
+        address_book.take_if(|book| gone(&book.account(), Forgotten));
+        if let Some(asks) = password_ask_again {
+            asks.retain(|id| !gone(id, Forgotten));
+        }
+        // (Each of these five is kept with the server and the user it is for, and used for no other.)
+        older_passwords.retain(|(id, _), _| !gone(id, Kept));
+        dav_passwords.retain(|(id, _), _| !gone(id, Kept));
+        client_secrets.retain(|id, _| !gone(id, Kept));
+        signed_in_grant.retain(|id, _| !gone(id, Kept));
+        address_lists.retain(|list| !gone(&list.account(), Kept));
+        // (Compared with the account as it was when the password in it was typed, as it goes on.)
+        sync_after_secrets.retain(|(_, asked_for)| !asked_for.as_ref().is_some_and(|a| gone(&a.id, Kept)));
+        // (Questions put or answered, and what is waited for: none is a secret, and the account is
+        // still the owner's to be asked about.)
+        sync_asking.retain(|id| !gone(id, Kept));
+        sync_declined.retain(|id| !gone(id, Kept));
+        categories_put_off.retain(|id| !gone(id, Kept));
+        smtp_send_waits.retain(|id| !gone(id, Kept));
+        shared_send_refused.retain(|id, _| !gone(id, Kept));
+        jmap_send_asks.retain(|id| !gone(id, Kept));
+        left_with_changes.retain(|id, _| !gone(id, Kept));
         if !matches!(whose, Whose::Mailbox) {
             return;
         }
+        // Not kept by account, so that one of them gone or changed takes nothing of it: say beside each why.
+        // By the name in the credential store, which holds the address and the server; `forget_secrets`
+        // takes an account's out.
         secret_cache.clear();
         read_forgotten.clear();
-        sync_after_secrets.clear();
-        sync_asking.clear();
-        sync_declined.clear();
-        categories_put_off.clear();
-        smtp_send_waits.clear();
-        shared_page_given.clear();
-        shared_send_refused.clear();
-        archive_reads.clear();
-        archive_failed.clear();
-        jmap_send_asks.clear();
-        organisation_asked.clear();
-        address_lists.clear();
-        people_picked.clear();
-        left_with_changes.clear();
-        alerts.forget_shown();
-        *open_shared = Default::default();
+        // The read of the store and the run under way: what comes of them is compared as it comes.
         (*secret_read, *secrets_asked, *sync_password, *sync_outgoing_password) = (None, None, None, None);
-        (*ews_ask_again, *password_ask_again, *shared_next) = (None, None, None);
+        // An account being set up, which is in no mailbox yet, and its next sign-in.
         (*setup_sign_in, *setup_client) = (None, None);
-        (*resolving, *address_book) = (None, None);
-        // (What the next sign-in was to ask for, for an account of the old mailbox.)
         (*favorites_next, *sync_next, *mail_only_next) = (false, false, false);
+        // Compared with the account's sign-in when the answer comes.
+        *resolving = None;
+        organisation_asked.clear();
+        *open_shared = Default::default();
+        // Of messages, people and appointments, not of a sign-in.
+        people_picked.clear();
+        alerts.forget_shown();
+        reminders.forget();
     }
 }

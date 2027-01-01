@@ -342,3 +342,35 @@ fn another_mailbox_waits_for_what_is_typed_in_a_new_appointments_window() {
         assert!(h.state().windows.is_empty() && !h.state().session.mailbox.events.values().any(|e| e.title.contains("Walk the route")));
     }
 }
+
+/// A reminder put off, or told of, in one mailbox says nothing of the other's event of that number.
+#[test]
+fn a_reminder_put_off_in_one_mailbox_is_not_put_off_in_another() {
+    let sample = || mailcraft_engine::sample::mailbox(NOW, 0);
+    let mut a = MailApp::new(Session::at(sample(), NOW, 0), Services::default());
+    a.autosave = false;
+    a.reminders.snoozed.insert("id:1@2026-10-14T09:00:00".into(), f64::MAX);
+    a.session.replace_mailbox(sample(), None);
+    a.drop_secrets_if_replaced();
+    assert!(a.reminders.snoozed.is_empty());
+}
+
+/// What is kept for an account beside its sign-ins: all of it goes with the account; a changed
+/// sign-in takes what was read or refused with the old one.
+#[test]
+fn what_is_kept_for_an_account_is_decided_for_one_removed_and_for_one_changed() {
+    for removed in [true, false] {
+        let (mut a, owner, shared) = with_shared();
+        a.ews_ask_again = Some(owner);
+        a.password_ask_again = Some([owner, 0].into());
+        a.shared_next = Some(shared[0]);
+        a.shared_page_given.insert(owner);
+        a.sync_declined.insert(owner);
+        let (command, params) =
+            if removed { ("account.remove", json!({"id": owner})) } else { ("account.edit", json!({"id": owner, "email": "ada@example.org"})) };
+        a.execute(command, params).unwrap();
+        assert_eq!((a.ews_ask_again, a.shared_next, a.shared_page_given.len()), (None, None, 0), "removed: {removed}");
+        assert!(a.password_ask_again.as_ref().is_none_or(|asks| !asks.contains(&owner)));
+        assert_eq!(a.sync_declined.contains(&owner), !removed);
+    }
+}
