@@ -333,6 +333,11 @@ pub mod own_keys;
 #[cfg(test)]
 #[path = "own_provider_revoke_tests.rs"]
 mod own_provider_revoke_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod own_temp;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod own_temp_tests;
 #[cfg(test)]
 mod password_kept_tests;
 pub mod paste_keys;
