@@ -213,7 +213,12 @@ impl MailApp {
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
-        for mut p in std::mem::take(&mut self.sync_after_secrets) {
+        for (mut p, asked_for) in std::mem::take(&mut self.sync_after_secrets) {
+            let account = p.get("account").and_then(Value::as_u64).unwrap_or_default();
+            if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
+                self.status(crate::of_the_mailbox::changed_since());
+                continue;
+            }
             if let Some(object) = p.as_object_mut() {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
@@ -269,7 +274,8 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        self.sync_after_secrets.push(p.clone());
+        let asked_for = p.get("account").and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
+        self.sync_after_secrets.push((p.clone(), asked_for));
         true
     }
 }

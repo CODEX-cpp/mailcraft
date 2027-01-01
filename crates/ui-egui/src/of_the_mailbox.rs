@@ -92,6 +92,17 @@ enum Whose<'a> {
     SignIns(&'a HashSet<Id>),
 }
 
+/// What becomes of something kept for an account when the account signs in otherwise.
+enum Changed {
+    Forgotten,
+    Kept,
+}
+
+/// Said when a typed password isn't sent: the account is not the one it was asked for.
+pub(crate) fn changed_since() -> String {
+    tl!("The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again.").to_string()
+}
+
 impl MailApp {
     /// Another mailbox took the place of the open one: the dialog that is about the old one closes.
     /// (After `clear_jobs_on_replace`, which closes the ones with a host's work under way.)

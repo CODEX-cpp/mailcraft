@@ -1,1 +1,2 @@
 - The password dialog closes when another mailbox is opened, and what was typed in it is sent only to the address and server it was asked for. If the account's settings changed meanwhile, nothing is sent and MailCraft says so.
+- Changing an account's user name now forgets the password and sign-in of the user before, on the same server too: MailCraft asks for the new user's. What was typed for a calendar server, or for an outgoing server while MailCraft waited for the system's credential store, is likewise given only to the server, user and certificate it was typed for.

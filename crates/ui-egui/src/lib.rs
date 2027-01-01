@@ -2613,8 +2613,9 @@ pub struct MailApp {
     /// The names a forget went over while [`Self::secret_read`] was under way: what the read brings
     /// of them is from before.
     read_forgotten: std::collections::HashMap<String, Overtaken>,
-    /// Send/Receive the owner asked for, held until the store has answered.
-    sync_after_secrets: Vec<Value>,
+    /// Send/Receive the owner asked for, held until the store has answered, with its account as it
+    /// was then: a password typed for it goes to no other ([`secret_read`]).
+    sync_after_secrets: Vec<(Value, Option<Box<mailcraft_model::Account>>)>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
     /// reaches a server ([`unconfirmed`]).
     pub(crate) unconfirmed: bool,
@@ -4208,11 +4209,13 @@ impl MailApp {
         if let (Ok(_), Some(before)) = (&r, edited)
             && let Some(after) = self.session.mailbox.account(before.id).cloned()
         {
+            // (Another user of the same mail server: its names in the store are the same, and what is
+            // there is the other's.)
             let mail_key_changed = oauth_changed(&before, &after)
+                || before.login() != after.login()
                 || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
             if mail_key_changed {
-                || before.login() != after.login()
                 self.forget_changed_sign_in(&before);
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
                 // settings change, above, or with the account.)
@@ -4244,13 +4247,13 @@ impl MailApp {
                     {
                         self.forget_account_refresh(&was_account);
                     }
-                    self.forget_changed_sign_in(&was_account);
-                } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
-                    self.outgoing_passwords.remove(&account);
                     // So it would another user's password, which was kept since.
                     if after.as_ref().is_some_and(|after| was_account.login() != after.login()) {
                         self.forget_mail_secrets(&was_account);
                     }
+                    self.forget_changed_sign_in(&was_account);
+                } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
+                    self.outgoing_passwords.remove(&account);
                 }
             }
         }
@@ -6324,6 +6327,7 @@ impl MailApp {
             self.forget_graph_switch();
             // And everything else the window holds of it: its windows, the dialog about it, what was typed for
             // its accounts, their sign-ins, and what goes by their ids ([`of_the_mailbox`]).
+            windows::let_go_of_gone(self);
             self.close_dialog_of_the_mailbox();
             self.forget_kept_of_mailbox();
             // And a mailbox from a file is held back until its servers are confirmed.
@@ -6332,7 +6336,6 @@ impl MailApp {
         }
         // The one the window started with is never from a file, but two of its accounts may have
         // the same address all the same: then it is held back too, until the owner has seen where
-            windows::let_go_of_gone(self);
         // each connects (AU3-03). Before anything is read from the credential store for it.
         if self.shared_address_judged != Some(opening) {
             self.shared_address_judged = Some(opening);
