@@ -18,7 +18,7 @@ const WHOSE: [CameFrom; 3] = [CameFrom::Elsewhere, CameFrom::Earlier, CameFrom::
 const SELF_ENDING: &str = graph_send::UNREADABLE_HELD;
 
 /// What three runs of each account are given to send, asked as the hosts ask for it.
-fn runs_send(s: &mut Session) -> Vec<String> {
+pub(super) fn runs_send(s: &mut Session) -> Vec<String> {
     let accounts: Vec<(Id, AccountKind)> = s.mailbox.accounts.iter().map(|a| (a.id, a.kind)).collect();
     let mut went = Vec::new();
     for _ in 0..3 {
@@ -54,7 +54,7 @@ fn runs_send(s: &mut Session) -> Vec<String> {
 }
 
 /// Message `subject` as a file says it is, with what it claims of itself.
-fn letter(subject: &str, folder: Id, account: Id, claims: &Value) -> Message {
+pub(super) fn letter(subject: &str, folder: Id, account: Id, claims: &Value) -> Message {
     let mut m = serde_json::to_value(Message {
         folder,
         account,
@@ -84,7 +84,7 @@ fn known(why: CameFrom) -> Known {
 }
 
 /// A mailbox with two accounts, of `kind` and an IMAP one, and a message in every place one can lie in.
-fn everywhere(kind: AccountKind, claims: &Value) -> (Session, Id, Id) {
+pub(super) fn everywhere(kind: AccountKind, claims: &Value) -> (Session, Id, Id) {
     let (mut s, account, _) = in_step(kind);
     let add = json!({"email": "eve@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}});
     let other = s.run("account.add", &add).unwrap()["id"].as_u64().unwrap();

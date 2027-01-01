@@ -161,6 +161,12 @@ msgid "\"{typed}\" isn't a domain"
 msgstr "»{typed}« ni domena"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' came with a mailbox opened from a file, so it wasn't sent. It is held in the Outbox."
+msgstr "Sporočilo „{subject}“ je prišlo z nabiralnikom, odprtim iz datoteke, zato ni bilo poslano. Zadržano je v mapi Odpošlji."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -213,6 +219,12 @@ msgstr "Sporočilo „{subject}“ ostane v mapi Odloženo: strežnik ga ni hote
 #, fuzzy
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "Sporočilo „{subject}“ ostane tam, kamor je bilo premaknjeno: je digitalno podpisano ali šifrirano, kopija v nabiralniku, iz katerega izvira, pa je bila odstranjena, medtem ko kopija, iz katere je bilo najprej premaknjeno, ohranja bajte v obliki, v kakršni je prispelo. Premaknite ga nazaj, da bo spet tam."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' was waiting in this mailbox when MailCraft opened it, so it wasn't sent. It is held in the Outbox."
+msgstr "Sporočilo „{subject}“ je čakalo v tem nabiralniku, ko ga je MailCraft odprl, zato ni bilo poslano. Zadržano je v mapi Odpošlji."
 
 #. android, interface, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
@@ -34181,6 +34193,12 @@ msgstr "to ni datoteka .pst"
 #, fuzzy
 msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)"
 msgstr "tega poštnega predala ni mogoče doseči prek Microsoft Graph (MailboxNotEnabledForRESTAPI)"
+
+#. what a command says
+#: crates/model/src/mailbox_ids.rs
+#, fuzzy
+msgid "this mailbox has no numbers left for new items until it is opened again"
+msgstr "ta nabiralnik nima več številk za nove elemente, dokler ga znova ne odprete"
 
 #. what a command says
 #: crates/engine/src/io.rs crates/model/src/mailbox.rs

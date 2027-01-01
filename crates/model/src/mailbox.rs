@@ -18,6 +18,8 @@ mod folder_tree;
 mod followup;
 #[path = "from_file.rs"]
 mod from_file;
+#[path = "mailbox_ids.rs"]
+mod ids;
 #[path = "mailbox_snooze.rs"]
 mod snooze;
 #[path = "category_sweep.rs"]
@@ -2392,12 +2394,6 @@ impl Mailbox {
         self.next_id.saturating_sub(1)
     }
 
-    pub fn alloc_id(&mut self) -> Id {
-        let id = self.next_id.max(1);
-        self.next_id = id.saturating_add(1);
-        id
-    }
-
     // ---- accounts ----
 
     /// Add an account with its standard folders; the first account also gets the default calendar.
@@ -3154,7 +3150,7 @@ impl Mailbox {
         if check_taken && self.name_taken(account, parent, &name, None) {
             return Err(invalid(format!("a folder named \"{name}\" already exists here")));
         }
-        let id = self.alloc_id();
+        let id = self.id_or_refuse(0)?;
         self.folders.push(Folder { id, account, parent, name, ..Default::default() });
         Ok(id)
     }
@@ -3430,6 +3426,7 @@ impl Mailbox {
     pub fn add_message(&mut self, mut m: Message) -> Result<Id, ModelError> {
         let folder = self.folder(m.folder).ok_or(not_found("folder", m.folder))?;
         m.account = folder.account;
+        let id = self.id_or_refuse(m.id)?;
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
@@ -3442,12 +3439,8 @@ impl Mailbox {
             }
             m.original = None;
         }
-        if m.id == 0 || self.messages.contains_key(&m.id) {
-            m.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(m.id.saturating_add(1));
+        m.id = id;
         self.take_pending_follow_up(&mut m);
-        let id = m.id;
         // (A to-do whose message went into another mailbox comes back to its copy, #1834 review.)
         let waiting = if m.message_id.is_empty() || self.tasks_awaiting_message.is_empty() {
             None
@@ -5435,10 +5428,7 @@ impl Mailbox {
     // ---- contacts, events, tasks ----
 
     pub fn add_contact(&mut self, mut c: Contact) -> Id {
-        if c.id == 0 || self.contacts.contains_key(&c.id) {
-            c.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(c.id.saturating_add(1));
+        c.id = self.id_for(c.id);
         let id = c.id;
         self.contacts.insert(id, Arc::new(c));
         id
@@ -5638,14 +5628,11 @@ impl Mailbox {
 
     /// Add an event; without a (known) calendar it goes to the default one.
     pub fn add_event(&mut self, mut e: Event) -> Result<Id, ModelError> {
+        let id = self.id_or_refuse(e.id)?;
         if self.calendar(e.calendar).is_none() {
             e.calendar = self.default_calendar_or_new();
         }
-        if e.id == 0 || self.events.contains_key(&e.id) {
-            e.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(e.id.saturating_add(1));
-        let id = e.id;
+        e.id = id;
         self.events.insert(id, Arc::new(e));
         Ok(id)
     }
@@ -5677,10 +5664,7 @@ impl Mailbox {
     }
 
     pub fn add_task(&mut self, mut t: Task) -> Id {
-        if t.id == 0 || self.tasks.contains_key(&t.id) {
-            t.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(t.id.saturating_add(1));
+        t.id = self.id_for(t.id);
         let id = t.id;
         self.tasks.insert(id, Arc::new(t));
         id
@@ -7093,41 +7077,26 @@ impl Mailbox {
         if tidied {
             fixed.push("Safe and Blocked Senders tidied".to_string());
         }
-        // Ids stay within what JSON numbers hold exactly; anything above gets a new id, so the
-        // counter can't run into the end of u64.
+        // Ids stay within what JSON numbers hold exactly, and the counter goes on where there is room:
+        // an item with one above `most` gets a new one.
         let sane = |id: &Id| *id <= MAX_ID;
-        let top = self
-            .messages
-            .keys()
-            .chain(self.contacts.keys())
-            .chain(self.events.keys())
-            .chain(self.tasks.keys())
-            .chain(self.notes.keys())
-            .chain(self.journal.keys())
-            .copied()
-            .chain(self.accounts.iter().map(|a| a.id))
-            .chain(self.folders.iter().map(|f| f.id))
-            .chain(self.calendars.iter().map(|c| c.id))
-            .chain(self.contact_folders.iter().map(|f| f.id))
-            // (A change waiting for a contact that is gone keeps its key: it is never given out again.)
-            .chain(self.contact_changes.iter().map(|c| c.contact))
-            .chain(self.rules.iter().map(|r| r.id))
-            .chain(self.search_favorites.iter().map(|f| f.id))
-            .filter(sane)
-            .max()
-            .unwrap_or(0);
-        self.next_id = if sane(&self.next_id) { self.next_id.max(top + 1) } else { top + 1 };
-        /// Give items whose key is out of range a new one.
+        let came = self.from_file.before;
+        let most = self.settle_counter();
+        /// Give items whose key is in `range`, or 0, which stands for none, a new one; the new one of each.
         /// (All taken out before any is put back, so a new key never lands on one still to move.)
-        fn rehome<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, next: &mut Id) -> usize {
-            let big: Vec<Id> = map.range(MAX_ID + 1..).map(|(k, _)| *k).collect();
-            let taken: Vec<Arc<T>> = big.iter().filter_map(|k| map.remove(k)).collect();
-            let n = taken.len();
-            for v in taken {
+        fn rehome<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, range: impl std::ops::RangeBounds<Id>, next: &mut Id) -> Vec<(Id, Id)> {
+            let big: Vec<Id> = map.range(..1).chain(map.range(range)).map(|(k, _)| *k).collect();
+            let taken: Vec<(Id, Arc<T>)> = big.iter().filter_map(|k| Some((*k, map.remove(k)?))).collect();
+            let mut moved = Vec::with_capacity(taken.len());
+            for (old, v) in taken {
                 map.insert(*next, v);
+                // (What says 0 names no item.)
+                if old != 0 {
+                    moved.push((old, *next));
+                }
                 *next += 1;
             }
-            n
+            moved
         }
         /// Map keys are the ids.
         fn rekey<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, id: impl Fn(&mut T) -> &mut Id) -> usize {
@@ -7142,23 +7111,74 @@ impl Mailbox {
         }
         let next = &mut self.next_id;
         // (The messages as the others, in their own map: only what is changed is written.)
-        let big: Vec<Id> = self.messages.range(MAX_ID + 1..).map(|(k, _)| *k).collect();
-        let taken: Vec<_> = big.iter().filter_map(|k| self.messages.remove(k)).collect();
-        for v in taken {
+        let big: Vec<Id> = self.messages.range(..1).chain(self.messages.range(most + 1..)).map(|(k, _)| *k).collect();
+        let taken: Vec<_> = big.iter().filter_map(|k| Some((*k, self.messages.remove(k)?))).collect();
+        let mut messages: HashMap<Id, Id> = HashMap::new();
+        for (old, v) in taken {
             self.messages.insert(*next, v);
+            if old != 0 {
+                messages.insert(old, *next);
+            }
             *next += 1;
         }
-        // A contact given a new key keeps the change waiting for it (`rehome` gives the keys out
-        // in order from `next`).
-        let first = *next;
-        let mut moved: HashMap<Id, Id> =
-            self.contacts.range(MAX_ID + 1..).map(|(k, _)| *k).enumerate().map(|(n, k)| (k, first.saturating_add(n as Id))).collect();
-        for change in self.contact_changes.iter_mut() {
-            if let Some(new) = moved.get(&change.contact) {
-                change.contact = *new;
+        // (What came with a file first, and what was made since after it: they are still told apart.)
+        let split = came.max(most + 1);
+        let mut events: HashMap<Id, Id> = rehome(&mut self.events, most + 1..split, next).into_iter().collect();
+        let mut moved: HashMap<Id, Id> = rehome(&mut self.contacts, most + 1..split, next).into_iter().collect();
+        let mut tasks: HashMap<Id, Id> = rehome(&mut self.tasks, most + 1..split, next).into_iter().collect();
+        if came > most + 1 {
+            self.from_file.before = *next;
+        }
+        events.extend(rehome(&mut self.events, split.., next));
+        moved.extend(rehome(&mut self.contacts, split.., next));
+        tasks.extend(rehome(&mut self.tasks, split.., next));
+        let notes = rehome(&mut self.notes, most + 1.., next).len() + rehome(&mut self.journal, most + 1.., next).len();
+        // What waits for an item that has a new key goes on waiting for it, and is held still when it is.
+        let follow = |moved: &HashMap<Id, Id>, id: &mut Id| {
+            if let Some(new) = moved.get(id) {
+                *id = *new;
+            }
+        };
+        for change in &mut self.event_changes {
+            follow(&events, &mut change.event);
+        }
+        for check in &mut self.event_checks {
+            follow(&events, &mut check.event);
+        }
+        for change in &mut self.contact_changes {
+            follow(&moved, &mut change.contact);
+        }
+        for op in &mut self.pending {
+            if let Pending::Move { message, .. } = op {
+                follow(&messages, message);
             }
         }
-        let rehomed = big.len() + rehome(&mut self.contacts, next) + rehome(&mut self.events, next) + rehome(&mut self.tasks, next);
+        for q in &mut self.queued {
+            match q {
+                Queued::CopyMessage { copy: message, .. } | Queued::PlaceMessage { message, .. } => follow(&messages, message),
+                // (What is put back under a number none was given takes a new one.)
+                Queued::DeleteMessage { kept: Some(m), .. } if !sane(&m.id) => m.id = 0,
+                Queued::DeleteMessage { .. } | Queued::DeleteFolder { .. } => {}
+            }
+        }
+        for base in self.event_changes.iter_mut().filter_map(|c| c.base.as_deref_mut()).filter(|b| !sane(&b.id)) {
+            base.id = 0;
+        }
+        for base in self.contact_changes.iter_mut().filter_map(|c| c.base.as_deref_mut()).filter(|b| !sane(&b.id)) {
+            base.id = 0;
+        }
+        if !messages.is_empty() {
+            for t in self.tasks.values_mut().filter(|t| t.message.is_some_and(|m| messages.contains_key(&m))) {
+                let t = Arc::make_mut(t);
+                t.message = t.message.and_then(|m| messages.get(&m).copied());
+            }
+        }
+        for (held, moved) in [(&mut self.from_file.events, &events), (&mut self.from_file.contacts, &moved), (&mut self.from_file.tasks, &tasks)] {
+            if !moved.is_empty() {
+                *held = held.iter().map(|id| moved.get(id).copied().unwrap_or(*id)).collect();
+            }
+        }
+        let rehomed = messages.len() + events.len() + moved.len() + tasks.len() + notes;
         // A change for a contact that is gone (a deletion) under a key out of range: a key of its
         // own, as the contact would have had.
         // (Only one whose contact is gone and may wait so: a deletion, or a new contact that was
@@ -7191,7 +7211,9 @@ impl Mailbox {
         let rekeyed = misnamed.len()
             + rekey(&mut self.contacts, |c| &mut c.id)
             + rekey(&mut self.events, |e| &mut e.id)
-            + rekey(&mut self.tasks, |t| &mut t.id);
+            + rekey(&mut self.tasks, |t| &mut t.id)
+            + rekey(&mut self.notes, |n| &mut n.id)
+            + rekey(&mut self.journal, |j| &mut j.id);
         if rehomed + rekeyed > 0 {
             fixed.push(format!("{} item id(s) corrected", rehomed.max(rekeyed)));
         }

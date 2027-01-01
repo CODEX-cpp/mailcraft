@@ -161,6 +161,12 @@ msgid "\"{typed}\" isn't a domain"
 msgstr "‘{typed}’ is geen domein"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' came with a mailbox opened from a file, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}' kwam mee met een postvak dat vanuit een bestand is geopend en is daarom niet verzonden. Het wordt vastgehouden in Postvak UIT."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -212,6 +218,12 @@ msgstr "'{subject}' blijft in de map Uitgesteld: de server wilde het niet terugz
 #, fuzzy
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "'{subject}' blijft waar die is verplaatst: die is digitaal ondertekend of versleurd, en de kopie in het postvak waarvandaan die kwam, is verwijderd, terwijl de kopie waaruit die eerst werd verplaatst de bytes behoudt zoals die aankw. Verplaats die terug om die daar weer te zetten."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' was waiting in this mailbox when MailCraft opened it, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}' wachtte in dit postvak toen MailCraft het opende en is daarom niet verzonden. Het wordt vastgehouden in Postvak UIT."
 
 #. android, interface, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
@@ -33372,6 +33384,12 @@ msgstr "dit is geen .pst-bestand"
 #, fuzzy
 msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)"
 msgstr "dit postvak is niet bereikbaar via Microsoft Graph (MailboxNotEnabledForRESTAPI)"
+
+#. what a command says
+#: crates/model/src/mailbox_ids.rs
+#, fuzzy
+msgid "this mailbox has no numbers left for new items until it is opened again"
+msgstr "dit postvak heeft geen nummers meer voor nieuwe items totdat het opnieuw wordt geopend"
 
 #. what a command says
 #: crates/engine/src/io.rs crates/model/src/mailbox.rs

@@ -205,7 +205,7 @@ impl Session {
         }
         // (One newly held because it is kept Encrypted, or can't be read here, says so too,
         // CodeRabbit on #1116; also when a mark was taken off that says nothing, #3277.)
-        said.into_iter().next().or_else(|| kept.map(str::to_string))
+        said.into_iter().next().or(kept)
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send

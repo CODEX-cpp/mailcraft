@@ -1,1 +1,1 @@
-| 2027-01-01 | patch | What came with a mailbox file and is held: sending one of its messages or running its rules asks the owner each time, whatever the agent is allowed; `mail.resend` of one is refused |
+| 2027-01-01 | patch | What came with a mailbox file and is held: sending one of its messages, held or not, or running its rules asks the owner each time, whatever the agent is allowed; `mail.resend` of a held one is refused |

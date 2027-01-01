@@ -164,6 +164,12 @@ msgid "\"{typed}\" isn't a domain"
 msgstr "\"{typed}\"은(는) 도메인이 아닙니다"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' came with a mailbox opened from a file, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}'은(는) 파일에서 연 사서함에 들어 있던 메시지라 보내지 않았습니다. 보낼 편지함에 보관됩니다."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -216,6 +222,12 @@ msgstr "'{subject}'은(는) 다시 알림 폴더에 유지됩니다. 서버는 �
 #, fuzzy
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "'{subject}'은(는) 이동된 위치에 유지됩니다. 디지털 서명되거나 암호화되어 원래 있던 사서함의 복사본은 제거되었지만 처음 이동된 복사본은 원래 바이트를 유지합니다. 다시 거기에 넣으려면 다시 이동하세요."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' was waiting in this mailbox when MailCraft opened it, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}'은(는) MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 보낼 편지함에 보관됩니다."
 
 #. android, interface, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
@@ -33966,6 +33978,12 @@ msgstr "이것은 .pst 파일이 아닙니다."
 #, fuzzy
 msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)"
 msgstr "이 사서함은 Microsoft Graph(MailboxNotEnabledForRESTAPI)를 통해 접근할 수 없습니다."
+
+#. what a command says
+#: crates/model/src/mailbox_ids.rs
+#, fuzzy
+msgid "this mailbox has no numbers left for new items until it is opened again"
+msgstr "이 사서함은 다시 열 때까지 새 항목에 쓸 번호가 남아 있지 않습니다"
 
 #. what a command says
 #: crates/engine/src/io.rs crates/model/src/mailbox.rs

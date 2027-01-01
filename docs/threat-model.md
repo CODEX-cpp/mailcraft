@@ -690,8 +690,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
   does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
   sends or discards them (`sync.sendHeldChanges`). Every command that lets go of any of it (that answer,
-  the one for the rules, Send Again, Send of a held message however often it was saved since, Resend
-  Message of one, rules run while the file's are off) is refused where commands run, unless the window says
+  the one for the rules, Send Again, Send of a message that came with the file, held or not, in whichever
+  folder it lay and however often it was saved since, Resend Message of a held one, rules run while the file's are off) is refused where commands run, unless the window says
   that it is the owner's own hand, or their yes to an agent's question about that very command, which
   says that it came with the file. Nothing sent to the control channel is: no click or key on any button,
   no script's command, whatever an agent was allowed. The command line is the caller's own hand. What the file claims of a server and a later run would act on is taken

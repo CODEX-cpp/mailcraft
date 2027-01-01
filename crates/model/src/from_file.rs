@@ -832,6 +832,9 @@ impl Mailbox {
                 (m.goes, m.sending) = (Some(false), false);
             }
         }
+        if why != CameFrom::Update {
+            self.count_from_items();
+        }
         self.mail_from_file = Some((self.next_id, why));
     }
 

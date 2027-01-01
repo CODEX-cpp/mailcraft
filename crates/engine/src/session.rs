@@ -1007,6 +1007,11 @@ pub struct Compose {
     /// ([`crate::cmd::from_file`]): sending it lets that go, whatever became of that message.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub came_with_file: bool,
+    /// The message it was opened from, or is sent again from, came with a mailbox file, held or not, and
+    /// the owner hasn't let that one go ([`mailcraft_model::Mailbox::came_unasked`]): nobody but the owner
+    /// sends it, and a draft saved of it is such a message as well.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unasked: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6822,7 +6827,7 @@ impl Session {
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
         // What came with a mailbox file goes by the owner's own doing, whichever button, menu, key,
         // question, script or agent it is that asks.
-        if !self.by_owner.unwrap_or(self.agent.is_none()) && crate::cmd::from_file::lets_go(self, id, params) {
+        if !self.by_owner.unwrap_or(self.agent.is_none()) && crate::cmd::from_file::asks_owner(self, id, params) {
             return Err(match &self.agent {
                 Some(_) => CmdError::Failed(format!(
                     "`{id}` would let go of what came with the mailbox file, which only the owner does, by hand in the window: nothing was done"

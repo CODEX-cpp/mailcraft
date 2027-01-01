@@ -977,7 +977,7 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     }
     // What came with a mailbox file goes by the owner's word alone, whatever was allowed in advance.
     if let Access::Owner(c) | Access::Asked(c) = base
-        && crate::cmd::from_file::lets_go(s, id, params)
+        && crate::cmd::from_file::asks_owner(s, id, params)
     {
         return Access::Asked(c);
     }
@@ -3235,6 +3235,8 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
         if crate::cmd::from_file::may_go_twice(s, id, &bare) {
             what.push_str(", and it may have been sent already");
         }
+    } else if crate::cmd::from_file::sends_unasked(s, id, &bare) {
+        what.push_str("; this message was not written here since the mailbox file was opened: it came with the file, or was here before an update");
     } else if crate::cmd::from_file::lets_go(s, id, &bare) {
         what.push_str("; rules that came with the mailbox file are off until the owner lets them run");
     }

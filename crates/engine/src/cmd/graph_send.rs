@@ -162,12 +162,26 @@ pub const UNREADABLE_COPY_HELD: &str = "Its text or an attachment couldn't be re
 
 /// A run of `account` begins: hold what of its Outbox is never sent as it is, with why
 /// ([`hold_kept_encrypted`], [`hold_unreadable`]). What to tell the owner, when something is newly held.
-pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str> {
+pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<String> {
     // (Whatever put it there, what came with a file and wasn't let go is seen to wait.)
+    let mut came = None;
     if let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) {
         let unasked: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| !m.on_hold() && s.mailbox.came_unasked(m)).map(|m| m.id).collect();
         for id in unasked {
-            s.dirty |= s.mailbox.hold_unasked(id);
+            if s.mailbox.hold_unasked(id) {
+                s.dirty = true;
+                if came.is_none()
+                    && let Some(m) = s.mailbox.message(id)
+                {
+                    let (subject, lang) = (subject_said(m, s.interface_language), s.interface_language);
+                    let line = if m.held_from.unwrap_or_default() == mailcraft_model::CameFrom::Elsewhere {
+                        lang.t("'{subject}' came with a mailbox opened from a file, so it wasn't sent. It is held in the Outbox.")
+                    } else {
+                        lang.t("'{subject}' was waiting in this mailbox when MailCraft opened it, so it wasn't sent. It is held in the Outbox.")
+                    };
+                    came = Some(mailcraft_i18n::fmt(line, &[("subject", &subject)]));
+                }
+            }
         }
     }
     let mut kept = hold_kept_encrypted(s, account);
@@ -176,7 +190,13 @@ pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str>
     if back {
         kept |= hold_kept_encrypted(s, account);
     }
-    kept.then_some(KEPT_ENCRYPTED_HELD).or(unreadable.then_some(UNREADABLE_HELD))
+    kept.then_some(KEPT_ENCRYPTED_HELD).or(unreadable.then_some(UNREADABLE_HELD)).map(str::to_string).or(came)
+}
+
+/// The subject of `m` as a line for the owner names it.
+fn subject_said(m: &mailcraft_model::Message, lang: mailcraft_i18n::Lang) -> String {
+    let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
+    if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject }
 }
 
 /// Hold every message of `account`'s Outbox whose text, files or bytes can't be read here
@@ -696,8 +716,7 @@ pub fn hold_unanswered(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang
             continue;
         }
         m.set_held(why.to_string(), false);
-        let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
-        let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
+        let subject = subject_said(m, lang);
         let line = if why == MAY_HAVE_GONE_JMAP {
             lang.t("'{subject}' may have been sent, even if its copy in Sent (or Drafts) is still marked as a draft. It is held in the Outbox.")
         } else if why == MAY_HAVE_GONE_BLIND {

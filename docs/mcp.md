@@ -114,7 +114,9 @@ installation didn't save last is the owner's to let go. `mail.sendAgain` of one,
 or `compose.sendLater` of one opened to be written (also once it was saved), ask the owner each
 time, also an agent allowed `send`; so does `rules.run`, also with `settings`, while the file's
 rules are off. The question says that it came with the file, and that it may have been sent already
-when it may. `mail.resend` of one, `sync.sendHeldChanges` and
+when it may. Sending any other message that came with the file, or was in the mailbox before the
+update that brought this, asks the same way: a draft opened from Drafts, or a message of Sent Items
+sent again with `mail.resend`. `mail.resend` of a held one, `sync.sendHeldChanges` and
 `sync.useFileRules` are refused. Headless there is nobody to ask, and all of these are refused.
 
 **Several messages being written (#286).** More than one message can be written at once, at most

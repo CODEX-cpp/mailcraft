@@ -2149,6 +2149,7 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         sign: m.sign,
         encrypt: m.encrypt,
         came_with_file: super::from_file::is_held(m),
+        unasked: s.mailbox.came_unasked(m),
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -3300,6 +3301,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         m.set_held(said, false);
         m.held_from = Some(why);
     }
+    // (And so is one that came with it and isn't held, whatever number it is saved under.)
+    m.goes = if c.unasked { Some(false) } else { old.as_ref().and_then(|o| o.goes) };
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,

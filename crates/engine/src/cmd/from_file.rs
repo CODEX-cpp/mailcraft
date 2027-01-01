@@ -208,7 +208,7 @@ pub fn may_go_twice(s: &Session, id: &str, params: &Value) -> bool {
 /// Whether command `id` lets go of something that came with a mailbox file: it sends a message held for
 /// that, writes one again that would go then, runs rules that are off for it, or is the owner's answer for
 /// all of it. That is the owner's to do. Asked in one place, where every command runs
-/// (`Session::run_here`), with [`Session::by_owner`]: never input from the control channel, and an agent's
+/// (`Session::run_here`, through [`asks_owner`]), with [`Session::by_owner`]: never input from the control channel, and an agent's
 /// only when the owner says yes to it there and then ([`crate::agent::classify`]).
 pub fn lets_go(s: &Session, id: &str, params: &Value) -> bool {
     match id {
@@ -231,6 +231,24 @@ pub(crate) fn sends_held(s: &Session, id: &str, params: &Value) -> bool {
         "compose.send" | "compose.sendLater" => s.compose_named(params).is_some_and(|c| c.came_with_file || held(c.draft)),
         _ => false,
     }
+}
+
+/// Whether command `id` sends a message that came with a mailbox file and that the owner never let go,
+/// held or not: written again from Drafts, or a copy of one in Sent Items.
+pub(crate) fn sends_unasked(s: &Session, id: &str, params: &Value) -> bool {
+    let came = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).is_some_and(|m| s.mailbox.came_unasked(m));
+    match id {
+        "mail.sendAgain" => came(p::message_strict(params).ok().flatten().or(s.reading())),
+        "compose.send" | "compose.sendLater" => s.compose_named(params).is_some_and(|c| c.unasked || came(c.draft)),
+        _ => false,
+    }
+}
+
+/// Whether nobody but the owner runs command `id` with `params`, whatever was allowed in advance: it lets
+/// go of something ([`lets_go`]), or sends what came with a mailbox file ([`sends_unasked`]). The owner's
+/// own Send is asked nothing more for the second.
+pub fn asks_owner(s: &Session, id: &str, params: &Value) -> bool {
+    lets_go(s, id, params) || sends_unasked(s, id, params)
 }
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -432,11 +450,13 @@ fn drop_contacts(mb: &mut Mailbox, changes: Vec<ContactChange>) {
             }
             (ContactChangeKind::Change, Some(base)) => {
                 if let Ok(c) = mb.contact_mut(change.contact) {
-                    *c = *base;
+                    // (Its id is its own, whatever the file calls it there.)
+                    *c = mailcraft_model::Contact { id: c.id, ..*base };
                 }
             }
             (ContactChangeKind::Delete, Some(base)) => {
-                if mb.contact(base.id).is_none() {
+                // (Given up twice, it is back once; another contact of that number is no reason not to.)
+                if mb.contact(base.id).is_none_or(|c| (c.origin.account, &c.origin.id) != (base.origin.account, &base.origin.id)) {
                     mb.add_contact(*base);
                 }
             }
@@ -464,6 +484,10 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "from_file_steps_tests.rs"]
 mod steps_tests;
+
+#[cfg(test)]
+#[path = "from_file_ids_tests.rs"]
+mod ids_tests;
 
 #[cfg(test)]
 #[path = "from_file_large_tests.rs"]
