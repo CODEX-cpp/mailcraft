@@ -15422,6 +15422,12 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr "Só o utilizador pode fazer isto, com um clique em Ficheiro › Informações: nunca é feito para um script ou um agente"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "Só o utilizador pode libertar isto, à mão na janela"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"

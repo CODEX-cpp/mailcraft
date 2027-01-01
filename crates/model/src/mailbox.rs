@@ -7588,13 +7588,18 @@ impl Mailbox {
         let mut sources: HashSet<(Id, u32)> = HashSet::new();
         let mut moved: HashSet<Id> = HashSet::new();
         let mut mended = 0;
+        // (Looked up, not looked for: a file may have any number of each. The first of two goes.)
+        let mut follows: HashMap<(Id, &str), Id> = HashMap::new();
+        for f in self.folders.iter().filter(|f| !f.remote.is_empty()) {
+            follows.entry((f.account, f.remote.as_str())).or_insert(f.id);
+        }
         for mut op in std::mem::take(&mut self.pending) {
             if kept.len() >= MAX_PENDING {
                 break;
             }
             let account = op.account();
             let (from, uid) = op.source();
-            let source = self.folders.iter().find(|f| f.account == account && !from.is_empty() && f.remote == from).map(|f| f.id);
+            let source = follows.get(&(account, from)).copied();
             // UID 0: waiting for the copy it is about in a mailbox the server numbered anew, to
             // be found by its Message-ID.
             let waiting = uid == 0

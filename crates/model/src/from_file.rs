@@ -1230,7 +1230,7 @@ impl Mailbox {
     }
 
     /// What `queued` says of mail, which waits no more, goes undone.
-    pub fn drop_queued(&mut self, queued: Vec<Queued>) {
+    fn drop_queued(&mut self, queued: Vec<Queued>) {
         for q in queued {
             // (A copy the server never made is no message of its folder there: it is one of this
             // computer's own.)

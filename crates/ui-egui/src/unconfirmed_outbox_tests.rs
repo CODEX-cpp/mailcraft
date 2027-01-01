@@ -1128,3 +1128,102 @@ fn the_question_says_how_many_more_there_are() {
     assert!(ask.text.len() < 1 << 20, "{}", ask.text.len());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// What is discarded for being over the most a mailbox keeps is one line of the log, not one each.
+#[test]
+fn what_is_left_out_is_one_line_of_the_log() {
+    use mailcraft_model::remote::{EventChange, MAX_EVENT_CHANGES};
+    let lines = crate::graph_switch::tests::logged();
+    let d = dir("one-line");
+    let path = d.join("archive.mailcraft");
+    with_changes(&path, |s, _| {
+        let change = s.mailbox.event_changes[0].clone();
+        s.mailbox.event_changes = vec![EventChange { send: false, ..change }; MAX_EVENT_CHANGES + 1_234];
+    });
+    let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert_eq!(app.session.mailbox.from_file.left_out, 1_234);
+    let lines = lines.lock().unwrap();
+    assert_eq!(lines.iter().filter(|l| l.contains(" 1234 waiting changes that came with a mailbox file")).count(), 1);
+    // (Other tests may give one up meanwhile.)
+    assert!(lines.iter().filter(|l| l.contains("a waiting change was given up")).count() < 1_000);
+    drop(lines);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+const LONG: &str = "MAILCRAFT_TEST_LONG_ADDRESS";
+
+/// Every line of the question names its account: an address and a server as long as a file likes are cut
+/// there, and whole where the servers are confirmed. In a process of its own, whose memory is limited.
+#[test]
+fn a_very_long_address_is_cut_in_every_line() {
+    if std::env::var_os(LONG).is_none() {
+        let (test, me) = ("unconfirmed::outbox_tests::a_very_long_address_is_cut_in_every_line", std::env::current_exe().unwrap());
+        let mut run = std::process::Command::new(if cfg!(target_os = "linux") { "sh".as_ref() } else { me.as_os_str() });
+        if cfg!(target_os = "linux") {
+            run.args(["-c", "ulimit -v 2000000 2>/dev/null; exec \"$0\" \"$@\""]).arg(&me);
+        }
+        let out = run.args(["--exact", test, "--test-threads=1", "--nocapture"]).env(LONG, "1").output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && said.contains("1 passed"), "{:?} {}", out.status, said.chars().take(2_000).collect::<String>());
+        return;
+    }
+    let (mut app, id) = own_with_mail("long-address", mailcraft_model::CameFrom::Elsewhere);
+    let long = "long".repeat(750_000);
+    let mb = &mut app.session.mailbox;
+    let account = mb.account_mut(id).unwrap();
+    account.email = format!("{long}@example.org");
+    account.incoming.as_mut().unwrap().host = format!("{long}.example.org");
+    let (folder, rule) = (mb.folder_of_kind(id, FolderKind::Outbox).unwrap(), mb.alloc_id());
+    for _ in 0..500 {
+        let message = mb.add_message(Message { folder, account: id, subject: "Mine".into(), ..Default::default() }).unwrap();
+        mb.message_mut(message).unwrap().set_held(WAITED.to_string(), false);
+        mb.queued.push(mailcraft_model::Queued::DeleteMessage { account: id, id: format!("x{message}"), kept: None });
+        let enabled = true;
+        mb.rules.push(mailcraft_model::Rule { id: rule, name: "Tidy".into(), account: id, enabled, ..Default::default() });
+    }
+    mb.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    let (changes, rules) = (app.send_held_changes_question(), app.use_file_rules_question());
+    for ask in [&changes, &rules] {
+        assert!(ask.text.len() < 2 << 20 && ask.text.contains(" - longlong"), "{}", ask.text.len());
+    }
+    let servers = app.confirm_servers_question().text;
+    assert!(
+        servers.contains(&format!("{long}@example.org")) && servers.contains(&format!("imap {long}.example.org:993, smtp smtp.example.org:465")),
+        "whole there"
+    );
+}
+
+/// A held message, a draft held in the Outbox and rules that are off go by the owner's hand alone, by
+/// whichever button, menu or key: each of them runs its command this way.
+#[test]
+fn input_from_the_control_channel_lets_nothing_of_a_file_go() {
+    let (mut app, _) = own_with_mail("own-hand", mailcraft_model::CameFrom::Elsewhere);
+    let (mine, draft) = (message(&app, "Mine").id, message(&app, "Mine too").id);
+    let m = app.session.mailbox.message_mut(draft).unwrap();
+    m.draft = true;
+    m.set_held(DRAFT_WAITED.to_string(), false);
+    app.session.mailbox.from_file.rules_off = true;
+    app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    for (command, params) in [
+        ("mail.sendAgain", json!({"id": mine})),
+        ("compose.send", json!({})),
+        ("compose.sendLater", json!({"at": "2030-01-01T10:00"})),
+        ("rules.run", json!({})),
+    ] {
+        let before = app.session.mailbox.clone();
+        app.touch_control();
+        let refused = app.run(command, params.clone()).unwrap_err();
+        assert_eq!(refused, "Only you can let this go, by hand in the window", "{command}");
+        assert!(app.session.mailbox == before && app.dialog.is_none(), "{command}");
+    }
+    for _ in 0..8 {
+        app.track_choice();
+    }
+    app.run("mail.sendAgain", json!({"id": mine})).unwrap();
+    assert!(message(&app, "Mine").held.is_empty(), "the owner's own press");
+    // (One held for another reason is no file's.)
+    app.session.mailbox.message_mut(mine).unwrap().set_held("refused".into(), false);
+    app.touch_control();
+    app.run("mail.sendAgain", json!({"id": mine})).unwrap();
+}

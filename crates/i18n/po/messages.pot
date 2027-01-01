@@ -12791,6 +12791,11 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Only you can let this go, by hand in the window"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Only you can stop tracking sign-ins, in the window"
 msgstr ""

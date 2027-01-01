@@ -215,9 +215,11 @@ pub(super) fn note(path: &Path, trail: &Trail, mailbox: Option<&Mailbox>) {
 pub(super) fn written(path: &Path, trail: &Trail) {
     let Some(at) = note_of(path) else { return };
     let (mut note, save) = (Note::read(&at), trail.end());
-    if !note.now.contains(&save) || note.now.len() == 1 {
+    if note.now == [save.as_str()] {
         return;
     }
+    // (Also when it isn't noted any more: another process that read the file meanwhile took the save
+    // before for the last.)
     note.settle(&save);
     if let Err(e) = note.write(&at) {
         log::warn!("the save of the mailbox couldn't be noted as done ({e})");

@@ -15399,6 +15399,12 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr "이 작업은 파일 › 정보에서 직접 클릭해야만 할 수 있습니다. 스크립트나 에이전트가 대신 하지 않습니다"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "이 항목은 창에서 직접 손으로만 내보낼 수 있습니다"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"

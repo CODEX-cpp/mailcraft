@@ -15401,6 +15401,12 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr "Ezt csak Ön teheti meg, egy kattintással itt: Fájl › Információ. Szkript vagy ügynök kérésére soha nem történik meg"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "Ezt csak Ön engedheti el, kézzel az ablakban"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"

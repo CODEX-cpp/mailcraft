@@ -135,6 +135,41 @@ fn a_save_that_fails_leaves_the_one_before_known() {
     assert_eq!(((held(&back).0, held(&back).1), why(&back)), ((1, 1), CameFrom::Earlier));
 }
 
+/// Another process that reads the file while it is being written finds the save before, and notes that;
+/// the save that ends after is the newest all the same.
+#[test]
+fn a_save_another_process_read_the_file_during_is_the_last_one() {
+    let tmp = Temp::new("read-during");
+    let path = tmp.file();
+    Computer::new(&tmp, "here").here();
+    let mb = waiting();
+    own::note(&path, &trail(1), Some(&mb));
+    own::written(&path, &trail(1));
+    own::note(&path, &trail(2), Some(&mb));
+    assert_eq!(own::word(&path, &trail(1)), own::Word::Own, "not written yet");
+    own::written(&path, &trail(2));
+    assert_eq!(own::word(&path, &trail(2)), own::Word::Own);
+    assert!(matches!(own::word(&path, &trail(1)), own::Word::Earlier(_)));
+}
+
+/// What was left out of a file as it was opened is said also when it is held once more before the owner
+/// looked, with what is left out then.
+#[test]
+fn what_was_left_out_is_still_said_after_another_opening() {
+    use mailcraft_model::remote::{EventCheck, MAX_EVENT_CHECKS};
+    let tmp = Temp::new("left-out");
+    let (path, copy) = (tmp.file(), tmp.0.join("copy.mailcraft"));
+    let mut mb = waiting();
+    let account = mb.accounts[0].id;
+    mb.event_checks = (0..MAX_EVENT_CHECKS + 3).map(|n| EventCheck { account, moved: format!("e{n}"), ..Default::default() }).collect();
+    save(&path, &mb).unwrap();
+    Computer::new(&tmp, "here").here();
+    let mb = started(&path);
+    assert_eq!(mb.from_file.left_out, 3);
+    fs::copy(&path, &copy).unwrap();
+    assert_eq!((why(&opened(&copy)), opened(&copy).from_file.left_out), (CameFrom::Earlier, 3));
+}
+
 fn trail(n: u32) -> index::Trail {
     let mut trail = index::Trail::new();
     trail.took(&[n as u8; 16]);

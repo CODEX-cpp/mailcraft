@@ -975,6 +975,12 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if id == "calendar.paste" {
         return paste_access(s, params);
     }
+    // What came with a mailbox file goes by the owner's word alone, whatever was allowed in advance.
+    if let Access::Owner(c) | Access::Asked(c) = base
+        && crate::cmd::from_file::lets_go(s, id, params)
+    {
+        return Access::Asked(c);
+    }
     let sends = p::bool(params, "send") == Some(true);
     // An appointment's window with changes the owner hasn't saved closes with the appointment
     // (`unsaved`, from `agent_gate`): taking that away is asked about every time (#494).

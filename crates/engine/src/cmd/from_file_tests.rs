@@ -618,6 +618,58 @@ fn an_agent_never_gives_the_owners_yes() {
     assert_eq!(crate::agent::access("sync.sendHeldChanges"), Some(crate::agent::Access::Never));
 }
 
+/// Nor for one thing of it at a time: the owner is asked each time, whatever was allowed in advance.
+#[test]
+fn an_agent_allowed_to_send_still_asks_for_what_came_with_a_file() {
+    use crate::agent::{Class, Verdict, check};
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![Address::new("", "bo@example.org")];
+    let mut add = |draft: bool, held: &str| {
+        let m = Message { folder, account, subject: "Mine".into(), to: to.clone(), draft, ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        s.mailbox.message_mut(id).unwrap().set_held(held.to_string(), false);
+        id
+    };
+    let (refused, came, waited) = (add(false, "refused"), add(false, super::CAME_WITH_FILE), add(false, super::WAITED));
+    let (draft, held_draft) = (add(true, ""), add(true, super::DRAFT_CAME_WITH_FILE));
+    let asks = |s: &Session, id: &str, params: serde_json::Value| match check(s, id, &params, &Class::ALL) {
+        Verdict::Run => false,
+        Verdict::Ask(..) => true,
+        Verdict::Refuse(why) => panic!("{id} {params}: {why}"),
+    };
+    for (id, asked) in [(refused, false), (came, true), (waited, true)] {
+        assert_eq!(asks(&s, "mail.sendAgain", json!({"id": id})), asked, "{id}");
+    }
+    for (id, asked) in [(draft, false), (held_draft, true)] {
+        s.run("mail.editDraft", &json!({"id": id})).unwrap();
+        assert_eq!(s.compose.as_ref().unwrap().draft, Some(id));
+        for command in ["compose.send", "compose.sendLater"] {
+            assert_eq!(asks(&s, command, json!({"at": "2026-12-01T10:00"})), asked, "{command} {id}");
+        }
+    }
+    for off in [false, true] {
+        s.mailbox.from_file.rules_off = off;
+        assert_eq!(asks(&s, "rules.run", json!({"folder": folder})), off, "rules off: {off}");
+    }
+}
+
+/// A change that came with a file and no longer fits the mailbox is neither sent nor given up before
+/// the owner has answered, and given up after.
+#[test]
+fn a_held_change_is_settled_once_it_is_let_go() {
+    let (mut s, account) = file();
+    let gone = EventChange { account, kind: EventChangeKind::Update, event: 9_999, remote: "gone".into(), ..Default::default() };
+    s.mailbox.event_changes.push(gone);
+    s.mailbox.hold_changes_from_file(false, mailcraft_model::CameFrom::Elsewhere);
+    let n = s.mailbox.event_changes.len();
+    assert!(remote::settle_changes(&mut s).is_empty());
+    assert_eq!((s.mailbox.event_changes.len(), remote::events_waiting(&s, account).total), (n, 0));
+    s.mailbox.send_changes_from_file();
+    assert!(!remote::settle_changes(&mut s).is_empty());
+    assert!(s.mailbox.event_changes.len() < n && s.mailbox.event_changes.iter().all(|c| c.remote != "gone"));
+}
+
 /// Every place in the engine that makes something for a host to send, so that a new one is looked
 /// at here: what it takes from the mailbox must leave out what is held ([`mailcraft_model::FromFile`],
 /// and `Message::held` for mail). Add it to `going` above, or to the tests of the calendar server's and

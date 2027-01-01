@@ -3,6 +3,7 @@
 - An earlier copy of your own mailbox, from a backup or given back by a cloud folder, opens as before, but what waits in it isn't sent again by itself: some of it may have gone already, so MailCraft asks. So it does for a copy of the mailbox file in another place. A copy made with Save Mailbox As opens like a file from elsewhere: its servers are confirmed first, and its rules are off until you turn them on.
 - If you use one mailbox file on two computers, or go back to an earlier MailCraft for a while, MailCraft asks once about what waits, in one question, and you can say that all of it is yours. Rules you had here already stay on; new ones are a question of their own. While changes to mail wait, new ones you make to that mailbox's mail wait with them.
 - A mailbox named with `--mailbox` that MailCraft didn't save last is asked about too, and so is any in a run with `MAILCRAFT_NO_PREFS`, each time.
+- An agent always asks you before it sends a message that was held for this reason, or runs rules that are off for it, also when you let it send mail without asking.
 - A script that runs `sync.sendHeldChanges` or `sync.useFileRules` has to say what it looked at (`seen`, which `{"show": true}` answers).
 - MailCraft 0.19.0 and earlier know nothing of this: a mailbox with changes still held that you open there sends them, and forgets that they were held. Messages held in the Outbox stay held there too.
 - The switch of an account to Microsoft Graph waits until you have answered for the changes that came with a mailbox file.

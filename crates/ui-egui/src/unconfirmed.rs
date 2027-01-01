@@ -290,7 +290,7 @@ fn act_said(act: HeldAct) -> &'static str {
 
 /// A held change as the question lists it: what it is about, what becomes of it, where it goes and
 /// on whose account; then everybody who may be written to, and with what. A rule says what it does.
-fn change_item(mb: &Mailbox, paths: &mut HashMap<Id, String>, change: &HeldChange, twelve: bool) -> ListItem {
+fn change_item(mb: &Mailbox, servers: &HashMap<Id, String>, paths: &mut HashMap<Id, String>, change: &HeldChange, twelve: bool) -> ListItem {
     let kind = match change.kind {
         HeldKind::Event => tl!("Event"),
         HeldKind::Contact => tl!("Contact"),
@@ -311,9 +311,7 @@ fn change_item(mb: &Mailbox, paths: &mut HashMap<Id, String>, change: &HeldChang
         let path = paths.entry(change.into).or_insert_with(|| listed(&mb.folder_path(change.into)));
         what = crate::i18n::fmt(tl!("{item}, into {folder}"), &[("item", &what), ("folder", path)]);
     }
-    if let Some(a) = mb.account(change.account) {
-        what = on_servers(&what, a);
-    }
+    what = on_servers(&what, change.account, servers);
     let rule = mb.rules.iter().find(|r| change.kind == HeldKind::Rule && r.id == change.id);
     let mut more: Vec<String> = rule.map(|r| rule_said(mb, r)).into_iter().collect();
     if let Some(e) = change.event.as_ref().filter(|_| !change.to.is_empty() || !change.deletes()) {
@@ -357,9 +355,23 @@ fn and_more(n: usize) -> String {
     tln!(n, "and {n} more", "and {n} more").to_string()
 }
 
-/// `item`, and the account it is of with the servers that account connects to.
-fn on_servers(item: &str, a: &Account) -> String {
-    crate::i18n::fmt(tl!("{item} - {account}"), &[("item", item), ("account", &line(a))])
+/// What an account connects to ([`line`]), its address and its servers cut: for the lines of a list, which
+/// has many of one account, and for the bar. (Confirm Servers shows all of it.)
+fn brief(a: &Account) -> String {
+    listed(&format!("{} ({})", short(&a.email), short(&mailcraft_engine::cmd::account::connects_text(a))))
+}
+
+/// [`brief`] of every account, worked out once.
+fn briefly(mb: &Mailbox) -> HashMap<Id, String> {
+    mb.accounts.iter().map(|a| (a.id, brief(a))).collect()
+}
+
+/// `item`, and the account it is of with the servers that account connects to ([`briefly`]).
+fn on_servers(item: &str, account: Id, servers: &HashMap<Id, String>) -> String {
+    match servers.get(&account) {
+        Some(a) => crate::i18n::fmt(tl!("{item} - {account}"), &[("item", item), ("account", a)]),
+        None => item.to_string(),
+    }
 }
 
 /// The first of `items`, and how many more there are, `more` not among them counted in.
@@ -376,7 +388,7 @@ fn first_of(items: impl Iterator<Item = ListItem>, more: usize) -> Vec<ListItem>
 /// `item`, and the account it is of.
 fn on_account(item: &str, a: &Account) -> String {
     let who = if a.email.trim().is_empty() { &a.name } else { &a.email };
-    crate::i18n::fmt(tl!("{item} - {account}"), &[("item", item), ("account", who)])
+    crate::i18n::fmt(tl!("{item} - {account}"), &[("item", item), ("account", &short(who))])
 }
 
 /// What a rule does, in words, and that it does more than can be shown.
@@ -386,11 +398,11 @@ fn rule_said(mb: &Mailbox, rule: &Rule) -> String {
 }
 
 /// The messages held in an Outbox, as the question lists them: to whom each goes.
-fn mail_group(mb: &Mailbox) -> ListGroup {
+fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>) -> ListGroup {
     let items = held_mail(mb).into_iter().filter_map(|id| mb.message(id)).map(|m| {
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
         let subject = short(subject);
-        let what = mb.account(m.account).map_or_else(|| subject.clone(), |a| on_servers(&subject, a));
+        let what = on_servers(&subject, m.account, servers);
         let mut all = m.to.iter().chain(&m.cc).chain(&m.bcc).map(|a| short(&a.email));
         let mut to = all.by_ref().take(PEOPLE).collect::<Vec<_>>().join(", ");
         let more = all.count();
@@ -423,9 +435,11 @@ fn sorting_groups(mb: &Mailbox) -> Vec<ListGroup> {
     groups
 }
 
-/// What an account connects to, in a line.
+/// What an account connects to, in a line, as the servers are confirmed: cleaned as every text of a file
+/// is ([`listed`]), and never cut, so that no long address or server hides one that comes after it.
 fn line(a: &Account) -> String {
-    listed(&format!("{} ({})", a.email, mailcraft_engine::cmd::account::connects_text(a)))
+    let all = format!("{} ({})", a.email, mailcraft_engine::cmd::account::connects_text(a));
+    mailcraft_names::incoming(&all, usize::MAX).unwrap_or_default()
 }
 
 impl MailApp {
@@ -620,15 +634,27 @@ impl MailApp {
         theirs
     }
 
+    /// The refusal of command `id` when it would let go of something that came with a mailbox file
+    /// (`from_file::lets_go`: Send Again, Send of a draft held in the Outbox, Run Rules Now) and isn't the
+    /// owner's by hand, as for the questions ([`Self::owners_yes`]).
+    pub(crate) fn kept_from_going(&mut self, id: &str, params: &Value) -> Option<String> {
+        if crate::mailbox_encryption::by_owner(self) || !mailcraft_engine::cmd::from_file::lets_go(&self.session, id, params) {
+            return None;
+        }
+        let said = tl!("Only you can let this go, by hand in the window").to_string();
+        self.status(said.clone());
+        Some(said)
+    }
+
     /// What the owner is asked before the changes that came with a mailbox file go: every one of
     /// them, as many as can be looked at and how many more, what each rule does and who may be written
     /// to. All of it is the file's own text. In the owner's own mailbox its Outbox is in it too.
     pub(crate) fn send_held_changes_question(&self) -> Question {
         let (mb, one, twelve) = (&self.session.mailbox, self.waits_as_one(), self.session.prefs.twelve_hour);
-        let why = mb.from_file.why;
+        let (why, servers) = (mb.from_file.why, briefly(mb));
         let mut groups: Vec<ListGroup> = Vec::new();
         if one {
-            groups.push(mail_group(mb));
+            groups.push(mail_group(mb, &servers));
         }
         let mut paths = HashMap::new();
         for (group, changes, more) in mb.held_groups() {
@@ -640,7 +666,7 @@ impl MailApp {
                 HeldGroup::Moves => tl!("Moved on the server"),
                 HeldGroup::Changes => tl!("Changed on the server"),
             };
-            let items = changes.iter().map(|change| change_item(mb, &mut paths, change, twelve));
+            let items = changes.iter().map(|change| change_item(mb, &servers, &mut paths, change, twelve));
             groups.push(ListGroup { heading: heading.to_string(), items: first_of(items, more) });
         }
         groups.retain(|g| !g.items.is_empty());
@@ -793,7 +819,8 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
         changes_bar(app, ui);
         return;
     }
-    let servers: String = app.account_servers().join("; ");
+    let with_servers = app.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server());
+    let servers = with_servers.take(20).map(brief).collect::<Vec<_>>().join("; ");
     let servers = if servers.chars().count() > 110 { format!("{}…", servers.chars().take(110).collect::<String>()) } else { servers };
     let said = format!("{} {servers}", app.held_back_because());
     crate::updates::bar(app, ui, "unconfirmed_servers", &said, &[("confirmServers", tl!("Confirm servers"), true)], |app, _| {

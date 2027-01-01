@@ -15427,6 +15427,12 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr "Bunu yalnızca siz, Dosya › Bilgi bölümünde tıklayarak yapabilirsiniz: bir betik veya aracı için asla yapılmaz"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "Bunu yalnızca siz, pencerede elle serbest bırakabilirsiniz"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"

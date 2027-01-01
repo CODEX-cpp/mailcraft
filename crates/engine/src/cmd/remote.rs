@@ -1271,7 +1271,7 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
 /// Why a noted change no longer hangs together with the mailbox, when it doesn't: only one that
 /// does is sent. (A file from elsewhere could otherwise have the server told anything.) One that
 /// doesn't is given up, with a word to the owner ([`tidy_changes`]).
-fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) -> Option<&'static str> {
+fn unfit(mailbox: &Mailbox, change: &EventChange, here: &Here) -> Option<&'static str> {
     if mailbox.account(change.account).is_none() {
         return Some(NO_ACCOUNT);
     }
@@ -1282,7 +1282,7 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         return Some(NOT_FORWARDED_THERE);
     }
     // Mail goes to nobody the owner didn't say yes to.
-    if !permitted(mailbox, change) {
+    if !permitted(mailbox, change, here) {
         return Some(NOT_SAID);
     }
     let named = |name: &str| !name.is_empty() && clean_key(name) == name;
@@ -1292,7 +1292,7 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         if change.occurrence == 0 || clean_key(&change.series) != change.series {
             return Some(NO_NAME);
         }
-        let series = || mailbox.events.values().any(|event| event.origin.account == change.account && event.origin.id == change.series);
+        let series = || here.contains_key(&(change.account, change.series.as_str()));
         return match change.kind {
             EventChangeKind::Update => match mailbox.event(change.event).filter(of_account) {
                 None => Some(NO_EVENT),
@@ -1323,7 +1323,7 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         EventChangeKind::Delete => {
             // The event it deletes is one that was here, and isn't any more.
             let was_here = change.base.as_deref().is_none_or(|base| base.origin.id == change.remote && base.origin.account == change.account);
-            match (was_here, here.contains(&(change.account, change.remote.as_str()))) {
+            match (was_here, here.contains_key(&(change.account, change.remote.as_str()))) {
                 (false, _) => Some(NOT_ITS_OWN),
                 (true, true) => Some(STILL_HERE),
                 (true, false) => None,
@@ -1333,7 +1333,7 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         EventChangeKind::Respond => {
             // An answer to somebody else's meeting: one that was declined is gone here, as one
             // that was deleted is; any other is here.
-            match (change.response, here.contains(&(change.account, change.remote.as_str()))) {
+            match (change.response, here.contains_key(&(change.account, change.remote.as_str()))) {
                 (Response::None, _) => Some(NO_NAME),
                 // (A calendar server keeps a declined meeting, and so does the calendar here, #209.)
                 (Response::Declined, true) if mailbox.event(change.event).is_some_and(|e| super::dav_answers::on_calendar_server(mailbox, e)) => None,
@@ -1345,13 +1345,13 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         }
         // A meeting that is here and that the server has, sent on to people with addresses.
         EventChangeKind::Forward if !named(&change.remote) || change.to.is_empty() || change.token.is_empty() => Some(NO_NAME),
-        EventChangeKind::Forward if here.contains(&(change.account, change.remote.as_str())) => None,
+        EventChangeKind::Forward if here.contains_key(&(change.account, change.remote.as_str())) => None,
         EventChangeKind::Forward => Some(NO_EVENT),
     }
 }
 
 /// Whether a noted change still hangs together with the mailbox ([`unfit`]).
-fn holds(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) -> bool {
+fn holds(mailbox: &Mailbox, change: &EventChange, here: &Here) -> bool {
     unfit(mailbox, change, here).is_none()
 }
 
@@ -1395,11 +1395,10 @@ pub fn held_for_rights(mailbox: &Mailbox, account: Id) -> Vec<(Id, String, usize
 /// Whether a noted change may go to its server as far as mail is concerned: one that makes the
 /// server write to other people (invitations, updates, a cancellation) only with the owner's
 /// yes ([`EventChange::send`]). Whatever a mailbox file says, nobody is written to without it.
-fn permitted(mailbox: &Mailbox, change: &EventChange) -> bool {
+fn permitted(mailbox: &Mailbox, change: &EventChange, here: &Here) -> bool {
     if change.send {
         return true;
     }
-    let meeting = |event: &Event| !event.origin.guest && !event.attendees.is_empty();
     let now = mailbox.event(change.event).filter(|event| event.origin.account == change.account);
     match change.kind {
         EventChangeKind::Create => !now.is_some_and(meeting),
@@ -1411,9 +1410,7 @@ fn permitted(mailbox: &Mailbox, change: &EventChange) -> bool {
         // A deletion without a word of who was invited (a file from elsewhere) says nothing
         // either way: it is the owner's own copy that goes. One of an occurrence is asked about
         // through its series.
-        EventChangeKind::Delete if change.of_occurrence() => {
-            !mailbox.events.values().any(|event| event.origin.account == change.account && event.origin.id == change.series && meeting(event))
-        }
+        EventChangeKind::Delete if change.of_occurrence() => here.get(&(change.account, change.series.as_str())) != Some(&true),
         EventChangeKind::Delete => !change.base.as_deref().is_some_and(meeting),
         // An answer tells the organizer only when it says so, which is `send` itself. One that
         // proposes another time is mail to the organizer whatever else it says.
@@ -1423,14 +1420,27 @@ fn permitted(mailbox: &Mailbox, change: &EventChange) -> bool {
     }
 }
 
-/// What the mailbox has of each server's events, by account and by what the server calls them:
-/// for [`holds`]. Nothing is listed when no deletion waits (nothing would ask).
-fn events_here(mailbox: &Mailbox) -> HashSet<(Id, &str)> {
+/// Whether `event` is a meeting the owner called, whose people its server writes to.
+fn meeting(event: &Event) -> bool {
+    !event.origin.guest && !event.attendees.is_empty()
+}
+
+/// Each server's events here, by account and by what the server calls them, and whether it is a
+/// [`meeting`].
+type Here<'a> = HashMap<(Id, &'a str), bool>;
+
+/// What the mailbox has of each server's events: for [`holds`]. Nothing is listed when no deletion
+/// waits (nothing would ask).
+fn events_here(mailbox: &Mailbox) -> Here<'_> {
     let asks = |change: &EventChange| matches!(change.kind, EventChangeKind::Delete | EventChangeKind::Respond | EventChangeKind::Forward);
     if !mailbox.event_changes.iter().any(asks) {
-        return HashSet::new();
+        return HashMap::new();
     }
-    mailbox.events.values().filter(|event| !event.origin.id.is_empty()).map(|event| (event.origin.account, event.origin.id.as_str())).collect()
+    let mut here = HashMap::new();
+    for event in mailbox.events.values().filter(|event| !event.origin.id.is_empty()) {
+        *here.entry((event.origin.account, event.origin.id.as_str())).or_insert(false) |= meeting(event);
+    }
+    here
 }
 
 /// Give up the noted changes that no longer hang together with the mailbox (their event is gone,
@@ -1461,6 +1471,11 @@ pub(super) fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
         let here = events_here(mailbox);
         let mut seen: HashSet<(Id, &str, Id, &str, Timestamp)> = HashSet::new();
         for change in &mailbox.event_changes {
+            // (One that came with a file is looked at once the owner lets it go.)
+            if from_file(mailbox, change) && mailbox.account(change.account).is_some() {
+                kept.push(change.clone());
+                continue;
+            }
             let why = unfit(mailbox, change, &here).or_else(|| (!seen.insert(about(change))).then_some(SAID_TWICE));
             match why {
                 Some(reason) => given_up.push((change.clone(), reason)),
@@ -1612,7 +1627,10 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str, th
         (NO_EVENT | NO_SERIES, _) => format!("A change to {name} was not sent: it is no longer in the calendar."),
         _ => "A calendar change that was waiting to be sent no longer matched the calendar. It was not sent.".to_string(),
     };
-    log::warn!("calendar: a waiting change was given up without being sent ({:?}): {reason}", change.kind);
+    // (Of many, the caller says so once.)
+    if there.is_none() {
+        log::warn!("calendar: a waiting change was given up without being sent ({:?}): {reason}", change.kind);
+    }
     Dropped { account: change.account, kind: change.kind, reason, message }
 }
 
@@ -1667,8 +1685,8 @@ pub fn events_waiting(s: &Session, account: Id) -> EventsWaiting {
         .mailbox
         .event_changes
         .iter()
-        .filter(|change| change.account == account && holds(&s.mailbox, change, &here) && !lacks_rights(&s.mailbox, change))
-        .filter(|change| !about_dav(&s.mailbox, change) && !from_file(&s.mailbox, change))
+        .filter(|change| change.account == account && !from_file(&s.mailbox, change) && !about_dav(&s.mailbox, change))
+        .filter(|change| holds(&s.mailbox, change, &here) && !lacks_rights(&s.mailbox, change))
     {
         waiting.total += 1;
         // (The end of a move waits for the copy to be seen on the server, for a while.)
@@ -1696,8 +1714,8 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
     for change in mailbox
         .event_changes
         .iter()
-        .filter(|change| change.account == account && change.retry_at <= now && holds(mailbox, change, &here) && !lacks_rights(mailbox, change))
-        .filter(|change| !about_dav(mailbox, change) && !from_file(mailbox, change))
+        .filter(|change| change.account == account && change.retry_at <= now && !from_file(mailbox, change) && !about_dav(mailbox, change))
+        .filter(|change| holds(mailbox, change, &here) && !lacks_rights(mailbox, change))
     {
         if ops.len() >= MAX_EVENT_OPS {
             break;
@@ -2910,7 +2928,7 @@ fn updated(
                             base: Some(Box::new(sent.clone())),
                             ..Default::default()
                         };
-                        if permitted(mailbox, &back) {
+                        if permitted(mailbox, &back, &Here::new()) {
                             mailbox.event_changes.push(back);
                         } else if let Ok(here) = mailbox.event_mut(event.id) {
                             // Taking it back there would be a second update in the mail of

@@ -3691,6 +3691,10 @@ impl MailApp {
         if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
             return Err(refused);
         }
+        // Nor does it let go of what came with a mailbox file, by whichever button, menu or key.
+        if let Some(refused) = self.kept_from_going(id, &params) {
+            return Err(refused);
+        }
         // Send with Encrypt on and a recipient with no Public key stops, naming them: Send
         // unencrypted, Remove or Cancel (#30 R18). The owner's press only; the engine refuses it for
         // everybody else.

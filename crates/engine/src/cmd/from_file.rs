@@ -6,7 +6,7 @@
 
 use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, MAX_CONTACT_CHANGES};
 use mailcraft_model::remote::{EventChange, MAX_EVENT_CHANGES, MAX_EVENT_CHECKS, MAX_FORWARD};
-use mailcraft_model::{CameFrom, FolderKind, Id, Keep, Mailbox, Message, Origin};
+use mailcraft_model::{CameFrom, FolderKind, Id, Keep, MAX_RULE_GONE, MAX_TASK_GONE, Mailbox, Message, Origin};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hasher;
@@ -27,11 +27,6 @@ pub const DRAFT_CAME_WITH_FILE: &str = "It came with a mailbox opened from a fil
 /// one left it: nothing of it is somebody else's.
 pub const WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it";
 pub const DRAFT_WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it";
-
-/// The most deletions of items that are gone here that a mailbox from a file keeps waiting, and the
-/// most copies and moves of its mail.
-const MAX_GONE: usize = 5_000;
-const MAX_QUEUED: usize = 100_000;
 
 /// What of a mailbox file somebody else wrote last is known to be this installation's own word
 /// (`store::own::known`).
@@ -67,7 +62,8 @@ pub struct Came {
 /// owner says so. Done as it is read, before anything acts on it or saves it, whether or not it has
 /// a server account yet. What is `known` stays as it is.
 pub fn hold(mb: &mut Mailbox, known: Known) -> Came {
-    let left_out = cap(mb);
+    // (With what an opening before this one left out, and nobody was told of yet.)
+    let left_out = mb.from_file.left_out.saturating_add(cap(mb));
     let (changes, off) = (mb.held_count(), mb.from_file.rules_off);
     // One an earlier run handed to a server and heard nothing back about may have gone: it is
     // held as that (AU3-26), which says more than that it came with the file.
@@ -99,23 +95,24 @@ pub fn hold(mb: &mut Mailbox, known: Known) -> Came {
     Came { mail: waiting.len(), changes: now.saturating_sub(changes), rules: mb.from_file.rules_off && !off }
 }
 
-/// What `mb` has waiting beyond what a mailbox keeps of it, which a run would leave out too, goes
-/// before anything is worked out of it: how much that was. It is queued work alone; an event, a contact
-/// or a message it was about stays, as the owner would have it by not sending the change.
+/// What `mb` has waiting beyond what MailCraft itself ever keeps of it goes before anything is worked
+/// out of it: how much that was. It is queued work alone; an event or a contact it was about stays, as
+/// the owner would have it by not sending the change. (The copies and moves of its mail have no such
+/// limit, and the owner's own may be any number: they are all held, each once.)
 fn cap(mb: &mut Mailbox) -> usize {
     fn over<T>(list: &mut Vec<T>, most: usize) -> Vec<T> {
         if list.len() > most { list.split_off(most) } else { Vec::new() }
     }
     let (events, contacts) = (over(&mut mb.event_changes, MAX_EVENT_CHANGES), over(&mut mb.contact_changes, MAX_CONTACT_CHANGES));
-    let queued = over(&mut mb.queued, MAX_QUEUED);
-    let gone = over(&mut mb.event_checks, MAX_EVENT_CHECKS).len() + over(&mut mb.task_gone, MAX_GONE).len() + over(&mut mb.rule_gone, MAX_GONE).len();
-    let mut left_out = events.len().saturating_add(contacts.len()).saturating_add(queued.len()).saturating_add(gone);
+    let gone = over(&mut mb.event_checks, MAX_EVENT_CHECKS).len()
+        + over(&mut mb.task_gone, MAX_TASK_GONE).len()
+        + over(&mut mb.rule_gone, MAX_RULE_GONE).len();
+    let mut left_out = events.len().saturating_add(contacts.len()).saturating_add(gone);
     for change in &mut mb.event_changes {
         left_out = left_out.saturating_add(over(&mut change.to, MAX_FORWARD).len());
     }
     drop_events(mb, &events);
     drop_contacts(mb, contacts);
-    mb.drop_queued(queued);
     left_out
 }
 
@@ -152,8 +149,25 @@ fn outboxes(mailbox: &Mailbox) -> HashSet<Id> {
 
 /// The messages held because they came with a mailbox file.
 pub fn held_mail(mailbox: &Mailbox) -> Vec<Id> {
-    let ours = |m: &&std::sync::Arc<Message>| [CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, WAITED, DRAFT_WAITED].contains(&m.held.as_str());
-    mailbox.messages.values().filter(ours).map(|m| m.id).collect()
+    mailbox.messages.values().filter(|m| is_held(m)).map(|m| m.id).collect()
+}
+
+fn is_held(m: &Message) -> bool {
+    [CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, WAITED, DRAFT_WAITED].contains(&m.held.as_str())
+}
+
+/// Whether command `id` lets go of something that came with a mailbox file, one thing at a time beside
+/// the owner's answers for all of it: it sends a message held for that, or runs rules that are off for
+/// it. That is the owner's to do: never input from the control channel, and an agent's only when the
+/// owner says yes to it there and then.
+pub fn lets_go(s: &Session, id: &str, params: &Value) -> bool {
+    let held = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).is_some_and(is_held);
+    match id {
+        "mail.sendAgain" => held(p::message_strict(params).ok().flatten().or(s.reading())),
+        "compose.send" | "compose.sendLater" => held(s.compose_named(params).and_then(|c| c.draft)),
+        "rules.run" => s.mailbox.from_file.rules_off,
+        _ => false,
+    }
 }
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -318,6 +332,7 @@ fn drop_events(mb: &mut Mailbox, changes: &[EventChange]) {
     if changes.is_empty() {
         return;
     }
+    log::warn!("calendar: {} waiting changes that came with a mailbox file were given up without being sent", changes.len());
     // (Looked up, not looked for: a file may have any number of each.)
     let mut there: HashMap<(Id, String), Id> = mb.events.values().rev().map(|e| ((e.origin.account, e.origin.id.clone()), e.id)).collect();
     // (The last first: the event ends as it was before the first of them.)

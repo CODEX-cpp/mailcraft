@@ -44,15 +44,16 @@ fn many_people() -> Mailbox {
     mb
 }
 
-/// Long names named many times, and more queued than a mailbox keeps.
+/// More copies than are left to the eye, each of which the owner may have made.
+const COPIES: usize = 100_050;
+
+/// Long names named many times, by any number of copies, and more changes than a mailbox keeps.
 fn many_names() -> Mailbox {
     let (mut mb, account) = account();
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
     let long = "name ".repeat(200_000);
     let copy = mb.add_message(Message { folder: inbox, account, subject: long.clone(), ..Default::default() }).unwrap();
-    mb.queued = (0..super::MAX_QUEUED + 50)
-        .map(|n| Queued::CopyMessage { account, id: format!("m{n}"), to: "f".into(), copy, marker: String::new() })
-        .collect();
+    mb.queued = (0..COPIES).map(|n| Queued::CopyMessage { account, id: format!("m{n}"), to: "f".into(), copy, marker: String::new() }).collect();
     let folder = mb.ensure_main_contact_folder(account).unwrap();
     let contact = mb.add_contact(mailcraft_model::Contact { display_name: long, folder, ..Default::default() });
     mb.contact_changes = vec![ContactChange { account, contact, folder, kind: ContactChangeKind::Create, ..Default::default() }; 5_000];
@@ -80,7 +81,7 @@ fn opens(path: &Path) {
     let names = path.to_string_lossy().contains("names");
     let (held, people, left_out) = (s.mailbox.held_count(), s.mailbox.events.values().map(|e| e.attendees.len()).max(), s.mailbox.from_file.left_out);
     if names {
-        assert_eq!((held, left_out), (super::MAX_QUEUED + 5_000 + MAX_EVENT_CHANGES, 50 + 7_000));
+        assert_eq!((held, left_out), (COPIES + 5_000 + MAX_EVENT_CHANGES, 7_000));
         assert!(s.mailbox.events.values().any(|e| e.title == "Kept") && s.mailbox.messages.len() == 2, "nothing the owner sees is gone");
     } else {
         assert_eq!((held, people, left_out), (MAX_EVENT_CHANGES, Some(PEOPLE), 0));
@@ -130,4 +131,37 @@ fn a_file_with_very_many_changes_opens_in_little_memory() {
         assert!(begun.elapsed().as_secs() < 240, "{}: {:?}", path.display(), begun.elapsed());
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Changes that wait for the owner cost nothing before they are let go, and those let go are looked up
+/// among the events, not looked for, however many there are.
+#[test]
+fn many_changes_of_days_and_of_a_large_meeting_are_settled_at_once() {
+    use crate::cmd::remote::{events_waiting, settle_changes};
+    let quick = |what: &str, s: &mut Session, account: Id| {
+        let begun = std::time::Instant::now();
+        let dropped = settle_changes(s).len();
+        let waiting = events_waiting(s, account).total;
+        assert!(begun.elapsed().as_secs() < 10, "{what}: {:?}", begun.elapsed());
+        (dropped, waiting, s.mailbox.event_changes.len())
+    };
+    // (Nobody said to write to the people: each is given up once it is looked at.)
+    let mut mb = many_people();
+    let account = mb.event_changes[0].account;
+    let base = mb.events.values().find(|e| e.title == "All").map(|e| Event { attendees: Vec::new(), ..Event::clone(e) });
+    for change in &mut mb.event_changes {
+        (change.send, change.base) = (false, base.clone().map(Box::new));
+    }
+    mb.hold_changes_from_file(false, CameFrom::Elsewhere);
+    assert_eq!(quick("held", &mut Session::new(mb), account), (0, 0, MAX_EVENT_CHANGES));
+
+    let (mut mb, account) = self::account();
+    for n in 0..250_000 {
+        let origin = Origin { account, id: format!("e{n}"), ..Default::default() };
+        mb.add_event(Event { title: "One".into(), origin, ..Default::default() }).unwrap();
+    }
+    let day =
+        |n: usize| EventChange { account, kind: EventChangeKind::Delete, series: "e249999".into(), occurrence: 1 + n as i64, ..Default::default() };
+    mb.event_changes = (0..MAX_EVENT_CHANGES).map(day).collect();
+    assert_eq!(quick("let go", &mut Session::new(mb), account), (0, MAX_EVENT_CHANGES, MAX_EVENT_CHANGES));
 }

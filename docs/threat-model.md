@@ -688,14 +688,17 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
   sends or discards them (`sync.sendHeldChanges`, which an agent never runs, and a script only with the
   word for what it was shown). The question's buttons take no input from the control channel, whatever an
-  agent was allowed. What the file claims of a server and a later run would act on is taken
+  agent was allowed; nor does Send Again on one of its messages, Send of a draft of it in the Outbox, or
+  Run Rules Now while its rules are off, which an agent's own call asks the owner about each time. What the file claims of a server and a later run would act on is taken
   back. Changes the owner makes to that mailbox's mail while the switch is on wait with them; mail they
   send from it goes as ever.
 - The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
   owner has seen them and turned them on (`sync.useFileRules`, never an agent's), unless they are as last
   saved here. In a file without a server account too: one may be added.
 - A file may name any number of changes of any number of people. Holding them costs what the file is large:
-  they are counted, not copied, and those beyond the most a mailbox keeps waiting are left out and said.
+  they are counted, not copied, and those beyond the most MailCraft itself keeps waiting are left out and
+  said (copies and moves of mail have no such limit, and are all held). They are settled against the
+  mailbox once the owner lets them go, not before.
 - At the first start after the update that began to keep notes, the mailbox in its own place is taken for the
   owner's: its rules go on, what waits in it is asked about once. One named on the command line is not.
 - Who can write this installation's settings folder can make a file pass for its own; that is the owner's

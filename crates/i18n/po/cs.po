@@ -15449,6 +15449,12 @@ msgid "Only you can do this, with a click in File › Info: it is never done for
 msgstr "Můžete to udělat jen vy, kliknutím v Soubor › Informace: pro skript ani agenta se to nikdy neprovede"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "Nechat to odejít můžete jen vy, ručně v okně"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"
