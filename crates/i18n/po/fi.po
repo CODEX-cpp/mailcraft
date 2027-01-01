@@ -2254,6 +2254,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Sovellustunnus koostuu kirjaimista, numeroista, pisteistä ja viivoista"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Omassa ikkunassaan olevassa tapaamisessa on tallentamattomia muutoksia. Tallenna tai sulje se ensin ja avaa sitten toinen postilaatikko."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -2354,7 +2360,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Toinen MailCraft-välilehti hallinnoi tähän selaimeen tallennettua postilaatikkoa, tai sitä ei vielä tiedetä: toista postilaatikkoa ei tallennettu tänne. Kun tällä välilehdellä on lupa, vain Korvaa tallennettu postilaatikko kirjoittaa sen tallennetun päälle pysyvästi."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Toinen postilaatikko avattiin sillä välin, joten mitään ei muutettu. Aloita alusta haluamallesi postilaatikolle."
@@ -22254,6 +22260,12 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Tilin palvelin luo sen, kun kokous lähetetään; liittymislinkki palautuu sen mukana."
 
 #. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Tilin asetukset muuttuivat salasanan kysymisen jälkeen: mitään ei lähetetty. Valitse Lähetä/vastaanota, niin sitä kysytään uudelleen."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
@@ -24490,6 +24502,12 @@ msgstr "Palvelimella olevat kopiot säilyvät ennallaan, eikä palvelimelle läh
 #, fuzzy
 msgid "The server's name"
 msgstr "Palvelimen nimi"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Palvelimen asetukset muuttuivat salasanan kysymisen jälkeen: mitään ei lähetetty. Anna se uudelleen kohdassa Tiedosto › Tiedot."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

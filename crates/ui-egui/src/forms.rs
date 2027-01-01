@@ -2373,9 +2373,7 @@ mod event {
                 // And it doesn't take the day up.
                 show_as: p.get("showAs").and_then(Value::as_str).and_then(ShowAs::parse).unwrap_or(if all_day { ShowAs::Free } else { ShowAs::Busy }),
                 // The calendar being worked in, unless another is named.
-                calendar: p
-                    .get("calendar")
-                    .and_then(Value::as_u64)
+                calendar: mailcraft_engine::p::u64(p, "calendar")
                     .filter(|c| s.mailbox.calendar(*c).is_some())
                     .unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(s)),
                 categories: p
@@ -4172,7 +4170,7 @@ mod contact {
 
         /// The form for an existing contact: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<ContactForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.contact)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.contact)?;
             let c = s.mailbox.contact(id)?;
             let rows = |list: &[Labeled], label: &str| if list.is_empty() { vec![Labeled::new(label, "")] } else { list.to_vec() };
             let mut f = ContactForm {
@@ -4573,7 +4571,7 @@ mod task {
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             (f.title, f.due, f.start, f.notes) = (text("title"), text("due"), text("start"), text("notes"));
             f.importance = p.get("importance").and_then(Value::as_str).and_then(Importance::parse).unwrap_or_default();
-            f.place = p.get("account").and_then(Value::as_u64).or_else(|| tasks::new_task_place(s));
+            f.place = mailcraft_engine::p::u64(p, "account").or_else(|| tasks::new_task_place(s));
             f.opened_place = f.place;
             f.followed = Date::parse_iso(&f.due);
             f.opened = f.fields();
@@ -4582,7 +4580,7 @@ mod task {
 
         /// The form for an existing task: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<TaskForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.task)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.task)?;
             let t = s.mailbox.task(id)?;
             let reminder = t.reminder.map(|r| s.local(r));
             let mut f = TaskForm {
@@ -5038,7 +5036,7 @@ mod categories {
         pub fn new(s: &Session, params: &Value) -> Option<CategoriesForm> {
             let named = match params.get("account") {
                 None | Some(Value::Null) => None,
-                Some(a) if a.as_u64() == Some(0) => Some(0),
+                Some(a) if mailcraft_engine::p::whole(a) == Some(0) => Some(0),
                 Some(_) => Some(mailcraft_engine::cmd::category::list_account(s, params).ok()?),
             };
             let account = named
@@ -6459,12 +6457,12 @@ pub(crate) mod rules {
             f.reset();
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
-            if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
-                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
-            } else if let Some(message) = params.get("message").and_then(Value::as_u64) {
+            if let Some(folder) = mailcraft_engine::p::u64(params, "folder") {
+                f.fill_from_message(s, folder, mailcraft_engine::p::u64(params, "id").or(s.reading()));
+            } else if let Some(message) = mailcraft_engine::p::u64(params, "message") {
                 f.offer_from_message(s, message);
             }
-            if let Some(edit_id) = params.get("edit").and_then(Value::as_u64) {
+            if let Some(edit_id) = mailcraft_engine::p::u64(params, "edit") {
                 f.edit(&s.mailbox, edit_id);
             }
             f
@@ -6921,7 +6919,7 @@ pub(crate) mod rules {
             }
             // Delete Rule asks first, over the lists: only the question's Delete deletes.
             if let Some(("rules.remove", params)) = &run {
-                self.deleting = params.get("id").and_then(Value::as_u64);
+                self.deleting = mailcraft_engine::p::u64(params, "id");
                 run = None;
             }
             match self.deleting.filter(|_| !self.open).map(|id| (id, Self::delete_question(app, ui.ctx(), id))) {

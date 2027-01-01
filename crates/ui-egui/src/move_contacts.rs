@@ -56,7 +56,8 @@ impl MoveContacts {
     /// For the contacts `params` names (`ids`), else those picked together in the list, else the
     /// selected one; none when there is nobody to move.
     pub fn open(app: &MailApp, params: &Value) -> Option<MoveContacts> {
-        let named: Vec<Id> = params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        let named: Vec<Id> =
+            params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(mailcraft_engine::p::whole).collect()).unwrap_or_default();
         let ids = if !named.is_empty() {
             named
         } else if app.people_picked.len() >= 2 {

@@ -2170,6 +2170,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Eine Anwendungs-ID besteht aus Buchstaben, Ziffern, Punkten und Bindestrichen"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Ein Termin in einem eigenen Fenster enthält nicht gespeicherte Änderungen. Speichern oder schließen Sie ihn zuerst, und öffnen Sie dann das andere Postfach."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "Bei einem als privat gekennzeichneten Termin wird nur angezeigt, dass Sie beschäftigt sind. Es werden keine eingeladenen Personen namentlich genannt."
@@ -2266,7 +2272,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Ein anderer MailCraft-Tab verwaltet das in diesem Browser gespeicherte Postfach, oder das steht noch nicht fest: Das andere Postfach wird hier nicht gespeichert. Sobald dieser Tab es darf, überschreibt nur Gespeichertes Postfach ersetzen das gespeicherte endgültig damit."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Inzwischen wurde ein anderes Postfach geöffnet, daher wurde nichts geändert. Beginnen Sie für das gewünschte Postfach noch einmal."
@@ -21227,6 +21233,12 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Der Server des Kontos erstellt sie, wenn die Besprechung gesendet wird; der Teilnahmelink kommt damit zurück."
 
 #. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Die Einstellungen des Kontos haben sich geändert, seit nach dem Kennwort gefragt wurde: Es wurde nichts gesendet. Klicken Sie auf Senden/Empfangen, um erneut gefragt zu werden."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
@@ -23375,6 +23387,12 @@ msgstr "Die Kopien auf dem Server bleiben unverändert, und es wird nichts an de
 #, fuzzy
 msgid "The server's name"
 msgstr "Der Name des Servers"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Die Einstellungen des Servers haben sich geändert, seit nach dem Kennwort gefragt wurde: Es wurde nichts gesendet. Geben Sie es unter Datei › Informationen erneut ein."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

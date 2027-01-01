@@ -2254,6 +2254,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Uygulama kimliği yalnızca harf, rakam, nokta ve tireden oluşur"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Kendi penceresinde açık olan bir randevuda kaydedilmemiş değişiklikler var. Önce kaydedin veya kapatın, sonra diğer posta kutusunu açın."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -2354,7 +2360,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Bu tarayıcıda saklanan posta kutusunu başka bir MailCraft sekmesi tutuyor ya da bu henüz bilinmiyor: diğer posta kutusu burada kaydedilmez. Bu sekme tutabilir hale geldiğinde, yalnızca Saklanan Posta Kutusunu Değiştir onu saklananın üzerine kalıcı olarak yazar."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "Bu sırada başka bir posta kutusu açıldı, bu yüzden hiçbir şey değiştirilmedi. İstediğiniz posta kutusu için yeniden başlayın."
@@ -22259,6 +22265,12 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Toplantı gönderildiğinde hesabın sunucusu bunu oluşturur; katılım bağlantısı bununla birlikte geri gelir."
 
 #. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "Parola istendikten sonra hesabın ayarları değişti: hiçbir şey gönderilmedi. Yeniden sorulması için Gönder/Al'a basın."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
@@ -24495,6 +24507,12 @@ msgstr "Sunucudaki kopyalar olduğu gibi kalır ve sunucuya hiçbir şey gönder
 #, fuzzy
 msgid "The server's name"
 msgstr "Sunucunun adı"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Parola istendikten sonra sunucunun ayarları değişti: hiçbir şey gönderilmedi. Dosya › Bilgi bölümünden yeniden girin."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

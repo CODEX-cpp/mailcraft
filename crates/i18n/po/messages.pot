@@ -1869,6 +1869,11 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr ""
@@ -1953,7 +1958,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr ""
 
@@ -18448,6 +18453,11 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
 msgstr ""
@@ -20309,6 +20319,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "The server's name"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
 msgstr ""
 
 #. interface

@@ -4287,11 +4287,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         // (The shared mailbox's and the shared calendars' ids put it too, for the account the mailbox
         // is opened through: the page is that account's.)
         "ui.allowSync" | "ui.allowTasks" | "ui.allowRules" | "ui.allowAutomaticReplies" | "ui.allowSharedSend" | "ui.allowSharedCalendars" => {
-            let Some(account) = params
-                .get("account")
-                .and_then(Value::as_u64)
-                .and_then(|a| s.mailbox.owner_of(a).map(|owner| owner.id).or(Some(a)))
-                .and_then(|a| s.mailbox.account(a))
+            let Some(account) =
+                p::u64(params, "account").and_then(|a| s.mailbox.owner_of(a).map(|owner| owner.id).or(Some(a))).and_then(|a| s.mailbox.account(a))
             else {
                 return "ask for permission to keep an account that isn't there in step with Outlook".to_string();
             };

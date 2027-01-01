@@ -410,9 +410,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         return None;
     }
     let mb = &app.session.mailbox;
-    let account = p
-        .get("account")
-        .and_then(Value::as_u64)
+    let account = mailcraft_engine::p::u64(p, "account")
         .or_else(|| mb.accounts.iter().find(|a| a.on_imap_with_microsoft()).map(|a| a.id))
         .filter(|id| mb.account(*id).is_some_and(|a| a.on_imap_with_microsoft()))
         .ok_or_else(|| tl!("No Microsoft account is kept in step by IMAP").to_string());

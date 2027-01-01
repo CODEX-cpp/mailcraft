@@ -914,13 +914,13 @@ fn stored_unreadable(original: bool) -> (egui_kittest::Harness<'static, MailApp>
     let screen = state.clone();
     let build: Build = Box::new(move |arrival: Arrival| {
         let services = Services {
-            persist: Some(Box::new(move |bytes: &[u8]| {
+            persist: Some(Box::new(move |bytes: &[u8], _: bool| {
                 let mut kept = saved.borrow_mut();
                 kept.saves += 1;
                 kept.stored = Some(bytes.to_vec());
                 Ok(())
             })),
-            replace_stored: Some(Box::new(move |bytes: &[u8], copy: Option<&[u8]>| {
+            replace_stored: Some(Box::new(move |bytes: &[u8], copy: Option<&[u8]>, _: bool| {
                 if now.get() == StoredState::Kept {
                     return Err("kept".into());
                 }
@@ -1471,4 +1471,28 @@ fn an_alias_of_the_mailbox_opened_at_startup_skips_read_ahead_and_claim() {
     assert!(!reads_ahead(&app, &params), "Recent points to the mailbox already open");
     assert_eq!(claim_refused(&app, "file.open", &params), None);
     assert!(asked.lock().unwrap().is_empty());
+}
+
+/// A mailbox read ahead whose opening is refused once the save is done (something was typed
+/// meanwhile) isn't kept in memory: the next open reads the file.
+#[test]
+fn a_mailbox_read_ahead_and_then_refused_is_let_go_of() {
+    let tmp = Temp::new("refused-after-save");
+    let file = tmp.0.join("Archive.mailcraft");
+    mailcraft_engine::store::save(&file, &mailbox(7)).unwrap();
+    mailcraft_engine::store::open_ahead(&file, &OpenProgress::default()).unwrap();
+    let mut h = harness(sample_app(Services::default()));
+    h.state_mut().execute("ui.openWindow", json!({"new": "appointment"})).unwrap();
+    h.run_steps(3);
+    h.event(egui::Event::Text("Walk the route".into()));
+    h.run_steps(3);
+    let opening = h.state().session.openings();
+    h.state_mut().after_save = Some(("file.open".into(), json!({"path": file.to_string_lossy()})));
+    h.run_steps(2);
+    assert!(h.state().after_save.is_none() && h.state().session.openings() == opening, "refused");
+    // The same file to look at, and nothing readable in it: only what was kept could still open.
+    let (len, modified) = std::fs::metadata(&file).map(|m| (m.len() as usize, m.modified().unwrap())).unwrap();
+    std::fs::write(&file, vec![b'x'; len]).unwrap();
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(modified).unwrap();
+    assert!(mailcraft_engine::store::open(&file).is_err(), "it was still in memory");
 }

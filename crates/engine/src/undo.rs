@@ -670,6 +670,8 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
 pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, lang: mailcraft_i18n::Lang) -> (Mailbox, Vec<String>) {
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
+    // Nor is the mailbox's tag another: dismissed reminders and drafts' markers are known by it.
+    out.draft_tag.clone_from(&now.draft_tag);
     servers_word_stays(&mut out, now);
     categories_answer_stays(&mut out.accounts, now);
     dav_sending_stays(&mut out.accounts, now);

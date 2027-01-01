@@ -655,25 +655,37 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   without that yes by any route (`"confirmed": true` from the control channel).
 - The passwords and sign-ins held in memory belong to the mailbox they were given for: any
   mailbox that takes its place (File › Open, File › New) drops them all, since a file chooses its
-  accounts' ids and servers (`MailApp::drop_secrets_if_replaced`).
+  accounts' ids and servers (`MailApp::drop_secrets_if_replaced`). So it does everything else the
+  window holds by an account's or an item's id, and it closes the dialog and the windows that
+  are about the old mailbox. The lists are exhaustive (`crates/ui-egui/src/of_the_mailbox.rs`,
+  `windows.rs`): a new field, a new dialog or a new kind of window doesn't build until it is decided there. A password typed in the password
+  dialog is sent only while the account has the address, user name and servers it was asked for.
+  Changing how an account signs in drops its shared mailboxes' sign-ins with its own, and an answer
+  that a job brings for the old sign-in is let go of.
 - When an agent asks to add or change an account, or to open a mailbox file, the owner's question
   names the servers the account would connect to, read from the file for an open
   (`crates/engine/src/agent.rs`).
 - A file's rules are cut to the most a mailbox keeps (500) when it is repaired.
-- A password or sign-in the system remembers is filed under the account's address and the
-  servers it goes to (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
+- A password or sign-in the system remembers is filed under the account's address, the
+  servers it goes to and the name it signs in with (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
   under the address alone, Graph and Microsoft's sign-in page being fixed): an account that names
-  other servers, such as one in a mailbox from a file, finds nothing and asks. Changing an
-  account's server drops what was kept for the old one, and so does removing the account.
-  Secrets kept before this move once, for the mailbox the window starts with, to the servers of
-  its accounts (`MailApp::secret_key`, `MailApp::migrate_secrets`).
+  other servers or another user, such as one in a mailbox from a file, finds nothing and asks.
+  Changing an account's server or user, also by Undo, drops what was kept for the old one, and so does removing
+  the account: in the owner's own mailbox under every name it is noted to have had for that address, and for an account in a mailbox
+  file under that account's names alone, never the owner's at other servers. An entry the store won't let go of is found under no name an account has.
+  What 0.19 kept, under a name without the user, is looked at only when nothing is under the full
+  name, for the owner's own mailbox alone, and never once that account was changed or removed, had a newer one, or
+  remembering was turned off: a hash of the name then says that it ended, in the sealed part of `ui.json`, and while that part
+  can't be read no such name is used (`crates/ui-egui/src/secret_read.rs`). A user name changed in the mailbox file by another program
+  while such an entry still waits can't be told: it goes to the same address at the same servers.
+  Secrets from before names had servers move once, for the mailbox the window starts with.
 - A mailbox opened from a file (File › Open, a double-click, a drop) is **unconfirmed** until the
   owner has seen where each of its accounts connects and confirmed it (`crates/ui-egui/src/unconfirmed.rs`).
   Nothing of it reaches a server: no automatic Send/Receive, no quiet push, a manual Send/Receive
   asks the owner to confirm, its Outbox is not sent, its changes wait, its rules do not run, and
   nothing is signed in for it. A bar says so and lists the servers; `ui.confirmServers` is the
   owner's yes (an agent needs the owner's say, class `accounts`). The yes is kept in `ui.json` for
-  that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
+  that file and a SHA-256 fingerprint of its accounts' addresses, kinds, servers and users: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
 - No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`

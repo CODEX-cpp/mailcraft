@@ -156,7 +156,7 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
         return false;
     }
     let Some(d) = app.session.composing_by_id(c).and_then(|c| c.draft).filter(|d| selects_only(params, *d)) else { return false };
-    let copy = params.get("copy").and_then(Value::as_u64).unwrap_or(0);
+    let copy = mailcraft_engine::p::u64(params, "copy").unwrap_or(0);
     !app.session.rows().iter().any(|r| r.id == d && u64::from(r.copy) == copy && r.conversation())
 }
 

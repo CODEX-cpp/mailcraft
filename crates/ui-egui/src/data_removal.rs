@@ -599,15 +599,9 @@ impl MailApp {
                 ),
             ));
         }
-        self.passwords.clear();
-        self.outgoing_passwords.clear();
-        self.older_passwords.clear();
         self.fetching.with.clear();
         self.fetching.agents.iter_mut().for_each(crate::graph_fetch::agents::AgentRead::forget_secret);
-        self.dav_passwords.clear();
-        self.subscribed.forget_addresses();
-        self.tokens.clear();
-        self.graph_tokens.clear();
+        self.forget_kept_of_mailbox();
         if stayed {
             report.failed.push((
                 tl!("The system's credential store").to_string(),

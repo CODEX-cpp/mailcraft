@@ -146,6 +146,9 @@ pub enum Dialog {
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
         outgoing: bool,
+        /// The account as it was when its password was asked for: what was typed goes to no other
+        /// address or server than that one's.
+        asked_for: Option<Box<mailcraft_model::Account>>,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -462,7 +465,7 @@ impl Dialog {
     /// The dialog called `name`, set up from the app's state and `params`; `None` when it can't
     /// open now (nothing selected to edit, an unknown name).
     pub fn open(name: &str, app: &MailApp, params: &Value) -> Option<Dialog> {
-        let id = |k: &str| params.get(k).and_then(Value::as_u64).filter(|i| *i != 0);
+        let id = |k: &str| mailcraft_engine::p::id(params, k);
         Some(match name {
             "commands" => Dialog::Commands { query: params.get("query").and_then(Value::as_str).unwrap_or("").to_string(), selected: 0 },
             "searchFavorite" => Dialog::SearchFavorite {
@@ -553,6 +556,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
+                asked_for: id("account").and_then(|id| app.session.mailbox.account(id)).cloned().map(Box::new),
                 password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
@@ -573,7 +577,7 @@ impl Dialog {
             "testers" => Dialog::About(AboutTab::Testers),
             // An item that repeats is asked about before it opens: just this one, or the series?
             "editEvent" if opening_question(app, params).is_some() => {
-                let id = params.get("id").and_then(Value::as_u64).or(app.session.sel.event)?;
+                let id = mailcraft_engine::p::u64(params, "id").or(app.session.sel.event)?;
                 Dialog::Confirm { command: "calendar.edit".to_string(), params: json!({"id": id}), ask: Box::new(opening_question(app, params)?) }
             }
             other => Dialog::Form(Form::open(other, app, params)?),
@@ -634,8 +638,7 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
         return crate::senders::Senders::open(app, params).map(|d| Dialog::Senders(Box::new(d)));
     }
     if name == "digitalSignatures" {
-        let account =
-            params.get("account").and_then(Value::as_u64).filter(|i| *i != 0).or_else(|| app.session.compose.as_ref().map(|c| c.account))?;
+        let account = mailcraft_engine::p::id(params, "account").or_else(|| app.session.compose.as_ref().map(|c| c.account))?;
         return crate::digital_signatures::DigitalSignatures::open(app, account).map(|d| Dialog::DigitalSignatures(Box::new(d)));
     }
     if name == "mergeContacts" {
@@ -947,7 +950,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A subscribed calendar and its events go from this computer; nothing is sent (#209).
         "calendar.unsubscribe" => {
-            let calendar = params.get("id").and_then(Value::as_u64).and_then(|c| mb.calendar(c)).filter(|c| c.is_subscribed())?;
+            let calendar = mailcraft_engine::p::u64(params, "id").and_then(|c| mb.calendar(c)).filter(|c| c.is_subscribed())?;
             let text = crate::i18n::fmt(
                 tl!(
                     "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -958,7 +961,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A calendar opened by address is removed here only: the server's is not touched (#70).
         "calendar.removeShared" => {
-            let address = match params.get("id").and_then(Value::as_u64).and_then(|c| mb.calendar(c)) {
+            let address = match mailcraft_engine::p::u64(params, "id").and_then(|c| mb.calendar(c)) {
                 Some(calendar) => mailcraft_model::remote::opened_address(&calendar.origin.id)?,
                 None => params.get("address").and_then(Value::as_str)?.to_string(),
             };
@@ -994,7 +997,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         // A shorter window says what it removes from this computer, and that the server keeps it
         // (#143). Nothing to remove: nothing to ask.
         "ui.keepOffline" => {
-            let account = mb.account(params.get("account").and_then(Value::as_u64)?)?;
+            let account = mb.account(mailcraft_engine::p::u64(params, "account")?)?;
             let keep = params.get("keepOffline").and_then(Value::as_str).and_then(mailcraft_model::KeepOffline::parse)?;
             if keep >= account.keep_offline {
                 return None;
@@ -1011,7 +1014,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A check on the account's real calendar says exactly what it is about to do there.
         "ui.checkCalendar" => {
-            let named = params.get("account").and_then(Value::as_u64).and_then(|id| mb.account(id));
+            let named = mailcraft_engine::p::u64(params, "account").and_then(|id| mb.account(id));
             let account = named
                 .or_else(|| mb.accounts.iter().find(|a| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft)))?;
             let whose = if account.email.trim().is_empty() { account.shown_name(200) } else { account.email.clone() };
@@ -1027,7 +1030,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         // server: asked about once, and about the invitations a meeting would send.
         "calendar.moveToAccount" if params.get("send").is_none() => {
             let only_here = mailcraft_engine::cmd::remote::only_here(mb);
-            let calendars: Vec<u64> = match params.get("calendar").and_then(Value::as_u64) {
+            let calendars: Vec<u64> = match mailcraft_engine::p::u64(params, "calendar") {
                 Some(one) => vec![one],
                 None => only_here.iter().map(|(calendar, _)| *calendar).collect(),
             };
@@ -1435,7 +1438,7 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
     // (`ui.openWindow` opens only the event it names: a message's window leaves alone what was
     // said of the appointment opened last, #1152.)
     let named = if command == "ui.openWindow" { params.get("event") } else { params.get("event").or(params.get("id")) };
-    let event = named.and_then(Value::as_u64).or(app.session.sel.event.filter(|_| command != "ui.openWindow"));
+    let event = named.and_then(mailcraft_engine::p::whole).or(app.session.sel.event.filter(|_| command != "ui.openWindow"));
     if opening && let Some(event) = event {
         let one = params.get("scope").and_then(Value::as_str) == Some("occurrence");
         let day = params.get("occurrence").and_then(Value::as_str).and_then(mailcraft_time::Date::parse_iso).filter(|_| one);
@@ -1459,7 +1462,7 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
 /// The question an item that repeats is opened with in the form (`calendar.edit` with nothing
 /// to change), unless `params` say already which of it is meant.
 fn opening_question(app: &MailApp, params: &Value) -> Option<Question> {
-    let mut probe = json!({"event": params.get("id").and_then(Value::as_u64).or(app.session.sel.event)?});
+    let mut probe = json!({"event": mailcraft_engine::p::u64(params, "id").or(app.session.sel.event)?});
     for key in ["scope", "occurrence"] {
         if let Some(said) = params.get(key).filter(|said| !said.is_null()) {
             probe[key] = said.clone();
@@ -2174,7 +2177,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         }
         // (A calendar server's calendar takes no meeting from here, sent or not: keeping it on this
         // computer is the one way on.)
-        let into = params.get("calendar").and_then(Value::as_u64).unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
+        let into = mailcraft_engine::p::u64(params, "calendar").unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
         if mb.calendar(into).is_some_and(|c| app.session.sends_calendar_changes(c.origin.account))
             && mailcraft_engine::cmd::remote::dav_addable(mb, into)
         {
@@ -2204,7 +2207,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     // A window is asked about only when it is an appointment's: `ui.openWindow` opens the event it
     // names and never the one selected, so a message's, a draft's or a new item's window asks
     // nothing about an occurrence left selected (by a reminder that was opened, #1152).
-    let named = if opening { Some(params.get("event").and_then(Value::as_u64)?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
+    let named = if opening { Some(mailcraft_engine::p::u64(params, "event")?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
     let e = mb.event(named.or(app.session.sel.event)?)?;
     // Somebody else's meeting on a calendar server (#209): that server tells the organizer, whatever
     // is answered, so there is one question, and no to it is no answer. (What the command refuses
@@ -2421,7 +2424,7 @@ pub fn as_opened(app: &mut MailApp, id: &str, params: Value) -> Value {
         return params;
     }
     let Some((event, day)) = app.session.driver.calendar.opened.filter(|_| from_form(id, &params)) else { return params };
-    if params.get("id").and_then(Value::as_u64).or(app.session.sel.event) != Some(event) {
+    if mailcraft_engine::p::u64(&params, "id").or(app.session.sel.event) != Some(event) {
         return params;
     }
     // Said once, used once: the next time the item is opened, the owner is asked again.
@@ -3377,7 +3380,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing } => {
+        Dialog::Password { account, password, shown, outgoing, asked_for } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
@@ -3435,7 +3438,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 } else {
                     json!({"account": account, "password": password.as_str()})
                 };
-                let r = app.execute("ui.sync", params);
+                let r = if app.still_asked_for(*account, asked_for.as_deref()) {
+                    app.execute("ui.sync", params)
+                } else {
+                    Err(crate::of_the_mailbox::changed_since())
+                };
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {

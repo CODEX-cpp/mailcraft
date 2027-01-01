@@ -2251,6 +2251,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "აპლიკაციის ID შედგება ასოების, ციფრების, წერტილებისა და დეფისებისგან"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "ცალკე ფანჯარაში გახსნილ შეხვედრას შეუნახავი ცვლილებები აქვს. ჯერ შეინახეთ ან დახურეთ, შემდეგ კი გახსენით სხვა საფოსტო ყუთი."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -2351,7 +2357,7 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "ამ ბრაუზერში შენახულ საფოსტო ყუთს MailCraft-ის სხვა ჩანართი მართავს, ან ეს ჯერ უცნობია: სხვა საფოსტო ყუთი აქ არ ინახება. როცა ეს ჩანართი შეძლებს, შენახულს სამუდამოდ მხოლოდ „შენახული საფოსტო ყუთის ჩანაცვლება“ გადააწერს."
 
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "ამასობაში სხვა საფოსტო ყუთი გაიხსნა, ამიტომ არაფერი შეცვლილა. თავიდან დაიწყეთ იმ საფოსტო ყუთისთვის, რომელიც გსურთ."
@@ -22256,6 +22262,12 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "ანგარიშის სერვერი მას შეხვედრის გაგზავნისას ქმნის; შესაერთებელი ბმული მასთან ერთად ბრუნდება."
 
 #. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "პაროლის მოთხოვნის შემდეგ ანგარიშის პარამეტრები შეიცვალა: არაფერი გაგზავნილა. ხელახლა მოსათხოვად დააჭირეთ „გაგზავნა/მიღება“-ს."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
@@ -24491,6 +24503,12 @@ msgstr "სერვერზე არსებული ასლები უ
 #, fuzzy
 msgid "The server's name"
 msgstr "სერვერის სახელი"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "პაროლის მოთხოვნის შემდეგ სერვერის პარამეტრები შეიცვალა: არაფერი გაგზავნილა. ხელახლა შეიყვანეთ: ფაილი › ინფორმაცია."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

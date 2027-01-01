@@ -651,9 +651,10 @@ fn another_mailbox_waits_for_a_dialog_in_it() {
     assert!(h.state().windows.is_empty() && h.state().session.openings() != opening);
 }
 
-/// Another mailbox closes the window, and what was typed in its form stays, in the main window.
+/// Another mailbox closes the window, and with it the form filled in for the one before (File › New
+/// and File › Open wait for a form with changes: nothing typed is lost without a word).
 #[test]
-fn another_mailbox_leaves_a_form_with_changes() {
+fn another_mailbox_closes_a_form_of_the_one_before() {
     let mut h = window();
     run(&mut h, "ui.dismissReminder", json!({"all": true}));
     let w = open(&mut h, "people");
@@ -661,13 +662,12 @@ fn another_mailbox_leaves_a_form_with_changes() {
     h.state_mut().session.replace_mailbox(mailcraft_engine::sample::mailbox(NOW, 0), None);
     h.run_steps(3);
     assert!(h.state().windows.is_empty());
-    assert!(has_typed(&h), "the form stays");
-    assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
+    assert!(h.state().dialog.is_none(), "the form goes");
 }
 
 /// So it does when a command runs before the next frame is drawn: that lets go of the window too.
 #[test]
-fn a_command_before_the_next_frame_leaves_a_form_with_changes() {
+fn a_command_before_the_next_frame_closes_a_form_of_the_one_before() {
     let mut h = window();
     run(&mut h, "ui.dismissReminder", json!({"all": true}));
     let w = open(&mut h, "people");
@@ -676,8 +676,7 @@ fn a_command_before_the_next_frame_leaves_a_form_with_changes() {
     h.state_mut().execute("view.calendar", json!({})).expect("it runs");
     assert!(h.state().windows.is_empty());
     h.run_steps(3);
-    assert!(has_typed(&h), "the form stays");
-    assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
+    assert!(h.state().dialog.is_none(), "the form goes");
 }
 
 /// The arrow keys are the active window's: People in a window behind it leaves them.

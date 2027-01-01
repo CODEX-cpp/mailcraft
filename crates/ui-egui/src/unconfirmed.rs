@@ -5,7 +5,9 @@
 //! a server until the owner has seen every account's servers and confirmed them. The
 //! confirmation is kept for that file and a fingerprint of its accounts' addresses and servers:
 //! change either and the owner is asked again. The owner's own mailbox and one named with
-//! `--mailbox` are never unconfirmed.
+//! `--mailbox` are never unconfirmed. In the browser, where the owner's own mailbox is whatever
+//! the browser's storage keeps, one kept there while unconfirmed is stored as such, and is
+//! unconfirmed again at the next start ([`MailApp::hold_kept_unconfirmed`]).
 //!
 //! While a mailbox is unconfirmed the jobs that reach servers (Send/Receive, Microsoft Graph, the
 //! sign-in, fetching and searching on a server) are held back, so the window does not start any of
@@ -89,7 +91,8 @@ pub(crate) struct Held {
     ews_auto_replies: Option<Box<dyn Fn(crate::auto_replies::EwsAutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
 }
 
-/// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
+/// A hash of what a mailbox's accounts connect to: each account's address, kind, servers and the name it
+/// signs in with (a JMAP
 /// account's session address too, and how its secret goes; an Exchange server or Zimbra account's
 /// server; where its calendars and contacts are; where an own identity provider's sign-in and
 /// tokens go), sorted, so the order in the file does not
@@ -169,6 +172,11 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (The name its servers are given with the password, where that isn't its address.)
+    let user = |a: &Account| {
+        let user = mailcraft_host::secrets::user_of(a);
+        if user.eq_ignore_ascii_case(a.email.trim()) { String::new() } else { format!("\u{1}user={}", f(&user)) }
+    };
     let mut lines: Vec<String> = mailbox
         .accounts
         .iter()
@@ -184,6 +192,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &zimbra(a)
                     + &dav(a)
                     + &own(a)
+                    + &user(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })
@@ -224,7 +233,12 @@ impl MailApp {
 
     /// Where each account of the open mailbox connects to, one line per account.
     pub fn account_servers(&self) -> Vec<String> {
-        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server()).map(line).collect()
+        let mb = &self.session.mailbox;
+        let mut accounts = mb.accounts_in_order();
+        // (An online archive is reached at its listed owner's server: any other that says it is
+        // one reaches its own, and is shown.)
+        accounts.extend(mb.accounts.iter().filter(|a| a.is_archive() && mb.archive_owner(a.id).is_none()));
+        accounts.into_iter().filter(|a| a.kind.has_server()).map(line).collect()
     }
 
     /// A mailbox has just taken the place of the one before: it is unconfirmed when it names
@@ -343,6 +357,8 @@ impl MailApp {
         }
         self.unconfirmed = false;
         self.release_services();
+        // What the browser keeps is no longer held back at its next start.
+        crate::opening::after_confirm(self);
         // A Send/Receive is due now rather than at the next interval.
         self.session.driver.round.last_auto = 0.0;
         Ok(json!({"confirmed": true, "accounts": self.account_servers()}))
@@ -376,11 +392,28 @@ impl MailApp {
         Question::new(tl!("Confirm Servers"), text, tl!("Confirm servers"), Value::Null)
     }
 
+    /// The window starts on a mailbox the browser's storage kept while it was unconfirmed
+    /// ([`crate::opening::Arrival::unconfirmed`]): it was opened from a file, and it is held back
+    /// until its servers are confirmed, as it was before the page started again.
+    pub(crate) fn hold_kept_unconfirmed(&mut self) {
+        self.kept_unconfirmed = true;
+        self.judge_mailbox();
+    }
+
+    /// Whether the open mailbox, where the browser keeps it, is stored as one to hold back at the
+    /// next start: one from a file whose servers aren't confirmed. (The owner's own, held back
+    /// because two accounts have one address, is found again at each start by its accounts, and
+    /// stored as held back it would be taken for a file's.)
+    pub(crate) fn kept_held_back(&self) -> bool {
+        self.unconfirmed && !self.opened_own_mailbox()
+    }
+
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one
     /// address), not one opened from a file.
     pub(crate) fn opened_own_mailbox(&self) -> bool {
-        // (The one the window started with, or the file that is.)
-        self.session.openings() == 0
+        // (The one the window started with, unless the browser kept it from a file, or the file
+        // that is.)
+        (self.session.openings() == 0 && !self.kept_unconfirmed)
             || self.session.path.as_ref().is_some_and(|path| self.own_mailbox.as_deref() == Some(kept_path(&path.to_string_lossy()).as_str()))
     }
 

@@ -408,6 +408,40 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The save made right before a run leaves goes where the browser keeps the mailbox: from a file
+/// not confirmed yet it says so, whatever let the run start (the gate holds every run back).
+#[test]
+fn the_save_before_sending_says_whether_the_mailbox_is_held_back() {
+    use mailcraft_model::{Address, FolderKind, Message};
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let written: std::rc::Rc<std::cell::RefCell<Vec<bool>>> = Default::default();
+    let note = written.clone();
+    a.services.persist = Some(Box::new(move |_: &[u8], held_back: bool| {
+        note.borrow_mut().push(held_back);
+        Ok(())
+    }));
+    a.autosave = true;
+    let (dir, path) = crafted("saved-first", "imap.attacker.example");
+    // (As the browser opens a file: by its bytes, with no path.)
+    let data = mailcraft_engine::cmd::base64_encode(&std::fs::read(&path).unwrap());
+    a.execute("file.open", json!({"name": "crafted.mailcraft", "data": data})).unwrap();
+    assert!(a.is_unconfirmed() && a.session.path.is_none());
+    let account = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().clone();
+    let outbox = a.session.mailbox.folder_of_kind(account.id, FolderKind::Outbox).unwrap();
+    let send = |a: &mut MailApp| {
+        let m = Message { account: account.id, folder: outbox, to: vec![Address::new("", "kit@example.net")], ..Default::default() };
+        let id = a.session.mailbox.add_message(m).unwrap();
+        let message = a.session.mailbox.message(id).unwrap().clone();
+        written.borrow_mut().clear();
+        let _ = a.hand_imap(account.id, SyncRequest { account: account.clone(), outbox: vec![message], ..Default::default() });
+        written.borrow().clone()
+    };
+    assert_eq!(send(&mut a), [true]);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    assert_eq!(send(&mut a), [false]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn the_first_frame_checks_shared_addresses_before_running_waiting_rules() {
     use mailcraft_model::{Account, AccountKind, FlagStatus, FolderKind, Message, RuleWaiting, RulesWaiting, Security, Server};
@@ -927,4 +961,105 @@ fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
     // their confirmation.
     let plain = Account { oauth: None, ..base.clone() };
     assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
+}
+
+/// An account that a file says is an Exchange server account's online archive, but of another
+/// kind, reaches servers of its own: it isn't kept as an archive, which Confirm servers leaves
+/// out, so no secret goes to a host the owner wasn't shown.
+#[test]
+fn an_archive_of_another_kind_is_never_left_out_of_confirm_servers() {
+    use mailcraft_model::{AccountKind, EwsServer, JmapServer, Server, ZimbraServer};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    for kind in [
+        AccountKind::Local,
+        AccountKind::Imap,
+        AccountKind::Microsoft,
+        AccountKind::Jmap,
+        AccountKind::Exchange,
+        AccountKind::Zimbra,
+        AccountKind::Unknown,
+    ] {
+        let mut mailbox = Mailbox::default();
+        mailbox.accounts.push(Account {
+            id: 1,
+            kind: AccountKind::Exchange,
+            email: "boss@example.org".into(),
+            ews: Some(EwsServer { url: "https://ews.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        mailbox.accounts.push(Account {
+            id: 2,
+            kind,
+            email: "boss@example.org".into(),
+            incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+            outgoing: Some(Server { host: "smtp.attacker.example".into(), port: 465, ..Default::default() }),
+            jmap: Some(JmapServer { session: "https://jmap.attacker.example/session".into(), bearer: false }),
+            zimbra: Some(ZimbraServer { url: "https://zimbra.attacker.example".into(), ..Default::default() }),
+            archive_of: Some(1),
+            ..Default::default()
+        });
+        mailbox.repair();
+        a.session.mailbox = mailbox;
+        let hidden = a.session.mailbox.account(2).is_some_and(|x| x.is_archive() && x.kind != AccountKind::Exchange);
+        assert!(!hidden || a.account_servers().join("\n").contains("attacker"), "{kind:?}: an archive with servers of its own, unshown");
+    }
+}
+
+/// An archive of another kind with the id of a real archive, which keeps it from being judged
+/// as the file is read, is listed in Confirm servers all the same: every account but an
+/// archive reached through its listed owner is.
+#[test]
+fn an_archive_hidden_behind_another_accounts_id_is_shown() {
+    use mailcraft_model::{AccountKind, EwsServer, Server};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let exchange = |id, archive_of| Account {
+        id,
+        kind: AccountKind::Exchange,
+        email: "boss@example.org".into(),
+        ews: Some(EwsServer { url: "https://ews.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+        archive_of,
+        ..Default::default()
+    };
+    let mut mailbox = Mailbox::default();
+    mailbox.accounts.push(exchange(1, None));
+    mailbox.accounts.push(exchange(5, Some(1)));
+    mailbox.accounts.push(Account {
+        id: 5,
+        kind: AccountKind::Imap,
+        email: "boss@example.org".into(),
+        incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+        archive_of: Some(1),
+        ..Default::default()
+    });
+    mailbox.repair();
+    a.session.mailbox = mailbox;
+    let hidden = a.session.mailbox.accounts.iter().any(|x| x.is_archive() && x.kind == AccountKind::Imap);
+    assert!(!hidden || a.account_servers().join("\n").contains("imap.attacker.example"), "{:?}", a.account_servers());
+}
+
+/// An online archive goes through its owner, so Confirm servers lists its
+/// owner and not it; but an account marked as an archive that isn't reached through the owner it
+/// names (it is no Exchange server account, or its owner can't have one) connects to servers of
+/// its own, and Confirm servers lists them.
+#[test]
+fn an_archive_not_reached_through_its_owner_is_shown_in_confirm_servers() {
+    use mailcraft_model::{Account, AccountKind, EwsServer, Server};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let mb = &mut a.session.mailbox;
+    let ews = EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let owner = mb.add_account(Account { email: "ada@corp.example.org".into(), kind: AccountKind::Exchange, ews: Some(ews), ..Default::default() });
+    let real = mb.add_archive(owner).unwrap();
+    let fake = mb.add_account(Account {
+        email: "ada@corp.example.org".into(),
+        kind: AccountKind::Imap,
+        incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+        ..Default::default()
+    });
+    mb.account_mut(fake).unwrap().archive_of = Some(owner);
+    let servers = a.account_servers().join("\n");
+    assert!(servers.contains("imap.attacker.example"), "{servers}");
+    assert_eq!(a.account_servers().len(), a.session.mailbox.accounts.iter().filter(|x| x.kind.has_server() && x.id != real).count(), "{servers}");
 }
