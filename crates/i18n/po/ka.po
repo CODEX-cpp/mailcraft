@@ -10139,6 +10139,12 @@ msgstr "ფაილიდან გახსნილ საფოსტო ყ
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "ფაილიდან გახსნილ საფოსტო ყუთს მოჰყვა, ამიტომ არ გაიგზავნა. გაიგზავნება ბრძანებით „ხელახლა გაგზავნა“"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "ის ფაილიდან გახსნილ საფოსტო ყუთს მოჰყვა."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10302,6 +10308,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "გაგზავნის დრო შენარჩუნებულია: ხელახლა გაგზავნის შემდეგ წავა {when}."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "შესაძლოა, უკვე გაგზავნილია. ხელახლა გაგზავნამდე ნახეთ საქაღალდე „გაგზავნილები“ ან ჰკითხეთ მიმღებს."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10354,6 +10366,12 @@ msgstr "ის ამ საფოსტო ყუთში ელოდა, რ
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "ის ამ საფოსტო ყუთში ელოდა, როცა MailCraft-მა გახსნა, ამიტომ არ გაიგზავნა. ხელახლა გაგზავნა მას აგზავნის"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "ის ამ საფოსტო ყუთში ელოდა, როცა MailCraft-მა გახსნა."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19152,7 +19170,7 @@ msgid "Send / Receive"
 msgstr "გაგზავნა / მიღება"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "ხელახლა გაგზავნა"
@@ -26200,6 +26218,12 @@ msgstr "ამ შეხვედრის ბმული ისეთი ა�
 msgid "This message came from outside your organisation."
 msgstr "ეს წერილი თქვენი ორგანიზაციის გარედან მოვიდა."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "ეს შეტყობინება საფოსტო ყუთის ფაილს მოჰყვა. გაგზავნეთ მხოლოდ მაშინ, თუ იცნობთ."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26403,6 +26427,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "ეს ჩანაწერებს ({n}) გადაიტანს, ყველაზე ადრეულს დროით: {when}, დანარჩენებს იმდენივეთი, {to}."
 msgstr[1] "ეს ჩანაწერებს ({n}) გადაიტანს, ყველაზე ადრეულს დროით: {when}, დანარჩენებს იმდენივეთი, {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "ეს დანარჩენებთან ერთად არ იგზავნება: რჩება საქაღალდეში „გასაგზავნები“, სანამ თავად არ გაგზავნით."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34096,6 +34126,12 @@ msgstr "ეს წერილი ჯერ არ ჩამოტვირთ�
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "ეს წერილი არ ჩამოტვირთულა: გახსენით, როცა ონლაინ იქნებით, შემდეგ ხელახლა გაგზავნეთ"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "ეს შეტყობინება, შესაძლოა, უკვე გაგზავნილია: აირჩიეთ „გაგზავნა“, რომელიც ჯერ გკითხავთ"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

@@ -10120,6 +10120,12 @@ msgstr "Fájlból megnyitott postafiókkal érkezett, ezért nem lett elküldve.
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "Fájlból megnyitott postafiókkal érkezett, ezért nem lett elküldve. Az Újraküldés elküldi"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "Egy fájlból megnyitott postafiókkal érkezett."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10283,6 +10289,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Megtartja a küldési idejét: az Újraküldés után ekkor megy el: {when}."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Lehet, hogy már elküldték. Nézze meg a(z) Elküldött elemek mappát, vagy kérdezzen meg egy címzettet, mielőtt újra elküldi."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10335,6 +10347,12 @@ msgstr "Ebben a postafiókban várakozott, amikor a MailCraft megnyitotta, ezér
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Ebben a postafiókban várakozott, amikor a MailCraft megnyitotta, ezért nem lett elküldve. Az Újraküldés elküldi"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Ebben a postafiókban várakozott, amikor a MailCraft megnyitotta."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19123,7 +19141,7 @@ msgid "Send / Receive"
 msgstr "Küldés/fogadás"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "Újraküldés"
@@ -26168,6 +26186,12 @@ msgstr "A találkozó nem nyitható meg."
 msgid "This message came from outside your organisation."
 msgstr "Ez az üzenet a szervezetén kívülről jött."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Ez az üzenet egy postafiókfájllal érkezett. Csak akkor küldje el, ha ismeri."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26371,6 +26395,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Ez {n} találkozót helyez át, a legkorábbi időponttal rendelkezőt ide: {when}, a többit ugyanennyivel, ebbe: {to}."
 msgstr[1] "Ez {n} találkozót helyez át, a legkorábbi időponttal rendelkezőt ide: {when}, a többit ugyanennyivel, ebbe: {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Ezt nem küldjük el a többivel: a(z) Postázandó üzenetek mappában marad, amíg Ön el nem küldi."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34056,6 +34086,12 @@ msgstr "ez az üzenet még nincs letöltve: nyissa meg, ha online van, majd pró
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "Ez az üzenet nincs letöltve: nyissa meg, ha már online van, majd küldje el újra"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "lehet, hogy ezt az üzenetet már elküldték: válassza a(z) Küldés lehetőséget, amely előbb megkérdezi"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

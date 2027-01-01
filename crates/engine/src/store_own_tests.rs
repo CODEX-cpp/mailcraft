@@ -405,3 +405,18 @@ fn notes_are_bounded_and_the_first_start_is_once() {
     fs::write(&path, "x").unwrap();
     assert_eq!(own::real_name(&path), before);
 }
+
+/// That a message waits for the owner is kept by every form of the file, as it is saved and at the next start.
+#[test]
+fn what_waits_for_the_owner_is_saved_as_that() {
+    let tmp = Temp::new("waits-saved");
+    let (path, single) = (tmp.file(), tmp.0.join("single.mailcraft"));
+    Computer::new(&tmp, "here").here();
+    let mut mb = waiting();
+    crate::cmd::from_file::hold(&mut mb, Default::default());
+    save(&path, &mb).unwrap();
+    save_single(&single, &mb).unwrap();
+    for back in [started(&path), opened(&path), opened(&single)] {
+        assert_eq!(held_mail(&back).into_iter().map(|id| back.message(id).unwrap().held_from).collect::<Vec<_>>(), [Some(CameFrom::Elsewhere)]);
+    }
+}

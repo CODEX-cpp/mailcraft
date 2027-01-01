@@ -863,3 +863,86 @@ fn switching_a_files_rules_off_and_on_turns_none_of_them_on() {
     s.mailbox_changed();
     assert!(!s.mailbox.from_file.rules_off);
 }
+
+/// A file whose only rule is switched off brings a rule all the same: switched on, it sorts nobody's mail
+/// before the owner has said so.
+#[test]
+fn a_files_rule_that_is_switched_off_is_a_files_rule_too() {
+    let (mut s, account) = file();
+    s.mailbox.rules.clear();
+    let rule = mailcraft_model::Rule { id: s.mailbox.alloc_id(), name: "Tidy".into(), account, enabled: false, ..Default::default() };
+    let id = rule.id;
+    s.mailbox.rules.push(rule);
+    super::hold(&mut s.mailbox, Default::default());
+    assert!(s.mailbox.from_file.rules_off);
+    s.run("rules.enable", &json!({"id": id, "enabled": true})).unwrap();
+    s.mailbox_changed();
+    assert!(s.mailbox.from_file.rules_off);
+}
+
+/// A folder a file says waits for its server's listing is made there once that doesn't have it: held and
+/// shown as any other, and nothing of it goes before the yes.
+#[test]
+fn a_folder_that_waits_for_its_listing_is_held_too() {
+    let (mut s, account, _) = in_step(AccountKind::Microsoft);
+    let id = s.mailbox.add_folder(account, None, "Planted").unwrap();
+    s.mailbox.folder_mut(id).unwrap().awaiting_listing = true;
+    super::hold(&mut s.mailbox, Default::default());
+    assert!(s.mailbox.held_from_file().iter().any(|c| c.name == "Planted"));
+    s.mailbox.folder_mut(id).unwrap().awaiting_listing = false;
+    assert_eq!(mail_going(&s, account), 0);
+}
+
+/// An answer in the file that would send its to-dos to an account later on is asked again.
+#[test]
+fn a_files_answer_about_its_to_dos_is_asked_again() {
+    use mailcraft_model::LocalTasks;
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    for (place, want) in [(None, LocalTasks::Unasked), (Some(account), LocalTasks::SendTo(account))] {
+        (s.mailbox.local_tasks, s.mailbox.task_place) = (LocalTasks::SendTo(account), place);
+        super::hold(&mut s.mailbox, Default::default());
+        assert_eq!(s.mailbox.local_tasks, want);
+    }
+}
+
+/// That a message waits for the owner is kept as it is saved, opened again as the owner's own or as anybody's,
+/// and is known of a file that only has the words for it.
+#[test]
+fn that_a_message_waits_for_the_owner_outlives_the_file() {
+    use mailcraft_model::CameFrom;
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let id = s.mailbox.add_message(Message { folder, account, sending: true, subject: "Mine".into(), ..Default::default() }).unwrap();
+    super::hold(&mut s.mailbox, Default::default());
+    let again = |mb: &mailcraft_model::Mailbox| -> mailcraft_model::Mailbox { serde_json::from_value(serde_json::to_value(mb).unwrap()).unwrap() };
+    let mut mb = again(&s.mailbox);
+    for (why, newly) in [(CameFrom::Elsewhere, 0), (CameFrom::Earlier, 0), (CameFrom::Update, 0)] {
+        let m = mb.message(id).unwrap();
+        assert!(m.waits_for_yes() == Some(CameFrom::Elsewhere) && super::super::graph_send::may_have_gone(m), "{why:?}");
+        assert_eq!(super::hold(&mut mb, super::Known { rules: true, answers: true, why }).mail, newly, "{why:?}");
+        mb = again(&mb);
+    }
+    // What takes a hold off by itself leaves it on.
+    let m = mb.message_mut(id).unwrap();
+    m.clear_held();
+    assert!(m.on_hold() && !m.held.is_empty());
+    // As this was saved before there was a note of its own.
+    (m.held_from, m.held) = (None, super::WAITED.to_string());
+    m.clear_held();
+    assert!(m.waits_for_yes() == Some(CameFrom::Earlier) && super::held_mail(&mb) == [id]);
+}
+
+/// What was held before an update for a reason of its own stays so, and isn't asked about; in an earlier copy
+/// the reason is still said.
+#[test]
+fn why_the_owners_own_message_was_held_is_kept() {
+    use mailcraft_model::CameFrom;
+    for (why, asked) in [(CameFrom::Update, 0), (CameFrom::Earlier, 1)] {
+        let (mut s, account, _) = in_step(AccountKind::Imap);
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let id = s.mailbox.add_message(Message { folder, account, held: "It wasn't sent: refused".into(), ..Default::default() }).unwrap();
+        super::hold(&mut s.mailbox, super::Known { rules: true, answers: true, why });
+        assert_eq!((super::held_mail(&s.mailbox).len(), super::stays(&s).len()), (asked, asked), "{why:?}");
+        assert_eq!(s.mailbox.message(id).unwrap().held, "It wasn't sent: refused");
+    }
+}

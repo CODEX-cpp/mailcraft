@@ -31,7 +31,10 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
-pub use from_file::{CameFrom, FromFile, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup, HeldKind};
+pub use from_file::{
+    CAME_WITH_FILE, CameFrom, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, FromFile, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup, HeldKind, WAITED,
+    came_by, came_said,
+};
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
@@ -2293,7 +2296,7 @@ fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
         m.signature = None;
     }
     if into_outbox {
-        if m.held.is_empty() {
+        if !m.on_hold() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
         }
     } else if held_for_moving_in(&m.held) {
@@ -3949,7 +3952,7 @@ impl Mailbox {
             Some(format!("The text of \"{subject}\" couldn't be read on this computer, so it can't be {doing} to another mailbox"))
         } else if m.unfetched && !fetched_first {
             Some(not_downloaded_yet(&subject))
-        } else if m.draft || m.server_draft.is_some() || (!m.held.is_empty() && !held_for_moving_in(&m.held)) {
+        } else if m.draft || m.server_draft.is_some() || (m.on_hold() && !held_for_moving_in(&m.held)) {
             Some(format!("The draft \"{subject}\" stays in its own mailbox: send it from there"))
         } else {
             None
@@ -3963,7 +3966,7 @@ impl Mailbox {
         let Some(m) = self.message(id) else { return };
         let account = m.account;
         let waits = self.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == id));
-        if waits || !m.held.is_empty() || !self.puts_on_server(account) || Mailbox::not_whole(m, "moved", false).is_some() {
+        if waits || m.on_hold() || !self.puts_on_server(account) || Mailbox::not_whole(m, "moved", false).is_some() {
             return;
         }
         let marker = self.place_marker(id, "");
@@ -4695,7 +4698,7 @@ impl Mailbox {
             let m = Arc::make_mut(m);
             let theirs = m.uid != 0 || delivered;
             (m.uid, m.synced) = (0, None);
-            if theirs && m.held.is_empty() {
+            if theirs && !m.on_hold() {
                 m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
             }
             changed = true;

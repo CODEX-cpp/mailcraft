@@ -14,19 +14,7 @@ use std::hash::Hasher;
 use super::fail;
 use crate::{CmdResult, CommandSpec, Session, p};
 
-/// What a message waiting in an Outbox of a mailbox from a file is held with: it goes only when
-/// the owner says so, whoever queued it. Kept in the message as it is here; whoever shows it puts it
-/// into the owner's language.
-pub const CAME_WITH_FILE: &str = "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it";
-
-/// What a draft waiting there says instead ([`CAME_WITH_FILE`]): a draft goes with Send, with its
-/// questions, never with Send Again (#1747).
-pub const DRAFT_CAME_WITH_FILE: &str = "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it";
-
-/// What both say in the owner's own mailbox, where it is an earlier state of it or a version before this
-/// one left it: nothing of it is somebody else's.
-pub const WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it";
-pub const DRAFT_WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it";
+pub use mailcraft_model::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, WAITED};
 
 /// What of a mailbox file somebody else wrote last is known to be this installation's own word
 /// (`store::own::known`).
@@ -65,23 +53,7 @@ pub fn hold(mb: &mut Mailbox, known: Known) -> Came {
     // (With what an opening before this one left out, and nobody was told of yet.)
     let left_out = mb.from_file.left_out.saturating_add(cap(mb));
     let (changes, off) = (mb.held_count(), mb.from_file.rules_off);
-    // One an earlier run handed to a server and heard nothing back about may have gone: it is
-    // held as that (AU3-26), which says more than that it came with the file.
-    let marked: BTreeSet<Id> = mb.messages.values().filter(|m| m.sending).map(|m| m.account).collect();
-    for account in marked {
-        super::graph_send::hold_unanswered(mb, account, mailcraft_i18n::Lang::English, &mut Vec::new());
-    }
-    let waiting = waiting_to_go(mb);
-    for id in &waiting {
-        let Ok(m) = mb.message_mut(*id) else { continue };
-        let why = match (known.why, m.draft) {
-            (CameFrom::Elsewhere, false) => CAME_WITH_FILE,
-            (CameFrom::Elsewhere, true) => DRAFT_CAME_WITH_FILE,
-            (CameFrom::Earlier | CameFrom::Update, false) => WAITED,
-            (CameFrom::Earlier | CameFrom::Update, true) => DRAFT_WAITED,
-        };
-        m.set_held(why.to_string(), false);
-    }
+    let mail = hold_outbox(mb, known.why);
     if !known.answers {
         mb.take_back_answers();
         super::dav_contacts::rights_without_answers(mb);
@@ -89,10 +61,52 @@ pub fn hold(mb: &mut Mailbox, known: Known) -> Came {
     let now = mb.hold_changes_from_file(!known.rules, known.why);
     mb.from_file.left_out = left_out;
     // (Who has nothing waiting after an update is asked nothing.)
-    if known.why == CameFrom::Update && now == 0 && left_out == 0 && waiting.is_empty() {
+    if known.why == CameFrom::Update && now == 0 && left_out == 0 && held_mail(mb).is_empty() {
         mb.from_file = mailcraft_model::FromFile::default();
     }
-    Came { mail: waiting.len(), changes: now.saturating_sub(changes), rules: mb.from_file.rules_off && !off }
+    Came { mail, changes: now.saturating_sub(changes), rules: mb.from_file.rules_off && !off }
+}
+
+/// Every message in an Outbox of `mb`, or in a folder under one, waits for the owner from now on
+/// ([`Message::held_from`]), whatever the file says of it: that it is held, for which reason, that it is
+/// being sent, or that a server has it. How many didn't wait for that before.
+///
+/// The owner still reads what there is to know: that it may have gone already, in MailCraft's own words,
+/// and in a state of the owner's own mailbox why it was held. (After an update, what was held already
+/// stays held as it was: the version before sent none of it either.)
+fn hold_outbox(mb: &mut Mailbox, why: CameFrom) -> usize {
+    let queues = outboxes(mb);
+    let (own, updated) = (why != CameFrom::Elsewhere, why == CameFrom::Update);
+    let mut newly = 0usize;
+    let known: Vec<Id> = mb.messages.values().filter(|m| m.sending || queues.contains(&m.folder)).map(|m| m.id).collect();
+    for id in known {
+        let Some(was) = mb.message(id) else { continue };
+        let queued = queues.contains(&was.folder);
+        // One handed to a server by a run that heard nothing back may have gone (AU3-26).
+        let gone = (was.sending || super::graph_send::may_have_gone(was)).then(|| super::graph_send::unanswered_said(mb, was));
+        let Ok(m) = mb.message_mut(id) else { continue };
+        let was_sending = std::mem::take(&mut m.sending);
+        if !queued {
+            continue;
+        }
+        let before = m.waits_for_yes();
+        // (Not that it can't be read: that ends by itself.)
+        let kept = own && before.is_none() && !m.held.is_empty() && m.held != super::graph_send::UNREADABLE_HELD;
+        if updated && (gone.is_some() || kept) {
+            if let Some(said) = gone.filter(|_| was_sending && m.held.is_empty()) {
+                m.set_held(said.to_string(), false);
+            }
+            continue;
+        }
+        let why = before.filter(|_| own).unwrap_or(why);
+        // (What an opening before this one kept beside the note stays.)
+        if gone.is_some() || !(kept || (own && m.held_from.is_some() && !m.held.is_empty())) {
+            m.held = gone.unwrap_or_else(|| mailcraft_model::came_said(why, m.draft)).to_string();
+        }
+        (m.held_from, m.held_unsent) = (Some(why), false);
+        newly = newly.saturating_add(usize::from(before.is_none()));
+    }
+    newly
 }
 
 /// What `mb` has waiting beyond what MailCraft itself ever keeps of it goes before anything is worked
@@ -114,18 +128,6 @@ fn cap(mb: &mut Mailbox) -> usize {
     drop_events(mb, &events);
     drop_contacts(mb, contacts);
     left_out
-}
-
-/// The messages of `mailbox` that wait to go from an Outbox, or a folder in one: every one not held
-/// already, whether the next run would send it or a later one. One the file marks as the server's
-/// own (`Message::server`) is among them: an IMAP run sends it all the same, and another account's
-/// takes the mark off when its server doesn't have the message, which then goes at the run after.
-pub fn waiting_to_go(mailbox: &Mailbox) -> Vec<Id> {
-    let queues = outboxes(mailbox);
-    if queues.is_empty() {
-        return Vec::new();
-    }
-    mailbox.messages.values().filter(|m| queues.contains(&m.folder) && m.held.is_empty()).map(|m| m.id).collect()
 }
 
 /// Each Outbox and every folder under one, found once each (a file's folders may be many, and
@@ -155,7 +157,33 @@ pub fn held_mail(mailbox: &Mailbox) -> Vec<Id> {
 }
 
 pub(super) fn is_held(m: &Message) -> bool {
-    [CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, WAITED, DRAFT_WAITED].contains(&m.held.as_str())
+    m.waits_for_yes().is_some()
+}
+
+/// What there is to know of a message that came with a mailbox besides that it did: that it may have
+/// gone already, or why it was held before.
+pub fn held_besides(m: &Message) -> Option<&str> {
+    is_held(m).then_some(m.held.as_str()).filter(|held| !held.is_empty() && mailcraft_model::came_by(held).is_none())
+}
+
+/// Of [`held_mail`], what one yes to all of it doesn't send: a message with something else to know of it
+/// ([`held_besides`]), which goes by a yes of its own beside those words, and a draft open to be written,
+/// which goes with its own Send (and would go twice).
+pub fn stays(s: &Session) -> Vec<Id> {
+    let open: HashSet<Id> = s.all_composing().filter_map(|c| c.draft).collect();
+    let mb = &s.mailbox;
+    held_mail(mb).into_iter().filter(|id| open.contains(id) || mb.message(*id).is_some_and(|m| held_besides(m).is_some())).collect()
+}
+
+/// Whether the message `params` name, or the one being written, came with a mailbox file and may have been
+/// sent before that.
+pub fn may_go_twice(s: &Session, id: &str, params: &Value) -> bool {
+    let m = match id {
+        "mail.sendAgain" => p::message_strict(params).ok().flatten().or(s.reading()),
+        "compose.send" | "compose.sendLater" => s.compose_named(params).and_then(|c| c.draft),
+        _ => None,
+    };
+    m.and_then(|m| s.mailbox.message(m)).is_some_and(|m| is_held(m) && super::graph_send::may_have_gone(m))
 }
 
 /// Whether command `id` lets go of something that came with a mailbox file: it sends a message held for
@@ -190,7 +218,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 let held = s.mailbox.from_file.mail || s.mailbox.from_file.left_out > 0 || s.mailbox.held_count() > 0;
                 if held || !held_mail(&s.mailbox).is_empty() { None } else { Some("nothing from a mailbox file waits") }
             })
-            .params(r#"{"seen": string, "discard"?: bool, "all"?: bool} | {"show": true} — the owner's word on the changes that came with a mailbox file and wait (to events, contacts, to-dos and rules, where a meeting's may write to the people invited, and to its mail, folders and categories): they go at the next Send/Receive. With all, the messages held in its Outbox go as well. (Its rules on this computer are a word of their own, sync.useFileRules.) With discard the changes never go: what its servers have is shown again, and what no server has stays on this computer. seen says what was looked at: show answers it, with what waits ({"seen", "groups": [{"does", "changes", "more"}], "mail": [message ids], "leftOut"}), and does nothing else; without it, or when what waits is no longer what was shown, nothing is done. Answers {"sent": number (how many changes are to go), "mail": number (how many messages), "discarded": number}"#),
+            .params(r#"{"seen": string, "discard"?: bool, "all"?: bool} | {"show": true} — the owner's word on the changes that came with a mailbox file and wait (to events, contacts, to-dos and rules, where a meeting's may write to the people invited, and to its mail, folders and categories): they go at the next Send/Receive. With all, the messages held in its Outbox go as well, but for those that stay there, held, to be sent one at a time: one that may have been sent already or was held for another reason, and a draft open to be written. (Its rules on this computer are a word of their own, sync.useFileRules.) With discard the changes never go: what its servers have is shown again, and what no server has stays on this computer. seen says what was looked at: show answers it, with what waits ({"seen", "groups": [{"does", "changes", "more"}], "mail": [message ids], "stays": [message ids], "leftOut"}), and does nothing else; without it, or when what waits is no longer what was shown, nothing is done. Answers {"sent": number (how many changes are to go), "mail": number (how many messages), "discarded": number}"#),
         CommandSpec::new("sync.useFileRules", "Turn On Rules From This Mailbox File", "Send / Receive", use_file_rules)
             .pure()
             .when(|s| if s.mailbox.from_file.rules_off { None } else { Some("no rules from a mailbox file are off") })
@@ -211,6 +239,7 @@ pub fn shown_as(s: &Session) -> String {
     let mut words = Words::default();
     mb.held_in_words(&mut |w| words.0.write(format!("{w:?}").as_bytes()));
     words.add(&(&mb.event_changes, events, &mb.contact_changes, people, tasks, mail, mb.from_file.left_out));
+    words.add(&stays(s));
     words.add(&rules_shown_as(s));
     words.end()
 }
@@ -264,7 +293,9 @@ fn send_held_changes(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "show") == Some(true) {
         let groups: Vec<Value> =
             s.mailbox.held_groups().iter().map(|(does, changes, more)| json!({"does": does, "changes": changes, "more": more})).collect();
-        return Ok(json!({"seen": shown_as(s), "groups": groups, "mail": held_mail(&s.mailbox), "leftOut": s.mailbox.from_file.left_out}));
+        return Ok(
+            json!({"seen": shown_as(s), "groups": groups, "mail": held_mail(&s.mailbox), "stays": stays(s), "leftOut": s.mailbox.from_file.left_out}),
+        );
     }
     still_as_shown(v, || shown_as(s))?;
     let (discard, all) = (p::bool(v, "discard").unwrap_or(false), p::bool(v, "all").unwrap_or(false));
@@ -284,10 +315,18 @@ fn send_held_changes(s: &mut Session, v: &Value) -> CmdResult {
         s.mailbox.send_changes_from_file()
     };
     if all {
+        let stay: HashSet<Id> = stays(s).into_iter().collect();
         for id in held_mail(&s.mailbox) {
-            if let Ok(m) = s.mailbox.message_mut(id) {
-                m.clear_held();
+            let Ok(m) = s.mailbox.message_mut(id) else { continue };
+            if !stay.contains(&id) {
+                m.let_go();
                 going = going.saturating_add(1);
+            } else if held_besides(m).is_some() {
+                // (The owner's from now on, and held as one of theirs is.)
+                m.held_from = None;
+            } else {
+                m.let_go();
+                m.set_held(mailcraft_model::DRAFT_MOVED_INTO_OUTBOX.to_string(), false);
             }
         }
         s.mailbox.from_file = mailcraft_model::FromFile { rules_off: s.mailbox.from_file.rules_off, ..Default::default() };

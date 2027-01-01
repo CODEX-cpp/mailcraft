@@ -9837,6 +9837,12 @@ msgstr "Dit kwam mee met een postvak dat vanuit een bestand is geopend en is daa
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "Dit kwam mee met een postvak dat vanuit een bestand is geopend en is daarom niet verzonden. Opnieuw verzenden verzendt het"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "Het kwam mee met een postvak dat uit een bestand is geopend."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10000,6 +10006,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Het houdt zijn verzendtijd: na Opnieuw verzenden gaat het {when} weg."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Het is misschien al verzonden. Kijk in Verzonden items of vraag een ontvanger voordat u het opnieuw verzendt."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10052,6 +10064,12 @@ msgstr "Het wachtte in dit postvak toen MailCraft het opende, dus is het niet ve
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Het wachtte in dit postvak toen MailCraft het opende, dus is het niet verzonden. Opnieuw verzenden verzendt het"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Het wachtte in dit postvak toen MailCraft het opende."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -18620,7 +18638,7 @@ msgid "Send / Receive"
 msgstr "Verzenden/ontvangen"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 msgid "Send Again"
 msgstr "Opnieuw verzenden"
 
@@ -25598,6 +25616,12 @@ msgstr "De koppeling van deze vergadering is er geen die kan worden geopend."
 msgid "This message came from outside your organisation."
 msgstr "Dit bericht komt van buiten uw organisatie."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Dit bericht kwam mee met een postvakbestand. Verzend het alleen als u het kent."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25801,6 +25825,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Hiermee wordt {n} afspraak verplaatst, de vroegste met een tijdstip naar {when} en de andere evenveel, in {to}."
 msgstr[1] "Hiermee worden {n} afspraken verplaatst, de vroegste met een tijdstip naar {when} en de andere evenveel, in {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Dit bericht wordt niet met de rest verzonden: het blijft in Postvak UIT tot u het zelf verzendt."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -33432,6 +33462,12 @@ msgstr "dit bericht is nog niet gedownload: open het zodra je online bent en pro
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "dit bericht is nog niet gedownload: open het zodra u online bent en verzend het daarna opnieuw"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "dit bericht is misschien al verzonden: kies Verzenden, dan wordt het u eerst gevraagd"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

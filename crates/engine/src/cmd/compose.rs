@@ -3295,10 +3295,10 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     m.draft = true;
     // (One that came with a mailbox file is that still, however often it is saved.)
     if c.came_with_file {
-        m.set_held(
-            old.as_ref().filter(|o| super::from_file::is_held(o)).map_or(super::from_file::DRAFT_CAME_WITH_FILE, |o| &o.held).to_string(),
-            false,
-        );
+        let was = old.as_ref().and_then(|o| Some((o.waits_for_yes()?, o.held.clone())));
+        let (why, said) = was.unwrap_or((mailcraft_model::CameFrom::Elsewhere, super::from_file::DRAFT_CAME_WITH_FILE.to_string()));
+        m.set_held(said, false);
+        m.held_from = Some(why);
     }
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);

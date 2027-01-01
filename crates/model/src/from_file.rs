@@ -35,6 +35,39 @@ const PEOPLE_SHOWN: usize = 50;
 const NAME_SHOWN: usize = 500;
 const TEXT_SHOWN: usize = crate::remote::MAX_COMMENT;
 
+/// What a message waiting in an Outbox of a mailbox from a file is held with: it goes only when
+/// the owner says so, whoever queued it ([`Message::held_from`]). Kept in the message as it is here;
+/// whoever shows it puts it into the owner's language.
+pub const CAME_WITH_FILE: &str = "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it";
+
+/// What a draft waiting there says instead ([`CAME_WITH_FILE`]): a draft goes with Send, with its
+/// questions, never with Send Again (#1747).
+pub const DRAFT_CAME_WITH_FILE: &str = "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it";
+
+/// What both say in the owner's own mailbox, where it is an earlier state of it or a version before this
+/// one left it: nothing of it is somebody else's.
+pub const WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it";
+pub const DRAFT_WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it";
+
+/// What a message that came with a mailbox, as `why` says, is held with.
+pub fn came_said(why: CameFrom, draft: bool) -> &'static str {
+    match (why, draft) {
+        (CameFrom::Elsewhere, false) => CAME_WITH_FILE,
+        (CameFrom::Elsewhere, true) => DRAFT_CAME_WITH_FILE,
+        (CameFrom::Earlier | CameFrom::Update, false) => WAITED,
+        (CameFrom::Earlier | CameFrom::Update, true) => DRAFT_WAITED,
+    }
+}
+
+/// Whose word a message held with `held` came with, when those are the words of [`came_said`].
+pub fn came_by(held: &str) -> Option<CameFrom> {
+    match held {
+        CAME_WITH_FILE | DRAFT_CAME_WITH_FILE => Some(CameFrom::Elsewhere),
+        WAITED | DRAFT_WAITED => Some(CameFrom::Earlier),
+        _ => None,
+    }
+}
+
 /// Whose word what waits is, which the owner is told when asked about it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -538,9 +571,11 @@ fn claims(m: &Message, noted: bool) -> bool {
         account: _,
         subject: _,
         id: _,
-        // Of a message in an Outbox, which is held whole.
+        // Of a message in an Outbox, which is held whole, whatever the file says in these
+        // (`from_file::hold`).
         held: _,
         held_unsent: _,
+        held_from: _,
         sending: _,
         send_at: _,
         sign: _,
@@ -690,13 +725,19 @@ fn rule_acts(r: &Rule) -> Vec<HeldAct> {
 impl Mailbox {
     /// Hold every change that waits for a server: the mailbox has just come from a file, `why` says
     /// whose. What its rules do to mail that comes is off besides, when `rules_off` and there is
-    /// anything of it ([`Mailbox::sorts_mail`]). How many changes are held.
+    /// anything of it ([`Mailbox::may_sort_mail`]). How many changes are held.
     pub fn hold_changes_from_file(&mut self, rules_off: bool, why: CameFrom) -> usize {
         let updated = why == CameFrom::Update;
         // (The version before acted on all of this itself, at every run.)
         if !updated {
             self.take_back_claims();
+            // (An answer that would send its to-dos here to an account at a later opening.)
+            if self.task_place.is_none() && matches!(self.local_tasks, crate::LocalTasks::SendTo(_)) {
+                self.local_tasks = crate::LocalTasks::Unasked;
+            }
         }
+        // (Said before what waits is looked for: [`Mailbox::each_mail_waiting`] goes by it.)
+        self.from_file.why = why;
         let mut events: BTreeSet<Id> = self.event_changes.iter().map(|c| c.event).collect();
         // (What a server said it took and no download has shown: one that shows otherwise puts the
         // event back, or deletes the copy a move left, with no word from the owner.)
@@ -717,7 +758,7 @@ impl Mailbox {
             // (One with nothing known of what the server last had may differ once that is read.)
             rules: self.rules.iter().filter(|r| rule_waits(r) || (!updated && r.synced_empty())).map(|r| r.id).collect(),
             mail,
-            rules_off: rules_off && self.sorts_mail(),
+            rules_off: rules_off && self.may_sort_mail(),
             before: if updated { 0 } else { self.next_id },
             why,
             left_out: 0,
@@ -764,6 +805,11 @@ impl Mailbox {
     /// Blocked Senders. (A rule the server has runs there, and here only says which come after it.)
     pub fn sorts_mail(&self) -> bool {
         self.rules.iter().any(|r| !r.on_server() && r.enabled) || !self.junk.is_empty() || self.junk_accounts.values().any(|l| !l.is_empty())
+    }
+
+    /// Whether anything here sorts mail ([`Mailbox::sorts_mail`]), or would once a rule is switched on.
+    pub fn may_sort_mail(&self) -> bool {
+        self.sorts_mail() || self.rules.iter().any(|r| !r.on_server())
     }
 
     /// Each change held since the mailbox came from a file.
@@ -965,7 +1011,9 @@ impl Mailbox {
                 continue;
             }
             let waits = match &f.server {
-                None if f.awaiting_listing => None,
+                // (One the file says waits for its server's listing is made there all the same once
+                // that doesn't have it.)
+                None if f.awaiting_listing && self.from_file.why == CameFrom::Update => None,
                 None => {
                     (f.kind == FolderKind::Custom || (f.kind == FolderKind::Archive && kind == Some(AccountKind::Exchange))).then_some(HeldAct::Make)
                 }
@@ -1247,7 +1295,8 @@ impl Mailbox {
     fn keep_unsent_folders_here(&mut self) {
         let makes: BTreeSet<Id> =
             self.accounts.iter().filter(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange)).map(|a| a.id).collect();
-        let unsent = |f: &&Folder| makes.contains(&f.account) && f.server.is_none() && !f.awaiting_listing;
+        let updated = self.from_file.why == CameFrom::Update;
+        let unsent = |f: &&Folder| makes.contains(&f.account) && f.server.is_none() && !(f.awaiting_listing && updated);
         let custom: Vec<Id> = self.folders.iter().filter(unsent).filter(|f| f.kind == FolderKind::Custom).map(|f| f.id).collect();
         let from: BTreeSet<Id> =
             self.folders.iter().filter(unsent).filter(|f| f.kind == FolderKind::Archive).map(|f| f.id).chain(custom.iter().copied()).collect();

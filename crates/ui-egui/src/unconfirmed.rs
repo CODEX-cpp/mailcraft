@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 
 use egui::Ui;
-use mailcraft_engine::cmd::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, WAITED, held_mail};
+use mailcraft_engine::cmd::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, WAITED, held_besides, held_mail, stays};
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
 use mailcraft_model::{Account, CameFrom, HELD_SHOWN, HeldAct, HeldChange, HeldGroup, HeldKind, Id, Mailbox, Rule};
 use serde::{Deserialize, Serialize};
@@ -38,16 +38,25 @@ use crate::{GraphRequest, GraphResult, MailApp, SignInRequest};
 /// The most files a confirmation is kept for.
 const MAX_CONFIRMED: usize = 200;
 
-/// Why a message is held, as it is shown: the engine's two reasons of what came with a file are kept
-/// in the message in English, and put into the interface language when drawn.
-pub(crate) fn held_reason(held: &str) -> &str {
-    match held {
+/// Why a message is held, as it is shown: the engine's reasons of what came with a file are kept
+/// in the message in English, and put into the interface language when drawn. Where there is more to
+/// know of such a message, both are said.
+pub(crate) fn held_reason(m: &mailcraft_model::Message) -> String {
+    if let (Some(more), Some(why)) = (held_besides(m), m.waits_for_yes()) {
+        let came = match why {
+            CameFrom::Elsewhere => tl!("It came with a mailbox opened from a file."),
+            CameFrom::Earlier | CameFrom::Update => tl!("It was waiting in this mailbox when MailCraft opened it."),
+        };
+        return format!("{came} {more}");
+    }
+    let said = match m.held.as_str() {
         CAME_WITH_FILE => tl!("It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"),
         DRAFT_CAME_WITH_FILE => tl!("It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"),
         WAITED => tl!("It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"),
         DRAFT_WAITED => tl!("It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"),
         other => other,
-    }
+    };
+    said.to_string()
 }
 
 /// A file whose accounts' servers the owner confirmed (kept in `ui.json`).
@@ -397,8 +406,10 @@ fn rule_said(mb: &Mailbox, rule: &Rule) -> String {
     if rule.known() { said } else { format!("{said} {}", tl!("Made in another program or on the web, with parts MailCraft can't show")) }
 }
 
-/// The messages held in an Outbox, as the question lists them: to whom each goes.
-fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>) -> ListGroup {
+/// The messages held in an Outbox, as the question lists them: to whom each goes, and which of them
+/// (`stay`) the yes doesn't send.
+fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>, stay: &[Id]) -> ListGroup {
+    let stay: std::collections::HashSet<&Id> = stay.iter().collect();
     let items = held_mail(mb).into_iter().filter_map(|id| mb.message(id)).map(|m| {
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
         let subject = short(subject);
@@ -409,6 +420,10 @@ fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>) -> ListGroup {
         if more > 0 {
             to = format!("{to} {}", and_more(more));
         }
+        if stay.contains(&m.id) {
+            let why = held_besides(m).map(short).unwrap_or_default();
+            to = format!("{to} - {} {why}", tl!("This one isn't sent with the rest: it stays in the Outbox until you send it yourself."));
+        }
         list_item(&what, (!to.is_empty()).then_some(to))
     });
     ListGroup { heading: tl!("Messages waiting to be sent").to_string(), items: first_of(items, 0) }
@@ -418,8 +433,11 @@ fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>) -> ListGroup {
 /// and Blocked Senders, each with the account whose mail it is for.
 fn sorting_groups(mb: &Mailbox) -> Vec<ListGroup> {
     let whose = |account: Id| mb.account(account);
-    let rules = mb.rules.iter().filter(|r| r.enabled && !r.on_server()).map(|r| {
-        let name = short(&r.name);
+    let rules = mb.rules.iter().filter(|r| !r.on_server()).map(|r| {
+        let mut name = short(&r.name);
+        if !r.enabled {
+            name = format!("{name} ({})", act_said(HeldAct::TurnOff));
+        }
         let what = whose(r.account).map_or_else(|| name.clone(), |a| on_account(&name, a));
         list_item(&what, Some(rule_said(mb, r)))
     });
@@ -681,7 +699,7 @@ impl MailApp {
         let (why, servers) = (mb.from_file.why, briefly(mb));
         let mut groups: Vec<ListGroup> = Vec::new();
         if one {
-            groups.push(mail_group(mb, &servers));
+            groups.push(mail_group(mb, &servers, &stays(&self.session)));
         }
         let mut paths = HashMap::new();
         for (group, changes, more) in mb.held_groups() {

@@ -58,7 +58,7 @@ pub fn waiting(s: &Session, account: Id) -> usize {
     let mb = &s.mailbox;
     let now = s.now();
     let outbox =
-        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count());
+        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| !m.on_hold() && !m.waits_until(now)).count());
     outbox.saturating_add(left_behind(s, account))
 }
 

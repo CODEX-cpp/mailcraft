@@ -109,6 +109,14 @@ to Unsaved Message) is not asked about. A message only the agent wrote in is the
 it saves it to Drafts without a question, and discarding it is `delete`. Headless, nothing is the
 owner's.
 
+**What came with a mailbox file.** A message held because it came with a mailbox file that this
+installation didn't save last is the owner's to let go. `mail.sendAgain` of one, and `compose.send`
+or `compose.sendLater` of one opened to be written (also once it was saved), ask the owner each
+time, also an agent allowed `send`; so does `rules.run`, also with `settings`, while the file's
+rules are off. The question says that it came with the file, and that it may have been sent already
+when it may. `mail.resend` of one, `sync.sendHeldChanges` and
+`sync.useFileRules` are refused. Headless there is nobody to ask, and all of these are refused.
+
 **Several messages being written (#286).** More than one message can be written at once, at most
 13; each has an id of its own, which `mail.new`, `mail.reply`, `mail.replyAll`,
 `mail.replyAndDelete`, `mail.forward`, `mail.forwardAsAttachment`, `mail.editDraft`, `mail.resend`

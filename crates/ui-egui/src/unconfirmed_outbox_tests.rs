@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
-use mailcraft_engine::cmd::from_file::{hold, waiting_to_go};
+use mailcraft_engine::cmd::from_file::{held_mail, hold};
 use mailcraft_model::sync::{ServerMessage, SyncRequest, SyncResult};
 use mailcraft_model::{Action, Address, FolderKind, Mailbox, Message};
 use serde_json::{Value, json};
@@ -340,11 +340,13 @@ fn every_message_waiting_in_an_outbox_or_a_folder_under_one_is_found_once() {
     };
     let top = add(outbox, "top", "");
     let deep = add(deepest, "deep", "");
-    add(outbox, "held already", MOVED_HELD);
+    // (That it is held already is the file's word.)
+    let held = add(outbox, "held already", MOVED_HELD);
     add(inbox, "in the Inbox", "");
-    let mut found = waiting_to_go(&s.mailbox);
+    assert_eq!(hold(&mut s.mailbox, Default::default()).mail, 3);
+    let mut found = held_mail(&s.mailbox);
     found.sort_unstable();
-    let mut want = vec![top, deep];
+    let mut want = vec![top, deep, held];
     want.sort_unstable();
     assert_eq!(found, want);
 }
@@ -497,7 +499,6 @@ fn whatever_a_run_would_send_is_held_first() {
             }
             (m.server_draft, m.send_at, m.sending, m.draft, m.unfetched) = (server_draft, send_at, sending, draft, unfetched);
             let id = s.mailbox.add_message(m.clone()).unwrap();
-            let waiting = waiting_to_go(&s.mailbox);
             // As it lies in the file; and as a run may leave it: fetched, no longer on the server.
             let mut later = Session::at(s.mailbox.clone(), NOW + 3_600, 0);
             let found = next_run_sends(&s, account).into_iter().chain(next_run_sends(&later, account));
@@ -507,7 +508,6 @@ fn whatever_a_run_would_send_is_held_first() {
             }
             let goes: Vec<Id> = found.into_iter().chain(next_run_sends(&later, account)).collect();
             would_go += goes.len();
-            assert!(goes.iter().all(|id| waiting.contains(id)), "{way}: a run would send what isn't held: {m:?}");
             // Held, it goes at none of them.
             for s in [&mut s, &mut later] {
                 hold(&mut s.mailbox, Default::default());
@@ -516,6 +516,178 @@ fn whatever_a_run_would_send_is_held_first() {
             s.mailbox.forget_message(id).unwrap();
         }
         assert_eq!(would_go > 0, way != "this computer", "{way}: the mixes that go are among these");
+        // Nor whatever the file says of its being held or sent already, through what a run asks and does
+        // before it sends, however many of them.
+        let of_ours = [
+            "",
+            CAME_WITH_FILE,
+            MOVED_HELD,
+            mailcraft_engine::cmd::graph_send::UNREADABLE_HELD,
+            mailcraft_engine::cmd::graph_send::UNREADABLE_COPY_HELD,
+            mailcraft_engine::cmd::graph_send::KEPT_ENCRYPTED_HELD,
+            mailcraft_engine::cmd::graph_send::MAY_HAVE_GONE,
+            "It goes by itself",
+        ];
+        for mix in 0..of_ours.len() * servers.len() * 8 {
+            let (held, rest) = (of_ours[mix % of_ours.len()], mix / of_ours.len());
+            let (server, rest) = (servers[rest % 3], rest / 3);
+            let (sending, held_unsent, draft) = (rest & 1 != 0, rest & 2 != 0, rest & 4 != 0);
+            let mut m = said_to_be_on_the_server(&s, account, server == Some(true));
+            if server.is_none() {
+                m.server = None;
+            }
+            (m.held, m.sending, m.held_unsent, m.draft) = (held.into(), sending, held_unsent, draft);
+            let id = s.mailbox.add_message(m.clone()).unwrap();
+            hold(&mut s.mailbox, Default::default());
+            for run in 0..3 {
+                assert_eq!(a_run_sends(&mut s, account), Vec::<Id>::new(), "{way}, run {run}: {m:?}");
+                let now = s.mailbox.message(id).unwrap();
+                assert!(!now.held.is_empty() && !now.sending && !now.held_unsent && held_mail(&s.mailbox) == [id], "{way}, run {run}: {m:?}");
+                // (As a run leaves one its server doesn't have.)
+                s.mailbox.message_mut(id).unwrap().server = None;
+            }
+            // That it may have gone is still said, beside where it is from.
+            let now = s.mailbox.message(id).unwrap();
+            let gone = sending || held.starts_with("It may have been sent");
+            assert_eq!(held_reason(now).contains("It may have been sent"), gone, "{way}: {m:?}");
+            assert!(held_reason(now).contains("came with a mailbox opened from a file") && !held_reason(now).contains("by itself"), "{way}: {m:?}");
+            s.mailbox.forget_message(id).unwrap();
+        }
+    }
+}
+
+/// What a run of `account` is given to send, asked as each host asks for it: what can't go is held, or let
+/// go again, first.
+fn a_run_sends(s: &mut Session, account: u64) -> Vec<Id> {
+    use mailcraft_model::AccountKind::*;
+    let request = match s.mailbox.account(account).unwrap().kind {
+        Imap => "sync.request",
+        Microsoft => "sync.graphRequest",
+        Jmap => "sync.jmapRequest",
+        Exchange => "sync.ewsRequest",
+        Local | Zimbra | Unknown => "",
+    };
+    s.send_hold_unanswered(account);
+    if request.is_empty() {
+        mailcraft_engine::cmd::graph_send::hold_what_cannot_go(s, account);
+        return next_run_sends(s, account);
+    }
+    let asked = s.run(request, &json!({"account": account})).unwrap();
+    let ids = |list: &str, id: &str| asked[list].as_array().into_iter().flatten().filter_map(|m| m[id].as_u64()).collect::<Vec<_>>();
+    [ids("outbox", "id"), ids("sends", "message")].concat()
+}
+
+/// Nothing opens or sends one of a file's messages unasked because of what the file says it is held for.
+#[test]
+fn what_a_file_says_a_message_is_held_for_gets_it_past_nobody() {
+    let all = || mailcraft_engine::agent::Class::ALL.to_vec();
+    for (held, sending, held_unsent) in [("", true, false), ("It goes by itself", false, true), (MOVED_HELD, true, true), ("", false, true)] {
+        let d = dir("forged-held");
+        let path = d.join("archive.mailcraft");
+        file_with(&imap(), &path, |s, id| {
+            let mut m = said_to_be_on_the_server(s, id, false);
+            (m.server, m.held, m.sending, m.held_unsent) = (None, held.into(), sending, held_unsent);
+            s.mailbox.add_message(m).unwrap();
+        });
+        let mut app = window(&imap());
+        let account = open_and_confirm(&mut app, &path);
+        let id = message(&app, AUTHORS).id;
+        let ask = |app: &mut MailApp, command: &str, params: Value| {
+            let (mut req, _reply) = crate::ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+            req.agent = Some(all());
+            let _ = crate::control::handle(app, &egui::Context::default(), &req);
+            // (What it asks of the owner, who says no.)
+            let asked = app.asking.front().map(|a| a.what.clone());
+            crate::agent_gate::answer(app, false);
+            asked
+        };
+        let said = ask(&mut app, "mail.sendAgain", json!({"id": id})).expect("asked");
+        assert!(said.contains("this message came with the mailbox file"), "{said}");
+        assert_eq!(said.contains("may have been sent already"), sending, "{said}");
+        // Nor is it taken out to be written again, and sent then.
+        ask(&mut app, "mail.editDraft", json!({"id": id}));
+        if app.session.compose.is_some() {
+            assert!(ask(&mut app, "compose.send", json!({})).is_some(), "{held:?} {sending} {held_unsent}");
+        }
+        // And the owner's own Send Again is no step to do once more.
+        for _ in 0..8 {
+            app.track_choice();
+        }
+        app.execute("mail.sendAgain", json!({"id": message(&app, AUTHORS).id})).unwrap();
+        assert_eq!((next_run_sends(&app.session, account).len(), app.session.can_undo(), app.session.can_redo()), (1, false, false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// One yes to all of it sends nothing twice: a draft open to be written goes with its own Send, and what may
+/// have gone already stays where the owner reads so.
+#[test]
+fn a_yes_to_all_of_it_sends_nothing_twice() {
+    let (mut app, account) = own_with_mail("all-once", mailcraft_model::CameFrom::Earlier);
+    let (mine, draft) = (message(&app, "Mine").id, message(&app, "Mine too").id);
+    let to = vec![Address::new("", "bo@example.org")];
+    let m = app.session.mailbox.message_mut(draft).unwrap();
+    (m.draft, m.to) = (true, to);
+    app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    let ask = app.send_held_changes_question();
+    app.execute("sync.sendHeldChanges", ask.with).unwrap();
+    // (A run takes what goes, and the owner presses Send in the message that is still open.)
+    let (went, left) = (next_run_sends(&app.session, account), app.changes_held());
+    for id in &went {
+        app.session.mailbox.forget_message(*id).unwrap();
+    }
+    app.execute("compose.send", json!({})).unwrap();
+    let after = next_run_sends(&app.session, account).len();
+    assert_eq!(went.iter().filter(|id| **id == draft).count() + after, 1, "the draft goes once");
+    assert_eq!((went, left), (vec![mine], 0), "with its own Send");
+    assert_eq!(ask.text.matches("stays in the Outbox until you send it yourself").count(), 1, "{}", ask.text);
+
+    let (mut app, account) = own_with_mail("all-gone", mailcraft_model::CameFrom::Elsewhere);
+    let id = message(&app, "Mine").id;
+    app.session.mailbox.message_mut(id).unwrap().sending = true;
+    hold(&mut app.session.mailbox, Default::default());
+    app.session.mailbox_changed();
+    let ask = app.send_held_changes_question();
+    assert!(ask.text.contains("It may have been sent"), "{}", ask.text);
+    app.execute("sync.sendHeldChanges", ask.with).unwrap();
+    assert_eq!((next_run_sends(&app.session, account), app.changes_held()), (vec![message(&app, "Mine too").id], 0));
+    assert!(message(&app, "Mine").held.starts_with("It may have been sent"));
+}
+
+/// Whoever presses Send on a draft that came with a file, the question in front of the owner says where it is
+/// from, and whether it may have gone.
+#[test]
+fn the_question_before_a_files_draft_goes_says_where_it_is_from() {
+    for (twice, warned) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut app, _) = own_with_mail(&format!("asked-{twice}-{warned}"), mailcraft_model::CameFrom::Elsewhere);
+        let id = message(&app, "Mine").id;
+        let m = app.session.mailbox.message_mut(id).unwrap();
+        (m.draft, m.sending) = (true, twice);
+        m.to = if warned {
+            ["a@one.example", "b@two.example", "c@three.example", "d@four.example", "e@five.example", "f@six.example"]
+                .map(|a| Address::new("", a))
+                .to_vec()
+        } else {
+            vec![Address::new("", "bo@example.org")]
+        };
+        hold(&mut app.session.mailbox, Default::default());
+        app.execute("mail.editDraft", json!({"id": id})).unwrap();
+        let warnings = app.session.send_warnings(&json!({}));
+        assert_eq!(!warnings.is_empty(), warned, "{warnings:?}");
+        app.touch_control();
+        let _ = app.run("compose.send", json!({}));
+        let asked = match &app.dialog {
+            Some(crate::dialogs::Dialog::Confirm { ask, .. }) => ask.text.clone(),
+            _ => String::new(),
+        };
+        assert_eq!(asked.contains("This message came with a mailbox file"), twice || warned, "{asked}");
+        assert_eq!(asked.contains("It may have been sent already"), twice, "{asked}");
+        assert!(app.session.compose.is_some());
+        // Nor does it go at a time of its own unasked.
+        if twice {
+            let refused = app.session.run("compose.sendLater", &json!({"at": NOW + 86_400})).unwrap_err().to_string();
+            assert!(refused.contains("may have been sent already"), "{refused}");
+        }
     }
 }
 
@@ -704,8 +876,16 @@ fn the_reason_is_kept_as_written_and_shown_translated() {
     assert_eq!(hold(&mut s.mailbox, Default::default()).mail, 2);
     assert_eq!(s.mailbox.message(id).unwrap().held, CAME_WITH_FILE);
     assert_eq!(s.mailbox.message(draft).unwrap().held, DRAFT_CAME_WITH_FILE);
-    assert_eq!((held_reason(CAME_WITH_FILE), held_reason(DRAFT_CAME_WITH_FILE)), (CAME_WITH_FILE, DRAFT_CAME_WITH_FILE), "English as it is kept");
-    assert_eq!(held_reason(MOVED_HELD), MOVED_HELD);
+    for (id, said) in [(id, CAME_WITH_FILE), (draft, DRAFT_CAME_WITH_FILE)] {
+        assert_eq!(held_reason(s.mailbox.message(id).unwrap()), said, "English as it is kept");
+    }
+    assert_eq!(held_reason(&Message { held: MOVED_HELD.into(), ..Default::default() }), MOVED_HELD);
+}
+
+/// Whether an Outbox of `mb` has a message that isn't held.
+fn goes_from_an_outbox(mb: &Mailbox) -> bool {
+    let queues: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
+    mb.messages.values().any(|m| queues.contains(&m.folder) && m.held.is_empty())
 }
 
 /// Undo reaches nothing from before the yes, also when nothing waited then: a message the owner had
@@ -719,11 +899,11 @@ fn undo_brings_nothing_back_from_before_the_yes() {
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
     let id = message(&app, AUTHORS).id;
     app.execute("mail.delete", json!({"id": id})).unwrap();
-    assert!(app.session.can_undo() && waiting_to_go(&app.session.mailbox).is_empty());
+    assert!(app.session.can_undo() && !goes_from_an_outbox(&app.session.mailbox));
     app.execute("ui.confirmServers", json!({})).unwrap();
     assert!(!app.session.can_undo());
     let _ = app.execute("edit.undo", json!({}));
-    assert!(waiting_to_go(&app.session.mailbox).is_empty());
+    assert!(!goes_from_an_outbox(&app.session.mailbox));
     // Nor at an opening under the yes kept for the file.
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
     assert!(!app.is_unconfirmed() && !app.session.can_undo());
@@ -985,7 +1165,7 @@ fn what_waited_before_an_update_or_in_an_earlier_copy_goes_with_one_answer() {
         let (mut app, id) = own_with_mail(&format!("own-{why:?}"), why);
         assert!(!app.is_unconfirmed());
         assert_eq!((next_run_sends(&app.session, id).len(), app.changes_held()), (0, 2));
-        assert_eq!(held_reason(&message(&app, "Mine").held), WAITED);
+        assert_eq!(held_reason(&message(&app, "Mine")), WAITED);
         let ask = app.send_held_changes_question();
         assert!(ask.title == title && ask.text.contains(says), "{}: {}", ask.title, ask.text);
         assert!(ask.text.contains("Mine - ada@example.org (imap imap.example.org:993, smtp smtp.example.org:465)"), "{}", ask.text);
@@ -1267,6 +1447,14 @@ fn changes_given_up_after_the_yes_are_named_or_counted() {
     let said = &app.sync_problems.iter().find(|(a, ..)| *a == id).unwrap().3;
     assert_eq!(said.len(), 21);
     assert!(said[20].to_string().starts_with("1480 more waiting calendar changes"), "{}", said[20]);
+    // What there is nothing to tell of is no change given up.
+    app.sync_problems.clear();
+    let silent: Vec<_> = dropped.iter().map(|d| mailcraft_engine::cmd::remote::Dropped { message: String::new(), ..d.clone() }).collect();
+    app.tell_dropped(&silent);
+    assert!(app.sync_problems.is_empty());
+    app.tell_dropped(&[&silent[..30], &dropped[..25]].concat());
+    let said = &app.sync_problems.iter().find(|(a, ..)| *a == id).unwrap().3;
+    assert!(said.len() == 21 && said[20].to_string().starts_with("5 more"), "{said:?}");
 }
 
 /// A held message, a draft held in the Outbox and rules that are off go by the owner's hand alone, by

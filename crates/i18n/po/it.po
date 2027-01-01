@@ -10120,6 +10120,12 @@ msgstr "È arrivato con una cassetta postale aperta da un file, quindi non è st
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "È arrivato con una cassetta postale aperta da un file, quindi non è stato inviato. Invia di nuovo lo invia"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "È arrivato con una cassetta postale aperta da un file."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10283,6 +10289,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Mantiene l'ora di invio: dopo Invia di nuovo parte {when}."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Potrebbe essere già stato inviato. Controlli in Posta inviata o chieda a un destinatario prima di inviarlo di nuovo."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10335,6 +10347,12 @@ msgstr "Era in attesa in questa cassetta postale quando MailCraft l'ha aperta, q
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Era in attesa in questa cassetta postale quando MailCraft l'ha aperta, quindi non è stato inviato. Invia di nuovo lo invia"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Era in attesa in questa cassetta postale quando MailCraft l'ha aperta."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19116,7 +19134,7 @@ msgid "Send / Receive"
 msgstr "Invia/Ricevi"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "Invia di nuovo"
@@ -26151,6 +26169,12 @@ msgstr "Il collegamento di questa riunione non può essere aperto."
 msgid "This message came from outside your organisation."
 msgstr "Questo messaggio è arrivato dall'esterno della sua organizzazione."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Questo messaggio è arrivato con un file di cassetta postale. Lo invii solo se lo riconosce."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26354,6 +26378,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Questo sposta {n} appuntamento, il primo con un orario a {when} e gli altri di altrettanto ({to})."
 msgstr[1] "Questo sposta {n} appuntamenti, il primo con un orario a {when} e gli altri di altrettanto ({to})."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Questo non viene inviato con gli altri: resta in Posta in uscita finché non lo invia personalmente."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34035,6 +34065,12 @@ msgstr "questo messaggio non è ancora stato scaricato: aprilo quando sei online
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "questo messaggio non è scaricato: aprilo quando sei online, poi inviarlo di nuovo"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "questo messaggio potrebbe essere già stato inviato: scelga Invia, che chiede prima conferma"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

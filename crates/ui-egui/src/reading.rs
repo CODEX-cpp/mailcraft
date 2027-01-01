@@ -317,7 +317,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
         });
     }
     // Held in the Outbox (R3.4.2): what happened, and the owner's say-so to send it again.
-    if !m.held.is_empty() {
+    if m.on_hold() {
         let t = Tokens::get(ui.ctx());
         let id = m.id;
         egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
@@ -326,7 +326,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 // The pane lays its header out without gaps; the words and the button need them.
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(tl!("Held:")).font(crate::theme::regular(12.0)).strong().color(t.text));
-                ui.label(egui::RichText::new(crate::unconfirmed::held_reason(&m.held)).font(crate::theme::regular(12.0)).color(t.text_dim));
+                ui.label(egui::RichText::new(crate::unconfirmed::held_reason(m)).font(crate::theme::regular(12.0)).color(t.text_dim));
                 // Send Again doesn't send one with a Send time yet to come at once: say when it goes.
                 if let Some(at) = m.send_at.filter(|at| !m.draft && *at > app.session.now()) {
                     let said = crate::i18n::fmt(

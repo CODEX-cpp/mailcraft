@@ -160,7 +160,7 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         let why: String = u.why.chars().filter(|c| !c.is_control()).take(300).collect();
         // One held already keeps the reason it has; the owner is told all the same, as it
         // didn't go this time either.
-        if m.held.is_empty() {
+        if !m.on_hold() {
             m.set_held(
                 if u.encrypting {
                     mailcraft_i18n::fmt(lang.t("It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])

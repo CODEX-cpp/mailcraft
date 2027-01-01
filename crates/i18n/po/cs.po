@@ -10159,6 +10159,12 @@ msgstr "Přišlo s poštovní schránkou otevřenou ze souboru, proto to nebylo 
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "Přišlo s poštovní schránkou otevřenou ze souboru, proto to nebylo odesláno. Odešle se příkazem Odeslat znovu"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "Přišla s poštovní schránkou otevřenou ze souboru."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10322,6 +10328,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Čas odeslání zůstává: po volbě Odeslat znovu odejde {when}."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Možná už byla odeslána. Než ji odešlete znovu, podívejte se do složky Odeslaná pošta nebo se zeptejte některého příjemce."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10374,6 +10386,12 @@ msgstr "Čekalo to v této schránce, když ji MailCraft otevřel, proto to neby
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Čekalo to v této schránce, když ji MailCraft otevřel, proto to nebylo odesláno. Odešlete to příkazem Odeslat znovu"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Čekala v této poštovní schránce, když ji MailCraft otevřel."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19181,7 +19199,7 @@ msgid "Send / Receive"
 msgstr "Odeslat / přijmout"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "Odeslat znovu"
@@ -26256,6 +26274,12 @@ msgstr "Odkaz této schůzky nelze otevřít."
 msgid "This message came from outside your organisation."
 msgstr "Tato zpráva přišla zvenčí vaší organizace."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Tato zpráva přišla se souborem poštovní schránky. Odešlete ji, jen pokud ji znáte."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26462,6 +26486,12 @@ msgid_plural "This moves {n} appointments, the earliest with a time of day to {w
 msgstr[0] "Tím se přesune {n} událost, nejdřívější s časem na {when} a ostatní o stejnou dobu, v {to}."
 msgstr[1] "Tím se přesunou {n} události, nejdřívější s časem na {when} a ostatní o stejnou dobu, v {to}."
 msgstr[2] "Tím se přesune {n} událostí, nejdřívější s časem na {when} a ostatní o stejnou dobu, v {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Tato se s ostatními neodešle: zůstane ve složce Pošta k odeslání, dokud ji neodešlete sami."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34167,6 +34197,12 @@ msgstr "tato zpráva ještě není stažená: otevřete ji, až budete online, a
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "tato zpráva není stažená: otevřete ji, až budete online, a pak ji odešlete znovu"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "tato zpráva už možná byla odeslána: zvolte Odeslat, kde se vás MailCraft nejdřív zeptá"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

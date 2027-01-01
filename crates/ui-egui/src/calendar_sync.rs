@@ -392,8 +392,9 @@ impl MailApp {
     /// wrote the log line.)
     pub(crate) fn tell_dropped(&mut self, dropped: &[remote::Dropped]) {
         let (mut named, mut others) = (0, std::collections::BTreeMap::<mailcraft_model::Id, usize>::new());
-        for one in dropped {
-            if one.message.is_empty() || named == 20 {
+        // (One with nothing to tell lost the owner nothing: another change about the event goes.)
+        for one in dropped.iter().filter(|one| !one.message.is_empty()) {
+            if named == 20 {
                 *others.entry(one.account).or_default() += 1;
                 continue;
             }

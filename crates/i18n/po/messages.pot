@@ -8405,6 +8405,11 @@ msgstr ""
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "It came with a mailbox opened from a file."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."
@@ -8541,6 +8546,11 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "It runs on this computer, while MailCraft is open."
 msgstr ""
@@ -8583,6 +8593,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "It was waiting in this mailbox when MailCraft opened it."
 msgstr ""
 
 #. android, command label, ribbon
@@ -15871,7 +15886,7 @@ msgid "Send / Receive"
 msgstr ""
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 msgid "Send Again"
 msgstr ""
 
@@ -21739,6 +21754,11 @@ msgstr ""
 msgid "This message came from outside your organisation."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "This message carries no invitation."
@@ -21909,6 +21929,11 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -28303,6 +28328,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "this message isn't downloaded: open it once you're online, then send it again"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+msgid "this message may have been sent already: choose Send, which asks you first"
 msgstr ""
 
 #. what a command says

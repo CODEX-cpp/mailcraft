@@ -10137,6 +10137,12 @@ msgstr "Veio com uma caixa aberta de um ficheiro, por isso não foi enviada. Abr
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "Veio com uma caixa aberta de um ficheiro, por isso não foi enviada. Enviar Novamente envia-a"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "Veio com uma caixa de correio aberta a partir de um ficheiro."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10300,6 +10306,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Mantém a hora de envio: depois de Enviar novamente, sai {when}."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Pode já ter sido enviada. Veja em Itens Enviados ou pergunte a um destinatário antes de a enviar novamente."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10352,6 +10364,12 @@ msgstr "Estava à espera nesta caixa de correio quando o MailCraft a abriu, por 
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Estava à espera nesta caixa de correio quando o MailCraft a abriu, por isso não foi enviado. Enviar novamente envia-o"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Estava à espera nesta caixa de correio quando o MailCraft a abriu."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19150,7 +19168,7 @@ msgid "Send / Receive"
 msgstr "Enviar / Receber"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "Enviar Novamente"
@@ -26199,6 +26217,12 @@ msgstr "O link desta reunião não é um que possa ser aberto."
 msgid "This message came from outside your organisation."
 msgstr "Esta mensagem veio de fora da sua organização."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Esta mensagem veio com um ficheiro de caixa de correio. Envie-a apenas se a conhecer."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26402,6 +26426,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Isto move {n} compromisso, o mais cedo com horário para {when} e os outros pelo mesmo tanto, em {to}."
 msgstr[1] "Isto move {n} compromissos, o mais cedo com horário para {when} e os outros pelo mesmo tanto, em {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Esta não é enviada com as restantes: fica em Caixa de Saída até que a envie pessoalmente."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34093,6 +34123,12 @@ msgstr "esta mensagem ainda não foi transferida: abra-a quando estiver online, 
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "esta mensagem não foi transferida: abra-a quando estiver online e envie de novo"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "esta mensagem pode já ter sido enviada: escolha Enviar, que pergunta primeiro"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

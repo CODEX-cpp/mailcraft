@@ -4038,13 +4038,13 @@ impl Session {
     /// Mark `copy`, a message that goes ([`Session::goes`]) in a copy of the mailbox that hasn't all
     /// of it, as [`Session::loaded_for_copy`] says. Whether that holds back something that would go.
     fn mark_part_in_copy(&self, copy: &mut Message) -> bool {
-        let state = |m: &Message| (m.incomplete, m.held.is_empty(), m.server_draft.as_ref().is_some_and(|d| d.pending));
+        let state = |m: &Message| (m.incomplete, !m.on_hold(), m.server_draft.as_ref().is_some_and(|d| d.pending));
         let was = state(copy);
         copy.incomplete = true;
         if self.in_outbox(copy) {
             // (One handed to a server already is held by the next run, which says that it may have
             // gone; one held for another reason keeps that.)
-            if !copy.sending && (copy.held.is_empty() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
+            if !copy.sending && (!copy.on_hold() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
                 copy.held = crate::cmd::graph_send::UNREADABLE_COPY_HELD.to_string();
             }
         } else if let Some(draft) = copy.server_draft.as_mut() {
@@ -5650,7 +5650,7 @@ impl Session {
         self.dirty = true;
         // (Nothing of a file's is left that would sort the mail: what the owner makes from here on runs.
         // A rule only switched off is left.)
-        if self.mailbox.from_file.rules_off && !self.mailbox.sorts_mail() && self.mailbox.rules.iter().all(|r| r.on_server()) {
+        if self.mailbox.from_file.rules_off && !self.mailbox.may_sort_mail() {
             self.mailbox.from_file.rules_off = false;
         }
         self.normalize();

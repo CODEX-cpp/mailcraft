@@ -107,6 +107,10 @@ fn delay(s: &mut Session, v: &Value) -> CmdResult {
 fn send_later(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["at"])?;
     let at = time_of(s, v, false)?;
+    // (Send asks the owner first; this has no question.)
+    if super::from_file::may_go_twice(s, "compose.sendLater", &json!({})) {
+        return Err(fail("this message may have been sent already: choose Send, which asks you first"));
+    }
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
     c.send_at = at;
     super::compose::send_now(s)
@@ -117,7 +121,7 @@ fn send_later(s: &mut Session, v: &Value) -> CmdResult {
 /// moved in and held, is not), and not handed to a server.
 pub fn waits_in_outbox(s: &Session, m: &Message) -> bool {
     let mb = &s.mailbox;
-    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && m.held.is_empty() && !super::graph_send::from_server(m)
+    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && !m.on_hold() && !super::graph_send::from_server(m)
 }
 
 /// Whether `m` is held in its account's Outbox because it couldn't go as it was, found before
@@ -130,7 +134,8 @@ pub fn held_recoverable(s: &Session, m: &Message) -> bool {
     mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
         && !m.sending
         && m.held_unsent
-        && !m.held.is_empty()
+        && m.on_hold()
+        && m.waits_for_yes().is_none()
         && m.blind_sent.is_empty()
         && !super::graph_send::from_server(m)
 }
@@ -232,12 +237,14 @@ fn to_drafts(s: &mut Session, id: Id) -> Result<(), CmdError> {
 /// The message `id`, held because it came with a mailbox file, becomes a draft of this computer's alone
 /// (no server has it, whatever its file said), and is held as that.
 pub(super) fn held_to_draft(s: &mut Session, id: Id) -> Result<(), CmdError> {
-    use super::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED};
     let m = s.mailbox.message_mut(id)?;
-    let why = if m.held == CAME_WITH_FILE { DRAFT_CAME_WITH_FILE } else { DRAFT_WAITED };
     (m.server, m.server_draft, m.uid, m.synced) = (None, None, 0, None);
     to_drafts(s, id)?;
-    s.mailbox.message_mut(id)?.set_held(why.to_string(), false);
+    let m = s.mailbox.message_mut(id)?;
+    // (It waits as it did; in words of a draft's, unless there is more to know of it.)
+    if let Some(why) = m.waits_for_yes().filter(|_| super::from_file::held_besides(m).is_none()) {
+        m.held = mailcraft_model::came_said(why, true).to_string();
+    }
     Ok(())
 }
 

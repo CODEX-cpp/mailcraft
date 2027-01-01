@@ -9652,6 +9652,12 @@ msgstr "Kam mit einem aus einer Datei geöffneten Postfach und wurde deshalb nic
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "Kam mit einem aus einer Datei geöffneten Postfach und wurde deshalb nicht gesendet. „Erneut senden“ sendet sie"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "Sie kam mit einem Postfach, das aus einer Datei geöffnet wurde."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -9812,6 +9818,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "Die Sendezeit bleibt: Nach „Erneut senden“ geht sie {when} raus."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "Sie wurde vielleicht schon gesendet. Sehen Sie im Ordner Gesendete Elemente nach oder fragen Sie einen Empfänger, bevor Sie sie erneut senden."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -9862,6 +9874,12 @@ msgstr "Es wartete in diesem Postfach, als MailCraft es öffnete, daher wurde es
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "Es wartete in diesem Postfach, als MailCraft es öffnete, daher wurde es nicht gesendet. Mit „Erneut senden“ wird es gesendet"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "Sie wartete in diesem Postfach, als MailCraft es öffnete."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -18261,7 +18279,7 @@ msgid "Send / Receive"
 msgstr "Senden/Empfangen"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "Erneut senden"
@@ -25013,6 +25031,12 @@ msgstr "Der Link dieser Besprechung kann nicht geöffnet werden."
 msgid "This message came from outside your organisation."
 msgstr "Diese Nachricht stammt von außerhalb Ihrer Organisation."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "Diese Nachricht kam mit einer Postfachdatei. Senden Sie sie nur, wenn Sie sie kennen."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25212,6 +25236,12 @@ msgid "This moves {n} appointment, the earliest with a time of day to {when} and
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "Damit wird {n} Termin verschoben, der früheste mit Uhrzeit auf {when} und die anderen um ebenso viel, in {to}."
 msgstr[1] "Damit werden {n} Termine verschoben, der früheste mit Uhrzeit auf {when} und die anderen um ebenso viel, in {to}."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "Diese wird nicht mit den übrigen gesendet: Sie bleibt im Ordner Postausgang, bis Sie sie selbst senden."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -32636,6 +32666,12 @@ msgstr "diese Nachricht ist noch nicht heruntergeladen: öffnen Sie sie, sobald 
 #: crates/engine/src/cmd/compose.rs
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "diese Nachricht wurde nicht heruntergeladen: öffnen Sie diese, sobald Sie online sind, und senden Sie diese dann erneut"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "diese Nachricht wurde vielleicht schon gesendet: Wählen Sie Senden, dann werden Sie zuerst gefragt"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

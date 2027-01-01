@@ -10114,6 +10114,12 @@ msgstr "它来自从文件打开的邮箱，因此未发送。请打开草稿并
 msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
 msgstr "它来自从文件打开的邮箱，因此未发送。选择“再次发送”即可发送"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "它来自从文件打开的邮箱。"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10277,6 +10283,12 @@ msgid "It keeps its send time: after Send Again it goes {when}."
 msgstr "它保留发送时间：选择再次发送后，将于 {when} 发出。"
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "它可能已经发送。再次发送之前，请查看“已发送邮件”或询问收件人。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10329,6 +10341,12 @@ msgstr "MailCraft 打开此邮箱时它正在其中等待，因此未发送。�
 #, fuzzy
 msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
 msgstr "MailCraft 打开此邮箱时它正在其中等待，因此未发送。“再次发送”会发送它"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "MailCraft 打开此邮箱时，它正在等待发送。"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -19114,7 +19132,7 @@ msgid "Send / Receive"
 msgstr "发送/接收"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "再次发送"
@@ -26133,6 +26151,12 @@ msgstr "此会议的链接无法打开。"
 msgid "This message came from outside your organisation."
 msgstr "此邮件来自您组织外部。"
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "此邮件来自邮箱文件。仅在您知道它时才发送。"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26333,6 +26357,12 @@ msgstr[0] "此操作将移动 {n} 项约会：最早的一项移到 {when}，其
 msgid "This moves {n} appointment, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "此操作将移动 {n} 项约会：有具体时间的最早一项移到 {when}，其余的移动相同的时长，位于 {to}。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "这一封不会随其余邮件一起发送：它会留在“发件箱”中，直到您自己发送。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -34014,6 +34044,12 @@ msgstr "此邮件尚未下载：请联网后打开，然后重试"
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "此邮件尚未下载：请联网后打开，再重新发送"
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "此邮件可能已经发送：请选择“发送”，它会先询问您"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

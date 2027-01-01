@@ -61,7 +61,7 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
     // (Not what waits for its Send time: due is judged here, at each run, #950.)
     let now = s.now();
     let mut waiting: Vec<_> =
-        mb.messages_in(outbox).filter(|m| m.held.is_empty() && m.uid == 0 && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
+        mb.messages_in(outbox).filter(|m| !m.on_hold() && m.uid == 0 && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
     waiting.sort_unstable();
     waiting
         .into_iter()
@@ -145,7 +145,7 @@ pub fn sends_by_smtp(account: &mailcraft_model::Account) -> bool {
 /// same (a JMAP server that keeps no two emails alike, RFC 8621 §4.8). Whether anything changed.
 pub fn date_undated(mb: &mut Mailbox, account: Id, now: i64) -> bool {
     let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) else { return false };
-    let undated: Vec<Id> = mb.messages_in(outbox).filter(|m| m.date == 0 && m.held.is_empty() && !from_server(m)).map(|m| m.id).collect();
+    let undated: Vec<Id> = mb.messages_in(outbox).filter(|m| m.date == 0 && !m.on_hold() && !from_server(m)).map(|m| m.id).collect();
     for id in &undated {
         if let Ok(m) = mb.message_mut(*id) {
             m.date = now;
@@ -187,8 +187,8 @@ fn hold_unreadable(s: &mut Session, account: Id) -> (bool, bool) {
         .mailbox
         .messages_in(outbox)
         .filter(|m| !m.sending && !from_server(m) && !m.only_a_part_here())
-        .filter(|m| m.held == UNREADABLE_HELD || (m.held.is_empty() && !m.waits_until(now) && !here(m)))
-        .map(|m| (m.id, m.held.is_empty()))
+        .filter(|m| m.held == UNREADABLE_HELD || (!m.on_hold() && !m.waits_until(now) && !here(m)))
+        .map(|m| (m.id, !m.on_hold()))
         .collect();
     let (mut newly, mut back) = (false, false);
     for (id, goes) in looked {
@@ -202,7 +202,11 @@ fn hold_unreadable(s: &mut Session, account: Id) -> (bool, bool) {
             continue;
         }
         if let Ok(m) = s.mailbox.message_mut(id) {
-            m.held = if readable { String::new() } else { UNREADABLE_HELD.to_string() };
+            if readable {
+                m.clear_held();
+            } else {
+                m.set_held(UNREADABLE_HELD.to_string(), false);
+            }
             s.dirty = true;
             newly |= !readable;
             back |= readable;
@@ -223,7 +227,7 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
     let open: Vec<Id> = s
         .mailbox
         .messages_in(outbox)
-        .filter(|m| m.held.is_empty() || m.held == mailcraft_model::MOVED_INTO_OUTBOX || m.held == mailcraft_model::DRAFT_MOVED_INTO_OUTBOX)
+        .filter(|m| !m.on_hold() || m.held == mailcraft_model::MOVED_INTO_OUTBOX || m.held == mailcraft_model::DRAFT_MOVED_INTO_OUTBOX)
         .map(|m| m.id)
         .collect();
     let mut changed = false;
@@ -243,7 +247,7 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
         // One this run Encrypts under its account's setting is recorded as to be Encrypted now:
         // Sent Items keeps it as it went whatever the setting is when it is filed, and a later try
         // that can't encrypt it holds it (CodeRabbit on #1116).
-        let by_account = s.mailbox.message(id).filter(|m| m.encrypt.is_none() && m.held.is_empty() && !m.waits_until(now) && !from_server(m));
+        let by_account = s.mailbox.message(id).filter(|m| m.encrypt.is_none() && !m.on_hold() && !m.waits_until(now) && !from_server(m));
         // (Planned as the run plans it, signing first: the form it is signed in is the form it is
         // Encrypted in, #2222.)
         if by_account.cloned().is_some_and(|m| super::signing::decided(&s.mailbox, m, now).encrypt_with.is_some())
@@ -293,7 +297,7 @@ pub fn waiting(s: &Session, account: Id) -> usize {
 /// [`waiting`] against a mailbox and a clock: a message with a Send time ahead of `now` doesn't wait to go.
 pub fn waiting_at(mb: &Mailbox, now: i64, account: Id) -> usize {
     mb.folder_of_kind(account, FolderKind::Outbox)
-        .map_or(0, |outbox| mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now) && !from_server(m)).count())
+        .map_or(0, |outbox| mb.messages_in(outbox).filter(|m| !m.on_hold() && !m.waits_until(now) && !from_server(m)).count())
 }
 
 /// Take in what became of one message sent. Whether anything changed; a line for the owner when
@@ -637,7 +641,7 @@ pub fn mark_sending(mb: &mut Mailbox, account: Id, ids: &[Id]) -> bool {
     let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) else { return false };
     let mut changed = false;
     for id in ids {
-        let marks = mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox && m.held.is_empty() && !m.sending);
+        let marks = mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox && !m.on_hold() && !m.sending);
         if marks && let Ok(m) = mb.message_mut(*id) {
             m.sending = true;
             changed = true;
@@ -658,6 +662,18 @@ pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
     !marked.is_empty()
 }
 
+/// What message `m` is held with when it was handed to a server and no answer came back.
+pub(super) fn unanswered_said(mb: &Mailbox, m: &mailcraft_model::Message) -> &'static str {
+    if mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) {
+        MAY_HAVE_GONE_JMAP
+    // (Its Bcc recipients' own messages may have gone before it stopped: CodeRabbit on #1116.)
+    } else if blind_copies_may_go(mb, m) {
+        MAY_HAVE_GONE_BLIND
+    } else {
+        MAY_HAVE_GONE
+    }
+}
+
 /// A run of `account` begins: a message still marked as being sent was handed to a server by a
 /// run whose answer never came back, so it may have gone. It is held (the owner decides with Send
 /// Again), never sent again by itself. A line for the owner for each one; whether anything changed.
@@ -665,33 +681,21 @@ pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
 /// away) is a stray, and is only taken off.
 pub fn hold_unanswered(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    let jmap = mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
     let mut marked: Vec<Id> = mb.messages.values().filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
     marked.sort_unstable();
     for id in &marked {
-        // (Its Bcc recipients' own messages may have gone before it stopped: CodeRabbit on #1116.)
-        let blind = !jmap && mb.message(*id).is_some_and(|m| blind_copies_may_go(mb, m));
+        let why = mb.message(*id).map_or(MAY_HAVE_GONE, |m| unanswered_said(mb, m));
         let Ok(m) = mb.message_mut(*id) else { continue };
         m.sending = false;
-        if !m.held.is_empty() || Some(m.folder) != outbox {
+        if m.on_hold() || Some(m.folder) != outbox {
             continue;
         }
-        m.set_held(
-            if jmap {
-                MAY_HAVE_GONE_JMAP
-            } else if blind {
-                MAY_HAVE_GONE_BLIND
-            } else {
-                MAY_HAVE_GONE
-            }
-            .to_string(),
-            false,
-        );
+        m.set_held(why.to_string(), false);
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
         let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
-        let line = if jmap {
+        let line = if why == MAY_HAVE_GONE_JMAP {
             lang.t("'{subject}' may have been sent, even if its copy in Sent (or Drafts) is still marked as a draft. It is held in the Outbox.")
-        } else if blind {
+        } else if why == MAY_HAVE_GONE_BLIND {
             lang.t("'{subject}' may have been sent, a copy for a Bcc recipient perhaps not. It is held in the Outbox.")
         } else {
             lang.t("'{subject}' may have been sent: look in Sent Items. It is held in the Outbox.")
@@ -717,7 +721,7 @@ pub fn hold_lost(mb: &mut Mailbox, account: Id, ids: &[Id], server: &str, lang: 
         }
         m.sending = false;
         changed = true;
-        if !m.held.is_empty() {
+        if m.on_hold() {
             continue;
         }
         m.set_held(
@@ -761,7 +765,7 @@ pub fn hold_in_outbox(mb: &mut Mailbox, account: Id, held: &[(Id, String)], unse
         }
         m.sending = false;
         changed = true;
-        if m.held.is_empty() {
+        if !m.on_hold() {
             let went = !m.blind_sent.is_empty();
             let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
             m.set_held(refused_held(&why, went), unsent && !went);
@@ -809,7 +813,7 @@ fn hold_sends(s: &mut Session, v: &Value) -> CmdResult {
     let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return Ok(json!({"held": []})) };
     let now = s.now();
     // (A delayed message that isn't due isn't waiting to go, so there is nothing to hold.)
-    let waiting: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now)).map(|m| m.id).take(MAX_SENDS).collect();
+    let waiting: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| !m.on_hold() && !m.waits_until(now)).map(|m| m.id).take(MAX_SENDS).collect();
     let mut said = Vec::new();
     for id in &waiting {
         let done = SendDone {
@@ -832,7 +836,7 @@ fn hold_sends(s: &mut Session, v: &Value) -> CmdResult {
 fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| bad("select a message first"))?;
     let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
-    if m.held.is_empty() {
+    if !m.on_hold() {
         return Err(fail("that message isn't held"));
     }
     // A draft goes with Send, which asks what it asks of the recipients first (#509); Send Again
@@ -874,7 +878,7 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     let m = s.mailbox.message_mut(id)?;
     // The hold is gone, and the fact that nothing had gone goes with it (#1686): tried again, it
     // may be handed over, after which it must not be takeable.
-    m.clear_held();
+    m.let_go();
     m.sending = false;
     if key.is_some() {
         m.sign_with = key;

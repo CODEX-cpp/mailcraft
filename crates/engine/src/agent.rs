@@ -3232,6 +3232,9 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     // What came with a mailbox file isn't known to be the owner's: the question says so.
     if crate::cmd::from_file::sends_held(s, id, &bare) {
         what.push_str("; this message came with the mailbox file and is held until the owner lets it go");
+        if crate::cmd::from_file::may_go_twice(s, id, &bare) {
+            what.push_str(", and it may have been sent already");
+        }
     } else if crate::cmd::from_file::lets_go(s, id, &bare) {
         what.push_str("; rules that came with the mailbox file are off until the owner lets them run");
     }

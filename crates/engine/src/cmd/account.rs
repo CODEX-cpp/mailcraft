@@ -1911,7 +1911,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         // Only what was queued with Send goes; a message moved here is held until Send Again (#607).
         // (Never a preview: it would go out as the message, #653. Opening it fetches the rest.)
         // (Not what waits for its Send time, #950.)
-        if Some(m.folder) == outbox_folder && m.uid == 0 && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
+        if Some(m.folder) == outbox_folder && m.uid == 0 && !m.on_hold() && !m.only_a_part_here() && !m.waits_until(clock) {
             outbox.push(m.as_ref().clone());
         }
         if m.uid != 0 {
@@ -2188,7 +2188,7 @@ pub fn waiting_changes(s: &Session, account: Id) -> HashSet<String> {
     }));
     let now = s.now();
     if let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) {
-        out.extend(mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
+        out.extend(mb.messages_in(outbox).filter(|m| !m.on_hold() && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
     }
     out
 }
