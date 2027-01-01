@@ -982,7 +982,9 @@ impl Note {
     }
 
     /// Change what is remembered beside `file`; with nothing left to remember, the note goes.
+    /// Neither written nor removed once another folder is where the mailbox's was: that note is another's.
     fn change(file: &Path, change: impl FnOnce(&mut Note)) -> Result<(), String> {
+        let ground = Ground::of(file, file, file);
         let was = Note::read(file).map_err(|e| format!("{}: it can't be read ({e})", beside(file, NOTE).display()))?;
         let mut note = was.clone();
         change(&mut note);
@@ -1003,10 +1005,14 @@ impl Note {
         note.ids.iter().for_each(|id| text.push_str(&format!("key {id}\n")));
         note.links.iter().filter_map(|link| link.to_str()).for_each(|link| text.push_str(&format!("link {link}\n")));
         if text.is_empty() {
-            return fs::remove_file(&at).map_err(io_error);
+            let gone = ground.remove(&at) || fs::symlink_metadata(&at).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+            return if gone { Ok(()) } else { Err(format!("{}: it couldn't be removed", at.display())) };
         }
         let mut out = AtomicFile::create(&at).map_err(io_error)?;
         out.write_all(text.as_bytes()).map_err(io_error)?;
+        if !ground.holds() {
+            return Err(crate::io::elsewhere_text().to_string());
+        }
         out.commit().map_err(io_error)
     }
 }
@@ -1824,7 +1830,7 @@ fn note_change(file: &Path, encrypted: bool) -> Result<(), String> {
 }
 
 /// With nothing encrypted beside it, that a mailbox is in the clear needs no saying.
-fn forget_plain(file: &Path) {
+pub(super) fn forget_plain(file: &Path) {
     if fs::symlink_metadata(beside(file, seal::FOLDER)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
         && let Err(e) = Note::change(file, |note| note.plain = false)
     {
