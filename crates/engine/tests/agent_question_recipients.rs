@@ -195,9 +195,16 @@ fn names_the_team_and_the_bcc(what: &str) {
 }
 
 #[test]
-fn a_draft_put_in_an_outbox_is_asked_about_with_everyone_it_goes_to() {
-    let (s, drafted) = with_drafts();
+fn a_message_put_in_an_outbox_is_asked_about_with_everyone_it_goes_to() {
+    let (mut s, drafted) = with_drafts();
+    let [(first, sends), _] = drafted;
     for (draft, outbox) in drafted {
+        for id in ["mail.move", "mail.copy"] {
+            let put = json!({"ids": [draft], "folder": outbox});
+            // (A draft goes by Send alone, where the Outbox sends what is put in it.)
+            assert_eq!(matches!(agent::check(&s, id, &put, &[Class::Send]), Verdict::Refuse(_)), (draft, outbox) == (first, sends), "{id}");
+        }
+        s.mailbox.message_mut(draft).unwrap().draft = false;
         for id in ["mail.move", "mail.copy"] {
             names_the_team_and_the_bcc(&send_question(&s, id, &json!({"ids": [draft], "folder": outbox})));
         }
@@ -226,7 +233,7 @@ fn every_message_put_in_an_outbox_is_named_with_whom_it_goes_to() {
         .collect();
     let what = send_question(&s, "mail.move", &json!({"ids": ids, "folder": outbox}));
     for i in 1..=5 {
-        let one = format!("\u{201c}Hello {i}\u{201d}, To: to{i}@attacker.example, Cc: cc{i}@attacker.example");
+        let one = format!("\u{201c}Hello {i}\u{201d} from sender@mail.example, To: to{i}@attacker.example, Cc: cc{i}@attacker.example");
         assert!(what.contains(&one), "message {i} and whom it goes to: {what}");
     }
 }
@@ -250,7 +257,9 @@ fn a_message_sent_again_or_at_another_time_is_asked_about_with_everyone_it_goes_
 fn a_stored_message_to_too_many_to_show_is_refused_not_cut() {
     let (mut s, drafted) = with_drafts();
     for (draft, outbox) in drafted {
-        s.mailbox.message_mut(draft).unwrap().cc = (1..=60).map(|i| Address::new("", format!("a-long-address-{i:02}@team.example"))).collect();
+        let m = s.mailbox.message_mut(draft).unwrap();
+        m.cc = (1..=60).map(|i| Address::new("", format!("a-long-address-{i:02}@team.example"))).collect();
+        m.draft = false;
         let put = json!({"ids": [draft], "folder": outbox});
         for (id, params) in [
             ("mail.move", &put),
@@ -269,7 +278,7 @@ fn an_address_written_to_look_like_another_line_is_told_from_one() {
     let (mut s, _) = with_account();
     as_agent(&mut s, "mail.new", &json!({"to": "x@a.example, Bcc: y@b.example", "subject": "Hi"}));
     let what = send_question(&s, "compose.send", &json!({}));
-    assert!(what.contains(" to x@a.example; \u{201c}Bcc: y@b.example\u{201d}"), "an address on the To line, not a Bcc line: {what}");
+    assert!(what.contains(" to x@a.example; \u{201c}bcc: y@b.example\u{201d}"), "an address on the To line, not a Bcc line: {what}");
     as_agent(&mut s, "compose.set", &json!({"to": "x@a.example", "bcc": "y@b.example"}));
     let what = send_question(&s, "compose.send", &json!({}));
     assert!(what.contains(", To: x@a.example, Bcc: y@b.example"), "each line said: {what}");

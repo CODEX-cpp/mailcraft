@@ -761,6 +761,8 @@ fn needs(id: &str) -> Vec<(&'static str, Value)> {
         "people.arrange" => vec![("by", json!("name"))],
         "tasks.arrange" => vec![("by", json!("dueDate"))],
         "mail.itemFromMessage" => vec![("as", json!("task"))],
+        "mail.get" => vec![("index", json!(null))],
+        "tasks.recurrence" => vec![("recurrence", json!({"freq": "daily"}))],
         "rules.add" => vec![
             ("category", json!(null)),
             ("value", json!(null)),
@@ -1032,6 +1034,7 @@ const NOT_RUN: &[(&str, &[&str])] = &[
             "compose.setTableCell",
             "compose.signature",
             "compose.signatureAsText",
+            "edit.pastedLook",
             "insert.picture",
         ],
     ),
@@ -1057,7 +1060,7 @@ const NOT_RUN: &[(&str, &[&str])] = &[
         ],
     ),
     ("puts mail, contacts and events on this computer only, and needs a real .pst file", &["file.importPst"]),
-    ("needs a file on this computer, which an agent never names", &["file.saveAs"]),
+    ("needs a file on this computer, which an agent never names", &["file.saveAs", "mail.saveAllAttachments"]),
     ("moves between the tabs of a Gmail account's own Inbox", &["mail.setGmailCategory"]),
     (
         "take something away, or call a subscription off",
@@ -1080,6 +1083,7 @@ const NOT_RUN: &[(&str, &[&str])] = &[
             "junk.remove",
             "keys.import",
             "keys.remove",
+            "mail.setOrganisationDomains",
             "rules.keepOnServer",
             "signature.close",
             "signature.details",

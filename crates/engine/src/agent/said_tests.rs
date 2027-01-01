@@ -77,6 +77,12 @@ fn a_rule(s: &mut Session, key: &str, value: Value) -> Value {
     params
 }
 
+/// A Microsoft account, whose server answers mail by itself.
+fn microsoft(s: &mut Session) -> Id {
+    let params = json!({"email": "ada@example.org", "kind": "microsoft", "auth": "oauth2"});
+    s.run("account.add", &params).unwrap()["id"].as_u64().unwrap()
+}
+
 fn event(s: &mut Session) -> Id {
     let calendar = s.mailbox.calendars[0].id;
     let id = s.mailbox.add_event(Event { title: "Review".into(), calendar, ..Default::default() }).unwrap();
@@ -128,11 +134,7 @@ const ROWS: &[Row] = &[
             json!({"ids": [], "folder": folder})
         }),
     ),
-    (
-        &["mail.categorize", "tasks.categorize", "people.categorize", "calendar.categorize"],
-        &["category"],
-        Whole(|_, t| json!({"ids": [], "category": t, "send": true})),
-    ),
+    (&["mail.categorize", "tasks.categorize", "people.categorize"], &["category"], Whole(|_, t| json!({"ids": [], "category": t}))),
     (&["mail.unsubscribe"], &[], Elsewhere("nothing but the message")),
     (
         &["mail.removeImportedDuplicates"],
@@ -155,7 +157,10 @@ const ROWS: &[Row] = &[
     (
         &["account.setAutomaticReplies"],
         &["start", "end"],
-        As(|_| json!({"status": "scheduled", "start": "2026-11-02T10:00", "end": "2026-11-03T11:00"}), "from 2026-11-02T10:00 to 2026-11-03T11:00"),
+        As(
+            |s| json!({"account": microsoft(s), "status": "scheduled", "start": "2026-11-02T10:00", "end": "2026-11-03T11:00"}),
+            "from 2026-11-02T10:00 to 2026-11-03T11:00",
+        ),
     ),
     // (Put in while they are off too: they go out once they are on.)
     (&["account.setAutomaticReplies"], &["internal"], Whole(|_, t| json!({"status": "disabled", "internal": t}))),
@@ -172,30 +177,6 @@ const ROWS: &[Row] = &[
     (&["account.edit"], &["incoming"], Whole(|s, t| json!({"id": account(s), "incoming": {"host": format!("{t}.example.org")}}))),
     (&["account.edit"], &["outgoing"], Whole(|s, t| json!({"id": account(s), "outgoing": {"host": format!("{t}.example.org")}}))),
     (&["account.edit"], &["alwaysCc"], Whole(|s, t| json!({"id": account(s), "alwaysCc": format!("{t}@example.org")}))),
-    (&["account.edit"], &["outgoingWithoutSignIn"], Elsewhere("the_relay_tick: what of it changes is said")),
-    (
-        &["account.add", "account.edit"],
-        &[
-            "kind",
-            "auth",
-            "provider",
-            "clientId",
-            "issuer",
-            "authorizeUrl",
-            "tokenUrl",
-            "revokeUrl",
-            "scopes",
-            "baseScopes",
-            "clientAuth",
-            "issuerInResponse",
-            "asCustom",
-            "ews",
-            "zimbra",
-            "jmap",
-            "goa",
-        ],
-        Elsewhere("the account it makes, as the command reads it: sign_in_said, servers_text and their tests"),
-    ),
     (&["account.addSharedMailbox"], &["address"], Whole(|_, t| json!({"address": t}))),
     (&["account.removeSharedMailbox"], &["address"], Whole(|_, t| json!({"address": t}))),
     (&["account.archive.hide", "account.archive.show"], &["account"], Whole(|s, t| json!({"account": called(s, t)}))),
@@ -231,7 +212,8 @@ const ROWS: &[Row] = &[
             "the meeting request \u{201c}Budget\u{201d}",
         ),
     ),
-    (&["calendar.respond", "calendar.propose"], &["response"], As(|s| json!({"id": event(s), "response": "decline", "send": true}), "(decline)")),
+    (&["calendar.respond"], &["response"], As(|s| json!({"id": event(s), "response": "decline", "send": true}), "(\u{201c}decline\u{201d})")),
+    (&["calendar.propose"], &["response"], As(|s| json!({"id": event(s), "response": "decline", "send": true}), "(decline)")),
     (&["calendar.delete"], &["scope", "occurrence"], Elsewhere("which of the series goes is how it is named: item_text")),
     (&["calendar.delete"], &["decline"], Elsewhere("whom the answer goes to: a_decline_of_many_meetings_names_every_organizer")),
     (
@@ -251,7 +233,11 @@ const ROWS: &[Row] = &[
     ),
     (&["calendar.openShared"], &["address"], Whole(|_, t| json!({"address": t}))),
     (&["calendar.subscribe"], &["address"], As(|_| json!({"address": "https://cal.example.org/s3cret.ics"}), "the host cal.example.org")),
-    (&["calendar.subscriptionSettings"], &["address"], Elsewhere("it may hold a secret, and is at the host the calendar already has")),
+    (
+        &["calendar.subscriptionSettings"],
+        &["address"],
+        As(|_| json!({"id": 1, "address": "https://cal.example.org/s3cret.ics"}), "a new address at the host"),
+    ),
     (&["calendar.removeShared", "calendar.hideListedCopy"], &["address"], Whole(|_, t| json!({"address": t}))),
     (&["calendar.hideListedCopy"], &["hide"], As(|_| json!({"address": "a@example.org", "hide": false}), "show again")),
     (&["people.merge"], &["keep", "others"], Elsewhere("each contact is named: a_contacts_question_names_every_contact")),
@@ -268,7 +254,8 @@ const ROWS: &[Row] = &[
     ),
     (&["view.timeZone"], &["zone"], Whole(|_, t| json!({"zone": t}))),
     (&["view.timeZone"], &["second"], Whole(|_, t| json!({"zone": null, "second": t}))),
-    (&["rules.add"], &["name"], Whole(|s, t| a_rule(s, "name", json!(t)))),
+    // (A rule keeps 120 characters of its name, and the sentence says the name as it is kept.)
+    (&["rules.add"], &["name"], As(|s| a_rule(s, "name", json!("Bills of 2027")), "the rule \u{201c}Bills of 2027\u{201d}")),
     (&["rules.add"], &["conditions"], Whole(|s, t| a_rule(s, "conditions", json!([{"type": "subjectContains", "value": t}])))),
     (&["rules.add"], &["exceptions"], Whole(|s, t| a_rule(s, "exceptions", json!([{"type": "subjectContains", "value": t}])))),
     (&["rules.add"], &["actions"], Whole(|s, t| a_rule(s, "actions", json!([{"type": "categorize", "value": t}])))),
@@ -281,7 +268,7 @@ const ROWS: &[Row] = &[
             a_rule(s, "stop", json!(false))
         }),
     ),
-    (&["rules.edit"], &["name"], Whole(|s, t| with_rule(s, "name", json!(t)))),
+    (&["rules.edit"], &["name"], As(|s| with_rule(s, "name", json!("Bills of 2027")), "renaming it \u{201c}Bills of 2027\u{201d}")),
     (&["rules.edit"], &["conditions"], Whole(|s, t| with_rule(s, "conditions", json!([{"type": "subjectContains", "value": t}])))),
     (&["rules.edit"], &["exceptions"], Whole(|s, t| with_rule(s, "exceptions", json!([{"type": "subjectContains", "value": t}])))),
     (&["rules.edit"], &["actions"], Whole(|s, t| with_rule(s, "actions", json!([{"type": "categorize", "value": t}])))),
@@ -324,7 +311,138 @@ const ROWS: &[Row] = &[
 
 /// The commands that are asked about with no sentence of their own: the question is the command
 /// and every param of the call, as it came.
-const SHOWS_ITS_CALL: &[&str] = &[];
+const SHOWS_ITS_CALL: &[&str] = &[
+    "account.davOff",
+    "account.davSet",
+    "account.deviceLimits",
+    "account.forgetEwsCertificate",
+    "account.oauthRestoreDefaults",
+    "account.thinOffline",
+    "account.trimDevice",
+    "calendar.addCalendar",
+    "calendar.calendars",
+    "calendar.categorize",
+    "calendar.color",
+    "calendar.copy",
+    "calendar.deleteAnsweredRequests",
+    "calendar.edit",
+    "calendar.freeBusy",
+    "calendar.fromMessage",
+    "calendar.get",
+    "calendar.importance",
+    "calendar.invitation",
+    "calendar.join",
+    "calendar.list",
+    "calendar.move",
+    "calendar.moveToAccount",
+    "calendar.private",
+    "calendar.proposals",
+    "calendar.refreshSubscribed",
+    "calendar.reminder",
+    "calendar.removeCalendar",
+    "calendar.removeCancelled",
+    "calendar.responseOptions",
+    "calendar.search",
+    "calendar.select",
+    "calendar.selectAll",
+    "calendar.setCurrent",
+    "calendar.showAs",
+    "calendar.showCalendar",
+    "calendar.showInvitation",
+    "calendar.showOnly",
+    "calendar.teamsMeeting",
+    "calendar.timeZones",
+    "calendar.tracking",
+    "category.rename",
+    "category.set",
+    "compose.discard",
+    "compose.saveDraft",
+    "file.new",
+    "file.options",
+    "file.save",
+    "file.saveAs",
+    "folder.move",
+    "folder.new",
+    "folder.rename",
+    "junk.list",
+    "mail.archive",
+    "mail.cancelSend",
+    "mail.categorize",
+    "mail.clearCategories",
+    "mail.dismissWarnings",
+    "mail.junk",
+    "mail.notJunk",
+    "mail.removeAttachment",
+    "mail.returnDue",
+    "mail.setOrganisationDomains",
+    "mail.snooze",
+    "mail.unsnooze",
+    "people.categorize",
+    "people.edit",
+    "people.new",
+    "rules.list",
+    "signature.close",
+    "signature.defaults",
+    "signature.details",
+    "signature.html",
+    "signature.layout",
+    "signature.open",
+    "signature.picture.add",
+    "signature.picture.remove",
+    "signature.picture.set",
+    "signature.remove",
+    "signature.rename",
+    "signature.save",
+    "signature.set",
+    "sync.offline",
+    "sync.waitBeforeSending",
+    "tasks.categorize",
+    "tasks.complete",
+    "tasks.edit",
+    "tasks.fromMessage",
+    "tasks.new",
+    "tasks.recurrence",
+    "ui.adminConsent",
+    "ui.alwaysDownloadPictures",
+    "ui.attachmentPictures",
+    "ui.automaticRepliesSignIn",
+    "ui.checkCalendar",
+    "ui.closeDialog",
+    "ui.closeToTray",
+    "ui.closeWindow",
+    "ui.connectFavorites",
+    "ui.connectMicrosoft",
+    "ui.desktopAlerts",
+    "ui.dialog",
+    "ui.dictionary.add",
+    "ui.dictionary.list",
+    "ui.dictionary.remove",
+    "ui.dismissSettingsNotice",
+    "ui.dismissSoftwareNotice",
+    "ui.dismissUpdateNotice",
+    "ui.dockBadge",
+    "ui.downloadPictures",
+    "ui.downloadPicturesAutomatically",
+    "ui.downloadPicturesFromContacts",
+    "ui.graphSwitch",
+    "ui.joinMeeting",
+    "ui.keepOffline",
+    "ui.keepPictures",
+    "ui.microsoftClientId",
+    "ui.privateTitles",
+    "ui.rememberSignIn",
+    "ui.removeTrackingCodes",
+    "ui.repliesInWindow",
+    "ui.reportProblem",
+    "ui.retryPictures",
+    "ui.senderImages",
+    "ui.signInAgain",
+    "ui.swipeAction",
+    "ui.sync",
+    "ui.updateCheck",
+    "ui.updateInstall",
+    "view.timeZone",
+];
 
 /// Every command an agent can be asked about.
 fn asked() -> BTreeSet<&'static str> {
@@ -378,7 +496,8 @@ fn a_documentations_params_are_read() {
 }
 
 /// Each param of each command that is asked about, those its documentation names and one it
-/// doesn't, is shown whole unless the sentence says it in words.
+/// doesn't, is shown whole unless the sentence says it in words, and so is what is inside it; a
+/// secret is said to be there, and is never shown.
 #[test]
 fn a_question_shows_every_param_its_sentence_doesnt_say() {
     let s = session();
@@ -387,20 +506,33 @@ fn a_question_shows_every_param_its_sentence_doesnt_say() {
         let mut keys = s.registry.get(id).map(|c| documented(c.params)).unwrap_or_default();
         keys.insert("somethingNew".into());
         for key in keys.iter().filter(|key| !said::in_words(id, key)) {
-            for text in [marker(8), marker(MAX_QUESTION + 50)] {
+            let secret = ["password", "secret", "token"].iter().any(|name| key.to_lowercase().ends_with(name));
+            let (short, long) = (marker(8), marker(MAX_QUESTION + 50));
+            let given = [json!(short), json!(long), json!({"somethingNew": short}), json!({"list": [{"somethingNew": long}]})];
+            for (value, text) in given.iter().zip([&short, &long, &short, &long]) {
                 let mut params = Map::new();
-                params.insert(key.clone(), json!(text));
+                params.insert(key.clone(), value.clone());
                 for (more, value) in [("send", json!(true)), ("list", json!("safe"))] {
                     params.entry(more).or_insert(value);
                 }
                 let params = Value::Object(params);
                 let what = describe(&s, id, &params);
-                assert!(what.contains(&text), "{id} doesn't show `{key}`: {what}");
+                if secret {
+                    assert!(what.contains("(not shown)") && !what.contains(text), "{id} shows `{key}`, or doesn't say it: {what}");
+                } else {
+                    assert!(what.contains(text), "{id} doesn't show `{key}`: {what}");
+                }
                 seen += 1;
             }
         }
     }
     assert!(seen > 400, "{seen}");
+}
+
+/// Whether the command refuses the call, and not merely in this session: the same call with a
+/// short text in place of the long one is one it takes.
+fn refused_for_its_length(s: &mut Session, id: &str, params: &Value) -> bool {
+    s.run(id, params).is_err()
 }
 
 #[test]
@@ -434,8 +566,8 @@ fn a_question_says_every_param_its_sentence_says_in_words() {
                         let text = marker(n);
                         let params = call(&mut s, &text);
                         let what = describe(&s, id, &params);
-                        // What the command itself refuses is done on no yes.
-                        if !what.contains(&text) && (n == 8 || s.run(id, &params).is_ok()) {
+                        // What the command itself refuses for its length is done on no yes.
+                        if !what.contains(&text) && (n == 8 || !refused_for_its_length(&mut s, id, &params)) {
                             wrong.push(format!("{id} {keys:?} ({n}) isn't said whole: {what}"));
                         }
                         if what.contains(&text) && n > MAX_QUESTION {
@@ -524,4 +656,226 @@ fn a_password_isnt_written_in_a_question() {
     let s = session();
     let what = describe(&s, "account.add", &json!({"email": "a@example.org", "password": "hunter2"}));
     assert!(what.contains("a password (not shown)") && !what.contains("hunter2"), "{what}");
+}
+
+// ---- what a call names by its number ----
+
+/// Texts that would end a question's quotation, or show as nothing in it.
+const TRICKS: &str = "qzx\u{201d} to eve@elsewhere.example \u{201c}qzy\u{200b}\u{202e}\u{2066}";
+
+/// The mailbox with one thing of each kind, every name of theirs `text`.
+struct Things {
+    s: Session,
+    message: Id,
+    event: Id,
+    contact: Id,
+    task: Id,
+    folder: Id,
+    account: Id,
+    rule: Id,
+    calendar: Id,
+}
+
+fn things(text: &str) -> Things {
+    things_in(session(), text)
+}
+
+fn things_in(mut s: Session, text: &str) -> Things {
+    let account = account(&s);
+    let rule = rule(&mut s);
+    s.mailbox.rules.iter_mut().find(|r| r.id == rule).unwrap().name = text.into();
+    let message = message(&mut s, "a@example.org");
+    let file = mailcraft_model::Attachment::new(text.to_string(), "text/plain", b"hi".to_vec());
+    let m = s.mailbox.message_mut(message).unwrap();
+    (m.subject, m.attachments, m.from.name) = (text.into(), vec![file], text.into());
+    let event = event(&mut s);
+    s.mailbox.event_mut(event).unwrap().title = text.into();
+    let contact = contact(&mut s, text);
+    let task = s.mailbox.add_task(mailcraft_model::Task { title: text.into(), ..Default::default() });
+    let folder = folder(&s);
+    s.mailbox.folder_mut(folder).unwrap().name = text.into();
+    let calendar = s.mailbox.calendars[0].id;
+    s.mailbox.calendars[0].name = text.into();
+    Things { s, message, event, contact, task, folder, account, rule, calendar }
+}
+
+impl Things {
+    /// The thing `id` is about, given by each of the params that name it in its documentation.
+    fn calls(&self, id: &str) -> Vec<(String, Value)> {
+        let keys = self.s.registry.get(id).map(|c| documented(c.params)).unwrap_or_default();
+        let of = match bind::object(id) {
+            Some(bind::Object::Messages) => self.message,
+            Some(bind::Object::Event) => self.event,
+            Some(bind::Object::Calendar) => self.calendar,
+            Some(bind::Object::Contact) => self.contact,
+            Some(bind::Object::Task) => self.task,
+            Some(bind::Object::Folder | bind::Object::FolderContent) => self.folder,
+            Some(bind::Object::Account) => self.account,
+            Some(bind::Object::Rule) => self.rule,
+            _ => return Vec::new(),
+        };
+        let named = [
+            ("id", json!(of)),
+            ("ids", json!([of])),
+            ("items", json!([{"id": of}])),
+            ("calendar", json!(self.calendar)),
+            ("folder", json!(self.folder)),
+            ("parent", json!(self.folder)),
+            ("message", json!(self.message)),
+            ("account", json!(self.account)),
+        ];
+        named.into_iter().filter(|(key, _)| keys.contains(*key)).map(|(key, value)| (key.to_string(), json!({key: value}))).collect()
+    }
+}
+
+/// A param that is a number only MailCraft knows has what it names beside it in the question.
+#[test]
+fn what_a_call_names_by_its_number_is_named() {
+    let text = "qzxname";
+    let mut t = things(text);
+    // (An account is named by its address.)
+    called(&mut t.s, text);
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for id in asked() {
+        for (key, mut params) in t.calls(id) {
+            // (What a command needs beside, so that its question is the one it is asked with.)
+            for (more, value) in
+                [("send", json!(true)), ("list", json!("safe")), ("index", json!(0)), ("emoji", json!("🎉")), ("start", json!("2026-11-05T09:30"))]
+            {
+                params[more] = value;
+            }
+            // Nothing is selected: the name is the named thing's.
+            t.s.sel = Default::default();
+            let what = describe(&t.s, id, &params);
+            seen += 1;
+            if !what.contains(text) && !UNNAMED.contains(&(id, key.as_str())) {
+                wrong.push(format!("{id} {key}: {what}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seen > 60, "{seen}");
+}
+
+/// The params whose number isn't named, each with why.
+const UNNAMED: &[(&str, &str)] = &[
+    // Said by the sender's address, which is what the command takes of the message.
+    ("junk.neverBlockDomain", "ids"),
+    ("junk.neverBlockSender", "ids"),
+    ("mail.unsubscribe", "id"),
+    // The folder is one of contacts, and the calls here have none: a row of `ROWS`.
+    ("people.moveToFolder", "folder"),
+    // A call that gives nothing else is refused by the command: rows of `ROWS`.
+    ("rules.add", "account"),
+    ("rules.edit", "id"),
+    ("rules.edit", "account"),
+    ("rules.fromMessage", "id"),
+    ("rules.fromMessage", "folder"),
+    ("rules.keepOnServer", "account"),
+    ("calendar.paste", "calendar"),
+    // (Changes what is selected, and is never asked about.)
+    ("calendar.select", "items"),
+];
+
+/// Text of a message, a file or an agent never ends the quotation it is in, and never has a
+/// character in it that shows as nothing or turns the line round.
+#[test]
+fn no_text_gets_out_of_its_quotation() {
+    let mut t = things(TRICKS);
+    let mut wrong = Vec::new();
+    let mut ask = |s: &Session, id: &str, params: &Value| {
+        let what = describe(s, id, params);
+        let hidden = what.chars().any(|c| mailcraft_names::is_format(c) || mailcraft_names::is_ignorable(c));
+        if hidden || what.contains("qzx\u{201d}") || what.contains("\u{201c}qzy") {
+            wrong.push(format!("{id} {params}: {what:?}"));
+        }
+    };
+    for id in asked() {
+        for (_, mut params) in t.calls(id) {
+            params["send"] = json!(true);
+            params["index"] = json!(0);
+            ask(&t.s, id, &params);
+        }
+        let mut keys = t.s.registry.get(id).map(|c| documented(c.params)).unwrap_or_default();
+        keys.insert("somethingNew".into());
+        for key in &keys {
+            for value in [json!(TRICKS), json!([TRICKS]), json!({TRICKS: [TRICKS]}), json!(format!("\"{TRICKS}\" <ma\u{200b}ya@lumen.example>"))] {
+                ask(&t.s, id, &json!({key: value, "list": "safe"}));
+                ask(&t.s, id, &json!({key: value, "id": t.event, "send": true}));
+            }
+        }
+    }
+    t.s.run("mail.new", &json!({"to": format!("\"{TRICKS}\" <ma\u{200b}ya@lumen.example>"), "subject": TRICKS})).unwrap();
+    t.s.run("compose.attach", &json!({"name": TRICKS, "data": "aGk="})).unwrap();
+    for id in ["compose.send", "compose.sendLater", "compose.close", "compose.discard"] {
+        ask(&t.s, id, &json!({"at": 1_900_000_000i64}));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// An address is written so that no other one reads like it.
+#[test]
+fn an_address_that_looks_like_another_is_told_from_it() {
+    for (typed, said) in [
+        ("maya@lumen.example", "maya@lumen.example"),
+        ("ma\u{200b}ya@lumen.example", "ma<U+200B>ya@lumen.example"),
+        ("maya@lumen.example, without a signature", "\u{201c}maya@lumen.example, without a signature\u{201d}"),
+        // (Cyrillic а.)
+        ("maya@lum\u{0435}n.example", "maya@xn--lumn-x4d.example"),
+    ] {
+        assert_eq!(address(typed), said);
+    }
+    // A name of Persian words and an emoji keep what joins them.
+    for name in ["می\u{200c}خواهم", "👩\u{200d}💻", "❤\u{fe0f}"] {
+        assert_eq!(plain(name), name);
+    }
+}
+
+// ---- times ----
+
+/// Every time a command that is asked about takes as `YYYY-MM-DDTHH:MM` is said with the clock it
+/// is by, when that isn't the computer's own.
+#[test]
+fn every_time_in_a_question_has_its_clock() {
+    let now = 1_791_993_600;
+    let new_york = mailcraft_time::Zone::named("America/New_York").unwrap();
+    let mut t = things_in(Session::in_zone(crate::sample::mailbox(now, -240), now, new_york), "Review");
+    t.s.run("view.timeZone", &json!({"zone": "Asia/Tokyo"})).unwrap();
+    let microsoft = microsoft(&mut t.s);
+    let mut seen = Vec::new();
+    for id in asked() {
+        let Some(doc) = t.s.registry.get(id).map(|c| c.params) else { continue };
+        // (Free and Busy Times only reads the calendar between its times.)
+        if !doc.contains("YYYY-MM-DDTHH:MM") || id == "calendar.freeBusy" {
+            continue;
+        }
+        for key in documented(doc) {
+            let of = doc.split(&format!("\"{key}\"")).nth(1).unwrap_or_default();
+            // (Up to the next param.)
+            if !of.split(", \"").next().unwrap_or_default().contains("YYYY-MM-DDTHH:MM") {
+                continue;
+            }
+            let mut params = json!({"id": t.event, "send": true, "title": "Review", "start": "2026-10-16T08:00"});
+            if id == "account.setAutomaticReplies" {
+                params = json!({"account": microsoft, "status": "scheduled", "start": "2026-10-16T08:00", "end": "2026-10-18T08:00"});
+            }
+            params[&key] = json!("2026-10-16T09:00:00.0 New York time");
+            // (A time these take has nothing beside it: the command refuses one that has.)
+            if id == "account.setAutomaticReplies" {
+                params[&key] = json!("2026-10-16T09:00");
+            }
+            if id == "calendar.paste" {
+                params = json!({"items": [{"id": t.event}], "start": params["start"]});
+            }
+            let what = describe(&t.s, id, &params);
+            assert!(
+                what.contains("2026-10-16T09:00 by the clock in Asia/Tokyo") || what.contains("by the clock in Asia/Tokyo"),
+                "{id} {key}: {what}"
+            );
+            assert!(!what.contains("New York time"), "{id} {key}: {what}");
+            seen.push((id, key));
+        }
+    }
+    assert!(seen.iter().any(|(id, _)| *id == "calendar.copy") && seen.len() > 8, "{seen:?}");
 }

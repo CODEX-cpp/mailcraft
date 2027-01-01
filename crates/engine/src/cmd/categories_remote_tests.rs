@@ -2512,7 +2512,7 @@ fn an_agent_asks_before_it_sends_a_category_to_outlook_or_renames_one_there() {
     // Renaming one Outlook has: the new name is made there and the old one deleted there.
     match check(&s, "category.rename", &json!({"account": a, "from": "Red category", "to": "Urgent"}), &[]) {
         // Whose Outlook: another account may have the same name.
-        Verdict::Ask(Class::Send, text) => assert!(text.contains("in Outlook too") && text.contains("\u{201c}a@example.org\u{201d}"), "{text}"),
+        Verdict::Ask(Class::Send, text) => assert!(text.contains("in Outlook too") && text.contains("a@example.org"), "{text}"),
         other => panic!("an agent renames a category in Outlook unasked: {other:?}"),
     }
     assert_eq!(check(&s, "category.rename", &json!({"account": a, "from": "Red category", "to": "Urgent"}), &[Class::Send]), Verdict::Run);
@@ -2525,7 +2525,7 @@ fn an_agent_asks_before_it_sends_a_category_to_outlook_or_renames_one_there() {
     ] {
         match check(&s, command, &params, &[]) {
             Verdict::Ask(Class::Send, text) => {
-                assert!(text.contains("\u{201c}a@example.org\u{201d}") && !text.contains("team@"), "{command}: {text}")
+                assert!(text.contains("a@example.org") && !text.contains("team@"), "{command}: {text}")
             }
             other => panic!("{command}: {other:?}"),
         }
@@ -2543,7 +2543,7 @@ fn an_agent_asks_before_it_makes_a_category_in_outlook_or_gives_one_another_colo
     let (mut s, a) = rig_with_local();
     let asks = |s: &Session, command: &str, params: &serde_json::Value, what: &str| match check(s, command, params, &[]) {
         Verdict::Ask(Class::Send, text) => {
-            assert!(text.contains(what) && text.contains("\u{201c}a@example.org\u{201d}") && text.contains("in Outlook too"), "{command}: {text}")
+            assert!(text.contains(what) && text.contains("a@example.org") && text.contains("in Outlook too"), "{command}: {text}")
         }
         other => panic!("{command} {params}: {other:?}"),
     };
@@ -2793,10 +2793,9 @@ fn an_agent_asks_before_a_new_or_changed_todo_or_event_makes_a_category_in_outlo
     let (event, task) = (items[0].1, items[2].1);
     let calendar = s.mailbox.event(event).unwrap().calendar;
     let asks = |s: &Session, command: &str, params: serde_json::Value, what: &str| match check(s, command, &params, &[]) {
-        Verdict::Ask(Class::Send, text) => assert!(
-            text.contains(what) && text.contains("\u{201c}a@example.org\u{201d}") && text.contains("made in Outlook too"),
-            "{command}: {text}"
-        ),
+        Verdict::Ask(Class::Send, text) => {
+            assert!(text.contains(what) && text.contains("a@example.org") && text.contains("made in Outlook too"), "{command}: {text}")
+        }
         other => panic!("{command} {params}: {other:?}"),
     };
     let travel = "the category \u{201c}Travel\u{201d}";
@@ -3322,7 +3321,7 @@ fn changing_the_time_zone_beside_a_rule_that_gives_a_category_new_in_outlook_ask
     let asked = check(&s, "view.timeZone", &tokyo, &[]);
     let Verdict::Ask(Class::Send, said) = &asked else { panic!("the zone change was {asked:?}") };
     assert!(said.contains("Asia/Tokyo") && said.contains("a rule reads the days mail came by it"), "{said}");
-    assert!(said.contains("“Zed”") && said.contains("“a@example.org”") && said.contains("Outlook"), "{said}");
+    assert!(said.contains("“Zed”") && said.contains("a@example.org") && said.contains("Outlook"), "{said}");
     assert_eq!(check(&s, "view.timeZone", &tokyo, &[Class::Send]), Verdict::Run);
     // What the owner is asked about is what happens: in Tokyo's zone the rule takes such mail, and
     // Zed goes to Outlook.
@@ -3359,7 +3358,7 @@ fn renaming_a_category_that_a_rule_for_every_account_takes_to_outlook_asks_as_a_
     let rename = json!({"from": "Old", "to": "Chosen by the agent"});
     let asked = check(&s, "category.rename", &rename, &[]);
     let Verdict::Ask(Class::Send, said) = &asked else { panic!("the rename was {asked:?}") };
-    assert!(said.contains("“Chosen by the agent”, new on the list of “a@example.org”") && said.contains("made in Outlook too"), "{said}");
+    assert!(said.contains("“Chosen by the agent”, new on the list of a@example.org") && said.contains("made in Outlook too"), "{said}");
     assert!(!said.contains("Zed"), "{said}");
     s.run("category.rename", &rename).unwrap();
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();

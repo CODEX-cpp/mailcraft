@@ -98,7 +98,7 @@ fn a_meeting_asked_for_by_another_clock_is_asked_about_by_that_clock() {
     let params = meeting("2026-10-16T09:00");
     assert_eq!(
         question(&s, "calendar.newMeeting", &params),
-        "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example)"
+        "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example); it goes into the calendar \u{201c}Calendar\u{201d} (id 9, on this computer); with end \u{201c}2026-10-16T10:00 by the clock in Asia/Tokyo\u{201d}"
     );
     let id = run(&mut s, "calendar.newMeeting", params)["id"].as_u64().unwrap();
     show_in(&mut s, Value::Null);
@@ -109,7 +109,7 @@ fn a_meeting_asked_for_by_another_clock_is_asked_about_by_that_clock() {
 fn a_time_by_this_computers_clock_is_said_as_it_was() {
     let mut s = new_york();
     let params = meeting("2026-10-16T09:00");
-    let says = "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00, and write to 1 person (maya@lumen.example)";
+    let says = "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00, and write to 1 person (maya@lumen.example); it goes into the calendar \u{201c}Calendar\u{201d} (id 9, on this computer); with end \u{201c}2026-10-16T10:00\u{201d}";
     assert_eq!(question(&s, "calendar.newMeeting", &params), says);
     // The same zone chosen by name, and the same named with the time while the calendar is elsewhere.
     show_in(&mut s, json!("America/New_York"));
@@ -117,7 +117,7 @@ fn a_time_by_this_computers_clock_is_said_as_it_was() {
     show_in(&mut s, json!("Asia/Tokyo"));
     let mut named = params.clone();
     named["startZone"] = json!("America/New_York");
-    assert_eq!(question(&s, "calendar.newMeeting", &named), says);
+    assert_eq!(question(&s, "calendar.newMeeting", &named), format!("{says}, startZone \u{201c}America/New_York\u{201d}"));
 }
 
 /// The instant the owner reads in `what`: by the clock it names, else by the computer's. A time
@@ -224,14 +224,14 @@ fn a_new_event_without_a_start_is_asked_about_with_the_one_it_gets() {
     let contact = s.mailbox.contacts.values().find(|c| c.address().is_some()).unwrap().id;
     let mut with = json!({"id": contact, "title": "Planning", "send": true});
     let what = question(&s, "people.meeting", &with);
-    assert!(what.contains(r#""start":"2026-10-20T08:00 by the clock in Asia/Tokyo""#), "{what}");
+    assert!(what.contains("\u{201d} at 2026-10-20T08:00 by the clock in Asia/Tokyo"), "{what}");
     // (The hour is by the clock of the zone named with it, said by the calendar's.)
     with["startZone"] = json!("Europe/London");
     let what = question(&s, "people.meeting", &with);
-    assert!(what.contains(r#""start":"2026-10-20T16:00 by the clock in Asia/Tokyo""#), "{what}");
+    assert!(what.contains("\u{201d} at 2026-10-20T16:00 by the clock in Asia/Tokyo"), "{what}");
     with["allDay"] = json!(true);
     let what = question(&s, "people.meeting", &with);
-    assert!(what.contains(r#""start":"2026-10-20""#), "{what}");
+    assert!(what.contains("\u{201d} at 2026-10-20, and write to"), "{what}");
 }
 
 /// `Etc/GMT-5` is five hours east of UTC, and `EST` keeps the winter's hour in summer: read as
@@ -247,7 +247,10 @@ fn a_zone_whose_name_misleads_is_said_by_its_offset() {
         let what = question(&s, "calendar.newMeeting", &named);
         assert!(what.contains(&format!("\u{201d} at 2026-12-16T09:00 by the clock in {said}, and write to")), "{name}: {what}");
         show_in(&mut s, json!(name));
-        assert_eq!(question(&s, "calendar.newMeeting", &meeting("2026-12-16T09:00")), what);
+        // (The zone the call named is shown as it came beside that.)
+        let beside = format!(", startZone \u{201c}{name}\u{201d}");
+        assert!(what.ends_with(&beside), "{name}: {what}");
+        assert_eq!(format!("{}{beside}", question(&s, "calendar.newMeeting", &meeting("2026-12-16T09:00"))), what);
     }
 }
 
@@ -277,12 +280,13 @@ fn an_agent_names_no_clock_of_its_own() {
         let contact = s.mailbox.contacts.values().find(|c| c.address().is_some()).unwrap().id;
         params["id"] = json!(contact);
         let what = question(&s, "people.meeting", &params);
-        assert!(what.contains(r#""start":"2026-10-16T09:00 by the clock in Asia/Tokyo""#) && !what.contains("New York"), "{start}: {what}");
+        assert!(what.contains("\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo") && !what.contains("New York"), "{start}: {what}");
     }
     // No time at all, and a zone that is none: the command refuses it, and no clock is named.
     let mut params = meeting("soon by the clock in New York");
+    params.as_object_mut().unwrap().remove("end");
     let what = question(&s, "calendar.newMeeting", &params);
-    assert!(!what.contains("Asia/Tokyo"), "{what}");
+    assert!(!what.contains("Asia/Tokyo") && what.contains("at \u{201c}soon by the clock in New York\u{201d}"), "{what}");
     assert!(s.run("calendar.newMeeting", &params).is_err());
     params = meeting("2026-10-16T09:00");
     params["startZone"] = json!("New York");
@@ -315,20 +319,20 @@ fn a_call_shown_as_it_came_says_its_times_by_their_clock() {
     let contact = s.mailbox.contacts.values().find(|c| c.address().is_some()).unwrap().id;
     let with = json!({"id": contact, "title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00", "send": true});
     let own = question(&s, "people.meeting", &with);
-    assert!(own.ends_with(&with.to_string()), "{own}");
+    assert!(own.contains("\u{201d} at 2026-10-16T09:00, and") && own.contains("end \u{201c}2026-10-16T10:00\u{201d}"), "{own}");
     show_in(&mut s, json!("Asia/Tokyo"));
     let what = question(&s, "people.meeting", &with);
-    assert!(what.contains(r#""start":"2026-10-16T09:00 by the clock in Asia/Tokyo""#), "{what}");
-    assert!(what.contains(r#""end":"2026-10-16T10:00 by the clock in Asia/Tokyo""#), "{what}");
+    assert!(what.contains("\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo"), "{what}");
+    assert!(what.contains("end \u{201c}2026-10-16T10:00 by the clock in Asia/Tokyo\u{201d}"), "{what}");
     // Each by the zone named for it; the end follows the start's.
     let mut zoned = with.clone();
     zoned["startZone"] = json!("Europe/London");
     let what = question(&s, "people.meeting", &zoned);
-    assert!(what.contains(r#""end":"2026-10-16T10:00 by the clock in Europe/London""#), "{what}");
+    assert!(what.contains("end \u{201c}2026-10-16T10:00 by the clock in Europe/London\u{201d}"), "{what}");
     zoned["endZone"] = json!("America/New_York");
     let what = question(&s, "people.meeting", &zoned);
-    assert!(what.contains(r#""start":"2026-10-16T09:00 by the clock in Europe/London""#), "{what}");
-    assert!(what.contains(r#""end":"2026-10-16T10:00""#), "{what}");
+    assert!(what.contains("\u{201d} at 2026-10-16T09:00 by the clock in Europe/London"), "{what}");
+    assert!(what.contains("end \u{201c}2026-10-16T10:00\u{201d}"), "{what}");
 
     // A category that is made in Outlook too is asked about without `send`.
     let mut s = new_york();
@@ -469,18 +473,18 @@ fn the_days_of_automatic_replies_are_by_a_named_clock() {
     let account = microsoft(&mut s);
     let params = json!({"account": account, "status": "scheduled", "start": "2026-10-16T09:00", "end": "2026-10-20T09:00Z"});
     let what = question(&s, "account.setAutomaticReplies", &params);
-    assert!(what.ends_with(" on the owner's behalf from 2026-10-16T09:00 to 2026-10-20T09:00"), "{what}");
+    assert!(what.contains(" on the owner's behalf from 2026-10-16T09:00 to 2026-10-20T09:00"), "{what}");
     show_in(&mut s, json!("Asia/Tokyo"));
     let what = question(&s, "account.setAutomaticReplies", &params);
-    assert!(what.ends_with(" on the owner's behalf from 2026-10-16T09:00 to 2026-10-20T09:00 by the clock in Asia/Tokyo"), "{what}");
+    assert!(what.contains(" on the owner's behalf from 2026-10-16T09:00 to 2026-10-20T09:00 by the clock in Asia/Tokyo"), "{what}");
     let change = run(&mut s, "account.setAutomaticReplies", params)["change"].clone();
     assert_eq!(change["scheduledStartDateTime"]["dateTime"], "2026-10-16T00:00:00");
     // A range left out is the one the server has, and is said.
     let what = question(&s, "account.setAutomaticReplies", &json!({"account": account, "status": "scheduled"}));
-    assert!(what.ends_with(" on the owner's behalf from 2026-10-20T22:00 to 2026-10-27T22:00 by the clock in Asia/Tokyo"), "{what}");
+    assert!(what.contains(" on the owner's behalf from 2026-10-20T22:00 to 2026-10-27T22:00 by the clock in Asia/Tokyo"), "{what}");
     // Without a range none is.
     let what = question(&s, "account.setAutomaticReplies", &json!({"account": account, "status": "alwaysEnabled"}));
-    assert!(what.ends_with(" on the owner's behalf"), "{what}");
+    assert!(what.contains(" on the owner's behalf, internal:"), "{what}");
 }
 
 /// The command takes a status however it is spelled, so the question reads it the same way.
@@ -497,7 +501,7 @@ fn the_status_of_automatic_replies_is_read_as_the_command_reads_it() {
         )
     };
     let (range, off) = (asked(&s, "scheduled"), asked(&s, "disabled"));
-    assert!(range.ends_with(" from 2026-10-16T09:00 to 2026-10-20T09:00 by the clock in Asia/Tokyo"), "{range}");
+    assert!(range.contains(" from 2026-10-16T09:00 to 2026-10-20T09:00 by the clock in Asia/Tokyo"), "{range}");
     assert!(off.starts_with("turn off the automatic replies of "), "{off}");
     for status in ["Scheduled", "SCHEDULED", " scheduled "] {
         assert_eq!(asked(&s, status), range);

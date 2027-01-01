@@ -234,6 +234,7 @@ fn message() -> impl Strategy<Value = Message> {
             // Not a header: whose filing it was is this mailbox's own, and no message can claim it.
             by_agent: true,
             sent_by_owner: true,
+            brought_in: true,
             pinned: true,
             snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }),
             warnings_dismissed: vec!["external".into()],

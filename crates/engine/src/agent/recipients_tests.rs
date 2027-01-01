@@ -203,6 +203,7 @@ const NOW_AND_THEN: &[Row] = &[
     ("tasks.edit", |_, _| Nobody("whom a To Do list is shared with isn't known here, and the question says it is shared")),
     ("tasks.complete", |_, _| Nobody("as tasks.edit")),
     ("tasks.categorize", |_, _| Nobody("as tasks.edit")),
+    ("tasks.recurrence", |_, _| Nobody("as tasks.edit")),
     ("tasks.fromMessage", |_, _| Nobody("a task goes to the owner's own To Do")),
     ("category.set", |_, _| Nobody("a category goes to the owner's own list")),
     ("category.rename", |_, _| Nobody("a category goes to the owner's own list")),
@@ -279,9 +280,11 @@ fn every_command_that_is_a_send_now_and_then_names_everybody_it_writes_to() {
 /// people it writes to.
 #[test]
 fn every_calendar_send_names_everybody_it_writes_to() {
-    for id in
-        SAFE.iter().chain(DELETE).filter(|id| id.starts_with("calendar.") && !matches!(**id, "calendar.removeCalendar" | "calendar.removeShared"))
-    {
+    for id in SAFE.iter().chain(DELETE).filter(|id| {
+        id.starts_with("calendar.")
+            && !matches!(**id, "calendar.removeCalendar" | "calendar.removeShared")
+            && bind::object(id) == Some(bind::Object::Event)
+    }) {
         for (n, long) in [(13, false), (90, true)] {
             let mut s = session();
             let (event, who) = meeting(&mut s, n, false);

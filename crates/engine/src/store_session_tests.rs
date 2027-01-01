@@ -1054,7 +1054,7 @@ fn an_agents_move_to_the_outbox_in_a_search_is_asked_about_what_it_sends() {
     assert_eq!(
         (asked.as_str(), sent),
         (
-            "put 2 messages (\u{201c}Brewing notes\u{201d} to avery@example.org, and \u{201c}Brewing notes\u{201d} to avery@example.org) in the Outbox, which sends them",
+            "put 2 messages (\u{201c}Brewing notes\u{201d} from ada@example.org to avery@example.org, and \u{201c}Brewing notes\u{201d} from ada@example.org to avery@example.org) in the Outbox, which sends them",
             2
         )
     );

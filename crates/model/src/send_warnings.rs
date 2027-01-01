@@ -165,10 +165,19 @@ fn differs_by_digits_only(a: &[char], b: &[char]) -> bool {
 /// `address` as a warning shows it: at most [`MAX_SHOWN`] characters before the @ ([`shown_local`]), and its domain written as it goes over the wire (`xn--…`), so that a
 /// look-alike letter shows for what it is.
 pub fn shown(address: &str) -> String {
-    match address_key(address).as_deref().and_then(|key| key.rsplit_once('@')) {
-        Some((local, domain)) => format!("{}@{}", shown_local(local), wire(domain)),
-        None => as_seen(address, MAX_SHOWN),
-    }
+    shown_to(address, MAX_SHOWN).unwrap_or_else(|| as_seen(address, MAX_SHOWN))
+}
+
+/// [`shown`] of the whole address, for a question that must not cut it. `None` for what is no
+/// address, or is longer before the @ than is read here.
+pub fn shown_whole(address: &str) -> Option<String> {
+    (address.chars().count() <= MAX_READ).then(|| shown_to(address, usize::MAX)).flatten()
+}
+
+fn shown_to(address: &str, most: usize) -> Option<String> {
+    let key = address_key(address)?;
+    let (local, domain) = key.rsplit_once('@')?;
+    Some(format!("{}@{}", shown_local(local, most), wire(domain)))
 }
 
 /// The most characters of an address before the @ that a warning shows.
@@ -177,11 +186,11 @@ const MAX_SHOWN: usize = 100;
 /// The part before the @ as [`shown`] shows it: a character that draws nothing, or is drawn as
 /// an `@`, a `.` or a `+` ([`drawn_as`]), written as its code (`<U+200B>`, `<U+FF20>`), so that the
 /// address doesn't pass for the one it looks like.
-fn shown_local(local: &str) -> String {
+fn shown_local(local: &str, most: usize) -> String {
     let mut out = String::new();
     let mut kept = 0usize;
     for c in local.chars().take(MAX_READ) {
-        if kept >= MAX_SHOWN {
+        if kept >= most {
             break;
         }
         let piece =

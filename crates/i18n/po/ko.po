@@ -2208,8 +2208,8 @@ msgstr "도메인이 없는 주소입니다."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "에이전트가 이 연락처를 만들었거나 주소를 지정했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "에이전트가 이 연락처를 만들었거나 이름 또는 주소를 변경했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

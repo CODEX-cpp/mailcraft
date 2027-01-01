@@ -120,7 +120,7 @@ pub fn can_reply(mailbox: &Mailbox, account: Id) -> Result<(), CmdError> {
 }
 
 /// The account a command names, or the first whose replies can be had.
-fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     match v.get("account") {
         None | Some(Value::Null) => reply_accounts(&s.mailbox).first().copied().ok_or_else(|| fail(NOT_SUPPORTED)),
         Some(_) => {

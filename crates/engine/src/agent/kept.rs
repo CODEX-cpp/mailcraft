@@ -18,7 +18,7 @@ use mailcraft_model::contact_sync::{ContactChangeKind, ContactField};
 use mailcraft_model::{AccountKind, Contact, FolderKind, Id, Mailbox, Message};
 use serde_json::Value;
 
-use super::{Access, Class, access, plain, servers_named, taken};
+use super::{Access, Class, access, address, all, each_address, quoted, servers_named, taken};
 use crate::cmd::{contacts_remote, people};
 use crate::{Session, p};
 
@@ -115,7 +115,7 @@ fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
     for c in ids.into_iter().filter_map(|c| mb.contact(c)).filter(|c| c.by_agent && c.folder != into) {
         let owners = c.known_addresses();
         let agents: Vec<String> = emails(c).into_iter().filter(|e| !owners.iter().any(|(o, _)| o.eq_ignore_ascii_case(e.trim()))).collect();
-        who.push(if agents.is_empty() { whole(&c.name()) } else { format!("{} ({})", whole(&c.name()), all(&agents)) });
+        who.push(if agents.is_empty() { quoted(&c.name()) } else { format!("{} ({})", quoted(&c.name()), all(&each_address(&agents))) });
     }
     (!who.is_empty()).then_some((account, who))
 }
@@ -148,18 +148,10 @@ pub(super) fn sent_said(s: &Session, id: &str, params: &Value) -> String {
     if to.is_empty() {
         return String::new();
     }
-    format!("; MailCraft on the owner's other devices would then take {} for people the owner wrote to, and warn less about mail from them", all(&to))
-}
-
-/// Every one of `items`, in full: whom a yes vouches for is never left to "and N more". (Too many
-/// to read: [`super::MAX_QUESTION`] refuses the question.)
-fn all(items: &[String]) -> String {
-    items.iter().map(|x| plain(x)).collect::<Vec<_>>().join("; ")
-}
-
-/// A name or a value whole, in quotation marks.
-fn whole(text: &str) -> String {
-    format!("\u{201c}{}\u{201d}", plain(text))
+    format!(
+        "; MailCraft on the owner's other devices would then take {} for people the owner wrote to, and warn less about mail from them",
+        all(&each_address(&to))
+    )
 }
 
 fn emails(c: &Contact) -> Vec<String> {
@@ -188,37 +180,40 @@ fn field_said(field: ContactField) -> &'static str {
 /// changes, where, and why it is asked. `None` for any other call.
 pub(super) fn contact_said(s: &Session, id: &str, params: &Value) -> Option<String> {
     let ContactAsked { account, was, becomes } = contact_asked(s, id, params)?;
-    let server = s.mailbox.account(account).map_or_else(|| "an account".to_string(), |a| plain(&a.email));
+    let server = s.mailbox.account(account).map_or_else(|| "an account".to_string(), |a| address(&a.email));
     let there = format!("on the server of {server}, and so on the owner's other devices");
     let Some(was) = was else {
         let to = emails(&becomes);
         let (to, known) = if to.is_empty() {
             (String::new(), String::new())
         } else {
-            (format!(" ({})", all(&to)), "; MailCraft there would take it for a contact the owner made, and warn less about mail from it".to_string())
+            (
+                format!(" ({})", all(&each_address(&to))),
+                "; MailCraft there would take it for a contact the owner made, and warn less about mail from it".to_string(),
+            )
         };
-        return Some(format!("add the contact {}{to} {there}{known}", whole(&becomes.name())));
+        return Some(format!("add the contact {}{to} {there}{known}", quoted(&becomes.name())));
     };
     if id == "people.categorize" {
         let name = p::str(params, "category").unwrap_or_default();
         let on = becomes.categories.len() > was.categories.len();
-        let does = if on { format!("put the category {} on", whole(name)) } else { format!("take the category {} off", whole(name)) };
-        return Some(format!("{does} the contact {} {there}", whole(&was.name())));
+        let does = if on { format!("put the category {} on", quoted(name)) } else { format!("take the category {} off", quoted(name)) };
+        return Some(format!("{does} the contact {} {there}", quoted(&was.name())));
     }
     let fields = ContactField::changed(&was, &becomes);
     let mut said: Vec<String> = Vec::new();
     let renamed = was.name() != becomes.name();
     if renamed {
-        said.push(format!("its name to {}", whole(&becomes.name())));
+        said.push(format!("its name to {}", quoted(&becomes.name())));
     }
     let readdressed = fields.contains(&ContactField::Emails);
     if readdressed {
         let (had, has) = (emails(&was), emails(&becomes));
-        let from = if had.is_empty() { "none".to_string() } else { all(&had) };
+        let from = if had.is_empty() { "none".to_string() } else { all(&each_address(&had)) };
         said.push(if has.is_empty() {
             format!("its e-mail addresses ({from}) taken off")
         } else {
-            format!("its e-mail addresses from {from} to {}", all(&has))
+            format!("its e-mail addresses from {from} to {}", all(&each_address(&has)))
         });
     }
     for field in fields {
@@ -233,7 +228,7 @@ pub(super) fn contact_said(s: &Session, id: &str, params: &Value) -> Option<Stri
     } else {
         ""
     };
-    Some(format!("change the contact {} {there}: {}{known}", whole(&was.name()), said.join(", ")))
+    Some(format!("change the contact {} {there}: {}{known}", quoted(&was.name()), said.join(", ")))
 }
 
 /// What a command did, or an undo would do, that an account's server keeps among the people the
@@ -273,7 +268,7 @@ impl Reached {
             } else {
                 format!(
                     ", and so on the owner's other devices, where MailCraft would then take {} for people the owner wrote to, and warn less about mail from them",
-                    all(&self.to)
+                    all(&each_address(&self.to))
                 )
             };
             out.push(format!("puts mail into Sent Items on the server of {servers}{who}"));
@@ -319,8 +314,8 @@ pub(crate) fn reached(before: &Mailbox, after: &Mailbox) -> Reached {
             out.server(home.account);
             out.agents |= c.by_agent;
             let to = emails(c);
-            let to = if to.is_empty() { String::new() } else { format!(" ({})", all(&to)) };
-            out.contacts.push(format!("{}{to}", whole(&c.name())));
+            let to = if to.is_empty() { String::new() } else { format!(" ({})", all(&each_address(&to))) };
+            out.contacts.push(format!("{}{to}", quoted(&c.name())));
         }
     }
     out

@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-use super::{clock, plain};
+use super::{clock, escaped, named, plain, quoted};
 use crate::{Session, p};
 
 /// Params said in words, or that say nothing of the call to the owner, whichever command has them:
@@ -74,7 +74,6 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
     ("people.categorize", &["category"]),
     ("tasks.new", &["account"]),
     ("tasks.categorize", &["category"]),
-    ("calendar.categorize", &["category"]),
     ("category.set", &["name", "account"]),
     ("category.remove", &["name", "account"]),
     ("category.rename", &["from", "to", "account"]),
@@ -93,94 +92,69 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
 
 const MEETING: &[&str] = &["title", "start", "attendees", "optional"];
 const RULE: &[&str] = &["name", "conditions", "exceptions", "actions", "alert", "account", "server"];
-/// An account's servers and sign-in, which [`super::sign_in_said`] and `servers_text` say as the
-/// command reads them (a change says what of them changes).
-const ACCOUNT: &[&str] = &[
-    "email",
-    "incoming",
-    "outgoing",
-    "kind",
-    "auth",
-    "provider",
-    "clientId",
-    "issuer",
-    "authorizeUrl",
-    "tokenUrl",
-    "revokeUrl",
-    "scopes",
-    "baseScopes",
-    "clientAuth",
-    "issuerInResponse",
-    "asCustom",
-    "ews",
-    "zimbra",
-    "jmap",
-    "goa",
-    "alwaysCc",
-];
-const ACCOUNT_EDIT: &[&str] = &[
-    "incoming",
-    "outgoing",
-    "outgoingWithoutSignIn",
-    "kind",
-    "auth",
-    "provider",
-    "clientId",
-    "issuer",
-    "authorizeUrl",
-    "tokenUrl",
-    "revokeUrl",
-    "scopes",
-    "baseScopes",
-    "clientAuth",
-    "issuerInResponse",
-    "asCustom",
-    "ews",
-    "zimbra",
-    "jmap",
-    "goa",
-    "alwaysCc",
-];
+/// (An account's servers and how it signs in are shown as they came too, beside the sentence: a
+/// user name, a port or a path is said nowhere else.)
+const ACCOUNT: &[&str] = &["email", "alwaysCc"];
+const ACCOUNT_EDIT: &[&str] = &["alwaysCc"];
+/// An account's sign-in, which [`super::sign_in_said`] says only what changes of: left out when
+/// the sentence has the whole value ([`rest`]).
+const SIGN_IN: &[&str] = &["clientId", "issuer", "authorizeUrl", "tokenUrl", "revokeUrl", "scopes"];
 
 /// Whether the sentence of `id` says its param `key` in words.
-pub(super) fn in_words(id: &str, key: &str) -> bool {
+pub fn in_words(id: &str, key: &str) -> bool {
     ALWAYS.contains(&key) || WORDS.iter().any(|(command, keys)| *command == id && keys.contains(&key))
 }
 
-/// What a secret is called in a question, never what it is.
-fn is_secret(key: &str) -> bool {
+/// Whether `value` is a secret by what it is called: said to be there, never what it is.
+fn is_secret(key: &str, value: &Value) -> bool {
     let key = key.to_ascii_lowercase();
-    ["password", "secret", "token"].iter().any(|name| key.ends_with(name))
+    !matches!(value, Value::Null | Value::Bool(_)) && ["password", "secret", "token"].iter().any(|name| key.ends_with(name))
 }
 
-/// `; with title “Review”, allDay true`: every param of the call that its sentence doesn't say in
-/// words, whole, its times by the clock they are by ([`clock::params_said`]). Nothing for none.
-pub(super) fn rest(s: &Session, id: &str, params: &Value) -> String {
-    let Value::Object(given) = clock::params_said(s, id, params) else {
+/// The params as a question shows them: as they came, their times by the clock they are by
+/// ([`clock::params_said`]), and a secret, wherever in them, said to be there alone.
+pub(super) fn shown_params(s: &Session, id: &str, params: &Value) -> Value {
+    fn hide(v: &mut Value) {
+        match v {
+            Value::Object(fields) => {
+                for (key, value) in fields.iter_mut() {
+                    if is_secret(key, value) { *value = NOT_SHOWN.into() } else { hide(value) }
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(hide),
+            _ => {}
+        }
+    }
+    let mut shown = clock::params_said(s, id, params);
+    hide(&mut shown);
+    shown
+}
+
+const NOT_SHOWN: &str = "(not shown)";
+
+/// `; with title “Review”, allDay true`: every param of the call that its sentence (`what`) doesn't
+/// say in words, whole ([`shown_params`]). Nothing for none.
+pub(super) fn rest(s: &Session, id: &str, params: &Value, what: &str) -> String {
+    let Value::Object(given) = shown_params(s, id, params) else {
         // (Params that aren't an object name nothing a command reads.)
         return String::new();
     };
-    let said: Vec<String> = given.iter().filter(|(key, _)| !in_words(id, key)).map(|(key, value)| one(s, key, value)).collect();
+    let whole = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty() && what.contains(&plain(text)));
+    let sign_in = |key: &str, value: &Value| matches!(id, "account.add" | "account.edit") && SIGN_IN.contains(&key) && whole(value);
+    let left = given.iter().filter(|(key, value)| !in_words(id, key) && !sign_in(key, value));
+    let said: Vec<String> = left.map(|(key, value)| one(s, key, value)).collect();
     if said.is_empty() { String::new() } else { format!("; with {}", said.join(", ")) }
 }
 
 fn one(s: &Session, key: &str, value: &Value) -> String {
     let name = plain(key);
-    let found = value.as_u64().filter(|id| *id != 0);
-    // What is named by a number only MailCraft knows is said by its name.
-    let named = match key {
-        "account" => found.and_then(|a| s.mailbox.account(a)).map(|a| if a.email.trim().is_empty() { a.shown_name(80) } else { a.email.clone() }),
-        "calendar" => found.and_then(|c| s.mailbox.calendar(c)).map(|c| c.name.clone()),
-        "folder" => found.and_then(|f| s.mailbox.folder(f)).map(|f| s.mailbox.folder_path(f.id)),
-        "message" => found.and_then(|m| s.mailbox.message(m)).map(|m| m.subject.clone()),
-        _ => None,
-    };
-    match (named, value) {
-        (Some(named), _) => format!("{name} \u{201c}{}\u{201d}", plain(&named)),
-        (None, given) if is_secret(key) && !given.is_null() => format!("a {name} (not shown)"),
-        (None, Value::String(text)) => format!("{name} \u{201c}{}\u{201d}", plain(text)),
+    match (named::by_key(s, key, value), value) {
+        (Some(named), _) => format!("{name} {named}"),
+        (None, given) if is_secret(key, given) => format!("a {name} {NOT_SHOWN}"),
+        (None, Value::String(text)) if text.trim().is_empty() => format!("an empty {name}"),
+        (None, Value::String(text)) => format!("{name} {}", quoted(text)),
         (None, Value::Null) => format!("no {name}"),
-        (None, other) => format!("{name} {}", plain(&other.to_string())),
+        (None, other) => format!("{name} {}", escaped(&other.to_string())),
     }
 }
 
@@ -210,10 +184,11 @@ pub(super) fn automatic_replies(s: &Session, params: &Value, account: &str) -> S
         let when = if status == Some(AutoReplyStatus::Scheduled) { clock::replies_range(s, params) } else { String::new() };
         format!("have the server of {account} answer mail on the owner's behalf{when}")
     };
+    let text_said = |text: &str| if text.trim().is_empty() { "nothing".to_string() } else { quoted(text) };
     for (key, whose) in [("internal", "inside the organisation"), ("external", "outside the organisation")] {
         match p::str(params, key) {
-            Some(text) if off => out.push_str(&format!(", and keep as the reply {whose} for when they are on: \u{201c}{}\u{201d}", plain(text))),
-            Some(text) => out.push_str(&format!(", {key}: \u{201c}{}\u{201d}", plain(text))),
+            Some(text) if off => out.push_str(&format!(", and keep as the reply {whose} for when they are on: {}", text_said(text))),
+            Some(text) => out.push_str(&format!(", {key}: {}", text_said(text))),
             None if off => {}
             None => out.push_str(&format!(", {key}: the reply it has now")),
         }

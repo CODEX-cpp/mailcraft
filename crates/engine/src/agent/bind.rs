@@ -274,6 +274,9 @@ pub struct Shown {
     /// The folder and server the question about a Move or a Copy ([`PLACES`]) offered. Source messages may fall
     /// out of its counted set before the yes, but this destination must stay the same.
     move_destination: Option<u64>,
+    /// The messages the command names or takes from the selection ([`Object::Messages`]), as they
+    /// were shown ([`AsShown::rewritten`]).
+    messages: AsShown,
     /// For a send: how the message would be Encrypted (form, keys, recipients) or not, and the key it
     /// would be signed with, as a digest keyed for this question alone. A key removed or replaced
     /// since the question changes it without changing the message, and the yes is then for another
@@ -350,6 +353,32 @@ impl AsShown {
             _ => true,
         })
     }
+
+    /// Whether one of them that `now` has too was written anew: what it says, whom it goes to or
+    /// its files. Not what a server says of it (read, its stamps, a body that came down). (One the
+    /// call no longer takes, or that is gone, is nothing the yes reaches.)
+    fn rewritten(&self, now: &AsShown) -> bool {
+        let said = |m: &Message| (m.subject.clone(), m.from.clone(), m.to.clone(), m.cc.clone(), m.bcc.clone(), m.reply_to.clone(), m.draft);
+        let inside = |m: &Message| (m.body.clone(), m.kept.clone(), m.attachments.clone());
+        self.0
+            .iter()
+            .filter_map(|(id, then)| Some((then, now.0.get(id)?)))
+            .any(|(then, now)| !Arc::ptr_eq(then, now) && (said(then) != said(now) || ((then.draft || now.draft) && inside(then) != inside(now))))
+    }
+}
+
+/// The messages a question is about, when it is about messages.
+fn messages(s: &Session, object: Object, params: &Value) -> AsShown {
+    if object != Object::Messages {
+        return AsShown::default();
+    }
+    let mut ids = crate::cmd::targets_now(s, params).unwrap_or_default();
+    // (One that a command names by `message`, and the one in the reading pane.)
+    ids.extend(p::id(params, "message"));
+    if ["id", "ids", "message"].iter().all(|key| params.get(*key).is_none()) {
+        ids.extend(s.reading());
+    }
+    AsShown(ids.iter().filter_map(|id| s.mailbox.messages.get(id).map(|m| (*id, Arc::clone(m)))).collect())
 }
 
 /// What of a folder's content the owner's yes reaches, when something came into it since the
@@ -417,6 +446,7 @@ impl Shown {
             answer_only: false,
             pinned,
             move_destination,
+            messages: messages(s, object, params),
             encryption,
             clocks: Clocks::now(s, params),
         })
@@ -496,6 +526,11 @@ impl Shown {
             ));
         }
         if PLACES.contains(&id) && self.move_destination != move_destination(&self.keys, s, params) {
+            return changed();
+        }
+        // (A draft written to meanwhile, by its window or by an agent, is another message than the
+        // one whose subject the owner read.)
+        if self.messages.rewritten(&messages(s, self.object, params)) {
             return changed();
         }
         if self.object == Object::FolderContent {

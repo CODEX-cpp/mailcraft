@@ -229,7 +229,7 @@ fn the_question_about_a_rule_names_its_folder() {
     let s = sample();
     let archive = folder_of(&s, FolderKind::Archive);
     let d = describe(&s, "rules.add", &rule_to(archive));
-    assert!(d.contains("relay") && d.contains("move it to Archive") && d.contains("from contains \"x\""), "{d}");
+    assert!(d.contains("relay") && d.contains("move it to \u{201c}Archive\u{201d}") && d.contains("from contains \"x\""), "{d}");
 }
 
 #[test]
@@ -287,10 +287,12 @@ fn the_question_about_an_outbox_says_what_that_outbox_does() {
     let holds = s.mailbox.folder_of_kind(imap, FolderKind::Outbox).unwrap();
     for (id, verb) in [("mail.move", "move"), ("mail.copy", "copy")] {
         let d = describe(&s, id, &json!({"ids": [m], "folder": sends}));
-        assert!(d.ends_with("\u{201d} to bo@example.org) in the Outbox, which sends them"), "{d}");
+        assert!(d.contains(" to bo@example.org") && d.ends_with(" in the Outbox, which sends them"), "{d}");
         let d = describe(&s, id, &json!({"ids": [m], "folder": holds}));
         assert!(
-            d.starts_with(verb) && d.ends_with("\u{201d} to bo@example.org) into the Outbox of ada@mail.example, held there unsent until Send Again"),
+            d.starts_with(verb)
+                && d.contains(" to bo@example.org")
+                && d.ends_with(" into the Outbox of ada@mail.example, held there unsent until Send Again"),
             "{d}"
         );
     }
@@ -364,7 +366,10 @@ fn the_account_question_names_a_local_mailbox_and_the_only_account() {
     s.mailbox.add_message(Message { account: local, folder: inbox, ..Default::default() }).unwrap();
     let only = "remove the account Local mailbox (the only account: leaves an empty mailbox)";
     assert_eq!(describe(&s, "account.remove", &json!({"id": local})), only);
-    assert_eq!(describe(&s, "account.edit", &json!({"id": local, "name": "Home"})), "change the account Local mailbox");
+    assert_eq!(
+        describe(&s, "account.edit", &json!({"id": local, "name": "Home"})),
+        "change the account Local mailbox; with name \u{201c}Home\u{201d}"
+    );
     assert!(matches!(check(&s, "account.remove", &json!({"id": local}), &[]), Verdict::Ask(Class::Accounts, q) if q.contains(only)));
     // Its shared mailboxes go with it: still the only account.
     let shared = s.mailbox.add_account(Account { email: "team@example.org".into(), shared_of: Some(local), ..Default::default() });
@@ -589,7 +594,9 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     let list = json!([{"email": "support@example.org", "displayName": "Example Support"}, {"email": "sales@example.org"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
     assert!(
-        d.contains("whole list") && d.contains("support@example.org (an alias, shown as Example Support)") && d.contains("sales@example.org"),
+        d.contains("whole list")
+            && d.contains("support@example.org (an alias, shown as \u{201c}Example Support\u{201d}")
+            && d.contains("sales@example.org"),
         "{d}"
     );
     // And what an alias does: it is then the owner's own to the sender warnings (#3056), checked
@@ -599,8 +606,8 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     // A signature the owner picked is part of the question too.
     let list = json!([{"email": "support@example.org", "displayName": "Example Support", "signature": "Support"}, {"email": "sales@example.org", "signature": "Sales"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("(an alias, shown as Example Support, signature Support)"), "{d}");
-    assert!(d.contains("sales@example.org (an alias, signature Sales)"), "{d}");
+    assert!(d.contains("(an alias, shown as \u{201c}Example Support\u{201d}, signature \u{201c}Support\u{201d})"), "{d}");
+    assert!(d.contains("sales@example.org (an alias, signature \u{201c}Sales\u{201d})"), "{d}");
     // Each address's kind (#1313): a send-as address is said not to be the owner's.
     let list = json!([{"email": "team@example.org", "kind": "sendAs"}, {"email": "ada@example.net", "kind": "alias"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));

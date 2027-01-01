@@ -74,15 +74,17 @@ pub(super) fn send_time(s: &Session, at: Timestamp) -> String {
     moment(at.div_euclid(60).saturating_mul(60), ' ', &offset_of(s)) + &by_calendar(s)
 }
 
+const NO_TIME: &str = "a time not given";
+
 /// ` from … to …`: the range that automatic replies set with `params` go out in, by the calendar's
 /// clock, as the command reads it.
 pub(super) fn replies_range(s: &Session, params: &Value) -> String {
     let Ok((start, end)) = crate::cmd::auto_replies::range(s, params) else {
         // (Not a time, or not an account that has them: the command refuses it.)
-        let given = |key: &str| super::plain(p::str(params, key).unwrap_or_default());
+        let given = |key: &str| p::str(params, key).map_or_else(|| NO_TIME.to_string(), super::quoted);
         return format!(" from {} to {}", given("start"), given("end"));
     };
-    let said = |at: Option<Timestamp>| at.map_or_else(|| "a time not given".to_string(), |at| moment(at, 'T', &offset_of(s)));
+    let said = |at: Option<Timestamp>| at.map_or_else(|| NO_TIME.to_string(), |at| moment(at, 'T', &offset_of(s)));
     format!(" from {} to {}{}", said(start), said(end), by_calendar(s))
 }
 
@@ -114,7 +116,7 @@ fn of_event(s: &Session, id: &str, params: &Value) -> (Option<Zone>, Option<Zone
 pub(super) fn new_event_start(s: &Session, id: &str, params: &Value) -> Option<String> {
     let Some(text) = p::str(params, "start").filter(|text| !text.trim().is_empty()) else { return start_left_out(s, params) };
     let (zone, _, whole) = of_event(s, id, params);
-    Some(given(s, text, zone, whole).map_or_else(|| super::plain(text), |(at, by)| at + &by))
+    Some(given(s, text, zone, whole).map_or_else(|| super::quoted(text), |(at, by)| at + &by))
 }
 
 /// The start that a new event gets when the call gives none: by the day in view, which an agent
@@ -156,6 +158,12 @@ pub(super) fn params_said(s: &Session, id: &str, params: &Value) -> Value {
                 say(key, &|text| given(s, text, None, whole).map(|(at, by)| at + &by));
             }
         }
+        "calendar.copy" => {
+            let whole = p::bool(params, "allDay").unwrap_or_else(|| super::named_event(s, params).is_some_and(|event| event.all_day));
+            for key in ["start", "end"] {
+                say(key, &|text| given(s, text, None, whole).map(|(at, by)| at + &by));
+            }
+        }
         // (`due` and `start` are days, by no clock.)
         "tasks.new" | "tasks.edit" => say("reminder", &|_| {
             let at = crate::cmd::tasks::reminder(s, params).ok()??;
@@ -167,6 +175,12 @@ pub(super) fn params_said(s: &Session, id: &str, params: &Value) -> Value {
     if matches!(id, "calendar.edit" | "calendar.move" | "calendar.propose" | "calendar.respond" | "calendar.forward") {
         let timed = super::named_event(s, params).is_some_and(|event| !event.all_day);
         say("occurrence", &|text| Date::parse_iso(text).filter(|_| timed).map(|day| day.iso() + &by_calendar(s)));
+    }
+    // (A number of seconds, which nobody reads, or a time with an offset of its own.)
+    if id == "mail.snooze"
+        && let (Ok(at), Some(until)) = (crate::cmd::snooze::until(s, params), said.get_mut("until"))
+    {
+        *until = send_time(s, at).into();
     }
     // The other time that goes along with an answer.
     if id == "calendar.respond"

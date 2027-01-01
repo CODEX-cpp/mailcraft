@@ -1180,7 +1180,7 @@ fn a_meeting_asked_for_by_another_zones_clock_is_shown_with_it() {
     assert_eq!(
         a.asking.front().map(|q| q.what.as_str()),
         Some(
-            "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example)"
+            "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example); it goes into the calendar \u{201c}Calendar\u{201d} (id 9, on this computer); with end \u{201c}2026-10-16T10:00 by the clock in Asia/Tokyo\u{201d}"
         )
     );
     answer(&mut a, true);

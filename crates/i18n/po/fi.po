@@ -2214,8 +2214,8 @@ msgstr "Osoite ilman toimialuetta."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Agentti loi tämän yhteystiedon tai lisäsi siihen osoitteen. Ennen kuin muokkaat sitä, sen osoitteet eivät tuo kuvia yhteystietojesi postissa."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Agentti loi tämän yhteystiedon tai muutti sen nimeä tai osoitteita. Ennen kuin muokkaat sitä, sen osoitteet eivät tuo kuvia yhteystietojesi postissa."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

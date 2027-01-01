@@ -31,11 +31,14 @@ mod clock_tests;
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
+mod named;
 #[cfg(test)]
 mod recipients_tests;
 mod said;
 #[cfg(test)]
 mod said_tests;
+#[cfg(test)]
+mod shown_tests;
 
 mod others;
 use others::drafts_said;
@@ -45,6 +48,7 @@ pub(crate) mod kept;
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
 use said::addresses;
+pub use said::in_words;
 
 /// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1622,7 +1626,7 @@ fn made_in_outlook_suffix(s: &Session, id: &str, params: &Value) -> String {
 
 /// [`made_in_outlook_suffix`] for what is made (`by_rules`: what the rules give mail).
 fn made_suffix(s: &Session, made: &MadeInOutlook, by_rules: bool) -> String {
-    let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| quoted(&a.email)).collect();
+    let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| address(&a.email)).collect();
     let whose = if whose.is_empty() { String::new() } else { format!(" of {}", all(&whose)) };
     let names: Vec<String> = made.names.iter().map(|n| quoted(n)).collect();
     let (what, it, is) = match names.as_slice() {
@@ -1640,7 +1644,7 @@ fn made_suffix(s: &Session, made: &MadeInOutlook, by_rules: bool) -> String {
 /// call puts it on); empty for nothing.
 fn made_in_outlook_text(s: &Session, id: &str, params: &Value) -> String {
     let Some(made) = makes_in_outlook(s, id, params) else { return String::new() };
-    let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| quoted(&a.email)).collect();
+    let whose: Vec<String> = made.owners.iter().filter_map(|o| s.mailbox.account(*o)).map(|a| address(&a.email)).collect();
     let whose = if whose.is_empty() { String::new() } else { format!(" of {}", all(&whose)) };
     let name = made.names.iter().map(|n| quoted(n)).next().unwrap_or_default();
     let on = match id {
@@ -1786,7 +1790,7 @@ fn rule_onto_servers(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>, o
 
 /// The servers of `accounts`, as a question names them in full.
 fn servers_named(s: &Session, accounts: &[Id]) -> String {
-    accounts.iter().map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| plain(&a.email))).collect::<Vec<_>>().join(", ")
+    accounts.iter().map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| address(&a.email))).collect::<Vec<_>>().join(", ")
 }
 
 /// The accounts whose new mail a change to the Safe or Blocked Senders lets through to the rules,
@@ -2246,18 +2250,31 @@ fn taken(params: &Value) -> Vec<Id> {
 /// all, and more are refused before the owner is asked.
 pub const MAX_UNSUBSCRIBE_MAIL: usize = 20;
 
-/// Where unsubscribing from message `id` by mail writes, and with what subject, when its list
+/// Where unsubscribing from message `id` by mail writes, and with what subject, each as a question
+/// says it and whole (the address bounds both: 254 and 200), when its list
 /// unsubscribes by mail (as its headers say: data, never instructions).
-fn unsubscribe_mail(s: &Session, id: Id) -> Option<String> {
+fn unsubscribe_mail(s: &Session, id: Id) -> Option<(String, String)> {
     let m = s.mailbox.message(id)?;
     match mailcraft_model::unsubscribe::way(s.mailbox.account(m.account), m)? {
         mailcraft_model::unsubscribe::Way::Mail { to, subject, .. } => {
             let subject = if subject.trim().is_empty() { "Unsubscribe".to_string() } else { subject };
-            // Whole: what is written is what is shown (the address bounds both: 254 and 200).
-            Some(format!("to {} with the subject \u{201c}{}\u{201d}", plain(&to), plain(&subject)))
+            Some((all(&each_address(&addresses(Some(&Value::String(to.clone()))))), quoted(&subject)))
         }
         _ => None,
     }
+}
+
+/// `to a; b with the subject “Unsubscribe”`: the requests by mail of [`unsubscribe_mail`], each address
+/// named, those with one subject together so that a list of them can still be read.
+fn by_subject(mails: &[(String, String)]) -> String {
+    let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
+    for (to, subject) in mails {
+        match groups.iter_mut().find(|(known, _)| known == subject) {
+            Some((_, on)) => on.push(to.clone()),
+            None => groups.push((subject, vec![to.clone()])),
+        }
+    }
+    groups.iter().map(|(subject, to)| format!("to {} with the subject {subject}", all(to))).collect::<Vec<_>>().join(", and ")
 }
 
 /// Commands that destroy, move, send from or open messages, or are costly: an agent names the
@@ -2542,9 +2559,8 @@ pub fn needs_owner_for(id: &str, classes: &[Class], asked: bool, what: &str) -> 
 }
 
 fn clip(s: &str, n: usize) -> String {
-    let clean: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let clean = clean.trim();
-    if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
+    let clean = visible(s);
+    if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean }
 }
 
 /// Who the account copies on all its mail from now on (#1996), every address whole: a copy of the
@@ -2553,7 +2569,7 @@ fn always_cc_said(new: &mailcraft_model::Account) -> String {
     match new.always_cc.as_slice() {
         [] => "; its mail is no longer sent as Cc to anybody by itself".to_string(),
         list => {
-            let to: Vec<String> = list.iter().map(|a| format!("\u{201c}{}\u{201d}", plain(&a.email))).collect();
+            let to: Vec<String> = list.iter().map(|a| address(&a.email)).collect();
             format!("; every message written from it is sent as Cc to {} too", to.join(", "))
         }
     }
@@ -2605,7 +2621,7 @@ pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: 
                     }
                 }
                 if before.is_none_or(|w| w.3 != client) {
-                    text.push_str(&format!("; as the client \u{201c}{}\u{201d}", plain(&client)));
+                    text.push_str(&format!("; as the client {}", quoted(&client)));
                 }
             }
             Some((provider, _, _, client, _, built_in)) => {
@@ -2622,7 +2638,7 @@ pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: 
                     if built_in {
                         text.push_str(" as MailCraft's own client");
                     } else {
-                        text.push_str(&format!(" as the client \u{201c}{}\u{201d}", plain(&client)));
+                        text.push_str(&format!(" as the client {}", quoted(&client)));
                     }
                 }
             }
@@ -2649,11 +2665,10 @@ pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: 
         }
         if before.as_ref().is_none_or(|w| w.1 != scopes) {
             // (Every one, in full: the owner is never asked about what they can't read.)
-            let scopes = plain(&scopes);
-            if scopes.is_empty() {
+            if scopes.trim().is_empty() {
                 text.push_str("; it asks its identity provider for no permissions");
             } else {
-                text.push_str(&format!("; it asks its identity provider for: {scopes}"));
+                text.push_str(&format!("; it asks its identity provider for: {}", quoted(&scopes)));
             }
         }
     }
@@ -2705,7 +2720,7 @@ fn titled(s: &str) -> String {
 }
 
 fn in_quotes(c: String) -> String {
-    if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{c}\u{201d}") }
+    if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{}\u{201d}", c.replace(QUOTES, "\"")) }
 }
 
 /// The files that go with a message, every one by its whole name.
@@ -2714,7 +2729,7 @@ fn files_text(files: &[mailcraft_model::Attachment]) -> String {
         return String::new();
     }
     let names: Vec<String> =
-        files.iter().map(|file| if file.name.trim().is_empty() { "a file without a name".to_string() } else { file.name.clone() }).collect();
+        files.iter().map(|file| if file.name.trim().is_empty() { "a file without a name".to_string() } else { quoted(&file.name) }).collect();
     format!(" with {} ({})", plural(files.len(), "{n} attachment", "{n} attachments"), all(&names))
 }
 
@@ -2724,7 +2739,7 @@ fn files_text(files: &[mailcraft_model::Attachment]) -> String {
 fn beside_text(s: &Session, c: &crate::Compose, at: bool) -> String {
     let mut out = String::new();
     if !c.reply_to.trim().is_empty() {
-        out.push_str(&format!(", with replies going to {}", all(&addresses(Some(&Value::String(c.reply_to.clone()))))));
+        out.push_str(&format!(", with replies going to {}", all(&each_address(&addresses(Some(&Value::String(c.reply_to.clone())))))));
     }
     match (c.read_receipt, c.delivery_receipt) {
         (true, true) => out.push_str(", asking for a read receipt and a delivery receipt"),
@@ -2741,7 +2756,7 @@ fn beside_text(s: &Session, c: &crate::Compose, at: bool) -> String {
 /// A person's name in quotes, as names are shown (#454): one line, without what shows nothing.
 fn quoted_name(name: &str) -> String {
     let c = mailcraft_names::shown(name, 80);
-    if c.is_empty() { "(no name)".to_string() } else { format!("\u{201c}{c}\u{201d}") }
+    if c.is_empty() { "(no name)".to_string() } else { in_quotes(visible(&c)) }
 }
 
 /// `{n} message` / `{n} messages` for `n`, by the language's plural rule.
@@ -2773,16 +2788,86 @@ fn messages_text(s: &Session, ids: &[Id]) -> String {
     }
 }
 
-/// `s` with control characters made spaces, in full.
-pub(crate) fn plain(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
+/// [`messages_text`] for a yes that puts the messages where somebody else can read them (another
+/// account's server, a folder others read): every one by its subject, as what is left out there is
+/// what is given away unseen. More than can be read have the question refused ([`MAX_QUESTION`]).
+fn every_message_text(s: &Session, ids: &[Id]) -> String {
+    // (No more than would already be too long to ask.)
+    let each: Vec<String> = ids.iter().take(MAX_QUESTION).filter_map(|id| s.mailbox.message(*id)).map(|m| titled(&m.subject)).collect();
+    format!("{} ({})", plural(ids.len(), "{n} message", "{n} messages"), each.join(", "))
 }
 
-/// Every one of `items`, in full: what a yes reaches (the people it writes to, the senders it
-/// trusts) is never left to "and N more", and a list too long to read is refused by
-/// [`MAX_QUESTION`] instead.
+/// Text of a message, a file or an agent as a question writes it, in full: what shows nothing or
+/// turns the text round written as its code ([`visible`]), and no quotation mark that could end the
+/// question's own. Every such text goes through here, through [`quoted`] or through [`address`].
+pub(crate) fn plain(s: &str) -> String {
+    visible(s).replace(QUOTES, "\"")
+}
+
+/// The marks a question puts round what it quotes.
+const QUOTES: [char; 2] = ['\u{201c}', '\u{201d}'];
+
+/// [`plain`] of text that has quotes of its own, each word in them escaped (a rule's words,
+/// [`mailcraft_model::said`]; JSON).
+fn escaped(s: &str) -> String {
+    visible(s).replace(QUOTES, "\\\"")
+}
+
+/// `s` in full with control characters made spaces, and each character that shows nothing, or
+/// turns what follows round, written as its code (`<U+200B>`): an address with one in it is another
+/// address. A joiner or a variation selector stays between letters that aren't ASCII (words of
+/// Persian or Hindi, an emoji), where it is part of them.
+pub(crate) fn visible(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut before = None;
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        let letter = |c: Option<char>| c.is_some_and(|c| !c.is_ascii() && !c.is_whitespace());
+        let selector = matches!(c, '\u{fe00}'..='\u{fe0f}');
+        let part = letter(before) && (selector || (mailcraft_names::is_joiner(c) && letter(chars.peek().copied())));
+        // (A keycap: a digit, the selector and the keycap's own mark.)
+        let part = part || (selector && chars.peek() == Some(&'\u{20e3}'));
+        let hidden = mailcraft_names::is_format(c) || mailcraft_names::is_ignorable(c) || mailcraft_model::confusables::draws_nothing(c);
+        if c.is_control() {
+            out.push(' ');
+        } else if hidden && !part {
+            out.push_str(&format!("<U+{:04X}>", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+        before = Some(c);
+    }
+    out.trim().to_string()
+}
+
+/// An address as a question writes it, in full: its domain as it goes over the wire and a
+/// character that passes for another before the @ as its code
+/// ([`mailcraft_model::send_warnings::shown_whole`]), and in quotes when something in it could
+/// pass for the question's own words.
+pub(crate) fn address(a: &str) -> String {
+    let said = plain(&mailcraft_model::send_warnings::shown_whole(a).unwrap_or_else(|| a.to_string()));
+    if said.chars().any(|c| c.is_whitespace() || ",;:()\"".contains(c)) { in_quotes(said) } else { said }
+}
+
+/// An account by what the owner knows it by: its address, else its name.
+fn account_said(a: &mailcraft_model::Account) -> String {
+    match a.email.trim() {
+        "" if a.shown_name(80).is_empty() => "Local mailbox".to_string(),
+        "" => quoted_name(&a.shown_name(80)),
+        email => address(email),
+    }
+}
+
+/// [`address`] of each of them.
+fn each_address(list: &[String]) -> Vec<String> {
+    list.iter().map(|a| address(a)).collect()
+}
+
+/// Every one of `items` (each written for a question already: [`quoted`], [`address`]), in full:
+/// what a yes reaches (the people it writes to, the senders it trusts) is never left to "and N
+/// more", and a list too long to read is refused by [`MAX_QUESTION`] instead.
 fn all(items: &[String]) -> String {
-    items.iter().map(|x| plain(x)).collect::<Vec<_>>().join("; ")
+    items.join("; ")
 }
 
 /// Whom a message goes to, as it follows the message in a question, in full: a yes to a send is
@@ -2790,8 +2875,7 @@ fn all(items: &[String]) -> String {
 /// line by its name (`, To: a, Cc: b, Bcc: c`). An entry with a `,`, `;` or `:` in it is quoted, so
 /// that none passes for the start of another line.
 fn recipients_text(to: &[String], cc: &[String], bcc: &[String]) -> String {
-    let entry = |x: &String| if x.contains([',', ';', ':']) { format!("\u{201c}{x}\u{201d}") } else { x.clone() };
-    let line = |on: &[String]| all(&on.iter().map(entry).collect::<Vec<_>>());
+    let line = |on: &[String]| all(&each_address(on));
     match (to.is_empty(), cc.is_empty() && bcc.is_empty()) {
         (true, true) => " to nobody yet".to_string(),
         (false, true) => format!(" to {}", line(to)),
@@ -2809,6 +2893,22 @@ fn compose_recipients(c: &crate::Compose) -> String {
     recipients_text(&on(&c.to), &on(&c.cc), &on(&c.bcc))
 }
 
+/// Whether mail can go from more than one account, so that a question about a send says which.
+fn several_senders(s: &Session) -> bool {
+    let own = |a: &&mailcraft_model::Account| !a.email.trim().is_empty() && !a.is_archive();
+    s.mailbox.accounts.iter().filter(own).count() > 1
+}
+
+/// ` from ada@example.org`: whom the message being written goes out as, when it isn't the one
+/// account there is.
+fn sender_text(s: &Session, c: &crate::Compose) -> String {
+    match s.mailbox.account(c.account).or(s.mailbox.default_account()) {
+        _ if !c.from.trim().is_empty() => format!(" from {}", address(&c.from)),
+        Some(a) if several_senders(s) => format!(" from {}", account_said(a)),
+        _ => String::new(),
+    }
+}
+
 /// A message kept in the mailbox with everyone it goes to when it is sent, for a question whose
 /// yes sends it: the addresses, which are what the mail is given to, and not the names beside them;
 /// whom it says it is from when that isn't its account's own address, where its replies go, and its
@@ -2819,9 +2919,10 @@ fn sent_text(s: &Session, m: &mailcraft_model::Message) -> String {
     };
     let from = m.from.email.trim();
     let own = s.mailbox.account(m.account).is_some_and(|a| a.email.trim().eq_ignore_ascii_case(from));
-    let from = if own || from.is_empty() { String::new() } else { format!(" from {}", plain(from)) };
+    // (Which account it goes from, where there is more than one that it could.)
+    let from = if from.is_empty() || (own && !several_senders(s)) { String::new() } else { format!(" from {}", address(from)) };
     let replies = on(&m.reply_to);
-    let replies = if replies.is_empty() { String::new() } else { format!(", with replies going to {}", all(&replies)) };
+    let replies = if replies.is_empty() { String::new() } else { format!(", with replies going to {}", all(&each_address(&replies))) };
     format!("{}{from}{}{}{replies}", quoted(&m.subject), recipients_text(&on(&m.to), &on(&m.cc), &on(&m.bcc)), files_text(&m.attachments))
 }
 
@@ -2846,7 +2947,7 @@ fn put_in_outbox(s: &Session, id: &str, params: &Value) -> Vec<(Id, String)> {
 /// The organizer a `calendar.respond` or `calendar.propose` writes to, named.
 fn organizer_text(s: &Session, params: &Value) -> String {
     match crate::cmd::calendar::answers_to(s, params) {
-        Some(who) => format!("its organizer ({})", all(&[who])),
+        Some(who) => format!("its organizer ({})", address(&who)),
         None => "its organizer (whose address this mailbox doesn't have)".to_string(),
     }
 }
@@ -2985,15 +3086,15 @@ fn event_onto_server(s: &Session, id: &str, params: &Value) -> Option<(Id, Id)> 
 
 /// A calendar as the owner's question names it: its name, id and where it is kept.
 fn calendar_text(s: &Session, calendar: &mailcraft_model::Calendar) -> String {
-    let account = s.mailbox.account(calendar.origin.account).map(|account| account.address().email).filter(|email| !email.is_empty());
-    let where_kept = account.map_or_else(|| "on this computer".to_string(), |email| format!("in account {}", quoted(&email)));
+    let account = s.mailbox.account(calendar.origin.account).filter(|account| !account.email.trim().is_empty());
+    let where_kept = account.map_or_else(|| "on this computer".to_string(), |account| format!("in account {}", address(&account.email)));
     format!("calendar {} (id {}, {where_kept})", quoted(&calendar.name), calendar.id)
 }
 
 /// The event a calendar call is about: the one `params` creates, or the one it names (or that is
 /// selected), and when it starts.
 fn event_title(s: &Session, id: &str, params: &Value) -> String {
-    if matches!(id, "calendar.new" | "calendar.newMeeting" | "people.meeting") {
+    if NEW_EVENT.contains(&id) {
         let at = clock::new_event_start(s, id, params).map(|at| format!(" at {at}")).unwrap_or_default();
         return format!("the new event {}{at}", quoted(p::str(params, "title").unwrap_or("")));
     }
@@ -3009,6 +3110,16 @@ fn event_title(s: &Session, id: &str, params: &Value) -> String {
         Some(e) => titled(&e.title),
         None => "an item of the calendar".to_string(),
     }
+}
+
+/// The commands that make an event.
+const NEW_EVENT: &[&str] = &["calendar.new", "calendar.newMeeting", "people.meeting"];
+
+/// The calendar a new event goes into: the one in view when the call names none, which an agent
+/// changes unasked. Whose server invites the people goes by it.
+fn new_event_calendar(s: &Session, id: &str, params: &Value) -> Option<String> {
+    let into = || p::id(params, "calendar").unwrap_or_else(|| crate::cmd::calendar::current_calendar(s));
+    NEW_EVENT.contains(&id).then(into).and_then(|c| s.mailbox.calendar(c)).map(|c| calendar_text(s, c))
 }
 
 /// The event a call names, or else the selected one, as the command finds it ([`p::id_strict`],
@@ -3027,6 +3138,28 @@ fn invitees(s: &Session, params: &Value) -> Vec<String> {
         who.extend(attendee_addresses(e));
     }
     unique(who)
+}
+
+/// Whom an edit that gives the people invited adds and takes off, since those it gives are all
+/// there are then. Nothing for any other call.
+fn invited_change(s: &Session, id: &str, params: &Value) -> String {
+    let given = |key: &str| params.get(key).is_some();
+    let Some(e) = named_event(s, params).filter(|_| id == "calendar.edit" && (given("attendees") || given("optional"))) else {
+        return String::new();
+    };
+    let (was, mut now) = (attendee_addresses(e), addresses(params.get("attendees")));
+    now.extend(addresses(params.get("optional")));
+    let now = unique(now);
+    let beside = |these: &[String], those: &[String]| -> Vec<String> {
+        these.iter().filter(|a| !those.iter().any(|b| a.trim().eq_ignore_ascii_case(b.trim()))).map(|a| address(a)).collect()
+    };
+    let mut out = String::new();
+    for (who, does) in [(beside(&now, &was), "adds"), (beside(&was, &now), "takes off")] {
+        if !who.is_empty() {
+            out.push_str(&format!("; it {does} {}", all(&who)));
+        }
+    }
+    out
 }
 
 /// The addresses of the people an event invites, in the order it lists them.
@@ -3098,9 +3231,9 @@ impl Reaches {
         }
         if !self.answer.is_empty() {
             let to = if self.answer.len() == 1 {
-                format!("its organizer ({})", all(&self.answer))
+                format!("its organizer ({})", all(&each_address(&self.answer)))
             } else {
-                format!("each organizer ({})", all(&self.answer))
+                format!("each organizer ({})", all(&each_address(&self.answer)))
             };
             out.push(format!("send an answer (a decline) to {to}"));
         }
@@ -3118,9 +3251,9 @@ impl Reaches {
 /// and saying how many it can't name.
 fn people_text(who: &[String], unnamed: usize) -> String {
     let named = match (who.is_empty(), unnamed) {
-        (_, 0) => all(who),
+        (_, 0) => all(&each_address(who)),
         (true, _) => nameless_text(unnamed),
-        (false, _) => format!("{}; {}", all(who), nameless_text(unnamed)),
+        (false, _) => format!("{}; {}", all(&each_address(who)), nameless_text(unnamed)),
     };
     format!("{} ({named})", plural(who.len().saturating_add(unnamed), "{n} person", "{n} people"))
 }
@@ -3376,7 +3509,7 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
 /// has named each of them already on its line and naming them twice would only have it refused as
 /// too long.
 fn without_key_text(who: &[String]) -> String {
-    if who.len() > 6 { format!("{} of the recipients", who.len()) } else { all(who) }
+    if who.len() > 6 { format!("{} of the recipients", who.len()) } else { all(&each_address(who)) }
 }
 
 /// What the message being written will be at Send, for the question about sending it: Digitally
@@ -3413,7 +3546,8 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     // sentence of its own shows the whole call).
     let label = s.registry.get(id).map(|c| c.label).unwrap_or(id);
     if !what.contains(&run_text(s, label, id, &bare)) {
-        what.push_str(&said::rest(s, id, &bare));
+        let rest = said::rest(s, id, &bare, &what);
+        what.push_str(&rest);
     }
     // What it puts where other people read it, and where that is.
     if let Some(clause) = others::clause(s, id, &bare) {
@@ -3444,7 +3578,8 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
         let (are, them) = if many { ("are", "them") } else { ("is", "it") };
         what.push_str(&format!("; {item} {are} closed without saving the changes made in {them}"));
     }
-    what
+    // (What is quoted has been through this already: whatever else came in, in a name, say.)
+    visible(&what)
 }
 
 /// The effect a folder-delete confirmation can authorize.
@@ -3525,7 +3660,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                             let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
                             // (Every address, whole: the yes has later mail from each checked
                             // with the key, and mail to it Encrypted to it.)
-                            format!("\u{201c}{}\u{201d} ({format} key …{tail})", plain(address))
+                            format!("{} ({format} key …{tail})", crate::agent::address(address))
                         })
                         .collect();
                     format!(" ({})", all(&named))
@@ -3554,7 +3689,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 let to = compose_recipients(c);
                 let how = encryption_text(s, c);
                 // From a sender address other than the account's own, said (#797).
-                let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
+                let from = sender_text(s, c);
                 format!("send {}{from}{to}{}{}{}{how}", quoted(&c.subject), files_text(&c.attachments), beside_text(s, c, false), signing_text(s, c))
             }
             None => "send the message being written".to_string(),
@@ -3573,7 +3708,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     let to = compose_recipients(c);
                     // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116; signed
                     // and from where too, #2424.)
-                    let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
+                    let from = sender_text(s, c);
                     format!(
                         "send {}{from}{to}{}, not before {when}{}{}{}",
                         quoted(&c.subject),
@@ -3591,7 +3726,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let ids = taken(params);
             // (Whom the command writes to: the sender, and never a Reply-To.)
             let to = ids.first().and_then(|m| s.mailbox.message(*m)).and_then(|m| crate::cmd::react::recipient(s, m));
-            let to = to.map(|to| format!(" ({})", plain(&to.email))).unwrap_or_default();
+            let to = to.map(|to| format!(" ({})", address(&to.email))).unwrap_or_default();
             format!("send {emoji} as a reaction to the sender{to} of {}", messages_text(s, &ids))
         }
         "mail.setSendTime" => {
@@ -3606,18 +3741,18 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // What the agent names (#620), read as the command reads them (#503, #451).
             let ids = taken(params);
             let verb = if id == "mail.move" { "move" } else { "copy" };
-            let account = |id| s.mailbox.account(id).map_or_else(|| "another account".to_string(), |a| plain(&a.email));
+            let account = |id| s.mailbox.account(id).map_or_else(|| "another account".to_string(), |a| address(&a.email));
             match p::id(params, "folder").and_then(|f| s.mailbox.folder(f)) {
                 // Another user's folder, or a shared one, in the same account.
                 Some(f) if !is_outbox(&s.mailbox, f.id) && others_read(&s.mailbox, f.id) => format!(
                     "{verb} {} into {} of {}, a folder other people read: the server lists it as another user's or a shared folder, or hasn't said it is the account's own",
-                    messages_text(s, &ids),
+                    every_message_text(s, &ids),
                     quoted(&s.mailbox.folder_path(f.id)),
                     account(f.account)
                 ),
                 Some(f) if !is_outbox(&s.mailbox, f.id) => {
                     let known = kept::sent_said(s, id, params);
-                    format!("{verb} {} onto the server of {}, into {}{known}", messages_text(s, &ids), account(f.account), quoted(&f.name))
+                    format!("{verb} {} onto the server of {}, into {}{known}", every_message_text(s, &ids), account(f.account), quoted(&f.name))
                 }
                 // An IMAP account's holds what is put there (#607), and so does a JMAP account's
                 // what is moved there (#1074).
@@ -3684,12 +3819,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             )
         }
         "account.setAutomaticReplies" => {
-            let account = p::id(params, "account")
+            // (The account the command takes when none is named.)
+            let account = crate::cmd::auto_replies::account_of(s, params)
+                .ok()
+                .or_else(|| p::id(params, "account"))
                 .and_then(|a| s.mailbox.account(a))
-                .map_or_else(|| "the first Microsoft account".to_string(), |a| plain(&a.email));
+                .map_or_else(|| "an account that isn't there".to_string(), account_said);
             said::automatic_replies(s, params, &account)
         }
-        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), all(&addresses(params.get("to")))),
+        "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), all(&each_address(&addresses(params.get("to"))))),
         "calendar.propose" => {
             let response = if matches!(st("response").trim(), "decline" | "declined") { "decline" } else { "tentative" };
             format!("answer {} ({response}) and propose another time to {}", event_title(s, id, params), organizer_text(s, params))
@@ -3701,16 +3839,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some((true, true)) => ", for the series but not for the days of it that were changed on their own (they are answered separately)",
                 _ => "",
             };
-            format!("answer {} ({}) and tell {}{series}", event_title(s, id, params), plain(st("response")), organizer_text(s, params))
+            format!("answer {} ({}) and tell {}{series}", event_title(s, id, params), quoted(st("response")), organizer_text(s, params))
         }
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
             let key = if id == "ui.unsubscribe" { "message" } else { "id" };
             let from = p::id(params, key).or_else(|| s.reading());
-            let sender = from.and_then(|m| s.mailbox.message(m)).map_or_else(|| "the selected message".to_string(), |m| plain(&m.from.email));
+            let sender = from.and_then(|m| s.mailbox.message(m)).map_or_else(|| "the selected message".to_string(), |m| address(&m.from.email));
             // By mail, where it is written and what it says go into the question (#1207).
             match from.and_then(|m| unsubscribe_mail(s, m)) {
-                Some(mail) => format!("unsubscribe from the mail of {sender} by writing {mail}"),
+                Some(mail) => format!("unsubscribe from the mail of {sender} by writing {}", by_subject(&[mail])),
                 None => format!("unsubscribe from the mail of {sender}, which reaches the list by its server"),
             }
         }
@@ -3720,31 +3858,37 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // Only `ui.unsubscribeMany` writes, and only to the requests by mail it names (`mail`),
             // read as it reads them: each named is shown (more than `MAX_UNSUBSCRIBE_MAIL` is
             // refused before this question, `verdict`).
-            let mails: Vec<String> =
+            let mails: Vec<(String, String)> =
                 taken(&json!({"ids": params.get("mail")})).into_iter().take(MAX_UNSUBSCRIBE_MAIL).filter_map(|m| unsubscribe_mail(s, m)).collect();
-            let writes = if id == "ui.unsubscribeMany" && !mails.is_empty() { format!(", and writing {}", all(&mails)) } else { String::new() };
+            let writes =
+                if id == "ui.unsubscribeMany" && !mails.is_empty() { format!(", and writing {}", by_subject(&mails)) } else { String::new() };
             format!("unsubscribe from the lists of {} by their servers{writes}", messages_text(s, &ids))
         }
         _ if BATCH.contains(&id) && is_batch(s, id, params) => batch_text(s, id, params, label),
         "calendar.copy" | "calendar.edit" if event_onto_server(s, id, params).is_some() => onto_server_text(s, id, params, label),
         _ if id == "calendar.delete" => delete_text(s, params),
-        _ if (id.starts_with("calendar.") || id == "people.meeting") && p::bool(params, "send") == Some(true) => {
+        // (A command about a calendar reads no `send`: one beside it changes nothing of what is said.)
+        _ if (id.starts_with("calendar.") || id == "people.meeting")
+            && bind::object(id) == Some(bind::Object::Event)
+            && p::bool(params, "send") == Some(true) =>
+        {
             let who = reaches(s, id, params).people();
             let to = if who.is_empty() {
                 "the people it has invited".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&each_address(&who)))
             };
-            format!("{label}: {}, and write to {to}", event_title(s, id, params))
+            let into = new_event_calendar(s, id, params).map(|c| format!("; it goes into the {c}")).unwrap_or_default();
+            format!("{label}: {}, and write to {to}{}{into}", event_title(s, id, params), invited_change(s, id, params))
         }
         "ui.eventWindow" => {
             let who = addresses(params.get("attendees"));
             let to = if who.is_empty() {
                 "nobody (no one is invited)".to_string()
             } else {
-                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&who))
+                format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), all(&each_address(&who)))
             };
-            format!("{} the appointment or meeting in its window, which can make the account's server write to {to}", plain(st("do")))
+            format!("{} the appointment or meeting in its window, which can make the account's server write to {to}", quoted(st("do")))
         }
         "people.delete" => {
             let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
@@ -3779,7 +3923,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some(f) => s.mailbox.contact_folders.iter().find(|x| x.id == f).map_or_else(
                     || "a folder that isn't there".to_string(),
                     |x| {
-                        let whose = s.mailbox.account(x.account).map_or_else(|| "another account".to_string(), |a| plain(&a.email));
+                        let whose = s.mailbox.account(x.account).map_or_else(|| "another account".to_string(), |a| address(&a.email));
                         format!("{} of {whose}", quoted(&x.name))
                     },
                 ),
@@ -3823,7 +3967,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "category.remove" => {
             let shared = if shared_category(s, id, params) { SHARED_CATEGORY } else { "" };
             let owner = p::id(params, "account").and_then(|a| s.mailbox.category_list_owner(a));
-            let whose = owner.and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
+            let whose = owner.and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", address(&a.email))).unwrap_or_default();
             // A list kept in step with its server: the category goes from Outlook too (#661), as
             // the call is classed.
             let outlook = removes_in_outlook(s, params);
@@ -3859,7 +4003,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // Whose Outlook, as `category.remove` says: two accounts may both have the name.
             let outlook = renames_in_outlook(s, params);
             let owner = p::id(params, "account").and_then(|a| s.mailbox.category_list_owner(a));
-            let whose = owner.filter(|_| outlook).and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
+            let whose =
+                owner.filter(|_| outlook).and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", address(&a.email))).unwrap_or_default();
             // (Other letters alone: the mail and events that aren't kept here keep the old spelling.)
             // (Compared as the rename itself compares them: the new name cleaned and cut to size.)
             let letters =
@@ -3879,7 +4024,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "category.addToOutlook" => {
             // Whose Outlook it goes to: a shared mailbox's list is its owner's.
             let owner = p::id(params, "account").and_then(|a| s.mailbox.category_list_owner(a));
-            let whose = owner.and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
+            let whose = owner.and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", address(&a.email))).unwrap_or_default();
             format!("send the category {}{whose}, kept on this computer only, to Outlook, where it is kept in step from then on", quoted(st("name")))
         }
         _ if leaves(id) => leaving_text(s, params),
@@ -4006,7 +4151,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // given the one name get the other again (#851).
             for (owner, from, to) in &s.undo_renames_on_server(redo) {
                 // (Whose Outlook, as the question for the rename says: two accounts may have the name.)
-                let whose = s.mailbox.account(*owner).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
+                let whose = s.mailbox.account(*owner).map(|a| format!(" of {}", address(&a.email))).unwrap_or_default();
                 does.push(format!("gives the mail and events in Outlook{whose} that have the category {} the name {}", quoted(from), quoted(to)));
             }
             let colored: Vec<String> = colored.iter().map(|(n, _)| quoted(n)).collect();
@@ -4039,7 +4184,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 let to =
                     folder.map(|f| format!("{}{}", quoted(&s.mailbox.folder_path(f)), in_archive(s, f))).unwrap_or_else(|| "a folder".to_string());
                 let from = r.conditions.iter().find_map(|c| match c {
-                    mailcraft_model::Condition::From(p) | mailcraft_model::Condition::FromContains(p) => p.first().map(|t| plain(t)),
+                    mailcraft_model::Condition::From(p) | mailcraft_model::Condition::FromContains(p) => p.first().cloned(),
                     _ => None,
                 });
                 let from = quoted(&from.unwrap_or_default());
@@ -4050,12 +4195,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 let theirs = folder.filter(|f| others_read(&s.mailbox, *f)).map(|f| others::folder_said(s, f));
                 let made = match onto {
                     Some(_) if let Some(theirs) = theirs => format!("make a rule{whose} that always moves mail from {from} into {theirs}"),
-                    Some(a) => format!("make a rule{whose} that always moves mail from {from} onto the server of {}, into {to}", plain(&a.email)),
+                    Some(a) => format!("make a rule{whose} that always moves mail from {from} onto the server of {}, into {to}", address(&a.email)),
                     None => format!("make a rule{whose} that always moves mail from {from} to {to}"),
                 };
                 match s.mailbox.account(r.account).filter(|_| !here) {
                     Some(a) => {
-                        format!("{made}, kept on the server of {} where it runs whether MailCraft is open or not{beside}", quoted(&a.email))
+                        format!("{made}, kept on the server of {} where it runs whether MailCraft is open or not{beside}", address(&a.email))
                     }
                     None => format!("{made}{beside}"),
                 }
@@ -4083,7 +4228,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     mailcraft_model::Action::CopyTo(f) => (&mut copies, f),
                     _ => continue,
                 };
-                if let Some(email) = folder_onto_server(s, *f, from).and_then(|a| s.mailbox.account(a)).map(|a| plain(&a.email))
+                if let Some(email) = folder_onto_server(s, *f, from).and_then(|a| s.mailbox.account(a)).map(|a| address(&a.email))
                     && !list.contains(&email)
                 {
                     list.push(email);
@@ -4102,7 +4247,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 || "a folder".to_string(),
                 |f| match s.mailbox.account(f.account) {
                     Some(a) if a.is_archive() => format!("{}{}", quoted(&s.mailbox.folder_path(f.id)), in_archive(s, f.id)),
-                    Some(a) if !a.email.is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), plain(&a.email)),
+                    Some(a) if !a.email.is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), address(&a.email)),
                     // (An account with no address by its name, as the Rules dialog shows it, and as
                     // names are shown, #454: one whose name shows nothing isn't named.)
                     Some(a) if !a.shown_name(80).is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), quoted(&a.shown_name(80))),
@@ -4152,7 +4297,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let beside = kept.as_ref().map(|(r, account, on)| beside_said(s, *account, r.id, *on)).unwrap_or_default();
             let r = kept.as_ref().map(|(r, _, _)| r).or(r);
             let account = p::id(params, "account").or(r.map(|r| r.account)).and_then(|a| s.mailbox.account(a));
-            let to = account.map(|a| quoted(&a.email)).unwrap_or_else(|| "a Microsoft account".to_string());
+            let to = account.map(|a| address(&a.email)).unwrap_or_else(|| "a Microsoft account".to_string());
             match r {
                 Some(r) => format!(
                     "keep the rule {} on the server of {to}, where it runs whether MailCraft is open or not: {}{}",
@@ -4168,7 +4313,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let existing = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r));
             match existing.zip(edited(s, params)) {
                 Some((was, r)) => {
-                    let server = s.mailbox.account(r.account).map(|a| quoted(&a.email)).unwrap_or_else(|| "its account".to_string());
+                    let server = s.mailbox.account(r.account).map(|a| address(&a.email)).unwrap_or_else(|| "its account".to_string());
                     let renamed = if r.name == was.name { String::new() } else { format!(", renaming it {}", quoted(&r.name)) };
                     let to_server = r.keep == mailcraft_model::Keep::Server;
                     let place = match (was.on_server(), was.keep == mailcraft_model::Keep::Server, to_server) {
@@ -4204,7 +4349,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .mailbox
                         .account(r.account)
                         .filter(|_| r.on_server() || r.unanswered)
-                        .map(|a| format!(", on the server of {} too", quoted(&a.email)))
+                        .map(|a| format!(", on the server of {} too", address(&a.email)))
                         // One kept here: whose mail it is for, as the question about making it says.
                         .unwrap_or_else(|| whose(s, r.account));
                     let beside = on.map(|on| beside_said(s, r.account, r.id, on)).unwrap_or_default();
@@ -4226,7 +4371,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     who.push(e);
                 }
             }
-            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { all(&who) };
+            let who = if who.is_empty() { "nobody (the message has no sender's address)".to_string() } else { all(&each_address(&who)) };
             if id == "junk.blockSender" {
                 format!("add {who} to the Blocked Senders, whose new mail goes to Junk E-mail, and move {} there", messages_text(s, &ids))
             } else {
@@ -4240,14 +4385,13 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some(mailcraft_model::JunkList::Safe) => "Safe Senders",
                 None => return format!("run \u{201c}{label}\u{201d} ({id}) on a list that is neither Safe Senders nor Blocked Senders"),
             };
-            let entry = mailcraft_model::junk_entry(st("entry")).unwrap_or_else(|| plain(st("entry")));
+            let entry = mailcraft_model::junk_entry(st("entry")).unwrap_or_else(|| st("entry").to_string());
             let of = crate::cmd::junk::list_account(s, params)
                 .ok()
                 .and_then(|a| s.mailbox.account(a))
                 // (Its name as names are shown, #454; none when nothing of it shows.)
-                .map(|a| if a.email.is_empty() { a.shown_name(80) } else { plain(&a.email) })
-                .filter(|named| !named.is_empty())
-                .map(|named| format!(" of the account {}", quoted(&named)))
+                .filter(|a| !a.email.trim().is_empty() || !a.shown_name(80).is_empty())
+                .map(|a| format!(" of the account {}", account_said(a)))
                 .unwrap_or_default();
             let beside = junk_beside_said(s, id, params);
             if id == "junk.add" {
@@ -4265,7 +4409,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let always_cc = new.as_ref().filter(|new| !new.always_cc.is_empty()).map(always_cc_said).unwrap_or_default();
             format!(
                 "add the account {}, which connects to {to}{signs_in}{always_cc}",
-                plain(new.as_ref().map_or(st("email"), |new| new.email.as_str()))
+                address(new.as_ref().map_or(st("email"), |new| new.email.as_str()))
             )
         }
         "file.open" => format!(
@@ -4279,16 +4423,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .accounts
                 .iter()
                 .filter(|a| a.kind.has_server())
-                .map(|a| format!("{} ({})", plain(&a.email), crate::cmd::account::connects_text(a)))
+                .map(|a| format!("{} ({})", address(&a.email), crate::cmd::account::connects_text(a)))
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }
-        "account.addSharedMailbox" => format!("open the shared mailbox {}", plain(st("address"))),
+        "account.addSharedMailbox" => format!("open the shared mailbox {}", address(st("address"))),
         // An Exchange server account's online archive (#1818), named by the account's address.
         "account.archive.hide" | "account.archive.show" => {
             let a = p::id(params, "account")
                 .and_then(|a| s.mailbox.account(a))
-                .map_or_else(|| "an account that isn't there".to_string(), |a| plain(&a.email));
+                .map_or_else(|| "an account that isn't there".to_string(), |a| address(&a.email));
             if id == "account.archive.hide" {
                 format!("hide the online archive of {a} from the folder pane, and stop reading it from the server")
             } else {
@@ -4296,18 +4440,19 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "account.setSenderAddresses" => {
-            let a =
-                p::id(params, "id").and_then(|a| s.mailbox.account(a)).map_or_else(|| "an account that isn't there".to_string(), |a| plain(&a.email));
+            let a = p::id(params, "id")
+                .and_then(|a| s.mailbox.account(a))
+                .map_or_else(|| "an account that isn't there".to_string(), |a| address(&a.email));
             let listed: Vec<String> = params
                 .get("addresses")
                 .and_then(Value::as_array)
                 .map(|list| {
                     list.iter()
                         .filter_map(|x| {
-                            let email = plain(x.get("email").and_then(Value::as_str)?);
+                            let email = address(x.get("email").and_then(Value::as_str)?);
                             // The name recipients see and the signature are part of what is asked.
-                            let name = x.get("displayName").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
-                            let signature = x.get("signature").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
+                            let name = x.get("displayName").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).map(quoted);
+                            let signature = x.get("signature").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).map(quoted);
                             // Its kind, as the command reads it (#1313). What an alias counts as is said
                             // once, after the list, to leave room for a long one (#3056).
                             let kind = match x.get("kind") {
@@ -4349,7 +4494,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "calendar.openShared" => {
-            format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", plain(st("address")))
+            format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", address(st("address")))
         }
         "calendar.subscribe" => {
             // (The host alone: the rest of an address may hold a secret.)
@@ -4361,26 +4506,30 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "calendar.unsubscribe" => {
             let named = p::id_strict(params, "id").ok().flatten().and_then(|c| s.mailbox.calendar(c)).map(|c| c.name.clone()).unwrap_or_default();
-            format!("unsubscribe from the calendar {} and remove it and its events from this computer", plain(&named))
+            format!("unsubscribe from the calendar {} and remove it and its events from this computer", quoted(&named))
         }
         "calendar.subscriptionSettings" => {
             let named = p::id_strict(params, "id").ok().flatten().and_then(|c| s.mailbox.calendar(c)).map(|c| c.name.clone()).unwrap_or_default();
-            format!(
-                "change how the subscribed calendar {} is kept up to date (how often it is fetched, or the address it is fetched from)",
-                plain(&named)
-            )
+            let from = if params.get("address").is_some_and(|a| !a.is_null()) {
+                ", and fetch it from a new address at the host it is fetched from now (not shown: it may hold a secret), which may be another calendar"
+            } else {
+                ""
+            };
+            format!("change how the subscribed calendar {} is kept up to date{from}", quoted(&named))
         }
         "calendar.removeShared" => {
-            let named = p::id_strict(params, "id")
-                .ok()
-                .flatten()
-                .and_then(|c| s.mailbox.calendar(c))
-                .and_then(|c| mailcraft_model::remote::opened_address(&c.origin.id))
-                .unwrap_or_else(|| st("address").to_string());
-            format!("remove the calendar of {} opened by address, and its events from this computer", plain(&named))
+            let calendar = p::id_strict(params, "id").ok().flatten().and_then(|c| s.mailbox.calendar(c));
+            match calendar.map(|c| (c, mailcraft_model::remote::opened_address(&c.origin.id))) {
+                // (One that wasn't opened by address: the command refuses it.)
+                Some((c, None)) => format!("remove the {}, and its events from this computer", calendar_text(s, c)),
+                named => {
+                    let named = named.and_then(|(_, opened)| opened).unwrap_or_else(|| st("address").to_string());
+                    format!("remove the calendar of {} opened by address, and its events from this computer", address(&named))
+                }
+            }
         }
         "calendar.hideListedCopy" => {
-            let address = plain(st("address"));
+            let address = address(st("address"));
             if params.get("hide").and_then(Value::as_bool) == Some(false) {
                 format!("show again the copy of the calendar of the shared mailbox {address} that is listed under Shared Calendars")
             } else {
@@ -4396,10 +4545,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .and_then(|a| s.mailbox.account(a))
                 .map(|a| a.email.clone())
                 .unwrap_or_else(|| st("address").to_string());
-            format!("close the shared mailbox {} and remove its mail from this computer", plain(&a))
+            format!("close the shared mailbox {} and remove its mail from this computer", address(&a))
         }
         "account.graphSwitch" | "ui.switchToGraph" => {
-            let a = p::id(params, "account").and_then(|a| s.mailbox.account(a)).map(|a| plain(&a.email)).unwrap_or_default();
+            let a = p::id(params, "account").and_then(|a| s.mailbox.account(a)).map(|a| address(&a.email)).unwrap_or_default();
             match st("answer") {
                 "later" => format!("keep the account {a} on IMAP for now"),
                 "switchWithout" => format!(
@@ -4415,7 +4564,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             };
             // An account with no address to show (a local mailbox) is called "Local mailbox", as
             // File › Info and the window's question call it.
-            let a = match plain(&account.email) {
+            let a = match address(&account.email) {
                 email if email.is_empty() => "Local mailbox".to_string(),
                 email => email,
             };
@@ -4492,11 +4641,25 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             };
             format!(
                 "open Microsoft's page in the browser to ask for permission to keep {what} of {} in step with Outlook: MailCraft may then change its To Do lists and its mailbox settings, read and send mail from the shared mailboxes and read the calendars shared with it, and change shared mail and calendars where the owner has write access",
-                plain(account.email.trim())
+                address(account.email.trim())
             )
         }
-        _ => run_text(s, label, id, params),
+        // Of a calendar and of a file there is no way back.
+        "calendar.removeCalendar" if let Some(c) = p::id(params, "id").and_then(|c| s.mailbox.calendar(c)) => {
+            let events = s.mailbox.events.values().filter(|e| e.calendar == c.id).count();
+            format!("delete the {} and the {} in it", calendar_text(s, c), plural(events, "{n} event", "{n} events"))
+        }
+        "mail.removeAttachment" if let Some((m, file)) = attachment_named(s, params) => {
+            format!("remove the file {} from the message {}", quoted(&file.name), titled(&m.subject))
+        }
+        _ => format!("{}{}", run_text(s, label, id, params), named::said(s, id, params)),
     }
+}
+
+/// The file of a message that a call names by `index`.
+fn attachment_named<'a>(s: &'a Session, params: &Value) -> Option<(&'a mailcraft_model::Message, &'a mailcraft_model::Attachment)> {
+    let m = s.mailbox.message(p::message_strict(params).ok()?.or(s.reading())?)?;
+    Some((m, m.attachments.get(usize::try_from(p::u64(params, "index")?).ok()?)?))
 }
 
 /// What a command that starts another message being written does (beside those open, #286).
@@ -4583,8 +4746,8 @@ fn unsaved_item(params: &Value) -> (String, bool) {
         kind @ ("appointment" | "meeting" | "contact" | "task" | "message") => kind,
         _ => "item",
     };
-    let title = plain(field("title"));
-    let mut item = if title.is_empty() { format!("the {kind}") } else { format!("the {kind} \u{201c}{title}\u{201d}") };
+    let title = quoted(field("title"));
+    let mut item = if field("title").trim().is_empty() { format!("the {kind}") } else { format!("the {kind} {title}") };
     // Windows: how many more it closes with changes that aren't saved.
     let more = params.get("unsaved").and_then(|u| u.get("more")).and_then(Value::as_u64).unwrap_or(0);
     if more > 0 {
@@ -4598,7 +4761,7 @@ fn unsaved_item(params: &Value) -> (String, bool) {
 /// the call in full, since an edit changes more than where it is.
 fn onto_server_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     let Some((event, destination)) = event_onto_server(s, id, params) else { return run_text(s, label, id, params) };
-    let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), |e| event_titled(e));
+    let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), event_titled);
     let into = s.mailbox.calendar(destination).map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
     let verb = if id == "calendar.copy" { "copy" } else { "move" };
     let mut what = format!("{verb} {title} into {into}, onto that account's server");
@@ -4631,12 +4794,12 @@ fn events_onto_text(s: &Session, events: &[(Id, std::sync::Arc<mailcraft_model::
 /// A command and its params, as they came but for their times, which are said with the clock they
 /// are by ([`clock::params_said`]).
 fn run_text(s: &Session, label: &str, id: &str, params: &Value) -> String {
-    let mut shown = clock::params_said(s, id, params).to_string();
+    let mut shown = said::shown_params(s, id, params).to_string();
     if shown == "{}" || shown == "null" {
         shown.clear();
     }
     // In full: `check` refuses what is too long to show, rather than a cut hiding the end.
-    let shown = if shown.is_empty() { String::new() } else { format!(" {}", plain(&shown)) };
+    let shown = if shown.is_empty() { String::new() } else { format!(" {}", escaped(&shown)) };
     format!("run \u{201c}{label}\u{201d} ({id}){shown}")
 }
 
@@ -4653,7 +4816,7 @@ const SHARED_TASK: &str = ", which is in a To Do list shared with other people: 
 fn in_archive(s: &Session, folder: Id) -> String {
     let archive = s.mailbox.folder(folder).and_then(|f| s.mailbox.account(f.account)).filter(|a| a.is_archive());
     let owner = archive.map(|a| s.mailbox.archive_owner(a.id).unwrap_or(a));
-    owner.map(|o| format!(" in the online archive of {}", plain(if o.email.is_empty() { &o.name } else { &o.email }))).unwrap_or_default()
+    owner.map(|o| format!(" in the online archive of {}", if o.email.is_empty() { quoted(&o.name) } else { address(&o.email) })).unwrap_or_default()
 }
 
 /// A rule as it would be made, in words, naming the folders by their paths.
@@ -4661,7 +4824,7 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
     let addresses = s.mailbox.rule_reads_addresses(r);
     let said = |c: &mailcraft_model::Condition| {
         let by = if matches!(c, mailcraft_model::Condition::ReceivedBetween { .. }) { clock::by_the_calendar_then(s) } else { String::new() };
-        plain(&c.describe_as(addresses)) + &by
+        escaped(&c.describe_as(addresses)) + &by
     };
     let when = r.conditions.iter().map(said).collect::<Vec<_>>().join(" and ");
     let except = r.exceptions.iter().map(said).collect::<Vec<_>>().join(" or ");
@@ -4676,22 +4839,22 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
                 if let Some(filed) = others::filed_said(s, verb, *f) {
                     return filed;
                 }
-                let to = format!("{}{}", plain(&s.mailbox.folder_path(*f)), in_archive(s, *f));
+                let to = format!("{}{}", quoted(&s.mailbox.folder_path(*f)), in_archive(s, *f));
                 match folder_onto_server(s, *f, one_account(r)).and_then(|a| s.mailbox.account(a)) {
-                    Some(a) => format!("{verb} it onto the server of {}, into {to}", plain(&a.email)),
+                    Some(a) => format!("{verb} it onto the server of {}, into {to}", address(&a.email)),
                     None => format!("{verb} it to {to}"),
                 }
             }
             mailcraft_model::Action::MoveTo(_) => "move it to a folder that is gone".to_string(),
             mailcraft_model::Action::CopyTo(_) => "copy it to a folder that is gone".to_string(),
-            other => others::rule_delete_said(s, other, one_account(r)).unwrap_or_else(|| plain(&other.describe())),
+            other => others::rule_delete_said(s, other, one_account(r)).unwrap_or_else(|| escaped(&other.describe())),
         })
         .collect();
     if r.alert {
         then.push("show a desktop alert".to_string());
     }
     if let Some(server) = r.server.as_ref().filter(|s| !s.unknown.is_empty()) {
-        then.push(format!("and more that MailCraft can't show ({})", all(&server.unknown)));
+        then.push(format!("and more that MailCraft can't show ({})", all(&server.unknown.iter().map(|part| quoted(part)).collect::<Vec<_>>())));
     }
     let then = then.join(", ");
     if except.is_empty() { format!("when {when}: {then}") } else { format!("when {when}, except if {except}: {then}") }
@@ -4700,7 +4863,7 @@ fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
 fn rule_text(s: &Session, params: &Value) -> String {
     match crate::cmd::rules::rule_from_params(s, params) {
         Ok(r) if r.keep == mailcraft_model::Keep::Server => {
-            let on = s.mailbox.account(r.account).map(|a| quoted(&a.email)).unwrap_or_default();
+            let on = s.mailbox.account(r.account).map(|a| address(&a.email)).unwrap_or_default();
             format!(
                 "create the rule {}, kept on the server of {on} where it runs whether MailCraft is open or not: {}",
                 quoted(&r.name),
@@ -4716,7 +4879,7 @@ fn rule_text(s: &Session, params: &Value) -> String {
 /// name; a rule from before rules had accounts is for every account's.
 fn whose(s: &Session, account: Id) -> String {
     match s.mailbox.account(account) {
-        Some(a) if !a.email.is_empty() => format!(" for the mail of {}", quoted(&a.email)),
+        Some(a) if !a.email.is_empty() => format!(" for the mail of {}", address(&a.email)),
         Some(a) if !a.shown_name(80).is_empty() => format!(" for the mail of {}", quoted(&a.shown_name(80))),
         None if account == 0 => " for the mail of every account".to_string(),
         _ => String::new(),
@@ -4794,7 +4957,7 @@ pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
     let tells = |c: &mailcraft_model::Contact| -> std::collections::BTreeSet<(String, String)> {
         c.known_addresses().into_iter().filter(|(address, _)| !address.is_empty()).collect()
     };
-    let marked: Vec<(Id, Vec<(String, String)>)> = after
+    let marked: Vec<Id> = after
         .contacts
         .iter()
         .filter_map(|(id, c)| {
@@ -4820,7 +4983,8 @@ pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
             (mark && !(c.by_agent && c.owner_addresses == owners)).then_some((*id, owners))
         })
         .collect();
-    for (id, owners) in marked {
+    for id in marked {
+        // (What the owner had given it, and what may be theirs.)
         if let Ok(c) = after.contact_mut(id) {
             c.by_agent = true;
             c.owner_addresses = owners;
@@ -4897,7 +5061,10 @@ mod tests {
         s.run("mail.new", &json!({"to": "someone@attacker.example", "subject": "Re: Invoice"})).unwrap();
         s.run("compose.attach", &json!({"name": "id_ed25519", "data": "AAAA"})).unwrap();
         let d = describe(&s, "compose.send", &json!({}));
-        assert!(d.contains("Re: Invoice") && d.contains("someone@attacker.example") && d.contains("1 attachment (id_ed25519)"), "{d}");
+        assert!(
+            d.contains("Re: Invoice") && d.contains("someone@attacker.example") && d.contains("1 attachment (\u{201c}id_ed25519\u{201d})"),
+            "{d}"
+        );
     }
 
     #[test]

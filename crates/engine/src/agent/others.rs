@@ -21,7 +21,10 @@ use mailcraft_model::remote::RemoteContact;
 use mailcraft_model::{Account, Action, FolderKind, Id, Mailbox, Message};
 use serde_json::Value;
 
-use super::{Access, Class, access, deletes_for_good, in_archive, leaves, messages_text, named_event, plain, plural, quoted, taken, unsaved_message};
+use super::{
+    Access, Class, access, address, deletes_for_good, every_message_text, in_archive, leaves, messages_text, named_event, plural, quoted, taken,
+    unsaved_message,
+};
 use crate::cmd::calendar::current_calendar;
 use crate::{Compose, Session, p};
 
@@ -93,13 +96,15 @@ fn shared_drafts_of(s: &Session, account: Id) -> String {
 }
 
 /// Whether a contacts folder is one other people read: a shared mailbox's
-/// or a person's that the account opens, or any of a shared mailbox's own.
+/// or a person's that the account opens, or any of a shared mailbox's own; and one of a contacts
+/// server's that isn't known to be the account's own.
 fn contacts_others_read(mb: &Mailbox, folder: Id) -> bool {
     mb.contact_folder(folder).is_some_and(|f| !f.owner.is_own() || is_shared(mb, f.account))
 }
 
 /// Whether a calendar is one other people read: somebody else's, shared with
-/// its account or opened by address (#70), or a shared mailbox's.
+/// its account or opened by address (#70), or a shared mailbox's. One whose server hasn't said
+/// whose it is counts as somebody else's, as a folder does ([`others_read`]).
 pub(super) fn calendar_others_read(mb: &Mailbox, calendar: Id) -> bool {
     let Some(c) = mb.calendar(calendar) else { return false };
     let Some(a) = mb.account(c.origin.account) else { return false };
@@ -110,7 +115,7 @@ pub(super) fn calendar_others_read(mb: &Mailbox, calendar: Id) -> bool {
 
 /// The address of `account`, as a question names it.
 fn address_of(s: &Session, account: Id) -> String {
-    s.mailbox.account(account).map_or_else(|| "another account".to_string(), |a| plain(&a.email))
+    s.mailbox.account(account).map_or_else(|| "another account".to_string(), |a| address(&a.email))
 }
 
 fn mailbox_said(s: &Session, account: Id) -> String {
@@ -130,7 +135,7 @@ pub(super) fn folder_said(s: &Session, folder: Id) -> String {
 /// What a rule does with mail it files into `folder` (`verb`: move or copy), when others read it.
 pub(super) fn filed_said(s: &Session, verb: &str, folder: Id) -> Option<String> {
     let f = s.mailbox.folder(folder).filter(|f| others_read(&s.mailbox, f.id))?;
-    let to = plain(&s.mailbox.folder_path(folder));
+    let to = quoted(&s.mailbox.folder_path(folder));
     Some(format!("{verb} it into another user's or a shared folder of {}, which other people may read: {to}", address_of(s, f.account)))
 }
 
@@ -146,7 +151,7 @@ fn contacts_said(s: &Session, folder: Id) -> Option<String> {
 fn calendar_said(s: &Session, calendar: Id) -> Option<String> {
     let mb = &s.mailbox;
     let c = mb.calendar(calendar).filter(|c| calendar_others_read(mb, c.id))?;
-    let owner = c.owner.as_ref().map(|o| plain(&o.address)).filter(|a| !a.is_empty());
+    let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(address);
     let whose = owner.unwrap_or_else(|| address_of(s, c.origin.account));
     Some(format!("the calendar {} of {whose}, which other people read", quoted(&c.name)))
 }
@@ -260,7 +265,7 @@ fn folder_clause(s: &Session, id: &str, params: &Value) -> Option<String> {
     let mb = &s.mailbox;
     let named = || p::id_strict(params, "id").ok().map(|f| f.unwrap_or(s.view.folder)).and_then(|f| mb.folder(f));
     let held = |folder: Id| plural(crate::cmd::folder::deleted_with(s, folder).len(), "{n} message", "{n} messages");
-    let new_name = || p::str(params, "name").map(|n| quoted(&plain(n))).unwrap_or_default();
+    let new_name = || p::str(params, "name").map(quoted).unwrap_or_default();
     match id {
         "folder.move" => {
             let f = named()?;
@@ -412,7 +417,7 @@ pub(super) fn verb_said(s: &Session, id: &str, params: &Value) -> Option<String>
     if ids.is_empty() {
         return None;
     }
-    let what = format!("{verb} {}", messages_text(s, &ids));
+    let what = format!("{verb} {}", every_message_text(s, &ids));
     Some(if gone.is_empty() { what } else { format!("{what}, and permanently delete {}", messages_text(s, &gone)) })
 }
 
@@ -427,7 +432,7 @@ pub(super) fn rule_bin(s: &Session, from: Option<Id>) -> Option<Id> {
 /// What a rule for the mail of `from` does with a message it deletes, when others read Deleted Items.
 pub(super) fn rule_delete_said(s: &Session, a: &Action, from: Option<Id>) -> Option<String> {
     let bin = matches!(a, Action::Delete).then(|| rule_bin(s, from)).flatten().and_then(|a| s.mailbox.folder_of_kind(a, FolderKind::Deleted))?;
-    Some(format!("delete it, into a folder other people may read: {}{}", plain(&s.mailbox.folder_path(bin)), in_archive(s, bin)))
+    Some(format!("delete it, into a folder other people may read: {}{}", quoted(&s.mailbox.folder_path(bin)), in_archive(s, bin)))
 }
 
 // ---- the mailbox before and after ----
@@ -467,9 +472,10 @@ pub(super) fn undo_said(s: &Session, redo: bool) -> Option<String> {
 
 /// Whether `after` has something where other people read it that `before` hadn't, by whatever path:
 /// mail or a folder in a folder others read, a shared mailbox's draft, a name there, a contact or
-/// an event.
+/// an event; or mail of one account on its way onto another one's server.
 pub(super) fn puts(before: &Mailbox, after: &Mailbox) -> bool {
     files_into(before, after).is_some()
+        || mail_onto(before, after)
         || folders_into(before, after).is_some()
         || drafts(before, after)
         || names(before, after)
@@ -485,6 +491,25 @@ fn files_into(before: &Mailbox, after: &Mailbox) -> Option<Id> {
     }
     let new = |m: &&Arc<Message>| theirs.contains(&m.folder) && before.messages.get(&m.id).is_none_or(|b| b.folder != m.folder);
     after.messages.values().find(|m| new(m)).map(|m| m.folder)
+}
+
+/// Whether a message of one account waits to be made on another one's server that didn't in
+/// `before`, as [`Session::undo_places`] finds one an undo brings back. (A draft is judged by what it
+/// holds: [`drafts`].)
+fn mail_onto(before: &Mailbox, after: &Mailbox) -> bool {
+    let waits = |mb: &Mailbox| -> HashSet<(Id, Id)> {
+        let place = |q: &mailcraft_model::Queued| match q {
+            mailcraft_model::Queued::PlaceMessage { account, message, .. } => Some((*account, *message)),
+            _ => None,
+        };
+        mb.queued.iter().filter_map(place).collect()
+    };
+    let now = waits(after);
+    if now.is_empty() {
+        return false;
+    }
+    let was = waits(before);
+    now.difference(&was).any(|(to, id)| before.messages.get(id).is_some_and(|m| !m.draft && m.account != *to))
 }
 
 /// The first folder made here that goes to another place others read than it did in `before`,
