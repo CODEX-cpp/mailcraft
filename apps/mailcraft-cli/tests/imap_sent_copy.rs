@@ -2062,13 +2062,103 @@ fn a_copy_that_may_be_anothers_is_taken_for_nobodys() {
     }
 }
 
+/// Alike in all but the names of their files, whose bytes are the same: each takes the copy with its
+/// file's name. When the server drops the names, nothing tells whose a copy is, and it is nobody's.
+/// Of two that are the same in everything, each takes one: there is nothing to mix up (#2864).
+#[test]
+fn of_messages_alike_in_all_but_the_names_of_their_files_none_takes_anothers_copy() {
+    for (files, renamed) in [(["first.bin", "second.bin"], false), (["first.bin", "second.bin"], true), (["same.bin", "same.bin"], false)] {
+        let mut rig = Rig::new();
+        rig.imap.world().coremail = true;
+        let ids = send_named(&mut rig, &[(files[0], "same"), (files[1], "same")]);
+        the_server_files(&rig, true, true);
+        if renamed {
+            let smtp = rig.smtp.world_handle();
+            let (at, file) = rig.imap.world().meanwhile.remove(0);
+            let rename = move |world: &mut ImapWorld| {
+                for delivery in &mut smtp.lock().unwrap().delivered {
+                    delivery.data = delivery.data.replace("first.bin", "x.bin").replace("second.bin", "x.bin");
+                }
+                file(world);
+            };
+            rig.imap.world().meanwhile = vec![(at, Box::new(rename))];
+        }
+        rig.sync();
+        let taken: Vec<u32> = ids.iter().map(|id| rig.message(*id).uid).collect();
+        if renamed {
+            assert_eq!((taken, rig.here("Alike")), (vec![0, 0], 4), "{files:?}");
+            continue;
+        }
+        assert_eq!(rig.here("Alike"), 2, "{files:?}");
+        for (uid, file) in taken.iter().zip(files) {
+            let mut imap = rig.imap.world();
+            let there = imap.mailbox("Sent").messages.iter().find(|m| m.uid == *uid).map(|m| String::from_utf8_lossy(&m.body).contains(file));
+            assert_eq!(there, Some(true), "{file}");
+        }
+    }
+}
+
+/// Moved on before the copy the server filed under its own Message-ID came down: it keeps both
+/// names, the server's and the one it was sent with, and its UID is that of where it is now.
+#[test]
+fn a_message_moved_on_before_its_copy_under_another_id_came_keeps_both_names() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    let id = rig.send("Moved, renamed");
+    the_server_files_them(&rig, true);
+    let projects = rig.folder_named("Projects");
+    let sent = |piece: &SyncResult| !piece.sent.is_empty();
+    rig.sync_doing(sent, move |s| {
+        s.run("mail.move", &json!({"id": id, "folder": projects})).unwrap();
+    });
+    for _ in 0..2 {
+        assert_eq!(rig.sync(), Vec::<String>::new());
+    }
+    let went = rig.smtp.world().delivered[0].data.split("\r\n").find_map(|line| line.strip_prefix("Message-ID: ")).unwrap().to_string();
+    let m = rig.message(id);
+    assert_eq!((m.folder, rig.here("Moved, renamed"), rig.copies_in("Projects", "Moved, renamed")), (projects, 1, 1));
+    assert_ne!(m.uid, 0);
+    assert_eq!((m.message_id.as_str(), m.sent_id.as_str()), ("1.own@mail.example.org", went.trim_matches(['<', '>'])));
+}
+
+/// Two messages with no Message-ID, alike in all but how their HTML is marked up, moved on a server
+/// that doesn't say where it put them: both are known to be there, so each takes a copy as it comes,
+/// and none shows twice.
+#[test]
+fn moved_messages_that_nothing_tells_apart_are_there_once_each() {
+    let mut rig = Rig::with(false);
+    for (uid, mark) in [(1, "b"), (2, "i")] {
+        let mail = format!(
+            "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Same\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
+             MIME-Version: 1.0\r\nContent-Type: text/html\r\n\r\n<p><{mark}>Hello</{mark}></p>\r\n"
+        );
+        rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(uid, "", mail));
+    }
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    let ids: Vec<Id> = rig.s.mailbox.messages.values().filter(|m| m.subject == "Same").map(|m| m.id).collect();
+    assert_eq!(ids.len(), 2);
+    let projects = rig.folder_named("Projects");
+    rig.s.run("mail.move", &json!({"ids": ids, "folder": projects})).unwrap();
+    for _ in 0..3 {
+        assert_eq!(rig.sync(), Vec::<String>::new());
+    }
+    assert_eq!((rig.here("Same"), rig.copies_in("Projects", "Same")), (2, 2));
+    assert!(ids.iter().all(|id| rig.message(*id).uid != 0));
+}
+
 /// Messages sent in one second, alike in all but the file each carries.
 fn send_alike(rig: &mut Rig, files: &[&str]) -> Vec<Id> {
+    let files: Vec<(&str, &str)> = files.iter().map(|file| ("list.bin", *file)).collect();
+    send_named(rig, &files)
+}
+
+/// The same, each file by its name and what it says.
+fn send_named(rig: &mut Rig, files: &[(&str, &str)]) -> Vec<Id> {
     rig.s.clock.now = Some(1_800_000_000);
-    let send = |file: &&str| {
+    let send = |(name, file): &(&str, &str)| {
         let before: Vec<Id> = rig.s.mailbox.messages.keys().copied().collect();
         rig.s.run("mail.new", &json!({"account": rig.account, "to": "kit@example.org", "subject": "Alike", "body": "Hello."})).unwrap();
-        let file = mailcraft_model::Attachment::new("list.bin", "application/octet-stream", file.as_bytes().to_vec());
+        let file = mailcraft_model::Attachment::new(*name, "application/octet-stream", file.as_bytes().to_vec());
         rig.s.compose.as_mut().unwrap().attachments.push(file);
         rig.s.run("compose.send", &json!({})).unwrap();
         rig.s.mailbox.messages.values().find(|m| m.subject == "Alike" && !before.contains(&m.id)).unwrap().id

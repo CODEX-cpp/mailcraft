@@ -151,7 +151,7 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
-mod gone_folders;
+pub(crate) mod gone_folders;
 #[cfg(test)]
 mod gone_folders_tests;
 pub mod graph_down;
