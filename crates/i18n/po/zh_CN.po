@@ -3432,7 +3432,7 @@ msgid "Block Sender"
 msgstr "阻止发件人"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Blocked Senders"
 msgstr "已阻止的发件人"
@@ -4041,6 +4041,12 @@ msgstr "类别…"
 msgid "Categorize"
 msgstr "分类"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Category"
+msgstr "类别"
+
 #. command label
 #: crates/engine/src/cmd/categories_remote.rs
 #, fuzzy
@@ -4218,6 +4224,12 @@ msgstr "替换为"
 #, fuzzy
 msgid "Changed after it was signed"
 msgstr "签名后已更改"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Changed on the server"
+msgstr "在服务器上更改"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -6130,6 +6142,12 @@ msgid "Deleted Items"
 msgstr "已删除邮件"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Deleted on the server"
+msgstr "在服务器上删除"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Deleting"
@@ -6302,6 +6320,18 @@ msgstr "将回复发送至"
 #, fuzzy
 msgid "Discard"
 msgstr "丢弃"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discard changes"
+msgstr "放弃更改"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discarded, they are never sent: what the servers have is shown again, and what no server has stays on this computer."
+msgstr "放弃后永远不会发送：将重新显示服务器上的内容，任何服务器上都没有的内容则留在这台计算机上。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -6755,7 +6785,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "正在下载 {done}/{all} · {large} 封大邮件将在打开时下载"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Draft"
 msgstr "草稿"
@@ -7943,7 +7973,7 @@ msgid "Folded"
 msgstr "已折叠"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Folder"
 msgstr "文件夹"
@@ -10229,6 +10259,12 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "在您选择它之前不会打开。请选中它，或按“打开”。"
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "It keeps its send time: after Send Again it goes {when}."
+msgstr "它保留发送时间：选择再次发送后，将于 {when} 发出。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10336,6 +10372,12 @@ msgstr "其邮件、附件、设置和记住的登录信息也会一并删除；
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "其 {n} 条本地规则也会一并删除；服务器上的规则仍保留。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
+msgstr "其在这台计算机上的规则以及安全发件人和阻止的发件人在你启用之前保持关闭。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -11140,6 +11182,18 @@ msgstr "重新查找"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "查看服务器当前显示的证书。在您做出决定前不会登录。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the changes…"
+msgstr "查看更改…"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the rules…"
+msgstr "查看规则…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -12224,7 +12278,7 @@ msgid "Merged PRs"
 msgstr "已合并的 PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "邮件"
@@ -13047,6 +13101,12 @@ msgstr[0] "将 {n} 个联系人移动到："
 #, fuzzy
 msgid "Move: drag, or press Up or Down"
 msgstr "移动：拖动，或按向上键或向下键"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Moved on the server"
+msgstr "在服务器上移动"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15193,12 +15253,6 @@ msgid "Only send during this time range:"
 msgstr "仅在此时间范围内发送："
 
 #. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Only send them if you made them."
-msgstr "仅在这些更改由您本人做出时才发送。"
-
-#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
@@ -17223,7 +17277,7 @@ msgid "Remind me if nobody replies by:"
 msgstr "如果在以下时间前无人回复则提醒我："
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Reminder"
 msgstr "提醒"
@@ -18097,7 +18151,7 @@ msgid "Rule Changes to Send"
 msgstr "要发送的规则更改"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Rules"
 msgstr "规则"
@@ -18119,6 +18173,12 @@ msgstr "规则适用于"
 #, fuzzy
 msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
 msgstr "来自规则尚不区分账户时的规则。它们对每个账户的邮件运行：在服务器的规则之后，在该账户在本计算机上的规则之前。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rules on the server, which act on mail from then on"
+msgstr "服务器上的规则，此后会对邮件生效"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -18263,7 +18323,7 @@ msgid "Sad"
 msgstr "难过"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Safe Senders"
 msgstr "安全发件人"
@@ -19140,12 +19200,6 @@ msgstr "发送自动回复"
 #, fuzzy
 msgid "Send changes"
 msgstr "发送更改"
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Send changes…"
-msgstr "发送更改…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -23914,6 +23968,12 @@ msgstr[0] "规则“{rule}”无法移动 {n} 封邮件。原因：{why}"
 msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
 msgstr "规则页面无法完整显示此规则：它同时查找多个类别，或查找含分号的词语"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The rules and the Safe and Blocked Senders that came with this mailbox file are off."
+msgstr "随此邮箱文件而来的规则以及安全发件人和阻止的发件人已关闭。"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -25030,8 +25090,14 @@ msgstr "无法将这些日历项目作为一批向您展示，因此未询问也
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"
-msgstr "这些更改来自邮箱文件。发送后会改变服务器上保存的内容，列出的人员可能会收到以您名义发出的邮件："
+msgid "These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours."
+msgstr "这些内容随邮箱文件而来。启用后，它们会在邮件到达时对其进行分类。仅当它们属于你时才启用。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These changes came with the mailbox file, or were made to its mail since. Sent, they change what its servers keep. Only send them if you made them."
+msgstr "这些更改随邮箱文件而来，或是之后对其中邮件所做的。发送后会更改服务器上保存的内容。仅当这些更改是你所做时才发送。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26816,6 +26882,18 @@ msgstr "星期二"
 msgid "Tuesday"
 msgstr "星期二"
 
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn On Rules From This Mailbox File"
+msgstr "启用此邮箱文件中的规则"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn on"
+msgstr "启用"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -28166,6 +28244,12 @@ msgstr "请记下此恢复密钥，或将其保存在密码管理器中，并存
 #, fuzzy
 msgid "Write to the organizer without answering"
 msgstr "给组织者写信但不回复邀请"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Write to these people in your name"
+msgstr "以你的名义写信给这些人"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs
@@ -30762,6 +30846,12 @@ msgstr "此邮件中未插入图片 {id}"
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "没有 ID 为 {id} 的规则"
+
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no rules from a mailbox file are off"
+msgstr "没有已关闭的邮箱文件规则"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -33773,6 +33863,12 @@ msgid "what the server sent is not a picture"
 msgstr "服务器发送的不是图片"
 
 #. what a command says
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "what waits has changed since it was shown, so nothing was done: look at it again"
+msgstr "等待的内容在显示后已发生变化，因此未执行任何操作：请重新查看"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "which keeps its settings: change them there"
@@ -34321,6 +34417,12 @@ msgstr "{h} 小时 {m} 分钟"
 #, fuzzy
 msgid "{item} (deleted)"
 msgstr "{item}（已删除）"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item}, into {folder}"
+msgstr "{item}，移到 {folder}"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
@@ -34983,17 +35085,18 @@ msgid_plural "{n} categories couldn't be put back: the list of categories is ful
 msgstr[0] "有 {n} 个类别无法还原：类别列表已满。"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "{n} change is waiting to be sent."
-msgid_plural "{n} changes are waiting to be sent."
-msgstr[0] "{n} 项更改正在等待发送。"
-
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "{n} change came with this mailbox file and isn't sent."
 msgid_plural "{n} changes came with this mailbox file and aren't sent."
 msgstr[0] "此邮箱文件带来了 {n} 项更改，尚未发送。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change is waiting to be sent."
+msgid_plural "{n} changes are waiting to be sent."
+msgstr[0] "{n} 项更改正在等待发送。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35003,18 +35106,18 @@ msgid_plural "{n} changes made here haven't reached the server and will be lost.
 msgstr[0] "此处的 {n} 项更改尚未同步到服务器，将会丢失。"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change that waits in it isn't sent either until you say so."
+msgid_plural "{n} changes that wait in it aren't sent either until you say so."
+msgstr[0] "其中等待的 {n} 项更改在你同意之前也不会发送。"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
 msgid_plural "{n} changes to contacts aren't on the server yet: they are tried again later"
 msgstr[0] "{n} 项联系人更改尚未到达服务器：稍后将重试"
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so."
-msgid_plural "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
-msgstr[0] "其日历、联系人、任务或规则的 {n} 项更改在您同意之前也不会发送。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -36389,6 +36492,23 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Only send them if you made them."
+#~ msgstr "仅在这些更改由您本人做出时才发送。"
+
+#, fuzzy
+#~ msgid "Send changes…"
+#~ msgstr "发送更改…"
+
+#, fuzzy
+#~ msgid "These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"
+#~ msgstr "这些更改来自邮箱文件。发送后会改变服务器上保存的内容，列出的人员可能会收到以您名义发出的邮件："
+
+#, fuzzy
+#~ msgid "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so."
+#~ msgid_plural "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
+#~ msgstr[0] "其日历、联系人、任务或规则的 {n} 项更改在您同意之前也不会发送。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

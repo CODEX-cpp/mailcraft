@@ -236,7 +236,7 @@ msgid "(as the signer says)"
 msgstr "(allekirjoittajan mukaan)"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "(no name)"
 msgstr "(ei nimeä)"
@@ -1140,6 +1140,12 @@ msgstr "Jaettu postilaatikko, jota luetaan tilin {account} kirjautumisella"
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "Lyhyt viesti, jossa on linkki kyseiselle sivulle, liitettäväksi sähköpostiin tai chattiin. MailCraft ei itse lähetä mitään."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "A sign-in for one of these addresses and servers would be used, if one is remembered."
+msgstr "Jonkin näistä osoitteista ja palvelimista tallennettua kirjautumista käytettäisiin, jos sellainen on."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -3438,7 +3444,7 @@ msgid "Block Sender"
 msgstr "Estä lähettäjä"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Blocked Senders"
 msgstr "Estetyt lähettäjät"
@@ -4047,6 +4053,12 @@ msgstr "Luokat…"
 msgid "Categorize"
 msgstr "Luokittele"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Category"
+msgstr "Luokka"
+
 #. command label
 #: crates/engine/src/cmd/categories_remote.rs
 #, fuzzy
@@ -4224,6 +4236,12 @@ msgstr "Muuta muotoon"
 #, fuzzy
 msgid "Changed after it was signed"
 msgstr "Muutettu allekirjoittamisen jälkeen"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Changed on the server"
+msgstr "Muutettu palvelimella"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -5038,7 +5056,7 @@ msgid "Connecting to the mail server"
 msgstr "Yhdistetään sähköpostipalvelimeen"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Contact"
 msgstr "Yhteystieto"
@@ -6136,6 +6154,12 @@ msgid "Deleted Items"
 msgstr "Poistetut"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Deleted on the server"
+msgstr "Poistettu palvelimelta"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Deleting"
@@ -6308,6 +6332,18 @@ msgstr "Ohjaa vastaukset osoitteeseen"
 #, fuzzy
 msgid "Discard"
 msgstr "Hylkää"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discard changes"
+msgstr "Hylkää muutokset"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discarded, they are never sent: what the servers have is shown again, and what no server has stays on this computer."
+msgstr "Hylättyinä niitä ei koskaan lähetetä: palvelinten tiedot näytetään uudelleen, ja se, mitä millään palvelimella ei ole, jää tälle tietokoneelle."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -6762,7 +6798,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "Ladataan {done}/{all} · {large} suurta viestiä ladataan avattaessa"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Draft"
 msgstr "Luonnos"
@@ -7237,8 +7273,8 @@ msgstr "Anna tulevaisuudessa oleva aika."
 msgid "Equation"
 msgstr "Yhtälö"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "Tapahtuma"
@@ -7958,7 +7994,7 @@ msgid "Folded"
 msgstr "Taitettu"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Folder"
 msgstr "Kansio"
@@ -10081,6 +10117,18 @@ msgstr "Myönnetty kohteelle"
 msgid "It Is Gone for Good"
 msgstr "Se on poissa pysyvästi"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"
+msgstr "Se tuli tiedostosta avatun postilaatikon mukana, joten sitä ei lähetetty. Avaa luonnos ja lähetä se"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
+msgstr "Se tuli tiedostosta avatun postilaatikon mukana, joten sitä ei lähetetty. Lähetä uudelleen lähettää sen"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10238,6 +10286,12 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "Sitä ei avata, ennen kuin valitset sen. Valitse se tai paina Avaa."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "It keeps its send time: after Send Again it goes {when}."
+msgstr "Se säilyttää lähetysaikansa: Lähetä uudelleen -valinnan jälkeen se lähtee {when}."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10346,6 +10400,12 @@ msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "Myös sen sääntö poistuu; jos palvelin säilyttää sitä, se jää sinne."
 msgstr[1] "Myös sen {n} sääntöä poistuu; ne, joita palvelin säilyttää, jäävät sinne."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
+msgstr "Sen säännöt tällä tietokoneella sekä luotetut ja estetyt lähettäjät pysyvät pois käytöstä, kunnes otat ne käyttöön."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -11150,6 +11210,18 @@ msgstr "Katso uudelleen"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Tarkastele palvelimen nyt näyttämää varmennetta. Mitään ei kirjauduta sisään sillä aikaa, kun päätät."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the changes…"
+msgstr "Katso muutoksia…"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the rules…"
+msgstr "Katso sääntöjä…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -12236,7 +12308,7 @@ msgid "Merged PRs"
 msgstr "Yhdistetyt PR:t"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Viesti"
@@ -13060,6 +13132,12 @@ msgstr[1] "Siirrä {n} yhteystietoa kohteeseen:"
 #, fuzzy
 msgid "Move: drag, or press Up or Down"
 msgstr "Siirrä: vedä tai paina Ylös tai Alas"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Moved on the server"
+msgstr "Siirretty palvelimella"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -17234,7 +17312,7 @@ msgid "Remind me if nobody replies by:"
 msgstr "Muistuta, jos kukaan ei vastaa mennessä:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Reminder"
 msgstr "Muistutus"
@@ -18095,6 +18173,12 @@ msgstr "Oikea"
 msgid "Right before or after: {items}"
 msgstr "Juuri ennen tai jälkeen: {items}"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rule"
+msgstr "Sääntö"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -18102,7 +18186,7 @@ msgid "Rule Changes to Send"
 msgstr "Lähetettävät sääntömuutokset"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Säännöt"
@@ -18124,6 +18208,12 @@ msgstr "Säännöt kohteelle"
 #, fuzzy
 msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
 msgstr "Säännöt ajalta ennen kuin sääntö koski yhtä tiliä. Ne suoritetaan kaikkien tilien postille: palvelimen sääntöjen jälkeen, ennen tilin omia sääntöjä tällä tietokoneella."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rules on the server, which act on mail from then on"
+msgstr "Palvelimen säännöt, jotka vaikuttavat postiin siitä lähtien"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -18268,7 +18358,7 @@ msgid "Sad"
 msgstr "Surullinen"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Safe Senders"
 msgstr "Turvalliset lähettäjät"
@@ -19002,7 +19092,7 @@ msgid "Send & Receive"
 msgstr "Lähetä ja vastaanota"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/from_file.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Lähetä/vastaanota"
@@ -19024,6 +19114,12 @@ msgstr "Lähetä silti"
 #, fuzzy
 msgid "Send Cancellation"
 msgstr "Lähetä peruutus"
+
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send Changes From This Mailbox File"
+msgstr "Lähetä tämän postilaatikkotiedoston muutokset"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -19136,6 +19232,12 @@ msgstr "Lähetä ja vastaanota automaattisesti"
 #, fuzzy
 msgid "Send automatic replies"
 msgstr "Lähetä automaattiset vastaukset"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send changes"
+msgstr "Lähetä muutokset"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -21600,7 +21702,7 @@ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. 
 msgstr "Poistaa linkistä tunnetut koodit, kuten utm_source, fbclid ja gclid. Lähettäjän oman palvelimen tai tietoturvapalvelun kautta kulkeva seurantalinkki kertoo niille napsautuksestasi silti."
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Task"
 msgstr "Tehtävä"
@@ -23915,6 +24017,12 @@ msgstr[1] "Sääntö \"{rule}\" ei voinut siirtää {n} viestiä. Ensimmäinen s
 msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
 msgstr "Säännön sivu ei voi näyttää tätä sääntöä kokonaan: se etsii useita luokkia kerralla tai sanoja, joissa on puolipiste"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The rules and the Safe and Blocked Senders that came with this mailbox file are off."
+msgstr "Tämän postilaatikkotiedoston mukana tulleet säännöt sekä luotetut ja estetyt lähettäjät ovat pois käytöstä."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -25036,6 +25144,18 @@ msgstr "Nämä ovat vastaukset, joista tälle tietokoneelle on kerrottu."
 #, fuzzy
 msgid "These calendar items can't be shown to you as one batch, so nothing was asked or done."
 msgstr "Näitä kalenterikohteita ei voi näyttää sinulle yhtenä eränä, joten mitään ei kysytty eikä tehty."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours."
+msgstr "Nämä tulivat postilaatikkotiedoston mukana. Käytössä ollessaan ne lajittelevat postisi sen saapuessa. Ota ne käyttöön vain, jos ne ovat omiasi."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These changes came with the mailbox file, or were made to its mail since. Sent, they change what its servers keep. Only send them if you made them."
+msgstr "Nämä muutokset tulivat postilaatikkotiedoston mukana tai tehtiin sen postiin myöhemmin. Lähetettyinä ne muuttavat sitä, mitä palvelimet säilyttävät. Lähetä ne vain, jos teit ne itse."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26831,6 +26951,18 @@ msgstr "ti"
 msgid "Tuesday"
 msgstr "tiistai"
 
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn On Rules From This Mailbox File"
+msgstr "Ota käyttöön tämän postilaatikkotiedoston säännöt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn on"
+msgstr "Ota käyttöön"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -28184,6 +28316,12 @@ msgstr "Kirjoita tämä avain muistiin tai säilytä se salasanahallinnassa joss
 #, fuzzy
 msgid "Write to the organizer without answering"
 msgstr "Kirjoita järjestäjälle vastaamatta"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Write to these people in your name"
+msgstr "Kirjoittavat näille henkilöille nimissäsi"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs
@@ -30656,6 +30794,12 @@ msgstr "yhtään kalenteria ei avattu osoitteen perusteella"
 msgid "no calendar with id {id}"
 msgstr "ei kalenteria tunnuksella {id}"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no change from a mailbox file waits"
+msgstr "mikään postilaatikkotiedoston muutos ei odota"
+
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
@@ -30781,6 +30925,12 @@ msgstr "kuvaa {id} ei lisätty tähän viestiin"
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "ei sääntöä tunnuksella {id}"
+
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no rules from a mailbox file are off"
+msgstr "mitkään postilaatikkotiedoston säännöt eivät ole pois käytöstä"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -33795,6 +33945,12 @@ msgid "what the server sent is not a picture"
 msgstr "palvelimen lähettämä tieto ei ole kuva"
 
 #. what a command says
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "what waits has changed since it was shown, so nothing was done: look at it again"
+msgstr "odottava sisältö on muuttunut näyttämisen jälkeen, joten mitään ei tehty: katso uudelleen"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "which keeps its settings: change them there"
@@ -34338,6 +34494,18 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} h {m} min"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item} (deleted)"
+msgstr "{item} (poistettu)"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item}, into {folder}"
+msgstr "{item}, kansioon {folder}"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
@@ -35024,6 +35192,14 @@ msgstr[0] "{n} luokkaa ei voitu palauttaa: luokkaluettelo on täynnä."
 msgstr[1] "{n} luokkaa ei voitu palauttaa: luokkaluettelo on täynnä."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change came with this mailbox file and isn't sent."
+msgid_plural "{n} changes came with this mailbox file and aren't sent."
+msgstr[0] "{n} muutos tuli tämän postilaatikkotiedoston mukana, eikä sitä ole lähetetty."
+msgstr[1] "{n} muutosta tuli tämän postilaatikkotiedoston mukana, eikä niitä ole lähetetty."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "{n} change is waiting to be sent."
@@ -35038,6 +35214,14 @@ msgid "{n} change made here hasn't reached the server and will be lost."
 msgid_plural "{n} changes made here haven't reached the server and will be lost."
 msgstr[0] "{n} täällä tehty muutos ei ole päätynyt palvelimelle ja menetetään."
 msgstr[1] "{n} täällä tehtyä muutosta ei ole päätynyt palvelimelle ja ne menetetään."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change that waits in it isn't sent either until you say so."
+msgid_plural "{n} changes that wait in it aren't sent either until you say so."
+msgstr[0] "Myöskään {n} siinä odottavaa muutosta ei lähetetä, ennen kuin sanot niin."
+msgstr[1] "Myöskään {n} siinä odottavaa muutosta ei lähetetä, ennen kuin sanot niin."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -35492,6 +35676,14 @@ msgid "{n} message deleted"
 msgid_plural "{n} messages deleted"
 msgstr[0] "{n} viesti poistettu"
 msgstr[1] "{n} viestiä poistettu"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message in its Outbox isn't sent: it waits there until you choose Send Again for it."
+msgid_plural "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
+msgstr[0] "{n} viestiä sen Lähtevät-kansiossa ei lähetetä: se odottaa siellä, kunnes valitset sille Lähetä uudelleen."
+msgstr[1] "{n} viestiä sen Lähtevät-kansiossa ei lähetetä: ne odottavat siellä, kunnes valitset kullekin Lähetä uudelleen."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt

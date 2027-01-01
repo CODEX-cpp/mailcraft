@@ -3439,7 +3439,7 @@ msgid "Block Sender"
 msgstr "Bloquear remitente"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Blocked Senders"
 msgstr "Remitentes bloqueados"
@@ -4048,6 +4048,12 @@ msgstr "Categorías…"
 msgid "Categorize"
 msgstr "Categorizar"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Category"
+msgstr "Categoría"
+
 #. command label
 #: crates/engine/src/cmd/categories_remote.rs
 #, fuzzy
@@ -4224,6 +4230,12 @@ msgstr "Reemplazar por"
 #, fuzzy
 msgid "Changed after it was signed"
 msgstr "Modificado después de firmarse"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Changed on the server"
+msgstr "Cambiados en el servidor"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -6134,6 +6146,12 @@ msgid "Deleted Items"
 msgstr "Elementos eliminados"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Deleted on the server"
+msgstr "Eliminados en el servidor"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Deleting"
@@ -6306,6 +6324,18 @@ msgstr "Las respuestas se dirigen a"
 #, fuzzy
 msgid "Discard"
 msgstr "Descartar"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discard changes"
+msgstr "Descartar cambios"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discarded, they are never sent: what the servers have is shown again, and what no server has stays on this computer."
+msgstr "Si se descartan, nunca se envían: se vuelve a mostrar lo que tienen los servidores, y lo que no tiene ningún servidor se queda en este equipo."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -6760,7 +6790,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "Descargando {done} de {all} · {large} mensajes grandes se descargan al abrirlos"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Draft"
 msgstr "Borrador"
@@ -7956,7 +7986,7 @@ msgid "Folded"
 msgstr "Plegado"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Folder"
 msgstr "Carpeta"
@@ -10240,6 +10270,12 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "No se abre hasta que lo elija. Selecciónelo o pulse Abrir."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "It keeps its send time: after Send Again it goes {when}."
+msgstr "Conserva su hora de envío: tras Enviar de nuevo sale {when}."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10348,6 +10384,12 @@ msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "La regla de la cuenta también se elimina; si su servidor la guarda, allí se queda."
 msgstr[1] "Las {n} reglas de la cuenta también se eliminan; las que guarda su servidor se quedan allí."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
+msgstr "Sus reglas en este equipo y sus remitentes seguros y bloqueados siguen desactivados hasta que usted los active."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -11152,6 +11194,18 @@ msgstr "Buscar de nuevo"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Vea el certificado que muestra ahora el servidor. No se inicia sesión mientras usted decide."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the changes…"
+msgstr "Ver los cambios…"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the rules…"
+msgstr "Ver las reglas…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -12238,7 +12292,7 @@ msgid "Merged PRs"
 msgstr "PR fusionados"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Mensaje"
@@ -13061,6 +13115,12 @@ msgstr[1] "Mover {n} contactos a:"
 #, fuzzy
 msgid "Move: drag, or press Up or Down"
 msgstr "Mover: arrastre o pulse Arriba o Abajo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Moved on the server"
+msgstr "Movidos en el servidor"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15209,12 +15269,6 @@ msgid "Only send during this time range:"
 msgstr "Enviar solo durante este intervalo de tiempo:"
 
 #. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Only send them if you made them."
-msgstr "Envíelos solo si los hizo usted."
-
-#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
@@ -17240,7 +17294,7 @@ msgid "Remind me if nobody replies by:"
 msgstr "Recordarme si nadie responde antes de:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Reminder"
 msgstr "Aviso"
@@ -18114,7 +18168,7 @@ msgid "Rule Changes to Send"
 msgstr "Cambios de reglas por enviar"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Reglas"
@@ -18136,6 +18190,12 @@ msgstr "Reglas de"
 #, fuzzy
 msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
 msgstr "Reglas de antes de que una regla fuera de una sola cuenta. Se aplican al correo de todas las cuentas: después de las reglas de un servidor y antes de las propias de una cuenta en este equipo."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rules on the server, which act on mail from then on"
+msgstr "Reglas en el servidor, que actúan sobre el correo desde entonces"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -18280,7 +18340,7 @@ msgid "Sad"
 msgstr "Triste"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Safe Senders"
 msgstr "Remitentes seguros"
@@ -19158,12 +19218,6 @@ msgstr "Enviar respuestas automáticas"
 #, fuzzy
 msgid "Send changes"
 msgstr "Enviar cambios"
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Send changes…"
-msgstr "Enviar cambios…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -23938,6 +23992,12 @@ msgstr[1] "La regla «{rule}» no pudo mover {n} mensajes. Primer motivo: {why}"
 msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
 msgstr "La página de la regla no puede mostrarla entera: busca varias categorías a la vez, o palabras con punto y coma"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The rules and the Safe and Blocked Senders that came with this mailbox file are off."
+msgstr "Las reglas y los remitentes seguros y bloqueados que vinieron con este archivo de buzón están desactivados."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -25063,8 +25123,14 @@ msgstr "Estos elementos del calendario no se le pueden mostrar como un solo lote
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"
-msgstr "Estos cambios vinieron con el archivo de buzón. Si se envían, cambian lo que guardan sus servidores, y las personas nombradas pueden recibir correo en su nombre:"
+msgid "These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours."
+msgstr "Esto vino con el archivo de buzón. Activado, ordena su correo a medida que llega. Actívelo solo si es suyo."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These changes came with the mailbox file, or were made to its mail since. Sent, they change what its servers keep. Only send them if you made them."
+msgstr "Estos cambios vinieron con el archivo de buzón o se hicieron después en su correo. Si se envían, cambian lo que guardan sus servidores. Envíelos solo si los hizo usted."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -26860,6 +26926,18 @@ msgstr "mar."
 msgid "Tuesday"
 msgstr "martes"
 
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn On Rules From This Mailbox File"
+msgstr "Activar las reglas de este archivo de buzón"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn on"
+msgstr "Activar"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -28208,6 +28286,12 @@ msgstr "Anote esta clave o guárdela en un administrador de contraseñas, en un 
 #, fuzzy
 msgid "Write to the organizer without answering"
 msgstr "Escribir al organizador sin responder"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Write to these people in your name"
+msgstr "Escriben a estas personas en su nombre"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs
@@ -30808,6 +30892,12 @@ msgstr "no se insertó la imagen {id} en este mensaje"
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "no hay ninguna regla con el id. {id}"
+
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no rules from a mailbox file are off"
+msgstr "ninguna regla de un archivo de buzón está desactivada"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -33821,6 +33911,12 @@ msgid "what the server sent is not a picture"
 msgstr "lo que envió el servidor no es una imagen"
 
 #. what a command says
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "what waits has changed since it was shown, so nothing was done: look at it again"
+msgstr "lo que espera ha cambiado desde que se mostró, así que no se hizo nada: vuelva a mirarlo"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "which keeps its settings: change them there"
@@ -34370,6 +34466,12 @@ msgstr "{h} h {m} min"
 #, fuzzy
 msgid "{item} (deleted)"
 msgstr "{item} (eliminado)"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item}, into {folder}"
+msgstr "{item}, a {folder}"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
@@ -35055,19 +35157,20 @@ msgstr[0] "No se pudo restablecer {n} categoría: la lista de categorías está 
 msgstr[1] "No se pudieron restablecer {n} categorías: la lista de categorías está llena."
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "{n} change is waiting to be sent."
-msgid_plural "{n} changes are waiting to be sent."
-msgstr[0] "{n} cambio espera a enviarse."
-msgstr[1] "{n} cambios esperan a enviarse."
-
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "{n} change came with this mailbox file and isn't sent."
 msgid_plural "{n} changes came with this mailbox file and aren't sent."
 msgstr[0] "{n} cambio vino con este archivo de buzón y no se ha enviado."
 msgstr[1] "{n} cambios vinieron con este archivo de buzón y no se han enviado."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "{n} change is waiting to be sent."
+msgid_plural "{n} changes are waiting to be sent."
+msgstr[0] "{n} cambio espera a enviarse."
+msgstr[1] "{n} cambios esperan a enviarse."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -35078,20 +35181,20 @@ msgstr[0] "{n} cambio hecho aquí no ha llegado al servidor y se perderá."
 msgstr[1] "{n} cambios hechos aquí no han llegado al servidor y se perderán."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change that waits in it isn't sent either until you say so."
+msgid_plural "{n} changes that wait in it aren't sent either until you say so."
+msgstr[0] "{n} cambio que espera en él tampoco se envía hasta que usted lo diga."
+msgstr[1] "{n} cambios que esperan en él tampoco se envían hasta que usted lo diga."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
 msgid_plural "{n} changes to contacts aren't on the server yet: they are tried again later"
 msgstr[0] "{n} cambio en contactos aún no está en el servidor: se reintentará más tarde"
 msgstr[1] "{n} cambios en contactos aún no están en el servidor: se reintentarán más tarde"
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so."
-msgid_plural "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
-msgstr[0] "Tampoco se envía {n} cambio en su calendario, contactos, tareas o reglas hasta que usted lo indique."
-msgstr[1] "Tampoco se envían {n} cambios en su calendario, contactos, tareas o reglas hasta que usted lo indique."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -36601,6 +36704,24 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "Only send them if you made them."
+#~ msgstr "Envíelos solo si los hizo usted."
+
+#, fuzzy
+#~ msgid "Send changes…"
+#~ msgstr "Enviar cambios…"
+
+#, fuzzy
+#~ msgid "These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"
+#~ msgstr "Estos cambios vinieron con el archivo de buzón. Si se envían, cambian lo que guardan sus servidores, y las personas nombradas pueden recibir correo en su nombre:"
+
+#, fuzzy
+#~ msgid "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so."
+#~ msgid_plural "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
+#~ msgstr[0] "Tampoco se envía {n} cambio en su calendario, contactos, tareas o reglas hasta que usted lo indique."
+#~ msgstr[1] "Tampoco se envían {n} cambios en su calendario, contactos, tareas o reglas hasta que usted lo indique."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
