@@ -1,0 +1,1 @@
+- `mailcraft-cli mcp --files DIR`: what an agent saves or reads stays inside DIR even when another program puts a link in the place of one of its folders while the command runs; the command then fails instead.

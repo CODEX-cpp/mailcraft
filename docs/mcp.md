@@ -54,7 +54,8 @@ refused, and so is the folder `mail.saveAllAttachments` would save into, `--file
 it, every file comes back as `data` in `files`. Content goes in as base64 `data` (with `name`), and comes out as `data` when no path is
 given. With `--files DIR`, an agent may name files inside DIR: the server reads and writes them
 itself and hands the command `data`. A path is taken relative to DIR (an absolute one must lie in
-it); `..` is refused; a link that leads out of DIR is not followed; files are written as new files
+it); `..` is refused; a link that leads out of DIR is not followed, nor any link that takes a
+folder's place while the command runs; files are written as new files
 only (never over an existing file, never through a link), never hidden, with the extension the
 command writes (`.eml`, `.mbox`, `.ics`, `.vcf`; for an attachment, any but the kinds the
 attachment opener refuses or asks about first: programs and scripts, web pages (`.html`, `.svg`,
