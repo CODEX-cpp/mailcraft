@@ -21,6 +21,10 @@ impl State {
         false
     }
 
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        false
+    }
+
     pub(crate) fn inspect(&self) -> Value {
         Value::Null
     }
