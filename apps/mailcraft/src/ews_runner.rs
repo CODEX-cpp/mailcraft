@@ -189,6 +189,9 @@ pub(crate) struct Transport {
     /// loopback server has none.
     #[cfg(test)]
     shows: Mutex<Vec<Vec<u8>>>,
+    /// Calls the run off once the head of a whole message's answer has been read.
+    #[cfg(test)]
+    stops_at_head: bool,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -220,6 +223,8 @@ impl Transport {
             waiting: Mutex::default(),
             #[cfg(test)]
             shows: Mutex::default(),
+            #[cfg(test)]
+            stops_at_head: false,
         }
     }
 
@@ -299,6 +304,15 @@ impl Transport {
     pub(crate) fn with_ntlm(mut self, credentials: Option<NtlmCredentials>) -> Self {
         self.ntlm = credentials;
         self
+    }
+
+    /// The head of a whole message's answer said `status`.
+    fn head_said(&self, said: &mut u16, status: u16) {
+        *said = status;
+        #[cfg(test)]
+        if let Some(stop) = self.stop.as_ref().filter(|_| self.stops_at_head) {
+            stop.store(true, Ordering::Relaxed);
+        }
     }
 
     /// What the certificate question is, when the run was stopped by one.
@@ -396,7 +410,7 @@ impl Transport {
         let answer = if request.carries_whole_message() {
             let mut said = 0;
             let mut on_head = |status: u16, hash: Option<Vec<u8>>| {
-                said = status;
+                self.head_said(&mut said, status);
                 on_head(status, hash);
             };
             let answer =
@@ -420,7 +434,7 @@ impl Transport {
         if request.carries_whole_message() {
             let mut said = 0;
             let mut on_head = |status: u16| {
-                said = status;
+                self.head_said(&mut said, status);
                 on_head(status);
             };
             let answer = connection.send_heard(ask, patience_for(request), &|| self.take_place(request), &|| self.stopped(), &mut on_head);

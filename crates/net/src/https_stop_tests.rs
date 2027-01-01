@@ -73,14 +73,22 @@ fn an_answer_half_come_is_given_up_on_when_told_to_stop() {
 #[test]
 fn a_refusal_half_come_is_given_up_on_when_told_to_stop() {
     for held in [false, true] {
-        let (url, sent, gone) = half_sent_of("401 Unauthorized");
-        let stop = || sent.load(Ordering::Relaxed);
+        let (url, _, gone) = half_sent_of("401 Unauthorized");
+        // (Stopped once the head was read, which the server can't tell.)
+        let read = AtomicBool::new(false);
+        let stop = || read.load(Ordering::Relaxed);
         let mut heard = Vec::new();
         let answer = if held {
             let mut connection = Connection::open(&url, "").unwrap();
-            connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status| heard.push(status))
+            connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status| {
+                heard.push(status);
+                read.store(true, Ordering::Relaxed);
+            })
         } else {
-            send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status, _| heard.push(status))
+            send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status, _| {
+                heard.push(status);
+                read.store(true, Ordering::Relaxed);
+            })
         };
         let error = answer.unwrap_err();
         assert!(is_stopped(&error), "{error}");

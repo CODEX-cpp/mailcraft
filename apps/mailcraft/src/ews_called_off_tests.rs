@@ -180,8 +180,9 @@ fn a_run_called_off_while_a_whole_message_is_waited_for_ends_at_once() {
 fn a_refusal_called_off_half_way_is_still_a_refusal() {
     for server in [Server::basic(), Server::ntlm()] {
         let server = Server { stops: Some(At::Half), status: 401, ..server };
-        let (ntlm, stop, asked) = (server.ntlm, server.stop.clone(), server.asked.clone());
-        let transport = transport().with_stop(&stop);
+        let (ntlm, asked) = (server.ntlm, server.asked.clone());
+        // (Once the run has read that it is refused, and not by the server, which can't tell when.)
+        let transport = Transport { stops_at_head: true, ..transport().with_stop(&Arc::default()) };
         let answer = transport.send(&asking(&server.start(), Some(1 << 20)));
         assert_eq!(answer.unwrap().status(), 401, "ntlm {ntlm}");
         assert_eq!(asked.load(Ordering::Relaxed), 1, "ntlm {ntlm}");
