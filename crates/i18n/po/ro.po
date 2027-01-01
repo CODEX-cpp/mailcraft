@@ -3808,8 +3808,8 @@ msgstr "Poate fi doar citit"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Nu poate fi încă criptat: au sosit mai multe chei pentru {names}, iar dumneavoastră spuneți care este a lor"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Nu poate fi încă criptat: dumneavoastră spuneți care cheie este a lor pentru {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14378,8 +14378,8 @@ msgstr "Neterminată"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită ca o cheie sosită cu poșta: niciodată în locul uneia importate sau alese de dumneavoastră și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită doar cât timp nu este păstrată altă cheie pentru acea adresă și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14734,6 +14734,12 @@ msgstr "Nimic programat."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Nimic planificat"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Nimic nu spune cu siguranță care cheie este a acestor destinatari. Alegeți-o pe cea corectă sau trimiteți fără criptare:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19785,12 +19791,6 @@ msgstr "Setări…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Mai multe adrese: separați-le cu punct și virgulă (;). Oricare dintre ele este suficientă."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Cu poșta acestor destinatari au sosit mai multe chei diferite și nimic nu spune care este a lor. Alegeți-o pe cea corectă sau trimiteți fără criptare:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30139,6 +30139,12 @@ msgid "imported"
 msgstr "importat"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "importată {date}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30324,6 +30330,12 @@ msgstr "este deteriorat"
 msgid "it is damaged, or larger than can be shown"
 msgstr "este deteriorată sau mai mare decât se poate afișa"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "trebuie criptat și nu este încă, așa că niciun server nu îl primește"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30455,6 +30467,12 @@ msgstr "dosarul lui nu a putut fi creat"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "numele lui nu este unul cu care se poate verifica un certificat"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "cheile pentru {names} provin dintr-un fișier importat de dumneavoastră și nu ați confirmat că sunt ale lor"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30956,6 +30974,12 @@ msgstr "nu există dosarul {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "nimeni altcineva nu este invitat la această programare"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "despre niciuna dintre cheile păstrate pentru {recipients} nu se știe că este a lor: alegeți una în fereastră (oprirea pe care o deschide Trimitere), sau importați cheia lor, sau trimiteți necriptat"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31468,12 +31492,6 @@ msgstr "trimis către {words}"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "setează importanța la {level}"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "au sosit mai multe chei diferite cu poșta pentru {recipients} și despre niciuna nu se știe că este a lor: alegeți una în fereastră (oprirea pe care o deschide Trimitere), sau importați cheia lor, sau trimiteți necriptat"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -36814,6 +36832,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită ca o cheie sosită cu poșta: niciodată în locul uneia importate sau alese de dumneavoastră și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Nu poate fi încă criptat: au sosit mai multe chei pentru {names}, iar dumneavoastră spuneți care este a lor"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Cu poșta acestor destinatari au sosit mai multe chei diferite și nimic nu spune care este a lor. Alegeți-o pe cea corectă sau trimiteți fără criptare:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "au sosit mai multe chei diferite cu poșta pentru {recipients} și despre niciuna nu se știe că este a lor: alegeți una în fereastră (oprirea pe care o deschide Trimitere), sau importați cheia lor, sau trimiteți necriptat"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."

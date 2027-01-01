@@ -3160,7 +3160,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
 msgstr ""
 
 #. interface
@@ -11900,7 +11900,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
 msgstr ""
 
 #. interface
@@ -12196,6 +12196,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/printing.rs
 msgid "Nothing planned"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
 msgstr ""
 
 #. interface
@@ -16371,11 +16376,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
 msgstr ""
 
 #. interface
@@ -24952,6 +24952,11 @@ msgid "imported"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "imported {date}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "imported, its address not confirmed"
 msgstr ""
@@ -25106,6 +25111,11 @@ msgstr ""
 msgid "it is damaged, or larger than can be shown"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/session.rs
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 msgid "it is too large to show"
@@ -25214,6 +25224,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 msgid "its name isn't one a certificate can be checked against"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
 msgstr ""
 
 #. interface
@@ -25631,6 +25646,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 msgid "nobody else is invited to this appointment"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
 msgstr ""
 
 #. what a command says
@@ -26058,11 +26078,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "set importance to {level}"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
 msgstr ""
 
 #. android

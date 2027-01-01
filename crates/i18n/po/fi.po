@@ -3806,8 +3806,8 @@ msgstr "Vain luku"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Ei voi vielä salata: henkilöille {names} löytyi useita avaimia, ja sinun on valittava, mikä on heidän"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Ei voi vielä salata: sinun on valittava, mikä avain kuuluu henkilöille {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14358,8 +14358,8 @@ msgstr "Ei valmis"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Et ole vahvistanut tätä, koska tiedostossa on useita osoitteita tai oma osoitteesi: avain osoitteille {addresses}. Sitä käytetään kuten sähköpostin mukana tullutta avainta: ei koskaan tuomasi tai valitsemasi avaimen sijasta eikä koskaan omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Et ole vahvistanut tätä, koska tiedostossa on useita osoitteita tai oma osoitteesi: avain osoitteille {addresses}. Sitä käytetään vain, kun osoitteelle ei ole säilytetty muuta avainta, eikä koskaan omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14714,6 +14714,12 @@ msgstr "Ei mitään."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Ei suunniteltua"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Mikään ei kerro varmasti, mikä avain on näiden vastaanottajien. Valitse oikea tai lähetä ilman salausta:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19756,12 +19762,6 @@ msgstr "Asetukset…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Useita osoitteita: erota ne puolipisteellä (;). Mikä tahansa niistä riittää."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Näille vastaanottajille on tullut postin mukana useita eri avaimia, eikä mikään kerro, mikä on heidän. Valitse oikea tai lähetä ilman salausta:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30073,6 +30073,12 @@ msgid "imported"
 msgstr "tuotu"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "tuotu {date}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30258,6 +30264,12 @@ msgstr "se on vioittunut"
 msgid "it is damaged, or larger than can be shown"
 msgstr "se on vioittunut tai suurempi kuin voidaan näyttää"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "se on tarkoitus salata eikä sitä ole vielä salattu, joten sitä ei anneta millekään palvelimelle"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30389,6 +30401,12 @@ msgstr "sen kansiota ei voitu luoda"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "sen nimeä ei voi verrata varmenteeseen"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "henkilöiden {names} avaimet ovat tuomastasi tiedostosta, etkä ole vahvistanut, että ne ovat heidän"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30889,6 +30907,12 @@ msgstr "ei kansiota {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "tähän tapaamiseen ei ole kutsuttu ketään muuta"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "minkään vastaanottajille {recipients} säilytetyn avaimen ei tiedetä olevan heidän: valitse yksi ikkunassa (pysähdys, jonka Lähetä avaa), tuo heidän avaimensa tai lähetä salaamattomana"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31400,12 +31424,6 @@ msgstr "lähetetty vastaanottajalle {words}"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "aseta prioriteetiksi {level}"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "vastaanottajien {recipients} postin mukana saapui useita eri avaimia, eikä yhdenkään tiedetä olevan heidän: valitse yksi ikkunassa (pysähdys, jonka Lähetä avaa), tuo heidän avaimensa tai lähetä salaamattomana"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -36580,6 +36598,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Et ole vahvistanut tätä, koska tiedostossa on useita osoitteita tai oma osoitteesi: avain osoitteille {addresses}. Sitä käytetään kuten sähköpostin mukana tullutta avainta: ei koskaan tuomasi tai valitsemasi avaimen sijasta eikä koskaan omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Ei voi vielä salata: henkilöille {names} löytyi useita avaimia, ja sinun on valittava, mikä on heidän"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Näille vastaanottajille on tullut postin mukana useita eri avaimia, eikä mikään kerro, mikä on heidän. Valitse oikea tai lähetä ilman salausta:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "vastaanottajien {recipients} postin mukana saapui useita eri avaimia, eikä yhdenkään tiedetä olevan heidän: valitse yksi ikkunassa (pysähdys, jonka Lähetä avaa), tuo heidän avaimensa tai lähetä salaamattomana"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."

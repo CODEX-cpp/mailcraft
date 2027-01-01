@@ -3803,8 +3803,8 @@ msgstr "მხოლოდ წასაკითხი"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "ჯერ ვერ დაიშიფრება: {names}-ისთვის რამდენიმე გასაღები მოვიდა და თქვენ უნდა აირჩიოთ, რომელია მათი"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "ჯერ ვერ დაიშიფრება: თქვენ უნდა მიუთითოთ, რომელი გასაღებია მათი: {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14356,8 +14356,8 @@ msgstr "არ დასრულებულა"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "თქვენ მიერ დაუდასტურებელია, რადგან ფაილში რამდენიმე მისამართი ან თქვენი საკუთარია მითითებული: გასაღები მისამართებისთვის {addresses}. ის გამოიყენება ისე, როგორც ფოსტით მოსული გასაღები: არასოდეს თქვენ მიერ იმპორტირებულის ან არჩეულის ნაცვლად და არასოდეს თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "თქვენ მიერ დაუდასტურებელია, რადგან ფაილში რამდენიმე მისამართი ან თქვენი საკუთარია მითითებული: გასაღები მისამართებისთვის {addresses}. ის გამოიყენება მხოლოდ მანამ, სანამ ამ მისამართისთვის სხვა გასაღები არ არის შენახული, და არასოდეს თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14712,6 +14712,12 @@ msgstr "არაფერია დაგეგმილი."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "არაფერია დაგეგმილი"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "არაფერი გვეუბნება დანამდვილებით, რომელი გასაღებია ამ მიმღებების. აირჩიეთ სწორი ან გააგზავნეთ დაშიფვრის გარეშე:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19756,12 +19762,6 @@ msgstr "პარამეტრები…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "რამდენიმე მისამართი: გამოყავით წერტილ-მძიმით (;). საკმარისია რომელიმე მათგანი."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "ამ მიმღებების წერილებთან ერთად რამდენიმე განსხვავებული გასაღები მოვიდა და არაფერი გვეუბნება, რომელია მათი. აირჩიეთ სწორი ან გააგზავნეთ დაშიფვრის გარეშე:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30075,6 +30075,12 @@ msgid "imported"
 msgstr "იმპორტირებულია"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "იმპორტირებულია {date}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30260,6 +30266,12 @@ msgstr "დაზიანებულია"
 msgid "it is damaged, or larger than can be shown"
 msgstr "დაზიანებულია ან საჩვენებლად ზედმეტად დიდია"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "ის უნდა დაიშიფროს და ჯერ არ არის დაშიფრული, ამიტომ არცერთ სერვერს არ გადაეცემა"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30391,6 +30403,12 @@ msgstr "მისი საქაღალდე ვერ შეიქმნა
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names}-ის გასაღებები თქვენ მიერ იმპორტირებული ფაილიდანაა და არ დაგიდასტურებიათ, რომ მათია"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30891,6 +30909,12 @@ msgstr "საქაღალდე {folder} არ არსებობს"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "ამ ჩანაწერზე სხვა არავინაა მოწვეული"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients}-ისთვის შენახული არც ერთი გასაღების შესახებ არ არის ცნობილი, რომ მათია: აირჩიეთ ერთ-ერთი ფანჯარაში (გაჩერება, რომელსაც „გაგზავნა“ ხსნის), ან შემოიტანეთ მათი გასაღები, ან გააგზავნეთ დაშიფვრის გარეშე"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31402,12 +31426,6 @@ msgstr "გაგზავნილია: {words}"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "პრიორიტეტის დაყენება: {level}"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients}-ის წერილებთან ერთად რამდენიმე განსხვავებული გასაღები მოვიდა და არც ერთზე არ არის ცნობილი, რომ მათია: აირჩიეთ ერთ-ერთი ფანჯარაში (გაჩერება, რომელსაც „გაგზავნა“ ხსნის), ან შემოიტანეთ მათი გასაღები, ან გააგზავნეთ დაშიფვრის გარეშე"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -36582,6 +36600,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "თქვენ მიერ დაუდასტურებელია, რადგან ფაილში რამდენიმე მისამართი ან თქვენი საკუთარია მითითებული: გასაღები მისამართებისთვის {addresses}. ის გამოიყენება ისე, როგორც ფოსტით მოსული გასაღები: არასოდეს თქვენ მიერ იმპორტირებულის ან არჩეულის ნაცვლად და არასოდეს თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "ჯერ ვერ დაიშიფრება: {names}-ისთვის რამდენიმე გასაღები მოვიდა და თქვენ უნდა აირჩიოთ, რომელია მათი"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "ამ მიმღებების წერილებთან ერთად რამდენიმე განსხვავებული გასაღები მოვიდა და არაფერი გვეუბნება, რომელია მათი. აირჩიეთ სწორი ან გააგზავნეთ დაშიფვრის გარეშე:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients}-ის წერილებთან ერთად რამდენიმე განსხვავებული გასაღები მოვიდა და არც ერთზე არ არის ცნობილი, რომ მათია: აირჩიეთ ერთ-ერთი ფანჯარაში (გაჩერება, რომელსაც „გაგზავნა“ ხსნის), ან შემოიტანეთ მათი გასაღები, ან გააგზავნეთ დაშიფვრის გარეშე"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."

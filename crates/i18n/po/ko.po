@@ -3797,8 +3797,8 @@ msgstr "읽기만 가능"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "아직 암호화할 수 없음: {names}의 키가 여러 개 왔으며, 어느 것이 맞는지 직접 지정해야 합니다"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "아직 암호화할 수 없음: {names}의 키가 어느 것인지 직접 지정해야 합니다"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14332,8 +14332,8 @@ msgstr "완료되지 않음"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "파일에 여러 주소나 본인의 주소가 있어 아직 확인되지 않음: {addresses}의 키입니다. 메일과 함께 온 키처럼 사용되며, 직접 가져오거나 선택한 키를 대신하지 않고 본인 주소에는 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "파일에 여러 주소나 본인의 주소가 있어 아직 확인되지 않음: {addresses}의 키입니다. 그 주소에 보관된 다른 키가 없을 때만 사용되며, 본인 주소에는 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14688,6 +14688,12 @@ msgstr "아무것도 없습니다."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "계획된 것 없음"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "이 수신자들의 키가 어느 것인지 확실히 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19723,12 +19729,6 @@ msgstr "설정…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "여러 주소: 세미콜론(;)으로 구분합니다. 어느 것 하나면 충분합니다."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "이 수신자들에 대해 메일과 함께 서로 다른 키가 여러 개 왔으며, 어느 것이 맞는지 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30007,6 +30007,12 @@ msgid "imported"
 msgstr "수입됨"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "{date}에 가져옴"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30192,6 +30198,12 @@ msgstr "손상되었습니다"
 msgid "it is damaged, or larger than can be shown"
 msgstr "손상되었거나 표시 가능한 것보다 큽니다."
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "암호화해야 하지만 아직 암호화되지 않아 어느 서버에도 전달하지 않습니다"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30323,6 +30335,12 @@ msgstr "해당 폴더를 만들 수 없었습니다"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "해당 이름은 인증서를 확인할 수 있는 이름이 아닙니다."
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names}의 키는 직접 가져온 파일에서 나온 것이며, 그들의 것인지 아직 확인하지 않았습니다"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30822,6 +30840,12 @@ msgstr "{folder} 폴더 없음"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "이 약속에 다른 누구도 초대되지 않았습니다"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients}에 대해 보관된 키 중 그들의 것으로 확인된 것이 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31332,12 +31356,6 @@ msgstr "{words}에게 보냈습니다"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "중요도를 {level}(으)로 설정"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients}의 메일과 함께 서로 다른 키가 여러 개 왔으며 어느 것이 맞는지 알 수 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -36345,6 +36363,22 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "파일에 여러 주소나 본인의 주소가 있어 아직 확인되지 않음: {addresses}의 키입니다. 메일과 함께 온 키처럼 사용되며, 직접 가져오거나 선택한 키를 대신하지 않고 본인 주소에는 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "아직 암호화할 수 없음: {names}의 키가 여러 개 왔으며, 어느 것이 맞는지 직접 지정해야 합니다"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "이 수신자들에 대해 메일과 함께 서로 다른 키가 여러 개 왔으며, 어느 것이 맞는지 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients}의 메일과 함께 서로 다른 키가 여러 개 왔으며 어느 것이 맞는지 알 수 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."

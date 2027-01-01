@@ -3817,8 +3817,8 @@ msgstr "Samo za branje"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Še ni mogoče šifrirati: za {names} je prispelo več ključev, vi pa določite, kateri je njihov"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Še ni mogoče šifrirati: vi določite, kateri ključ za {names} je njihov"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14408,8 +14408,8 @@ msgstr "Ni dokončano"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se kot ključ, ki je prišel s pošto: nikoli namesto ključa, ki ste ga uvozili ali izbrali, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se le, dokler za ta naslov ni shranjen noben drug ključ, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14764,6 +14764,12 @@ msgstr "Ni ničesar."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Nič načrtovanega"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Nič ne pove zagotovo, kateri ključ je od teh prejemnikov. Izberite pravega ali pošljite brez šifriranja:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19822,12 +19828,6 @@ msgstr "Nastavitve…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Več naslovov: ločite jih s podpičjem (;). Dovolj je kateri koli od njih."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "S pošto teh prejemnikov je prispelo več različnih ključev in nič ne pove, kateri je njihov. Izberite pravega ali pošljite brez šifriranja:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30216,6 +30216,12 @@ msgid "imported"
 msgstr "uvoženo"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "uvoženo {date}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30401,6 +30407,12 @@ msgstr "je poškodovana"
 msgid "it is damaged, or larger than can be shown"
 msgstr "je poškodovana ali večja, kot jo je mogoče prikazati"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "sporočilo je treba šifrirati in še ni šifrirano, zato ga ne dobi noben strežnik"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30532,6 +30544,12 @@ msgstr "njegove mape ni bilo mogoče ustvariti"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "ključi za {names} so iz datoteke, ki ste jo uvozili, in niste potrdili, da so njihovi"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31034,6 +31052,12 @@ msgstr "ni mape {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "na ta sestanek ni povabljen nihče drug"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "za nobenega od ključev, shranjenih za {recipients}, ni znano, da je njihov: izberite enega v oknu (postanek, ki ga odpre Pošlji), ali uvozite njihov ključ, ali pošljite nešifrirano"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31547,12 +31571,6 @@ msgstr "poslano {words}"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "nastavi pomembnost na {level}"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "s pošto za {recipients} je prispelo več različnih ključev in za nobenega ni znano, da je njihov: izberite enega v oknu (postanek, ki ga odpre Pošlji), ali uvozite njihov ključ, ali pošljite nešifrirano"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -37061,6 +37079,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se kot ključ, ki je prišel s pošto: nikoli namesto ključa, ki ste ga uvozili ali izbrali, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Še ni mogoče šifrirati: za {names} je prispelo več ključev, vi pa določite, kateri je njihov"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "S pošto teh prejemnikov je prispelo več različnih ključev in nič ne pove, kateri je njihov. Izberite pravega ali pošljite brez šifriranja:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "s pošto za {recipients} je prispelo več različnih ključev in za nobenega ni znano, da je njihov: izberite enega v oknu (postanek, ki ga odpre Pošlji), ali uvozite njihov ključ, ali pošljite nešifrirano"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."

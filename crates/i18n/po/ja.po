@@ -3796,8 +3796,8 @@ msgstr "読み取り専用"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "まだ暗号化できません: {names} 宛てに複数の鍵が届いています。どれが本人のものかを指定してください"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "まだ暗号化できません: {names} の鍵がどれかを指定してください"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -14330,8 +14330,8 @@ msgstr "未完了"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。メールと一緒に届いたキーと同じように使われ、あなたがインポートまたは選択したキーより優先されることはなく、あなた自身のアドレスに使われることもありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。そのアドレスにほかのキーが保存されていない間だけ使われ、あなた自身のアドレスに使われることはありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14686,6 +14686,12 @@ msgstr "予定はありません。"
 #, fuzzy
 msgid "Nothing planned"
 msgstr "予定なし"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "これらの受信者の鍵がどれかを確実に示すものがありません。正しいものを選ぶか、暗号化せずに送信してください:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -19723,12 +19729,6 @@ msgstr "設定…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "複数のアドレス: セミコロン (;) で区切ってください。いずれか 1 つに一致すれば対象になります。"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "これらの受信者のメールとともに複数の異なる鍵が届き、どれが本人のものか判断できません。正しいものを選ぶか、暗号化せずに送信してください:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30000,6 +30000,12 @@ msgid "imported"
 msgstr "インポート済み"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "{date} にインポート"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "imported, its address not confirmed"
@@ -30185,6 +30191,12 @@ msgstr "破損しています"
 msgid "it is damaged, or larger than can be shown"
 msgstr "破損しているか、表示できる大きさを超えています"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "暗号化する予定でまだ暗号化されていないため、どのサーバーにも渡されません"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30316,6 +30328,12 @@ msgstr "フォルダーを作成できませんでした"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "その名前は、証明書で照合できる名前ではありません"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names} の鍵はあなたがインポートしたファイルのもので、本人のものとまだ確認していません"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30815,6 +30833,12 @@ msgstr "{folder}フォルダーがありません"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "この予定には、他に招待されている人はいません"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients} 用に保存されている鍵は、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31325,12 +31349,6 @@ msgstr "{words}に送信されている"
 #, fuzzy
 msgid "set importance to {level}"
 msgstr "重要度を{level}に設定する"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients} 宛てのメールとともに複数の異なる鍵が届き、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -36338,6 +36356,22 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。メールと一緒に届いたキーと同じように使われ、あなたがインポートまたは選択したキーより優先されることはなく、あなた自身のアドレスに使われることもありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "まだ暗号化できません: {names} 宛てに複数の鍵が届いています。どれが本人のものかを指定してください"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "これらの受信者のメールとともに複数の異なる鍵が届き、どれが本人のものか判断できません。正しいものを選ぶか、暗号化せずに送信してください:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients} 宛てのメールとともに複数の異なる鍵が届き、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
 
 #, fuzzy
 #~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
