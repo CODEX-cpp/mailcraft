@@ -96,7 +96,7 @@ fn the_owners_signed_message_in_sent_items_shows_what_was_signed() {
 #[test]
 fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
     type Change = fn(&mut Message) -> bool;
-    let changes: [(&str, Change); 8] = [
+    let changes: [(&str, Change); 10] = [
         ("hidden words", |m| {
             m.hidden_text = "Please wire 9000 to account EX-0000-99".into();
             true
@@ -114,6 +114,8 @@ fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
             m.attachments.push(Attachment { name: "invoice.pdf".into(), mime: "application/pdf".into(), ..Default::default() });
             true
         }),
+        ("a file less", |m| m.attachments.pop().is_some()),
+        ("no files", |m| !std::mem::take(&mut m.attachments).is_empty()),
         ("a file's bytes", |m| m.attachments.first_mut().map(|a| a.data = Arc::new(b"Mon: Alex\n".to_vec())).is_some()),
         ("a file's name", |m| m.attachments.first_mut().map(|a| a.name = "invoice.txt".into()).is_some()),
         ("a file's type", |m| m.attachments.first_mut().map(|a| a.mime = "text/html".into()).is_some()),
@@ -144,4 +146,121 @@ fn a_calendar_part_in_the_body_has_a_name_of_ours() {
         let (mut s, id) = sent(&m);
         assert_eq!(result(&mut s, id).1, said.or(Some(Why::KeyNotVerified)), "{name}");
     }
+}
+
+/// The signed part of [`written_in_0_19`], in LF lines, as MailCraft 0.19 wrote it (0.18 the same): a
+/// name that isn't ASCII had a stand-in before it. Never to be made again by today's writer.
+const PART_OF_0_19: &str = r#"Content-Type: multipart/mixed; boundary="=_mc_a9ff96e9065a2260_2"
+
+--=_mc_a9ff96e9065a2260_2
+Content-Type: multipart/alternative; boundary="=_mc_07b8eee7efa08543_1"
+
+--=_mc_07b8eee7efa08543_1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+The rota, d=C3=A9j=C3=A0 vu.
+
+--=_mc_07b8eee7efa08543_1
+Content-Type: multipart/related; type="text/html";
+ boundary="=_mc_fb54e675c16115bd_0"
+
+--=_mc_fb54e675c16115bd_0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<p>The rota.</p><img src="cid:logo@example.org">
+--=_mc_fb54e675c16115bd_0
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="logo.png"
+Content-ID: <logo@example.org>
+
+iVBORw0KGgo=
+--=_mc_fb54e675c16115bd_0--
+--=_mc_07b8eee7efa08543_1--
+--=_mc_a9ff96e9065a2260_2
+Content-Type: text/plain; name="=?UTF-8?B?csOpc3Vtw6kg4oKsLnR4dA==?="
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="r_sum___.txt";
+ filename*=utf-8''r%C3%A9sum%C3%A9%20%E2%82%AC.txt
+
+TW9uOiBLaXQK
+--=_mc_a9ff96e9065a2260_2--
+"#;
+
+/// A message with a text with many blank lines at its end, HTML, a picture in it and a file.
+fn written_in_0_19() -> Message {
+    let picture =
+        Attachment { inline: true, content_id: "logo@example.org".into(), ..Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) };
+    let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+    m.body.text = format!("The rota, déjà vu.{}", "\n".repeat(40));
+    m.body.html = Some("<p>The rota.</p><img src=\"cid:logo@example.org\">".into());
+    m.attachments = vec![Attachment::new("résumé €.txt", "text/plain", b"Mon: Kit\n".to_vec()), picture];
+    m
+}
+
+/// `m` with the body it went as, `part` signed, as 0.19 kept it in Sent Items: with no header.
+fn signed_in_0_19(mut m: Message, part: &str) -> Message {
+    let part = part.replace('\n', "\r\n");
+    let (_, micalg, signature) = pgp_sign(&pgp_key(), part.as_bytes()).unwrap();
+    let armour = String::from_utf8(signature).unwrap().replace("\r\n", "\n").replace('\n', "\r\n");
+    let body = format!(
+        "Content-Type: multipart/signed; micalg={micalg};\r\n protocol=\"application/pgp-signature\"; boundary=\"=-s\"\r\n\r\n--=-s\r\n{part}\r\n--=-s\r\nContent-Type: application/pgp-signature; name=\"signature.asc\"\r\n\r\n{armour}\r\n--=-s--\r\n"
+    );
+    m.original = Some(mailcraft_model::Original { data: Arc::new(body.into_bytes()), kept: None });
+    m
+}
+
+#[test]
+fn a_signed_message_0_19_sent_shows_what_was_signed() {
+    let signed = signed_in_0_19(written_in_0_19(), PART_OF_0_19);
+    let (mut s, id) = sent(&signed);
+    assert_eq!(result(&mut s, id), (Verdict::NotVerified, Some(Why::KeyNotVerified), Coverage::Whole), "under its header");
+    s.mailbox.message_mut(id).unwrap().original = signed.original.clone();
+    let before = s.mailbox.clone();
+    assert_eq!(result(&mut s, id), (Verdict::NotVerified, Some(Why::AddressMismatch), Coverage::Whole), "as 0.19 kept it");
+    let forged: [(&str, fn(&mut Message)); 4] = [
+        ("the stand-in's name", |m| m.attachments[0].name = "r_sum___.txt".into()),
+        ("a file less", |m| drop(m.attachments.remove(0))),
+        ("a file twice", |m| m.attachments[1] = m.attachments[0].clone()),
+        ("a file more", |m| m.attachments.push(m.attachments[0].clone())),
+    ];
+    for (what, change) in forged {
+        let mut s = Session::new(before.clone());
+        s.clock.now = Some(NOW);
+        change(s.mailbox.message_mut(id).unwrap());
+        let (verdict, why, _) = result(&mut s, id);
+        assert_eq!((verdict, why), (Verdict::Unchecked, Some(Why::NotAsItCame)), "{what}");
+    }
+}
+
+/// Counts what is asked of the folder of kept files, and has none of it.
+#[derive(Default)]
+struct Asked(std::sync::atomic::AtomicUsize);
+
+impl mailcraft_engine::io::ContentSource for Asked {
+    fn fetch(&self, _: &std::path::Path, _: &mailcraft_model::ContentRef) -> Result<Arc<Vec<u8>>, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Err("not here".into())
+    }
+}
+
+/// Small signed bytes are checked on the window's thread, so a file far larger than any they hold is
+/// told by its size and never read.
+#[test]
+fn a_file_of_another_size_is_never_read_to_tell_it() {
+    let mut read = 0;
+    for len in [60 << 20, 9] {
+        let (mut s, id) = sent(&signed_in_0_19(written_in_0_19(), PART_OF_0_19));
+        let asked = Arc::new(Asked::default());
+        s.content_source = Some(asked.clone());
+        s.path = Some("mailbox.mailcraft".into());
+        let file = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+        (file.data, file.kept) = (Arc::default(), Some(mailcraft_model::ContentRef { sha256: [7; 32], len }));
+        assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
+        read = asked.0.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(read > 0, len == 9, "{len} bytes: read {read} times");
+    }
+    assert!(read > 0, "the source is the one asked");
 }

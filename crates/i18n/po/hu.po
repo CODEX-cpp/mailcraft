@@ -788,6 +788,12 @@ msgid "A file dialog is already open."
 msgstr "Már van fájlablak."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "Ebből az üzenetből itt eltávolítottak egy fájlt, ezért a digitális aláírása már nem ellenőrizhető."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -27598,12 +27604,6 @@ msgstr "Mit tesz a szabály az üzenettel"
 msgid "What the rule {name} does"
 msgstr "Mit tesz a(z) {name} szabály"
 
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr "Az üzenet nem azt jeleníti meg, amit érkezésekor tartalmazott, ezért a digitális aláírása nem arra vonatkozik, amit Ön lát."
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -27707,6 +27707,12 @@ msgstr "Újdonságok"
 #, fuzzy
 msgid "What's New"
 msgstr "Mi újság?"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "Az üzenetből itt tárolt tartalom nem azonos azzal, ami megérkezett vagy el lett küldve, ezért a digitális aláírása semmit sem mond róla."
 
 #. interface
 #: crates/ui-egui/src/updates.rs

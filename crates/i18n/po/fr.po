@@ -691,6 +691,12 @@ msgid "A file dialog is already open."
 msgstr "Une boîte de dialogue de sélection de fichier est déjà ouverte."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "Un fichier a été supprimé de ce message ici : sa signature numérique ne peut donc plus être vérifiée."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
 msgstr "Une clé n'est marquée comme Vérifiée que dans la boîte de dialogue affichant son empreinte, et uniquement par vous"
@@ -27007,12 +27013,6 @@ msgstr "Ce que la règle fait au message"
 msgid "What the rule {name} does"
 msgstr "Ce que fait la règle {name}"
 
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr "Ce que ce message affiche n'est pas ce qu'il contenait à son arrivée : sa signature numérique ne porte donc pas sur ce que vous voyez."
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -27115,6 +27115,12 @@ msgstr "Nouveautés"
 #, fuzzy
 msgid "What's New"
 msgstr "Nouveautés"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "Ce qui est conservé ici de ce message n'est pas identique à ce qui est arrivé ou a été envoyé : sa signature numérique n'en dit donc rien."
 
 #. interface
 #: crates/ui-egui/src/updates.rs

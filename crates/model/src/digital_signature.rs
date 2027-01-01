@@ -120,9 +120,11 @@ pub enum Why {
     /// The bytes the message came as aren't here (it was read before they were kept): Check
     /// again downloads them.
     NoOriginal,
-    /// What the message shows (its text, its HTML or its files) isn't what the bytes it came as
-    /// hold: a server or a mailbox file gave other words beside them, so their Digital signature
-    /// is none of what is shown.
+    /// The bytes the message came as went with a file that was removed from it here.
+    PartRemoved,
+    /// What is kept of the message (its text, its HTML, its hidden words, its files and the marks on
+    /// them) isn't all that the bytes it came as hold and nothing else: a server or a mailbox file
+    /// gave something else beside them, so their Digital signature is none of it.
     NotAsItCame,
     /// There is more to check than a message is allowed (many certificates, or many ways to a
     /// trusted authority): it was stopped before an answer.
@@ -153,6 +155,7 @@ impl Why {
             Why::SignatureExpired => "signatureExpired",
             Why::Unreadable => "unreadable",
             Why::NoOriginal => "noOriginal",
+            Why::PartRemoved => "partRemoved",
             Why::NotAsItCame => "notAsItCame",
             Why::TooMuch => "tooMuch",
         }
@@ -182,7 +185,8 @@ impl Why {
             Why::SignatureExpired => "the Digital signature has expired",
             Why::Unreadable => "the Digital signature can't be read",
             Why::NoOriginal => "the bytes the message came as aren't on this computer; Check again downloads them",
-            Why::NotAsItCame => "what the message shows isn't what the bytes it came as hold, so their Digital signature is none of what is shown",
+            Why::PartRemoved => "a file was removed from the message here, and the bytes it came as with it",
+            Why::NotAsItCame => "what is kept of the message isn't what the bytes it came as hold, so their Digital signature says nothing of it",
             Why::TooMuch => "there is too much to check in this Digital signature",
         }
     }

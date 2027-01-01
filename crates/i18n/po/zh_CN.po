@@ -782,6 +782,12 @@ msgid "A file dialog is already open."
 msgstr "文件对话框已打开。"
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "此邮件中的一个文件已在此处被移除，因此无法再检查其数字签名。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -27557,12 +27563,6 @@ msgstr "规则对邮件执行的操作"
 msgid "What the rule {name} does"
 msgstr "规则 {name} 的作用"
 
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr "此邮件显示的内容与收到时的内容不同，因此其数字签名并不针对您看到的内容。"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -27668,6 +27668,12 @@ msgstr ""
 #, fuzzy
 msgid "What's New"
 msgstr "新功能"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "此处保存的此邮件内容与收到或发送时不同，因此其数字签名不能说明这些内容。"
 
 #. interface
 #: crates/ui-egui/src/updates.rs

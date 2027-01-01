@@ -655,6 +655,11 @@ msgid "A file dialog is already open."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
 msgstr ""
@@ -22917,11 +22922,6 @@ msgstr ""
 msgid "What the rule {name} does"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-msgid "What this message shows isn't what it held when it came, so its Digital signature isn't one of what you see."
-msgstr ""
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "What to Do When Your Organisation Has to Approve MailCraft"
@@ -23007,6 +23007,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/help.rs
 msgid "What's New"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
 msgstr ""
 
 #. interface

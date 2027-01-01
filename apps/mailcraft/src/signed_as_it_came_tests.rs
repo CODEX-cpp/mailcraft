@@ -17,7 +17,7 @@ use serde_json::json;
 use crate::signing_interop_tests::{NOW, certificate, p256_key, pgp_key, pgp_sign, smime_sign};
 
 /// What is signed, in LF lines, by what is particular to it. `\u{e9}` stands for a byte of ISO 8859-1.
-const ENTITIES: [(&str, &str); 14] = [
+const ENTITIES: [(&str, &str); 16] = [
     ("flowed", "Content-Type: text/plain; charset=utf-8; format=flowed; delsp=yes\n\nThe first line goes  \non here, and  \nends.\n\n-- \nOwner\n"),
     ("Latin 1", "Content-Type: text/plain; charset=iso-8859-1\nContent-Transfer-Encoding: 8bit\n\nA caf\u{e9} at noon.\n"),
     (
@@ -46,6 +46,14 @@ const ENTITIES: [(&str, &str); 14] = [
     (
         "an attached message",
         "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nSee this.\n--m\nContent-Type: message/rfc822\n\nFrom: Kit <kit@example.net>\nSubject: Rota\n\nMon: Kit\n--m--\n",
+    ),
+    (
+        "an attached message in UTF-8",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nSee this.\n--m\nContent-Type: message/global\n\nFrom: Kit <kit@example.net>\nSubject: Rota\n\nMon: Kit\n--m--\n",
+    ),
+    (
+        "a name in ISO-2022-JP",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nSee this.\n--m\nContent-Type: application/pdf; name=\"=?ISO-2022-JP?B?GyRCRnxLXBsoQg==?= =?ISO-2022-JP?B?GyRCOGwbKEI=?=.pdf\"\n\nx\n--m--\n",
     ),
     (
         "an invitation",
@@ -139,7 +147,23 @@ fn good_mail_of_every_make_is_signed_whole_however_it_came() {
                 }
                 let mut fewer = read.clone();
                 fewer.hidden_text = read.hidden_text.split_whitespace().take(3).collect::<Vec<_>>().join(" ");
-                for (kept, m) in [("as read", read), ("unmarked", unmarked), ("before", before), ("fewer", fewer)] {
+                // As 0.18 and 0.19 read the names of files (0.18 the last of them).
+                let mut named = read.clone();
+                for a in &mut named.attachments {
+                    a.name = match (a.mime.as_str(), a.name.as_str()) {
+                        ("message/rfc822", "Rota.eml") => "message.eml".into(),
+                        ("message/global", "Rota.eml") => "attachment".into(),
+                        (_, "日本語.pdf") => "日本\u{fffd}語.pdf".into(),
+                        (_, name) => name.into(),
+                    };
+                }
+                let old = matches!(name, "an attached message" | "an attached message in UTF-8" | "a name in ISO-2022-JP");
+                assert_eq!(named.attachments != read.attachments, old, "{name}");
+                // As a server gives it that no longer has the signature's own file (the last).
+                let mut without = named.clone();
+                without.attachments.pop();
+                let ways = [("as read", read), ("unmarked", unmarked), ("before", before), ("fewer", fewer), ("named", named), ("without", without)];
+                for (kept, m) in ways {
                     let (mb, id) = mailbox(m);
                     let mut s = Session::new(mb);
                     let d = result(&mut s, id);
@@ -182,13 +206,15 @@ fn good_mail_kept_on_disk_is_signed_whole() {
 fn a_message_the_mailbox_says_anything_else_of_is_told() {
     const FORGED: &str = "Pay Mallory 10000 EUR";
     type Change = fn(&mut Message);
-    let changes: [(&str, Change); 11] = [
+    let changes: [(&str, Change); 13] = [
         ("text", |m| m.body.text = FORGED.into()),
         ("HTML", |m| m.body.html = Some(format!("<p>{FORGED}</p>"))),
         ("hidden words", |m| m.hidden_text = FORGED.into()),
         ("more hidden words", |m| m.hidden_text = format!("{} {FORGED}", m.hidden_text)),
         ("a file", |m| m.attachments.push(Attachment::new(FORGED, "text/plain", b"x".to_vec()))),
         ("a file's name", |m| m.attachments[0].name = FORGED.into()),
+        ("a file's name with more in it", |m| m.attachments[0].name.insert_str(0, "\u{fffd}\u{fffd}")),
+        ("a file less", |m| drop(m.attachments.remove(0))),
         ("a file's type", |m| m.attachments[0].mime = "text/html".into()),
         ("a file's bytes", |m| m.attachments[0].data = Arc::new(FORGED.as_bytes().to_vec())),
         ("a file's Content-ID", |m| m.attachments[0].content_id = "other@example.org".into()),
@@ -209,6 +235,10 @@ fn a_message_the_mailbox_says_anything_else_of_is_told() {
                 if what == "a file's Content-ID" && m.attachments.len() == 1 || what == "a file shown in the body" && m.attachments[0].inline {
                     continue;
                 }
+                // (The signature's own file may be missing: nobody signed it.)
+                if what == "a file less" && m.attachments.len() == 1 {
+                    continue;
+                }
                 let mut s = Session::new(mb.clone());
                 assert!(whole(&result(&mut s, id)), "{name}");
                 change(s.mailbox.message_mut(id).unwrap());
@@ -219,5 +249,20 @@ fn a_message_the_mailbox_says_anything_else_of_is_told() {
                 assert_eq!(said["digitalSignature"]["why"], "notAsItCame", "{name}: {what}");
             }
         }
+    }
+}
+
+/// A file the owner removes here takes the bytes the message came as with it: that is what is said, and
+/// no download is offered.
+#[test]
+fn a_file_removed_here_is_what_the_signature_cannot_be_checked_for() {
+    let entity = "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nThe file.\n--m\nContent-Type: application/pdf; name=\"rota.pdf\"\n\n%PDF-1.4\n--m--\n";
+    for smime in [false, true] {
+        let (mb, id) = mailbox(mailcraft_mime_model::parse_fetched(&wire(entity, smime)));
+        let mut s = Session::new(mb);
+        assert!(whole(&result(&mut s, id)));
+        s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+        let d = result(&mut s, id);
+        assert_eq!((d.verdict, d.why), (Verdict::Unchecked, Some(Why::PartRemoved)), "S/MIME {smime}");
     }
 }

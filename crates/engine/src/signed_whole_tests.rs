@@ -386,9 +386,11 @@ fn files_and_html_a_server_puts_in_the_place_of_the_signed_ones_are_not_signed()
         assert!(!whole(d.as_deref()), "{way}: {d:?}");
         assert!(not_as_it_came(d.as_deref()), "{way}: {d:?}");
     }
-    // A file less is nothing shown that wasn't signed.
+    // A file less isn't the whole of what was signed either, whoever took it away.
     let less = format!("{}--=-m--\n", &copy[..copy.rfind("--=-m\n").unwrap()]);
-    assert!(whole(fetched_again(INVOICE, &less).0.as_deref()));
+    let (d, m) = fetched_again(INVOICE, &less);
+    assert_eq!(m.attachments.len(), 1);
+    assert!(!whole(d.as_deref()) && not_as_it_came(d.as_deref()), "{d:?}");
 }
 
 /// The signature's own file, listed with its bytes and name, is the one that was checked.
@@ -875,7 +877,8 @@ dFQmAQCQ6Q8EVbaSfOONldnyzIUw0/Esz3t6JzYIguwzNavVSgEA26UCPZjQEcJL
 "#;
 
 /// A picture's alt text is no text of the HTML: the pane shows the text part beside HTML whose
-/// pictures aren't there, so the text part has to be the signed one.
+/// pictures aren't there, so the text part has to be the signed one. (And a picture that was signed
+/// and isn't there is told whatever the text part says.)
 #[test]
 fn a_text_part_beside_html_of_a_picture_alone_is_compared() {
     let own = unprotected_of(PICTURE);
@@ -883,7 +886,7 @@ fn a_text_part_beside_html_of_a_picture_alone_is_compared() {
     let no_picture = format!("{}{}", &own[..start], &own[own.find("--=-r--").unwrap()..]);
     for (copy, shows_text) in [(&own, false), (&no_picture, true)] {
         let (d, m) = fetched_again(PICTURE, copy);
-        assert!(whole(d.as_deref()), "the signed words: {d:?}");
+        assert_eq!((whole(d.as_deref()), not_as_it_came(d.as_deref())), (!shows_text, shows_text), "the signed words: {d:?}");
         assert_eq!(m.shown_text().contains("Pay 10 EUR to the shop."), shows_text);
         let (d, m) = fetched_again(PICTURE, &copy.replace("Pay 10 EUR to the shop.", "Pay Mallory 10000 EUR."));
         assert_eq!(m.shown_text().contains("Pay Mallory"), shows_text);
