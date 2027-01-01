@@ -1749,11 +1749,7 @@ fn rule_onto_servers(s: &Session, r: &mailcraft_model::Rule, from: Option<Id>, o
 
 /// The servers of `accounts`, as a question names them in full.
 fn servers_named(s: &Session, accounts: &[Id]) -> String {
-    accounts
-        .iter()
-        .map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| plain(&a.email)))
-        .collect::<Vec<_>>()
-        .join(", ")
+    accounts.iter().map(|a| s.mailbox.account(*a).map_or_else(|| "another account".to_string(), |a| plain(&a.email))).collect::<Vec<_>>().join(", ")
 }
 
 /// The accounts whose new mail a change to the Safe or Blocked Senders lets through to the rules,
