@@ -81,12 +81,6 @@ impl Client {
         Version::from_index(self.version.load(Ordering::Relaxed))
     }
 
-    /// Whether the server, as far as it said, can be told to answer no read receipt (Exchange 2013 SP1
-    /// and later). One that can't is not asked for a read mark the owner didn't make.
-    pub(crate) fn tells_of_receipts(&self) -> bool {
-        self.version().has_preview() && !self.before_sp1.load(Ordering::Relaxed)
-    }
-
     /// How the server is told not to answer read receipts, first.
     fn suppression(&self) -> Suppression {
         if self.before_sp1.load(Ordering::Relaxed) { Suppression::AsAsked } else { Suppression::Raised }

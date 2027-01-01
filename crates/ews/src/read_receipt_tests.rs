@@ -13,10 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::FlagStatus;
-use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FlagUp, FolderChange, MessageChange, MessageOutcome};
+use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, FlagUp, MessageChange, MessageOutcome};
 
 use crate::changes::{DeleteItem, UpdateItem};
-use crate::delete_check_tests::{put, request, run_of};
 use crate::directory;
 use crate::soap::{Element, Version, envelope};
 use crate::standin::{AUTHORIZATION, BeforeSp1, StandIn, block_on};
@@ -231,7 +230,7 @@ fn every_builder_of_a_delete_or_an_update_goes_through_the_one_rule() {
         assert_eq!(places(&sources, other), Vec::<String>::new(), "{other}");
     }
     // The other operations that mark mail read take the word as an element of their own: there is none yet.
-    for other in ["\"m:MarkAllItemsAsRead\"", "\"m:ApplyConversationAction\"", "\"m:EmptyFolder\""] {
+    for other in ["\"m:MarkAllItemsAsRead\"", "\"m:ApplyConversationAction\""] {
         assert_eq!(places(&sources, other), Vec::<String>::new(), "{other} answers read receipts too: teach `soap::envelope` to suppress them");
     }
     // And no request goes round the envelope.
@@ -424,175 +423,4 @@ fn the_calendars_delete_answers_no_receipt_for_a_message_either() {
     let op = directory::delete_item(&id, "key-1", false, false).unwrap();
     directory::deleted(&block_on(client().call(&standin, &op)).unwrap().unwrap()).unwrap();
     assert!(standin.state().receipts_answered.is_empty(), "{:?}", standin.state().receipts_answered);
-}
-
-/// A server that answers `status` and nothing of its own, as a gateway does, to every request whose body
-/// has all of `to`.
-struct Gateway<'a>(&'a StandIn, u16, &'a [&'a str]);
-
-impl HttpExchange for Gateway<'_> {
-    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        let asked = String::from_utf8_lossy(request.body()).into_owned();
-        if self.2.iter().all(|part| asked.contains(part)) {
-            return Ok(HttpResponse::new(self.1, b"Bad gateway".to_vec()));
-        }
-        self.0.exchange(request).await
-    }
-}
-
-/// "Projects" with "Harbour" in it: five messages in the first (one read), two in the second. Those
-/// called "asks" ask for a receipt. Their ids, and the change that deletes them all.
-fn projects(standin: &StandIn) -> (String, Vec<String>, FolderChange) {
-    let mut state = standin.state();
-    let (top, sub) = (state.add_folder("Projects"), state.add_folder("Harbour"));
-    put(&mut state, &sub, &top);
-    let mut messages = Vec::new();
-    for (folder, subject, read) in [
-        (&top, "plain", false),
-        (&top, "plain", false),
-        (&top, "asks", false),
-        (&top, "asks", true),
-        (&top, "asks", false),
-        (&sub, "asks", false),
-        (&sub, "plain", false),
-    ] {
-        let id = state.deliver(folder, subject, read);
-        state.items.iter_mut().filter(|i| i.id == id).for_each(|i| i.read_receipt = subject == "asks");
-        messages.push(id);
-    }
-    let shown = mailcraft_model::sync::Shown::of("Projects", [top.as_str(), sub.as_str()], messages.iter().map(String::as_str));
-    (top.clone(), messages, FolderChange::Delete { id: top, shown })
-}
-
-/// Which of `messages` are marked read on the server.
-fn read_there(standin: &StandIn, messages: &[String]) -> Vec<bool> {
-    messages.iter().filter_map(|id| standin.state().item(id).map(|i| i.read)).collect()
-}
-
-const AS_IT_WAS: [bool; 7] = [false, false, false, true, false, false, false];
-
-/// A folder deleted with unread messages in it, and in a folder under it, whose senders asked for a receipt:
-/// none is answered. Only those are marked read for it. A server that says it doesn't know the request
-/// is asked as before; any other refusal keeps the folder; and one with nothing in it takes no request more.
-#[test]
-fn a_folder_deleted_has_no_receipt_answered_for_what_goes_with_it() {
-    // (The refusal of the request, whether the folder goes, and how many receipts may be answered.)
-    for (refused, goes, answered) in
-        [(None, true, 0), (Some("ErrorSchemaValidation"), true, 3), (Some("ErrorInvalidRequest"), true, 3), (Some("ErrorAccessDenied"), false, 0)]
-    {
-        let standin = StandIn::new();
-        let (top, messages, change) = projects(&standin);
-        standin.state().find_refused = refused.map(str::to_owned);
-        let empty = standin.state().add_folder("Empty");
-        let result = run_of(&standin, &request(vec![change]));
-        let done = matches!(result.changes[0].outcome, ChangeOutcome::Done { .. });
-        assert_eq!(done, goes, "{refused:?}: {:?}", result.changes[0].outcome);
-        assert_eq!(standin.state().folders.iter().any(|f| f.id == top), !goes, "{refused:?}");
-        assert_eq!(standin.state().receipts_answered.len(), answered, "{refused:?}");
-        assert_eq!(bodies(&standin, "UpdateItem").len(), if refused.is_none() { 3 } else { 0 }, "{refused:?}: no other is touched");
-        if !goes {
-            assert_eq!(read_there(&standin, &messages), AS_IT_WAS);
-        }
-        standin.state().writes.clear();
-        let shown = mailcraft_model::sync::Shown::of("Empty", [empty.as_str()], []);
-        run_of(&standin, &request(vec![FolderChange::Delete { id: empty, shown }]));
-        assert_eq!(standin.state().writes, ["DeleteFolder"]);
-    }
-}
-
-/// A deletion the server refuses, or whose answer is lost, leaves every message as it was: those marked read
-/// for it are unread again, and no receipt is answered. When that can't be done, the owner is told.
-#[test]
-fn a_folder_the_server_keeps_has_its_messages_unread_again() {
-    let whole = |standin: &StandIn| {
-        let (top, messages, change) = projects(standin);
-        // (One of the server's own, which can't be told apart beforehand.)
-        standin.state().folders.iter_mut().filter(|f| f.id == top).for_each(|f| f.distinguished = "rssfeeds".into());
-        (messages, change)
-    };
-    let standin = StandIn::new();
-    let (messages, change) = whole(&standin);
-    let result = run_of(&standin, &request(vec![change]));
-    assert!(matches!(&result.changes[0].outcome, ChangeOutcome::OwnFolder { .. }), "{:?}", result.changes[0].outcome);
-    assert_eq!(bodies(&standin, "UpdateItem").len(), 6, "marked, and unmarked");
-    assert_eq!(read_there(&standin, &messages), AS_IT_WAS);
-    assert!(standin.state().receipts_answered.is_empty() && result.errors.is_empty(), "{:?}", result.errors);
-
-    // One that every mailbox has is refused before anything is marked.
-    let standin = StandIn::new();
-    let (_, messages, change) = projects(&standin);
-    let inbox = standin.state().folder_id("inbox").unwrap();
-    let FolderChange::Delete { id: top, .. } = &change else { panic!() };
-    standin.state().items.iter_mut().filter(|i| i.folder == *top).for_each(|i| i.folder = inbox.clone());
-    let all: Vec<String> = standin.state().items.iter().filter(|i| i.folder == inbox).map(|i| i.id.clone()).collect();
-    let shown = mailcraft_model::sync::Shown::of("Inbox", [inbox.as_str()], all.iter().map(String::as_str));
-    let result = run_of(&standin, &request(vec![FolderChange::Delete { id: inbox, shown }]));
-    assert!(matches!(&result.changes[0].outcome, ChangeOutcome::OwnFolder { .. }), "{:?}", result.changes[0].outcome);
-    assert!(standin.state().writes.is_empty(), "{:?}", standin.state().writes);
-    assert_eq!(read_there(&standin, &messages), AS_IT_WAS);
-
-    // An answer to the deletion that says nothing.
-    let standin = StandIn::new();
-    let (_, messages, change) = projects(&standin);
-    run_of(&Gateway(&standin, 502, &["<m:DeleteFolder"]), &request(vec![change]));
-    assert_eq!(read_there(&standin, &messages), AS_IT_WAS);
-
-    // It can't be put back: said, with how many.
-    let standin = StandIn::new();
-    let (_, change) = whole(&standin);
-    let result = run_of(&Gateway(&standin, 502, &["<m:UpdateItem", "<t:IsRead>false"]), &request(vec![change]));
-    assert!(result.errors.iter().any(|e| e.starts_with("3 messages") && e.contains("marked as read")), "{:?}", result.errors);
-}
-
-/// An answer that is none of the service's says nothing of what it knows: the folder stays, the deletion
-/// is asked again by a later run, and no receipt is answered.
-#[test]
-fn a_gateways_answer_keeps_the_folder_for_a_later_run() {
-    for status in [502, 504, 500] {
-        for to in [&["<m:FindItem"][..], &["<m:UpdateItem", "<t:IsRead>true"][..]] {
-            let standin = StandIn::new();
-            let (top, messages, change) = projects(&standin);
-            let result = run_of(&Gateway(&standin, status, to), &request(vec![change.clone()]));
-            assert!(result.changes.is_empty(), "{status} {to:?}: {:?}", result.changes);
-            assert!(standin.state().folders.iter().any(|f| f.id == top));
-            assert!(standin.state().deletes.is_empty() && standin.state().receipts_answered.is_empty());
-            assert_eq!(read_there(&standin, &messages), AS_IT_WAS, "{status} {to:?}");
-            let result = run_of(&standin, &request(vec![change]));
-            assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }));
-            assert!(standin.state().receipts_answered.is_empty());
-        }
-    }
-}
-
-/// Past the most that are marked, nothing is: the folder stays as it was.
-#[test]
-fn a_folder_with_too_many_receipts_asked_for_stays_as_it_was() {
-    let standin = StandIn::new();
-    let (top, messages) = {
-        let mut state = standin.state();
-        let top = state.add_folder("Projects");
-        let messages: Vec<String> = (0..=crate::delete_check::MAX_SILENCED).map(|n| state.deliver(&top, &format!("{n}"), false)).collect();
-        state.items.iter_mut().for_each(|i| i.read_receipt = true);
-        (top, messages)
-    };
-    let shown = mailcraft_model::sync::Shown::of("Projects", [top.as_str()], messages.iter().map(String::as_str));
-    let result = run_of(&standin, &request(vec![FolderChange::Delete { id: top, shown }]));
-    assert!(matches!(&result.changes[0].outcome, ChangeOutcome::Refused { why } if why.contains("more than 200")), "{:?}", result.changes[0].outcome);
-    assert!(read_there(&standin, &messages).iter().all(|read| !read));
-}
-
-/// An Exchange 2013 from before SP1, which may not understand it: the folder goes as it does on any older one,
-/// and at most one message, which tells what the server is, is marked read for it.
-#[test]
-fn a_server_that_cant_be_told_is_asked_for_no_more_marks() {
-    for kind in [BeforeSp1::KnowsSuppression, BeforeSp1::LacksSuppression] {
-        let standin = StandIn::new();
-        standin.state().before_sp1 = Some(kind);
-        let (_, _, change) = projects(&standin);
-        let result = run_of(&standin, &request(vec![change]));
-        assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "{:?}", result.changes[0].outcome);
-        let items: std::collections::HashSet<String> =
-            bodies(&standin, "UpdateItem").iter().filter_map(|b| b.split("<t:ItemId Id=\"").nth(1)?.split('"').next().map(str::to_owned)).collect();
-        assert_eq!(items.len(), 1);
-    }
 }

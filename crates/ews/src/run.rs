@@ -203,9 +203,6 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// to be made is there already (#2797): the folder list is read afresh, as a delta wouldn't
     /// bring it.
     pub(crate) reread_folders: bool,
-    /// How many messages of a folder that stays, marked read before its deletion was asked, couldn't be
-    /// marked unread again: the owner is told.
-    pub(crate) marks_left: usize,
     /// The server changes an item only when it is named with its change key (Exchange 2010,
     /// #1349): every change of a message asks for the key first, for the rest of the run.
     pub(crate) needs_change_key: bool,
@@ -257,7 +254,6 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             read_unsaid: false,
             own: HashSet::new(),
             reread_folders: false,
-            marks_left: 0,
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
@@ -579,16 +575,6 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         Ok(found)
-    }
-
-    /// Whether one of `folders` is a folder every mailbox has (its Inbox, its Sent Items), which the server
-    /// deletes for nobody. One it doesn't say of counts as none: it then refuses the deletion itself.
-    pub(crate) async fn any_special(&mut self, folders: &[String]) -> Result<bool, Asked> {
-        match self.specials().await {
-            Ok(known) => Ok(folders.iter().any(|id| known.kinds.contains_key(id) || known.root.as_ref() == Some(id))),
-            Err(stop @ Asked::Stop(_)) => Err(stop),
-            Err(_) => Ok(false),
-        }
     }
 
     async fn specials(&mut self) -> Result<Specials, Asked> {

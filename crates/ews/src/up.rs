@@ -32,7 +32,7 @@ use std::collections::HashMap;
 
 use mailcraft_model::sync::{
     ChangeOutcome, ClearCopies, DraftDone, DraftUp, EwsMailRequest, EwsMailResult, FlagUp, FolderChange, FolderChangeDone, GraphFolder, MAX_DRAFTS,
-    MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_SENDS, MessageChange, MessageChangeDone, MessageOutcome, SendDone, SendOutcome, SendUp, Shown,
+    MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_SENDS, MessageChange, MessageChangeDone, MessageOutcome, SendDone, SendOutcome, SendUp,
     SyncedAttachment, marker_id, marker_of, merge_categories,
 };
 use mailcraft_model::{FolderKind, Id, Importance};
@@ -41,7 +41,7 @@ use crate::changes::{
     CreateFolder, DeleteFolder, DeleteItem, DeleteMode, FolderKey, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem,
 };
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
-use crate::delete_check::{Found, Silenced};
+use crate::delete_check::Found;
 use crate::error::{Error, ResponseCode};
 use crate::folder::Store;
 use crate::http::HttpExchange;
@@ -157,14 +157,6 @@ fn plain(code: &ResponseCode) -> String {
     }
 }
 
-/// How the deletion of a folder ended ([`Run::delete_folder`]).
-enum Deletion {
-    /// The server deleted it.
-    Asked,
-    /// It wasn't asked to: what became of the change (none: it waits for a later run).
-    Settled(Option<ChangeOutcome>),
-}
-
 impl<E: HttpExchange> Run<'_, E> {
     /// Everything of `request` that goes up, emitted before it is read from: in one piece, or in
     /// more where many messages are changed ([`HANDED_OVER`]) and before each draft and each
@@ -207,14 +199,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome: ChangeOutcome::Refused { why } });
                 continue;
             }
-            let outcome = self.folder_change(change, request.list_folders, &mut made).await;
-            if self.marks_left > 0 {
-                piece.errors.push(format!(
-                    "{} messages in a folder that couldn't be deleted stay marked as read: their senders had asked for a read receipt, and the server couldn't be told that they are unread again",
-                    std::mem::take(&mut self.marks_left)
-                ));
-            }
-            if let Some(outcome) = outcome? {
+            if let Some(outcome) = self.folder_change(change, request.list_folders, &mut made).await? {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome });
             }
         }
@@ -361,71 +346,6 @@ impl<E: HttpExchange> Run<'_, E> {
 
     // ---- folders ----
 
-    /// Asks for the folder `id` to be deleted for good, once the check says that the owner was shown all
-    /// that goes with it (`shown`) and no receipt is left to answer for. The messages marked read for
-    /// that go into `marked`: the caller's to mark unread again when the folder stays.
-    async fn delete_folder(&mut self, id: &str, shown: &Shown, marked: &mut Vec<String>) -> Result<Deletion, Asked> {
-        let refused = |why: &str| Ok(Deletion::Settled(Some(ChangeOutcome::Refused { why: why.to_owned() })));
-        let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
-        // (How many times the check was made again: at most as often as one request is, #3141.)
-        let mut again = 0u32;
-        let mut holding = Vec::new();
-        loop {
-            // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
-            // holds there first, and anything more keeps the folder (and the folder list is read
-            // afresh, so that it comes back here).
-            let found = self.unshown(id, shown, &mut holding).await?;
-            let waits = self.waits;
-            let found = match found {
-                Found::Unshown(0) => match self.silence(&holding, marked).await? {
-                    // (The server was waited for since: what it holds may be more by now.)
-                    Silenced::Done if self.waits != waits => Found::Stale,
-                    Silenced::Done => Found::Unshown(0),
-                    Silenced::Later => return Ok(Deletion::Settled(None)),
-                    Silenced::Own => {
-                        self.reread_folders = true;
-                        let why = "the server doesn't let that folder be deleted".to_owned();
-                        return Ok(Deletion::Settled(Some(ChangeOutcome::OwnFolder { why })));
-                    }
-                    Silenced::Refused(why) => {
-                        self.reread_folders = true;
-                        return refused(why);
-                    }
-                },
-                found => found,
-            };
-            match found {
-                Found::Gone => return Ok(Deletion::Settled(Some(ChangeOutcome::Gone))),
-                Found::Unshown(0) => {}
-                Found::Unshown(items) => {
-                    self.reread_folders = true;
-                    return Ok(Deletion::Settled(Some(ChangeOutcome::NotShown { items })));
-                }
-                Found::Stale if again < BUSY_TRIES => {
-                    again = again.saturating_add(1);
-                    continue;
-                }
-                // (A server that has to be waited for in every check: none of them says what
-                // it holds now.)
-                Found::Stale | Found::Unknown => {
-                    self.reread_folders = true;
-                    return refused("what the server holds in it couldn't be checked first, so nothing was deleted");
-                }
-            }
-            match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
-                // (A busy server may ask for minutes, and mail may come in meanwhile: what it
-                // holds is checked again before it is asked again, #3141.)
-                Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
-                    again = again.saturating_add(1);
-                    if !(self.wait)(seconds.saturating_mul(1000)) {
-                        return Err(Asked::Stop(Stop::Cancelled));
-                    }
-                }
-                asked => return asked.map(|()| Deletion::Asked),
-            }
-        }
-    }
-
     /// Asks for one change. `lists`: the run reads the folder list after what goes up.
     async fn folder_change(&mut self, change: &FolderChange, lists: bool, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
         let folder = |id: &str, name: &str, parent: &str| GraphFolder {
@@ -475,24 +395,43 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.ask_once(&op.element(), &|reply| op.answer(reply)).await.map(|id| folder(&id, "", parent))
             }
             FolderChange::Delete { id, shown } => {
-                let mut marked = Vec::new();
-                let outcome = self.delete_folder(id, shown, &mut marked).await;
-                let gone = match &outcome {
-                    Ok(Deletion::Asked) => true,
-                    Ok(Deletion::Settled(outcome)) => matches!(outcome, Some(ChangeOutcome::Gone)),
-                    Err(error) => matches!(error, Asked::Code(ResponseCode::FolderNotFound)),
-                };
-                if !gone && !marked.is_empty() {
-                    let left = self.unread_again(&marked).await;
-                    if left > 0 {
-                        log::warn!("ews up: {left} messages of a folder that wasn't deleted stay marked read");
-                        self.marks_left = self.marks_left.saturating_add(left);
+                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
+                // (How many times the check was made again: at most as often as one request is, #3141.)
+                let mut again = 0u32;
+                loop {
+                    // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
+                    // holds there first, and anything more keeps the folder (and the folder list is read
+                    // afresh, so that it comes back here).
+                    match self.unshown(id, shown).await? {
+                        Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
+                        Found::Unshown(0) => {}
+                        Found::Unshown(items) => {
+                            self.reread_folders = true;
+                            return Ok(Some(ChangeOutcome::NotShown { items }));
+                        }
+                        Found::Stale if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            continue;
+                        }
+                        // (A server that has to be waited for in every check: none of them says what
+                        // it holds now.)
+                        Found::Stale | Found::Unknown => {
+                            self.reread_folders = true;
+                            let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
                     }
-                }
-                match outcome {
-                    Ok(Deletion::Settled(outcome)) => return Ok(outcome),
-                    Ok(Deletion::Asked) => Ok(GraphFolder::default()),
-                    Err(error) => Err(error),
+                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                        // (A busy server may ask for minutes, and mail may come in meanwhile: what it
+                        // holds is checked again before it is asked again, #3141.)
+                        Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            if !(self.wait)(seconds.saturating_mul(1000)) {
+                                return Err(Asked::Stop(Stop::Cancelled));
+                            }
+                        }
+                        asked => break asked.map(|()| GraphFolder::default()),
+                    }
                 }
             }
         };
@@ -726,7 +665,7 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// The change key item `id` has now (`GetItem`, the key alone).
-    pub(crate) async fn change_key_of(&mut self, id: &str) -> Result<String, Asked> {
+    async fn change_key_of(&mut self, id: &str) -> Result<String, Asked> {
         let op = GetItemNow::key_only(id);
         self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|now| now.change_key)
     }

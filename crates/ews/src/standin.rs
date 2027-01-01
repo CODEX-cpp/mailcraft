@@ -227,8 +227,6 @@ pub struct State {
     /// whose read-receipt request, had they one, Exchange would answer (a read receipt, or a "not
     /// read" notice for one deleted unread).
     pub receipts_answered: Vec<String>,
-    /// The code `FindItem` is refused with, if it is.
-    pub find_refused: Option<String>,
     /// The listing of folders gives a folder's `FolderClass` only when the request asks for it
     /// (`folder:FolderClass` among the additional properties), as Grommunio does: its Default
     /// shape leaves it out (E8).
@@ -378,7 +376,6 @@ impl Default for State {
             outgoing: Vec::new(),
             deletes: Vec::new(),
             receipts_answered: Vec::new(),
-            find_refused: None,
             class_only_when_asked: false,
             user_options: None,
             unknown_names: Vec::new(),

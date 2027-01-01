@@ -1,1 +1,1 @@
-| 2026-12-23 | patch | A hostile sender's read-receipt request: never answered, by MailCraft or by an Exchange server for it; before a folder is deleted, only the messages that asked are marked read, and unread again when it stays; what a server older than Exchange 2013 SP1 may still do |
+| 2026-12-23 | patch | A hostile sender's read-receipt request: never answered, by MailCraft or by an Exchange server for it; what a server older than Exchange 2013 SP1 may still do |

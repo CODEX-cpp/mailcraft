@@ -912,7 +912,6 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         read_unsaid: false,
         own: Default::default(),
         reread_folders: false,
-        marks_left: 0,
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,

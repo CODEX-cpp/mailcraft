@@ -572,9 +572,6 @@ impl State {
         let parts = Check::children(operation, MESSAGES, &["ItemShape", "IndexedPageItemView", "Restriction", "SortOrder", "ParentFolderIds"])?;
         Check::required(operation, parts.first().copied().flatten(), "ItemShape")?;
         let restriction = Check::required(operation, parts.get(2).copied().flatten(), "Restriction")?;
-        if let Some(code) = self.find_refused.clone() {
-            return no("FindItem", &code);
-        }
         let equal = restriction.child_in(TYPES, "IsEqualTo").ok_or_else(|| invalid("this stand-in restricts by IsEqualTo"))?;
         let value = equal
             .child_in(TYPES, "FieldURIOrConstant")
@@ -585,28 +582,6 @@ impl State {
         let parents = Check::required(operation, parts.get(4).copied().flatten(), "ParentFolderIds")?;
         let newest_first = parts.get(3).copied().flatten().is_some();
         let Some(folder) = self.folder_of(parents)? else { return no("FindItem", "ErrorFolderNotFound") };
-        // (By the read mark: each says whether it asked for a receipt, a page of two at a time.)
-        if equal.child_in(TYPES, "FieldURI").and_then(|f| f.attribute("FieldURI")) == Some("message:IsRead") {
-            let view = Check::required(operation, parts.get(1).copied().flatten(), "IndexedPageItemView")?;
-            let offset: usize = Check::attribute(view, "Offset")?.parse().map_err(|_| invalid("Offset is a number"))?;
-            let matching: Vec<_> = self.items.iter().filter(|i| i.folder == folder.id && i.read.to_string() == value).collect();
-            let one = |i: &&Item| {
-                format!(
-                    "<t:Message>{}<t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"0x29\" PropertyType=\"Boolean\"/><t:Value>{}</t:Value></t:ExtendedProperty><t:IsRead>{}</t:IsRead></t:Message>",
-                    item_id_xml(i),
-                    i.read_receipt,
-                    i.read
-                )
-            };
-            let found: String = matching.iter().skip(offset).take(2).map(one).collect();
-            let last = offset.saturating_add(2) >= matching.len();
-            let root = format!(
-                "<m:RootFolder IndexedPagingOffset=\"{}\" TotalItemsInView=\"{}\" IncludesLastItemInRange=\"{last}\">",
-                offset.saturating_add(2),
-                matching.len()
-            );
-            return yes("FindItem", &format!("{root}<t:Items>{found}</t:Items></m:RootFolder>"));
-        }
         let mut matching: Vec<_> = self.items.iter().filter(|i| i.folder == folder.id && !value.is_empty() && i.marker == value).collect();
         if newest_first {
             matching.reverse();
@@ -789,15 +764,6 @@ impl State {
         if self.folders.iter().any(|f| f.id == id && !f.distinguished.is_empty()) {
             return no("DeleteFolder", "ErrorDeleteDistinguishedFolder");
         }
-        // (What goes with it unread is answered a "not read" receipt when one was asked for: it may
-        // be, as far as the documents say.)
-        let under = |folders: &[Folder], f: &str| {
-            let above = |id: &String| folders.iter().find(|f| f.id == *id).map(|f| f.parent.clone()).filter(|p| !p.is_empty());
-            std::iter::successors(Some(f.to_owned()), above).take(folders.len().saturating_add(1)).any(|up| up == id)
-        };
-        let unread: Vec<String> =
-            self.items.iter().filter(|i| !i.read && i.read_receipt && under(&self.folders, &i.folder)).map(|i| i.id.clone()).collect();
-        self.receipts_answered.extend(unread);
         if !self.delete_folder(&id) {
             return no("DeleteFolder", "ErrorFolderNotFound");
         }
