@@ -2253,6 +2253,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "ID aplikacije je sestavljen iz črk, števk, pik in vezajev"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Sestanek v svojem oknu ima neshranjene spremembe. Najprej ga shranite ali zaprite, nato odprite drugi nabiralnik."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22276,7 +22282,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Strežnik računa ga ustvari, ko je srečanje poslano; povezava za pridružitev se vrne skupaj z njim."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "Nastavitve računa so se spremenile, odkar je bilo zahtevano geslo: nič ni bilo poslano. Pritisnite Pošlji/Prejmi, da boste znova vprašani."
@@ -24518,6 +24524,12 @@ msgstr "Kopije na strežniku ostanejo, kot so, in na strežnik se nič ne pošlj
 #, fuzzy
 msgid "The server's name"
 msgstr "Ime strežnika"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Nastavitve strežnika so se spremenile, odkar je bilo zahtevano geslo: nič ni bilo poslano. Znova ga vnesite v Datoteka › Informacije."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

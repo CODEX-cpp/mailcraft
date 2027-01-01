@@ -2242,6 +2242,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "애플리케이션 ID는 문자, 숫자, 점, 대시로 구성됩니다."
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "별도의 창에 열린 약속에 저장되지 않은 변경 내용이 있습니다. 먼저 저장하거나 닫은 다음 다른 사서함을 여세요."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22174,7 +22180,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "모임이 전송되면 계정의 서버가 이를 생성합니다. 으로 가입할 수 있는 링크가 함께 돌아옵니다."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "암호를 요청한 후 계정 설정이 변경되어 아무것도 보내지 않았습니다. 다시 입력하려면 보내기/받기를 누르세요."
@@ -24389,6 +24395,12 @@ msgstr "서버의 복사본은 그대로 유지되며 아무 것도 서버로 �
 #, fuzzy
 msgid "The server's name"
 msgstr "서버 이름"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "암호를 요청한 후 서버 설정이 변경되어 아무것도 보내지 않았습니다. 파일 › 정보에서 다시 입력하세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

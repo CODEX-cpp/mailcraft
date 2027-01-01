@@ -6317,7 +6317,7 @@ impl MailApp {
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();
-            // And everything else the window holds of it: the dialog about it, what was typed for
+            // And everything else the window holds of it: its windows, the dialog about it, what was typed for
             // its accounts, their sign-ins, and what goes by their ids ([`of_the_mailbox`]).
             self.close_dialog_of_the_mailbox();
             self.forget_kept_of_mailbox();
@@ -6327,6 +6327,7 @@ impl MailApp {
         }
         // The one the window started with is never from a file, but two of its accounts may have
         // the same address all the same: then it is held back too, until the owner has seen where
+            windows::let_go_of_gone(self);
         // each connects (AU3-03). Before anything is read from the credential store for it.
         if self.shared_address_judged != Some(opening) {
             self.shared_address_judged = Some(opening);

@@ -220,12 +220,12 @@ fn queue(
 /// `params` with what the window would lose (`unsaved`), as it has it now and never as the agent
 /// says (#494): an appointment, a contact or a task with changes that aren't saved, in the dialog
 /// that `ui.closeDialog` closes or `ui.dialog` puts another in place of, or in a window of its
-/// own that `ui.closeWindow` closes, that another mailbox in view (`file.new`, `file.open`)
-/// closes, or that closes with its appointment when that is taken away.
+/// own that `ui.closeWindow` closes, or that closes with its appointment when that is taken away.
+/// (Another mailbox in view waits for them: [`overwrites`].)
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
     let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
         || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
-    if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow" | "file.new" | "file.open") {
+    if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow") {
         if let Some(fields) = params.as_object_mut() {
             fields.remove("unsaved");
         }
@@ -237,7 +237,6 @@ fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
     let closes = id == "ui.closeDialog" || params.get("name").and_then(Value::as_str).is_some_and(|n| crate::sync_panel::Panel::named(n).is_none());
     let unsaved = match &app.dialog {
         _ if id == "ui.closeWindow" => crate::windows::closing_unsaved(app, &params),
-        _ if matches!(id, "file.new" | "file.open") => crate::windows::replacing_unsaved(app),
         _ if removes => crate::windows::removing_unsaved(app, id, &params),
         Some(crate::dialogs::Dialog::Form(form)) if closes => form.unsaved(),
         _ => None,
@@ -278,6 +277,11 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     }
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
+    }
+    if crate::windows::replaces_unsaved(app, id).is_some() {
+        return Some(format!(
+            "`{id}` would take away what the owner typed in an appointment's window and hasn't saved; nothing was done. Try again once the owner has saved or closed it"
+        ));
     }
     // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
     if let Some(item) = changing_in_the_dialog(app)

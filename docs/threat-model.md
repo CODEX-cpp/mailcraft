@@ -656,9 +656,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - The passwords and sign-ins held in memory belong to the mailbox they were given for: any
   mailbox that takes its place (File › Open, File › New) drops them all, since a file chooses its
   accounts' ids and servers (`MailApp::drop_secrets_if_replaced`). So it does everything else the
-  window holds by an account's or an item's id, and it closes the dialog that is about the old
-  mailbox. Both lists are exhaustive (`crates/ui-egui/src/of_the_mailbox.rs`): a new field of the
-  window or a new dialog doesn't build until it is decided there. A password typed in the password
+  window holds by an account's or an item's id, and it closes the dialog and the windows that
+  are about the old mailbox. The lists are exhaustive (`crates/ui-egui/src/of_the_mailbox.rs`,
+  `windows.rs`): a new field, a new dialog or a new kind of window doesn't build until it is decided there. A password typed in the password
   dialog is sent only while the account has the address, user name and servers it was asked for.
   Changing how an account signs in drops its shared mailboxes' sign-ins with its own, and an answer
   that a job brings for the old sign-in is let go of.

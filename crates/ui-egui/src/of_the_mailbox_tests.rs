@@ -283,3 +283,62 @@ fn a_file_dialog_asked_for_one_mailbox_writes_nothing_of_another() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Every kind of window, opened in one mailbox, closes when another takes its place, but for a
+/// message file's, which is of none; New and Open wait for what was typed in one.
+#[test]
+fn a_window_closes_with_the_mailbox_it_was_opened_in() {
+    let sample = || mailcraft_engine::sample::mailbox(NOW, 0);
+    let message = *sample().messages.keys().next().unwrap();
+    let event = sample().events.values().find(|e| e.recurrence.is_none()).unwrap().id;
+    for (command, params) in [
+        ("ui.openWindow", json!({"message": message})),
+        ("ui.openWindow", json!({"event": event})),
+        ("ui.openWindow", json!({"new": "appointment"})),
+        ("ui.openWindow", json!({"new": "meeting"})),
+        ("view.newWindow", json!({"module": "calendar"})),
+        ("view.newWindow", json!({"module": "people"})),
+    ] {
+        let mut a = MailApp::new(Session::at(sample(), NOW, 0), Services::default());
+        a.autosave = false;
+        a.execute(command, params.clone()).unwrap();
+        assert_eq!(a.windows.len(), 1, "{params}");
+        a.session.replace_mailbox(sample(), None);
+        a.drop_secrets_if_replaced();
+        assert_eq!(a.windows.len(), 0, "{params}");
+    }
+    let mut a = app();
+    a.windows.add_file(Default::default(), Default::default(), 0).unwrap();
+    a.session.replace_mailbox(sample(), None);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.windows.len(), 1, "a file's message is its own");
+}
+
+#[test]
+fn another_mailbox_waits_for_what_is_typed_in_a_new_appointments_window() {
+    let sample = || mailcraft_engine::sample::mailbox(NOW, 0);
+    for kind in ["appointment", "meeting"] {
+        let mut a = MailApp::new(Session::at(sample(), NOW, 0), Services::default());
+        a.autosave = false;
+        let mut h = window(a);
+        h.state_mut().execute("ui.dismissReminder", json!({"all": true})).ok();
+        h.state_mut().execute("ui.openWindow", json!({"new": kind})).unwrap();
+        h.run_steps(3);
+        h.event(egui::Event::Text("Walk the route".into()));
+        h.run_steps(3);
+        assert_eq!(h.state().windows.unsaved(), 1, "{kind}");
+        let opening = h.state().session.openings();
+        for command in ["file.new", "file.open"] {
+            assert!(h.state_mut().run(command, json!({"sample": true})).is_err(), "{kind}: {command}");
+            let why = h.state_mut().execute(command, json!({"sample": true})).unwrap_err();
+            assert!(why.contains("changes that aren't saved"), "{why}");
+        }
+        h.run_steps(3);
+        assert_eq!((h.state().windows.unsaved(), h.state().session.openings()), (1, opening), "{kind}: nothing typed is lost");
+        // However the mailbox came to be another, what was typed for the old one isn't saved in it.
+        h.state_mut().session.replace_mailbox(sample(), None);
+        assert!(h.state_mut().execute("ui.eventWindow", json!({"do": "save"})).is_err());
+        h.run_steps(3);
+        assert!(h.state().windows.is_empty() && !h.state().session.mailbox.events.values().any(|e| e.title.contains("Walk the route")));
+    }
+}

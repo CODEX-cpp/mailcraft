@@ -354,28 +354,17 @@ fn closing_several_changed_windows_says_how_many() {
 }
 
 #[test]
-fn another_mailbox_in_view_asks_before_it_closes_a_changed_appointments_window() {
+fn another_mailbox_in_view_waits_for_a_changed_appointments_window() {
     let mut w = testing::window("view.calendar");
     let event = w.state().session.mailbox.events.values().find(|e| !e.title.is_empty() && e.recurrence.is_none()).unwrap().id;
     w.state_mut().run("ui.openWindow", json!({"event": event})).unwrap();
     w.run_steps(4);
     testing::text(&mut w, " (moved)");
-    let everything = Class::ALL.to_vec();
-    let (now, rx) = allowed(w.state_mut(), "file.new", json!({}), everything);
-    assert!(now.is_none(), "asked even so");
-    let (class, what) = question(w.state()).unwrap();
-    assert_eq!(class, Class::Mailbox);
-    assert!(what.contains("(moved)\u{201d} is closed without saving the changes made in it"), "{what}");
-    answer(w.state_mut(), false);
-    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    let why = refused(allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec()).0);
+    assert!(why.contains("typed in an appointment's window"), "{why}");
+    assert!(w.state().asking.is_empty(), "no question whose yes would do nothing");
     w.run_steps(3);
-    assert_eq!(w.state().windows.unsaved(), 1, "no leaves it open");
-    // Yes: another mailbox, and the window goes with the old one.
-    let (_, rx) = allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec());
-    answer(w.state_mut(), true);
-    assert_eq!(rx.try_recv().unwrap()["ok"], true);
-    w.run_steps(3);
-    assert_eq!(w.state().windows.len(), 0);
+    assert_eq!(w.state().windows.unsaved(), 1, "it stays open");
 }
 
 /// The appointment `event` open in a window of its own, with " (moved)" typed into its title.
@@ -681,13 +670,15 @@ fn a_recurrence_being_filled_in_counts_as_changes_not_saved() {
     assert_eq!(w.state().windows.unsaved(), 0, "nothing changed in the form itself");
     let why = refused(agent(w.state_mut(), "ui.eventWindow", json!({"window": window, "do": "close"})).0);
     assert!(why.contains("overwrite what the owner typed"), "{why}");
-    for (id, params) in [("ui.closeWindow", json!({"window": window})), ("calendar.delete", json!({"id": event})), ("file.new", json!({}))] {
+    for (id, params) in [("ui.closeWindow", json!({"window": window})), ("calendar.delete", json!({"id": event}))] {
         let (now, rx) = allowed(w.state_mut(), id, params, Class::ALL.to_vec());
         assert!(now.is_none(), "{id}: asked even so");
         answer(w.state_mut(), false);
         assert_eq!(rx.try_recv().unwrap()["ok"], false);
         w.run_steps(3);
     }
+    let why = refused(allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec()).0);
+    assert!(why.contains("typed in an appointment's window"), "{why}");
     assert_eq!(w.state_mut().run("ui.eventWindow", json!({"window": window})).unwrap()["recurrence"], true, "still open");
 }
 

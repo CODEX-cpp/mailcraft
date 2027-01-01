@@ -2247,6 +2247,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Un ID de aplicație conține litere, cifre, puncte și cratime"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "O programare deschisă într-o fereastră proprie are modificări nesalvate. Salvați-o sau închideți-o mai întâi, apoi deschideți cealaltă cutie poștală."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22238,7 +22244,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Serverul contului îl creează când se trimite întâlnirea; linkul de participare vine odată cu ea."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "Setările contului s-au schimbat de când a fost cerută parola: nu s-a trimis nimic. Apăsați Trimitere/Primire pentru a fi întrebat din nou."
@@ -24471,6 +24477,12 @@ msgstr "Copiile de pe server rămân neschimbate și nu se trimite nimic către 
 #, fuzzy
 msgid "The server's name"
 msgstr "Numele serverului"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Setările serverului s-au schimbat de când a fost cerută parola: nu s-a trimis nimic. Introduceți-o din nou în Fișier › Informații."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

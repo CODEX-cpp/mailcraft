@@ -2204,6 +2204,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Een toepassings-id bestaat uit letters, cijfers, punten en streepjes"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Een afspraak in een eigen venster bevat niet-opgeslagen wijzigingen. Sla deze eerst op of sluit deze, en open dan het andere postvak."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -21614,7 +21620,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "De server van het account maakt deze aan wanneer de vergadering wordt verzonden; de koppeling om deel te nemen komt daarbij terug."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "De instellingen van het account zijn gewijzigd sinds om het wachtwoord is gevraagd: er is niets verzonden. Klik op Verzenden/ontvangen om het opnieuw te laten vragen."
@@ -23836,6 +23842,12 @@ msgstr "De kopieën op de server blijven zoals ze zijn en er wordt niets naar de
 #, fuzzy
 msgid "The server's name"
 msgstr "De naam van de server"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "De instellingen van de server zijn gewijzigd sinds om het wachtwoord is gevraagd: er is niets verzonden. Voer het opnieuw in via Bestand › Info."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

@@ -2247,6 +2247,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "ID aplikace tvoří písmena, číslice, tečky a pomlčky"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Schůzka ve vlastním okně obsahuje neuložené změny. Nejprve ji uložte nebo zavřete a potom otevřete druhou poštovní schránku."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22240,7 +22246,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Server účtu ji vytvoří při odeslání schůzky; odkaz pro připojení se vrátí s ní."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "Nastavení účtu se od vyžádání hesla změnilo: nic nebylo odesláno. Stiskněte Odeslat/Přijmout a budete dotázáni znovu."
@@ -24473,6 +24479,12 @@ msgstr "Kopie na serveru zůstanou beze změny a na server se nic neodešle. Zp�
 #, fuzzy
 msgid "The server's name"
 msgstr "Název serveru"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Nastavení serveru se od vyžádání hesla změnilo: nic nebylo odesláno. Zadejte je znovu v části Soubor › Informace."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

@@ -2246,6 +2246,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Az alkalmazásazonosító betűk, számjegyek, pontok és műszerfalak"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Egy külön ablakban megnyitott találkozó nem mentett módosításokat tartalmaz. Előbb mentse vagy zárja be, majd nyissa meg a másik postafiókot."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22175,7 +22181,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "A fiók kiszolgálója a meghívó elküldésekor hozza létre az értekezletet, és visszaküldi a csatlakozási hivatkozást."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "A fiók beállításai megváltoztak a jelszó bekérése óta: semmi sem lett elküldve. Nyomja meg a Küldés/Fogadás gombot az újbóli bekéréshez."
@@ -24399,6 +24405,12 @@ msgstr "A szerver másolatai maradnak, és semmi sem kerül a szerverre. Az Undo
 #, fuzzy
 msgid "The server's name"
 msgstr "A kiszolgáló neve"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "A kiszolgáló beállításai megváltoztak a jelszó bekérése óta: semmi sem lett elküldve. Adja meg újra a Fájl › Információ lapon."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

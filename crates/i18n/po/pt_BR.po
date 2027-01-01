@@ -2245,6 +2245,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Um ID de aplicativo são letras, dígitos, pontos e traços"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Um compromisso aberto em janela própria tem alterações não salvas. Salve-o ou feche-o primeiro e depois abra a outra caixa de correio."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22206,7 +22212,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "O servidor da conta a cria quando a reunião é enviada; o link para entrar volta com ela."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "As configurações da conta mudaram desde que a senha foi pedida: nada foi enviado. Pressione Enviar/Receber para que ela seja pedida de novo."
@@ -24430,6 +24436,12 @@ msgstr "As cópias no servidor ficam como estão, e nada é enviado ao servidor.
 #, fuzzy
 msgid "The server's name"
 msgstr "O nome do servidor"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "As configurações do servidor mudaram desde que a senha foi pedida: nada foi enviado. Digite-a de novo em Arquivo › Informações."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

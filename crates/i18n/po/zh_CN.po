@@ -2239,6 +2239,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "应用程序 ID 只能包含字母、数字、点和连字符"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "在单独窗口中打开的约会有未保存的更改。请先保存或关闭它，然后再打开另一个邮箱。"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22163,7 +22169,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "发送会议时，账户服务器会创建会议，并返回加入链接。"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "自请求输入密码以来，账户设置已更改：未发送任何内容。请按“发送/接收”以重新输入。"
@@ -24378,6 +24384,12 @@ msgstr "服务器上的副本保持原样，也不会向服务器发送任何内
 #, fuzzy
 msgid "The server's name"
 msgstr "服务器名称"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "自请求输入密码以来，服务器设置已更改：未发送任何内容。请在“文件”›“信息”中重新输入。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

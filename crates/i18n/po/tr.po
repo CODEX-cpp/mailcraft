@@ -2248,6 +2248,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "Uygulama kimliği yalnızca harf, rakam, nokta ve tireden oluşur"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "Kendi penceresinde açık olan bir randevuda kaydedilmemiş değişiklikler var. Önce kaydedin veya kapatın, sonra diğer posta kutusunu açın."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22211,7 +22217,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "Toplantı gönderildiğinde hesabın sunucusu bunu oluşturur; katılım bağlantısı bununla birlikte geri gelir."
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "Parola istendikten sonra hesabın ayarları değişti: hiçbir şey gönderilmedi. Yeniden sorulması için Gönder/Al'a basın."
@@ -24435,6 +24441,12 @@ msgstr "Sunucudaki kopyalar olduğu gibi kalır ve sunucuya hiçbir şey gönder
 #, fuzzy
 msgid "The server's name"
 msgstr "Sunucunun adı"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "Parola istendikten sonra sunucunun ayarları değişti: hiçbir şey gönderilmedi. Dosya › Bilgi bölümünden yeniden girin."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

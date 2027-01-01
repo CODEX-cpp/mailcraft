@@ -2241,6 +2241,12 @@ msgid "An application ID is letters, digits, dots and dashes"
 msgstr "アプリケーション ID には、英字、数字、ドット、ダッシュを使用できます"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "別ウィンドウで開いている予定に保存されていない変更があります。先に保存するか閉じてから、別のメールボックスを開いてください。"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
@@ -22174,7 +22180,7 @@ msgid "The account's server makes it when the meeting is sent; the link to join 
 msgstr "会議の送信時にアカウントのサーバーが作成し、参加用のリンクも一緒に返されます。"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/of_the_mailbox.rs
 #, fuzzy
 msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
 msgstr "パスワードを求めた後にアカウントの設定が変更されたため、何も送信されませんでした。もう一度入力するには、送受信を押してください。"
@@ -24389,6 +24395,12 @@ msgstr "サーバー上のコピーはそのまま残り、サーバーには何
 #, fuzzy
 msgid "The server's name"
 msgstr "サーバーの名前"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "パスワードを求めた後にサーバーの設定が変更されたため、何も送信されませんでした。[ファイル] › [情報] でもう一度入力してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
