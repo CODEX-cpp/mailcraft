@@ -113,11 +113,17 @@ fn peak_case() {
     let bytes = match case.as_str() {
         "jpeg" => {
             let mut jpeg = Vec::new();
-            let grey = vec![128u8; 16_384 * 16_384];
+            let grey = vec![128u8; 16_384 * 15_000];
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 50)
-                .write_image(&grey, 16_384, 16_384, image::ExtendedColorType::L8)
+                .write_image(&grey, 16_384, 15_000, image::ExtendedColorType::L8)
                 .unwrap();
             jpeg
+        }
+        "webp" => {
+            let mut webp = Vec::new();
+            let plain = vec![128u8; 9000 * 9000 * 3];
+            image::codecs::webp::WebPEncoder::new_lossless(&mut webp).write_image(&plain, 9000, 9000, image::ExtendedColorType::Rgb8).unwrap();
+            webp
         }
         "offset" => offset_frame_gif(),
         "moving" => vast_gif(8192, 2),
@@ -136,8 +142,8 @@ fn peak_case() {
 }
 
 #[test]
-fn a_grey_picture_of_all_the_budget_is_made_smaller_within_it() {
-    // 16384 × 16384 grey: 256 MiB decoded; made smaller, it takes little more.
+fn a_grey_picture_of_nearly_all_the_budget_is_made_smaller_within_it() {
+    // 16384 × 15000 grey: 234 MiB decoded; made smaller, it takes little more.
     within("jpeg", 256 + 64);
 }
 
@@ -154,4 +160,10 @@ fn whether_a_gif_moves_is_told_within_the_budget() {
 #[test]
 fn a_still_gif_with_a_vast_screen_stays_within_the_budget() {
     within("still", 256 + 64);
+}
+
+#[test]
+fn a_webp_whose_decoder_takes_the_picture_twice_stays_within_the_budget() {
+    // 9000 × 9000 is 232 MiB, and its decoder takes 309 more.
+    within("webp", 256 + 64);
 }

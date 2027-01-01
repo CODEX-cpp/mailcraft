@@ -287,13 +287,8 @@ fn decode_png(data: &[u8]) -> Result<image::RgbaImage, Error> {
     if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(Error::Invalid);
     }
-    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(data), image::ImageFormat::Png);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(48 * 1024 * 1024);
-    reader.limits(limits);
-    reader.decode().map(|image| image.into_rgba8()).map_err(|_| Error::Invalid)
+    let image = mailcraft_print::decode::decode(data, &[image::ImageFormat::Png], MAX_SIDE, 48 * 1024 * 1024).ok_or(Error::Invalid)?;
+    Ok(image.into_rgba8())
 }
 
 #[cfg(test)]

@@ -119,23 +119,9 @@ const MAX_ALLOC: u64 = 256 * 1024 * 1024;
 /// And the width and the extension to name it by. `None` when it is no PNG, JPEG, GIF or WebP,
 /// can't be read (limits on what it may decode to) or won't fit.
 fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
-    use image::{ImageDecoder as _, ImageEncoder as _};
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    use image::ImageEncoder as _;
     // Only the kinds a message shows, by what the bytes are: never another decoder the build has.
-    if !crate::reading::images::KINDS.contains(&reader.format()?) {
-        return None;
-    }
-    let mut decoder = reader.into_decoder().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(MAX_ALLOC);
-    // The decoded picture is taken from the budget first, as `ImageReader::decode` does, so a
-    // decoder's own buffers (a GIF frame drawn onto its screen) get only what is left: the limits
-    // alone check each side, and a GIF's few bytes can declare a vast screen.
-    limits.reserve(decoder.total_bytes()).ok()?;
-    decoder.set_limits(limits).ok()?;
-    let img = image::DynamicImage::from_decoder(decoder).ok()?;
+    let img = mailcraft_print::decode::decode(bytes, crate::reading::images::KINDS, 16_384, MAX_ALLOC)?;
     let opaque = !img.color().has_alpha();
     let mut width = img.width().min(u32::from(MAX_WIDTH));
     for _ in 0..5 {

@@ -3573,6 +3573,7 @@ dependencies = [
  "mailcraft-names",
  "mailcraft-net",
  "mailcraft-openpgp",
+ "mailcraft-print",
  "mailcraft-proto",
  "mailcraft-smime",
  "mailcraft-spell",

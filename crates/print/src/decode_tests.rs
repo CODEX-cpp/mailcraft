@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What decoding takes, measured: a copy of this test program decodes one picture and says how far
+//! its address space grew (Linux), which is held against the least room [`open`] takes it with.
+
+use super::*;
+use image::ImageEncoder as _;
+use std::io::Write as _;
+use std::process::Command;
+
+const KINDS: &[ImageFormat] = &[ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif, ImageFormat::WebP, ImageFormat::Ico];
+const SIDE: u32 = 16_384;
+const MB: u64 = 1024 * 1024;
+
+fn opens(bytes: &[u8], room: u64) -> bool {
+    open(bytes, KINDS, SIDE, room).is_some()
+}
+
+/// The least room, to the megabyte, `bytes` opens with.
+fn least(bytes: &[u8]) -> u64 {
+    let (mut no, mut yes) = (0, 1 << 14);
+    assert!(opens(bytes, yes * MB), "opens with 16 GB");
+    while yes - no > 1 {
+        let mid = (no + yes) / 2;
+        if opens(bytes, mid * MB) { yes = mid } else { no = mid }
+    }
+    yes
+}
+
+/// The megabytes decoding `bytes` with `room` megabytes takes at its peak.
+fn peak(name: &str, bytes: &[u8], room: u64) -> u64 {
+    let file = std::env::temp_dir().join(format!("mailcraft-decode-{}-{name}", std::process::id()));
+    std::fs::write(&file, bytes).unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "decode::tests::one_picture", "--ignored", "--test-threads=1", "--nocapture"])
+        .env("MAILCRAFT_PICTURE", &file)
+        .env("MAILCRAFT_ROOM", room.to_string())
+        .env("MALLOC_ARENA_MAX", "1")
+        .env("MALLOC_MMAP_THRESHOLD_", "131072")
+        .output()
+        .unwrap();
+    std::fs::remove_file(&file).unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let grew = said.split("grew ").nth(1).and_then(|s| s.split_whitespace().next()).unwrap_or_else(|| panic!("{name}: {said}{out:?}"));
+    grew.parse::<u64>().unwrap().div_ceil(1024)
+}
+
+fn status(what: &str) -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    status.lines().find(|l| l.starts_with(what)).unwrap().split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+#[test]
+#[ignore = "run by `peak`, in a copy of this program"]
+fn one_picture() {
+    let Some(file) = std::env::var_os("MAILCRAFT_PICTURE") else { return };
+    let bytes = std::fs::read(file).unwrap();
+    let before = status("VmSize:");
+    let room: u64 = std::env::var("MAILCRAFT_ROOM").unwrap().parse().unwrap();
+    let whole = decode(&bytes, KINDS, SIDE, room * MB).is_some();
+    println!("grew {} whole {whole}", status("VmPeak:").saturating_sub(before));
+}
+
+/// Decoding takes no more than [`open`] asks for, and what it asks for isn't far more than that.
+fn holds(name: &str, bytes: &[u8], at_least: u64) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let least = least(bytes);
+    let peak = peak(name, bytes, least);
+    eprintln!("{name}: {} bytes, peak {peak} MB, asked for {least} MB", bytes.len());
+    assert!(peak >= at_least, "{name}: {peak} MB, so this measures something else");
+    assert!(peak <= least + 2, "{name}: takes {peak} MB, asked for {least}");
+}
+
+fn samples(w: u32, h: u32, each: u32) -> Vec<u8> {
+    vec![0x55; (w * h * each) as usize]
+}
+
+fn riff(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut body = b"WEBP".to_vec();
+    for chunk in chunks {
+        body.extend(chunk_of(chunk));
+    }
+    let mut out = b"RIFF".to_vec();
+    out.extend((body.len() as u32).to_le_bytes());
+    out.extend(body);
+    out
+}
+
+fn chunk_of((name, data): &(&[u8; 4], Vec<u8>)) -> Vec<u8> {
+    let mut out = name.to_vec();
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(data);
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+/// A lossless WebP of one colour, and its `VP8L` chunk.
+fn lossless(w: u32, h: u32, alpha: bool) -> (Vec<u8>, Vec<u8>) {
+    let (each, kind) = if alpha { (4, image::ExtendedColorType::Rgba8) } else { (3, image::ExtendedColorType::Rgb8) };
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out).write_image(&samples(w, h, each), w, h, kind).unwrap();
+    let at = out.windows(4).position(|w| w == b"VP8L").unwrap();
+    let size = u32::from_le_bytes(out[at + 4..at + 8].try_into().unwrap()) as usize;
+    let chunk = out[at + 8..at + 8 + size].to_vec();
+    (out, chunk)
+}
+
+/// A lossy frame: its headers, and nothing but zeros to decode.
+fn lossy(w: u32, h: u32) -> Vec<u8> {
+    let first = 200_000u32;
+    let mut out = (((first << 5) | 0x10).to_le_bytes())[..3].to_vec();
+    out.extend([0x9D, 0x01, 0x2A]);
+    out.extend((w as u16).to_le_bytes());
+    out.extend((h as u16).to_le_bytes());
+    out.extend(vec![0; first as usize + 200_000]);
+    out
+}
+
+fn vp8x(flags: u8, w: u32, h: u32) -> Vec<u8> {
+    let mut out = vec![flags, 0, 0, 0];
+    out.extend(&(w - 1).to_le_bytes()[..3]);
+    out.extend(&(h - 1).to_le_bytes()[..3]);
+    out
+}
+
+fn moving(w: u32, h: u32, flags: u8, frame: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut anmf = vec![0; 6];
+    anmf.extend(&(w - 1).to_le_bytes()[..3]);
+    anmf.extend(&(h - 1).to_le_bytes()[..3]);
+    anmf.extend([10, 0, 0, 0]);
+    for chunk in frame {
+        anmf.extend(chunk_of(chunk));
+    }
+    riff(&[(b"VP8X", vp8x(flags | 2, w, h)), (b"ANIM", vec![0; 6]), (b"ANMF", anmf)])
+}
+
+#[test]
+fn a_webp_takes_no_more_than_it_is_asked_room_for() {
+    let (w, h) = (4000, 3000);
+    let (still, chunk) = lossless(w, h, false);
+    holds("webp-lossless", &still, 75);
+    holds("webp-lossless-alpha", &lossless(w, h, true).0, 40);
+    holds("webp-lossy", &riff(&[(b"VP8 ", lossy(w, h))]), 45);
+    // (Alpha: one byte that says how it is kept, 1 for lossless, and a stream without its headers.)
+    let alpha = [vec![1], chunk[5..].to_vec()].concat();
+    let both = [(b"ALPH", alpha), (b"VP8 ", lossy(w, h))];
+    holds("webp-lossy-alpha", &riff(&[vec![(b"VP8X", vp8x(0x10, w, h))], both.to_vec()].concat()), 100);
+    holds("webp-moving", &moving(w, h, 0, &[(b"VP8L", chunk)]), 120);
+    holds("webp-moving-alpha", &moving(w, h, 0x10, &both), 130);
+}
+
+/// Bits, least first, as a lossless WebP has them.
+#[derive(Default)]
+struct Bits(Vec<u8>, u32, u32);
+
+impl Bits {
+    fn put(&mut self, value: u32, count: u32) {
+        for i in 0..count {
+            self.1 |= ((value >> i) & 1) << self.2;
+            self.2 += 1;
+            if self.2 == 8 {
+                self.0.push(self.1 as u8);
+                (self.1, self.2) = (0, 0);
+            }
+        }
+    }
+
+    /// A code of the one symbol `symbol`.
+    fn single(&mut self, symbol: u32) {
+        self.put(0b101, 3);
+        self.put(symbol, 8);
+    }
+}
+
+/// A WebP of 4 x 4 pixels whose stream says it has `groups` groups of five codes, each with one of
+/// ten bits, which takes a table of 4 KB.
+fn tables(groups: u32) -> Vec<u8> {
+    let mut b = Bits::default();
+    b.put(0x2F, 8);
+    b.put(3, 14);
+    b.put(3, 14);
+    b.put(0, 4);
+    // No transform, no colour cache; more than one group, for blocks of four pixels.
+    b.put(0, 2);
+    b.put(1, 1);
+    b.put(0, 3);
+    // The picture that says which group: one pixel, its red and green the last group's number.
+    b.put(0, 1);
+    let last = groups - 1;
+    b.single(last & 0xFF);
+    b.single(last >> 8);
+    b.single(0);
+    b.single(0);
+    b.single(0);
+    for _ in 0..groups * 5 {
+        // Lengths 1 to 10 and 10 once more, each length written as a code of four bits but for the
+        // five of them (and the length zero) that fill the code.
+        b.put(0, 1);
+        b.put(14 - 4, 4);
+        // In the order 17 18 0 1 2 3 4 5 16 6 7 8 9 10.
+        for length in [0, 0, 0, 3, 3, 3, 3, 3, 0, 3, 4, 4, 4, 4] {
+            b.put(length, 3);
+        }
+        // Eleven symbols are given.
+        b.put(1, 1);
+        b.put(1, 3);
+        b.put(11 - 2, 4);
+        let code = |length: u32| match length {
+            1..=6 => (length - 1, 3),
+            _ => (12 + length - 7, 4),
+        };
+        for length in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10] {
+            let (code, bits) = code(length);
+            for i in (0..bits).rev() {
+                b.put((code >> i) & 1, 1);
+            }
+        }
+    }
+    b.put(0, 32);
+    riff(&[(b"VP8L", b.0)])
+}
+
+#[test]
+fn the_code_tables_of_a_small_webp_count_too() {
+    let bytes = tables(6000);
+    assert!(bytes.len() < 400_000, "{}", bytes.len());
+    holds("webp-tables", &bytes, 110);
+    assert!(!opens(&tables(20_000), 256 * MB));
+}
+
+/// The headers of a JPEG of three components (a tiny Huffman table and quantisation table for all),
+/// its frame as `frame` says and `scanned` of them in its first scan.
+fn jpeg_of(frame: u8, w: u16, h: u16, scanned: u8, before: &[u8]) -> Vec<u8> {
+    let mut out = vec![0xFF, 0xD8];
+    out.extend(before);
+    out.extend([0xFF, 0xDB, 0, 67, 0]);
+    out.extend([1; 64]);
+    out.extend([0xFF, frame, 0, 17, 8]);
+    out.extend(h.to_be_bytes());
+    out.extend(w.to_be_bytes());
+    out.extend([3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+    for table in [0x00, 0x10] {
+        out.extend([0xFF, 0xC4, 0, 20, table, 1]);
+        out.extend([0; 15]);
+        out.push(0);
+    }
+    out.extend([0xFF, 0xDA, 0, 6 + 2 * scanned, scanned]);
+    for id in 1..=scanned {
+        out.extend([id, 0]);
+    }
+    out.extend([0, if frame == 0xC2 { 0 } else { 63 }, 0]);
+    out.extend([0; 4096]);
+    out.extend([0xFF, 0xD9]);
+    out
+}
+
+#[test]
+fn a_jpeg_takes_no_more_than_it_is_asked_room_for() {
+    let mut rows = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut rows).write_image(&samples(4000, 3000, 3), 4000, 3000, image::ExtendedColorType::Rgb8).unwrap();
+    holds("jpeg-rows", &rows, 30);
+    assert!(least(&rows) < 45, "a plain JPEG is not charged for what it doesn't take: {}", least(&rows));
+    holds("jpeg-progressive", &jpeg_of(0xC2, 4000, 3000, 3, &[]), 90);
+    holds("jpeg-a-scan-each", &jpeg_of(0xC0, 4000, 3000, 1, &[]), 90);
+}
+
+#[test]
+fn a_jpegs_headers_are_believed_only_when_they_are_plain() {
+    assert!(jpeg_by_rows(&jpeg_of(0xC0, 64, 64, 3, &[])).is_some());
+    // What a camera says of the picture may hold a picture of its own.
+    assert!(jpeg_by_rows(&jpeg_of(0xC0, 64, 64, 3, &[0xFF, 0xE1, 0, 6, 0xFF, 0xC2, 0xFF, 0xDA])).is_some());
+    for odd in [&[0xFF, 0xC0, 0, 8, 8, 0, 1, 0, 1, 3][..], &[0x00], &[0xFF, 0xFF, 0xE0, 0, 2], &[0xFF, 0xDB, 0, 4, 0xFF, 0xC2], &[0xFF, 0x77, 0, 2]] {
+        assert!(jpeg_by_rows(&jpeg_of(0xC0, 64, 64, 3, odd)).is_none(), "{odd:02x?}");
+    }
+    assert!(jpeg_by_rows(&[]).is_none());
+}
+
+/// A PNG with a colour profile of `size` zeros.
+fn png_with_a_profile(size: usize) -> Vec<u8> {
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png).write_image(&samples(3000, 3000, 4), 3000, 3000, image::ExtendedColorType::Rgba8).unwrap();
+    let mut data = b"iCCPx\0\0".to_vec();
+    let mut zlib = flate2::write::ZlibEncoder::new(&mut data, flate2::Compression::best());
+    zlib.write_all(&vec![0; size]).unwrap();
+    zlib.finish().unwrap();
+    let mut crc = flate2::Crc::new();
+    crc.update(&data);
+    let chunk = [&((data.len() - 4) as u32).to_be_bytes()[..], &data, &crc.sum().to_be_bytes()].concat();
+    // (After the signature and the header.)
+    png.splice(33..33, chunk);
+    png
+}
+
+#[test]
+fn a_png_takes_no_more_than_it_is_asked_room_for() {
+    holds("png-profile", &png_with_a_profile(4_900_000), 38);
+    let vast = png_with_a_profile(300 << 20);
+    let room = 64 * MB;
+    assert!(!cfg!(target_os = "linux") || !opens(&vast, room) || peak("png-vast-profile", &vast, 64) <= 64);
+    // In an icon, which unpacks it without a limit.
+    let mut ico = vec![0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0];
+    ico.extend((vast.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend(&vast);
+    assert!(!opens(&ico, room));
+}
+
+#[test]
+fn a_gif_frame_beside_its_screen_gets_what_is_left() {
+    let mut gif = b"GIF89a".to_vec();
+    gif.extend([0xB8, 0x0B, 0xB8, 0x0B, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, 0x2C, 1, 0, 0, 0, 0xB7, 0x0B, 0xB8, 0x0B, 0, 2, 2, 0x44, 0x01, 0, 0x3B]);
+    // 3000 x 3000 is 35 MB, the frame another, and its colour numbers 9.
+    assert!(!opens(&gif, 42 * MB) && opens(&gif, 44 * MB));
+    if cfg!(target_os = "linux") {
+        let peak = peak("gif", &gif, 87);
+        assert!((70..=89).contains(&peak), "{peak}");
+    }
+    let (_, decoder) = open(&gif, KINDS, SIDE, 60 * MB).unwrap();
+    assert!(matches!(DynamicImage::from_decoder(decoder), Err(image::ImageError::Limits(_))));
+}
+
+#[test]
+fn another_kind_and_a_side_too_long_are_refused() {
+    let png = png_with_a_profile(10);
+    assert!(open(&png, &[ImageFormat::Gif], SIDE, 256 * MB).is_none());
+    assert!(open(&png, KINDS, 2999, 256 * MB).is_none());
+    assert!(decode(&png, KINDS, 3000, 256 * MB).is_some());
+    assert!(decode(b"junk", KINDS, 3000, 256 * MB).is_none());
+}

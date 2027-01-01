@@ -15,6 +15,7 @@ mailcraft-time = { workspace = true }
 mailcraft-i18n = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-engine = { workspace = true }
+mailcraft-print = { workspace = true }
 mailcraft-mime-model = { workspace = true }
 mailcraft-link = { workspace = true }
 # A name from a certificate or a token is cleaned as every incoming name is (`key_holders`, #30).

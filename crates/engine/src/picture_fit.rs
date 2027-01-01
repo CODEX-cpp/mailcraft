@@ -36,23 +36,19 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
     if bytes.len() > MAX_SOURCE_BYTES {
         return None;
     }
-    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-    let format = reader.format()?;
-    if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP) {
-        return None;
-    }
-    let mut decoder = reader.into_decoder().ok()?;
-    // The decoded picture is taken from the budget first, as `ImageReader::decode` does, so that a
-    // decoder's own buffers (a GIF's frame beside its screen) get only what is left: the decoder
-    // alone checks each side, and a GIF of a few bytes can say it has a vast screen.
-    let mut limits = limits();
-    limits.reserve(decoder.total_bytes()).ok()?;
-    decoder.set_limits(limits).ok()?;
+    let kinds = [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif, ImageFormat::WebP];
+    let (format, decoder) = mailcraft_print::decode::open(bytes, &kinds, MAX_SIDE, MAX_ALLOC)?;
     let (w, h) = decoder.dimensions();
     if bytes.len() <= MAX_PICTURE_BYTES && w <= u32::from(MAX_SHOWN_WIDTH) {
         return None;
     }
     if moves(bytes, format) {
+        return None;
+    }
+    // (A narrow picture is made into 8-bit samples beside itself, unless it has those.)
+    let eight_bit = matches!(decoder.color_type(), image::ColorType::Rgb8 | image::ColorType::Rgba8);
+    let copy = if eight_bit || w > u32::from(MAX_SHOWN_WIDTH) { 0 } else { u64::from(w).saturating_mul(u64::from(h)).saturating_mul(4) };
+    if decoder.total_bytes().saturating_add(copy) > MAX_ALLOC {
         return None;
     }
     let img = image::DynamicImage::from_decoder(decoder).ok()?;
@@ -110,7 +106,10 @@ fn limits() -> image::Limits {
 fn gif_frames(bytes: &[u8]) -> image::ImageResult<image::Frames<'_>> {
     use image::AnimationDecoder as _;
     let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))?;
-    decoder.set_limits(limits())?;
+    // (A fifth is left for the frame's colour numbers, which the decoder doesn't count.)
+    let mut limits = limits();
+    limits.max_alloc = Some(MAX_ALLOC / 5 * 4);
+    decoder.set_limits(limits)?;
     Ok(decoder.into_frames())
 }
 
