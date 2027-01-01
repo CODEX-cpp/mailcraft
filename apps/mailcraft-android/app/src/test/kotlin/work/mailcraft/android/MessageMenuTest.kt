@@ -26,8 +26,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-private fun tools(triaged: MutableList<Triage>, left: MutableList<Unit>) = ReadingTools(
-    MailListContext(EnglishTexts, ShellShots.NOW, SwipeConfig(), emptyList(), ShellShots.categories),
+private fun tools(
+    triaged: MutableList<Triage>,
+    left: MutableList<Unit>,
+    accounts: List<AccountItem> = emptyList(),
+) = ReadingTools(
+    MailListContext(EnglishTexts, ShellShots.NOW, SwipeConfig(), accounts, ShellShots.categories),
     { triage, _ -> triaged += triage },
     { left += Unit },
     ReadingPrefs(),
@@ -100,13 +104,12 @@ class MessageMenuTest {
         ) { content() }
     }
 
-    private fun tapInTheBar(label: String, triaged: MutableList<Triage>, left: MutableList<Unit>) {
-        val reading = tools(triaged, left)
+    private fun tapInTheBar(label: String, reading: ReadingTools) {
         paparazzi.snapshot {
             ShellShots.Fixed {
                 Tap(label) {
                     val ui = ReadingShots.ui(Corpus.plain)
-                    MessagePage(EnglishTexts, view.id, ui, ReadingActions.None, reading, draft = false, light = false, 300.dp, {}, {}) {}
+                    MessagePage(EnglishTexts, view.id, ui, ReadingActions.None, reading, light = false, 300.dp, {}, {}) {}
                 }
             }
         }
@@ -116,13 +119,21 @@ class MessageMenuTest {
     fun theBarUnderAMessageArchivesAndDeletesItAndGoesBackToTheList() {
         val triaged = mutableListOf<Triage>()
         val left = mutableListOf<Unit>()
-        tapInTheBar("Archive", triaged, left)
-        tapInTheBar("Delete", triaged, left)
+        tapInTheBar("Archive", tools(triaged, left))
+        tapInTheBar("Delete", tools(triaged, left))
         assertEquals(listOf(Triage.Archive, Triage.Delete), triaged)
         assertEquals(2, left.size)
-        // A draft is deleted from there, never archived; without a list there is nothing to act on.
-        assertEquals(listOf(Triage.Delete), barTriages(listed = true, draft = true))
         assertEquals(emptyList<Triage>(), barTriages(listed = false, draft = false))
+    }
+
+    /** The page asks its own message: a swipe draws a draft while the message before it is still the open one. */
+    @Test
+    fun aDraftIsDeletedFromTheBarButNeverArchived() {
+        val triaged = mutableListOf<Triage>()
+        val drafts = FolderItem(view.folder, null, "Drafts", "drafts", 0u)
+        val reading = tools(triaged, mutableListOf(), listOf(AccountItem(view.account, "Bo", "bo@example.org", listOf(drafts))))
+        listOf("Archive", "Reply", "Delete").forEach { tapInTheBar(it, reading) }
+        assertEquals(listOf(Triage.Delete), triaged)
     }
 
     @Test
