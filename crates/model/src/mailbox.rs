@@ -4579,7 +4579,7 @@ impl Mailbox {
     /// [`Mailbox::conversation`] of `id` by `threads`, built of (at least) the messages of its
     /// account, for a caller that keeps one rather than walk every message each time. `digest` is
     /// that of [`crate::second_copies`].
-    pub fn conversation_in(&self, threads: &ThreadIndex, id: Id, digest: &dyn Fn(crate::CopyText<'_>) -> Option<[u8; 32]>) -> Vec<Id> {
+    pub fn conversation_in(&self, threads: &ThreadIndex, id: Id, digest: &dyn Fn(crate::CopyPart<'_>) -> Option<[u8; 32]>) -> Vec<Id> {
         let Some(m) = self.message(id) else { return Vec::new() };
         let skips = self.conversation_skips(m.account, m.folder);
         let mut v: Vec<&Message> = threads
