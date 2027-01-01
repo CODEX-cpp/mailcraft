@@ -158,6 +158,7 @@ mod system {
     /// long as both are held.
     #[derive(Debug)]
     pub(super) struct Held {
+        #[cfg(test)]
         pub(super) name: PathBuf,
         _file: File,
         _folder: File,
@@ -180,7 +181,12 @@ mod system {
             .open(&name)?;
         // (Of a link `is_dir` is false.)
         if folder.metadata()?.is_dir() && itself()?.metadata()?.is_dir() && name.canonicalize()? == name {
-            Ok(Held { name, _file: file, _folder: folder })
+            Ok(Held {
+                #[cfg(test)]
+                name,
+                _file: file,
+                _folder: folder,
+            })
         } else {
             Err(Error::other("a link is in the way"))
         }

@@ -142,6 +142,7 @@ impl FilesDir {
 }
 
 #[cfg(test)]
+#[cfg(unix)]
 #[path = "files_linked_tests.rs"]
 mod linked_tests;
 

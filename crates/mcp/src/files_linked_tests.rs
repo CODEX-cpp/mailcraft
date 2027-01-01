@@ -5,7 +5,6 @@
 
 use super::*;
 
-#[cfg(unix)]
 #[test]
 fn a_folder_that_becomes_a_link_while_the_command_runs_is_not_followed() {
     let base = std::env::temp_dir().join(format!("mailcraft-mcp-files-swapped-{}", std::process::id()));
