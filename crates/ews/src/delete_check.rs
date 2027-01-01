@@ -26,6 +26,9 @@
 //! for, minutes at a time. So a check that had to wait after its first answer allows no deletion
 //! ([`Found::Stale`]), nor does one after which `DeleteFolder` had to wait: it is made again (`up.rs`).
 //!
+//! The messages in it whose senders asked for a read receipt are marked read first, without one
+//! ([`Run::silence`]), and unread again when the folder stays after all.
+//!
 //! Every list is capped and every walk bounded; a check that can't be finished is no check, and
 //! the folder isn't deleted. A list is read on until the server says that it ended or, where it doesn't
 //! say, until a page brings nothing and has the state it was asked from: asking on would be the same
@@ -38,7 +41,7 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{MAX_SHOWN_FOLDERS, MAX_SHOWN_MESSAGES, Shown};
 
-use crate::changes::ReadAll;
+use crate::changes::{AskedReceipts, ItemUpdate, UpdateItem};
 use crate::error::ResponseCode;
 use crate::folder::{FolderPlaces, MAX_FOLDERS};
 use crate::hierarchy::SyncFolderHierarchy;
@@ -53,6 +56,29 @@ const MAX_ITEM_PAGES: usize = MAX_SHOWN_MESSAGES / PAGE as usize + 1;
 const MAX_DEPTH: usize = 64;
 /// Most requests for where the folders lie that the list names and doesn't have, each a level further up.
 pub(crate) const MAX_PLACE_ASKS: usize = 8;
+
+/// Most messages marked read before a folder is deleted ([`Run::silence`]): each may have to be marked
+/// unread again, one request each.
+pub(crate) const MAX_SILENCED: usize = 200;
+/// Why a folder stays whose messages' receipts the server couldn't be told not to answer.
+const CANT_SILENCE: &str = "the server couldn't be told to answer no read receipt for what is in it, so nothing was deleted";
+/// Why a folder stays that has more of them than are marked.
+const TOO_MANY_RECEIPTS: &str =
+    "the senders of more than 200 unread messages in it asked for a read receipt, which none gets: mark them read, then delete it again";
+
+/// What came of [`Run::silence`].
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Silenced {
+    /// No receipt is left to answer, or the server can't be told.
+    Done,
+    /// An answer that couldn't be used, as of a gateway in between: the folder stays there for now, and
+    /// the deletion is asked in a later run.
+    Later,
+    /// It is, or has in it, a folder every mailbox has, which the server never deletes: nothing was marked.
+    Own,
+    /// It couldn't be done, and why: the folder isn't deleted.
+    Refused(&'static str),
+}
 
 /// What the check found.
 #[derive(Debug, PartialEq, Eq)]
@@ -256,24 +282,88 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(Found::Unshown(unshown))
     }
 
-    /// Marks everything in `folders`, which are about to be deleted, read, telling the server to
-    /// answer no receipt for it ([`ReadAll`]): whether the deletion may go on. It may on a server that has
-    /// no such request (Exchange 2010, or another make's: [`Asked::Bad`] is an answer that is none of
-    /// Exchange's), which can't be told at all; one that has it and refuses keeps its folder. An
-    /// error is one that ends the run, or a busy server.
-    pub(crate) async fn read_before_deleted(&mut self, folders: &[String]) -> Result<bool, Asked> {
-        if folders.is_empty() || !self.client.version().has_preview() {
-            return Ok(true);
+    /// Marks read, telling the server to answer no receipt for it, every unread message in `folders` whose
+    /// sender asked for one: they are about to be deleted ([`AskedReceipts`]). No other message is touched.
+    /// Each that is, or may have been, goes into `marked`, for [`Run::unread_again`] when the folder stays.
+    /// A server older than Exchange 2013 SP1 is asked for nothing, as it may not understand that: it is known
+    /// for one by the first mark at the latest. An error is one that ends the run.
+    pub(crate) async fn silence(&mut self, folders: &[String], marked: &mut Vec<String>) -> Result<Silenced, Asked> {
+        if !self.client.tells_of_receipts() {
+            return Ok(Silenced::Done);
         }
-        let op = ReadAll::new(folders);
-        match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
-            Ok(()) => Ok(true),
-            Err(stop @ Asked::Stop(_)) => Err(stop),
-            Err(Asked::Code(ResponseCode::SchemaValidation | ResponseCode::InvalidRequest) | Asked::Bad) => {
-                log::warn!("ews: this server can't be told to answer no read receipt for the messages that go with a folder");
-                Ok(true)
+        let mut asked: Vec<String> = Vec::new();
+        let mut pages = 0usize;
+        for folder in folders {
+            let mut at = Some(0);
+            while let Some(offset) = at {
+                pages = pages.saturating_add(1);
+                if pages > MAX_ITEM_PAGES.saturating_add(folders.len()) {
+                    return Ok(Silenced::Refused(CANT_SILENCE));
+                }
+                let op = AskedReceipts::new(folder, offset);
+                match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+                    Ok(page) => {
+                        asked.extend(page.asked);
+                        at = page.next;
+                    }
+                    Err(stop @ Asked::Stop(_)) => return Err(stop),
+                    // (Gone meanwhile: nothing of it is left to answer for.)
+                    Err(Asked::Code(ResponseCode::FolderNotFound)) => at = None,
+                    // (Only a server that says it doesn't know the request is taken not to.)
+                    Err(Asked::Code(ResponseCode::SchemaValidation | ResponseCode::InvalidRequest)) => {
+                        log::warn!("ews: this server can't be asked which messages that go with a folder asked for a receipt");
+                        return Ok(Silenced::Done);
+                    }
+                    Err(Asked::Code(_)) => return Ok(Silenced::Refused(CANT_SILENCE)),
+                    Err(_) => return Ok(Silenced::Later),
+                }
+                if asked.len() > MAX_SILENCED {
+                    return Ok(Silenced::Refused(TOO_MANY_RECEIPTS));
+                }
             }
-            Err(_) => Ok(false),
+        }
+        // (One that is never deleted isn't touched for it: asked only when something would be marked.)
+        if !asked.is_empty() && self.any_special(folders).await? {
+            return Ok(Silenced::Own);
+        }
+        for id in asked {
+            // (Before it is asked: an answer that is lost may have been done.)
+            marked.push(id.clone());
+            match self.set_read(&id, true).await {
+                Ok(()) if !self.client.tells_of_receipts() => return Ok(Silenced::Done),
+                Ok(()) | Err(Asked::Code(ResponseCode::ItemNotFound)) => {}
+                Err(stop @ Asked::Stop(_)) => return Err(stop),
+                Err(Asked::Code(_)) => return Ok(Silenced::Refused(CANT_SILENCE)),
+                Err(_) => return Ok(Silenced::Later),
+            }
+        }
+        Ok(Silenced::Done)
+    }
+
+    /// Marks `marked` unread again, as the folder they lie in wasn't deleted: how many couldn't be. One
+    /// that is gone is no longer anybody's to read.
+    pub(crate) async fn unread_again(&mut self, marked: &[String]) -> usize {
+        let mut left = 0usize;
+        for (at, id) in marked.iter().enumerate() {
+            match self.set_read(id, false).await {
+                Ok(()) | Err(Asked::Code(ResponseCode::ItemNotFound)) => {}
+                // (The run is over, or the server out of reach: no later one can be either.)
+                Err(Asked::Stop(_)) => return left.saturating_add(marked.len().saturating_sub(at)),
+                Err(_) => left = left.saturating_add(1),
+            }
+        }
+        left
+    }
+
+    /// The read mark of item `id`, with no receipt answered (`soap::envelope`).
+    async fn set_read(&mut self, id: &str, read: bool) -> Result<(), Asked> {
+        let op = UpdateItem::marks(id, ItemUpdate { read: Some(read), ..ItemUpdate::default() });
+        match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+            Err(Asked::Code(ResponseCode::ChangeKeyRequired)) => {
+                let op = op.keyed(&self.change_key_of(id).await?);
+                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|_| ())
+            }
+            other => other.map(|_| ()),
         }
     }
 

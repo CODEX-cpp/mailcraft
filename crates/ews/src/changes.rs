@@ -707,39 +707,90 @@ impl DeleteFolder {
     }
 }
 
-/// `MarkAllItemsAsRead` (Exchange 2013 and later): every item of some folders marked read, no read
-/// receipt answered. Asked only before those folders are deleted: `DeleteFolder` can't say that the
-/// messages that go with a folder are to be answered no "not read" receipt, and Microsoft's documents
-/// don't say that none is (a message deleted unread is answered one).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadAll {
-    folders: Vec<String>,
+/// How many items one page of [`AskedReceipts`] asks for.
+const RECEIPTS_PAGE: u32 = 500;
+
+/// `FindItem` for the unread messages of one folder whose senders asked for a receipt: asked before the
+/// folder is deleted. `DeleteFolder` can't say that the messages that go with a folder are to be
+/// answered no "not read" receipt, and Microsoft's documents don't say that none is (a message
+/// deleted unread that asked for one is answered one).
+///
+/// The server is asked for the unread ones alone, and says of each whether it asked for a receipt;
+/// that is judged here, as a search by it is nothing its documents promise.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AskedReceipts {
+    folder: String,
+    offset: u32,
 }
 
-impl ReadAll {
-    /// Every item in `folders` (server ids; not those in the folders under them).
-    pub fn new(folders: &[String]) -> Self {
-        Self { folders: folders.to_vec() }
+impl std::fmt::Debug for AskedReceipts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AskedReceipts(..)")
+    }
+}
+
+/// One page of [`AskedReceipts`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ReceiptsPage {
+    /// The unread messages on it that asked for a receipt.
+    pub asked: Vec<String>,
+    /// Where the next page starts; none when this was the last.
+    pub next: Option<u32>,
+}
+
+impl AskedReceipts {
+    /// The messages of `folder` (its server id) from the `offset`th on.
+    pub fn new(folder: &str, offset: u32) -> Self {
+        Self { folder: folder.to_owned(), offset }
     }
 
-    /// The operation: `ReadFlag`, `SuppressReadReceipts` and `FolderIds`, in the schema's order.
+    /// The operation: `ItemShape`, `IndexedPageItemView`, `Restriction`, `ParentFolderIds`.
     pub fn element(&self) -> Element {
-        let ids = self.folders.iter().fold(Element::new("m:FolderIds"), |ids, id| ids.child(id_element("t:FolderId", id, None)));
-        Element::new("m:MarkAllItemsAsRead")
-            .child(Element::new("m:ReadFlag").text("true"))
-            .child(Element::new("m:SuppressReadReceipts").text("true"))
-            .child(ids)
+        let field = |name: &str| Element::new("t:FieldURI").attr("FieldURI", name);
+        // (PidTagReadReceiptRequested and PidTagNonReceiptNotificationRequested, [MS-OXPROPS].)
+        let tag = |tag: &str| Element::new("t:ExtendedFieldURI").attr("PropertyTag", tag).attr("PropertyType", "Boolean");
+        let more = Element::new("t:AdditionalProperties")
+            .child(field("message:IsRead"))
+            .child(field("message:IsReadReceiptRequested"))
+            .child(tag("0x0029"))
+            .child(tag("0x0C06"));
+        let unread = Element::new("t:IsEqualTo")
+            .child(field("message:IsRead"))
+            .child(Element::new("t:FieldURIOrConstant").child(Element::new("t:Constant").attr("Value", "false")));
+        Element::new("m:FindItem")
+            .attr("Traversal", "Shallow")
+            .child(Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("IdOnly")).child(more))
+            .child(
+                Element::new("m:IndexedPageItemView")
+                    .attr("MaxEntriesReturned", &RECEIPTS_PAGE.to_string())
+                    .attr("Offset", &self.offset.to_string())
+                    .attr("BasePoint", "Beginning"),
+            )
+            .child(Element::new("m:Restriction").child(unread))
+            .child(Element::new("m:ParentFolderIds").child(id_element("t:FolderId", &self.folder, None)))
     }
 
-    /// Whether it was done in every folder that is still there.
-    pub fn answer(&self, reply: &Reply) -> Result<(), Error> {
-        let messages = reply.messages("MarkAllItemsAsRead")?;
-        messages.iter().try_for_each(|message| match message.ok() {
-            Ok(_) | Err(Error::Server(ResponseCode::FolderNotFound)) => Ok(()),
-            Err(e) => Err(e),
-        })?;
-        // (Last, as a refusal of the whole request may be said once.)
-        if messages.len() == self.folders.len() { Ok(()) } else { Err(Error::Unexpected) }
+    /// The page. One that asked for a receipt and has no id that can be used makes it no answer.
+    pub fn answer(&self, reply: &Reply) -> Result<ReceiptsPage, Error> {
+        let messages = reply.messages("FindItem")?;
+        let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
+        let root = message.ok()?.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
+        let truth = |node: Option<&Node>| node.is_some_and(|n| matches!(n.text.trim(), "true" | "1"));
+        let mut page = ReceiptsPage::default();
+        let items = root.child_in(TYPES, "Items").map_or(&[][..], |items| items.children.as_slice());
+        for item in items.iter().filter(|c| *c.namespace == *TYPES) {
+            let asked = truth(item.child_in(TYPES, "IsReadReceiptRequested"))
+                || item.children.iter().filter(|c| c.is(TYPES, "ExtendedProperty")).any(|p| truth(p.child_in(TYPES, "Value")));
+            if truth(item.child_in(TYPES, "IsRead")) || !asked {
+                continue;
+            }
+            let id = item.child_in(TYPES, "ItemId").and_then(|id| id.attribute("Id")).filter(|id| valid_id(id)).ok_or(Error::Unexpected)?;
+            page.asked.push(id.to_owned());
+        }
+        if root.attribute("IncludesLastItemInRange") != Some("true") && !items.is_empty() {
+            page.next = Some(self.offset.saturating_add(u32::try_from(items.len()).unwrap_or(u32::MAX)));
+        }
+        Ok(page)
     }
 }
 

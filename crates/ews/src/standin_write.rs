@@ -28,7 +28,6 @@ pub const HANDLED: &[&str] = &[
     "UpdateFolder",
     "MoveFolder",
     "DeleteFolder",
-    "MarkAllItemsAsRead",
 ];
 
 type Answer = Result<(u16, String, String), Refusal>;
@@ -67,7 +66,6 @@ impl State {
             "CreateFolder" => self.create_folder(operation),
             "UpdateFolder" => self.update_folder(operation),
             "MoveFolder" => self.move_folder(operation),
-            "MarkAllItemsAsRead" => self.read_all(operation),
             _ => self.delete_folder_op(operation),
         }
     }
@@ -574,6 +572,9 @@ impl State {
         let parts = Check::children(operation, MESSAGES, &["ItemShape", "IndexedPageItemView", "Restriction", "SortOrder", "ParentFolderIds"])?;
         Check::required(operation, parts.first().copied().flatten(), "ItemShape")?;
         let restriction = Check::required(operation, parts.get(2).copied().flatten(), "Restriction")?;
+        if let Some(code) = self.find_refused.clone() {
+            return no("FindItem", &code);
+        }
         let equal = restriction.child_in(TYPES, "IsEqualTo").ok_or_else(|| invalid("this stand-in restricts by IsEqualTo"))?;
         let value = equal
             .child_in(TYPES, "FieldURIOrConstant")
@@ -584,6 +585,28 @@ impl State {
         let parents = Check::required(operation, parts.get(4).copied().flatten(), "ParentFolderIds")?;
         let newest_first = parts.get(3).copied().flatten().is_some();
         let Some(folder) = self.folder_of(parents)? else { return no("FindItem", "ErrorFolderNotFound") };
+        // (By the read mark: each says whether it asked for a receipt, a page of two at a time.)
+        if equal.child_in(TYPES, "FieldURI").and_then(|f| f.attribute("FieldURI")) == Some("message:IsRead") {
+            let view = Check::required(operation, parts.get(1).copied().flatten(), "IndexedPageItemView")?;
+            let offset: usize = Check::attribute(view, "Offset")?.parse().map_err(|_| invalid("Offset is a number"))?;
+            let matching: Vec<_> = self.items.iter().filter(|i| i.folder == folder.id && i.read.to_string() == value).collect();
+            let one = |i: &&Item| {
+                format!(
+                    "<t:Message>{}<t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"0x29\" PropertyType=\"Boolean\"/><t:Value>{}</t:Value></t:ExtendedProperty><t:IsRead>{}</t:IsRead></t:Message>",
+                    item_id_xml(i),
+                    i.read_receipt,
+                    i.read
+                )
+            };
+            let found: String = matching.iter().skip(offset).take(2).map(one).collect();
+            let last = offset.saturating_add(2) >= matching.len();
+            let root = format!(
+                "<m:RootFolder IndexedPagingOffset=\"{}\" TotalItemsInView=\"{}\" IncludesLastItemInRange=\"{last}\">",
+                offset.saturating_add(2),
+                matching.len()
+            );
+            return yes("FindItem", &format!("{root}<t:Items>{found}</t:Items></m:RootFolder>"));
+        }
         let mut matching: Vec<_> = self.items.iter().filter(|i| i.folder == folder.id && !value.is_empty() && i.marker == value).collect();
         if newest_first {
             matching.reverse();
@@ -751,46 +774,6 @@ impl State {
         yes("MoveFolder", &format!("<m:Folders><t:Folder><t:FolderId Id=\"{}\" ChangeKey=\"AQAAABYA\"/></t:Folder></m:Folders>", escape(&id)))
     }
 
-    /// `MarkAllItemsAsRead`, which Exchange 2013 brought.
-    fn read_all(&mut self, operation: &Node) -> Answer {
-        Check::is(operation, MESSAGES, "MarkAllItemsAsRead", &[])?;
-        let asked = self.versions.last().and_then(|v| Version::ALL.iter().find(|known| known.as_str() == v.as_str()));
-        if self.exchange2010 || !asked.is_some_and(|v| v.has_preview()) {
-            return Err(invalid("MarkAllItemsAsRead is not in the schema of this version"));
-        }
-        let parts = Check::children(operation, MESSAGES, &["ReadFlag", "SuppressReadReceipts", "FolderIds"])?;
-        let truth = |at: usize, name: &str| {
-            let node = Check::required(operation, parts.get(at).copied().flatten(), name)?;
-            match node.text.trim() {
-                "true" => Ok(true),
-                "false" => Ok(false),
-                _ => Err(invalid(format!("{name} is true or false"))),
-            }
-        };
-        let (read, suppressed) = (truth(0, "ReadFlag")?, truth(1, "SuppressReadReceipts")?);
-        if let Some(code) = self.read_all_refused.clone() {
-            return no("MarkAllItemsAsRead", &code);
-        }
-        let ids = Check::required(operation, parts.get(2).copied().flatten(), "FolderIds")?;
-        let mut answers = String::new();
-        for one in &ids.children {
-            Check::is(one, TYPES, "FolderId", &["Id", "ChangeKey"])?;
-            let id = Check::attribute(one, "Id")?.to_owned();
-            if !self.folders.iter().any(|f| f.id == id) {
-                answers.push_str(&error_message("MarkAllItemsAsRead", "ErrorFolderNotFound"));
-                continue;
-            }
-            for item in self.items.iter_mut().filter(|i| i.folder == id && i.read != read) {
-                item.read = read;
-                if read && !suppressed {
-                    self.receipts_answered.push(item.id.clone());
-                }
-            }
-            answers.push_str(&ok_message("MarkAllItemsAsRead", ""));
-        }
-        Ok((200, "NoError".to_owned(), response("MarkAllItemsAsRead", &answers)))
-    }
-
     fn delete_folder_op(&mut self, operation: &Node) -> Answer {
         Check::is(operation, MESSAGES, "DeleteFolder", &["DeleteType"])?;
         let kind = Check::attribute(operation, "DeleteType")?.to_owned();
@@ -806,13 +789,14 @@ impl State {
         if self.folders.iter().any(|f| f.id == id && !f.distinguished.is_empty()) {
             return no("DeleteFolder", "ErrorDeleteDistinguishedFolder");
         }
-        // (What goes with it unread is answered a "not read" receipt: it may be, as far as the
-        // documents say.)
+        // (What goes with it unread is answered a "not read" receipt when one was asked for: it may
+        // be, as far as the documents say.)
         let under = |folders: &[Folder], f: &str| {
             let above = |id: &String| folders.iter().find(|f| f.id == *id).map(|f| f.parent.clone()).filter(|p| !p.is_empty());
             std::iter::successors(Some(f.to_owned()), above).take(folders.len().saturating_add(1)).any(|up| up == id)
         };
-        let unread: Vec<String> = self.items.iter().filter(|i| !i.read && under(&self.folders, &i.folder)).map(|i| i.id.clone()).collect();
+        let unread: Vec<String> =
+            self.items.iter().filter(|i| !i.read && i.read_receipt && under(&self.folders, &i.folder)).map(|i| i.id.clone()).collect();
         self.receipts_answered.extend(unread);
         if !self.delete_folder(&id) {
             return no("DeleteFolder", "ErrorFolderNotFound");

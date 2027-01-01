@@ -99,8 +99,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
 - **A read receipt a sender asks for is never sent.** MailCraft answers no
   `Disposition-Notification-To`, and tells an Exchange server, which would answer it by itself, not
   to: `soap::envelope` (`crates/ews/src/soap.rs`) puts `SuppressReadReceipts` on every request that
-  sets the read mark or deletes an item, and a folder is deleted only once everything in it has been
-  marked read that way (`MarkAllItemsAsRead`), as `DeleteFolder` has nowhere to say it. An Exchange server older than Exchange 2013 SP1 may not
+  sets the read mark or deletes an item, and a folder is deleted only once the unread messages in it whose
+  senders asked for a receipt have been marked read that way (`Run::silence`), as `DeleteFolder` has nowhere to
+  say it; they are marked unread again when the folder stays, and a folder whose messages can't be asked about stays. An Exchange server older than Exchange 2013 SP1 may not
   understand that, and may then answer when its organisation lets it (PRIVACY.md says so).
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
@@ -310,8 +311,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   account's aliases and a shared mailbox's too, and every other address an account's server says
   it takes mail at: below) for a failed check and, unless the account's own server vouches that it
   came from there (DMARC or the domain's own signature passed, or Exchange Online calls it
-  internal) or a folder of sent mail has the same message (its Message-ID, its address and its very
-  words; the Message-ID alone is known to whoever got it), for its links: anybody can write such an
+  internal) or this program had a server take the same message to be sent (`Message::went_from_here`: its
+  Message-ID, its address and its very words; the Message-ID alone is known to whoever got it, and what lies
+  in Sent Items may have been filed, copied or imported there), for its links: anybody can write such an
   address on a message. A server that writes no verdict vouches for nothing, and a missing
   `Received` line proves nothing, so such mail is checked.
   An alias's domain is the organisation's too, unless it is a public mail provider's, so a
