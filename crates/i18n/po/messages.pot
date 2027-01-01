@@ -204,7 +204,7 @@ msgid "(no recipients)"
 msgstr ""
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr ""
 
@@ -1646,6 +1646,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/check_names.rs
 msgid "All names are checked"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "All of it is mine"
 msgstr ""
 
 #. interface
@@ -9293,6 +9298,11 @@ msgid "Look Again"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Look at it…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr ""
@@ -9423,7 +9433,7 @@ msgid "Made by its contributors:"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr ""
 
@@ -10312,6 +10322,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Messages to download per folder"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Messages waiting to be sent"
 msgstr ""
 
 #. name
@@ -15094,6 +15109,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
 msgid "Rules on the server, which act on mail from then on"
 msgstr ""
 
@@ -17438,6 +17458,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
 msgstr ""
 
 #. interface
@@ -20525,6 +20555,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "The signatures in it are the file's."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
 msgstr ""
@@ -23178,6 +23213,11 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "What you wrote has been cleared from this window."
 msgstr ""
@@ -23332,6 +23372,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/security.rs
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "With the note: {note}"
 msgstr ""
 
 #. interface
@@ -23678,6 +23723,11 @@ msgstr ""
 #. interface, what a command says
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Your Mailbox Was Changed Elsewhere"
 msgstr ""
 
 #. command label
@@ -24621,6 +24671,31 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "another importance"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "another place"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "another text"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "another time"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "another title"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "arrived {date}"
 msgstr ""
@@ -24684,6 +24759,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "category is {words}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "changed"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
 msgstr ""
 
 #. what a command says
@@ -24814,6 +24899,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "deleted"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 msgid "discard"
 msgstr ""
@@ -24908,6 +24998,16 @@ msgstr ""
 msgid "flag it for tomorrow"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "flagged"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "flagged if nobody replies"
+msgstr ""
+
 #. folder name
 #: crates/model/src/mailbox.rs
 msgctxt "folder"
@@ -24974,6 +25074,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "for the mail of {account}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "forwarded to more people"
 msgstr ""
 
 #. interface
@@ -25049,6 +25154,16 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/import_pst.rs
 msgid "importing a .pst file isn't supported in the browser yet"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "in another Gmail category"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "in another place among the rules"
 msgstr ""
 
 #. interface
@@ -25291,14 +25406,29 @@ msgstr ""
 msgid "its address is on this computer or a private network"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "its answered mark"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "its flag cleared"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 msgid "its folder couldn't be made"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "its forwarded mark"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -25334,6 +25464,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "mark it as read"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "marked as read"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "marked as unread"
 msgstr ""
 
 #. what a command says
@@ -25399,6 +25539,16 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "moved"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "moved back when its time comes"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "my address is in Cc"
 msgstr ""
@@ -25441,6 +25591,11 @@ msgstr ""
 #. name
 #: crates/engine/src/agent.rs
 msgid "never"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "new"
 msgstr ""
 
 #. what a command says
@@ -25551,11 +25706,6 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs
 msgid "no calendar with id {id}"
-msgstr ""
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-msgid "no change from a mailbox file waits"
 msgstr ""
 
 #. what a command says
@@ -25788,6 +25938,11 @@ msgstr ""
 msgid "not stated"
 msgstr ""
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+msgid "nothing from a mailbox file waits"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 msgid "nothing is selected in the message"
@@ -25926,6 +26081,16 @@ msgstr ""
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "organizer"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "other categories"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "other people"
 msgstr ""
 
 #. why a command can't run
@@ -26248,6 +26413,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "subject or body contains {words}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "switched off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "switched on"
 msgstr ""
 
 #. what a command says
@@ -26988,6 +27163,26 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "the mailbox wasn't opened"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "the meeting is accepted"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "the meeting is accepted as tentative"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "the meeting is cancelled"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "the meeting is declined"
 msgstr ""
 
 #. what a command says
@@ -28643,7 +28838,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
-msgid "{item} (deleted)"
+msgid "{item} - {account}"
 msgstr ""
 
 #. interface

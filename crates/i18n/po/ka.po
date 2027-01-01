@@ -245,7 +245,7 @@ msgid "(no recipients)"
 msgstr "(მიმღების გარეშე)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(უთემო)"
@@ -1985,6 +1985,12 @@ msgstr "ამ ტელეფონზე შენახული მთელ
 #, fuzzy
 msgid "All names are checked"
 msgstr "ყველა სახელი შემოწმებულია"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "ყველაფერი ჩემია"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -11204,6 +11210,12 @@ msgid "Look Again"
 msgstr "ხელახლა ძებნა"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "ნახვა…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
@@ -11360,7 +11372,7 @@ msgid "Made by its contributors:"
 msgstr "შექმნეს მისმა მონაწილეებმა:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "შექმნილია სხვა პროგრამაში ან ვებში, ნაწილებით, რომლებსაც MailCraft ვერ აჩვენებს"
@@ -12434,6 +12446,12 @@ msgstr "წერილები ღია ფონზე"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "ჩამოსატვირთი წერილები თითო საქაღალდეზე"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "გაგზავნის მომლოდინე წერილები"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -18212,6 +18230,12 @@ msgstr "წესები იმ დროიდან, როცა წეს�
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "წესები სერვერზე, რომლებიც ირთვება, გადადის ან იშლება"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "წესები სერვერზე, რომლებიც ამის შემდეგ მოქმედებს ფოსტაზე"
 
@@ -21046,6 +21070,18 @@ msgstr "ამ შეხვედრას სხვა ვინმე აწ�
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "რაღაც ვერ გავიდა ან ისე არ მივიდა, როგორც გაიგზავნა. ქვემოთ მოცემული ნაბიჯები გეტყვით, რა."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "თქვენი საფოსტო ყუთის ფაილში სხვა რამემ ჩაწერა მას შემდეგ, რაც MailCraft-მა ის აქ ბოლოს შეინახა. რაც მასში ელოდება, არ იგზავნება და მისი წესები გამორთულია, სანამ არ ნახავთ."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "თქვენი საფოსტო ყუთის ფაილში სხვა რამემ ჩაწერა მას შემდეგ, რაც MailCraft-მა ის აქ ბოლოს შეინახა: MailCraft-მა სხვა კომპიუტერზე, წინა ვერსიამ ან სხვა პროგრამამ. ეს ყველაფერი მას შემდეგ ელოდება. თქვით, რომ თქვენია, მხოლოდ თუ ყველაფერს იცნობთ."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -24747,6 +24783,12 @@ msgstr[0] "{n} წერილის ხელმოწერის შემო
 msgstr[1] "{n} წერილის ხელმოწერების შემოწმება შეუძლებელია: ამ საფოსტო ყუთში არ არის ადგილი იმისთვის, რაც ამას სჭირდება."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "მასში არსებული ხელმოწერები ფაილისაა."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -27945,6 +27987,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "რასაც ხედავთ, ის არ არის ხელმოწერილი: სიფრთხილით მოეკიდეთ."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "რასაც ამ ანგარიშებიდან წერთ, ამ ადამიანებთანაც მიდის, თუ მათ არ მოხსნით: {people}."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -28133,6 +28181,12 @@ msgstr "Windows-ის სერტიფიკატების საცა�
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "შენიშვნით: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -28553,6 +28607,12 @@ msgstr "თქვენ ეს შეხვედრა პირობითა
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "ოფლაინ მუშაობთ. დასაკავშირებლად გამორთეთ „ოფლაინ მუშაობა“ (გაგზავნა / მიღება)."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "თქვენი საფოსტო ყუთი სხვაგან შეიცვალა"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -29680,6 +29740,36 @@ msgstr[0] "და კიდევ {n}, ახლა არ შერწყმუ
 msgstr[1] "და კიდევ {n}, ახლა არ შერწყმულა"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "სხვა მნიშვნელობა"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "სხვა ადგილი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "სხვა ტექსტი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "სხვა დრო"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "სხვა სათაური"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -29757,6 +29847,18 @@ msgstr "კატეგორიის მინიჭება: {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "კატეგორია არის {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "შეცვლილი"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "საფოსტო ყუთის ფაილთან ერთად მოსული ცვლილებები ჯერ კიდევ გელოდებათ: ჯერ გაგზავნეთ ან გააუქმეთ ისინი"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -29911,6 +30013,12 @@ msgstr[0] "საქაღალდე {folder}-ისა და მასში
 msgstr[1] "საქაღალდე {folder}-ისა და მასში არსებული {n} წერილის წაშლა და Exchange-ისთვის აღდგენადი წაშლის მოთხოვნა"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "წაშლილი"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -30024,6 +30132,18 @@ msgstr "დროშის დასმა დღევანდელი ვა
 msgid "flag it for tomorrow"
 msgstr "დროშის დასმა ხვალინდელი ვადით"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "დროშით მონიშნული"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "დროშით მონიშნული, თუ არავინ უპასუხებს"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -30103,6 +30223,12 @@ msgstr "საქაღალდეები ზედმეტად ღრმ�
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "ანგარიშის {account} ფოსტისთვის"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "გადაგზავნილი სხვა ადამიანებთანაც"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30193,6 +30319,18 @@ msgstr "იმპორტირებულია"
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr ".pst ფაილის იმპორტი ბრაუზერში ჯერ არ არის მხარდაჭერილი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "Gmail-ის სხვა კატეგორიაში"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "სხვა ადგილას წესებს შორის"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -30482,6 +30620,12 @@ msgstr "მისი ანგარიში"
 msgid "its address is on this computer or a private network"
 msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "პასუხის ნიშანი"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30489,10 +30633,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "მის ბარათში არის ფოტო ან სხვა რამ, რისი გადატანაც სხვა ტიპის სერვერზე შეუძლებელია და დაიკარგებოდა"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "დროშა მოხსნილი"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "მისი საქაღალდე ვერ შეიქმნა"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "გადაგზავნის ნიშანი"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30535,6 +30691,18 @@ msgstr "დაბალი"
 #, fuzzy
 msgid "mark it as read"
 msgstr "წაკითხულად მონიშვნა"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "წაკითხულად მონიშნული"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "წაუკითხავად მონიშნული"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -30611,6 +30779,18 @@ msgstr[0] "საქაღალდე {folder}-ისა და მასში
 msgstr[1] "საქაღალდე {folder}-ისა და მასში არსებული {n} წერილის წაშლილებში გადატანა"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "გადატანილი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "დროის დადგომისას უკან დაბრუნებული"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30663,6 +30843,12 @@ msgstr "ზედმეტად ღრმად არის ჩალაგე
 #, fuzzy
 msgid "never"
 msgstr "არასდროს"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "ახალი"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30795,12 +30981,6 @@ msgstr "მისამართით არცერთი კალენდ�
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "კალენდარი id-ით {id} არ არსებობს"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "საფოსტო ყუთის ფაილიდან ცვლილება არ ელოდება"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -31078,6 +31258,12 @@ msgstr "არ გაიგზავნა: {why}. გაგზავნეთ �
 msgid "not stated"
 msgstr "მითითებული არ არის"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "საფოსტო ყუთის ფაილიდან არაფერი ელოდება"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -31245,6 +31431,18 @@ msgstr "ან"
 #, fuzzy
 msgid "organizer"
 msgstr "ორგანიზატორი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "სხვა კატეგორიები"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "სხვა ადამიანები"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31630,6 +31828,18 @@ msgstr "თემა შეიცავს {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "თემა ან ტექსტი შეიცავს {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "გამორთული"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "ჩართული"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -32518,6 +32728,30 @@ msgstr "საქაღალდის კითხვისას საფო�
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "საფოსტო ყუთი არ გაიხსნა"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "შეხვედრა მიღებულია"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "შეხვედრა პირობითად მიღებულია"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "შეხვედრა გაუქმებულია"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "შეხვედრა უარყოფილია"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34500,8 +34734,8 @@ msgstr "{h} სთ {m} წთ"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (წაშლილია)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -36744,6 +36978,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "საფოსტო ყუთის ფაილიდან ცვლილება არ ელოდება"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (წაშლილია)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."

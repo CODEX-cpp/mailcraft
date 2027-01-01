@@ -248,7 +248,7 @@ msgid "(no recipients)"
 msgstr "(nincs címzett)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(nincs tárgy)"
@@ -1986,6 +1986,12 @@ msgstr "A telefonon tárolt összes levél és fiók el lesz távolítva, minden
 #, fuzzy
 msgid "All names are checked"
 msgstr "Minden név ellenőrizve"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "Mind az enyém"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -11185,6 +11191,12 @@ msgid "Look Again"
 msgstr "Nézd meg újra!"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "Megnézem…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
@@ -11341,7 +11353,7 @@ msgid "Made by its contributors:"
 msgstr "A hozzászólók készítik:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Készült egy másik program vagy a weben, alkatrészek MailCraft nem mutat"
@@ -12415,6 +12427,12 @@ msgstr "Üzenetek a fény háttérben"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Letöltendő üzenetek száma mappánként"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "Küldésre váró üzenetek"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -18183,6 +18201,12 @@ msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "Szabályok a kiszolgálón, amelyek kikapcsolnak, átkerülnek vagy törlődnek"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "Szabályok a kiszolgálón, amelyek onnantól hatnak a levelekre"
 
@@ -21013,6 +21037,18 @@ msgstr "Valaki más szervezi ezt a találkozót: a naptárban marad, és meghív
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "Valami nem ment át, vagy nem érkezett meg, ahogy elküldték. Az alábbi lépések azt mondják, hogy mit."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "Valami más írt a postafiókfájljába, mióta a MailCraft itt utoljára mentette. Ami benne vár, nem megy el, és a szabályai ki vannak kapcsolva, amíg meg nem nézte."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "Valami más írt a postafiókfájljába, mióta a MailCraft itt utoljára mentette: a MailCraft egy másik számítógépen, egy korábbi verzió vagy egy másik program. Mindez azóta vár. Csak akkor mondja, hogy az Öné, ha mindet felismeri."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -24715,6 +24751,12 @@ msgstr[0] "{n} üzenet aláírása nem ellenőrizhető: ebben a postafiókban ni
 msgstr[1] "{n} üzenet aláírása nem ellenőrizhető: ebben a postafiókban nincs hely ahhoz, ami ehhez kell."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "A benne lévő aláírások a fájlból származnak."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -27911,6 +27953,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "Amit látsz, az nem az, amit aláírtak: óvatosan bánj vele."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "Amit ezekből a fiókokból ír, ezekhez a személyekhez is eljut, hacsak nem veszi le őket: {people}."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -28097,6 +28145,12 @@ msgstr "Ablakok tanúsítványboltja"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "A Windows a tanúsítvány-boltban tartja a tanúsítványt és a privát kulcsát, és még a MailCraft használata előtt kéri Önt."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "A megjegyzéssel: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -28513,6 +28567,12 @@ msgstr "Feltételesen elfogadta ezt az értekezletet."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Kapcsold ki a munka offline (Küld / Fogadja) kapcsolódni."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "A postafiókja máshol megváltozott"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -29640,6 +29700,36 @@ msgstr[0] "és még {n}, amelyek most nem lesznek egyesítve"
 msgstr[1] "és még {n}, amelyek most nem lesznek egyesítve"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "más fontosság"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "más hely"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "más szöveg"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "más időpont"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "más cím"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -29717,6 +29807,18 @@ msgstr "besorolás: {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "a kategória: {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "módosítva"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "a postafiókfájllal érkezett módosítások még Önre várnak: előbb küldje el vagy vesse el őket"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -29871,6 +29973,12 @@ msgstr[0] "a(z) {folder} mappa és a benne lévő {n} üzenet törlése, helyre�
 msgstr[1] "a(z) {folder} mappa és a benne lévő {n} üzenet törlése, helyreállítható törlés kérése az Exchange-től"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "törölve"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -29984,6 +30092,18 @@ msgstr "megjelölés mára"
 msgid "flag it for tomorrow"
 msgstr "megjelölés holnapra"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "megjelölve"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "megjelölve, ha senki nem válaszol"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -30063,6 +30183,12 @@ msgstr "A mappák túl mélyen vannak fészkelve."
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "{account} leveleire"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "további személyeknek továbbítva"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30153,6 +30279,18 @@ msgstr "import"
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr "a .pst fájl importálása még nem támogatott a böngészőben"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "másik Gmail-kategóriában"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "más helyen a szabályok között"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -30442,6 +30580,12 @@ msgstr "a saját fiókja"
 msgid "its address is on this computer or a private network"
 msgstr "a címe ezen a számítógépen vagy egy magánhálózaton van"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "a megválaszolt jelzése"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30449,10 +30593,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "a kártyáján fénykép van, vagy más olyasmi, ami nem helyezhető át másfajta kiszolgálóra, és elveszne"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "a jelölése törölve"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "a mappáját nem sikerült létrehozni"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "a továbbított jelzése"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30495,6 +30651,18 @@ msgstr "alacsony"
 #, fuzzy
 msgid "mark it as read"
 msgstr "olvasottnak jelölés"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "olvasottként megjelölve"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "olvasatlanként megjelölve"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -30571,6 +30739,18 @@ msgstr[0] "a(z) {folder} mappa és a benne lévő {n} üzenet áthelyezése a T�
 msgstr[1] "a(z) {folder} mappa és a benne lévő {n} üzenet áthelyezése a Törölt elemek közé"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "áthelyezve"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "visszahelyezve, amikor eljön az ideje"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30623,6 +30803,12 @@ msgstr "túl mélyen beágyazva"
 #, fuzzy
 msgid "never"
 msgstr "Soha"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "új"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30755,12 +30941,6 @@ msgstr "cím szerint nem nyitottak meg naptárt"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "nincs ilyen azonosítójú naptár: {id}"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "nem vár postafiókfájlból származó módosítás"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -31038,6 +31218,12 @@ msgstr "nem küldte el: {why}. Küldje a \"confirmed\": true értékkel, hogy mi
 msgid "not stated"
 msgstr "nincs megadva"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "semmi sem vár postafiókfájlból"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -31205,6 +31391,18 @@ msgstr "vagy"
 #, fuzzy
 msgid "organizer"
 msgstr "szervező"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "más kategóriák"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "más személyek"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31590,6 +31788,18 @@ msgstr "a tárgy tartalmazza: {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "a tárgy vagy a szöveg tartalmazza: {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "kikapcsolva"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "bekapcsolva"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -32478,6 +32688,30 @@ msgstr "a postaládát a mappa olvasása közben másik fájlba helyezték át, 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "a postafiók nem nyílt meg"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "a találkozó elfogadva"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "a találkozó feltételesen elfogadva"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "a találkozó lemondva"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "a találkozó elutasítva"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34460,8 +34694,8 @@ msgstr "{h} óra {m} perc"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (törölve)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -36704,6 +36938,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "nem vár postafiókfájlból származó módosítás"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (törölve)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."

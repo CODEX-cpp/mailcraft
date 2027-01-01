@@ -236,7 +236,7 @@ msgid "(no recipients)"
 msgstr "(keine Empfänger)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr "(kein Betreff)"
 
@@ -1916,6 +1916,12 @@ msgstr "Alle auf diesem Telefon gespeicherten E-Mails und Konten werden samt all
 #, fuzzy
 msgid "All names are checked"
 msgstr "Alle Namen sind überprüft"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "Alles davon ist von mir"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -10680,6 +10686,12 @@ msgid "Look Again"
 msgstr "Erneut suchen"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "Ansehen…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Sehen Sie sich das Zertifikat an, das der Server gerade anzeigt. Während Sie sich entscheiden, wird keine Anmeldung vorgenommen."
@@ -10829,7 +10841,7 @@ msgid "Made by its contributors:"
 msgstr "Erstellt von seinen Mitwirkenden:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "In einem anderen Programm oder im Web erstellt, mit Teilen, die MailCraft nicht anzeigen kann"
@@ -11850,6 +11862,12 @@ msgstr "Nachrichten auf hellem Hintergrund"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Herunterzuladende Nachrichten pro Ordner"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "Nachrichten, die auf das Senden warten"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -17351,6 +17369,12 @@ msgstr "Regeln aus der Zeit, bevor eine Regel für ein Konto galt. Sie werden au
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "Regeln auf dem Server, die ausgeschaltet, verschoben oder gelöscht werden"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "Regeln auf dem Server, die ab dann auf E-Mails wirken"
 
@@ -20088,6 +20112,18 @@ msgstr "Diese Besprechung organisiert jemand anderes: Sie bleibt in dem Kalender
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "Etwas ist nicht durchgegangen oder nicht so angekommen, wie es gesendet wurde. Die Schritte unten zeigen, was."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "Etwas anderes hat in Ihre Postfachdatei geschrieben, seit MailCraft sie hier zuletzt gespeichert hat. Was darin wartet, wird nicht gesendet, und ihre Regeln sind aus, bis Sie nachgesehen haben."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "Etwas anderes hat in Ihre Postfachdatei geschrieben, seit MailCraft sie hier zuletzt gespeichert hat: MailCraft auf einem anderen Computer, eine frühere Version oder ein anderes Programm. All dies wartet seitdem. Sagen Sie nur, dass es von Ihnen ist, wenn Sie alles davon kennen."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -23615,6 +23651,12 @@ msgstr[0] "Die Signatur von {n} Nachricht kann nicht geprüft werden: In diesem 
 msgstr[1] "Die Signaturen von {n} Nachrichten können nicht geprüft werden: In diesem Postfach ist kein Platz für das, was dazu nötig ist."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "Die Signaturen darin stammen aus der Datei."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
 msgstr "Der öffentliche Schlüssel (das Zertifikat) des Unterzeichners ist weder in der Nachricht enthalten noch auf diesem Computer gespeichert."
@@ -26696,6 +26738,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "Was Sie sehen, ist nicht das, was signiert wurde: Seien Sie vorsichtig damit."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "Was Sie von diesen Konten schreiben, geht auch an diese Personen, sofern Sie sie nicht entfernen: {people}."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "What you wrote has been cleared from this window."
 msgstr "Ihre Eingabe wurde aus diesem Fenster gelöscht."
@@ -26872,6 +26920,12 @@ msgstr "Windows-Zertifikatspeicher"
 #: crates/ui-egui/src/security.rs
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows speichert das Zertifikat und seinen privaten Schlüssel in Ihrem Zertifikatspeicher und fragt Sie, bevor MailCraft ihn verwendet."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "Mit der Notiz: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -27276,6 +27330,12 @@ msgstr "Sie haben diese Besprechung mit Vorbehalt zugesagt."
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Sie arbeiten offline. Deaktivieren Sie „Offline arbeiten“ (Senden/Empfangen), um eine Verbindung herzustellen."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "Ihr Postfach wurde anderswo geändert"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -28354,6 +28414,36 @@ msgstr[0] "und {n} weitere Person, jetzt nicht zusammengeführt"
 msgstr[1] "und {n} weitere Personen, jetzt nicht zusammengeführt"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "andere Wichtigkeit"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "anderer Ort"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "anderer Text"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "andere Zeit"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "anderer Titel"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -28428,6 +28518,18 @@ msgstr "als {category} kategorisieren"
 #, fuzzy
 msgid "category is {words}"
 msgstr "die Kategorie ist {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "geändert"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "Änderungen, die mit der Postfachdatei kamen, warten noch auf Sie: Senden oder verwerfen Sie sie zuerst"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -28581,6 +28683,12 @@ msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht löschen u
 msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "gelöscht"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -28694,6 +28802,18 @@ msgstr "für heute kennzeichnen"
 msgid "flag it for tomorrow"
 msgstr "für morgen kennzeichnen"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "gekennzeichnet"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "gekennzeichnet, wenn niemand antwortet"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -28770,6 +28890,12 @@ msgstr "Ordner sind zu tief verschachtelt"
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "für die Mail von {account}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "an weitere Personen weitergeleitet"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28853,6 +28979,18 @@ msgstr "importiert"
 #: crates/engine/src/import_pst.rs
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr "Der Import von PST-Dateien wird im Browser noch nicht unterstützt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "in einer anderen Gmail-Kategorie"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "an anderer Stelle unter den Regeln"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -29131,6 +29269,12 @@ msgstr "sein Konto"
 msgid "its address is on this computer or a private network"
 msgstr "seine Adresse liegt auf diesem Computer oder in einem privaten Netzwerk"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "ihr Beantwortet-Zeichen"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -29138,10 +29282,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "seine Karte enthält ein Foto oder etwas anderes, das nicht auf eine andere Art von Server verschoben werden kann und verloren ginge"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "Kennzeichnung entfernt"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "der Ordner dafür konnte nicht angelegt werden"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "ihr Weitergeleitet-Zeichen"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -29183,6 +29339,18 @@ msgstr "niedrig"
 #, fuzzy
 msgid "mark it as read"
 msgstr "als gelesen markieren"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "als gelesen markiert"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "als ungelesen markiert"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -29253,6 +29421,18 @@ msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht nach „Ge
 msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten nach „Gelöschte Elemente“ verschieben"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "verschoben"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "zurückverschoben, wenn es so weit ist"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -29302,6 +29482,12 @@ msgstr "zu tief verschachtelt"
 #: crates/engine/src/agent.rs
 msgid "never"
 msgstr "niemals"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "neu"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -29426,12 +29612,6 @@ msgstr "es wurde kein Kalender über eine Adresse geöffnet"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "kein Kalender mit der ID {id}"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "keine Änderung aus einer Postfachdatei wartet"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -29700,6 +29880,12 @@ msgstr "nicht gesendet: {why}. Senden Sie mit \"confirmed\": true, um sie trotzd
 msgid "not stated"
 msgstr "nicht angegeben"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "nichts aus einer Postfachdatei wartet"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -29861,6 +30047,18 @@ msgstr "oder"
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "organizer"
 msgstr "Organisator"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "andere Kategorien"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "andere Personen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30241,6 +30439,18 @@ msgstr "der Betreff enthält {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "der Betreff oder der Text enthält {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "ausgeschaltet"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "eingeschaltet"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -31095,6 +31305,30 @@ msgstr "das Postfach wurde in eine andere Datei verschoben, während der Ordner 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "das Postfach wurde nicht geöffnet"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "die Besprechung wird zugesagt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "die Besprechung wird mit Vorbehalt zugesagt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "die Besprechung wird abgesagt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "die Besprechung wird abgelehnt"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -33009,8 +33243,8 @@ msgstr "{h} Std. {m} Min."
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (gelöscht)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -35167,6 +35401,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "keine Änderung aus einer Postfachdatei wartet"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (gelöscht)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."

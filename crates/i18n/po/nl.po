@@ -244,7 +244,7 @@ msgid "(no recipients)"
 msgstr "(geen ontvangers)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(geen onderwerp)"
@@ -1953,6 +1953,12 @@ msgstr "Alle e-mail en alle accounts die op deze telefoon staan, worden verwijde
 #, fuzzy
 msgid "All names are checked"
 msgstr "Alle namen zijn gecontroleerd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "Alles is van mij"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -10881,6 +10887,12 @@ msgid "Look Again"
 msgstr "Opnieuw zoeken"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "Bekijken…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
@@ -11035,7 +11047,7 @@ msgid "Made by its contributors:"
 msgstr "Gemaakt door de bijdragers:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Gemaakt in een ander programma of op het web, met onderdelen die MailCraft niet kan tonen"
@@ -12082,6 +12094,12 @@ msgstr "Berichten op een lichte achtergrond"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Berichten om per map te downloaden"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "Berichten die wachten op verzending"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -17713,6 +17731,12 @@ msgstr "Regels van voordat een regel voor één account was. Ze gelden voor de m
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "Regels op de server die worden uitgeschakeld, verplaatst of verwijderd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "Regels op de server, die vanaf dan op e-mail werken"
 
@@ -20474,6 +20498,18 @@ msgstr "Iemand anders organiseert deze vergadering: deze blijft in de agenda waa
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "Er is iets niet doorgekomen, of niet aangekomen zoals het is verzonden. De stappen hieronder geven aan wat."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "Iets anders heeft in uw postvakbestand geschreven sinds MailCraft het hier voor het laatst opsloeg. Wat erin wacht, wordt niet verzonden, en de regels ervan staan uit, tot u hebt gekeken."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "Iets anders heeft in uw postvakbestand geschreven sinds MailCraft het hier voor het laatst opsloeg: MailCraft op een andere computer, een eerdere versie of een ander programma. Dit alles wacht sindsdien. Zeg alleen dat het van u is als u alles ervan kent."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -24150,6 +24186,12 @@ msgstr[0] "De ondertekening van {n} bericht kan niet worden gecontroleerd: dit p
 msgstr[1] "De ondertekeningen van {n} berichten kunnen niet worden gecontroleerd: dit postvak heeft geen ruimte voor wat daarvoor nodig is."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "De handtekeningen erin zijn die van het bestand."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -27314,6 +27356,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "Wat u ziet, is niet wat werd ondertekend: ga er voorzichtig mee om."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "Wat u vanuit deze accounts schrijft, gaat ook naar deze personen, tenzij u ze weghaalt: {people}."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -27497,6 +27545,12 @@ msgstr "Windows-certificaatopslag"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows bewaart het certificaat en de privésleutel ervan in uw certificaatopslag en vraagt u om toestemming voordat MailCraft het gebruikt."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "Met de notitie: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -27906,6 +27960,12 @@ msgstr "U hebt deze vergadering voorlopig geaccepteerd."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "U werkt offline. Schakel Offline werken uit (Verzenden/ontvangen) om verbinding te maken."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "Uw postvak is elders gewijzigd"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -29026,6 +29086,36 @@ msgstr[0] "en nog {n}, nu niet samengevoegd"
 msgstr[1] "en nog {n}, nu niet samengevoegd"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "een andere urgentie"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "een andere plaats"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "een andere tekst"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "een andere tijd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "een andere titel"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -29103,6 +29193,18 @@ msgstr "indelen als {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "de categorie is {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "gewijzigd"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "wijzigingen die met het postvakbestand meekwamen, wachten nog op u: verzend of verwerp ze eerst"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -29257,6 +29359,12 @@ msgstr[0] "de map {folder} en het {n} bericht erin verwijderen en Exchange om ee
 msgstr[1] "de map {folder} en de {n} berichten erin verwijderen en Exchange om een herstelbare verwijdering vragen"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "verwijderd"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -29370,6 +29478,18 @@ msgstr "markeren voor vandaag"
 msgid "flag it for tomorrow"
 msgstr "markeren voor morgen"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "gemarkeerd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "gemarkeerd als niemand antwoordt"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -29448,6 +29568,12 @@ msgstr "mappen zijn te diep genest"
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "voor de mail van {account}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "doorgestuurd naar meer personen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29538,6 +29664,18 @@ msgstr "geïmporteerd"
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr "een .pst-bestand importeren wordt in de browser nog niet ondersteund"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "in een andere Gmail-categorie"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "op een andere plaats tussen de regels"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -29826,6 +29964,12 @@ msgstr "het eigen account"
 msgid "its address is on this computer or a private network"
 msgstr "het adres ervan ligt op deze computer of in een privénetwerk"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "het teken dat het beantwoord is"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -29833,10 +29977,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "de kaart bevat een foto, of iets anders dat niet naar een ander soort server kan worden verplaatst en verloren zou gaan"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "de markering gewist"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "de map ervoor kon niet worden gemaakt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "het teken dat het doorgestuurd is"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -29879,6 +30035,18 @@ msgstr "laag"
 #, fuzzy
 msgid "mark it as read"
 msgstr "als gelezen markeren"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "gemarkeerd als gelezen"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "gemarkeerd als ongelezen"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -29955,6 +30123,18 @@ msgstr[0] "de map {folder} en het {n} bericht erin naar Verwijderde items verpla
 msgstr[1] "de map {folder} en de {n} berichten erin naar Verwijderde items verplaatsen"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "verplaatst"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "teruggezet wanneer het zover is"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30007,6 +30187,12 @@ msgstr "te diep genest"
 #, fuzzy
 msgid "never"
 msgstr "nooit"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "nieuw"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30139,12 +30325,6 @@ msgstr "geen agenda is op adres geopend"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "geen agenda met id {id}"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "er wacht geen wijziging uit een postvakbestand"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -30422,6 +30602,12 @@ msgstr "niet verzonden: {why}. Verzend met \"confirmed\": true om het toch te ve
 msgid "not stated"
 msgstr "niet vermeld"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "er wacht niets uit een postvakbestand"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -30589,6 +30775,18 @@ msgstr "of"
 #, fuzzy
 msgid "organizer"
 msgstr "organisator"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "andere categorieën"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "andere personen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30974,6 +31172,18 @@ msgstr "het onderwerp bevat {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "het onderwerp of de tekst bevat {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "uitgeschakeld"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "ingeschakeld"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -31859,6 +32069,30 @@ msgstr "het postvak is naar een ander bestand verplaatst terwijl de map werd gel
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "de mailbox is niet geopend"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "de vergadering wordt geaccepteerd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "de vergadering wordt voorlopig geaccepteerd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "de vergadering wordt geannuleerd"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "de vergadering wordt geweigerd"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -33833,8 +34067,8 @@ msgstr "{h} u {m} min"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (verwijderd)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -36076,6 +36310,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "er wacht geen wijziging uit een postvakbestand"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (verwijderd)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."

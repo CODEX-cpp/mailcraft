@@ -247,7 +247,7 @@ msgid "(no recipients)"
 msgstr "(受信者なし)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(件名なし)"
@@ -1981,6 +1981,12 @@ msgstr "このスマートフォンに保存されているすべてのメール
 #, fuzzy
 msgid "All names are checked"
 msgstr "すべての名前を確認しました"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "すべて自分のものです"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -11181,6 +11187,12 @@ msgid "Look Again"
 msgstr "再確認"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "確認する…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
@@ -11337,7 +11349,7 @@ msgid "Made by its contributors:"
 msgstr "コントリビューターによって作成:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "別のプログラムまたは Web で作成されたもので、MailCraft で表示できない部分があります"
@@ -12409,6 +12421,12 @@ msgstr "明るい背景のメッセージ"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "フォルダーごとにダウンロードするメッセージ数"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "送信待ちのメッセージ"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -18184,6 +18202,12 @@ msgstr "ルールが 1 つのアカウント用になる前のルールです。
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "オフ、移動、削除されるサーバー上の仕分けルール"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "サーバー上の仕分けルール (以後メールに適用されます)"
 
@@ -21013,6 +21037,18 @@ msgstr "会議の開催者は他の人です: 招待が届いた予定表に残�
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "正常に処理されなかったか、送信したとおりに届かなかったものがあります。詳細は以下の手順を参照してください。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "MailCraft がここで最後に保存した後、ほかの何かがメールボックス ファイルに書き込みました。確認するまで、待機中のものは送信されず、ルールはオフです。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "MailCraft がここで最後に保存した後、ほかの何か (別のコンピューターの MailCraft、以前のバージョン、または別のプログラム) がメールボックス ファイルに書き込みました。以下はすべてそれ以来待機しています。すべてに覚えがある場合にのみ、自分のものとしてください。"
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -24701,6 +24737,12 @@ msgid_plural "The signatures of {n} messages can't be checked: this mailbox has 
 msgstr[0] "{n} 件のメッセージの署名は検証できません。このメールボックスには、検証に必要なデータを保存する空きがありません。"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "中の署名はこのファイルのものです。"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -27881,6 +27923,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "表示されている内容は、署名されたものと異なります。ご注意ください。"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "これらのアカウントから書いたメールは、外さない限り次の人にも送られます: {people}"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -28067,6 +28115,12 @@ msgstr "Windows の証明書ストア"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows は証明書と秘密鍵を証明書ストアに保管し、MailCraft が使用する前に確認を求めます。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "メモ: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -28483,6 +28537,12 @@ msgstr "この会議を仮承諾しました。"
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "オフライン作業中です。接続するには、オフライン作業 (送受信) をオフにしてください。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "メールボックスが別の場所で変更されました"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -29606,6 +29666,36 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "他 {n} 件 (現在は統合されていません)"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "重要度の変更"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "場所の変更"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "本文の変更"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "時刻の変更"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "タイトルの変更"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -29683,6 +29773,18 @@ msgstr "{category}に分類する"
 #, fuzzy
 msgid "category is {words}"
 msgstr "分類項目が{words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "変更"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "メールボックス ファイルに含まれていた変更がまだ待機しています。先に送信するか破棄してください"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -29836,6 +29938,12 @@ msgid_plural "delete the folder {folder} and the {n} messages in it and request 
 msgstr[0] "フォルダー {folder} とその中の {n} 件のメッセージを削除し、Exchange に回復可能な削除を要求する"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "削除"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -29949,6 +30057,18 @@ msgstr "フラグを設定する (今日)"
 msgid "flag it for tomorrow"
 msgstr "フラグを設定する (明日)"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "フラグ付き"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "返信がなければフラグ付き"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -30028,6 +30148,12 @@ msgstr "フォルダーの入れ子が深すぎます"
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "{account} のメール用"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "ほかの人にも転送"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30118,6 +30244,18 @@ msgstr "インポート済み"
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr ".pst ファイルのインポートは、ブラウザーではまだサポートされていません"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "別の Gmail カテゴリ"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "ルールの順序の変更"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -30407,6 +30545,12 @@ msgstr "そのアカウント"
 msgid "its address is on this computer or a private network"
 msgstr "そのアドレスはこのコンピューター上またはプライベート ネットワーク上にあります"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "返信済みの印"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30414,10 +30558,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "このカードには写真など、別の種類のサーバーに移動できず失われてしまう情報が含まれています"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "フラグの解除"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "フォルダーを作成できませんでした"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "転送済みの印"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30460,6 +30616,18 @@ msgstr "低"
 #, fuzzy
 msgid "mark it as read"
 msgstr "開封済みにする"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "既読にする"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "未読にする"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -30535,6 +30703,18 @@ msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Ite
 msgstr[0] "フォルダー {folder} とその中の {n} 件のメッセージを削除済みアイテムに移動する"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "移動"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "時間になったら元に戻す"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30587,6 +30767,12 @@ msgstr "階層が深すぎます"
 #, fuzzy
 msgid "never"
 msgstr "なし"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "新規"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30719,12 +30905,6 @@ msgstr "アドレスで開かれた予定表はありません"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "ID {id}の予定表はありません"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "メールボックス ファイルからの変更で待機中のものはありません"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -31002,6 +31182,12 @@ msgstr "送信されませんでした: {why}。そのまま送信するには \
 msgid "not stated"
 msgstr "記載なし"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "メールボックス ファイルから待機しているものはありません"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -31169,6 +31355,18 @@ msgstr "または"
 #, fuzzy
 msgid "organizer"
 msgstr "開催者"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "分類の変更"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "参加者の変更"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31553,6 +31751,18 @@ msgstr "件名に{words}を含む"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "件名または本文に{words}を含む"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "オフ"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "オン"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -32441,6 +32651,30 @@ msgstr "フォルダーの読み取り中にメールボックスが別のファ
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "メールボックスが開かれていません"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "会議を承諾"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "会議を仮承諾"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "会議を取り消し"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "会議を辞退"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34420,8 +34654,8 @@ msgstr "{h} 時間 {m} 分"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (削除済み)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -36497,6 +36731,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "メールボックス ファイルからの変更で待機中のものはありません"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (削除済み)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."

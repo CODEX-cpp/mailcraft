@@ -245,7 +245,7 @@ msgid "(no recipients)"
 msgstr "(brez prejemnikov)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(brez zadeve)"
@@ -1993,6 +1993,12 @@ msgstr "Vsa pošta in vsi računi, shranjeni na tem telefonu, se odstranijo, sku
 #, fuzzy
 msgid "All names are checked"
 msgstr "Vsa imena so preverjena"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "Vse je moje"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -11250,6 +11256,12 @@ msgid "Look Again"
 msgstr "Poglej znova"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "Poglej…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
@@ -11406,7 +11418,7 @@ msgid "Made by its contributors:"
 msgstr "Naredili so ga sodelavci:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Narejeno v drugem programu ali na spletu, z deli, ki jih MailCraft ne more pokazati"
@@ -12484,6 +12496,12 @@ msgstr "Sporočila na svetlem ozadju"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Sporočila za prenos na mapo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "Sporočila, ki čakajo na pošiljanje"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -18268,6 +18286,12 @@ msgstr "Pravila iz časa, preden je pravilo veljalo za en račun. Tečejo na po�
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "Pravila v strežniku, ki se izklopijo, premaknejo ali izbrišejo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Rules on the server, which act on mail from then on"
 msgstr "Pravila v strežniku, ki odtlej delujejo na pošto"
 
@@ -21112,6 +21136,18 @@ msgstr "To srečanje organizira nekdo drug: ostane v koledarju, v katerega je pr
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "Nekaj ni bilo dostavljeno ali ni prispelo tako, kot je bilo poslano. Spodnji koraki povedo, kaj."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+msgstr "V datoteko vašega nabiralnika je pisalo nekaj drugega, odkar jo je MailCraft tu nazadnje shranil. Kar čaka v njej, se ne pošlje, njena pravila pa so izklopljena, dokler ne pogledate."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "V datoteko vašega nabiralnika je pisalo nekaj drugega, odkar jo je MailCraft tu nazadnje shranil: MailCraft v drugem računalniku, starejša različica ali drug program. Vse to od takrat čaka. Recite, da je vaše, le če vse prepoznate."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -24842,6 +24878,12 @@ msgstr[2] "Podpisov {n} sporočil ni mogoče preveriti: v tem poštnem predalu n
 msgstr[3] "Podpisov {n} sporočil ni mogoče preveriti: v tem poštnem predalu ni prostora za to, kar je potrebno."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "Podpisi v njej so iz datoteke."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -28076,6 +28118,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "Kar vidite, ni to, kar je bilo podpisano: ravnajte previdno."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "Kar napišete iz teh računov, gre tudi tem osebam, razen če jih odstranite: {people}."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -28264,6 +28312,12 @@ msgstr "Shramba potrdil sistema Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows hrani potrdilo in njegov zasebni ključ v vaši shrambi potrdil in vas vpraša, preden ga MailCraft uporabi."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "Z opombo: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -28684,6 +28738,12 @@ msgstr "To srečanje je pogojno sprejeto."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Delate brez povezave. Če se želite povezati, izklopite Delo brez povezave (Pošlji/prejmi)."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "Vaš nabiralnik je bil spremenjen drugje"
 
 #. command label
 #: crates/engine/src/cmd/organisation.rs
@@ -29819,6 +29879,36 @@ msgstr[2] "in še {n}, zdaj nezdruženi"
 msgstr[3] "in še {n}, zdaj nezdruženih"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "druga pomembnost"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "drug kraj"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "drugo besedilo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "drug čas"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "drug naslov"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -29896,6 +29986,18 @@ msgstr "razvrsti jo v kategorijo {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "kategorija je {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "spremenjeno"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "spremembe, ki so prišle z datoteko nabiralnika, še čakajo na vas: najprej jih pošljite ali zavrzite"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -30052,6 +30154,12 @@ msgstr[2] "izbrisati mapo {folder} s {n} sporočili in od Exchange zahtevati obn
 msgstr[3] "izbrisati mapo {folder} s {n} sporočili in od Exchange zahtevati obnovljiv izbris"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "izbrisano"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -30165,6 +30273,18 @@ msgstr "označi jo z zastavico za danes"
 msgid "flag it for tomorrow"
 msgstr "označi jo z zastavico za jutri"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "označeno z zastavico"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "označeno z zastavico, če nihče ne odgovori"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -30244,6 +30364,12 @@ msgstr "mape so ugnezdene pregloboko"
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "za pošto računa {account}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "posredovano več osebam"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30334,6 +30460,18 @@ msgstr "uvoženo"
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr "uvoz datoteke .pst v brskalniku še ni podprt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "v drugi kategoriji Gmaila"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "na drugem mestu med pravili"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -30623,6 +30761,12 @@ msgstr "njegov račun"
 msgid "its address is on this computer or a private network"
 msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "oznaka odgovora"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30630,10 +30774,22 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "njegova kartica vsebuje fotografijo ali kaj drugega, česar ni mogoče premakniti na drugo vrsto strežnika in bi se izgubilo"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "zastavica odstranjena"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "njegove mape ni bilo mogoče ustvariti"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "oznaka posredovanja"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30676,6 +30832,18 @@ msgstr "nizka"
 #, fuzzy
 msgid "mark it as read"
 msgstr "označi jo kot prebrano"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "označeno kot prebrano"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "označeno kot neprebrano"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -30754,6 +30922,18 @@ msgstr[2] "premakniti mapo {folder} s {n} sporočili v Izbrisano"
 msgstr[3] "premakniti mapo {folder} s {n} sporočili v Izbrisano"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "premaknjeno"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "premaknjeno nazaj, ko pride čas"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30806,6 +30986,12 @@ msgstr "pregloboko ugnezdeno"
 #, fuzzy
 msgid "never"
 msgstr "nikoli"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "novo"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30938,12 +31124,6 @@ msgstr "noben koledar ni bil odprt po naslovu"
 #, fuzzy
 msgid "no calendar with id {id}"
 msgstr "ni koledarja z identifikatorjem {id}"
-
-#. why a command can't run
-#: crates/engine/src/cmd/from_file.rs
-#, fuzzy
-msgid "no change from a mailbox file waits"
-msgstr "nobena sprememba iz datoteke nabiralnika ne čaka"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
@@ -31221,6 +31401,12 @@ msgstr "ni poslano: {why}. Pošljite z \"confirmed\": true, da se vseeno pošlje
 msgid "not stated"
 msgstr "ni navedeno"
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "nič iz datoteke nabiralnika ne čaka"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -31388,6 +31574,18 @@ msgstr "ali"
 #, fuzzy
 msgid "organizer"
 msgstr "organizator"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "druge kategorije"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "druge osebe"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31775,6 +31973,18 @@ msgstr "zadeva vsebuje {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "zadeva ali telo vsebuje {words}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "izklopljeno"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "vklopljeno"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -32663,6 +32873,30 @@ msgstr "nabiralnik je bil med branjem mape premaknjen v drugo datoteko, zato ni 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštni predal ni bil odprt"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "sestanek se sprejme"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "sestanek se sprejme pogojno"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "sestanek se odpove"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "sestanek se zavrne"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34651,8 +34885,8 @@ msgstr "{h} h {m} min"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "{item} (deleted)"
-msgstr "{item} (izbrisano)"
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -37229,6 +37463,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "no change from a mailbox file waits"
+#~ msgstr "nobena sprememba iz datoteke nabiralnika ne čaka"
+
+#, fuzzy
+#~ msgid "{item} (deleted)"
+#~ msgstr "{item} (izbrisano)"
 
 #, fuzzy
 #~ msgid "Only send them if you made them."
