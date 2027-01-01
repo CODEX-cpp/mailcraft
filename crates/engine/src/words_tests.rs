@@ -891,9 +891,39 @@ mod in_step {
         s.wake_words();
         let _ = s.rows();
         assert!(s.words_woken(), "a list without a search doesn't wait");
-        let meeting = id_of(&s, "Meeting");
-        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        let _ = finds(&mut s, "zymurgy");
+        assert!(!s.words_woken(), "once");
+
+        // Typed before any list was drawn: compared with the mailbox by the time it is answered.
+        assert!(s.let_go_of_words());
+        s.wake_words();
+        s.view.search = "nightingale ".into();
+        let _ = s.rows();
+        assert!(s.words().unwrap().compared());
         assert!(!s.words_woken());
+
+        // Called back, and then another mailbox: its first search waits for nothing of the old one's.
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        s.view.search.clear();
+        s.wake_words();
+        let _ = s.rows();
+        assert!(s.words_woken());
+        let other = Temp::new("woken-other");
+        s.path = Some(kept(&other).0);
+        let _ = s.retiring_word_index_mailbox();
+        assert!(!s.words_woken());
+    }
+
+    /// A background that ends badly is over all the same: nobody asks after it for ever (#3600 review).
+    #[test]
+    fn a_background_that_ends_badly_is_over() {
+        let tmp = Temp::new("badly");
+        let (path, _, _) = kept(&tmp);
+        let mut words = Words::unread(&path);
+        words.build(|_| panic!("on purpose"), true);
+        words.wait();
+        assert!(!words.building() && words.compared());
     }
 
     #[test]
