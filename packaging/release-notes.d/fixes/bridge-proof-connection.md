@@ -1,0 +1,1 @@
+- The MCP bridge (`mailcraft-cli mcp --connect`) sends the control key only to an app that proves it holds the key on that very connection. The app and `mailcraft-cli` must now be of the same release: update both together.

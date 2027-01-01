@@ -108,9 +108,9 @@ fn an_overlong_answer_to_the_challenge_is_no_proof() {
     assert!(lines[0].contains("auth.challenge") && !lines[0].contains(KEY), "{lines:?}");
 }
 
-/// An app of an earlier release answers with a proof over the nonce alone, and no `version`
-/// (GHSA-mfgm-4pqx-f52h): that is no proof, nothing is sent, and the error says to run the app
-/// and the bridge of the same release.
+/// An app of an earlier release answers with a proof over the nonce alone, and no `version`:
+/// that is no proof, nothing is sent, and the error says to run the app and the bridge of the same
+/// release.
 #[test]
 fn an_earlier_app_s_proof_is_refused_with_a_clear_error() {
     let (port, rx) = listener(|_, _| json!({"ok": true, "result": {"proof": "ab".repeat(32)}}));

@@ -254,7 +254,7 @@ impl Remote {
 
     fn not_proved(&self, older: bool) -> String {
         let why = if older {
-            "its answer has the form of an earlier MailCraft's, whose proof does not name the connection: run the app and mailcraft-cli of the same release"
+            "its answer has the form of an earlier MailCraft's, whose proof does not name the connection: run the app and mailcraft-cli of the same release, or it is another program on that port"
         } else {
             "an older MailCraft that cannot answer the challenge, another program on that port, or one passing the challenge on to the app"
         };

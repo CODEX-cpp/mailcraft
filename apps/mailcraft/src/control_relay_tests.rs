@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A program without the control key that passes the MCP bridge's challenge on to the window is
-//! sent neither the key nor a request (GHSA-mfgm-4pqx-f52h). The window here is the real control
+//! sent neither the key nor a request. The window here is the real control
 //! port (`serve_on`) and the bridge the real `mailcraft_mcp::Remote`.
 //!
 //! The relay listens on a loopback address the window does not hold, beside the window's
@@ -66,8 +66,8 @@ fn relay(host: &str, port: u16) -> Option<Receiver<String>> {
     Some(rx)
 }
 
-/// A window, and a relay on `relay_host` at the window's port; `None` when this machine has no
-/// such address (IPv6 switched off) or the port is never free there.
+/// A window, and a relay on `relay_host` at the window's port. `None` only on macOS and the BSDs,
+/// whose loopback has no `127.0.0.2`: anywhere else the test fails rather than pass unrun.
 fn window_and_relay(relay_host: &str) -> Option<(u16, Receiver<(String, bool)>, Receiver<String>)> {
     for _ in 0..20 {
         let (port, ran) = window();
@@ -75,6 +75,7 @@ fn window_and_relay(relay_host: &str) -> Option<(u16, Receiver<(String, bool)>, 
             return Some((port, ran, seen));
         }
     }
+    assert!(cfg!(not(any(target_os = "linux", windows))), "no relay could listen on {relay_host}");
     None
 }
 
@@ -133,8 +134,9 @@ fn a_relay_where_localhost_resolves_is_sent_no_key() {
         assert!(r.as_ref().is_err_and(|e| e.contains("did not prove")), "{r:?}");
         assert!(!lines.is_empty());
         assert!(settle(&ran).is_empty(), "the window ran a request");
-    } else if lines.is_empty() {
+    } else {
         assert!(r.is_ok(), "{r:?}");
+        assert!(lines.is_empty(), "the bridge went through the relay");
     }
 }
 

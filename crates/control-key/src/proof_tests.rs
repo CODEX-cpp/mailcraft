@@ -27,7 +27,7 @@ fn a_proof_needs_the_key_and_the_nonce() {
     assert!(!proof_ok("", &nonce, b, a, &proof("", &nonce, b, a)), "an empty key proves nothing");
 }
 
-/// A proof names the connection it was made on (GHSA-mfgm-4pqx-f52h): one the app made for a
+/// A proof names the connection it was made on: one the app made for a
 /// relay's own connection proves nothing on the bridge's, whichever end differs, and the two ends
 /// are not interchangeable (the direction is part of it).
 #[test]
