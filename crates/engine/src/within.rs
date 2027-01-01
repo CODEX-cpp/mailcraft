@@ -9,9 +9,10 @@
 //! in the last of them.
 //!
 //! - On Unix that is `openat` from the folder itself, which is held open all the while.
-//! - Windows has no such call in the standard library: there each folder on the way is held open so
-//!   that nobody can rename or remove it meanwhile, and a new file gets its bytes only once it is
-//!   seen to be in the folder.
+//! - Windows has no such call in the standard library, and a path through a folder below may lead
+//!   elsewhere by the time it is opened. There only files directly in the folder are used, and the
+//!   folder is held so that its own path can't lead elsewhere ([`system::Held`]); one that no file can be
+//!   made in can't be held so, and is refused.
 
 use std::fs::File;
 use std::io::{Error, ErrorKind, Result, Write};
@@ -24,7 +25,7 @@ pub struct Folder {
     path: PathBuf,
     /// (On Windows it is only held, so that it stays where it is.)
     #[cfg_attr(windows, allow(dead_code))]
-    held: Arc<File>,
+    held: Arc<system::Held>,
 }
 
 impl Folder {
@@ -54,13 +55,19 @@ impl Folder {
     pub(crate) fn write_new(&self, real: &Path, bytes: &[u8]) -> Result<()> {
         let (way, name) = self.way(real)?;
         let mut file = way.create(name)?;
-        if let Err(e) = way.holds(name).and_then(|()| file.write_all(bytes)).and_then(|()| file.flush()) {
+        if let Err(e) = file.write_all(bytes).and_then(|()| file.flush()) {
             drop(file);
             way.remove(name);
             return Err(e);
         }
         way.mark(name, file);
         Ok(())
+    }
+
+    /// Whether a file at `real` can be used at all: an error when it isn't in the folder, or in a part of
+    /// it that isn't reached here.
+    pub fn reaches(&self, real: &Path) -> Result<()> {
+        self.way(real).map(|_| ())
     }
 
     /// The way to the folder `real` is in, and the file's name there.
@@ -82,6 +89,8 @@ mod system {
     use super::{File, Folder, Path, Result};
     use rustix::fs::{AtFlags, Mode, OFlags};
     use std::ffi::OsStr;
+
+    pub(super) type Held = File;
 
     const FOLDER: OFlags = OFlags::RDONLY.union(OFlags::DIRECTORY).union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC);
 
@@ -112,11 +121,6 @@ mod system {
             Ok(rustix::fs::openat(&self.0, name, how, Mode::from_raw_mode(0o666))?.into())
         }
 
-        /// (It was made in the folder that is held open: nowhere else.)
-        pub(super) fn holds(&self, _: &OsStr) -> Result<()> {
-            Ok(())
-        }
-
         pub(super) fn remove(&self, name: &OsStr) {
             let _ = rustix::fs::unlinkat(&self.0, name, AtFlags::empty());
         }
@@ -131,65 +135,96 @@ mod system {
 mod system {
     use super::{Error, File, Folder, Path, PathBuf, Result};
     use std::ffi::OsStr;
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::io::Write as _;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// FILE_FLAG_BACKUP_SEMANTICS, without which no folder is opened, and
     /// FILE_FLAG_OPEN_REPARSE_POINT: a link (a junction too) opens as itself.
-    const AS_ITSELF: u32 = 0x0200_0000 | 0x0020_0000;
+    const ITSELF: u32 = 0x0020_0000;
+    /// FILE_FLAG_BACKUP_SEMANTICS, without which no folder is opened.
+    const FOLDER: u32 = 0x0200_0000;
+    /// FILE_FLAG_DELETE_ON_CLOSE.
+    const PASSING: u32 = 0x0400_0000;
+    /// GENERIC_WRITE and DELETE, which [`PASSING`] asks for.
+    const WRITE_AND_DELETE: u32 = 0x4000_0000 | 0x0001_0000;
+    /// FILE_ATTRIBUTE_REPARSE_POINT.
+    const LINK: u32 = 0x0000_0400;
     /// FILE_SHARE_READ and FILE_SHARE_WRITE, without FILE_SHARE_DELETE: while it is open nobody
     /// renames or removes it, nor a folder it is in.
     const STAYS: u32 = 0x1 | 0x2;
 
-    pub(super) fn folder(path: &Path) -> Result<File> {
-        let held = std::fs::OpenOptions::new().read(true).share_mode(STAYS).custom_flags(AS_ITSELF).open(path)?;
-        // (Of a link `is_dir` is false.)
-        if held.metadata()?.is_dir() { Ok(held) } else { Err(Error::other("a link is in the way")) }
+    /// The folder held open where it is, and a hidden empty file held in it that goes when it is
+    /// closed: a folder with a file in it can't be made a junction, so its path leads to it for as
+    /// long as both are held.
+    #[derive(Debug)]
+    pub(super) struct Held {
+        pub(super) name: PathBuf,
+        _file: File,
+        _folder: File,
     }
 
-    /// The path of the last folder on the way, and every folder on it, held where it is.
-    pub(super) struct Way {
-        path: PathBuf,
-        _held: Vec<File>,
+    pub(super) fn folder(path: &Path) -> Result<Held> {
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        let itself = || std::fs::OpenOptions::new().read(true).share_mode(STAYS).custom_flags(FOLDER | ITSELF).open(path);
+        let folder = itself()?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
+        let name = path.join(format!(".mailcraft-{}-{now:x}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .access_mode(WRITE_AND_DELETE)
+            .share_mode(STAYS)
+            // FILE_ATTRIBUTE_HIDDEN.
+            .attributes(0x2)
+            .custom_flags(PASSING)
+            .open(&name)?;
+        // (Of a link `is_dir` is false.)
+        if folder.metadata()?.is_dir() && itself()?.metadata()?.is_dir() && name.canonicalize()? == name {
+            Ok(Held { name, _file: file, _folder: folder })
+        } else {
+            Err(Error::other("a link is in the way"))
+        }
     }
+
+    /// The folder itself: nothing below it is reached.
+    pub(super) struct Way(PathBuf);
 
     impl Way {
         pub(super) fn to(from: &Folder, names: &[&OsStr]) -> Result<Way> {
-            let (mut path, mut held) = (from.path.clone(), Vec::new());
-            for name in names {
-                path.push(name);
-                held.push(folder(&path)?);
+            if !names.is_empty() {
+                return Err(Error::other("on Windows only files directly in the folder can be used, not those in a folder inside it"));
             }
-            Ok(Way { path, _held: held })
-        }
-
-        /// Whether the file `name` is in the folder: one with a file in it can't become a junction,
-        /// so this stays true once it is.
-        pub(super) fn holds(&self, name: &OsStr) -> Result<()> {
-            let file = self.path.join(name);
-            if file.canonicalize()? == file { Ok(()) } else { Err(Error::other("a link is in the way")) }
+            Ok(Way(from.path.clone()))
         }
 
         pub(super) fn read(&self, name: &OsStr) -> Result<File> {
-            let file = self.path.join(name);
-            // Held as what it is, a link as itself: what has the name then stays while it is opened.
-            let held = std::fs::OpenOptions::new().read(true).share_mode(STAYS).custom_flags(AS_ITSELF).open(&file)?;
-            if held.metadata()?.is_symlink() {
-                return Err(Error::other("a link is in the way"));
-            }
-            File::open(&file)
+            // Opened once, as itself, and read through that: what the name leads to later is not asked.
+            let file = std::fs::OpenOptions::new().read(true).share_mode(STAYS).custom_flags(ITSELF).open(self.0.join(name))?;
+            if file.metadata()?.file_attributes() & LINK != 0 { Err(Error::other("a link is in the way")) } else { Ok(file) }
         }
 
         pub(super) fn create(&self, name: &OsStr) -> Result<File> {
-            std::fs::OpenOptions::new().write(true).create_new(true).open(self.path.join(name))
+            // (`create_new` follows no link at the name; held, so that the name stays its own until it is
+            // marked.)
+            std::fs::OpenOptions::new().write(true).create_new(true).share_mode(STAYS).open(self.0.join(name))
         }
 
         pub(super) fn remove(&self, name: &OsStr) {
-            let _ = std::fs::remove_file(self.path.join(name));
+            let _ = std::fs::remove_file(self.0.join(name));
         }
 
-        pub(super) fn mark(&self, name: &OsStr, file: File) {
-            drop(file);
-            crate::mark::mark_from_internet(&self.path.join(name));
+        /// The mark is a stream of the file, opened as the file's own while that is held.
+        pub(super) fn mark(&self, name: &OsStr, _held: File) {
+            let stream = crate::mark::zone_stream(&self.0.join(name));
+            let opened = std::fs::OpenOptions::new().write(true).create(true).truncate(true).custom_flags(ITSELF).open(stream);
+            if opened.and_then(|mut f| f.write_all(crate::mark::ZONE_IDENTIFIER)).is_err() {
+                log::warn!("a file from mail wasn't marked as from the Internet");
+            }
         }
     }
+}
+
+#[cfg(all(test, windows))]
+pub(crate) fn held_name(folder: &Folder) -> PathBuf {
+    folder.held.name.clone()
 }

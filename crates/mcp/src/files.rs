@@ -13,7 +13,8 @@
 //!   (any but programs, scripts, web pages, macro-capable Office files, Markdown, and keys,
 //!   certificates and signatures: the kinds the attachment opener refuses or asks about first, for an attachment);
 //! - what was looked at is opened folder by folder from DIR, never through a link
-//!   ([`mailcraft_engine::within`]): one that takes a folder's place meanwhile leads nowhere.
+//!   ([`mailcraft_engine::within`]): one that takes a folder's place meanwhile leads nowhere. On
+//!   Windows, which can't do that, only files directly in DIR are used.
 
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -120,6 +121,7 @@ impl FilesDir {
             return Err(format!("{given}: leads outside {} (a link that leaves it is not followed)", self.root().display()));
         }
         let path = real_parent.join(&name);
+        self.root.reaches(&path).map_err(|e| format!("{given}: {e}"))?;
         if std::fs::symlink_metadata(&path).is_ok() {
             return Err(format!("{given} already exists; nothing is overwritten for an agent (choose a new name)"));
         }
@@ -172,9 +174,15 @@ mod tests {
         assert!(f.target("out.bat", "eml").is_err());
         assert!(f.target("out.bat", "").is_err());
         assert!(f.target(".profile", "").is_err());
+        // (On Windows nothing in a folder below is reached.)
+        #[cfg(windows)]
+        assert!(f.target("sub/out.eml", "eml").unwrap_err().contains("directly in the folder"));
+        #[cfg(not(windows))]
         let t = f.target("sub/out.eml", "eml").unwrap();
+        #[cfg(windows)]
+        let t = f.target("out.eml", "eml").unwrap();
         f.write(&t, b"x").unwrap();
-        assert_eq!(std::fs::read(root.join("sub/out.eml")).unwrap(), b"x");
+        assert_eq!(std::fs::read(&t.path).unwrap(), b"x");
         // Never over an existing file.
         assert!(f.target("note.txt", "").is_err());
         assert!(f.write(&Target { path: root.join("note.txt").canonicalize().unwrap(), given: "note.txt".into() }, b"over").is_err());

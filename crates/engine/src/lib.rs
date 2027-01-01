@@ -124,7 +124,8 @@ mod unpushed_cache;
 mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod within;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod within_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
