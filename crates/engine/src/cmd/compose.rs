@@ -3334,17 +3334,24 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let graph = s.mailbox.keeps_drafts_on_server(m.account) && !m.local_only;
     let mut away_from_server = false;
     let mut sealed = None;
+    // Taking a copy its server has away is `delete`. One only the background saves made goes, as
+    // Don't Save takes it. Any other stays when an agent not allowed that changed the message
+    // ([`Compose::agent_changed`](crate::Compose::agent_changed)), or saves one the owner hasn't:
+    // as one that can't be deleted does.
+    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+    let may_take = c.autosaved || (!c.agent_changed && (c.owner_changed || !unallowed));
+    let mut maybe_left = false;
     if m.local_only {
         away_from_server = old.as_ref().is_some_and(|o| !o.local_only && (o.server.is_some() || o.uid != 0));
         // (Its marker stays when the server may have a copy this computer never heard of, a save
         // whose answer never came: that copy is looked for by it, across a restart too, until it is
         // found and taken away or found not to be there. Nothing else of the server's is kept.
         // CodeRabbit on #1116.)
-        let leftover = m
-            .server_draft
-            .take()
-            .filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty())
-            .map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
+        let leftover = m.server_draft.take().filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty());
+        // (A copy whose making was never answered may be there as one that was: nothing looks for
+        // it to take it away where that may not be taken, unless an earlier save had it looked for.)
+        maybe_left = leftover.is_some() && !may_take && old.as_ref().is_some_and(|o| !o.local_only);
+        let leftover = leftover.filter(|_| !maybe_left).map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
         (m.server_draft, m.sealed_draft) = (leftover, false);
         if away_from_server {
             (m.server, m.uid, m.synced) = (None, 0, None);
@@ -3402,17 +3409,11 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
     // beside the new one.)
-    // Taking it away is `delete`. A copy only the background saves made goes, as Don't Save takes
-    // it. Any other stays when an agent not allowed that changed the message
-    // ([`Compose::agent_changed`](crate::Compose::agent_changed)), or saves one the owner hasn't:
-    // as one that can't be deleted does.
-    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
-    let may_take = c.autosaved || (!c.agent_changed && (c.owner_changed || !unallowed));
     let replaced = match old.as_ref().map(|o| o.id) {
         Some(d) if away_from_server && may_take => s.mailbox.remove_message(d).is_ok(),
         _ => false,
     };
-    let earlier_copy = away_from_server.then_some(replaced);
+    let earlier_copy = (away_from_server || maybe_left).then_some(replaced);
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;

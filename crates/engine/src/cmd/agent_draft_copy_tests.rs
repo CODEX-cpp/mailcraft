@@ -538,3 +538,25 @@ fn a_copy_already_left_stays_when_the_owner_then_turns_encrypt_off_and_on() {
     assert!(!told_to_delete(&s));
     assert!(s.mailbox.message(original).is_some());
 }
+
+/// A save in the clear whose answer never came may have left a copy on the server: an agent's
+/// Encrypt leaves it there as it leaves one that is known, and the owner's own has it looked for.
+#[test]
+fn a_copy_that_may_be_on_the_server_isnt_looked_for_to_be_taken_by_an_agents_encrypt() {
+    for kind in ["microsoft", "exchange"] {
+        for agents in [true, false] {
+            let (mut s, account, original) = server_draft(kind);
+            let marker = format!("mailcraft-draft-{}-1", s.mailbox.draft_tag());
+            let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), pending: true, ..Default::default() };
+            let m = s.mailbox.message_mut(original).unwrap();
+            (m.server, m.server_draft) = (None, Some(sd));
+            let run = if agents { agent } else { owner };
+            run(&mut s, "mail.editDraft", json!({"id": original}));
+            run(&mut s, "compose.encrypt", json!({"value": true}));
+            let answer = run(&mut s, "compose.saveDraft", json!({}));
+            let looked = super::graph_drafts::clear_copies(&s.mailbox, account, NOW);
+            assert_eq!(looked.contains(&marker), !agents, "{kind}, by an agent: {agents}: {looked:?}");
+            assert_eq!(answer.get("clearCopyLeft").is_some(), agents, "{kind}: {answer}");
+        }
+    }
+}
