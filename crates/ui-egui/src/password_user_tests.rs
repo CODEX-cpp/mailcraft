@@ -228,8 +228,7 @@ fn what_an_earlier_version_remembered_stays_remembered() {
 fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
     // Changed here, with the store locked; or by another program, in the file; each with what this
     // version or the one before it remembered.
-    // (Changed by another program while what the one before it kept still waits: nothing here tells.)
-    for (here, earlier) in [(true, false), (true, true), (false, false)] {
+    for (here, earlier) in [(true, false), (true, true), (false, false), (false, true)] {
         let store = Store::default();
         let (mailbox, ids) = mailbox(&[account(false)]);
         let (mut a, id) = (start(mailbox, &store).0, ids[0]);
@@ -252,10 +251,24 @@ fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
         }
         store.lock(false);
         assert_eq!(store.holds(OF_ADA), 1, "the store let go of nothing");
-        let (mut b, went) = start(mailbox, &store);
-        b.ui = serde_json::from_str(&serde_json::to_string(&a.ui).unwrap()).unwrap();
-        settle(&mut b);
-        assert!(goes_with(&mut b, &went, id).iter().all(|(.., password)| password != OF_ADA), "here {here}, earlier {earlier}");
+        let next = |mailbox: Mailbox| {
+            let (mut b, went) = start(mailbox, &store);
+            b.ui = serde_json::from_str(&serde_json::to_string(&a.ui).unwrap()).unwrap();
+            settle(&mut b);
+            goes_with(&mut b, &went, id)
+        };
+        // At another server it is nobody's, whoever changed what.
+        let mut elsewhere = mailbox.clone();
+        elsewhere.account_mut(id).unwrap().incoming.as_mut().unwrap().host = "imap.other.example".into();
+        assert!(next(elsewhere).iter().all(|(.., password)| password != OF_ADA), "here {here}, earlier {earlier}");
+        let went = next(mailbox);
+        if !here && earlier {
+            // Changed by another program while what the one before it kept still waits: nothing tells,
+            // and it goes where it always went.
+            assert_eq!(went, [("imap.mail.example".to_string(), "grace".to_string(), OF_ADA.to_string())]);
+        } else {
+            assert!(went.iter().all(|(.., password)| password != OF_ADA), "here {here}, earlier {earlier}");
+        }
     }
 }
 
@@ -409,6 +422,12 @@ fn a_user_name_as_long_as_a_file_likes_is_no_name_to_keep_a_secret_by() {
     settle(&mut a);
     a.remember("password", ids[0], OF_ADA);
     assert!(store.kept.lock().unwrap().is_empty() && serde_json::to_string(&a.ui).unwrap().len() < 100_000);
+    // Nor is what the version before kept moved there: it stays where it is.
+    store.set(OLD, OF_ADA).unwrap();
+    a.start_secret_read(false);
+    settle(&mut a);
+    assert_eq!(a.remembered("password", ids[0]).as_deref(), Some(OF_ADA));
+    assert!(store.kept.lock().unwrap().keys().eq([OLD]) && serde_json::to_string(&a.ui).unwrap().len() < 100_000);
 }
 
 #[test]

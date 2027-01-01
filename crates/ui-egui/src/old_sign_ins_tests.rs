@@ -33,6 +33,8 @@ enum Does {
     PartlyShut,
     RefusesWrites,
     RefusesDeletes,
+    /// The next write is done after the one that comes while it is under way.
+    WritesLate,
 }
 
 #[derive(Clone, Default)]
@@ -76,6 +78,13 @@ impl SecretStore for Store {
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
         if matches!(self.does(), Does::FailsToRead | Does::Shut | Does::RefusesWrites) {
             return Err(SecretError::Refused);
+        }
+        if self.does() == Does::WritesLate {
+            self.now(Does::Works);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !self.kept.lock().unwrap().contains_key(key) && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
         }
         self.kept.lock().unwrap().insert(key.into(), secret.into());
         Ok(())
@@ -247,8 +256,12 @@ fn a_newer_secret_is_never_written_over_by_an_older_one() {
                 a.remember("password", id, "newer");
             }
             _ => {
+                store.now(Does::WritesLate);
                 a.start_secret_read(false);
-                std::thread::sleep(std::time::Duration::from_millis(50));
+                // (Until the older one is being written.)
+                while store.does() == Does::WritesLate {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
                 a.remember("password", id, "newer");
             }
         }
@@ -286,6 +299,8 @@ fn what_the_store_did_not_let_go_of_is_used_for_nobody_afterwards() {
             }
             assert!(store.kept.lock().unwrap().contains_key(OLD), "{first:?} {change}");
             store.now(Does::Works);
+            // (What was moved and couldn't be deleted either is the same account's own: the old one alone.)
+            store.kept.lock().unwrap().retain(|key, _| key == OLD);
             // (The names that end are no list of who the accounts were.)
             assert!(!a.ui.old_names_ended.is_empty() && !a.ui.old_names_ended.iter().any(|name| name.contains("mail.example")));
             let (mut mailbox, _) = ada();
@@ -296,9 +311,7 @@ fn what_the_store_did_not_let_go_of_is_used_for_nobody_afterwards() {
             b.ui.remember_sign_in = true;
             settle(&mut b);
             let went = with(&mut b, &went, id);
-            // (The undeleted new entry is the same account's own, where only its deletion was refused.)
-            let own = first == Does::RefusesDeletes && change != "user";
-            assert!(own || !went.contains(&OF_ADA.to_string()), "{first:?} {change}");
+            assert!(!went.contains(&OF_ADA.to_string()), "{first:?} {change}");
         }
     }
 }
@@ -351,17 +364,18 @@ fn a_file_that_is_not_the_owners_own_never_gets_an_old_entry() {
     assert!(store.kept.lock().unwrap().contains_key(OLD));
 }
 
+fn ticks(a: &mut MailApp) {
+    for _ in 0..400 {
+        a.private_settings_tick();
+        a.secrets_tick();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// Which names have ended is in the sealed part of the settings: the first read of the store waits
 /// until that part is open.
 #[test]
 fn the_first_read_waits_for_the_settings_that_say_which_names_ended() {
-    fn ticks(a: &mut MailApp) {
-        for _ in 0..400 {
-            a.private_settings_tick();
-            a.secrets_tick();
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-    }
     for ended in [false, true] {
         let store = Store::of(&[(OLD, OF_ADA)]);
         let (mailbox, id) = ada();

@@ -66,7 +66,8 @@ fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: 
             let Some(mut secret) = found.filter(|s| !s.is_empty()) else { continue };
             // (Written over nothing newer: a part of the store that is shut may hold it, or it was
             // shut when it was asked and has been opened since.)
-            let open = *name != key && store.state() == crate::StoreState::Open;
+            let writable = *name != key && key.len() <= crate::MAX_SECRET_NAME;
+            let open = writable && store.state() == crate::StoreState::Open;
             let now = open.then(|| store.read(&key));
             if let Some(Ok(Some(newer))) = now {
                 secret = newer;
@@ -257,7 +258,8 @@ impl MailApp {
                     // mailbox is open then (AU3-18).
                     // (Forgotten since: gone, or kept by the store and then noted alone.)
                     let overtaken = forgotten.get(&key);
-                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
+                    // (A longer name has nothing in the store: this came from the old one.)
+                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) && key.len() <= crate::MAX_SECRET_NAME {
                         self.index_secret_key(key.clone());
                     }
                     if overtaken.is_none() {
