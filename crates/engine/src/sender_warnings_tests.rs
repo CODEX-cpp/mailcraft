@@ -370,6 +370,22 @@ fn a_message_with_more_looks_than_are_checked_says_so() {
     let (mut s, _) = imap(vec![m]);
     let found = kinds(&mut s, "bands");
     assert!(found.contains(&"linksUnchecked".to_string()), "{found:?}");
+    // So is one that only says it is from the owner's own address; not one their server vouches for.
+    let said = |results: Option<&str>| {
+        let mut m = s.mailbox.message(id_of(&s, "bands")).cloned().unwrap();
+        m.from.email = "avery@lumen.example".into();
+        m.headers = results.map(|r| ("Authentication-Results".into(), format!("mx.lumen.example; {r}"))).into_iter().collect();
+        m.headers
+            .push(("Received".into(), "from mail.sender.example (mail.sender.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()));
+        m.hops_kept = true;
+        m
+    };
+    let (claims, vouched) = (said(Some("dkim=none; spf=none")), said(Some("dmarc=pass header.from=lumen.example")));
+    // (Worked out again as the server's word for it arrives, kept though it was.)
+    for (m, warned) in [(&claims, true), (&vouched, false), (&claims, true)] {
+        let found = s.sender_warnings(m, true);
+        assert_eq!(found.iter().any(|w| w.kind() == "linksUnchecked"), warned, "{found:?}");
+    }
 }
 
 /// R7, link warnings: a verdict the sender wrote, or one MailCraft left behind, takes no warning

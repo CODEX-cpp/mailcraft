@@ -307,7 +307,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
   Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
   account's aliases and a shared mailbox's too, and every other address an account's server says
-  it takes mail at: below) only for a failed check, since anybody can write them on a message.
+  it takes mail at: below) for a failed check and, unless the account's own server vouches that it
+  came from there (DMARC or the domain's own signature passed, or Exchange Online calls it
+  internal), for its links: anybody can write such an address on a message. A server that writes no
+  verdict vouches for nothing, so the links of what the owner sends themselves are checked too.
   An alias's domain is the organisation's too, unless it is a public mail provider's, so a
   colleague there isn't tagged External. Junk E-mail is checked. A message's links are gathered
   in every look its style sheets give it (a
@@ -334,7 +337,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
   domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
   mail quieter, never louder: a domain counted as inside loses the External tag, and its people
-  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the outsiders' question; an address of the owner's is checked only for a failed check and, when its server doesn't vouch
+  for it, its links. So only
   the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
   `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
   not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of

@@ -1,0 +1,1 @@
+- A link that goes somewhere other than its text says is now warned of in mail that says it is from one of your own addresses too, unless your mail server confirms that it is. Mail you send yourself through a server that writes no such confirmation is checked the same way.

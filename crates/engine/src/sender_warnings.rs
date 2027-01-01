@@ -198,6 +198,8 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host))).hash(&mut hasher);
     let results = m.header("Authentication-Results");
     results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
+    // (What else of the header says whether the server vouches for it: it comes, or goes, with these.)
+    (m.headers.len(), m.headers_cut, m.hops_kept, m.fresh_stamps, m.results_ends_kept, m.results_asides_kept).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }
@@ -386,7 +388,7 @@ impl Session {
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)
             && !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
-            && !facts.is_own(&m.from.email)
+            && !(facts.is_own(&m.from.email) && mailcraft_model::auth_results::vouched(self.mailbox.receiver(m.account), m))
         {
             let at = warnings.iter().position(|w| matches!(w, Warning::External { .. })).unwrap_or(warnings.len());
             warnings.insert(at, Warning::LinksUnchecked);

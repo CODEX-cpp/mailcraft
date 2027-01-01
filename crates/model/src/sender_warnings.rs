@@ -927,9 +927,10 @@ pub fn link_mismatches<'a>(links: impl IntoIterator<Item = (&'a str, &'a str)>) 
 /// The sender warnings of `m`, which came to `to`, in a folder of `kind`, measured against
 /// `facts`; with `links` (each link's text and where it goes) when the body was looked at. In
 /// order: warnings, cautions, then the External tag. Nothing for mail in Sent Items, Drafts or
-/// the Outbox. Mail from the owner's own addresses (a shared mailbox's too) is only checked for a
-/// failed check: anybody can write the owner's address on a message, and only the server can say
-/// it was not the owner who sent it.
+/// the Outbox. Mail from the owner's own addresses (a shared mailbox's too) is checked for a failed
+/// check, and, unless the server vouches that it came from there ([`auth_results::vouched`]), for its
+/// links: anybody can write the owner's address on a message, and only the server can say whether it
+/// was the owner who sent it.
 pub fn check<'a>(
     m: &Message,
     to: impl Into<Receiver<'a>>,
@@ -946,6 +947,7 @@ pub fn check<'a>(
         out.push(Warning::FailedCheck(failed));
     }
     if facts.is_own(&m.from.email) {
+        out.extend(links.filter(|_| !auth_results::vouched(to, m)).into_iter().flat_map(link_mismatches));
         return out;
     }
     out.extend(name_hides(facts, m));
