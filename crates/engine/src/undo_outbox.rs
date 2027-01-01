@@ -29,6 +29,12 @@ pub(crate) fn categories_back(categories: &mut Vec<String>, before: &[String], a
             categories.push(c.clone());
         }
     }
+    // One the change only wrote another way (`Work`, `WORK`) is written as it was.
+    for name in before.iter().filter(|name| has(after, name) && !after.contains(name)) {
+        if let Some(c) = categories.iter_mut().find(|c| after.contains(c) && same_category(c, name)) {
+            c.clone_from(name);
+        }
+    }
 }
 
 /// Every field of [`Message`] is in one of these lists. One that isn't doesn't compile, so that a

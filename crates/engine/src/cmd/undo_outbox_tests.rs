@@ -289,3 +289,19 @@ fn a_category_the_server_gave_since_stays() {
         }
     }
 }
+
+/// A category that the step only wrote another way is written as it was, in the Outbox and elsewhere.
+#[test]
+fn a_category_written_another_way_is_written_as_it_was() {
+    for (kind, waits) in (0..3).flat_map(|kind| [(kind, false), (kind, true)]) {
+        let (mut s, _, _, id) = desk(kind, waits);
+        s.mailbox.message_mut(id).unwrap().categories = vec!["Work".into()];
+        s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+        s.mailbox.message_mut(id).unwrap().categories = vec!["WORK".into()];
+        let last = s.history.last_mut().unwrap();
+        last.touched = crate::undo::touched(&last.mailbox, &s.mailbox);
+        s.mailbox.message_mut(id).unwrap().categories.push("Given since".into());
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.mailbox.message(id).unwrap().categories, ["Work", "Given since"], "kind {kind}, waits: {waits}");
+    }
+}
