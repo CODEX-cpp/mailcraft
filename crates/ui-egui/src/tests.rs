@@ -2474,7 +2474,8 @@ fn a_jmap_account_is_left_out_of_send_receive_until_one_can_be_run() {
     assert_eq!(why, "ada@jmap.example is a JMAP account, and this version doesn't send and receive with one yet");
     assert!(handed.lock().unwrap().is_empty() && a.dialog.is_none());
     // A Send/Receive of every account is the IMAP account's alone.
-    a.execute("ui.sync", json!({"password": "not-a-real-password"})).unwrap();
+    a.adopt_password(imap, "not-a-real-password".into());
+    a.execute("ui.sync", json!({})).unwrap();
     assert_eq!(*handed.lock().unwrap(), ["ada@imap.example"]);
     let inbox = a.session.mailbox.folder_of_kind(jmap, mailcraft_model::FolderKind::Inbox).unwrap();
     let kept = mailcraft_model::Message { folder: inbox, subject: "Kept there".into(), ..Default::default() };

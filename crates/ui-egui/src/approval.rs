@@ -289,7 +289,7 @@ impl MailApp {
     /// the account dialog is about (the one being set up, while Add Account is at its sign-in
     /// with Microsoft); else the first account that signs in with Microsoft.
     fn approval_target(&self, p: &Value) -> Result<Target, String> {
-        if p.get("account").and_then(Value::as_u64).is_none()
+        if mailcraft_engine::p::u64(p, "account").is_none()
             && let Some(setup) = self.account_dialog()
             && setup.at_sign_in()
         {

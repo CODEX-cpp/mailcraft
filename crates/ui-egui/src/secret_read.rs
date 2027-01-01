@@ -43,7 +43,7 @@ pub(crate) struct SecretRead {
     pub(crate) trouble: Option<StoreTrouble>,
 }
 
-/// One key to read, and the old name to move a secret from first.
+/// One key to read, and the old names to move a secret from first, the newest last.
 struct Ask {
     key: String,
     old: Vec<String>,
@@ -62,23 +62,25 @@ fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: 
             let Some(secret) = store.get(&old).filter(|s| !s.is_empty()) else { continue };
             match store.set(&key, &secret) {
                 Ok(()) => {
-                    store.delete(&old);
                     moved.push(key.clone());
+                    if store.remove(&old).is_ok() {
+                        left.push(old);
+                    }
                 }
                 Err(_) => {
                     // The store may echo the credential in its error. Keep the old entry and
                     // do not expose or adopt a partially written replacement.
                     log::warn!("couldn't move a remembered sign-in to the operating system's credential store");
-                    continue;
+                    continue 'asks;
                 }
             }
         }
-        let secret = store.get(&key).filter(|s| !s.is_empty());
-        answers.push((key, secret));
         // (A store that is shut, or in part, may hold what isn't found.)
         if moves && (moved.contains(&key) || store.state() == crate::StoreState::Open) {
             settled.push(key.clone());
         }
+        let secret = store.get(&key).filter(|s| !s.is_empty());
+        answers.push((key, secret));
     }
     SecretRead { answers, moved, left, settled, migrated, trouble: store.take_trouble() }
 }
@@ -108,14 +110,14 @@ impl MailApp {
                 let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
                 kinds.iter().map(|kind| {
                     let kind = *kind;
-                    Ask {
-                        key: Self::secret_key(kind, a),
                     let key = Self::secret_key(kind, a);
                     // (An IMAP account's from before the name said the user is that account's only if
                     // the account is as it was then.)
                     let nameless = mailcraft_host::secrets::nameless_secret_key(kind, a);
                     let as_then = self.ui.sign_ins_unnamed.as_ref().is_some_and(|names| names.contains(&digest(key.as_bytes())));
                     let (nameless, known) = (nameless.clone().filter(|_| as_then), nameless.is_none() || as_then);
+                    Ask {
+                        key,
                         // (An Exchange server account is newer than the old names: nothing moves to it;
                         // nor to either of two accounts with one address: the old name doesn't say
                         // whose it was, AU3-03.)
@@ -167,8 +169,6 @@ impl MailApp {
         }
     }
 
-    /// Once a frame: take in what the read brought, and start the read for a mailbox that has
-    /// not had one (and again when remembering is switched on).
     /// Once, when this version first sees the owner's mailbox: whose entries from before an IMAP
     /// account's name in the store said the user may be moved to the one that does. They were
     /// kept for the accounts as they are at that moment, as far as can be known; for one changed after
@@ -185,10 +185,12 @@ impl MailApp {
         self.ui.sign_ins_unnamed = Some(accounts.iter().filter(alone).flat_map(names).collect());
     }
 
+    /// Once a frame: take in what the read brought, and start the read for a mailbox that has
+    /// not had one (and again when remembering is switched on).
     pub(crate) fn secrets_tick(&mut self) {
+        self.note_unnamed_sign_ins();
         self.poll_dav_forgetting();
         self.poll_secret_read();
-        self.note_unnamed_sign_ins();
         if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
         }
@@ -239,13 +241,13 @@ impl MailApp {
             for key in brought.moved {
                 self.index_secret_key(key);
             }
-            if brought.migrated {
-                self.ui.sign_ins_bound = true;
             self.ui.remembered_keys.retain(|key| !brought.left.contains(key));
             if let Some(names) = self.ui.sign_ins_unnamed.as_mut().filter(|names| !names.is_empty()) {
                 let settled: Vec<String> = brought.settled.iter().map(|key| digest(key.as_bytes())).collect();
                 names.retain(|name| !settled.contains(name));
             }
+            if brought.migrated {
+                self.ui.sign_ins_bound = true;
             }
             if let Some(trouble) = brought.trouble {
                 self.note_secret_trouble(trouble);
@@ -256,7 +258,7 @@ impl MailApp {
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
         for (mut p, asked_for) in std::mem::take(&mut self.sync_after_secrets) {
-            let account = p.get("account").and_then(Value::as_u64).unwrap_or_default();
+            let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
             if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
                 self.status(crate::of_the_mailbox::changed_since());
                 continue;
@@ -304,7 +306,7 @@ impl MailApp {
         if p.get("secretsAsked").and_then(Value::as_bool).unwrap_or(false) || p.get("password").is_some() {
             return false;
         }
-        let accounts = match p.get("account").and_then(Value::as_u64) {
+        let accounts = match mailcraft_engine::p::u64(p, "account") {
             Some(account) => vec![account],
             None => self.server_accounts(),
         };
@@ -316,7 +318,7 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        let asked_for = p.get("account").and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
+        let asked_for = mailcraft_engine::p::u64(p, "account").and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
         self.sync_after_secrets.push((p.clone(), asked_for));
         true
     }

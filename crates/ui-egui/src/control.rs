@@ -407,7 +407,7 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             // By coordinates, or by what to click (`{"kind": "message", "id": 12}`).
             let pos = match (f("x"), f("y")) {
                 (Some(x), Some(y)) => egui::pos2(x, y),
-                _ => match (s("kind"), p.get("id").and_then(Value::as_u64)) {
+                _ => match (s("kind"), mailcraft_engine::p::u64(p, "id")) {
                     (Some(kind), Some(id)) => match app.hit.rect(kind, id) {
                         Some(r) => r.center(),
                         None => return err(format!("no {kind} {id} on screen")),

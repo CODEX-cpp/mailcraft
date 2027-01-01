@@ -112,7 +112,7 @@ pub struct ProposeTime {
 impl ProposeTime {
     fn open(app: &mut MailApp, p: &Value) -> Option<ProposeTime> {
         let twelve = app.session.prefs.twelve_hour;
-        let number = |key: &str| p.get(key).and_then(Value::as_u64).filter(|id| *id != 0);
+        let number = |key: &str| mailcraft_engine::p::id(p, key);
         let mut dialog = ProposeTime { focus: true, ..ProposeTime::empty() };
         let (start, end, all_day);
         if let Some(message) = number("message") {
@@ -408,7 +408,7 @@ pub struct ForwardMeeting {
 impl ForwardMeeting {
     fn open(app: &MailApp, p: &Value) -> Option<ForwardMeeting> {
         let s = &app.session;
-        let number = |key: &str| p.get(key).and_then(Value::as_u64).filter(|id| *id != 0);
+        let number = |key: &str| mailcraft_engine::p::id(p, key);
         let event = s.mailbox.event(number("id").or(number("event")).or(s.sel.event)?)?;
         // Which of a series: as the command was told, or the occurrence that is selected when
         // it was told "this one"; the whole series when nothing says.
@@ -566,7 +566,7 @@ impl Proposals {
     fn open(app: &mut MailApp, p: &Value) -> Option<Proposals> {
         let mut ask = serde_json::Map::new();
         for key in ["id", "message"] {
-            if let Some(said) = p.get(key).filter(|said| said.as_u64().is_some_and(|id| id != 0)) {
+            if let Some(said) = p.get(key).filter(|said| mailcraft_engine::p::whole(said).is_some_and(|id| id != 0)) {
                 ask.insert(key.to_string(), said.clone());
             }
         }
@@ -737,7 +737,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     if id != "ui.joinMeeting" {
         return None;
     }
-    let event = p.get("event").and_then(Value::as_u64).or(app.session.sel.event);
+    let event = mailcraft_engine::p::u64(p, "event").or(app.session.sel.event);
     let Some(event) = event else { return Some(Err(tl!("Select a meeting first").to_string())) };
     let told = match app.session.run("calendar.join", &json!({"id": event})) {
         Ok(told) => told,

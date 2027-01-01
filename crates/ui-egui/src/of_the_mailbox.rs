@@ -123,6 +123,103 @@ impl MailApp {
         Self::same_sign_in_identity(before, now) && Self::secret_key("smtp", before) == Self::secret_key("smtp", now)
     }
 
+    /// A command went through, and the accounts were `before` it as they are given: what was kept
+    /// for one that is another sign-in now, or gone, is let go of. Each is compared with what it is
+    /// now, so that it doesn't matter which command changed it, nor how its params named it.
+    pub(crate) fn after_accounts_changed(&mut self, command: &str, before: &[Account]) {
+        let undone = matches!(command, "edit.undo" | "edit.redo");
+        if command == "account.remove" {
+            let here = |id: &Id| self.session.mailbox.account(*id).is_some();
+            // (The shared mailboxes and the archive that go with their owner sign in as it does.)
+            let with_owner = |a: &Account| a.shared_of.or(a.archive_of).is_some_and(|owner| !here(&owner));
+            let removed: Vec<&Account> = before.iter().filter(|a| !here(&a.id) && !with_owner(a)).collect();
+            for gone in removed {
+                self.forget_removed(gone);
+            }
+        }
+        // What was kept for an account goes with it, however it went (the shared mailboxes of one
+        // that was removed, an undo).
+        self.forget_gone_sign_ins();
+        for was in before {
+            match self.session.mailbox.account(was.id).cloned() {
+                Some(now) if now != *was => self.forget_what_changed(was, &now, undone),
+                None if undone => {
+                    self.drop_changed_dav_secrets(was);
+                    self.forget_changed_sign_in(was);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// `gone` was removed: what it signed in with is given back where that can be, and forgotten, in
+    /// memory and in the credential store.
+    fn forget_removed(&mut self, gone: &Account) {
+        let account = gone.id;
+        // The Google grants it holds in memory are taken before anything is forgotten (#2196).
+        let (held, access_alone) = self.google_grants_held(gone);
+        // A Microsoft sign-in can't be ended from here: the owner is offered Microsoft's page
+        // (decided while the tokens, which name the directory, are still known; #2633).
+        self.note_microsoft_removed(gone);
+        self.signed_in_grant.remove(&account);
+        // A late OAuth response must never restore tokens for a removed account.
+        self.cancel_pending_sign_in(account);
+        // What the window keeps for it (the command took what came from its server).
+        self.forget_favorites(account);
+        self.dav_passwords.retain(|(id, _), _| *id != account);
+        // An own identity provider is given its refresh token back, when it says where
+        // (RFC 7009): on a thread of the host's, best effort; it is forgotten here either way.
+        self.revoke_own_sign_in(gone);
+        // Then the one the credential store holds, read just before it is deleted; all are
+        // sent to be revoked, and the removal goes on whatever comes of that (#2196).
+        let (stored, unattributed) = self.google_grants_stored(gone, &held);
+        // (An access token alone proves nothing when Google answers it is gone: the owner is
+        // told to check, unless the store gave a refresh token to send with it.)
+        let unsure = unattributed || (access_alone && stored.is_empty());
+        self.revoke_google_grants(held.into_iter().chain(stored).collect(), unsure);
+        self.forget_account_secrets(gone);
+    }
+
+    /// The account `was` is `now` this: what was kept for the servers, the user or the provider it no
+    /// longer has is not given to the new ones, and the owner is asked again. What the change
+    /// doesn't touch stays. `undone`: by Undo or Redo, which leave in the credential store what is
+    /// under a name that isn't the account's now.
+    fn forget_what_changed(&mut self, was: &Account, now: &Account, undone: bool) {
+        use mailcraft_host::secrets::{OAUTH_CLIENT, user_of};
+        let renamed = |kind: &str| Self::secret_key(kind, was) != Self::secret_key(kind, now);
+        // A calendar and contacts server changed or gone (#209).
+        self.drop_changed_dav_secrets(was);
+        // End a request as soon as its credential identity changes, using the same check as
+        // poll_sign_in even when the storage key remains the same.
+        let same = Self::same_sign_in_identity(was, now);
+        if !same {
+            self.cancel_pending_sign_in(was.id);
+        }
+        // (Another client id or directory leaves a Microsoft account's names as they are.)
+        let oauth = |a: &Account| a.oauth.as_ref().map(|o| (o.provider, o.client_id.clone(), o.tenant.clone()));
+        let another = was.kind != now.kind || oauth(was) != oauth(now) || user_of(was) != user_of(now);
+        if another || renamed("password") || renamed("refresh") || undone && !same {
+            self.forget_changed_sign_in(was);
+            // (Under a name that is still the account's the store would give the other's back.)
+            if !undone || another && !renamed("refresh") {
+                let mut kinds = vec!["password", "refresh"];
+                kinds.extend((!undone).then_some("smtp"));
+                kinds.extend((!undone && renamed(OAUTH_CLIENT)).then_some(OAUTH_CLIENT));
+                self.forget_secrets(was, &kinds, false);
+            }
+            if !undone {
+                self.forget_favorites(was.id);
+            }
+        } else if renamed("smtp") {
+            // An outgoing server that names a sign-in of its own is its own identity (#1089): a new
+            // name for it forgets that password only, never the account's.
+            if !undone {
+                self.forget_secrets(was, &["smtp"], false);
+            }
+            self.outgoing_passwords.remove(&was.id);
+        }
+    }
+
     /// Everything kept in memory for the mailbox that was open is forgotten: another took its place,
     /// or MailCraft's data was removed.
     pub(crate) fn forget_kept_of_mailbox(&mut self) {

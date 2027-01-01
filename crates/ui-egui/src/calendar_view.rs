@@ -380,7 +380,7 @@ impl Slot {
 /// of a calendar on the web (nothing new goes into one): it goes where the ribbon's New goes.
 pub(crate) fn aimed(app: &MailApp, mut params: Value) -> Value {
     let subscribed =
-        params.get("calendar").and_then(Value::as_u64).is_some_and(|id| app.session.mailbox.calendar(id).is_some_and(|c| c.is_subscribed()));
+        mailcraft_engine::p::u64(&params, "calendar").is_some_and(|id| app.session.mailbox.calendar(id).is_some_and(|c| c.is_subscribed()));
     if let (true, Some(fields)) = (subscribed, params.as_object_mut()) {
         fields.remove("calendar");
     }
@@ -3310,7 +3310,7 @@ impl CutReceipt {
         let cut_day = self.clip.items.first().map(|item| item.id);
         let just_that_day = command == "calendar.move"
             && params.get("scope").and_then(Value::as_str) == Some("occurrence")
-            && params.get("id").and_then(Value::as_u64) == cut_day;
+            && mailcraft_engine::p::u64(&params, "id") == cut_day;
         if just_that_day { ("calendar.paste".to_string(), paste) } else { (command, params) }
     }
 

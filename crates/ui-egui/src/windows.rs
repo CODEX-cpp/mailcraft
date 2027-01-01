@@ -676,7 +676,7 @@ pub(crate) fn open_form(app: &mut MailApp, name: &str, p: &Value) -> Option<Resu
         "event" => open_new(app, false, p),
         "meeting" => open_new(app, true, p),
         "editEvent" => {
-            let event = p.get("id").and_then(Value::as_u64).filter(|id| *id != 0).or(app.session.sel.event)?;
+            let event = mailcraft_engine::p::id(p, "id").or(app.session.sel.event)?;
             // An item that repeats is asked about before it opens (just this one, or the
             // series?): that is the dialog's question, and its answer comes back here.
             let mut which = json!({"event": event});
@@ -709,7 +709,11 @@ pub(crate) fn open_form(app: &mut MailApp, name: &str, p: &Value) -> Option<Resu
 /// The number of the message-file window `p` names, or else of the one in front
 /// ([`Windows::front_file`]).
 fn file_number(windows: &Windows, p: &Value) -> Result<u64, String> {
-    let wanted = p.get("window").filter(|v| !v.is_null()).map(|v| v.as_u64().ok_or_else(|| "`window` is a number".to_string())).transpose()?;
+    let wanted = p
+        .get("window")
+        .filter(|v| !v.is_null())
+        .map(|v| mailcraft_engine::p::whole(v).ok_or_else(|| "`window` is a number".to_string()))
+        .transpose()?;
     let front = || {
         let newest = || windows.open.iter().rev().find(|w| matches!(w.what, What::File { .. })).map(|w| w.id);
         windows.front_file.filter(|id| windows.is_file(*id)).or_else(newest)
@@ -726,7 +730,7 @@ fn opened_file<'a>(app: &'a mut MailApp, p: &Value) -> Result<&'a mut Open, Stri
 /// `ui.moveWindowMessage`: the message of a message-file window is filed into `folder` and the
 /// window is about the message there from now on.
 fn move_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
-    let folder = p.get("folder").and_then(Value::as_u64).ok_or_else(|| "`folder` is a folder id".to_string())?;
+    let folder = mailcraft_engine::p::u64(p, "folder").ok_or_else(|| "`folder` is a folder id".to_string())?;
     let opening = app.session.openings();
     let window = opened_file(app, p)?;
     let (number, bytes) = match &window.what {
@@ -861,7 +865,7 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// (`window`), those of a message, an appointment or a message being written (`compose`), or else
 /// the one in front.
 fn closing(open: &[Open], p: &Value) -> Result<Vec<u64>, String> {
-    let number = |key: &str| p.get(key).filter(|v| !v.is_null()).map(|v| v.as_u64().ok_or_else(|| format!("`{key}` is a number")));
+    let number = |key: &str| p.get(key).filter(|v| !v.is_null()).map(|v| mailcraft_engine::p::whole(v).ok_or_else(|| format!("`{key}` is a number")));
     let of = |subject: (bool, Id)| open.iter().filter(|w| w.what.subject() == Some(subject)).map(|w| w.id).collect();
     Ok(if p.get("all").and_then(Value::as_bool) == Some(true) {
         open.iter().map(|w| w.id).collect()
@@ -982,12 +986,12 @@ pub(crate) fn takes_away(app: &MailApp, id: &str, p: &Value, item: Id) -> bool {
 pub(crate) fn overwrites_unsaved(app: &MailApp, id: &str, p: &Value) -> bool {
     match id {
         "ui.openWindow" if p.get("proposed").is_some_and(Value::is_object) => {
-            let window = p.get("event").and_then(Value::as_u64).and_then(|event| app.windows.of_event(event));
+            let window = mailcraft_engine::p::u64(p, "event").and_then(|event| app.windows.of_event(event));
             app.windows.open.iter().find(|w| Some(w.id) == window).is_some_and(|w| w.what.form().is_some_and(Form::dirty))
         }
         "ui.eventWindow" if p.get("recurrence").and_then(Value::as_bool) == Some(false) || p.get("do").and_then(Value::as_str) == Some("close") => {
             // The window `event_window` acts on.
-            let wanted = p.get("window").and_then(Value::as_u64);
+            let wanted = mailcraft_engine::p::u64(p, "window");
             let event = app
                 .windows
                 .open
@@ -1076,7 +1080,7 @@ fn event_state(window: &Open) -> Value {
 /// The people the appointment window `p` names (default: the one in front) is to invite, as the
 /// form has them now: for the question an agent's save or send is asked first.
 pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
-    let wanted = p.get("window").and_then(Value::as_u64);
+    let wanted = mailcraft_engine::p::u64(p, "window");
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
     let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
     meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
@@ -1117,7 +1121,7 @@ pub(crate) fn told(app: &MailApp, id: u64) -> bool {
 fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let_go_of_gone(app);
     let wanted = match p.get("window").filter(|v| !v.is_null()) {
-        Some(v) => Some(v.as_u64().ok_or_else(|| "`window` is a number".to_string())?),
+        Some(v) => Some(mailcraft_engine::p::whole(v).ok_or_else(|| "`window` is a number".to_string())?),
         None => None,
     };
     let is_event = |w: &Open| w.what.form().is_some_and(|f| f.event().is_some()) && wanted.is_none_or(|id| w.id == id);
@@ -1180,7 +1184,7 @@ fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 /// The window commands that are about these windows (`UI_COMMANDS` lists them).
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
-    let number = |key: &str| p.get(key).filter(|v| !v.is_null()).map(Value::as_u64);
+    let number = |key: &str| p.get(key).filter(|v| !v.is_null()).map(mailcraft_engine::p::whole);
     let new = p.get("new").filter(|v| !v.is_null()).map(Value::as_str);
     Some(match id {
         "ui.openWindow" => match (number("message"), number("event"), new, number("compose")) {

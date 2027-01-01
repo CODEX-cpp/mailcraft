@@ -220,9 +220,7 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
             let explicit_attachment = matches!(
                 *command,
                 "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
-            ) && params
-                .get("id")
-                .and_then(Value::as_u64)
+            ) && mailcraft_engine::p::u64(params, "id")
                 .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }

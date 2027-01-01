@@ -357,7 +357,7 @@ pub mod p {
         v.get(k).and_then(whole)
     }
     /// A whole number, as a number (`12` or `12.0`, never `"12"`).
-    fn whole(x: &Value) -> Option<u64> {
+    pub fn whole(x: &Value) -> Option<u64> {
         x.as_u64().or_else(|| x.as_f64().filter(|f| *f >= 0.0 && f.is_finite() && f.fract() == 0.0 && *f < 9.1e15).map(|f| f as u64))
     }
     pub fn i64(v: &Value, k: &str) -> Option<i64> {

@@ -442,7 +442,7 @@ impl MailApp {
         if self.calendar.check_rx.is_some() {
             return Err(tl!("The calendar connection is being checked already.").to_string());
         }
-        let account = p.get("account").and_then(Value::as_u64).or_else(|| self.microsoft_accounts().first().copied());
+        let account = mailcraft_engine::p::u64(p, "account").or_else(|| self.microsoft_accounts().first().copied());
         let Some(owner) = account.and_then(|id| self.session.mailbox.account(id)).cloned() else {
             return Err(tl!("No account signs in with Microsoft").to_string());
         };

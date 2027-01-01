@@ -133,6 +133,72 @@ fn goes_with(a: &mut MailApp, went: &Went, id: Id) -> Vec<(String, String, Strin
 }
 
 #[test]
+fn however_an_account_is_named_what_it_signed_in_with_is_let_go_of() {
+    for id_as in [|id: Id| json!(id), |id: Id| json!(id as f64)] {
+        for change in [
+            json!({"incoming": {"host": "imap.other.example", "port": 993}}),
+            json!({"username": "grace"}),
+            json!({"email": "other@mail.example"}),
+            json!({"kind": "jmap", "jmap": {"session": "https://jmap.other.example/session"}}),
+        ] {
+            let (mut a, went, store, id) = signed_in(false);
+            let mut params = change.clone();
+            params["id"] = id_as(id);
+            if a.execute("account.edit", params).is_err() {
+                assert!(change.get("kind").is_some(), "{change}");
+                continue;
+            }
+            assert!(!a.passwords.contains_key(&id) && a.mail_password(id, crate::SignInFor::Owner).is_none(), "{change}");
+            assert_eq!(store.holds(OF_ADA), 0, "{change}");
+            assert!(goes_with(&mut a, &went, id).iter().all(|(.., password)| password != OF_ADA), "{change}");
+        }
+    }
+}
+
+#[test]
+fn an_account_removed_by_any_spelling_of_its_id_takes_what_was_remembered_along() {
+    let (mut a, _, store, id) = signed_in(true);
+    a.execute("account.remove", json!({"id": id as f64})).unwrap();
+    assert!(a.session.mailbox.account(id).is_none());
+    assert!(store.kept.lock().unwrap().is_empty() && a.passwords.is_empty() && a.ui.remembered_keys.is_empty());
+}
+
+#[test]
+fn a_calendar_servers_password_goes_when_the_server_changes_by_any_spelling() {
+    let (mut a, _, _, id) = signed_in(false);
+    let dav = |home: &str, id: Value| json!({"id": id, "calendarHomes": [home], "separatePassword": true});
+    a.session.dav_enabled = true;
+    a.execute("account.davSet", dav("https://dav.mail.example/ada/", json!(id))).unwrap();
+    a.dav_passwords.insert((id, "https://dav.mail.example".into()), "of-the-calendar".into());
+    a.execute("account.davSet", dav("https://dav.other.example/ada/", json!(id as f64))).unwrap();
+    assert!(a.dav_passwords.is_empty());
+}
+
+#[test]
+fn a_typed_password_is_the_named_accounts_or_nobodys() {
+    let store = Store::default();
+    let mut second = account(false);
+    second["email"] = json!("second@other.example");
+    second["incoming"] = json!({"host": "imap.other.example", "port": 993});
+    let (mailbox, ids) = mailbox(&[account(false), second]);
+    for named in [json!({}), json!({"account": null}), json!({"account": "2"}), json!({"account": 1.5}), json!({"account": 0})] {
+        for typed in ["password", "smtpPassword"] {
+            let (mut a, went) = start(mailbox.clone(), &store);
+            settle(&mut a);
+            let mut params = named.clone();
+            params[typed] = json!("typed-for-somebody");
+            assert!(a.execute("ui.sync", params).is_err(), "{named} {typed}");
+            settle(&mut a);
+            assert!(went.lock().unwrap().is_empty() && a.passwords.is_empty() && a.outgoing_passwords.is_empty(), "{named} {typed}");
+        }
+    }
+    let (mut a, went) = start(mailbox, &store);
+    settle(&mut a);
+    a.execute("ui.sync", json!({"account": ids[1] as f64, "password": "typed-for-the-second"})).unwrap();
+    assert_eq!(*went.lock().unwrap(), [("imap.other.example".to_string(), "ada".to_string(), "typed-for-the-second".to_string())]);
+}
+
+#[test]
 fn what_an_earlier_version_remembered_stays_remembered() {
     let store = Store::default();
     store.set(OLD, OF_ADA).unwrap();

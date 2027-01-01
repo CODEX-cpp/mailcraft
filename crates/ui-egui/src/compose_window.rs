@@ -159,7 +159,7 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
         return false;
     }
     let Some(d) = app.session.composing_by_id(c).and_then(|c| c.draft).filter(|d| selects_only(params, *d)) else { return false };
-    let copy = params.get("copy").and_then(Value::as_u64).unwrap_or(0);
+    let copy = mailcraft_engine::p::u64(params, "copy").unwrap_or(0);
     !app.session.rows().iter().any(|r| r.id == d && u64::from(r.copy) == copy && r.conversation())
 }
 
@@ -167,8 +167,8 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
 fn selects_only(params: &Value, id: mailcraft_model::Id) -> bool {
     let more = ["extend", "range"].iter().any(|k| params.get(*k).and_then(Value::as_bool) == Some(true));
     let named = match params.get("ids") {
-        Some(ids) => ids.as_array().is_some_and(|ids| ids.len() == 1 && ids.first().and_then(Value::as_u64) == Some(id)),
-        None => params.get("id").and_then(Value::as_u64) == Some(id),
+        Some(ids) => ids.as_array().is_some_and(|ids| ids.len() == 1 && ids.first().and_then(mailcraft_engine::p::whole) == Some(id)),
+        None => mailcraft_engine::p::u64(params, "id") == Some(id),
     };
     named && !more
 }
