@@ -666,6 +666,20 @@ pub(crate) fn accept_proposal(app: &mut MailApp, event: Id, occurrence: Option<&
 }
 
 impl MeetingDialog {
+    /// The commands its buttons run ([`crate::dialogs::Dialog::runs`]).
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        let id = match self {
+            MeetingDialog::Propose(_) => "calendar.propose",
+            MeetingDialog::Forward(_) => "calendar.forward",
+            MeetingDialog::Proposals(_) => "ui.openWindow",
+            MeetingDialog::Share(d) if d.inserts() => "insert.calendar",
+            MeetingDialog::Share(_) => "calendar.email",
+            MeetingDialog::Tracking(_) => return Vec::new(),
+            MeetingDialog::Search(_) => "calendar.select",
+        };
+        vec![(id, json!({}))]
+    }
+
     /// The dialog `name` (`proposeTime`, `forwardMeeting`, `proposals`, `emailCalendar`,
     /// `insertCalendar`, `tracking`, `searchCalendar`), set up from the app's
     /// state and `params`; `None` for another name, or when there is nothing to open it on.

@@ -55,7 +55,7 @@ fn in_drafts(app: &MailApp, subject: &str) -> bool {
 }
 
 /// A Microsoft account on IMAP, which the page that offers the switch is about.
-fn on_imap(app: &mut MailApp) -> u64 {
+pub(crate) fn on_imap(app: &mut MailApp) -> u64 {
     let account = json!({"email": "owner@contoso.example", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}, "outgoing": {"host": "smtp.office365.com", "port": 587, "security": "starttls"}});
     app.execute("account.add", account).unwrap()["id"].as_u64().unwrap()
 }
@@ -254,6 +254,147 @@ fn what_loses_something_waits_and_waits_again_when_covered_or_moved() {
     }
 }
 
+/// What would have left, or been taken away or changed for good: the Outbox, the accounts, the calendars,
+/// how much there is of the rest, and the message the owner is writing.
+fn outside(app: &MailApp) -> Value {
+    let mb = &app.session.mailbox;
+    let queued = |folder: u64| mb.folder(folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox);
+    json!([
+        mb.messages.values().filter(|m| queued(m.folder)).map(|m| m.id).collect::<Vec<_>>(),
+        mb.accounts.iter().map(|a| a.email.clone()).collect::<Vec<_>>(),
+        [mb.calendars.len(), mb.contacts.len(), mb.events.len(), mb.tasks.len()],
+        app.session.all_composing().filter(|c| c.subject.starts_with("The owner's")).map(|c| json!([c.id, c.to, c.cc, c.bcc])).collect::<Vec<_>>(),
+    ])
+}
+
+/// A window where the dialogs have something to be about.
+fn furnished(writing: bool) -> Window {
+    let mut h = window();
+    let app = h.state_mut();
+    on_imap(app);
+    let pick = |app: &MailApp| {
+        let mb = &app.session.mailbox;
+        let meeting = mb.events.values().find(|e| !e.attendees.is_empty() && e.recurrence.is_none()).map(|e| e.id).unwrap();
+        (meeting, mb.contacts.keys().next().copied().unwrap(), mb.tasks.keys().next().copied().unwrap())
+    };
+    let (event, contact, task) = pick(app);
+    app.session.sel.event = Some(event);
+    app.session.sel.contact = Some(contact);
+    app.session.sel.task = Some(task);
+    let read = app.session.rows().first().map(|r| r.id).unwrap();
+    app.execute("mail.select", json!({"id": read})).unwrap();
+    if writing {
+        let id = new_message(app, "The owner's, half written");
+        app.execute("compose.set", json!({"compose": id, "body": "Half a thuoght"})).unwrap();
+    }
+    h.run_steps(3);
+    h
+}
+
+/// A dialog an agent opens by name runs, from its buttons and keys, only what that agent runs unasked:
+/// each is held to the gate's own judgement, and the others say which command to call instead.
+#[test]
+fn an_agent_opens_no_dialog_that_does_what_it_would_be_asked_about() {
+    let (mut opened, mut refused) = (Vec::new(), Vec::new());
+    for writing in [false, true] {
+        for name in OPENS {
+            let mut h = furnished(writing);
+            let account = h.state().session.mailbox.accounts.last().map(|a| a.id);
+            let params = match *name {
+                "accountSettings" | "davPassword" | "davSettings" | "digitalSignatures" | "password" => {
+                    json!({"name": name, "id": account, "account": account})
+                }
+                _ => json!({"name": name}),
+            };
+            let Some(dialog) = crate::dialogs::open_dialog(h.state_mut(), name, &params) else { continue };
+            let judged = |(id, params): &(&str, Value)| {
+                matches!(mailcraft_engine::agent::check(&h.state().session, id, params, &[]), mailcraft_engine::agent::Verdict::Run)
+            };
+            let fine = dialog.runs(h.state()).iter().all(judged);
+            let Ok(said) = agent(h.state_mut(), "ui.dialog", params, Vec::new()) else { panic!("{name}: asked about") };
+            assert_eq!(said["ok"], fine, "{name}: {said}");
+            if !fine {
+                assert!(h.state().dialog.is_none(), "{name}");
+                assert!(said["error"].as_str().unwrap().contains("button or a key that runs `"), "{name}: {said}");
+                refused.push(*name);
+                continue;
+            }
+            opened.push(*name);
+            // The owner's stray keys in it: nothing leaves, nothing is queued, nothing of theirs changes.
+            h.state_mut().touch_control();
+            let before = outside(h.state());
+            h.run_steps(3);
+            for _ in 0..3 {
+                testing::key(&mut h, egui::Key::Enter);
+                h.run_steps(3);
+            }
+            let after = outside(h.state());
+            assert_eq!(after, before, "{name}");
+        }
+    }
+    for name in [
+        "account",
+        "commands",
+        "editContact",
+        "editEvent",
+        "editTask",
+        "forwardMeeting",
+        "junkOptions",
+        "meeting",
+        "mergeContacts",
+        "moveContacts",
+        "openCalendar",
+        "proposeTime",
+        "reportProblem",
+        "rules",
+        "sendLater",
+        "senders",
+        "subscribe",
+        "taskRecurrence",
+    ] {
+        assert!(refused.contains(&name) && !opened.contains(&name), "{name}: {refused:?}");
+    }
+    for name in ["about", "contact", "event", "task", "folder", "goToDate", "link", "find", "delay", "wordCount"] {
+        assert!(opened.contains(&name), "{name}: {opened:?}");
+    }
+    // (These want an account or a message the sample doesn't have. What they run is asked about.)
+    let app = window();
+    for id in ["account.add", "account.davSet", "account.addSharedMailbox", "mail.setSendTime", "ui.dictionary.add"] {
+        let said = mailcraft_engine::agent::check(&app.state().session, id, &json!({}), &[]);
+        assert!(!matches!(said, mailcraft_engine::agent::Verdict::Run), "{id}");
+    }
+    let wanting =
+        ["accountSettings", "davPassword", "davSettings", "gnomeAccounts", "sendTime", "sharedMailbox", "spelling", "syncProblems", "syncProgress"];
+    let never: Vec<_> = OPENS.iter().filter(|name| !opened.contains(name) && !refused.contains(name)).collect();
+    assert!(never.iter().all(|name| wanting.contains(name)), "{never:?}");
+}
+
+/// Nor does a dialog come up that way by another command, a window for a meeting included: its keys ask.
+#[test]
+fn no_other_command_of_an_agents_brings_up_a_way_to_send() {
+    let mut h = furnished(false);
+    let before = outside(h.state());
+    let what = json!({"new": "meeting", "title": "Plans", "attendees": "x@elsewhere.example"});
+    assert_eq!(agent(h.state_mut(), "ui.openWindow", what, Vec::new()).unwrap()["ok"], true);
+    h.run_steps(4);
+    let send = egui::Modifiers { ctrl: !cfg!(target_os = "macos"), mac_cmd: cfg!(target_os = "macos"), command: true, ..Default::default() };
+    for _ in 0..3 {
+        testing::key(&mut h, egui::Key::Enter);
+        h.key_press_modifiers(send, egui::Key::Enter);
+        h.run_steps(3);
+    }
+    // (Kept in the calendar on this computer, as its Save would: nobody is invited.)
+    let after = outside(h.state());
+    assert_eq!((&after[0], &after[1], &after[3]), (&before[0], &before[1], &before[3]));
+    // (Granted, the agent does it itself, and its dialog opens.)
+    let mut h = furnished(false);
+    assert_eq!(agent(h.state_mut(), "ui.dialog", json!({"name": "subscribe"}), vec![Class::Accounts]).unwrap()["ok"], true);
+    // The address is the owner's to give.
+    let mut h = furnished(false);
+    let said = agent(h.state_mut(), "ui.dialog", json!({"name": "subscribe", "address": "https://x.example/a.ics"}), Vec::new()).unwrap();
+    assert!(said["error"].as_str().unwrap().contains("call `calendar.subscribe` itself"), "{said}");
+}
+
 /// An agent opens no question of the window's own by its name, nor a dialog nobody listed.
 #[test]
 fn an_agent_brings_up_no_question_of_the_windows_own() {
@@ -370,18 +511,36 @@ fn a_question_an_agent_brought_up_goes_by_itself() {
     let (req, _rx) = ControlRequest::new("ui.key", json!({"key": "Escape"}));
     let _ = handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![Class::Input]));
     h.state_mut().raw_input_hook(&mut egui::RawInput::default());
+    later(&mut h, 0.0);
     h.state_mut().run("compose.close", json!({})).unwrap();
     later(&mut h, 0.0);
     later(&mut h, WAIT_MS + 1.0);
     assert!(!up(&h) && h.state().session.composing_by_id(id).is_some(), "it stays as it was");
     assert_eq!(all(h.state_mut(), "ui.key", json!({"key": "Escape"}))["ok"], false, "no more of it for now");
-    // The owner's.
-    let mut h = window();
-    new_message(h.state_mut(), "The owner's");
-    h.state_mut().run("compose.close", json!({})).unwrap();
-    later(&mut h, 0.0);
-    later(&mut h, 100.0 * WAIT_MS);
-    assert!(up(&h));
+    // The owner's: with nothing of an agent's before it, after a command of one's, and with the owner's
+    // own press in the frame its input was played in.
+    for before in ["nothing", "mail.list", "mail.markRead", "input"] {
+        let mut h = window();
+        new_message(h.state_mut(), "The owner's");
+        h.run_steps(3);
+        let first = h.state().session.mailbox.messages.keys().next().copied();
+        match before {
+            "nothing" => {}
+            "input" => {
+                let (req, _rx) = ControlRequest::new("ui.move", json!({"x": 3.0, "y": 3.0}));
+                let _ = handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![Class::Input]));
+                let press =
+                    egui::Event::Key { key: egui::Key::F1, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+                h.state_mut().raw_input_hook(&mut egui::RawInput { events: vec![press], ..Default::default() });
+            }
+            command => assert_eq!(all(h.state_mut(), command, json!({"ids": [first]}))["ok"], true, "{command}"),
+        }
+        later(&mut h, 0.0);
+        h.state_mut().run("compose.close", json!({})).unwrap();
+        later(&mut h, 0.0);
+        later(&mut h, 100.0 * WAIT_MS);
+        assert!(up(&h), "{before}");
+    }
 }
 
 /// No answer is a no: the kind of thing isn't asked about again at once.
@@ -414,4 +573,108 @@ fn a_save_that_is_due_comes_before_an_agents_question() {
     assert!(in_drafts(app, "Being written"));
     agent_gate::answer(app, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true, "the save is no change to what was asked about");
+}
+
+/// The stop before an Encrypted send: Remove and Use this key wait to be read as Send unencrypted does.
+#[test]
+fn remove_and_use_this_key_wait_too() {
+    use mailcraft_engine::cmd::encrypting::{Candidate, KeyConflict};
+    for label in ["Remove", "Use this key"] {
+        let mut h = window();
+        let app = h.state_mut();
+        let compose = new_message(app, "Asked about");
+        let candidates = vec![Candidate { fingerprint: "AB".repeat(20), seen: app.session.now() }];
+        let stop = crate::encryption::Stop {
+            addresses: vec!["maya@lumen.example".into()],
+            conflicts: vec![KeyConflict { address: "kit@lumen.example".into(), candidates }],
+            format: mailcraft_model::digital_signature::SignatureFormat::OpenPgp,
+            compose,
+            shown: Box::new(app.session.compose.clone().unwrap()),
+        };
+        app.touch_control();
+        app.set_dialog(Some(Dialog::EncryptStop(Box::new(stop))));
+        h.run_steps(3);
+        let to = |h: &Window| h.state().session.composing_by_id(compose).unwrap().to.clone();
+        press_label(&mut h, label);
+        assert!(up(&h) && to(&h).contains("maya"), "{label}: nobody can have read it yet");
+        h.run_steps(20);
+        press_label(&mut h, label);
+        assert!(up(&h) && to(&h).contains("maya"), "{label}: still not");
+        h.run_steps(45);
+        press_label(&mut h, label);
+        h.run_steps(2);
+        assert!(!up(&h), "{label}: read, and answered");
+        assert_eq!(to(&h).contains("maya"), label != "Remove");
+    }
+}
+
+/// Don't Save in a window of the system answers whatever became of the main window; while that window
+/// itself can't be seen, it doesn't.
+#[test]
+fn a_question_in_a_window_of_the_system_is_judged_by_that_window() {
+    use egui::{Event, ViewportId, ViewportInfo};
+    use std::{cell::RefCell, rc::Rc};
+    let shown = || ViewportInfo { focused: Some(true), ..Default::default() };
+    let minimized = || ViewportInfo { minimized: Some(true), ..Default::default() };
+    let covered = || ViewportInfo { occluded: Some(true), ..Default::default() };
+    for (what, root, child, answers) in [
+        ("both shown", shown(), shown(), true),
+        ("the main one minimized", minimized(), shown(), true),
+        ("the main one covered", covered(), shown(), true),
+        ("its own covered", shown(), covered(), false),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let events: Rc<RefCell<Vec<Event>>> = Rc::default();
+        // (All shown while it opens: a window can't be made while the main one is out of sight.)
+        let now = Rc::new(RefCell::new((shown(), shown())));
+        let (waiting, of) = (events.clone(), now.clone());
+        // (A stand-in backend: as eframe does, it tells each window how all of them are.)
+        egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+            let mut input = egui::RawInput { viewport_id: viewport.ids.this, ..Default::default() };
+            input.viewports.insert(ViewportId::ROOT, of.borrow().0.clone());
+            input.viewports.insert(viewport.ids.this, of.borrow().1.clone());
+            input.events = std::mem::take(&mut *waiting.borrow_mut());
+            let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+            out.textures_delta.clear();
+        });
+        let mut app = crate::MailApp::new(
+            mailcraft_engine::Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0),
+            crate::Services::default(),
+        );
+        app.autosave = false;
+        app.session.driver.set_auto_sync(false);
+        app.set_monitors(Vec::new());
+        let frames = |app: &mut MailApp, n: usize| {
+            for _ in 0..n {
+                let mut input = egui::RawInput::default();
+                input.viewports.insert(ViewportId::ROOT, now.borrow().0.clone());
+                let mut out = ctx.run_ui(input, |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                });
+                out.textures_delta.clear();
+            }
+        };
+        let w = app.execute("ui.openWindow", json!({"new": "appointment", "title": "Lunch"})).unwrap()["window"].as_u64().unwrap();
+        frames(&mut app, 4);
+        let click = |app: &mut MailApp, at: egui::Pos2| {
+            for pressed in [true, false] {
+                let button = Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+                events.borrow_mut().extend([Event::PointerMoved(at), button]);
+                frames(app, 1);
+            }
+            frames(app, 2);
+        };
+        let private = app.hit.rect("windowBar", crate::forms::kit::bar::hit_id(w, "private")).unwrap().center();
+        click(&mut app, private);
+        *now.borrow_mut() = (root, child);
+        app.execute("ui.eventWindow", json!({"window": w, "do": "close"})).unwrap();
+        frames(&mut app, 45);
+        assert!(agent_gate::asks(&app), "{what}");
+        let at = app.hit.rect("unsavedDiscard", w).unwrap().center();
+        click(&mut app, at);
+        assert_eq!(agent_gate::asks(&app), !answers, "{what}");
+    }
 }

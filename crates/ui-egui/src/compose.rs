@@ -677,7 +677,8 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
 
         let actions = |app: &mut MailApp, ui: &mut Ui| {
             let shortcut = crate::widgets::shortcut_text(app, "compose.send");
-            if primary_button(ui, send, true).on_hover_text(format!("{send} ({shortcut})")).clicked() {
+            let button = primary_button(ui, send, true).on_hover_text(format!("{send} ({shortcut})"));
+            if crate::agent_gate::send_pressed(app, ui, "bar", &button) {
                 let _ = app.run("compose.send", json!({}));
             }
             crate::send_later::arrow(ui, app);
@@ -736,7 +737,7 @@ fn send_beside(app: &mut MailApp, ui: &mut Ui) {
     let sc = crate::widgets::shortcut_text(app, "compose.send");
     let resp = resp.on_hover_text(format!("{label} ({sc})"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.clicked() {
+    if crate::agent_gate::send_pressed(app, ui, "beside", &resp) {
         let _ = app.run("compose.send", json!({}));
     }
 }

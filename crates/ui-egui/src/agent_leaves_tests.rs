@@ -384,11 +384,12 @@ fn a_form_the_owner_is_changing_stays_whatever_dialog_an_agent_would_open() {
     let (now, _) = agent(w.state_mut(), "view.calendar", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
     assert!(matches!(&w.state().dialog, Some(Dialog::Form(f)) if f.unsaved().is_some_and(|u| u["title"] == "Ada")));
-    // With nothing changed in the form, the dialog opens in its place, as before.
+    // With nothing changed in the form, the dialog opens in its place, as before. (For an agent allowed what
+    // its button does: the sign-in help is the account's own dialog.)
     w.state_mut().execute("ui.closeDialog", json!({})).unwrap();
     w.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
     w.run_steps(3);
-    let (now, _) = agent(w.state_mut(), "ui.approvalHelp", json!({"account": account}));
+    let (now, _) = allowed(w.state_mut(), "ui.approvalHelp", json!({"account": account}), vec![Class::Accounts]);
     assert_eq!(now.unwrap()["ok"], true);
     assert_eq!(w.state().dialog.as_ref().map(|d| d.name()), Some("account"));
 }

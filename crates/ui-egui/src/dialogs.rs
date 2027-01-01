@@ -304,6 +304,8 @@ pub struct Question {
     /// What a batch of calendar items lists under its summary ([`Listing`]): drawn as a list, and
     /// written out in full in `text`. `None` for every other question.
     pub(crate) listing: Option<Listing>,
+    /// The message it asks about sending, as it was: the yes is for that alone.
+    pub(crate) message: Option<Box<mailcraft_engine::Compose>>,
 }
 
 /// A box under a question's text (Don't ask again, #503): what it says, whether it is ticked,
@@ -331,6 +333,7 @@ impl Question {
             calendar: None,
             cut: None,
             listing: None,
+            message: None,
         }
     }
 
@@ -484,6 +487,69 @@ impl Dialog {
             | Dialog::FindReplace(_)
             | Dialog::Spelling(_)
             | Dialog::Symbol(_) => false,
+        }
+    }
+
+    /// The commands its own buttons and keys run, with what it holds now: an agent doesn't open a
+    /// dialog when one of them, run by that agent, would be asked about or refused
+    /// ([`crate::agent_gate::dialog_refused`]). One that no command does is named by the nearest.
+    pub(crate) fn runs(&self, app: &MailApp) -> Vec<(&'static str, Value)> {
+        let one = |id: &'static str| vec![(id, json!({}))];
+        match self {
+            // (Whatever command the owner finds there, the first one on Enter.)
+            Dialog::Commands { .. } => one("compose.send"),
+            Dialog::Folder { mode: FolderMode::New { .. }, .. } => one("folder.new"),
+            Dialog::Folder { mode: FolderMode::Rename { .. }, .. } => one("folder.rename"),
+            Dialog::SearchFavorite { .. } => one("search.favorite"),
+            Dialog::GoToDate { .. } => one("view.goToDate"),
+            Dialog::MoveItems(d) => d.runs(app).into_iter().collect(),
+            Dialog::AddReminder(d) => vec![d.command()],
+            Dialog::SendLater(d) => one(d.runs()),
+            Dialog::Snooze(d) => vec![("mail.snooze", d.params())],
+            Dialog::DavPassword(_) | Dialog::DavSettings(_) => one("account.davSet"),
+            Dialog::ReplyTo { .. } => one("compose.replyTo"),
+            Dialog::SharedMailbox { .. } => one("account.addSharedMailbox"),
+            Dialog::OpenCalendar { .. } => one("calendar.openShared"),
+            Dialog::Subscribe { .. } => one("calendar.subscribe"),
+            Dialog::Link { .. } => one("compose.link"),
+            Dialog::DateTime { .. } => one("insert.dateTime"),
+            Dialog::Password { .. } => vec![("ui.sync", json!({"password": ""}))],
+            Dialog::DiscardDraft { .. } => one("compose.discard"),
+            Dialog::Confirm { command, params, .. } => {
+                // (A command that isn't an agent's has no name here, and is refused as such.)
+                let id = mailcraft_engine::agent::runnable().find(|id| id == command).unwrap_or("ui.removeAllData");
+                vec![(id, params.clone())]
+            }
+            Dialog::GraphSwitch { .. } => one("ui.graphSwitch"),
+            Dialog::Form(form) => form.runs(),
+            Dialog::ReportProblem(_) => one("ui.reportProblem"),
+            Dialog::Meeting(dialog) => dialog.runs(),
+            Dialog::AutomaticReplies(_) => one("account.setAutomaticReplies"),
+            // (They read the file they were opened for, by its path.)
+            Dialog::ImportTree(_) => vec![("file.importFolderTree", json!({"path": "."}))],
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::ImportMbox(_) => vec![("file.import", json!({"path": "."}))],
+            Dialog::ImportPst(_) => vec![("file.importPst", json!({"path": "."}))],
+            Dialog::MergeContacts(_) => one("people.merge"),
+            Dialog::Senders(_) => one("ui.unsubscribeMany"),
+            Dialog::DigitalSignatures(_) | Dialog::SigningPin(_) => one("account.setSigning"),
+            Dialog::EncryptStop(_) => one("compose.encrypt"),
+            Dialog::MoveContacts(_) => one("people.moveToFolder"),
+            Dialog::Pick(d) => one(d.command()),
+            Dialog::NameChoice(_) => one("compose.checkNames"),
+            Dialog::Security(_) => one("ui.importPrivateKey"),
+            // (To a printer, which no command of an agent's reaches.)
+            Dialog::Print(_) => vec![("file.print", json!({"path": "."}))],
+            Dialog::FindReplace(_) => one("edit.replace"),
+            Dialog::Spelling(_) => vec![("compose.replaceText", json!({})), ("ui.dictionary.add", json!({}))],
+            Dialog::Symbol(_) => one("insert.symbol"),
+            // (They show something, and change nothing.)
+            Dialog::FolderProperties(_)
+            | Dialog::WordCount { .. }
+            | Dialog::ViewSource(_)
+            | Dialog::Report { .. }
+            | Dialog::Refused { .. }
+            | Dialog::About(_) => Vec::new(),
         }
     }
 
@@ -3808,6 +3874,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 // changed while the question was up, or another mailbox in view, refuses the
                 // whole batch — never a smaller one, and never what is selected by now (U-2).
                 let reach = ask.calendar.as_ref().map(|shown| shown.check(&app.session, command.as_str(), params));
+                // (Sending it is asked about anew when the message changed meanwhile: `MailApp::run`.)
+                if let Some(asked) = ask.message.take() {
+                    app.send_yes = Some(asked);
+                }
                 if let Some(Err(_)) = reach {
                     app.status(tl!("Nothing was done: what you were asked about has changed since. Ask again."));
                 } else {

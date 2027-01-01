@@ -242,6 +242,29 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
+    /// The commands its buttons and keys run ([`crate::dialogs::Dialog::runs`]).
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        let (mut runs, delete) = match self {
+            Form::Event(f) => {
+                let mut runs = vec![f.command()];
+                if f.is_meeting() {
+                    runs.push(("calendar.newMeeting", serde_json::json!({"send": true})));
+                }
+                (runs, "calendar.delete")
+            }
+            Form::Contact(f) => (vec![f.command()], "people.delete"),
+            Form::Task(f) => (vec![f.command()], "tasks.delete"),
+            Form::Account(_) | Form::GnomeAccounts(_) => return vec![("account.add", Value::Null)],
+            Form::Categories(_) => return vec![("category.set", Value::Null), ("category.remove", Value::Null)],
+            Form::Rules(_) => return vec![("rules.add", Value::Null)],
+            Form::Junk(_) => return vec![("junk.blockSender", Value::Null)],
+        };
+        if let Some(id) = self.editing() {
+            runs.push((delete, serde_json::json!({"id": id})));
+        }
+        runs
+    }
+
     /// Delete Rule's question, when it is open, goes unanswered.
     pub(crate) fn stop_asking(&mut self) {
         if let Form::Rules(f) = self {

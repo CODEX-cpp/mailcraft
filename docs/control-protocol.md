@@ -108,9 +108,16 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   screen for half a second, as an agent's question does, a script's click too, unless the owner's hand
   brought up that dialog. A bar above a message or the list, which can stay for days, is no question: it
   holds nobody;
-- `ui.dialog` opens the dialogs in `OPENS` for an agent, and none of the window's questions; nor does
-  `ui.eventWindow` with `do` `close` bring one up. One that an agent brought up otherwise (`ui.graphSwitch`,
-  its input) goes unanswered after 50 seconds, and counts as a no;
+- `ui.dialog` opens the dialogs in `OPENS` for an agent, and none of the window's questions. Nor does it, or
+  any other command, bring up a dialog for an agent when a button or a key of that dialog runs a command this
+  agent would be asked about or refused (`Dialog::runs`): the refusal names that command, which asks the owner
+  when it is called. `ui.eventWindow` with `do` `close` brings no question up either. A question of the
+  window's own that an agent brought up otherwise (`ui.graphSwitch`, its input) goes unanswered after 50
+  seconds, and counts as a no;
+- a message an agent started or changed is marked, and its draft too. Sent with the keyboard (the keys of
+  Send, Enter or Space on a Send button, Enter in Send Later) or from the system's menu bar, it is asked
+  about first, with whom it goes to and its subject. A click on Send sends it once it has been in front for
+  half a second;
 - after a no, a command of the same class (`needs`) isn't asked about for half a minute, and for twice as
   long after each further no, an hour at most: it is refused at once. So it is after a question nobody
   answered. A yes starts afresh, and so does an hour without a no once that time is over. A class allowed in

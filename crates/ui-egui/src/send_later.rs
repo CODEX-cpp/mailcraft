@@ -153,7 +153,17 @@ impl Ask {
         if cancel {
             return Outcome::Close;
         }
+        app.send_clicked = ok && crate::agent_gate::by_mouse(ui.ctx());
         if ok || pass.submit { self.go(app) } else { Outcome::Open }
+    }
+
+    /// The command OK runs.
+    pub(crate) fn runs(&self) -> &'static str {
+        match self.mode {
+            Mode::Delay => "compose.delay",
+            Mode::Send => "compose.sendLater",
+            Mode::Change(_) => "mail.setSendTime",
+        }
     }
 
     /// Whether another message is being written in front than the one the dialog was opened for, which the

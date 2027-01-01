@@ -2457,6 +2457,11 @@ fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     }
 }
 
+/// Whether a button's command is to run: Send has a wait of its own ([`crate::agent_gate::send_pressed`]).
+fn clicked(app: &mut MailApp, ui: &Ui, command: &str, button: &egui::Response) -> bool {
+    if command == "compose.send" { crate::agent_gate::send_pressed(app, ui, "ribbon", button) } else { button.clicked() }
+}
+
 fn run_ribbon_command(app: &mut MailApp, ui: &Ui, command: &'static str, params: &Value) {
     if !crate::text_menu::compose_clipboard(app, ui.ctx(), command) {
         let _ = app.run(pressed(ui, command), params.clone());
@@ -2692,7 +2697,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
         return;
     };
     let main = command_tooltip(app, main, &item.tip_text(), item.key, command);
-    if main.clicked() && on {
+    if clicked(app, ui, command, &main) && on {
         run_ribbon_command(app, ui, command, params);
     }
     if !b.has_drop() {
@@ -2811,7 +2816,7 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, ui, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }
@@ -2851,7 +2856,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         }
         (Some((command, params)), _) => {
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, ui, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }

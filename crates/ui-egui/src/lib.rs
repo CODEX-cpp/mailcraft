@@ -71,6 +71,8 @@ mod agent_pages;
 mod agent_pages_tests;
 #[cfg(test)]
 mod agent_questions_tests;
+#[cfg(test)]
+mod agent_send_tests;
 mod agent_settings;
 #[cfg(test)]
 mod agent_settings_tests;
@@ -2892,6 +2894,10 @@ pub struct MailApp {
     pub(crate) question_seen: (u64, agent_gate::OnScreen),
     /// The question of the window's own that an agent brought up.
     pub(crate) brought: agent_gate::Brought,
+    /// The owner's mouse pressed Send for the command that runs next ([`agent_gate::send_pressed`]).
+    pub(crate) send_clicked: bool,
+    /// The message an agent wrote or changed that the owner said yes to sending, as it was asked about.
+    pub(crate) send_yes: Option<Box<mailcraft_engine::Compose>>,
     /// The first close to the tray is being explained ([`close_to_tray`]).
     pub(crate) tray_asks: bool,
     /// What the owner said no to an agent about, by kind.
@@ -3310,6 +3316,8 @@ impl MailApp {
             question_by_hand: None,
             question_seen: Default::default(),
             brought: Default::default(),
+            send_clicked: false,
+            send_yes: None,
             tray_asks: false,
             said_no: Default::default(),
             sent_title: String::new(),
@@ -3633,6 +3641,11 @@ impl MailApp {
             self.replace_dialog(None);
             return true;
         };
+        // (Whatever command of an agent's brings it up.)
+        if let Some(why) = agent_gate::dialog_refused(self, &next) {
+            self.brought.refused = Some(why);
+            return false;
+        }
         let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
         let owner = windows::dialog_owner(self);
         let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
@@ -3652,6 +3665,9 @@ impl MailApp {
     /// [`MailApp::set_dialog`] for a command that waits for the dialog's answer: what it answers
     /// meanwhile, or that the dialog was refused.
     pub(crate) fn ask_in(&mut self, dialog: Option<dialogs::Dialog>, pending: &str) -> Result<Value, String> {
+        if let Some(why) = dialog.as_ref().and_then(|dialog| agent_gate::dialog_refused(self, dialog)) {
+            return Err(why);
+        }
         if self.set_dialog(dialog) { Ok(json!({"pending": pending})) } else { Err(tl!(DIALOG_OPEN).to_string()) }
     }
 
@@ -3732,6 +3748,10 @@ impl MailApp {
         // command it runs directly is refused the same in `control`.
         if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
             return Err(refused);
+        }
+        // A message an agent wrote or changed goes by a click on its Send, or by a yes of its own.
+        if let Some(ask) = agent_gate::send_question(self, id, &params) {
+            return ask;
         }
         // Send with Encrypt on and a recipient with no Public key stops, naming them: Send
         // unencrypted, Remove or Cancel (#30 R18). The owner's press only; the engine refuses it for
@@ -4568,6 +4588,9 @@ impl MailApp {
                 }
                 match dialogs::open_dialog(self, name, ids.as_ref().unwrap_or(p)) {
                     Some(d) => {
+                        if let Some(why) = agent_gate::dialog_refused(self, &d) {
+                            return Some(Err(why));
+                        }
                         if !self.set_dialog(Some(d)) {
                             return Some(Err(tl!(DIALOG_OPEN).to_string()));
                         }
@@ -8577,7 +8600,8 @@ impl MailApp {
     pub fn raw_input_hook(&mut self, raw: &mut egui::RawInput) {
         let main_has_keyboard = raw.viewport().focused != Some(false);
         raw.events.extend(self.edit_keys_for_main(main_has_keyboard));
-        agent_gate::drop_input(self);
+        let owners = owners_press(&raw.events);
+        agent_gate::drop_input(self, owners);
         self.driven = !self.synthetic.is_empty();
         if self.synthetic.is_empty() {
             return;
@@ -9014,7 +9038,11 @@ pub fn fetched_again_notices(unreadable: usize, hollow: usize) -> Vec<String> {
 /// The window's input this frame came from the owner's hand: a press or a release of the pointer,
 /// or a key going down (#152). Moving the pointer about isn't doing anything.
 fn owner_input(ctx: &egui::Context) -> bool {
-    ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { pressed: true, .. })))
+    ctx.input(|i| owners_press(&i.events))
+}
+
+fn owners_press(events: &[egui::Event]) -> bool {
+    events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { pressed: true, .. }))
 }
 
 /// Whether a command's refusal of what the owner just did is said in a message box (#152). The

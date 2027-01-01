@@ -265,9 +265,14 @@ pub(crate) fn asks(app: &MailApp) -> bool {
 /// What an agent did in the window last, and the question of the window's own it brought up.
 #[derive(Default)]
 pub(crate) struct Brought {
-    /// The class it was allowed, and for how many more runs of the logic a question that comes up
-    /// is its doing (input is played, and drawn, after the logic of its frame).
-    did: Option<(Class, u8)>,
+    /// Its input, and nothing of the owner's, is played in the frame that begins, and was in the one
+    /// before: a question that came up then is its doing.
+    plays: bool,
+    played: bool,
+    /// The messages being written as they were before that input.
+    writing: Option<Vec<mailcraft_engine::Compose>>,
+    /// Why a dialog that the command running now would have brought up didn't come.
+    pub(crate) refused: Option<String>,
     /// A question was up in the last run.
     up: bool,
     /// It was an agent's doing: what it was allowed, and until when it waits for the owner.
@@ -282,22 +287,151 @@ pub(crate) fn tick(app: &mut MailApp, now: f64) {
         app.secret_at = now;
     }
     expire(app, now);
-    let up = asks(app);
-    let did = app.brought.did;
-    if !up {
-        app.brought.until = None;
-    } else if !app.brought.up {
-        app.brought.until = did.map(|(class, _)| (class, now + WAIT_MS));
+    if let Some(writing) = app.brought.writing.take() {
+        mark_changed(app, &writing);
     }
-    app.brought.did = did.and_then(|(class, runs)| runs.checked_sub(1).filter(|left| *left > 0).map(|left| (class, left)));
+    if app.agents_input {
+        app.brought.writing = Some(app.session.all_composing().cloned().collect());
+    }
+    app.send_clicked = false;
+    if app.dialog.is_none() {
+        app.send_yes = None;
+    }
+    let played = std::mem::replace(&mut app.brought.played, std::mem::take(&mut app.brought.plays));
+    brought_up(app, now, played.then_some(Class::Input));
     if let Some((class, until)) = app.brought.until
         && now >= until
     {
         app.brought.until = None;
         cancel(app);
         keep_answer(app, class, true);
+        app.brought.up = asks(app);
     }
-    app.brought.up = asks(app);
+}
+
+/// Notes whether a question of the window's own is up and, when it has just come up, that it is an
+/// agent's doing, by what it was allowed (`class`; none: it isn't).
+fn brought_up(app: &mut MailApp, now: f64, class: Option<Class>) {
+    let up = asks(app);
+    if !up {
+        app.brought.until = None;
+    } else if !app.brought.up {
+        app.brought.until = class.map(|class| (class, now + WAIT_MS));
+    }
+    app.brought.up = up;
+}
+
+/// An agent started a message, or changed what is written in one: it is marked so
+/// ([`mailcraft_engine::Compose::agent_started`], which Save Draft keeps and nothing takes off).
+fn mark_changed(app: &mut MailApp, before: &[mailcraft_engine::Compose]) {
+    let same = |c: &mailcraft_engine::Compose| before.iter().find(|b| b.id == c.id).is_some_and(|b| crate::dialogs::same_message(b, c));
+    let changed: Vec<u64> = app.session.all_composing().filter(|c| !c.agent_started && !same(c)).map(|c| c.id).collect();
+    for id in changed {
+        if let Some(c) = app.session.composing_by_id_mut(id) {
+            c.agent_started = true;
+        }
+    }
+}
+
+/// The message `params` name, when an agent wrote or changed it.
+fn agents_message<'a>(app: &'a MailApp, params: &Value) -> Option<&'a mailcraft_engine::Compose> {
+    app.session.compose_named(params).filter(|c| c.agent_started)
+}
+
+/// Whether what was clicked in this frame was clicked with the mouse (or a finger), not with a key.
+pub(crate) fn by_mouse(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.pointer.any_click())
+}
+
+/// A Send button (`site`: which) was drawn: whether it sends now. Any but one of a message an agent
+/// wrote or changed does when it is clicked. That one takes a click of the mouse only once the message
+/// has been in front for as long as a question has to be, with the button in one place; with a key it
+/// asks first ([`send_question`]).
+pub(crate) fn send_pressed(app: &mut MailApp, ui: &egui::Ui, site: &'static str, button: &egui::Response) -> bool {
+    /// The message, how long it has been in front, whether its button answers, and whether a press
+    /// began since.
+    type Seen = (u64, OnScreen, bool, bool);
+    let Some(id) = agents_message(app, &Value::Null).map(|c| c.id) else { return button.clicked() };
+    let (ctx, layer) = (ui.ctx(), ui.layer_id());
+    let key = egui::Id::unique(("agents-send", site, layer));
+    let (was, mut on, _, mut pressed) = ctx.data(|d| d.get_temp::<Seen>(key)).unwrap_or_default();
+    if was != id {
+        (on, pressed) = (OnScreen::default(), false);
+    }
+    let front = ctx.memory(|m| m.layer_ids().filter(|l| l.order == layer.order && m.areas().is_visible(l)).last().is_none_or(|l| l == layer));
+    let seen = !viewport_hidden(ctx) && ctx.input(|i| i.focused) && (layer.order == egui::Order::Background || front);
+    let mut ready = on.drawn(ctx, seen);
+    on.work = work(app);
+    ready &= on.stood(vec![button.rect]);
+    if ctx.input(|i| i.pointer.any_pressed()) {
+        pressed = ready;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, (id, on, ready, pressed)));
+    if !button.clicked() {
+        return false;
+    }
+    // (A click that an agent's input makes isn't the owner's.)
+    let mouse = by_mouse(ctx) && !(app.driven && app.agents_input);
+    app.send_clicked = mouse && ready && pressed;
+    app.send_clicked || !mouse
+}
+
+/// Before the owner's `id` sends a message an agent wrote or changed by anything but a click on its
+/// Send: the question, which names whom it goes to and its subject. Its yes is for the message as it
+/// was asked about; one that changed since is asked about anew.
+pub(crate) fn send_question(app: &mut MailApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
+    let sends = id == "compose.send" || id == "compose.sendLater" && params.get("at").is_some_and(|at| !at.is_null());
+    if !sends || std::mem::take(&mut app.send_clicked) {
+        return None;
+    }
+    let changed = tl!("Nothing was done: what you were asked about has changed since. Ask again.");
+    if let Some(asked) = &app.send_yes {
+        match app.session.compose_named(params) {
+            Some(c) if crate::dialogs::same_message(asked, c) => return None,
+            Some(c) if c.id == asked.id => app.status(changed),
+            // (Another message is in front now, or none: the yes wasn't for it.)
+            _ => {
+                app.status(changed);
+                return Some(Err(changed.to_string()));
+            }
+        }
+    }
+    let c = agents_message(app, params)?.clone();
+    let shown = |text: &str| text.chars().map(|ch| if ch.is_control() { ' ' } else { ch }).collect::<String>();
+    let mut text = tl!("An agent or a script wrote or changed this message. Send it?").to_string();
+    for (label, line) in [(tl!("To"), &c.to), (tl!("Cc"), &c.cc), (tl!("Bcc"), &c.bcc), (tl!("Subject"), &c.subject)] {
+        if !line.trim().is_empty() {
+            text.push_str(&format!("\n\n{}", crate::i18n::with_reason(label, &shown(line))));
+        }
+    }
+    let mut params = if params.is_object() { params.clone() } else { json!({}) };
+    // (Send Later takes the message in front only, which is held to the yes by its id.)
+    if id == "compose.send" {
+        params["compose"] = json!(c.id);
+    }
+    let mut ask = crate::dialogs::Question::new(tl!("Send This Message?"), text, tl!("Send"), json!({"compose": c.id}));
+    ask.message = Some(Box::new(c));
+    let dialog = crate::dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) };
+    let asked = app.ask_in(Some(dialog), "confirm");
+    app.question_by_hand = None;
+    Some(asked)
+}
+
+/// Why an agent's command doesn't bring up `dialog`: a button or a key of it runs what that agent,
+/// calling it, would be asked about or refused. `None` outside an agent's command, too.
+pub(crate) fn dialog_refused(app: &MailApp, dialog: &crate::dialogs::Dialog) -> Option<String> {
+    let allow = app.session.agent.as_deref()?;
+    let (id, _) = dialog.runs(app).into_iter().find(|(id, params)| !matches!(agent::check(&app.session, id, params, allow), Verdict::Run))?;
+    Some(refused_for(id))
+}
+
+fn refused_for(id: &str) -> String {
+    let what = if agent::access(id).is_some_and(|access| access != agent::Access::Never) {
+        format!("which needs the owner: call `{id}` itself, and the owner is asked")
+    } else {
+        "which is the owner's alone".to_string()
+    };
+    format!("that dialog has a button or a key that runs `{id}`, {what}. Nothing was opened")
 }
 
 /// The window's own question goes as its Cancel makes it go.
@@ -325,14 +459,13 @@ fn cancel(app: &mut MailApp) {
 }
 
 /// Called before a frame's input is taken: what an agent sent before it was [`held`] isn't played.
-pub(crate) fn drop_input(app: &mut MailApp) {
+/// `owners`: the owner presses something in it too, and a question it brings up is theirs.
+pub(crate) fn drop_input(app: &mut MailApp, owners: bool) {
     if app.agents_input && held(app) {
         app.synthetic.clear();
     }
     app.agents_input &= !app.synthetic.is_empty();
-    if app.agents_input {
-        app.brought.did = Some((Class::Input, 2));
-    }
+    app.brought.plays = app.agents_input && !owners;
 }
 
 fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
@@ -406,8 +539,6 @@ pub(crate) const OPENS: &[&str] = &[
     "forwardMeeting",
     "gnomeAccounts",
     "goToDate",
-    "importPst",
-    "importTree",
     "insertCalendar",
     "junkOptions",
     "link",
@@ -449,6 +580,9 @@ pub(crate) const OPENS: &[&str] = &[
 fn asks_as_the_window(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     let text = |key: &str| params.get(key).and_then(Value::as_str).unwrap_or("");
     let asks = match id {
+        // (They read a file by its path as they open.)
+        "ui.dialog" if text("name") == "importPst" => return Some(refused_for("file.importPst")),
+        "ui.dialog" if text("name") == "importTree" => return Some(refused_for("file.importFolderTree")),
         "ui.dialog" => !OPENS.contains(&text("name")) || (text("name") == "editEvent" && crate::dialogs::opening_question(app, params).is_some()),
         // (A page the owner let an agent bring up, and that nobody answered.)
         "ui.graphSwitch" => return not_again(app, Class::Accounts),
@@ -691,9 +825,30 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         Some(agent::Access::Owner(class) | agent::Access::Asked(class)) => class,
         _ => Class::Input,
     };
-    app.brought.did = Some((class, 2));
     let owner = app.windows.dialog_for;
+    let writing: Vec<_> = app.session.all_composing().cloned().collect();
+    let asked_before = asks(app);
+    // (A draft it brings in from a file is one it wrote, whatever the file says of it.)
+    let drafts = |app: &MailApp| app.session.mailbox.messages.values().filter(|m| m.draft && !m.agent_started).map(|m| m.id).collect::<Vec<_>>();
+    let kept = id.starts_with("file.import").then(|| drafts(app));
+    app.brought.refused = None;
     let r = app.execute(id, params);
+    // (Not every command looks whether its dialog came up.)
+    let r = match app.brought.refused.take() {
+        Some(why) if r.is_ok() => Err(why),
+        _ => r,
+    };
+    mark_changed(app, &writing);
+    if let Some(kept) = kept {
+        for id in drafts(app).into_iter().filter(|id| !kept.contains(id)) {
+            if let Ok(m) = app.session.mailbox.message_mut(id) {
+                m.agent_started = true;
+            }
+        }
+    }
+    if !asked_before {
+        brought_up(app, crate::now_ms(), Some(class));
+    }
     // (The owner said yes to this one already.)
     if asked && id == "ui.dialog" && r.is_ok() {
         app.show_next_dialog();
@@ -930,7 +1085,7 @@ pub(crate) fn question_ready(app: &mut MailApp, ctx: &egui::Context, layer: egui
     if app.question_seen.0 != this {
         app.question_seen = (this, OnScreen::default());
     }
-    let hidden = ctx.viewport_id() == egui::ViewportId::ROOT && crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden);
+    let hidden = viewport_hidden(ctx) || ctx.viewport_id() == egui::ViewportId::ROOT && app.window_hidden;
     let seen = !hidden && ctx.input(|i| i.focused) && ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer));
     app.question_seen.1.drawn(ctx, seen)
 }
@@ -944,12 +1099,18 @@ pub(crate) fn question_stood(app: &mut MailApp, places: Vec<egui::Rect>) -> bool
     app.question_seen.1.stood(places)
 }
 
+/// Whether the window being drawn, whichever it is, is minimized, or covered whole as the system says.
+fn viewport_hidden(ctx: &egui::Context) -> bool {
+    let this = ctx.viewport_id();
+    ctx.input(|i| i.raw.viewports.get(&this).is_some_and(|v| v.minimized == Some(true) || v.occluded == Some(true)))
+}
+
 /// The same for a question drawn over a form or a window (`layer`), which is kept by its layer.
 pub(crate) fn inline_ready(ctx: &egui::Context, layer: egui::LayerId) -> bool {
     let key = layer.id.with("on-screen");
     let mut on = ctx.data(|d| d.get_temp::<OnScreen>(key)).unwrap_or_default();
-    let hidden = crate::out_of_sight::window_out_of_sight(ctx, false);
-    let seen = !hidden && ctx.input(|i| i.focused) && ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer));
+    let seen =
+        !viewport_hidden(ctx) && ctx.input(|i| i.focused) && ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer));
     let ready = on.drawn(ctx, seen);
     ctx.data_mut(|d| d.insert_temp(key, on));
     ready

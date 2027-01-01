@@ -176,9 +176,15 @@ itself (what goes with a mailbox file, a delete for good, a message or an appoin
 changes that aren't saved, the switch to Microsoft Graph, a send that can't be encrypted for everybody),
 while a window has a field for a password, a passphrase, a PIN, a recovery key or a private address, and
 for three seconds after such a field, an agent only reads, as while its own question is up, whatever it
-was allowed. `ui.dialog` opens listed dialogs only for an agent, and no such question. One that an agent
+was allowed. `ui.dialog` opens listed dialogs only for an agent, no such question, and no dialog
+with a button or a key that does what the agent would be asked about or refused: the refusal names the
+command to call instead. One that an agent
 brought up another way goes by itself as a no after 50 seconds without an answer; the rest, and a field
 for a secret, stay until the owner closes them.
+
+**A message an agent wrote.** When the owner sends a message that an agent started or changed, and does so
+with the keyboard, MailCraft asks first, and names whom it goes to and its subject: also after the message was
+saved, closed and opened again. A click on Send sends it, once it has been in front for half a second.
 
 **What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
 or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are

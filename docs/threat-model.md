@@ -740,11 +740,21 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
   `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).
 - **The window's questions are the window's to ask, and the answer is for what they asked about.** An agent
-  opens listed dialogs only by name, and brings up none of these questions that way; one that comes up by
+  opens listed dialogs only by name, and brings up none of these questions that way. Nor does any command of
+  an agent's bring up a dialog with a button or a key that does what that agent would be asked about or
+  refused (`Dialog::runs`, which names every dialog, and `agent_gate::dialog_refused`, by the gate's own
+  judgement). In a meeting's window, which an agent may open filled in, the keys ask before anything is sent,
+  and the Send button sends. A question that comes up by
   its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
   for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
   changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
   (`agent_gate.rs`: `OPENS`, `tick`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
+- **A message an agent started or changed doesn't go by a stray key.** It is marked, and its draft with it,
+  and nothing an agent does takes the mark off. Sent with the keyboard it is asked about first: whom it goes
+  to, Bcc too, and its subject, with no answer on Enter and a yes for the message as it was then. A click on
+  Send counts only once the message has been in front for half a second with the button in one place. The
+  owner's own messages that no agent touched are asked about no more than before (`agent_gate.rs`:
+  `mark_changed`, `send_question`, `send_pressed`; tests in `agent_send_tests.rs`).
 - **While the owner answers or types a secret, an agent only reads.** While a question is up, an agent's or
   one of the window's own, and while a window has a field for a password, a passphrase, a PIN, a recovery key
   or a private address and for three seconds after, one gate on every request of an agent's lets through the
