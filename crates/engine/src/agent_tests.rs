@@ -472,7 +472,7 @@ fn an_agents_ask_to_keep_in_step_with_outlook_names_the_account_and_what_it_cove
         let d = describe(&s, id, &json!({"account": imap, "confirmed": true}));
         assert!(d.contains("sam@example.org") && d.contains("the tasks and automatic replies of"), "{id}: {d}");
         let d = describe(&s, id, &json!({"account": format!("{graph}.0").parse::<f64>().unwrap(), "confirmed": true}));
-        assert!(d.contains("isn't there") && !d.contains("noor@example.org"), "{id}: {d}");
+        assert!(d.contains("noor@example.org") && !d.contains("isn't there"), "{id}: {d}");
     }
 }
 
