@@ -1,0 +1,1 @@
+- An e-mail address, a phone number or a postal address that was deleted from a contact on the server, by another program or device, is no longer sent back there by MailCraft when a change you made to that contact was on its way while the contact was changed there too.

@@ -1,0 +1,1 @@
+| 2027-01-01 | contacts-sent-back: an address or number deleted on a contact's server is no longer sent back to it after a change made here was on its way while another device changed the contact: what a read does to a list (its order, an address that came) is told from what the owner does |

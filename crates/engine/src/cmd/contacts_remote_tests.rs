@@ -1194,6 +1194,33 @@ fn an_edited_address_with_another_addresss_key_keeps_neither() {
     assert_eq!(edited([("a1", "work", "3 Hill Street", "York"), ("a2", "home", "4 Dock Road", "Hull")]), ["", ""]);
 }
 
+/// An address another device adds while the owner's change of another is on its way is no change of the
+/// owner's: once that change is refused nothing waits, and an address deleted there isn't sent back.
+#[test]
+fn an_address_that_came_while_a_refused_change_was_on_its_way_sends_nothing_back() {
+    let (mut s, account) = session();
+    let mut addresses = vec![keyed("a1", "home", "1 Hill Street", "Hull"), keyed("a2", "work", "2 Dock Road", "York")];
+    let read = |s: &mut Session, key: &str, addresses: &[PostalAddress]| {
+        let bo = RemoteContact { addresses: addresses.to_vec(), change_key: key.into(), ..person("c-bo", "Bo") };
+        run(s, "sync.applyContacts", json!({"download": download(account, vec![bo])}));
+    };
+    read(&mut s, "k1", &addresses);
+    let bo = called(&s, "Bo");
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed[0]["street"] = json!("3 Hill Street");
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    let op = upload(&mut s, account).ops.remove(0);
+    addresses.push(keyed("a3", "other", "9 Mill Lane", "Leeds"));
+    read(&mut s, "k2", &addresses);
+    answer(&mut s, account, &op, ContactResult::Refused, "");
+    assert_eq!(notes(&s), [], "refused, and that is said");
+    addresses.remove(1);
+    read(&mut s, "k3", &addresses);
+    assert_eq!(notes(&s), []);
+    let here: Vec<String> = s.mailbox.contact(bo).unwrap().addresses.iter().map(|a| a.street.clone()).collect();
+    assert_eq!(here, ["1 Hill Street", "9 Mill Lane"]);
+}
+
 /// #3105: two addresses that say the same, one of them edited: it keeps its key.
 #[test]
 fn one_of_two_addresses_that_say_the_same_is_edited_under_its_key() {

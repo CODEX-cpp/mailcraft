@@ -380,6 +380,21 @@ pub struct ContactChange {
     /// stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsure: Option<Box<Unsure>>,
+    /// What reads made of the lists the owner changed, since the owner did ([`ContactChange::read_into`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reread: Option<Box<Reread>>,
+}
+
+/// The lists a read can change here while the owner's change to them waits: it gives them the
+/// server's order ([`in_their_order`]) and what another device added ([`addresses_merged`]).
+const READ_INTO: [ContactField; 3] = [ContactField::Emails, ContactField::Phones, ContactField::Addresses];
+
+/// Those lists (nothing else of a contact) as the owner wrote them, and as the last read left them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Reread {
+    wrote: Contact,
+    now: Contact,
 }
 
 /// What was sent of a contact and may or may not have arrived ([`ContactChange::unsure`]).
@@ -416,6 +431,31 @@ pub struct Unsure {
 }
 
 impl ContactChange {
+    /// The lists of the contact, as it is `here`, as the owner last wrote them: one that is still as
+    /// a read left it is the one from before the reads. This tells a change of the owner's from what
+    /// a read did to a list, which the list itself doesn't.
+    pub fn as_written(&self, here: &Contact) -> Contact {
+        let mut lists = Contact::default();
+        for field in READ_INTO {
+            let read = self.reread.as_deref().filter(|r| !field.differs(&r.now, here));
+            field.copy(read.map_or(here, |r| &r.wrote), &mut lists);
+        }
+        lists
+    }
+
+    /// A read makes `now` of the contact as it is `here`, where the lists among `fields` stay the
+    /// owner's.
+    pub fn read_into(&mut self, here: &Contact, now: &Contact, fields: &BTreeSet<ContactField>) {
+        let mut read = Reread { wrote: self.as_written(here), now: Contact::default() };
+        for field in READ_INTO {
+            field.copy(now, &mut read.now);
+            if !fields.contains(&field) {
+                field.copy(now, &mut read.wrote);
+            }
+        }
+        self.reread = (!ContactField::changed(&read.wrote, &read.now).is_empty()).then(|| Box::new(read));
+    }
+
     /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
     /// its move undone), the note is the record that what was sent of it isn't wanted.
     pub fn wanted(&self, mailbox: &crate::Mailbox) -> bool {
@@ -504,6 +544,26 @@ pub struct ContactOp {
     pub known_emails: Vec<Labeled>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_phones: Vec<Labeled>,
+    /// For a change: its lists as the owner wrote them ([`ContactChange::as_written`]), to tell from
+    /// the answer whether the owner changed them since. Never sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrote: Option<Box<Contact>>,
+}
+
+impl ContactOp {
+    /// `sent`, the contact this carried, with each list the owner hasn't changed since (going by
+    /// `note`) as reads left it `here`: that is still what was sent, and no change to send.
+    pub fn as_read_since(&self, sent: &Contact, note: Option<&ContactChange>, here: Option<&Contact>) -> Contact {
+        let mut out = sent.clone();
+        if let (Some(wrote), Some(note), Some(here)) = (self.wrote.as_deref(), note, here) {
+            let now = note.as_written(here);
+            for field in READ_INTO.into_iter().filter(|f| self.fields.contains(f) && !f.differs(wrote, &now)) {
+                field.copy(here, &mut out);
+            }
+            out.waiting = Waiting::default();
+        }
+        out
+    }
 }
 
 /// Whether two e-mail addresses or phone numbers are the same one, whatever their labels.

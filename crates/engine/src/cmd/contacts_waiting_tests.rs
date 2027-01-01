@@ -720,6 +720,74 @@ fn an_address_put_first_as_another_goes_is_kept() {
     }
 }
 
+/// The owner adds a number, and another device's change reaches here while that is on its way: the
+/// server's order, taken over by the read, is no change of the owner's. So the refusal of what was
+/// sent is the end of it, and a number the server deletes later isn't sent back.
+#[test]
+fn a_list_a_read_put_in_order_while_it_was_on_its_way_is_not_the_owners_change() {
+    use Step::{Add, AddThere, DropThere, HandOut, Read, Send};
+    let done = Send(ContactResult::Done);
+    let steps = [AddThere, Read(false), Add, DropThere(0), HandOut, Read(false), done.clone(), DropThere(0), Read(false), done];
+    for (ews, numbers) in [(false, false), (false, true), (true, false), (true, true)] {
+        play(ews, numbers, &steps);
+    }
+}
+
+/// So too with e-mail addresses another device put in another order, whether the server refused what
+/// was sent or took it (and its answer came after the read); and what the owner did change since
+/// waits on.
+#[test]
+fn addresses_put_in_order_by_reads_while_they_were_on_their_way_are_not_sent_again() {
+    for (ews, taken, changed_since) in [
+        (false, false, false),
+        (false, true, false),
+        (true, false, false),
+        (true, true, false),
+        (false, false, true),
+        (false, true, true),
+        (true, false, true),
+        (true, true, true),
+    ] {
+        let at = format!("ews {ews} taken {taken} changed since {changed_since}");
+        let mut rig = Rig::new(ews, &["a@example.org", "b@example.org"], &[]);
+        let list = |names: &[String]| json!({"emails": names.iter().map(|e| json!({"label": "", "value": e})).collect::<Vec<_>>()});
+        assert!(rig.edit(list(&["a", "b", "c"].map(|n| format!("{n}@example.org")))));
+        let op = rig.op().unwrap();
+        let before = rig.s.mailbox.clone();
+        if taken {
+            rig.answer(&op, ContactResult::Done);
+            rig.s.mailbox = before;
+        }
+        // Two reads, each with another order.
+        for _ in 0..2 {
+            rig.change_there(|rig| rig.emails.reverse());
+            rig.read(false);
+        }
+        rig.change_there(|rig| rig.emails.rotate_left(1));
+        rig.read(false);
+        if changed_since {
+            assert!(rig.edit(list(&[vec!["d@example.org".to_string()], rig.emails_here()].concat()[..3])));
+        }
+        let result = if taken { ContactResult::Done } else { ContactResult::Refused };
+        let outcome = ContactOutcome { op, result, change_key: if taken { "k1".into() } else { String::new() }, ..Default::default() };
+        let uploaded = ContactsUploaded { account: rig.account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+        rig.s.run("sync.applyContactChanges", &json!({"result": uploaded})).unwrap();
+        if changed_since {
+            assert!(rig.emails_here().contains(&"d@example.org".to_string()), "{at}");
+            assert!(Rig::values(&rig.op().expect(&at).values.emails).contains(&"d@example.org".to_string()), "{at}");
+            continue;
+        }
+        assert_eq!(rig.emails_here(), Rig::values(&rig.emails), "{at}");
+        assert!(rig.op().is_none(), "{at}: sent again");
+        rig.change_there(|rig| {
+            rig.emails.remove(0);
+        });
+        rig.read(false);
+        assert!(rig.op().is_none(), "{at}: sent back");
+        assert_eq!(rig.emails_here(), Rig::values(&rig.emails), "{at}");
+    }
+}
+
 proptest! {
     #[test]
     fn no_waiting_entry_is_lost_and_no_deleted_one_sent_back(ews in any::<bool>(), numbers in any::<bool>(), steps in steps()) {

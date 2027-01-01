@@ -236,6 +236,7 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
                 change.unsure = old.unsure.take();
                 if old.kind == change.kind {
                     (change.attempts, change.denied, change.sent) = (old.attempts, old.denied, old.sent);
+                    change.reread = old.reread.take();
                     if change.kind == ContactChangeKind::Create {
                         (change.unconfirmed, change.tried) = (old.unconfirmed, old.tried);
                         change.base = old.base.take();
@@ -773,10 +774,13 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 if new == old {
                     merged.unchanged += 1;
                 } else if let Ok(c) = mailbox.contact_mut(old.id) {
-                    *c = new;
+                    *c = new.clone();
                     merged.updated += 1;
                 }
-                if mine.is_some() {
+                if let Some(fields) = &mine {
+                    if let Some(note) = mailbox.contact_changes.iter_mut().find(|c| c.contact == old.id) {
+                        note.read_into(&old, &new, fields);
+                    }
                     let before = mailbox.contact_changes.iter().find(|c| c.contact == old.id).cloned();
                     settled(mailbox, old.id);
                     // (The note is there already: there is room for it.)
@@ -1065,6 +1069,7 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             known_addresses: known(ContactField::Addresses).map(|base| base.addresses.clone()),
             known_emails: known(ContactField::Emails).map(|base| base.emails.clone()).unwrap_or_default(),
             known_phones: known(ContactField::Phones).map(|base| base.phones.clone()).unwrap_or_default(),
+            wrote: contact.filter(|_| change.kind == ContactChangeKind::Change).map(|c| Box::new(change.as_written(c))),
         });
     }
     Ok(ContactsUpload { ops, ..Default::default() }.for_account(owner))
@@ -1267,9 +1272,11 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                         // unless a download since brought a newer copy: then that copy, fields
                         // and key, is what it has.
                         let sent = contact_from_remote(&outcome.op.values);
+                        let note = at.and_then(|at| mailbox.contact_changes.get(at));
+                        let read = outcome.op.as_read_since(&sent, note, mailbox.contact(id));
                         if base.origin.change_key == outcome.op.values.change_key {
                             for field in &outcome.op.fields {
-                                field.copy(&sent, &mut base);
+                                field.copy(&read, &mut base);
                             }
                             if !outcome.change_key.is_empty() {
                                 base.origin.change_key.clone_from(&outcome.change_key);
@@ -1281,8 +1288,8 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                             // A download came first (its key stands). What the server took and is
                             // still so here is through: it isn't sent again. A field changed again
                             // here, or one the server has otherwise, is left as the download says.
-                            for field in outcome.op.fields.iter().filter(|f| !f.differs(here, &sent)) {
-                                field.copy(&sent, &mut base);
+                            for field in outcome.op.fields.iter().filter(|f| !f.differs(here, &read)) {
+                                field.copy(&read, &mut base);
                             }
                         }
                         Some(base)
@@ -1371,7 +1378,7 @@ pub(super) fn give_up(
             applied.say(said!("{name} couldn't be added to {folder}{why}: it is kept on this computer.", name, folder, why).to_string());
         }
         ContactChangeKind::Change => {
-            let Some(mut base) = change.base else { return };
+            let Some(mut base) = change.base.clone() else { return };
             let name = called(mailbox.contact(change.contact));
             // An entry kept here that was to take a place there stays here, and waits (#3113), and so
             // does one the change had no place for. It is tried again by itself only when the server's
@@ -1387,8 +1394,9 @@ pub(super) fn give_up(
                 && let Ok(c) = mailbox.contact_mut(change.contact)
             {
                 let mut back = now.clone();
+                let read = outcome.op.as_read_since(&sent, Some(&change), Some(&now));
                 for field in &outcome.op.fields {
-                    if !field.differs(&now, &sent) {
+                    if !field.differs(&now, &read) {
                         field.copy(&base, &mut back);
                     }
                 }
