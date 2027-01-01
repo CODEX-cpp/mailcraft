@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use mailcraft_mcp::Backend as _;
 use serde_json::{Value, json};
 
 use crate::control_server::serve_on;
@@ -80,17 +81,17 @@ fn the_control_port_sends_the_longest_idle_away_and_serves_the_owner() {
     assert_eq!(ask(&mut owner)["ok"], true, "the owner's first connection is still there");
 }
 
-#[test]
-fn a_later_start_gets_through_idle_connections_that_keep_coming_back() {
-    let (mailbox, guard, port) = window("idle");
-    let stop = Arc::new(AtomicBool::new(false));
-    // Somebody without the key who holds more connections than there are places, and opens one again
-    // whenever one is closed.
-    let crowd = {
-        let stop = stop.clone();
-        std::thread::spawn(move || {
+/// Somebody without the key who holds more connections than there are places, and opens one again
+/// whenever one is closed.
+struct Crowd(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+
+impl Crowd {
+    fn around(port: u16) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let crowd = std::thread::spawn(move || {
             let mut idle: Vec<TcpStream> = Vec::new();
-            while !stop.load(Ordering::Relaxed) {
+            while !stopped.load(Ordering::Relaxed) {
                 idle.retain(|c| {
                     let _ = c.set_nonblocking(true);
                     let mut c = c;
@@ -101,13 +102,95 @@ fn a_later_start_gets_through_idle_connections_that_keep_coming_back() {
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
-        })
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        Self(stop, Some(crowd))
+    }
+}
+
+impl Drop for Crowd {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        if let Some(crowd) = self.1.take() {
+            let _ = crowd.join();
+        }
+    }
+}
+
+/// The real MCP bridge, connecting again for every request while a crowd does the same.
+#[test]
+fn the_bridge_gets_through_connections_that_keep_coming_back() {
+    let port = control();
+    let _crowd = Crowd::around(port);
+    for n in 0..60 {
+        let mut bridge = loop {
+            // (The crowd can fill what waits to be accepted: that is no answer of the window's.)
+            if let Ok(bridge) = mailcraft_mcp::Remote::connect_with_key(&format!("127.0.0.1:{port}"), KEY) {
+                break bridge;
+            }
+        };
+        let said = bridge.call("mailbox.inspect", json!({}));
+        assert!(said.is_ok(), "request {n}: {said:?} ({:?})", bridge.unanswered());
+    }
+}
+
+/// Set in the process of its own that measures itself.
+#[cfg(target_os = "linux")]
+const MEASURED: &str = "MAILCRAFT_TEST_BEFORE_THE_KEY";
+
+/// What comes before the key is looked at is not made into anything larger than itself: lines of
+/// as much as is read, on every place of both ports, each many times its size once parsed.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_comes_before_the_key_takes_little_memory() {
+    if std::env::var_os(MEASURED).is_none() {
+        // Alone in a process: the most memory it had is this test's.
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "loopback_limit_tests::what_comes_before_the_key_takes_little_memory", "--nocapture"])
+            .env(MEASURED, "1")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        return;
+    }
+    let most = || -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
+        line.trim().trim_end_matches("kB").trim().parse::<usize>().unwrap() >> 10
     };
-    std::thread::sleep(Duration::from_millis(300));
+    let (mailbox, guard, hand_over) = window("memory");
+    let many = vec![r#"{"":0}"#; (1 << 20) / 7 - 20].join(",");
+    let line = format!(r#"{{"id":1,"method":"auth","x":[{many}]}}"#);
+    assert!(line.len() < 1 << 20);
+    let before = most();
+    for port in [control(), hand_over] {
+        let mut clients: Vec<_> = (0..16).map(|_| connect(port)).collect();
+        for client in &mut clients {
+            client.write_all(line.as_bytes()).unwrap();
+        }
+        for client in &mut clients {
+            client.write_all(b"\n").unwrap();
+        }
+        for client in &mut clients {
+            let mut answer = String::new();
+            BufReader::new(client).read_line(&mut answer).unwrap();
+            assert!(answer.contains("false"), "read and refused: {answer}");
+        }
+    }
+    let took = most().saturating_sub(before);
+    guard.close();
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+    // (16 lines of 1 MiB a port, in buffers that grow by doubling.)
+    assert!(took < 100, "{took} MiB");
+}
+
+#[test]
+fn a_later_start_gets_through_idle_connections_that_keep_coming_back() {
+    let (mailbox, guard, port) = window("idle");
+    let crowd = Crowd::around(port);
     let link = "mailto:maya@lumen.example";
     let started = start_within(&mailbox, &[link.into()], Duration::from_secs(4));
-    stop.store(true, Ordering::Relaxed);
-    crowd.join().unwrap();
+    drop(crowd);
     assert!(matches!(started, Start::Handed), "the later start did not get through");
     assert_eq!(guard.handed_over().map(|h| h.open), Some(vec![link.to_string()]));
     guard.close();
