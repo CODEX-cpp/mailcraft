@@ -5311,11 +5311,11 @@ pub fn removed_mail_stays(path: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
-type Step = Box<dyn FnMut(&str) -> Result<(), String>>;
+type AtStep = Box<dyn FnMut(&str) -> Result<(), String>>;
 #[cfg(test)]
 thread_local! {
     /// What a test does at each step of writing a file whole, on its own thread; an error stops it there.
-    static AT_STEP: std::cell::RefCell<Option<Step>> = const { std::cell::RefCell::new(None) };
+    static AT_STEP: std::cell::RefCell<Option<AtStep>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
