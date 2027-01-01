@@ -404,3 +404,16 @@ proptest::proptest! {
         }
     }
 }
+
+/// A report names the id a message was sent with, also when the server filed its copy under one of
+/// its own (#2864).
+#[test]
+fn a_report_about_a_message_filed_under_another_id_counts() {
+    let mut s = session();
+    let id = sent(&mut s, "filed@lumen.example", &[REX], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    s.mailbox.message_mut(id).unwrap().sent_id = "one@lumen.example".into();
+    s.mailbox_changed();
+    assert!(!offered(&s, REX));
+}

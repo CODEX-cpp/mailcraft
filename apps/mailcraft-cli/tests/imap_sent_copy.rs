@@ -1959,3 +1959,60 @@ fn of_messages_alike_in_all_but_their_text_each_takes_its_own_copy() {
     here.sort();
     assert_eq!(here, filed);
 }
+
+/// A copy the server filed under a Message-ID of its own: the people it went to have the one it was
+/// sent with, which their replies name. A reply still counts as one, for "if nobody replies" and
+/// for the conversation, and an answer to the sent message names both (#2864).
+#[test]
+fn a_reply_to_a_message_filed_under_another_message_id_is_known() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    let id = rig.send("Its own id");
+    let now = rig.s.now();
+    rig.s.run("mail.reminder", &json!({"ids": [id], "days": 2, "ifNoReply": true})).unwrap();
+    the_server_files_them(&rig, true);
+    rig.sync();
+    rig.settled(id, "Its own id");
+    let went = {
+        let smtp = rig.smtp.world();
+        let line = smtp.delivered[0].data.split("\r\n").find_map(|line| line.strip_prefix("Message-ID: ")).unwrap().to_string();
+        line.trim_matches(['<', '>']).to_string()
+    };
+    assert_ne!(rig.message(id).message_id, went, "the server's own, by which its copy is found");
+    let reply = format!(
+        "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Another subject\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
+         Message-ID: <back@example.org>\r\nIn-Reply-To: <{went}>\r\n\r\nYes.\r\n"
+    );
+    rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(1, "", reply));
+    rig.sync();
+    let back = rig.titled("Another subject");
+    assert!(rig.s.conversation(id).contains(&back), "one conversation");
+    let settled = rig.s.mailbox.settle_follow_ups(now + 3 * 86_400);
+    assert_eq!((settled.cancelled, settled.raised), (vec![id], vec![]), "somebody replied");
+    rig.s.run("mail.reply", &json!({"id": id})).unwrap();
+    let references = rig.s.compose.as_ref().unwrap().references.clone();
+    assert_eq!(references, [went, rig.message(id).message_id.clone()]);
+}
+
+/// A message with a file, sent to oneself: the copy in Sent Items and the one that arrived say the same,
+/// so their conversation has it once (#3690), which one that only claims to be it never does.
+#[test]
+fn a_message_sent_to_oneself_is_known_when_it_arrives() {
+    for forged in [false, true] {
+        let mut rig = Rig::new();
+        let made = json!({"account": rig.account, "to": "ada@example.org", "subject": "Shopping", "body": "Milk & bread.\n\nAnd tea, «today»."});
+        rig.s.run("mail.new", &made).unwrap();
+        rig.s.compose.as_mut().unwrap().attachments.push(mailcraft_model::Attachment::new("list.txt", "text/plain", b"milk\nbread\n".to_vec()));
+        rig.s.run("compose.send", &json!({})).unwrap();
+        let sent = rig.titled("Shopping");
+        rig.sync();
+        let data = rig.smtp.world().delivered[0].data.clone();
+        let data = if forged { data.replace("bread", "money") } else { data };
+        rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(1, "", data));
+        rig.sync();
+        let inbox = rig.folder_named("Inbox");
+        let here = rig.s.mailbox.messages.values().find(|m| m.folder == inbox).unwrap().id;
+        let both = if forged { vec![sent, here] } else { vec![here] };
+        assert_eq!(*rig.s.conversation(here), both, "forged: {forged}");
+    }
+}

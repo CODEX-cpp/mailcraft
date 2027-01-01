@@ -4022,8 +4022,12 @@ fn came_down(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, id: Id, the
     m.placed.clear();
     m.vanished = false;
     if !theirs.message_id.is_empty() {
-        // The name the server knows it by, which a reply to it will carry.
-        m.message_id = theirs.message_id.clone();
+        // The name the server knows it by, which a reply to it will carry when the server gave it
+        // to what it passed on as well; else it carries the one it was sent with (#2864).
+        let sent = std::mem::replace(&mut m.message_id, theirs.message_id.clone());
+        if !m.draft && m.sent_id.is_empty() && sent != m.message_id {
+            m.sent_id = sent;
+        }
     }
     merge_flags(mb, id, RemoteFlags::of(theirs, theirs.uid));
     merge_keywords(mb, id, &keywords::known_on_arrival(&theirs.keywords), theirs.keywords.cut);
