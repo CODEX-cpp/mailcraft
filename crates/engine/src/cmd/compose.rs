@@ -2808,7 +2808,10 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
             s.rev().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.body.text().len() as u64 ^ (c.subject.len() as u64) << 32,
         ),
     };
-    let (body, attachments, at) = body_and_attachments(c, &message_id, !sending);
+    let (body, mut attachments, at) = body_and_attachments(c, &message_id, !sending);
+    if sending {
+        attachments.iter_mut().for_each(as_it_is_written);
+    }
     // Its HTML signature, unless the body is a draft's, which says it all itself. (In plain text,
     // the pictures of one opened from a draft are gone.)
     let signature = c
@@ -2853,6 +2856,22 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
         message_id,
         ..Default::default()
     })
+}
+
+/// Gives `a` the type and the name it is written with, so that the copy in Sent Items says of a file
+/// what the message that went does: a type without its parameters, and an attached message, which a
+/// signed message may carry as a file of no type, named as one.
+fn as_it_is_written(a: &mut Attachment) {
+    a.mime = mailcraft_mime::safe_media_type(a.mime.split(';').next().unwrap_or_default());
+    a.name.retain(|c| !matches!(c, '\r' | '\n' | '\0'));
+    if a.mime == "message/rfc822" && !a.name.is_empty() && !is_eml(&a.name) {
+        a.name.push_str(".eml");
+    }
+}
+
+/// Whether `name` is that of a message's file.
+pub(crate) fn is_eml(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".eml")
 }
 
 /// Prepare the body and its parts together so embedded HTML-signature pictures are decoded once

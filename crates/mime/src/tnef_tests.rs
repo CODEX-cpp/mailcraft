@@ -197,3 +197,13 @@ fn an_attached_message_inside_is_not_opened() {
     let m = parse(&message(Some("t"), "application/ms-tnef", "winmail.dat", &stream));
     assert_eq!(names(&m), ["winmail.dat"]);
 }
+
+#[test]
+fn a_stream_is_left_shut_for_the_files_as_they_were_attached() {
+    let stream = Writer::new().file("a.txt", "text/plain", b"a").finish();
+    let bytes = message(Some("t"), "application/ms-tnef", "winmail.dat", &stream);
+    assert_eq!(names(&parse(&bytes)), ["a.txt", "winmail.dat"]);
+    let shut = crate::parse_attached(&bytes);
+    assert_eq!(names(&shut), ["winmail.dat"]);
+    assert_eq!(*shut.attachments[0].data, stream);
+}

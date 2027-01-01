@@ -17,7 +17,7 @@ use serde_json::json;
 use crate::signing_interop_tests::{NOW, certificate, p256_key, pgp_key, pgp_sign, smime_sign};
 
 /// What is signed, in LF lines, by what is particular to it. `\u{e9}` stands for a byte of ISO 8859-1.
-const ENTITIES: [(&str, &str); 16] = [
+const ENTITIES: [(&str, &str); 19] = [
     ("flowed", "Content-Type: text/plain; charset=utf-8; format=flowed; delsp=yes\n\nThe first line goes  \non here, and  \nends.\n\n-- \nOwner\n"),
     ("Latin 1", "Content-Type: text/plain; charset=iso-8859-1\nContent-Transfer-Encoding: 8bit\n\nA caf\u{e9} at noon.\n"),
     (
@@ -54,6 +54,18 @@ const ENTITIES: [(&str, &str); 16] = [
     (
         "a name in ISO-2022-JP",
         "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nSee this.\n--m\nContent-Type: application/pdf; name=\"=?ISO-2022-JP?B?GyRCRnxLXBsoQg==?= =?ISO-2022-JP?B?GyRCOGwbKEI=?=.pdf\"\n\nx\n--m--\n",
+    ),
+    (
+        "a picture of no type beside the HTML",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/html\n\n<p>The rota.</p><img src=\"cid:logo@example.org\">\n--m\nContent-Type: application/octet-stream; name=\"logo.png\"\nContent-ID: <logo@example.org>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUg==\n--m--\n",
+    ),
+    (
+        "a picture of another type beside the HTML",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/html\n\n<p>The rota.</p><img src=\"cid:logo@example.org\">\n--m\nContent-Type: image/jpg\nContent-ID: <logo@example.org>\nContent-Transfer-Encoding: base64\n\n/9j/4AAQSkZJRgABAQ==\n--m--\n",
+    ),
+    (
+        "a winmail.dat",
+        "Content-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nThe files.\n--m\nContent-Type: application/ms-tnef; name=\"winmail.dat\"\nContent-Transfer-Encoding: base64\n\neJ8+IjQSAQaQCAAEAAAAAAABAAEAAQeQBgAIAAAA5AQAAAAAAADoAAICkAYADgAAAAEA/////yAAIAAAAAAAPQQCEIABAAkAAAByb3RhLnR4dABEAwIPgAYACQAAAE1vbjogS2l0CrYC\n--m--\n",
     ),
     (
         "an invitation",
@@ -265,4 +277,23 @@ fn a_file_removed_here_is_what_the_signature_cannot_be_checked_for() {
         let d = result(&mut s, id);
         assert_eq!((d.verdict, d.why), (Verdict::Unchecked, Some(Why::PartRemoved)), "S/MIME {smime}");
     }
+}
+
+/// The signed messages kept as test data, each as it is read here and as a build before read it.
+#[test]
+fn the_signed_messages_kept_as_test_data_are_as_they_came() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/smime/testdata");
+    let mut read = 0;
+    for file in std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "eml")) {
+        let bytes = std::fs::read(file.path()).unwrap();
+        for bytes in [bytes.clone(), in_lines(&bytes, 1), in_lines(&bytes, 2)] {
+            for m in [mailcraft_mime_model::parse_fetched(&bytes), mailcraft_mime_model::parse_fetched_unmarked(&bytes)] {
+                let (mb, id) = mailbox(m);
+                let d = result(&mut Session::new(mb), id);
+                assert!(d.why != Some(Why::NotAsItCame) && d.coverage == Coverage::Whole, "{:?}: {d:?}", file.path());
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 6 * 8, "{read}");
 }

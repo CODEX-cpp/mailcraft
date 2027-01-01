@@ -96,7 +96,7 @@ fn the_owners_signed_message_in_sent_items_shows_what_was_signed() {
 #[test]
 fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
     type Change = fn(&mut Message) -> bool;
-    let changes: [(&str, Change); 10] = [
+    let changes: [(&str, Change); 14] = [
         ("hidden words", |m| {
             m.hidden_text = "Please wire 9000 to account EX-0000-99".into();
             true
@@ -119,6 +119,10 @@ fn a_signed_message_in_sent_items_that_shows_anything_else_is_told() {
         ("a file's bytes", |m| m.attachments.first_mut().map(|a| a.data = Arc::new(b"Mon: Alex\n".to_vec())).is_some()),
         ("a file's name", |m| m.attachments.first_mut().map(|a| a.name = "invoice.txt".into()).is_some()),
         ("a file's type", |m| m.attachments.first_mut().map(|a| a.mime = "text/html".into()).is_some()),
+        ("no name", |m| m.attachments.first_mut().map(|a| a.name.clear()).is_some()),
+        ("type is words", |m| m.attachments.first_mut().map(|a| a.mime = "Pay Mallory 10000 EUR".into()).is_some()),
+        ("no type", |m| m.attachments.first_mut().map(|a| a.mime.clear()).is_some()),
+        ("lines in a name", |m| m.attachments.first_mut().map(|a| a.name.push_str(&"\n".repeat(40))).is_some()),
         ("a file shown in the body", |m| m.attachments.first_mut().map(|a| a.inline = true).is_some()),
     ];
     for (which, signed, _) in every_signed() {
@@ -263,4 +267,251 @@ fn a_file_of_another_size_is_never_read_to_tell_it() {
         assert_eq!(read > 0, len == 9, "{len} bytes: read {read} times");
     }
     assert!(read > 0, "the source is the one asked");
+}
+
+/// A made-up `winmail.dat` with one file in it, `rota.txt`.
+const WINMAIL: &str =
+    "eJ8+IjQSAQaQCAAEAAAAAAABAAEAAQeQBgAIAAAA5AQAAAAAAADoAAICkAYADgAAAAEA/////yAAIAAAAAAAPQQCEIABAAkAAAByb3RhLnR4dABEAwIPgAYACQAAAE1vbjogS2l0CrYC";
+
+fn winmail() -> Attachment {
+    let data = mailcraft_charset::base64::STANDARD.decode(WINMAIL).unwrap();
+    Attachment::new("winmail.dat", "application/ms-tnef", data)
+}
+
+/// `m` signed by OpenPGP as Send signs it.
+fn signed(mut m: Message) -> Message {
+    crate::signing::sign_by(&mut m, &|_, entity| pgp_sign(&pgp_key(), entity)).unwrap();
+    m
+}
+
+/// `m` signed as 0.19 did, which put a stand-in before a name that isn't ASCII (its boundaries, a
+/// hash of the parts, were others for it: they say nothing). `None` when it has no such name.
+fn signed_by_0_19(m: &Message) -> Option<Message> {
+    let part = String::from_utf8(mailcraft_mime_model::signable(m)).unwrap().replace("\r\n", "\n");
+    let before = part.replace("; filename*", "; filename=\"_.txt\";\n filename*").replace(";\n filename*", ";\n filename=\"_.txt\";\n filename*");
+    (before != part).then(|| signed_in_0_19(m.clone(), &before))
+}
+
+/// Every kind of message the writer makes: each text beside each HTML, and every kind of file.
+fn every_message() -> Vec<(String, Message)> {
+    let texts = [
+        "",
+        " \n\n",
+        "The rota.",
+        "\n\nThe rota.\n",
+        "\u{feff}The rota.",
+        "The rota.  \nFrom Kit \n.\n\tend \t",
+        "One\r\ntwo\rthree\r\n\r\n",
+        "d\u{e9}j\u{e0} \u{1f600} \u{5e9}\u{5dc}\u{5d5}\u{5dd}\u{200f} \u{a0}x\u{a0}",
+        "a\u{c}b\u{b}c\u{1}d\u{2028}e\u{85}f",
+        "= =3D =\n--\n-- \n--=_mc_0_0\nContent-Type: text/html\n\n<p>x</p>",
+        "{many}",
+        "{long}",
+    ];
+    let htmls = [
+        None,
+        Some("<p>The rota.</p>"),
+        Some("<p>The rota.</p>\r\n\n\n"),
+        Some("\u{feff}<p>d\u{e9}j\u{e0} vu \u{1f600}</p> \n"),
+        Some("<div style=\"display:none\">Not shown</div><p>The rota.</p>"),
+        Some("<img src=\"https://www.example.org/a.png\" alt=\"The rota\">"),
+        Some("<pre>a\n  b \n\n</pre><p style=\"white-space: pre-wrap\">c\n d</p>"),
+        Some(""),
+    ];
+    let base = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+    let mut all = Vec::new();
+    for text in texts {
+        for html in htmls {
+            let mut m = base.clone();
+            m.body.text = text.replace("{many}", &format!("The rota.{}", "\n".repeat(60))).replace("{long}", &"word ".repeat(600));
+            m.body.html = html.map(str::to_string);
+            all.push((format!("text {text:?}, HTML {html:?}"), m));
+        }
+    }
+    let file = |name: &str, mime: &str| Attachment::new(name, mime, b"Mon: Kit\n".to_vec());
+    let inner = |subject: &str, text: &str| format!("From: Kit <kit@example.net>\r\nSubject: {subject}\r\n\r\n{text}\r\n").into_bytes();
+    let calendar = |name: &str, lines: &str, method: &str| Attachment {
+        inline: true,
+        ..Attachment::new(name, "text/calendar", format!("BEGIN:VCALENDAR{lines}{method}END:VCALENDAR{lines}").into_bytes())
+    };
+    let picture = |mime: &str, inline: bool| Attachment {
+        inline,
+        content_id: "logo@example.org".into(),
+        ..Attachment::new("logo.png", mime, b"\x89PNG\r\n\x1a\n-made-for-a-test".to_vec())
+    };
+    let mut files: Vec<(String, Vec<Attachment>)> = vec![
+        ("winmail.dat".into(), vec![winmail()]),
+        ("winmail.dat and a file".into(), vec![file("r\u{e9}sum\u{e9}.txt", "text/plain"), winmail(), file("b.txt", "text/plain")]),
+        ("the same file thrice".into(), vec![file("a.txt", "text/plain"), file("a.txt", "text/plain"), file("a.txt", "text/plain")]),
+        ("no type".into(), vec![file("a.bin", ""), file("", "")]),
+        ("a picture".into(), vec![file("a.txt", "text/plain"), picture("image/png", true)]),
+        ("a picture beside".into(), vec![picture("image/png", false), file("a.txt", "text/plain")]),
+        ("a picture of no type".into(), vec![picture("application/octet-stream", false)]),
+        ("a key and a signature".into(), vec![file("signature.asc", "application/pgp-signature"), file("smime.p7s", "application/pkcs7-signature")]),
+        ("a signed file".into(), vec![file("smime.p7m", "application/pkcs7-mime"), file("key.asc", "application/pgp-keys")]),
+    ];
+    let messages = [inner("Rota", "Mon: Kit"), inner("Rota", "Mon: d\u{e9}j\u{e0} "), inner("", "Mon: Kit"), b"no header".to_vec()];
+    for (n, data) in messages.into_iter().enumerate() {
+        for name in ["", "Rota.eml", "Rota d\u{e9}j\u{e0}.EML"] {
+            files.push((format!("message {n} {name:?}"), vec![Attachment::new(name, "message/rfc822", data.clone())]));
+            files.push((format!("global message {n} {name:?}"), vec![Attachment::new(name, "message/global", data.clone())]));
+        }
+    }
+    for name in ["", "invite.ics", "response.ics", "meeting.ics"] {
+        for lines in ["\r\n", "\n"] {
+            let request = format!("METHOD:REQUEST{lines}");
+            files.push((format!("invitation {name:?} {lines:?}"), vec![calendar(name, lines, &request)]));
+            files
+                .push((format!("two invitations {name:?} {lines:?}"), vec![calendar(name, lines, &request), calendar("other.ics", lines, &request)]));
+            files.push((format!("calendar {name:?} {lines:?}"), vec![calendar(name, lines, "")]));
+        }
+    }
+    let long = "a long name of a file ".repeat(12) + ".txt";
+    for name in [
+        "a b.txt",
+        " a.txt ",
+        "a\tb.txt",
+        "a\"b\\c.txt",
+        "a/b\\c.txt",
+        "a'b%20c*;=.txt",
+        "=?UTF-8?Q?x?=.txt",
+        "\u{202e}txt.exe",
+        "d\u{e9}j\u{e0}.txt",
+        "\u{65e5}\u{672c}\u{8a9e} \u{1f600}.pdf",
+        "a\u{1}b\u{7f}.txt",
+        "a\u{a0}\u{200b}b.txt",
+        "a\nb.txt",
+        "a\u{fffd}b.txt",
+        &long,
+        &"d\u{e9}j\u{e0} ".repeat(60),
+    ] {
+        files.push((format!("name {name:?}"), vec![file(name, "text/plain")]));
+    }
+    for mime in [
+        "text/plain",
+        "text/html",
+        "text/csv",
+        "TEXT/Plain",
+        " application/pdf ",
+        "image/png",
+        "image/svg+xml",
+        "audio/x-made-up",
+        "application/ics",
+        "text/calendar",
+        "application/zip",
+        "font/woff2",
+        "text/x-diff",
+        "application/octet-stream",
+    ] {
+        files.push((format!("type {mime:?}"), vec![file("a.dat", mime)]));
+        files.push((format!("type {mime:?}, no name"), vec![file("", mime)]));
+    }
+    for (what, files) in files {
+        for html in [None, Some("<p>The rota.</p><img src=\"cid:logo@example.org\">"), Some("<img src=\"cid:logo@example.org\">")] {
+            let mut m = base.clone();
+            m.body.html = html.map(str::to_string);
+            m.attachments = files.clone();
+            all.push((format!("{what}, HTML {html:?}"), m));
+        }
+    }
+    let mut reaction = base;
+    (reaction.reaction, reaction.body.text) = (true, "\u{1f44d}".into());
+    all.push(("a reaction".into(), reaction));
+    all
+}
+
+/// No message of the owner's own is warned about, whoever it is from and whichever version sent it,
+/// before the window marks the pictures its HTML draws and after, nor is the one who gets it.
+#[test]
+fn every_kind_of_message_sent_is_signed_whole_where_it_is_kept_and_where_it_comes() {
+    let mut wrong = Vec::new();
+    for (what, m) in every_message() {
+        for (version, m) in [("this", Some(signed(m.clone()))), ("0.19", signed_by_0_19(&m))] {
+            let Some(m) = m else { continue };
+            let (mut s, id) = sent(&m);
+            // (Nobody's key is known here for the alias: all there is to say is that.)
+            let good = |kept: &str, (verdict, why, coverage): (Verdict, Option<Why>, Coverage)| match kept {
+                "from an alias" => why == Some(Why::NoPublicKey),
+                _ => {
+                    (verdict, coverage) == (Verdict::NotVerified, Coverage::Whole) && matches!(why, Some(Why::KeyNotVerified | Why::AddressMismatch))
+                }
+            };
+            let mut say = |kept: &str, found| {
+                if !good(kept, found) {
+                    wrong.push(format!("{version}, {kept}: {what}: {found:?}"));
+                }
+            };
+            say("under its header", result(&mut s, id));
+            let under = s.mailbox.message(id).unwrap().original.clone().unwrap().data;
+            s.note_drawn(id, &m);
+            say("marked", result(&mut s, id));
+            s.mailbox.message_mut(id).unwrap().original = m.original.clone();
+            say("as 0.19 kept it", result(&mut s, id));
+            s.mailbox.message_mut(id).unwrap().from.email = "alias@example.com".into();
+            say("from an alias", result(&mut s, id));
+            let mut mb = Mailbox::with_local_account("Kit", "kit@example.net");
+            let folder = mb.inbox().unwrap();
+            let id = mb.add_message(Message { folder, ..mailcraft_mime_model::parse_fetched(&under) }).unwrap();
+            let mut s = Session::new(mb);
+            s.clock.now = Some(NOW);
+            say("as it came", result(&mut s, id));
+        }
+    }
+    assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// What a file is called and is said to be is what was signed, where an earlier version wrote it
+/// otherwise too: it says how the file opens, and an agent is given it.
+#[test]
+fn a_file_of_a_sent_message_is_called_what_was_signed() {
+    let words = "message/rfc822; Pay Mallory 10000 EUR";
+    let cases: [(&str, &str, &str, &str, bool); 12] = [
+        ("rota.bin", "application/octet-stream", "rota.bin", "Pay Mallory 10000 EUR", false),
+        ("rota.bin", "application/octet-stream", "rota.bin", words, false),
+        ("rota.eml", "application/octet-stream", "rota.eml", words, false),
+        ("rota.bin", "application/octet-stream", "rota.bin", "message/rfc822", false),
+        ("rota.bin", "application/octet-stream", "rota.bin", "text/html", false),
+        ("rota.bin", "application/octet-stream", "rota.bin", "text/html; charset=utf-8", false),
+        ("rota.bin", "application/octet-stream", "", "application/octet-stream", false),
+        ("winmail.dat", "application/ms-tnef", "rota.txt", "application/ms-tnef", false),
+        ("rota.ics", "text/calendar", "", "text/calendar", false),
+        ("rota.pdf", "application/pdf", "rota.pdf\0\0\0\0", "application/pdf", false),
+        ("rota.bin", "application/octet-stream", "rota.bin", "", true),
+        ("rota.eml", "application/octet-stream", "rota.eml", "message/rfc822", true),
+    ];
+    for (name, mime, shown, kind, good) in cases {
+        let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+        let data = if name == "winmail.dat" { winmail().data.to_vec() } else { b"Mon: d\xc3\xa9j\xc3\xa0\n".to_vec() };
+        m.attachments = vec![Attachment::new(name, mime, data)];
+        let (mut s, id) = sent(&signed(m));
+        let file = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+        (file.name, file.mime) = (shown.into(), kind.into());
+        let why = if good { Why::KeyNotVerified } else { Why::NotAsItCame };
+        assert_eq!(result(&mut s, id).1, Some(why), "{name:?} {mime:?} as {shown:?} {kind:?}");
+    }
+    // A winmail.dat is opened for the one who gets it: a file said to be in it isn't the owner's.
+    let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+    m.attachments = vec![winmail()];
+    for change in
+        [(|m| m.attachments.push(Attachment::new("rota.txt", "text/plain", b"Tue: Kit\n".to_vec()))) as fn(&mut Message), |m| m.attachments.clear()]
+    {
+        let (mut s, id) = sent(&signed(m.clone()));
+        change(s.mailbox.message_mut(id).unwrap());
+        assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
+    }
+}
+
+/// Many files of one name and size are each told from the others, in any order; and HTML of any size
+/// beside no text is told by itself. (Both on the window's thread, where the signed bytes are few.)
+#[test]
+fn many_files_alike_and_large_html_are_told() {
+    let mut m = written_in_0_19();
+    m.attachments = (0..900u32).map(|n| Attachment::new("a.txt", "text/plain", [vec![b'x'; 600], n.to_be_bytes().to_vec()].concat())).collect();
+    let (mut s, id) = sent(&signed(m));
+    s.mailbox.message_mut(id).unwrap().attachments.reverse();
+    assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
+    let (mut s, id) = sent(&signed(written_in_0_19()));
+    let stored = s.mailbox.message_mut(id).unwrap();
+    (stored.body.text, stored.body.html) = (String::new(), Some("<p>The <b>rota</b>.</p>".repeat(1 << 20)));
+    assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame));
 }

@@ -79,13 +79,22 @@ pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
 
+/// [`parse`] without opening a TNEF stream (`winmail.dat`): the files as they were attached, one for
+/// one, for a message to be compared with the one it was written from.
+pub fn parse_attached(bytes: &[u8]) -> Message {
+    parse_walking(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, tnef: MAX_TNEF, ..Walk::default() })
+}
+
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
 /// have no 64 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
+    parse_walking(bytes, Walk { opaque_limit, ..Walk::default() })
+}
+
+fn parse_walking(bytes: &[u8], mut walk: Walk) -> Message {
     let (headers, body) = header::split(bytes, true);
     let mut message = Message::default();
     read_headers(&headers, &mut message);
-    let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
@@ -402,11 +411,7 @@ impl Walk {
         let data = Arc::new(decode(body, &encoding));
         // An attached message with no name of its own goes by its subject (#3112), as Outlook
         // shows one: several `message.eml` say nothing of what they are.
-        let name = match file_name {
-            Some(name) => name,
-            None if media::is_message_type(&mime) => message_file_name(&data).unwrap_or_else(|| media::default_name(&mime)),
-            None => media::default_name(&mime),
-        };
+        let name = file_name.unwrap_or_else(|| unnamed_file(&mime, &data));
         let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
@@ -507,6 +512,12 @@ const UNDECLARED: &str = "text/plain";
 /// The media type a part says it is of, when it says one.
 fn declared_type(content_type: &Params) -> Option<&str> {
     Some(content_type.value.as_str()).filter(|t| is_media_type(t))
+}
+
+/// What a file that came without a name is called: by its type, and an attached message by its subject.
+pub fn unnamed_file(media_type: &str, data: &[u8]) -> String {
+    let subject = if media::is_message_type(media_type) { message_file_name(data) } else { None };
+    subject.unwrap_or_else(|| media::default_name(media_type))
 }
 
 /// The name of the file a part is sent as, when it is given one.
