@@ -35530,12 +35530,13 @@ msgstr[3] "{n} sprememb, narejenih tukaj, še ni doseglo strežnika in bo izgubl
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
 msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "{n} sprememba koledarja ali stika čaka, dokler je MailCraft znova ne prebere s strežnika"
+msgstr[1] "{n} spremembi koledarjev ali stikov čakata, dokler ju MailCraft znova ne prebere s strežnikov"
+msgstr[2] "{n} spremembe koledarjev ali stikov čakajo, dokler jih MailCraft znova ne prebere s strežnikov"
+msgstr[3] "{n} sprememb koledarjev ali stikov čaka, dokler jih MailCraft znova ne prebere s strežnikov"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

@@ -292,43 +292,44 @@ fn a_folder_exchanged_while_a_failed_change_is_undone_loses_nothing() {
 /// exchanged meanwhile, is another than the mailbox's own, and is watched as well.
 #[test]
 fn a_links_folder_exchanged_while_a_copy_in_it_goes_loses_nothing() {
-    let t = Temp::in_memory("ground-beside-link");
-    let (own, links, theirs, aside) = (t.0.join("own"), t.0.join("links"), t.0.join("theirs"), t.0.join("links (old)"));
-    for dir in [&own, &links] {
-        fs::create_dir(dir).unwrap();
+    for t in [Temp::in_memory("ground-beside-link"), Temp::in_memory("ground-beside-link-itself").below_a_link()] {
+        let (own, links, theirs, aside) = (t.0.join("own"), t.0.join("links"), t.0.join("theirs"), t.0.join("links (old)"));
+        for dir in [&own, &links] {
+            fs::create_dir(dir).unwrap();
+        }
+        let (file, path) = (own.join("m.mailcraft"), links.join("m.mailcraft"));
+        save(&file, &secret_mailbox(4)).unwrap();
+        chosen_anew(&file);
+        assert!(link(&file, &path));
+        let s = session_at(&path);
+        let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
+        save_copy(&path, &backup, &s.mailbox).unwrap();
+        assert!(backup.parent() == Some(&*links) && convert::plain_copies(&path).contains(&backup));
+        deep_copy(&links, &theirs);
+        let before = all_of(&theirs);
+        // (Once all of the mailbox's own content is gone, and the first piece of the copy's.)
+        let content = files(&beside(&file, PLAIN)).into_iter().filter(|(f, _)| f.file_name().unwrap().len() == 64).count();
+        let (from, to, back) = (links.clone(), theirs.clone(), aside.clone());
+        convert::WHILE_REMOVING.set(Some((
+            u32::try_from(content).unwrap() + 1,
+            Box::new(move || {
+                fs::rename(&from, back).unwrap();
+                fs::rename(&to, from).unwrap();
+            }),
+        )));
+        let key = Sealed::new();
+        let done = convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default()).unwrap();
+        assert!(convert::WHILE_REMOVING.take().is_none());
+        // What is left of it is told, by where it is now, and nothing is left to be finished in the other folder later.
+        let content = beside(&aside.join(backup.file_name().unwrap()), PLAIN);
+        assert_eq!(done.moved, [content]);
+        assert!(!beside(&file, convert::CONVERTING).exists());
+        let _ = convert::remove_left(&path);
+        let now = all_of(&links);
+        let at = |f: &Path| links.join(f.strip_prefix(&theirs).unwrap());
+        let lost: Vec<_> = before.iter().filter(|(f, bytes)| now.get(&at(f)) != Some(bytes)).map(|(f, _)| f).collect();
+        assert!(lost.is_empty(), "{lost:?}");
+        let name = backup.file_name().unwrap();
+        assert!(!aside.join(name).exists() && beside(&aside.join(name), PLAIN).exists(), "it was in the middle of it");
     }
-    let (file, path) = (own.join("m.mailcraft"), links.join("m.mailcraft"));
-    save(&file, &secret_mailbox(4)).unwrap();
-    chosen_anew(&file);
-    assert!(link(&file, &path));
-    let s = session_at(&path);
-    let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
-    save_copy(&path, &backup, &s.mailbox).unwrap();
-    assert!(backup.parent() == Some(&*links) && convert::plain_copies(&path).contains(&backup));
-    deep_copy(&links, &theirs);
-    let before = all_of(&theirs);
-    // (Once all of the mailbox's own content is gone, and the first piece of the copy's.)
-    let content = files(&beside(&file, PLAIN)).into_iter().filter(|(f, _)| f.file_name().unwrap().len() == 64).count();
-    let (from, to, back) = (links.clone(), theirs.clone(), aside.clone());
-    convert::WHILE_REMOVING.set(Some((
-        u32::try_from(content).unwrap() + 1,
-        Box::new(move || {
-            fs::rename(&from, back).unwrap();
-            fs::rename(&to, from).unwrap();
-        }),
-    )));
-    let key = Sealed::new();
-    let done = convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default()).unwrap();
-    assert!(convert::WHILE_REMOVING.take().is_none());
-    // What is left of it is told, by where it is now, and nothing is left to be finished in the other folder later.
-    let content = beside(&aside.join(backup.file_name().unwrap()), PLAIN);
-    assert_eq!(done.moved, [fs::canonicalize(&content).unwrap()]);
-    assert!(!beside(&file, convert::CONVERTING).exists());
-    let _ = convert::remove_left(&path);
-    let now = all_of(&links);
-    let at = |f: &Path| links.join(f.strip_prefix(&theirs).unwrap());
-    let lost: Vec<_> = before.iter().filter(|(f, bytes)| now.get(&at(f)) != Some(bytes)).map(|(f, _)| f).collect();
-    assert!(lost.is_empty(), "{lost:?}");
-    let name = backup.file_name().unwrap();
-    assert!(!aside.join(name).exists() && beside(&aside.join(name), PLAIN).exists(), "it was in the middle of it");
 }

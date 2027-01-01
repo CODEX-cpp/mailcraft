@@ -255,15 +255,17 @@ pub fn copies_here(path: &Path) -> Result<(), String> {
 /// Where the mailbox opened at `path` has files beside it: its file, and the link it is opened
 /// through, beside which earlier versions wrote its backups and reports.
 ///
-/// A link it was opened through before counts too ([`Note::links`]), however it is opened now.
+/// A link it was opened through before counts too ([`Note::links`]), however it is opened now. Those in one folder
+/// are named by one spelling of it, so that what is there is found by one name.
 fn places(path: &Path) -> Vec<PathBuf> {
     let file = resolve(path);
+    let noted = Note::read(&file).unwrap_or_default().links.into_iter().filter(|link| leads_here(link, &file));
     let mut out = vec![file.clone()];
-    if file != path {
-        out.push(path.to_path_buf());
-    }
-    for link in Note::read(&file).unwrap_or_default().links {
-        if !out.contains(&link) && leads_here(&link, &file) {
+    for link in (file != path).then(|| path.to_path_buf()).into_iter().chain(noted) {
+        let dir = |p: &Path| fs::canonicalize(super::folder_of(p)).ok();
+        let here = dir(&link).and_then(|at| out.iter().find(|p| dir(p).as_ref() == Some(&at)));
+        let link = here.zip(link.file_name()).map(|(p, name)| p.with_file_name(name)).unwrap_or(link);
+        if !out.contains(&link) {
             out.push(link);
         }
     }

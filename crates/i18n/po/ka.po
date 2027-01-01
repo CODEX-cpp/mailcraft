@@ -35323,10 +35323,11 @@ msgstr[1] "აქ შეტანილი ცვლილებები ({n}) 
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
 msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "კალენდრის ან კონტაქტის {n} ცვლილება ელოდება, სანამ MailCraft მას სერვერიდან ხელახლა წაიკითხავს"
+msgstr[1] "კალენდრების ან კონტაქტების {n} ცვლილება ელოდება, სანამ MailCraft მათ სერვერებიდან ხელახლა წაიკითხავს"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

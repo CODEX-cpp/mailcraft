@@ -158,7 +158,7 @@ const LOOKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/io.rs", 2, "two names compared"),
     ("crates/engine/src/mailbox_lock.rs", 3, "the name of the lock file, beside the mailbox as it is found at that moment"),
     ("crates/engine/src/store.rs", 5, "where a name leads as it is opened; a folder's own place, compared"),
-    ("crates/engine/src/store_convert.rs", 3, "two names compared; a disk"),
+    ("crates/engine/src/store_convert.rs", 4, "two names compared; two folders compared, to list what is in them once; a disk"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
     ("crates/engine/src/test_support.rs", 1, "a test's"),
     ("crates/engine/src/within.rs", 2, "the folder an agent may use"),
@@ -172,7 +172,7 @@ const LOOKING: &[(&str, usize, &str)] = &[
 const IN_STORE: &[&str] = &["resolve(", "resolve_now(", "canonicalize("];
 const LOOKING_IN_STORE: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store.rs", 30, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
-    ("crates/engine/src/store_convert.rs", 17, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
+    ("crates/engine/src/store_convert.rs", 18, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
 ];
 
