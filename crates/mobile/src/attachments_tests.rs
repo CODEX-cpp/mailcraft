@@ -220,3 +220,62 @@ fn an_attachment_is_read_only_from_the_mailbox_its_verdict_was_read_in() {
     let other = block_on(core.call(move |s| in_opening(s, opening, |s| read_in(s, id, 0, usize::MAX, None))));
     assert!(matches!(other, Err(CoreError::Cancelled)), "{other:?}");
 }
+
+/// How many contacts, messages, events and tasks there are.
+fn held(core: &Arc<Core>) -> [usize; 4] {
+    block_on(core.call(|s| Ok([s.mailbox.contacts.len(), s.mailbox.messages.len(), s.mailbox.events.len(), s.mailbox.tasks.len()]))).unwrap()
+}
+
+#[test]
+fn a_calendar_attachment_is_read_as_a_calendar_whatever_its_name_ends_in() {
+    let card =
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ada Example\r\nEMAIL:ada@example.org\r\nEND:VCARD\r\n";
+    let message = "BEGIN:VCALENDAR\r\nFrom: ada@example.org\r\nSubject: Hello\r\n\r\nEND:VCALENDAR\r\n";
+    let long = format!("{}.ics", "A".repeat(196));
+    for (end, bytes) in [
+        ("vcf", card),
+        ("vcard", card),
+        ("eml", message),
+        ("msg822", message),
+        ("mbox", message),
+        ("mbx", message),
+        ("mailcraft", card),
+        ("json", card),
+        ("pdf", card),
+        ("ics", card),
+    ] {
+        for name in [format!("invite.{end}"), format!("{long}.{end}")] {
+            let sent = |bytes: &str| vec![Attachment::new(name.clone(), "text/calendar", bytes.as_bytes().to_vec())];
+            let (core, id) = core_with(sent(bytes), FakePlatform::new());
+            let before = held(&core);
+            assert!(block_on(core.import_calendar_attachment(id, 0)).is_err(), "{name}");
+            assert_eq!(held(&core), before, "{name}");
+            // A calendar under the same name comes in as one.
+            let (core, id) = core_with(sent(ICS), FakePlatform::new());
+            assert_eq!(block_on(core.import_calendar_attachment(id, 0)).unwrap().events, 1, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_row_is_judged_on_the_whole_name_and_the_type() {
+    let long = |kinds: &str| format!("{}{kinds}", "A".repeat(196));
+    let sent = vec![
+        Attachment::new(long(".ics.vcf"), "text/x-vcard", b"x".to_vec()),
+        Attachment::new(long(".mdx.svg"), "text/markdown", b"x".to_vec()),
+        Attachment::new(long(".pdf.exe"), "application/pdf", b"x".to_vec()),
+        Attachment::new("plan", "text/calendar", b"x".to_vec()),
+    ];
+    let (core, id) = core_with(sent, FakePlatform::new());
+    let listed = block_on(core.message(id, 390.0, false)).unwrap().attachments;
+    for row in &listed {
+        // What the row says is what the core goes by when the row is tapped.
+        assert_eq!(row.check, block_on(core.attachment(id, row.index)).unwrap().check);
+    }
+    let said: Vec<_> = listed.iter().map(|a| (a.check.verdict, a.check.calendar)).collect();
+    assert_eq!(
+        said,
+        [(OpenVerdict::Open, false), (OpenVerdict::Scripts, false), (OpenVerdict::Blocked, false), (OpenVerdict::Blocked, true)],
+        "{listed:?}"
+    );
+}

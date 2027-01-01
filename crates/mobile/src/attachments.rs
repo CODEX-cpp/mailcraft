@@ -99,7 +99,7 @@ fn tail(s: &str, max: usize) -> &str {
     }
 }
 
-fn check_of(name: &str, mime: &str) -> AttachmentCheck {
+pub(crate) fn check_of(name: &str, mime: &str) -> AttachmentCheck {
     let name = tail(name, LOOKED_AT);
     let verdict = opening::verdict(name);
     AttachmentCheck {
@@ -232,23 +232,37 @@ impl Core {
     /// nothing is sent to anybody.
     pub async fn import_calendar_attachment(&self, id: u64, index: u32) -> Result<CalendarImported, CoreError> {
         let (file, opening) = self.read_attachment(id, index, MAX_CALENDAR_BYTES.min(self.attachment_cap()), Some(|c| c.calendar), None).await?;
-        // What is brought in is a calendar by its own bytes, whatever the message calls it: a contact
-        // card sent as `text/calendar` is not put in the address book from here.
-        if !is_icalendar(&file.bytes) {
-            return Err(bad("that attachment is not a calendar file"));
-        }
-        let params = json!({"name": file.check.name, "data": mailcraft_engine::cmd::base64_encode(&file.bytes)});
         self.call(move |s| {
             // (The mailbox may have been replaced since the read: the file is not brought into another.)
             if s.openings() != opening {
                 return Err(CoreError::Cancelled);
             }
-            let done = s.run("file.import", &params)?;
-            let n = |key: &str| done.get(key).and_then(serde_json::Value::as_u64).map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX));
-            Ok(CalendarImported { events: n("events"), tasks: n("tasks") })
+            import_calendar(s, &file.bytes)
         })
         .await
     }
+}
+
+/// The name every calendar file is handed to `file.import` under, which goes by a name's end
+/// before it looks at the bytes.
+const CALENDAR_NAME: &str = "calendar.ics";
+
+/// What is brought in is a calendar by its own bytes, whatever it is called: a contact card sent as
+/// `text/calendar` is not put in the address book from here.
+fn refuse_unless_calendar(bytes: &[u8]) -> Result<(), CoreError> {
+    if bytes.len() > MAX_CALENDAR_BYTES || !is_icalendar(bytes) {
+        return Err(bad("that is not a calendar file"));
+    }
+    Ok(())
+}
+
+/// The one way a file becomes events and tasks here: read as a calendar and as nothing else (the
+/// sender chose its name, and another name would have it read as contacts or as a message).
+fn import_calendar(s: &mut Session, bytes: &[u8]) -> Result<CalendarImported, CoreError> {
+    refuse_unless_calendar(bytes)?;
+    let done = s.run("file.import", &json!({"name": CALENDAR_NAME, "data": mailcraft_engine::cmd::base64_encode(bytes)}))?;
+    let n = |key: &str| done.get(key).and_then(serde_json::Value::as_u64).map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX));
+    Ok(CalendarImported { events: n("events"), tasks: n("tasks") })
 }
 
 impl Core {
