@@ -357,6 +357,7 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
                 .to_string(),
         );
     }
+    let left = |answer: &Value| answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
     let mut copy_left = false;
     for compose in composes {
         let mut params = json!({"compose": compose});
@@ -365,9 +366,9 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
         } else if app.session.composing_by_id(compose).is_some_and(|c| c.draft.is_none() || mailcraft_engine::cmd::compose::to_save(&app.session, c))
         {
             // (Asked for by name: closing alone saves only what it doesn't let go of, #3298.)
-            app.execute("compose.saveDraft", params.clone())?;
+            copy_left |= left(&app.execute("compose.saveDraft", params.clone())?);
         }
-        copy_left |= app.execute("compose.close", params)?.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
+        copy_left |= left(&app.execute("compose.close", params)?);
     }
     Ok(copy_left)
 }
