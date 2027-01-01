@@ -121,17 +121,84 @@ fn every_setting_given_has_a_safe_command_and_every_other_is_left_out() {
     assert_eq!(undecided(&all["view"], VIEW, &[]), Vec::<String>::new());
 }
 
-/// A field nobody has listed, wherever it is, isn't given.
+/// A state of the window with something in every list and every field that has fields of its own.
+fn busy() -> MailApp {
+    let mut a = filled();
+    let run = |a: &mut MailApp, id: &str, p: Value| a.execute(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    let message = a.session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
+    let event = *a.session.mailbox.events.keys().next().unwrap();
+    run(&mut a, "ui.openWindow", json!({"message": message}));
+    run(&mut a, "ui.openWindow", json!({"event": event}));
+    run(&mut a, "view.newWindow", json!({"module": "calendar"}));
+    run(&mut a, "mail.new", json!({"subject": "Plans"}));
+    run(&mut a, "calendar.select", json!({"id": event}));
+    a.session.view.then_by = serde_json::from_value(json!([{"by": "subject", "descending": true}])).unwrap();
+    a.session.view.people_account = mailcraft_model::AccountChoice::Account(1);
+    a.session.view.task_account = mailcraft_model::AccountChoice::Account(1);
+    a.session.prefs.columns.enabled = true;
+    a.hit.add("message", message, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0)));
+    a.after_save_outcome = Some(json!({"command": "file.open", "ok": false, "error": "canary-path"}));
+    a.status("canary-status");
+    a
+}
+
+/// A field nobody has listed isn't given, at whatever level it is added.
 #[test]
 fn a_field_nobody_listed_is_left_out() {
-    let mut a = app();
-    let mut all = crate::control::inspect(&mut a, &egui::Context::default());
-    let as_it_was = crate::agent_settings::inspected(all.clone());
-    for at in ["", "/ui", "/ui/options", "/ui/view", "/view", "/input"] {
-        all.pointer_mut(at).unwrap()["addedLater"] = json!("canary-new");
+    fn add_everywhere(value: &mut Value) {
+        match value {
+            Value::Array(all) => all.iter_mut().for_each(add_everywhere),
+            Value::Object(fields) => {
+                fields.values_mut().for_each(add_everywhere);
+                fields.insert("addedLater".into(), json!("canary-new"));
+                fields.insert("addedLaterToo".into(), json!({"deeper": ["canary-new"]}));
+            }
+            _ => {}
+        }
     }
-    assert_eq!(crate::agent_settings::inspected(all), as_it_was);
-    assert_eq!(crate::agent_settings::alerts(json!({"shown": [], "addedLater": 1})), json!({"shown": []}));
+    let mut a = busy();
+    let mut all = crate::control::inspect(&mut a, &egui::Context::default());
+    all["saving"]["progress"] = json!({"stage": "messages", "done": 1, "total": 2, "millis": 3});
+    all["opening"] = json!({"name": "canary-file", "read": 1, "total": 2});
+    all["agentQuestion"] = json!({"command": "mail.delete", "needs": "delete", "what": "delete"});
+    all["textSelection"] = json!([{"window": null, "message": 1, "in": "body", "chars": 3, "keys": true}]);
+    for at in ["windows", "beingWritten", "items"] {
+        assert!(!all[at].as_array().unwrap().is_empty(), "{at} has something in it");
+    }
+    let as_it_was = crate::agent_settings::inspected(all.clone(), true);
+    assert!(!as_it_was.to_string().contains("canary-"), "{as_it_was}");
+    add_everywhere(&mut all);
+    assert_eq!(crate::agent_settings::inspected(all, true), as_it_was);
+    // A listed field that comes to have fields of its own gives none of them.
+    let mut all = crate::control::inspect(&mut a, &egui::Context::default());
+    all["ui"]["theme"] = json!({"name": "canary-new"});
+    all["title"] = json!([{"name": "canary-new"}]);
+    assert!(!crate::agent_settings::inspected(all, true).to_string().contains("canary-"));
+    let mut shown = json!({"available": true, "trouble": null, "shown": [{"key": 1, "kind": "mail", "title": "a", "body": "b", "opens": "message", "message": 1, "folder": 2}]});
+    let as_it_was = crate::agent_settings::alerts(shown.clone());
+    assert_eq!(as_it_was, shown);
+    add_everywhere(&mut shown);
+    assert_eq!(crate::agent_settings::alerts(shown), as_it_was);
+    let status =
+        crate::agent_settings::status(json!({"mailbox": "open", "opening": {"name": "canary-file", "read": 1, "total": 2, "more": 3}, "more": 4}));
+    assert_eq!(status, json!({"mailbox": "open", "opening": {"read": 1, "total": 2}}));
+}
+
+/// What is listed comes as the owner's script gets it, with the fields it has of its own.
+#[test]
+fn what_is_listed_is_given_whole() {
+    let mut a = busy();
+    let (agents, owners) = (said(&mut a, "ui.inspect", true), said(&mut a, "ui.inspect", false));
+    for at in ["/view", "/selection", "/windows", "/beingWritten", "/items", "/ui/options/columns", "/ui/view", "/perf", "/textSelection"] {
+        assert_eq!(agents.pointer(at), owners.pointer(at), "{at}");
+    }
+    assert_eq!(agents["view"]["thenBy"][0]["descending"], true);
+    assert_eq!(agents["saving"]["last"], json!({"command": "file.open", "ok": false}));
+    assert!(agents.get("status").is_none());
+    // A message file's window is there, without the subject of what is in it.
+    let mut all = json!({"windows": [{"id": 1, "kind": "file", "title": "canary"}, {"id": 2, "kind": "message", "title": "kept"}]});
+    all = crate::agent_settings::inspected(all, true);
+    assert_eq!(all["windows"], json!([{"id": 1, "kind": "file"}, {"id": 2, "kind": "message", "title": "kept"}]));
 }
 
 /// Settings an agent isn't given by `ui.inspect`: their own command asks the owner or is never an

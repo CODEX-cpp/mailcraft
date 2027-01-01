@@ -1,1 +1,1 @@
-| 2026-12-31 | minor | `ui.inspect` and `ui.alerts` answer an agent with listed fields only; the owner's own scripts get every field |
+| 2027-01-01 | minor | `ui.inspect`, `ui.alerts` and `app.status` answer an agent with listed fields only, `ui.screenshot` gives it listed pages only, and what would change the window is refused to it while the owner is asked something; the owner's own scripts get everything |

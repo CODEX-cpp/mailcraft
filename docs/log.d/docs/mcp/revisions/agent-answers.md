@@ -1,1 +1,1 @@
-| 2026-12-31 | minor | The buttons of an agent's question work once it has been on the screen for half a second; `ui_inspect` gives only the settings that a safe command sets or shows |
+| 2027-01-01 | minor | The buttons of an agent's question work once it has been on the screen for half a second, over everything and standing still, and an agent doesn't change the window meanwhile; `ui_inspect` gives only the settings that a safe command sets or shows; `screenshot` shows mail, the calendar, people, tasks and their dialogs |

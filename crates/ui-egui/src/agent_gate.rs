@@ -8,7 +8,8 @@
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. While a question is up,
 //! no input from the control channel reaches the window. Other agent commands still run, and
 //! the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
-//! record with the windows as they were): what changed meanwhile makes it do nothing.
+//! record with the windows as they were): what changed meanwhile makes it do nothing. What would
+//! change the window itself is refused to agents until the owner has answered ([`changes_the_window`]).
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -40,36 +41,57 @@ const STEP: f64 = 0.1;
 const BEAT: f64 = 0.25;
 const LAPSE: f64 = 1.0;
 
-/// How long a question has been on the screen without a break: its buttons answer only after
-/// [`ENOUGH`] of it, and only a press that began after that.
+/// How far a button may be from where it stood when the wait began, in points: rounding, not a move.
+const STILL: f32 = 0.5;
+
+/// How long a question has been on the screen without a break, over everything in its window and
+/// with its buttons in one place: they answer only after [`ENOUGH`] of it, and only a press that
+/// began after that.
 #[derive(Default)]
-struct OnScreen {
+pub(crate) struct OnScreen {
     /// The pass it came on the screen in; none: it isn't.
     since: Option<u64>,
     /// The time of the last frame that showed it, by the toolkit's clock (which nobody sets).
     last: f64,
     shown: f64,
+    /// What the window itself took over that frame, in seconds: no time without one.
+    pub(crate) work: f64,
+    /// Where its buttons stood when the wait began.
+    places: Vec<egui::Rect>,
 }
 
 impl OnScreen {
     /// It is drawn in this pass, where the owner can see it or not (`seen`): whether its buttons
     /// answer now.
-    fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
+    pub(crate) fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
         if !seen {
             *self = OnScreen::default();
             return false;
         }
         let now = ctx.input(|i| i.time);
         let since = now - self.last;
-        if self.since.is_some() && (0.0..=LAPSE).contains(&since) {
+        if self.since.is_some() && since >= 0.0 && since - self.work <= LAPSE {
             self.shown += since.min(STEP);
         } else {
-            (self.since, self.shown) = (Some(ctx.cumulative_pass_nr()), 0.0);
+            *self = OnScreen { since: Some(ctx.cumulative_pass_nr()), ..OnScreen::default() };
         }
         self.last = now;
         let ready = self.shown >= ENOUGH;
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(if ready { BEAT } else { STEP / 2.0 }));
         ready
+    }
+
+    /// Whether its buttons, at `places` in this pass, stand where they stood when the wait began.
+    /// The wait starts again when they don't.
+    fn stood(&mut self, places: Vec<egui::Rect>) -> bool {
+        let near = |a: &egui::Rect, b: &egui::Rect| (a.min - b.min).abs().max_elem() <= STILL && (a.max - b.max).abs().max_elem() <= STILL;
+        if self.places.is_empty() {
+            self.places = places;
+        } else if self.places.len() != places.len() || !self.places.iter().zip(&places).all(|(a, b)| near(a, b)) {
+            *self = OnScreen::default();
+            return false;
+        }
+        true
     }
 }
 
@@ -109,6 +131,11 @@ pub struct Asking {
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
     on_screen: OnScreen,
+    /// How many questions waited behind it when it was first drawn: what it says doesn't change
+    /// while the owner reads it.
+    behind: Option<usize>,
+    /// The end of it has been on the screen (in a small window it scrolls).
+    read: bool,
 }
 
 /// The owner's answer to an agent's question.
@@ -145,6 +172,10 @@ pub fn screen(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Optio
             "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
         )));
     }
+    // Nor of a page that shows what an agent is given only on the owner's yes.
+    if req.method == "ui.screenshot" && crate::agent_pages::unlisted(app) {
+        return Some(err(crate::agent_pages::NO_PICTURE));
+    }
     // Whatever an agent does is not the owner's choice of a message (`owner_chose`).
     app.touch_control();
     screen_request(app, req, allow)
@@ -154,9 +185,10 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
     let p = &req.params;
     let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
     match req.method.as_str() {
-        "engine.commands" | "mailbox.inspect" | "ui.inspect" | "ui.alerts" | "ui.parity" | "ui.resize" | "ui.focus" | "app.status" => None,
+        "engine.commands" | "mailbox.inspect" | "ui.inspect" | "ui.alerts" | "ui.parity" | "app.status" => None,
+        "ui.resize" | "ui.focus" if !app.asking.is_empty() => Some(err(question_up(&req.method))),
         "ui.screenshot" if given("path") => Some(err("agents don't name files: the screenshot comes back in the answer (leave out `path`)")),
-        "ui.screenshot" => None,
+        "ui.screenshot" | "ui.resize" | "ui.focus" => None,
         "ui.click" | "ui.move" | "ui.drag" | "ui.key" | "ui.text" => {
             if !allow.contains(&Class::Input) {
                 Some(err(format!(
@@ -179,6 +211,19 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
     }
 }
 
+/// Whether `id` changes what the window looks like, or brings up another window: not an agent's to
+/// do while the owner is asked something, whatever it was allowed. Nothing then moves, covers or
+/// rewords the question, or takes the keyboard from its window.
+fn changes_the_window(id: &str) -> bool {
+    crate::UI_COMMANDS.iter().any(|(command, ..)| *command == id)
+        || mailcraft_engine::cmd::compose::STARTING.contains(&id)
+        || matches!(id, "compose.popOut" | "view.newWindow" | "view.reminders")
+}
+
+fn question_up(id: &str) -> String {
+    format!("the owner is being asked something, and `{id}` would change the window meanwhile: nothing was done. Try again once they have answered")
+}
+
 fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, allow: &[Class]) -> Outcome {
     // The question names the people the window would write to, as the form has them now.
     if id == "ui.eventWindow" && params.is_object() {
@@ -192,6 +237,7 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     // A send warning is the owner's to answer, every time (#509).
     let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
+        Verdict::Run if !app.asking.is_empty() && changes_the_window(id) => err(question_up(id)),
         Verdict::Run if warnings.is_empty() => run(app, id, params, allow, None),
         Verdict::Run => {
             let what = agent::describe(&app.session, id, &params);
@@ -260,6 +306,8 @@ fn queue(
         shown,
         windows: crate::windows::seen(app),
         on_screen: OnScreen::default(),
+        behind: None,
+        read: false,
     });
     Outcome::Pending
 }
@@ -576,7 +624,7 @@ pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {
 }
 
 /// The question's layer: a modal one, over everything.
-fn layer() -> egui::LayerId {
+pub(crate) fn layer() -> egui::LayerId {
     crate::keys::modal_layer(egui::Id::unique("agent-asks"))
 }
 
@@ -614,9 +662,16 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
     // (A window behind others may be covered, which not every system says: it has to be in front.)
     let seen = !crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden) && ctx.input(|i| i.focused);
+    let waiting = app.asking.len();
     let Some(a) = app.asking.front_mut() else { return };
-    let ready = a.on_screen.drawn(ctx, seen);
+    // Nothing is over it, a panel, a menu or a tip, as the last frame was drawn and as this one is so
+    // far; and it is brought over whatever came up since.
+    let top = ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer()));
+    ctx.move_to_top(layer());
+    let ready = a.on_screen.drawn(ctx, seen && top);
     let since = a.on_screen.since;
+    let waiting = *a.behind.get_or_insert(waiting);
+    let was_read = a.read;
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
     let t = Tokens::get(ctx);
@@ -627,42 +682,54 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let warned = crate::send_warnings::lines(&a.warnings);
     let yes_label = if warned.is_empty() { yes_label } else { tl!("Send Anyway") };
     let bcc = crate::send_warnings::offers_bcc(&a.warnings);
-    let waiting = app.asking.len();
-    let mut said = None;
+    let (mut said, mut places, mut read) = (None, Vec::new(), false);
     let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
     let width = (ctx.content_rect().width() - 48.0).clamp(160.0, 460.0);
     egui::Modal::new(layer().id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
         ui.set_width(width);
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        ui.label(egui::RichText::new(tl!("An Agent Is Asking")).font(semibold(14.0)).color(t.text));
-        ui.label(egui::RichText::new(text).color(t.text));
-        if !warned.is_empty() {
-            ui.label(egui::RichText::new(tl!("Check the recipients before this message goes:")).font(semibold(13.0)).color(t.text));
-            for line in &warned {
-                ui.label(egui::RichText::new(line).color(t.text));
-            }
-        }
-        ui.label(
-            egui::RichText::new(tl!(
-                "Say yes only if you asked the agent for this. Text in a message can tell an agent to do things you didn't ask for."
-            ))
-            .color(t.text_dim),
+        // (However small the window, its buttons are in it: what doesn't fit is scrolled to.)
+        let room = (ctx.content_rect().height() - 110.0).max(40.0);
+        let text = egui::ScrollArea::vertical().id_salt("agent-question").max_height(room).min_scrolled_height(40.0).auto_shrink([false, true]).show(
+            ui,
+            |ui| {
+                ui.label(egui::RichText::new(tl!("An Agent Is Asking")).font(semibold(14.0)).color(t.text));
+                ui.label(egui::RichText::new(text).color(t.text));
+                if !warned.is_empty() {
+                    ui.label(egui::RichText::new(tl!("Check the recipients before this message goes:")).font(semibold(13.0)).color(t.text));
+                    for line in &warned {
+                        ui.label(egui::RichText::new(line).color(t.text));
+                    }
+                }
+                ui.label(
+                    egui::RichText::new(tl!(
+                        "Say yes only if you asked the agent for this. Text in a message can tell an agent to do things you didn't ask for."
+                    ))
+                    .color(t.text_dim),
+                );
+                if waiting > 1 {
+                    ui.label(
+                        egui::RichText::new(tln!(waiting - 1, "{n} more question is waiting.", "{n} more questions are waiting.")).color(t.text_dim),
+                    );
+                }
+            },
         );
-        if waiting > 1 {
-            ui.label(egui::RichText::new(tln!(waiting - 1, "{n} more question is waiting.", "{n} more questions are waiting.")).color(t.text_dim));
-        }
+        read = text.state.clamped_offset().y + text.inner_rect.height() + 1.0 >= text.content_size.y;
         ui.add_space(6.0);
         // Named by when it came on the screen: a press of another question's button, or of this one's
         // from before it was out of sight, isn't this one's when it is let go.
         let buttons = egui::UiBuilder::new().id_salt(("agent-answers", since)).layout(egui::Layout::right_to_left(egui::Align::Center));
         ui.scope_builder(buttons, |ui| {
             let no = primary_button(ui, no_label, ready);
-            let moved = bcc.then(|| ui.add_enabled(ready, egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
-            let yes = ui.add_enabled(ready, egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
+            let going = ready && was_read;
+            let moved = bcc.then(|| ui.add_enabled(going, egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
+            let yes = ui.add_enabled(going, egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
             app.hit.add("agentNo", 0, no.rect);
             app.hit.add("agentYes", 0, yes.rect);
+            places = vec![no.rect, yes.rect];
             if let Some(moved) = &moved {
                 app.hit.add("agentBcc", 0, moved.rect);
+                places.push(moved.rect);
             }
             if no.clicked() {
                 said = Some(Answer::No);
@@ -673,6 +740,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
         });
     });
+    let work = (crate::now_ms() - app.logic_began) / 1000.0;
+    let Some(a) = app.asking.front_mut() else { return };
+    a.read |= read;
+    // (Buttons that moved answer nothing, and wait again where they are now.)
+    if !a.on_screen.stood(places) {
+        return;
+    }
+    a.on_screen.work = work;
     if let Some(said) = said {
         answer_with(app, said);
     }

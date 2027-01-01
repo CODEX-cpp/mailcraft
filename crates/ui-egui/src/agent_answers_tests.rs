@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An agent's question is answered by hand only once that very question has been on the screen for
-//! a while: by a click that began after that, by a screen reader or with Space, on any of its
-//! buttons.
+//! a while, over everything in its window and with its buttons in one place: by a click that began
+//! after that, by a screen reader or with Space, on any of its buttons. An agent changes nothing of
+//! that while the owner reads it.
 
 use std::sync::mpsc::Receiver;
 
@@ -212,4 +213,201 @@ fn the_wait_starts_again_when_only_the_logic_ran() {
     h.run_steps(LATER);
     click(&mut h, pos);
     assert!(rx.try_recv().is_ok());
+}
+
+fn on_top(h: &Window) -> bool {
+    h.ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(crate::agent_gate::layer()))
+}
+
+#[test]
+fn a_panel_that_comes_up_is_put_under_the_question() {
+    let mut h = window();
+    let rx = ask(&mut h);
+    h.run_steps(SOON);
+    let pos = at(&h, "agentYes");
+    h.state_mut().execute("ui.dialog", json!({"name": "syncProgress"})).unwrap();
+    h.run_steps(2);
+    assert!(h.state().sync_panel.is_some() && on_top(&h));
+    // It was over the question for a moment: the wait is a new one.
+    h.run_steps(SOON);
+    click(&mut h, pos);
+    assert!(h.state().asking.len() == 1 && rx.try_recv().is_err());
+    h.run_steps(LATER);
+    click(&mut h, pos);
+    assert!(rx.try_recv().is_ok());
+}
+
+#[test]
+fn the_time_something_is_over_the_question_does_not_count() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for order in [egui::Order::Foreground, egui::Order::Tooltip, egui::Order::Debug] {
+        let mut h = window();
+        let over = Arc::new(AtomicBool::new(true));
+        let there = over.clone();
+        h.ctx.on_begin_pass(
+            "over it",
+            Arc::new(move |ui: &mut egui::Ui| {
+                let ctx = &ui.ctx().clone();
+                if there.load(Ordering::SeqCst) {
+                    let layer = egui::LayerId::new(order, egui::Id::unique("over it"));
+                    egui::Area::new(layer.id).order(order).fixed_pos(Pos2::new(300.0, 200.0)).show(ctx, |ui| ui.label("over the question"));
+                    ctx.move_to_top(layer);
+                }
+            }),
+        );
+        h.run_steps(2);
+        let rx = ask(&mut h);
+        h.run_steps(LATER);
+        let pos = at(&h, "agentYes");
+        let covered = !on_top(&h);
+        over.store(false, Ordering::SeqCst);
+        h.step();
+        click(&mut h, pos);
+        if covered {
+            assert!(h.state().asking.len() == 1 && rx.try_recv().is_err(), "{order:?}");
+            h.run_steps(LATER);
+            click(&mut h, pos);
+        }
+        assert!(covered || order == egui::Order::Foreground, "{order:?}: only the question's own order can be under it");
+        assert!(rx.try_recv().is_ok(), "{order:?}");
+    }
+}
+
+#[test]
+fn buttons_that_moved_wait_again_and_always_come_to_answer() {
+    let mut h = window();
+    let rx = ask(&mut h);
+    h.run_steps(LATER);
+    let before = at(&h, "agentYes");
+    // The owner makes the window smaller, step by step, for longer than the wait.
+    for n in 0..60u8 {
+        h.set_size(egui::vec2(1280.0 - 4.0 * f32::from(n), 800.0));
+        h.step();
+    }
+    let pos = at(&h, "agentYes");
+    assert!(before.x - pos.x > 50.0);
+    click(&mut h, pos);
+    h.run_steps(SOON);
+    click(&mut h, pos);
+    assert!(h.state().asking.len() == 1 && rx.try_recv().is_err(), "they stand still only since the last of it");
+    h.run_steps(LATER);
+    click(&mut h, pos);
+    assert!(rx.try_recv().is_ok());
+}
+
+#[test]
+fn another_question_behind_it_changes_nothing_of_the_one_on_screen() {
+    let mut h = window();
+    let rx = ask(&mut h);
+    h.run_steps(LATER);
+    let pos = at(&h, "agentYes");
+    let _next = ask(&mut h);
+    h.run_steps(2);
+    assert_eq!(at(&h, "agentYes"), pos);
+    click(&mut h, pos);
+    assert!(rx.try_recv().is_ok());
+}
+
+#[test]
+fn a_question_fits_a_small_window_and_is_read_to_its_end_before_a_yes() {
+    let mut h = window();
+    h.set_size(egui::vec2(360.0, 200.0));
+    h.run_steps(3);
+    let rx = ask(&mut h);
+    h.run_steps(LATER);
+    let screen = h.ctx.content_rect();
+    for name in ["agentYes", "agentNo", "agentBcc"] {
+        assert!(screen.contains_rect(h.state().hit.rect(name, 0).unwrap()), "{name}");
+    }
+    let (yes, no) = (at(&h, "agentYes"), at(&h, "agentNo"));
+    click(&mut h, yes);
+    assert!(rx.try_recv().is_err(), "the end of it wasn't on the screen");
+    h.input_mut().events.push(Event::PointerMoved(Pos2::new(screen.center().x, 60.0)));
+    h.step();
+    for _ in 0..20 {
+        h.input_mut().events.push(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.run_steps(LATER);
+    click(&mut h, yes);
+    assert!(rx.try_recv().is_ok());
+    // A no needs no reading to the end.
+    let rx = ask(&mut h);
+    h.run_steps(LATER);
+    click(&mut h, no);
+    assert!(rx.try_recv().is_ok_and(|v| v["ok"] == false));
+}
+
+/// What an agent sends while a question is up, allowed everything in advance: its answer, if any.
+fn agents(h: &mut Window, method: &str, params: Value) -> Option<Value> {
+    let (req, _rx) = crate::control::ControlRequest::new(method, params);
+    let req = req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec());
+    match crate::control::handle(h.state_mut(), &egui::Context::default(), &req) {
+        crate::control::Outcome::Done(v) => Some(v),
+        _ => None,
+    }
+}
+
+#[test]
+fn an_agent_does_not_change_the_window_while_the_owner_is_asked() {
+    let changes = [
+        ("ui.resize", json!({"width": 900, "height": 600})),
+        ("ui.focus", json!({})),
+        ("ui.interfaceSize", json!({"value": 120})),
+        ("ui.language", json!({"language": "de"})),
+        ("ui.theme", json!({"value": "dark"})),
+        ("ui.dialog", json!({"name": "syncProgress"})),
+        ("ui.closeDialog", json!({})),
+        ("view.newWindow", json!({"module": "calendar"})),
+        ("mail.new", json!({"subject": "Another"})),
+    ];
+    let mut h = window();
+    let rx = ask(&mut h);
+    for (command, params) in &changes {
+        let said = agents(&mut h, command, params.clone()).unwrap();
+        assert!(said["ok"] == false && said["error"].as_str().unwrap().contains("being asked"), "{command}: {said}");
+    }
+    // Nor does any other command of the window's own, whatever it is.
+    for (command, ..) in crate::UI_COMMANDS {
+        assert!(agents(&mut h, command, json!({})).is_none_or(|said| said["ok"] == false), "{command}");
+        h.state_mut().asking.truncate(1);
+    }
+    // What reads the mailbox still runs.
+    assert_eq!(agents(&mut h, "mail.list", json!({})).unwrap()["ok"], true);
+    assert!(h.state().sync_panel.is_none() && h.state().windows.is_empty());
+    // Once the owner has answered, they run as before.
+    h.run_steps(LATER);
+    let no = at(&h, "agentNo");
+    click(&mut h, no);
+    assert!(rx.try_recv().is_ok());
+    for (command, params) in changes {
+        let said = agents(&mut h, command, params).unwrap();
+        assert_eq!(said["ok"], true, "{command}: {said}");
+    }
+}
+
+/// Frames that take longer than the pause that means "not seen" still come to an answer: what the
+/// window spent on them is no pause.
+#[test]
+fn slow_frames_count_and_pauses_do_not() {
+    let ctx = egui::Context::default();
+    let ready = |work: f64| {
+        let mut on = crate::agent_gate::OnScreen::default();
+        let mut ready = false;
+        for n in 0..8 {
+            let input = egui::RawInput { time: Some(100.0 * work + f64::from(n) * 2.0), ..Default::default() };
+            ctx.run_ui(input, |ui| ready = on.drawn(ui.ctx(), true)).textures_delta.clear();
+            on.work = work;
+        }
+        ready
+    };
+    assert!(!ready(0.0), "two seconds without a frame each time");
+    assert!(ready(1.9), "frames of two seconds each");
 }

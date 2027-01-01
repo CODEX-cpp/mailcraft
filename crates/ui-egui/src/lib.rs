@@ -64,6 +64,9 @@ mod agent_gate_tests;
 mod agent_leaves_tests;
 #[cfg(test)]
 mod agent_names_tests;
+mod agent_pages;
+#[cfg(test)]
+mod agent_pages_tests;
 mod agent_settings;
 #[cfg(test)]
 mod agent_settings_tests;
@@ -2871,6 +2874,10 @@ pub struct MailApp {
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
     pub frame_ms: f64,
+    /// When the last run of the logic began ([`now_ms`]).
+    pub(crate) logic_began: f64,
+    /// The last frame that had a page on it an agent is given no picture of ([`agent_pages`]).
+    pub(crate) unlisted_drawn: Option<u64>,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
     pub quit_requested: bool,
@@ -3274,6 +3281,8 @@ impl MailApp {
             applied_language: None,
             fonts_frames: 0,
             frame_ms: 0.0,
+            logic_began: now_ms(),
+            unlisted_drawn: None,
             sent_title: String::new(),
             shown_zone: None,
             quit_requested: false,
@@ -7836,6 +7845,7 @@ impl MailApp {
     /// Per-frame logic before layout: control requests, screenshots, background results, file
     /// drops, saving.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        self.logic_began = now_ms();
         self.track_choice();
         swipe::observe_cancelled(ctx);
         attachment_preview::poll(self, ctx);
@@ -8606,6 +8616,7 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        agent_pages::note(self, &ctx);
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
@@ -8650,6 +8661,8 @@ impl MailApp {
         text_menu::carry_out(self, &ctx);
         // Over everything: what an agent wants that needs the owner.
         agent_gate::show(self, &ctx);
+        // (Again: what this frame drew may have been opened, or closed, by what was pressed in it.)
+        agent_pages::note(self, &ctx);
         // While messages are dragged: the pointer for what is under it (#430).
         drag_pointer::apply(&ctx);
         self.by_hand = false;
@@ -8829,7 +8842,7 @@ impl MailApp {
     fn issue_screenshots(&mut self, ctx: &egui::Context) {
         let now = now_ms();
         let sink = self.shot_images.clone();
-        let drawn = self.decrypted_drawn;
+        let (drawn, unlisted) = (self.decrypted_drawn, self.unlisted_drawn);
         let agents: Vec<(u64, u64)> = self.pending_shots.iter().filter_map(|p| p.5.map(|asked| (p.0, asked))).collect();
         let mut refused = Vec::new();
         self.queued_shots.retain_mut(|(token, at, frames)| {
@@ -8837,8 +8850,9 @@ impl MailApp {
             if now >= *at && *frames >= 3 {
                 let token = *token;
                 // An agent's picture is not taken of a frame that showed what an Encrypted message
-                // opened to, however the message came to be on screen after it was asked for.
-                if agents.iter().any(|(t, asked)| *t == token && drawn.is_some_and(|d| d >= *asked)) {
+                // opened to, or a page it is given no picture of, however that came to be on
+                // screen after it was asked for.
+                if agents.iter().any(|(t, asked)| *t == token && drawn.max(unlisted).is_some_and(|d| d >= *asked)) {
                     refused.push(token);
                     return false;
                 }
@@ -8862,10 +8876,15 @@ impl MailApp {
     }
 
     /// An agent's screenshot is answered with a refusal: what an Encrypted message opened to was on
-    /// screen, in the reading pane, a row of the list or a reply's line.
+    /// screen, in the reading pane, a row of the list or a reply's line; or a page that isn't one
+    /// of those it is given a picture of ([`agent_pages`]).
     fn refuse_shot(&mut self, token: u64) {
         if let Some(i) = self.pending_shots.iter().position(|(t, ..)| *t == token) {
-            let (_, _, _, reply, ..) = self.pending_shots.remove(i);
+            let (_, _, _, reply, _, asked) = self.pending_shots.remove(i);
+            if !asked.is_some_and(|asked| self.decrypted_drawn.is_some_and(|d| d >= asked)) {
+                let _ = reply.send(json!({"ok": false, "error": agent_pages::NO_PICTURE}));
+                return;
+            }
             let _ = reply.send(json!({"ok": false, "error": "something an Encrypted message opened to was in the window while the screenshot was waiting: that isn't shown to agents, so there is no screenshot"}));
         }
     }
@@ -8876,9 +8895,9 @@ impl MailApp {
         }
         let events: Vec<_> = std::mem::take(&mut *self.shot_images.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
         for (token, image) in events {
-            // (The picture was taken after the frame; plaintext drawn since it was asked for counts.)
+            // (The picture was taken after the frame; what was drawn since it was asked for counts.)
             let asked = self.pending_shots.iter().find(|p| p.0 == token).and_then(|p| p.5);
-            if asked.is_some_and(|asked| self.decrypted_drawn.is_some_and(|d| d >= asked)) {
+            if asked.is_some_and(|asked| self.decrypted_drawn.max(self.unlisted_drawn).is_some_and(|d| d >= asked)) {
                 self.refuse_shot(token);
                 continue;
             }

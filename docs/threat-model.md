@@ -727,15 +727,27 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
   people invited.
 - **A question is answered only once it could be read.** The buttons of an agent's question do
-  nothing until that question has been on the screen for half a second, in a window that is in
-  front and in sight; each question is timed for itself, the time starts again when the window was
-  out of sight, and a press that began before then counts for nothing. A click, a tap, a screen
-  reader and Space wait alike. Enter and Escape say no, as before
-  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`; tests in `agent_answers_tests.rs`).
-- **What an agent reads of the settings is listed.** `ui.inspect` and `ui.alerts` need no yes, so an
-  agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, each beside a
-  command that is safe for agents. A new setting is left out until somebody lists it (tests in
-  `agent_settings_tests.rs`).
+  nothing until that question has been on the screen for half a second without a break: over
+  everything else in the main window (it is brought to the top in each frame), in a window that has the
+  keyboard and that the system doesn't call minimised or covered, with its buttons standing still.
+  Each question is timed for itself, the time starts again when one of these stops being so, and a
+  press that began before then counts for nothing. A click, a tap, a screen reader and Space wait
+  alike. Enter and Escape say no, as before. Until the owner has answered, an agent's command that
+  would change the window or open another is refused. A window of another program that covers part
+  of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
+  second a frame the buttons may stay off: Escape still says no
+  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`, `changes_the_window`; tests in
+  `agent_answers_tests.rs`).
+- **What an agent reads of the settings is listed.** `ui.inspect`, `ui.alerts` and `app.status` need
+  no yes, so an agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, at
+  every level, each setting beside a command that is safe for agents. A new field is left out until
+  somebody lists it (tests in `agent_settings_tests.rs`).
+- **What an agent is given a picture of is listed.** `ui.screenshot` needs no yes either. Mail, the
+  calendar, people and tasks and the dialogs in `crates/ui-egui/src/agent_pages.rs` are given; File,
+  any other dialog and any menu or list over the window are refused, by what was drawn from when the
+  picture was asked for until it is there, and `ui.inspect` then gives no places of controls. A new
+  page is refused until somebody lists it. Ordinary views are given as they look: that the
+  program works offline, say, can be seen in them (tests in `agent_pages_tests.rs`).
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
   HMAC-SHA256 over it keyed with the control key (`auth.challenge`,

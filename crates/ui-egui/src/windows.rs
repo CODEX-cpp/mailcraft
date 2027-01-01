@@ -452,6 +452,16 @@ impl Windows {
         self.open.iter().any(|w| w.id == id && w.by_agent)
     }
 
+    /// Whether a message file that isn't in the mailbox is shown inside the main window.
+    pub(crate) fn shows_a_file(&self) -> bool {
+        self.open.iter().any(|w| w.embedded && matches!(w.what, What::File { .. }))
+    }
+
+    /// Whether `layer` is one of the windows shown inside the main one.
+    pub(crate) fn shown_in(&self, layer: egui::LayerId) -> bool {
+        self.open.iter().any(|w| layer == embedded_layer(w.id))
+    }
+
     /// The number the newest window was given, for [`Self::opened_by_agent_after`].
     pub(crate) fn newest(&self) -> u64 {
         self.last

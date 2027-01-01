@@ -94,11 +94,22 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
 - `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`, and are refused while a
-  question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`;
-- `ui.inspect` answers an agent with listed fields only (`crates/ui-egui/src/agent_settings.rs`):
-  of the settings in `ui`, those a command that is `safe` for agents sets or shows, and of `input`
-  where the keyboard is, without `trail`; `ui.alerts` leaves out its two switches. A field that
-  isn't listed is left out. The owner's own script gets every field.
+  question is up; `app.quit` is refused;
+- while a question is up, what would change the window is refused to an agent, whatever it was
+  allowed: `ui.resize`, `ui.focus`, every `ui.*` command, and the commands that bring up another
+  window (`view.newWindow`, `view.reminders`, `compose.popOut`, and those that start a message, such as
+  `mail.new` and `mail.reply`). A command that the owner is asked about still waits its turn, and
+  those that only read or change the mailbox run as before;
+- `ui.screenshot` takes no `path` and answers `data`. An agent gets a picture of mail, the calendar,
+  people and tasks, and of the dialogs listed in `crates/ui-egui/src/agent_pages.rs`. While File,
+  another dialog, a message file's window, or an open menu or list is in the window, or was since
+  the picture was asked for, it is refused, and says to go back to Mail or wait for the owner;
+- `ui.inspect`, `ui.alerts` and `app.status` answer an agent with listed fields only, at every level
+  (`crates/ui-egui/src/agent_settings.rs`): of the settings in `ui`, those a command that is `safe`
+  for agents sets or shows; no `status`, no `input.trail`, not why a save failed, not the title of a
+  message file's window, and not the name of a mailbox being opened. `items` is empty while the window
+  is on a page that gives no picture. `ui.alerts` leaves out its two switches. A field that isn't
+  listed is left out. The owner's own script gets every field and every picture.
 
 A request without `agent` is the owner's own script, as before, unless the window was started
 with `--control-agents-only` (or `MAILCRAFT_CONTROL_AGENTS_ONLY=1`): then every request is an

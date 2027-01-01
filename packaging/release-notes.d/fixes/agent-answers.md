@@ -1,1 +1,1 @@
-- When an agent asks for your permission, the buttons work once the question has been on the screen for half a second, and an agent that looks at the window is told fewer of your settings.
+- When an agent asks for your permission, the buttons work once the question has been in front of you for half a second, and the agent can't change the window until you have answered. An agent that looks at the window is told fewer of your settings, and gets no screenshot while File, rules, an account or an open menu is showing.

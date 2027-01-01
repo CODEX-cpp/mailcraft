@@ -391,7 +391,10 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             Err(e) => err(e),
         },
         // (An agent is given the fields listed for it, and none that was added since.)
-        "ui.inspect" if req.agent.is_some() => ok(crate::agent_settings::inspected(inspect(app, ctx))),
+        "ui.inspect" if req.agent.is_some() => {
+            let pictured = !crate::agent_pages::unlisted(app) && !crate::agent_pages::just_drawn(app);
+            ok(crate::agent_settings::inspected(inspect(app, ctx), pictured))
+        }
         "ui.inspect" => ok(inspect(app, ctx)),
         // The families installed on this computer, which `format.font` writes text in (#1493).
         // Read-only: it starts the look if it hasn't been made, and says so while it is being.
@@ -401,6 +404,9 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
         }
         // Whether the mailbox is open (while it opens, this alone is answered: `opening`), and
         // the one being read in the background, if any.
+        "app.status" if req.agent.is_some() => {
+            ok(crate::agent_settings::status(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})))
+        }
         "app.status" => ok(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})),
         "ui.parity" => ok(mailcraft_engine::catalog::parity(&app.session.registry)),
         // The desktop alerts the window showed (read only: nothing can ask for one).
