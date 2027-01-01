@@ -205,7 +205,7 @@ fn a_large_request_counts_until_the_window_is_done_with_it() {
     assert!(!Held::new(&total).take(1));
     let (tx, rx) = channel();
     // No answer in time: the window still has it.
-    let said = answer(rx, &Ticket::default(), held, Duration::from_millis(20));
+    let said = answer(rx, &Ticket::default(), held, Some(keeper().unwrap()), Duration::from_millis(20));
     assert!(said["error"].as_str().unwrap().starts_with("timeout"), "{said}");
     assert_eq!(total.load(Ordering::Relaxed), MAX_HELD);
     drop(tx);

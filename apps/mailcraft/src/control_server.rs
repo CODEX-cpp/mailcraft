@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+use mailcraft_engine::agent::Unanswered;
 use mailcraft_ui_egui::ControlRequest;
 use mailcraft_ui_egui::control::{Ticket, unanswered};
 use serde_json::{Value, json};
@@ -253,16 +254,31 @@ fn read_line(r: &mut BufReader<Timed>, authorised: bool, held: &mut Held, large:
     Some(String::from_utf8(buf).map_err(|_| BadLine::NotUtf8))
 }
 
+/// A large request whose answer is waited for no more: where that would come, and what it held.
+type LeftWithWindow = (Receiver<Value>, Held);
+
+/// A thread that counts a large request until the window is done with it, should its answer not come
+/// in time ([`answer`]). Had before the window gets the request: without one, what the window still
+/// has would be counted no more. (Nothing sent to it, it ends.)
+fn keeper() -> std::io::Result<Sender<LeftWithWindow>> {
+    let (tx, rx) = channel::<LeftWithWindow>();
+    std::thread::Builder::new().spawn(move || {
+        if let Ok((answer, held)) = rx.recv() {
+            let _ = answer.recv();
+            drop(held);
+        }
+    })?;
+    Ok(tx)
+}
+
 /// The window's answer to a request, or that none came ([`unanswered`]) after `wait`. The window
-/// may still have the request then, so what it `held` counts until the window is done with it.
-fn answer(rrx: Receiver<Value>, ticket: &Ticket, held: Held, wait: Duration) -> Value {
+/// may still have the request then, so what it `held` counts until the window is done with it: that
+/// is for the `keeper`, which a large one has.
+fn answer(rrx: Receiver<Value>, ticket: &Ticket, held: Held, keeper: Option<Sender<LeftWithWindow>>, wait: Duration) -> Value {
     rrx.recv_timeout(wait).unwrap_or_else(|why| {
         let said = unanswered(ticket, why == RecvTimeoutError::Disconnected);
-        if held.bytes > 0 {
-            let _ = std::thread::Builder::new().spawn(move || {
-                let _ = rrx.recv();
-                drop(held);
-            });
+        if let Some(keeper) = keeper {
+            let _ = keeper.send((rrx, held));
         }
         said
     })
@@ -359,6 +375,16 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             }
             continue;
         }
+        let keeper = match (held.bytes > 0).then(keeper).transpose() {
+            Ok(keeper) => keeper,
+            Err(e) => {
+                let why = format!("MailCraft can't take in a request this large now ({e}): it was not carried out. Try again");
+                if !reply(json!({"ok": false, "error": why, "reason": Unanswered::NotTakenIn.as_str()})) {
+                    break;
+                }
+                continue;
+            }
+        };
         let (req, rrx) = ControlRequest::new(method, params);
         // Marked by the MCP bridge (`agent`): the window's gate for agents decides, and asks the
         // owner about what needs them. A request without it is the owner's own script, unless
@@ -376,7 +402,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             break;
         }
         ctx.request_repaint();
-        if !reply(answer(rrx, &ticket, held, waits.answer)) {
+        if !reply(answer(rrx, &ticket, held, keeper, waits.answer)) {
             break;
         }
     }
