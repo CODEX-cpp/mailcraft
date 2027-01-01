@@ -15,7 +15,7 @@ const SENDER_WRITERS: &[(&str, &str)] = &[
     // Save All Attachments.
     ("crates/engine/src/cmd/save_all.rs", "mark::write_new_from_mail("),
     // `mailcraft-cli mcp --files DIR`: what an agent saves.
-    ("crates/mcp/src/files.rs", "mark::write_new_from_mail("),
+    ("crates/mcp/src/files.rs", "mark::write_new_within("),
     // `ui.saveWindowMessage`: Save As of a message file opened in a window.
     ("crates/ui-egui/src/windows.rs", "mark::write_from_mail("),
     // An attachment written for the program that opens it: read-only, for this user only.
@@ -36,8 +36,10 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
     ("crates/engine/src/words.rs", "the search index"),
     ("crates/engine/src/dav_raw.rs", "a calendar server's documents, kept beside the mailbox and never handed out"),
     ("crates/engine/src/io.rs", "reads a file named from outside"),
+    ("crates/engine/src/within.rs", "a sender's bytes in one folder, for `mark::write_new_within`, which marks them"),
     ("crates/engine/src/import_pst.rs", "the import's own report"),
     ("crates/net/src/update_download.rs", "a new version of the program, checked by its signature"),
+    ("crates/ui-egui/src/control.rs", "a picture of the window, asked for without a place for it"),
     ("crates/ui-egui/src/theme.rs", "its tests"),
     ("apps/mailcraft/src/control_server.rs", "the control channel's key"),
     ("apps/mailcraft/src/desktop_icons.rs", "the desktop's entry for the program"),

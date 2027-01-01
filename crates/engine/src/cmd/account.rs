@@ -1682,6 +1682,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<(usi
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(path) = s.path.clone() {
         left = left.saturating_add(crate::store::forget_when_saved(&path, s.rev(), refs));
+        crate::store::write_whole_when_saved(&path);
     }
     if left > 0 {
         log::info!("{left} content file(s) of a removed account are left to the sweep");

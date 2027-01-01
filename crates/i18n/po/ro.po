@@ -11528,6 +11528,12 @@ msgstr "E-mailul așteaptă să fie trimis: de data aceasta nu există permisiun
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "E-mailul a plecat fără confirmare de livrare: serverul de e-mail Outlook.com nu le oferă"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Mesajele eliminate pot fi citite în continuare în fișierul cutiei poștale, care nu a putut fi scris fără ele: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

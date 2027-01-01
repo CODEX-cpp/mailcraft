@@ -11490,6 +11490,12 @@ msgstr "La posta attende l'invio: per questa volta non c'è il permesso di invia
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "La posta è partita senza conferma di recapito: il server di posta di Outlook.com non le offre"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "La posta rimossa è ancora leggibile nel file della cassetta postale, che non è stato possibile scrivere senza di essa: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

@@ -361,6 +361,8 @@ pub struct Replayed {
     /// Damaged records of the first save (the whole mailbox) left out: items it is missing.
     /// Then `tail` is [`Tail::Bytes`] too.
     pub lost_records: u32,
+    /// A message was taken out by a later save: what it was is still in the file's bytes.
+    pub taken_out: bool,
     /// The file's format number ([`OLDEST`] to [`VERSION`]).
     pub version: u32,
     /// An encrypted mailbox's file: what the next save appended to it follows.
@@ -632,8 +634,17 @@ fn replay_records(
 ) -> Result<Replayed, String> {
     let too_many = || TOO_MANY.to_string();
     let no_memory = || NO_MEMORY.to_string();
-    let mut out =
-        Replayed { rest: None, items: HashMap::new(), good_len: begin, tail: Tail::Clean, lost_saves: 0, lost_records: 0, version, chain: None };
+    let mut out = Replayed {
+        rest: None,
+        items: HashMap::new(),
+        good_len: begin,
+        tail: Tail::Clean,
+        lost_saves: 0,
+        lost_records: 0,
+        taken_out: false,
+        version,
+        chain: None,
+    };
     let mut at = begin;
     let mut pending: Vec<Op> = Vec::new();
     // Damaged records of the first save, and their bytes: the rest of it is kept (salvaged). Of
@@ -845,6 +856,7 @@ fn take_in(out: &mut Replayed, pending: &mut Vec<Op>, max_records: usize, budget
                 }
             }
             Op::Delete(key) => {
+                out.taken_out |= key.0 == Coll::Message;
                 freed = freed.saturating_add(RECORD_COST);
                 if let Some(old) = out.items.remove(&key) {
                     freed = freed.saturating_add(old.cost());

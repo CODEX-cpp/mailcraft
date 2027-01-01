@@ -11181,6 +11181,12 @@ msgstr "Mail wacht op verzending: deze keer is er geen toestemming om via de mai
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "Mail is verzonden zonder ontvangstbevestiging: de mailserver van Outlook.com biedt die niet"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Verwijderde e-mail is nog te lezen in het postvakbestand, dat niet zonder die e-mail kon worden geschreven: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

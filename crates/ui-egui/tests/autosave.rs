@@ -289,6 +289,67 @@ fn closing_during_a_download_closes_once_what_it_was_closed_with_is_written() {
     assert!(app.close_requested());
 }
 
+/// Mail deleted for good is still in the file when that can't be written again: the owner hears it, once.
+#[cfg(unix)]
+#[test]
+fn removed_mail_that_stays_in_the_file_is_told_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = Temp::new("removed-stays");
+    let path = tmp.0.join("mailbox.mailcraft");
+    let ctx = egui::Context::default();
+    let script = Arc::new(Scripted::default());
+    let mut app = app(&path, Box::new(Handle(script.clone())));
+    store::save(&path, &app.session.mailbox).unwrap();
+    let id = unread(&app);
+    app.execute("mail.deletePermanently", json!({"ids": [id]})).unwrap();
+    let allow = |mode| std::fs::set_permissions(&tmp.0, std::fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    if std::fs::write(tmp.0.join("probe"), b"").is_ok() {
+        allow(0o700);
+        return;
+    }
+    let saved = store::save(&path, &app.session.mailbox);
+    allow(0o700);
+    saved.unwrap();
+    let mut said = || {
+        app.status_msg = None;
+        script.answers.lock().unwrap().push(SaveReport { path: path.clone(), rev: app.session.rev(), result: Ok(()) });
+        app.logic(&ctx);
+        app.status_msg.clone().is_some_and(|m| m.0.starts_with("Mail you removed can still be read"))
+    };
+    assert!(said());
+    assert!(!said());
+}
+
+/// The mailbox file is somebody else's when the last save looks: that save fails, and nothing would
+/// come after it.
+#[test]
+fn a_last_save_that_fails_is_tried_once_more_before_the_window_goes() {
+    struct FailsAtFirst(std::sync::Mutex<(Vec<(PathBuf, u64)>, Vec<SaveReport>, usize)>);
+    impl BackgroundSave for FailsAtFirst {
+        fn follow(&self, _: &Path) {}
+        fn submit(&self, path: &Path, mailbox: &Mailbox, rev: u64) {
+            let mut at = self.0.lock().unwrap();
+            at.2 += 1;
+            let result =
+                if at.2 == 1 { Err("the mailbox file changed while it was being saved".into()) } else { store::save(path, mailbox).map(|_| ()) };
+            at.0.push((path.to_path_buf(), rev));
+            at.1.push(SaveReport { path: path.to_path_buf(), rev, result });
+        }
+        fn reports(&self) -> Vec<SaveReport> {
+            std::mem::take(&mut self.0.lock().unwrap().1)
+        }
+        fn flush(&self) {}
+    }
+    let tmp = Temp::new("last-save-fails");
+    let path = tmp.0.join("mailbox.mailcraft");
+    let mut app = app(&path, Box::new(FailsAtFirst(Default::default())));
+    let id = unread(&app);
+    app.execute("mail.markRead", json!({"id": id})).unwrap();
+    app.save_on_exit().unwrap();
+    assert!(store::open(&path).unwrap().mailbox.message(id).unwrap().read);
+}
+
 #[test]
 fn a_save_that_fails_while_closing_keeps_the_window_open_until_closed_again() {
     // Review of R6.3: closing went on waiting after a save that failed, and the window closed

@@ -123,6 +123,11 @@ mod unpushed_cache;
 #[cfg(test)]
 mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod within;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod within_tests;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
 use std::collections::HashMap;

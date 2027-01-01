@@ -11052,6 +11052,12 @@ msgstr "Le courrier attend d'être envoyé : aucune autorisation de l'envoyer pa
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "Le courrier est parti sans accusé de remise : le serveur de messagerie d'Outlook.com n'en propose pas"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Le courrier que vous avez supprimé est encore lisible dans le fichier de la boîte aux lettres, qui n'a pas pu être écrit sans lui : {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

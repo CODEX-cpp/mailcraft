@@ -11508,6 +11508,12 @@ msgstr "הדואר ממתין לשליחה: הפעם אין הרשאה לשלו�
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "הדואר נשלח ללא אישור מסירה: שרת הדואר של Outlook.com אינו מציע אותם"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "עדיין ניתן לקרוא את הדואר שהסרת בקובץ תיבת הדואר, שלא ניתן היה לכתוב בלעדיו: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

@@ -337,6 +337,11 @@ pub mod own_keys;
 #[cfg(test)]
 #[path = "own_provider_revoke_tests.rs"]
 mod own_provider_revoke_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod own_temp;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod own_temp_tests;
 #[cfg(test)]
 mod password_kept_tests;
 pub mod paste_keys;
@@ -2967,6 +2972,9 @@ pub struct MailApp {
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
+    /// It was said that removed mail is still in the mailbox file ([`mailcraft_engine::store::removed_mail_stays`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    stays_said: bool,
     /// What was last said of the browser's storage not taking the mailbox (`autosave`).
     unkept_said: Option<opening::StoredState>,
     /// The mailbox kept in the browser as it was downloaded last: a replace writes only over that.
@@ -3316,6 +3324,8 @@ impl MailApp {
             password_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
+            #[cfg(not(target_arch = "wasm32"))]
+            stays_said: false,
             unkept_said: None,
             stored_copy: None,
             swap_copied: None,
@@ -8402,6 +8412,17 @@ impl MailApp {
                     if report.rev == self.session.rev() {
                         self.session.dirty = false;
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let stays = mailcraft_engine::store::removed_mail_stays(&report.path);
+                        let said = std::mem::replace(&mut self.stays_said, stays.is_some());
+                        if let Some(e) = stays.filter(|_| !said) {
+                            self.status(i18n::fmt(
+                                tl!("Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"),
+                                &[("error", &e)],
+                            ));
+                        }
+                    }
                 }
                 Err(e) => {
                     log::warn!("saving the mailbox failed: {e}");
@@ -8833,7 +8854,17 @@ impl MailApp {
                 saver.submit(path, &self.session.mailbox, rev);
             }
             saver.flush();
-            let failed = self.collect_saves();
+            let mut failed = self.collect_saves();
+            // (Nothing comes after this to try it again. One that failed because somebody else wrote
+            // the file meanwhile keeps theirs aside now, and is written.)
+            if unsaved
+                && failed.is_some()
+                && let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path)
+            {
+                saver.submit(path, &self.session.mailbox, rev);
+                saver.flush();
+                failed = self.collect_saves();
+            }
             if unsaved && self.saved_rev < rev {
                 return Err(failed
                     .unwrap_or_else(|| "it was still being written when MailCraft stopped waiting; the file is as the last save left it".into()));

@@ -1938,6 +1938,8 @@ fn main() -> eframe::Result {
     // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
     #[cfg(target_os = "windows")]
     mailcraft_ui_egui::drag_out::sweep();
+    // Screenshots a script asked for without a place for them, a day ago or more.
+    mailcraft_ui_egui::control::sweep_screenshots();
     let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();

@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.new", "New Mailbox", "File", new).pure().params(r#"{"sample"?: bool (start with the sample mailbox)}"#),
         CommandSpec::new("file.open", "Open Mailbox", "File › Open & Export", open).pure().key("Mod+O").params(r#"{"path": string} | {"name": string, "data": base64}"#),
         CommandSpec::new("file.save", "Save Mailbox", "File", save).pure().key("Mod+Shift+S").params(
-            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is (an encrypted mailbox isn't saved over another file that isn't encrypted); without a path or an open file, answers one self-contained file's bytes as base64 `data`"#,
+            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is (an encrypted mailbox isn't saved over another file that isn't encrypted); without a path or an open file, answers one self-contained file's bytes as base64 `data`. `removedMailStays` in the answer: why mail removed for good can still be read in the file, which couldn't be written without it (tried again at a later save)"#,
         ),
         CommandSpec::new("file.saveAs", "Save Mailbox As", "File › Open & Export", save_as)
             .pure()
@@ -331,7 +331,11 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
             // What mail outside its window let go of goes from disk now (#143).
             crate::store::forget_due(std::path::Path::new(&path), s.rev());
-            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs})
+            let mut r = json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs});
+            if let Some(why) = crate::store::removed_mail_stays(std::path::Path::new(&path)) {
+                r["removedMailStays"] = why.into();
+            }
+            r
         }
     };
     #[cfg(target_arch = "wasm32")]

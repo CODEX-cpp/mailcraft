@@ -11509,6 +11509,12 @@ msgstr "ფოსტა გაგზავნას ელოდება: ა�
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "ფოსტა მიწოდების დადასტურების გარეშე გაიგზავნა: Outlook.com-ის ფოსტის სერვერი ამას არ უზრუნველყოფს"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "წაშლილი ფოსტის წაკითხვა ჯერ კიდევ შესაძლებელია საფოსტო ყუთის ფაილში, რომელიც მის გარეშე ვერ ჩაიწერა: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

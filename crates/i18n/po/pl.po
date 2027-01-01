@@ -11531,6 +11531,12 @@ msgstr "Poczta czeka na wysłanie: tym razem brak zgody na wysłanie jej przez s
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "Poczta wyszła bez potwierdzenia dostarczenia: serwer pocztowy Outlook.com ich nie oferuje"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "Usuniętą pocztę nadal można odczytać w pliku skrzynki pocztowej, którego nie udało się zapisać bez niej: {error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy

@@ -7061,6 +7061,20 @@ impl Session {
                     // alone aren't looked into ([`mailcraft_model::Messages::changes`]).
                     let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> =
                         self.mailbox.messages.changes(&before.mailbox.messages).into_iter().map(|(id, a, b)| (id, a.cloned(), b.cloned())).collect();
+                    // Mail that went for good by the owner's word, not a server's, nor to make room on
+                    // a device (those wait their time), nor a draft that was sent or saved anew: the
+                    // mailbox file keeps nothing of it.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if !id.starts_with("sync.")
+                        && id != "account.trimDevice"
+                        && changes.iter().any(|(_, was, is)| {
+                            is.is_none()
+                                && was.as_ref().is_some_and(|m| !m.draft || !matches!(id, "compose.send" | "compose.sendLater" | "compose.saveDraft"))
+                        })
+                        && let Some(kept) = self.path.as_deref().filter(|kept| path.as_deref() == Some(*kept))
+                    {
+                        crate::store::write_whole_when_saved(kept);
+                    }
                     self.hold_replaced(&changes);
                     self.hold_set_aside(&before.mailbox.gone_with_folders);
                     // One an older build read whose bytes it came as just arrived (Check Again,

@@ -96,7 +96,7 @@ pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
 #[cfg(test)]
-mod device_limits_tests;
+pub(crate) mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
 #[cfg(test)]

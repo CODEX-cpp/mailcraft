@@ -11483,6 +11483,12 @@ msgstr "邮件等待发送：本次没有通过 Outlook.com 的邮件服务器�
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "邮件已发送但没有送达回执：Outlook.com 的邮件服务器不提供回执"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "您移除的邮件仍可在邮箱文件中读取，因为无法写入不含这些邮件的文件：{error}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
