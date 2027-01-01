@@ -4992,10 +4992,22 @@ msgid "Confirm Servers"
 msgstr "Potvrdit servery"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Potvrdit adresu"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Potvrdit servery"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Potvrzeno: klíč se používá pro {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10294,8 +10306,8 @@ msgstr "Byla stažena dříve, než MailCraft začal uchovávat bajty, v nichž 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Byla odeslána starším šifrováním, které nepozná, zda byla cestou změněna, proto se její obrázky nikdy nestahují."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Byla odeslána starším šifrováním, které nepozná, zda byla cestou změněna, proto se její obrázky nikdy nestahují a její odkazy nelze otevřít."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14364,6 +14376,12 @@ msgstr "Není k dispozici: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "Nedokončeno"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Vámi nepotvrzeno, protože soubor uvádí několik adres nebo vaši vlastní: klíč pro {addresses}. Používá se jako klíč, který přišel s poštou: nikdy místo klíče, který jste importovali nebo vybrali, a nikdy pro vaši vlastní adresu. Pokud klíč opravdu patří k dané adrese, zvolte vedle něj v seznamu veřejných klíčů Potvrdit adresu."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -18655,6 +18673,12 @@ msgstr "Ukládám poštovní schránku… {done} z {total} zpráv"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Potvrďte, že je to myšleno, pomocí \"confirmed\": true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Řekněte, že tento klíč patří k této adrese: šifrovaná pošta na ni pak půjde na tento klíč, a pokud je adresa vaše vlastní, i vaše kopie"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -30119,6 +30143,12 @@ msgstr "důležitost je {level}"
 msgid "imported"
 msgstr "importováno"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "importováno, adresa nepotvrzena"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -34937,11 +34967,11 @@ msgstr[2] "{n} zpráv v Poště k odeslání vyžaduje pozornost"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "Byl importován {n} veřejný klíč."
-msgstr[1] "Byly importovány {n} veřejné klíče."
-msgstr[2] "Bylo importováno {n} veřejných klíčů."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "Byl importován {n} veřejný klíč pro {addresses}."
+msgstr[1] "Byly importovány {n} veřejné klíče pro {addresses}."
+msgstr[2] "Bylo importováno {n} veřejných klíčů pro {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36450,7 +36480,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} a {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36790,6 +36820,17 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Byla odeslána starším šifrováním, které nepozná, zda byla cestou změněna, proto se její obrázky nikdy nestahují."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "Byl importován {n} veřejný klíč."
+#~ msgstr[1] "Byly importovány {n} veřejné klíče."
+#~ msgstr[2] "Bylo importováno {n} veřejných klíčů."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

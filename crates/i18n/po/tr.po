@@ -4990,10 +4990,22 @@ msgid "Confirm Servers"
 msgstr "Sunucuları Onayla"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adresi onayla"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Sunucuları onayla"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Onaylandı: anahtar {address} için kullanılıyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10277,8 +10289,8 @@ msgstr "MailCraft geldiği baytları saklamadan önce indirilmişti: Yeniden Den
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez ve bağlantıları açılamaz."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14343,6 +14355,12 @@ msgstr "Kullanılamıyor: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "Tamamlanmadı"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. E-postayla gelen bir anahtar gibi kullanılır: içe aktardığınız veya seçtiğiniz bir anahtarın yerine ve kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -18629,6 +18647,12 @@ msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Bunun istendiğini \"confirmed\": true ile belirtin."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Bu anahtarın bu adrese ait olduğunu belirtin: bu adrese gönderilen şifreli e-postalar bu anahtarla şifrelenir ve adres sizinse kopyalarınız da öyle"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -30052,6 +30076,12 @@ msgstr "önem düzeyi {level}"
 msgid "imported"
 msgstr "içe aktarıldı"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "içe aktarıldı, adresi onaylanmadı"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -34862,10 +34892,10 @@ msgstr[1] "Giden Kutusu'ndaki {n} ileti ilgi bekliyor"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} ortak anahtar içe aktarıldı."
-msgstr[1] "{n} ortak anahtar içe aktarıldı."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{addresses} için {n} ortak anahtar içe aktarıldı."
+msgstr[1] "{addresses} için {n} ortak anahtar içe aktarıldı."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36218,7 +36248,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} ve {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36554,6 +36584,16 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} ortak anahtar içe aktarıldı."
+#~ msgstr[1] "{n} ortak anahtar içe aktarıldı."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

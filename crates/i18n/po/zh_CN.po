@@ -4978,10 +4978,22 @@ msgid "Confirm Servers"
 msgstr "确认服务器"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "确认地址"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "确认服务器"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "已确认：该密钥用于 {address}。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10249,8 +10261,8 @@ msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载。"
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载，其中的链接也无法打开。"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14309,6 +14321,12 @@ msgstr "不可用：{reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "未完成"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "未经您确认，因为该文件包含多个地址或您自己的地址：用于 {addresses} 的密钥。它的使用方式与随邮件收到的密钥相同：绝不会取代您导入或选择的密钥，也绝不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -18588,6 +18606,12 @@ msgstr "正在保存邮箱…已处理 {done}/{total} 封邮件"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "使用 \"confirmed\": true 表示确认。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "表明此密钥属于此地址：之后发往该地址的加密邮件将使用此密钥加密；如果是您自己的地址，您的副本也是如此"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -29970,6 +29994,12 @@ msgstr "重要性为 {level}"
 msgid "imported"
 msgstr "已导入"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "已导入，地址未确认"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -34772,9 +34802,9 @@ msgstr[0] "发件箱中有 {n} 封邮件需要处理"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "已导入 {n} 个公钥。"
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "已为 {addresses} 导入 {n} 个公钥。"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -35971,7 +36001,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} 和 {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36303,6 +36333,15 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载。"
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "已导入 {n} 个公钥。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

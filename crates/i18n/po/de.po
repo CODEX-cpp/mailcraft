@@ -4795,9 +4795,21 @@ msgid "Confirm Servers"
 msgstr "Server bestätigen"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adresse bestätigen"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm servers"
 msgstr "Server bestätigen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Bestätigt: Der Schlüssel wird für {address} verwendet."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -9782,8 +9794,8 @@ msgstr "Sie wurde heruntergeladen, bevor MailCraft die ursprünglichen Daten auf
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Sie wurde mit einer älteren Verschlüsselung gesendet, die nicht erkennen kann, ob sie unterwegs verändert wurde; deshalb werden ihre Bilder nie heruntergeladen."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Sie wurde mit einer älteren Verschlüsselung gesendet, die nicht erkennen kann, ob sie unterwegs verändert wurde; deshalb werden ihre Bilder nie heruntergeladen und ihre Links lassen sich nicht öffnen."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -13667,6 +13679,12 @@ msgstr "Nicht verfügbar: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "Nicht erledigt"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Von Ihnen nicht bestätigt, da die Datei mehrere Adressen oder Ihre eigene nennt: ein Schlüssel für {addresses}. Er wird wie ein Schlüssel verwendet, der mit einer E-Mail kam: nie anstelle eines von Ihnen importierten oder gewählten und nie für Ihre eigene Adresse. Wenn ein Schlüssel wirklich zu dieser Adresse gehört, wählen Sie daneben in der Liste der öffentlichen Schlüssel „Adresse bestätigen“."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -17752,6 +17770,12 @@ msgstr "Postfach wird gespeichert… {done} von {total} Nachrichten"
 #: crates/ui-egui/src/lib.rs
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Angeben, dass dies mit \"confirmed\": true gemeint ist."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Angeben, dass dieser Schlüssel zu dieser Adresse gehört: Verschlüsselte E-Mails an sie gehen dann an diesen Schlüssel und, wenn es Ihre eigene Adresse ist, auch Ihre Kopien"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28711,6 +28735,12 @@ msgstr "die Wichtigkeit ist {level}"
 msgid "imported"
 msgstr "importiert"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "importiert, Adresse nicht bestätigt"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 msgid "importing a .pst file isn't supported in the browser yet"
@@ -33348,10 +33378,11 @@ msgstr[1] "{n} Nachrichten im Postausgang erfordern Ihre Aufmerksamkeit"
 
 #. interface
 #: crates/ui-egui/src/security.rs
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} öffentlicher Schlüssel wurde importiert."
-msgstr[1] "{n} öffentliche Schlüssel wurden importiert."
+#, fuzzy
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{n} öffentlicher Schlüssel wurde für {addresses} importiert."
+msgstr[1] "{n} öffentliche Schlüssel wurden für {addresses} importiert."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -34652,7 +34683,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} und {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -34975,6 +35006,15 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Sie wurde mit einer älteren Verschlüsselung gesendet, die nicht erkennen kann, ob sie unterwegs verändert wurde; deshalb werden ihre Bilder nie heruntergeladen."
+
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} öffentlicher Schlüssel wurde importiert."
+#~ msgstr[1] "{n} öffentliche Schlüssel wurden importiert."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

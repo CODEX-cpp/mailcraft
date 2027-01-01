@@ -4986,10 +4986,22 @@ msgid "Confirm Servers"
 msgstr "אישור שרתים"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "אישור הכתובת"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "אישור שרתים"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "אושר: המפתח משמש עבור {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10273,8 +10285,8 @@ msgstr "היא הורדה לפני ש-MailCraft שמר את הבתים שבהם 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם ואי אפשר לפתוח את הקישורים שלה."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14339,6 +14351,12 @@ msgstr "לא זמין: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "לא הושלמה"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "לא אושר על ידך, כי הקובץ מציין כמה כתובות או את הכתובת שלך: מפתח עבור {addresses}. הוא משמש כמו מפתח שהגיע עם הדואר: אף פעם לא במקום מפתח שייבאת או בחרת, ואף פעם לא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -18625,6 +18643,12 @@ msgstr "שמירת תיבת הדואר… {done} מתוך {total} הודעות"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "יש לציין שזו הכוונה באמצעות \"confirmed\": true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "לציין שהמפתח הזה שייך לכתובת הזאת: דואר מוצפן אליה יישלח אז למפתח הזה, ואם הכתובת היא שלך, גם העותקים שלך"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -30050,6 +30074,12 @@ msgstr "החשיבות היא {level}"
 msgid "imported"
 msgstr "יובא"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "יובא, הכתובת לא אושרה"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -34860,10 +34890,10 @@ msgstr[1] "{n} הודעות בדואר יוצא דורשות טיפול"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "יובא {n} מפתח ציבורי."
-msgstr[1] "יובאו {n} מפתחות ציבוריים."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "יובא {n} מפתח ציבורי עבור {addresses}."
+msgstr[1] "יובאו {n} מפתחות ציבוריים עבור {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36216,7 +36246,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} ו־{nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36552,6 +36582,16 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "יובא {n} מפתח ציבורי."
+#~ msgstr[1] "יובאו {n} מפתחות ציבוריים."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

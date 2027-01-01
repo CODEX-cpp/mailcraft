@@ -5001,10 +5001,22 @@ msgid "Confirm Servers"
 msgstr "Potrdi strežnike"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Potrdi naslov"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Potrdi strežnike"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Potrjeno: ključ se uporablja za {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10318,8 +10330,8 @@ msgstr "Preneseno je bilo, preden je MailCraft začel hraniti bajte, v katerih j
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Poslano je bilo s starejšim šifriranjem, ki ne more ugotoviti, ali je bilo na poti spremenjeno, zato se njegove slike nikoli ne prenesejo."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Poslano je bilo s starejšim šifriranjem, ki ne more ugotoviti, ali je bilo na poti spremenjeno, zato se njegove slike nikoli ne prenesejo, njegovih povezav pa ni mogoče odpreti."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14392,6 +14404,12 @@ msgstr "Ni na voljo: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "Ni dokončano"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se kot ključ, ki je prišel s pošto: nikoli namesto ključa, ki ste ga uvozili ali izbrali, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -18688,6 +18706,12 @@ msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Povejte, da je to namerno, z „confirmed“: true."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Povejte, da ta ključ pripada temu naslovu: šifrirana pošta zanj se nato šifrira s tem ključem, in če je naslov vaš, tudi vaše kopije"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -30191,6 +30215,12 @@ msgstr "pomembnost je {level}"
 msgid "imported"
 msgstr "uvoženo"
 
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "uvoženo, naslov ni potrjen"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -35017,12 +35047,12 @@ msgstr[3] "{n} sporočil v mapi Odpošlji zahteva pozornost"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} javni ključ je bil uvožen."
-msgstr[1] "{n} javna ključa sta bila uvožena."
-msgstr[2] "{n} javni ključi so bili uvoženi."
-msgstr[3] "{n} javnih ključev je bilo uvoženih."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{n} javni ključ je bil uvožen za {addresses}."
+msgstr[1] "{n} javna ključa sta bila uvožena za {addresses}."
+msgstr[2] "{n} javni ključi so bili uvoženi za {addresses}."
+msgstr[3] "{n} javnih ključev je bilo uvoženih za {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36687,7 +36717,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} in {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -37031,6 +37061,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Poslano je bilo s starejšim šifriranjem, ki ne more ugotoviti, ali je bilo na poti spremenjeno, zato se njegove slike nikoli ne prenesejo."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} javni ključ je bil uvožen."
+#~ msgstr[1] "{n} javna ključa sta bila uvožena."
+#~ msgstr[2] "{n} javni ključi so bili uvoženi."
+#~ msgstr[3] "{n} javnih ključev je bilo uvoženih."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

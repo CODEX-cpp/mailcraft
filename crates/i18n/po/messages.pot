@@ -4142,8 +4142,18 @@ msgid "Confirm Servers"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/security.rs
+msgid "Confirm address"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm servers"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Confirmed: the key is used for {address}."
 msgstr ""
 
 #. interface
@@ -8517,7 +8527,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
 msgstr ""
 
 #. android, command label, ribbon
@@ -11886,6 +11896,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/printing.rs
 msgid "Not completed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
 msgstr ""
 
 #. interface
@@ -15434,6 +15449,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Say that this is meant with \"confirmed\": true."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
 msgstr ""
 
 #. interface
@@ -24931,6 +24951,11 @@ msgstr ""
 msgid "imported"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "imported, its address not confirmed"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 msgid "importing a .pst file isn't supported in the browser yet"
@@ -28944,8 +28969,8 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -30127,7 +30152,7 @@ msgid "{people} and {nameless}"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
 msgstr[0] ""
