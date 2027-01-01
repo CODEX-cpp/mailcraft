@@ -127,12 +127,14 @@ pub fn will_encrypt(s: &Session, c: &Compose) -> Will {
     // (To be signed with no key that can: planned as the run plans it, with the key it then
     // carries, `signing::no_usable_key`, #2424.)
     let sign = super::signing::will_sign(s, c).unwrap_or_else(|_| Some(super::signing::no_usable_key()));
-    plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now())
+    let own = account.email.trim().to_lowercase();
+    let found = |format| s.sealer.as_ref().is_some_and(|host| host.finds_own_key(format, &own, s.now()));
+    plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now(), &found)
 }
 
 /// [`plan_with`] for a message with no Bcc recipients.
 pub fn plan(mb: &Mailbox, account: &Account, recipients: &[String], sign: Option<&SigningKey>, choice: Option<bool>, now: i64) -> Will {
-    plan_with(mb, account, recipients, &[], sign, choice, now)
+    plan_with(mb, account, recipients, &[], sign, choice, now, &|_| true)
 }
 
 /// What a message from `account` to `recipients` is, as far as Encrypt goes: `blind` are those of
@@ -140,6 +142,14 @@ pub fn plan(mb: &Mailbox, account: &Account, recipients: &[String], sign: Option
 /// the message (`None`: they didn't, and the account's setting holds), `sign` the key it is
 /// Digitally signed with, whose form it is then encrypted in too (the signed part goes inside).
 /// `now` is seconds since 1970.
+///
+/// Encrypt when every recipient has a key never leaves a message in the clear for a key that is there and
+/// only waits for the owner's word: that is [`Will::Conflict`], and the owner is asked. Only a recipient
+/// with no key that can be used does. So too for the account's own address; but the owner's own key,
+/// whose private half the host holds, needs no word: `own_found` says whether it finds one in a format
+/// (a run, which can ask nobody, says that it does: the host then looks, and holds the message when there is
+/// none). It is only asked when a key is kept for that address that isn't the owner's word.
+#[allow(clippy::too_many_arguments)]
 pub fn plan_with(
     mb: &Mailbox,
     account: &Account,
@@ -148,6 +158,7 @@ pub fn plan_with(
     sign: Option<&SigningKey>,
     choice: Option<bool>,
     now: i64,
+    own_found: &dyn Fn(SignatureFormat) -> bool,
 ) -> Will {
     let asked = choice == Some(true);
     if !asked && !(choice.is_none() && account.encryption.when_possible) {
@@ -185,13 +196,22 @@ pub fn plan_with(
     let formats: Vec<SignatureFormat> = if sign.is_some() { vec![first] } else { vec![first, second] };
     let mut attempts: Vec<Attempt> = Vec::new();
     for format in formats {
-        let mut attempt =
-            Attempt { format, keys: Vec::new(), missing: Vec::new(), conflicts: Vec::new(), unverified: Vec::new(), unconfirmed: Vec::new() };
-        for address in recipients {
+        let mut attempt = Attempt {
+            format,
+            keys: Vec::new(),
+            missing: Vec::new(),
+            conflicts: Vec::new(),
+            unverified: Vec::new(),
+            unconfirmed: Vec::new(),
+            by_host: false,
+        };
+        // (The owner's own, a recipient or not: Sent Items stays readable, R17.)
+        let and_own = (!recipients.contains(&own)).then_some(&own);
+        for address in recipients.iter().chain(and_own) {
             match pick(mb, address, format, now) {
                 Pick::Key(k) => {
                     // (A key in use that isn't the owner's word: where it came from is said.)
-                    if !k.is_owners() {
+                    if !k.is_owners() && *address != own {
                         if k.source.from_file() { &mut attempt.unconfirmed } else { &mut attempt.unverified }.push(address.clone());
                     }
                     attempt.keys.push(EncryptTo {
@@ -201,11 +221,11 @@ pub fn plan_with(
                         own: *address == own,
                     });
                 }
-                // (The sending account's own address, with no key of the owner's kept: the host
-                // finds the owner's own key, as it does when the owner isn't a recipient. So with one
-                // an earlier version imported: it isn't used, and nothing is asked here, where a
-                // wrong click would have every copy Encrypted to somebody else.)
-                Pick::None | Pick::Several(_) if *address == own => {}
+                // (The sending account's own address, with no key kept that is the owner's word: the
+                // host finds the owner's own key. With keys kept that aren't, and none found, the owner
+                // says which is theirs.)
+                Pick::None if *address == own => {}
+                Pick::Several(_) if *address == own && own_found(format) => attempt.by_host = true,
                 Pick::None => attempt.missing.push(address.clone()),
                 Pick::Several(keys) => attempt.conflicts.push(KeyConflict {
                     address: address.clone(),
@@ -216,21 +236,18 @@ pub fn plan_with(
                 }),
             }
         }
-        // The owner's own key, when the keys kept have one for their address (the host finds it
-        // otherwise): Sent Items stays readable (R17).
-        if !recipients.contains(&own)
-            && let Pick::Key(k) = pick(mb, &own, format, now)
-        {
-            attempt.keys.push(EncryptTo { address: own.clone(), fingerprint: k.fingerprint.clone(), key: k.data.clone(), own: true });
+        // (A message to the owner alone with no key of theirs to be had: as for any recipient without
+        // one, never a plan with nobody in it, CodeRabbit on #1116.)
+        if attempt.keys.is_empty() && attempt.lacking() == 0 && !attempt.by_host {
+            attempt.missing.push(own.clone());
         }
         attempts.push(attempt);
     }
-    // (The form that lacks least, and of two that lack as much the one with keys to choose from; on a
-    // tie, one with a key to encrypt to over one with none (a message to the owner alone whose key is
-    // kept in the other form, CodeRabbit on #1116); then the one with the fewest keys the owner never
+    // (The form with fewest recipients who have no key, which nobody can say anything about; then the one
+    // with fewest whose key is to be chosen; then the one with the fewest keys the owner never
     // vouched for; then the first.)
     let unvouched = |a: &Attempt| a.unverified.len().saturating_add(a.unconfirmed.len());
-    let at = attempts.iter().enumerate().min_by_key(|(i, a)| (a.lacking(), a.missing.len(), a.keys.is_empty(), unvouched(a), *i)).map(|(i, _)| i);
+    let at = attempts.iter().enumerate().min_by_key(|(i, a)| (a.missing.len(), a.conflicts.len(), unvouched(a), *i)).map(|(i, _)| i);
     let Some(best) = at.map(|i| attempts.swap_remove(i)) else { return Will::Clear };
     // A recipient with no key in one form and several in the other is not one with no key at all:
     // the conflict stops Send rather than the message going in the clear (review of #1116).
@@ -260,12 +277,6 @@ pub fn plan_with(
     if let Some(why) = over {
         return Will::Refused(why);
     }
-    // A message to the owner alone with no key of theirs kept: no key to encrypt to, so as for any
-    // recipient without one (never a plan with nobody in it, CodeRabbit on #1116).
-    if best.keys.is_empty() {
-        let addresses = vec![own];
-        return if asked { Will::Missing { format: best.format, addresses } } else { Will::ClearBecause { addresses } };
-    }
     let blind = blind.iter().filter(|b| **b != own).cloned().collect();
     Will::Encrypted {
         to: Encryption { format: best.format, recipients: best.keys, own_address: own },
@@ -283,6 +294,8 @@ struct Attempt {
     conflicts: Vec<KeyConflict>,
     unverified: Vec<String>,
     unconfirmed: Vec<String>,
+    /// The host finds the owner's own key, where those kept for their address aren't their word.
+    by_host: bool,
 }
 
 impl Attempt {
@@ -300,53 +313,50 @@ enum Pick<'a> {
     Several(Vec<&'a PublicKey>),
 }
 
-/// The key of `address` to encrypt to, in `format`. What is kept for the address in **either** form
-/// says what each key is worth, usable or not, so that a file's word stands in for no other key
-/// because that is of the other form or has run out:
-/// - one the owner vouched for ([`PublicKey::vouched`]), when there is one in this form: no other
-///   takes its place, and when none such can be encrypted to now, there is no key;
-/// - one an earlier version imported ([`KeySource::Earlier`]) and the owner never confirmed is theirs to
-///   say, once: [`Pick::Several`], whatever else is kept in this form, and in the form that hasn't it
-///   too, unless the owner vouched for a key there;
-/// - for one of the owner's own addresses ([`Mailbox::takes_mail_at`]), none else: whoever writes in
-///   their name could have made one that arrived, and their own key comes from them alone;
-/// - else the one key that arrived with mail, and when several different ones did, the owner is
-///   to say which: [`Pick::Several`], ordered by when their mail arrived here (never by what its
-///   `Date:` header says);
-/// - one from a file that named the address among others ([`KeySource::Unconfirmed`]) only when
-///   nothing else at all is kept for the address.
+/// The key of `address` to encrypt to, in `format`. A key that can be used and isn't the owner's word is
+/// never passed over in silence: it is used, or asked about ([`Pick::Several`]); only when there is none is
+/// there no key. What is kept for the address in **either** form says what each is worth, usable or
+/// not, so that a file's word stands in for no other key because that is of the other form or has run out:
+/// - one the owner vouched for ([`PublicKey::vouched`]) and that can be used, a Verified one before any
+///   other, then the newest: no other takes its place;
+/// - else the owner is asked for one of their own addresses ([`Mailbox::takes_mail_at`]: whoever writes in
+///   their name could have made one that arrived, and their own key comes from them alone), when they
+///   vouched for another, which is of the other form or has run out, and when an earlier version imported
+///   one ([`KeySource::Earlier`]), here or in the other form;
+/// - else the one key that arrived with mail; when several different ones did, the owner is
+///   to say which, ordered by when their mail arrived here (never by what its `Date:` header says);
+/// - one from a file that named the address among others ([`KeySource::Unconfirmed`]) without asking only
+///   when nothing else at all is kept for the address.
 // WKD hook (#30, not built): a Web Key Directory look-up would go here, for an address with no key in
 // the store; it needs a host that fetches (the engine does no I/O), so it would arrive as a key the
 // host adds with source Collected before Send. Listed in docs/gaps.md, gap 16.
 fn pick<'a>(mb: &'a Mailbox, address: &str, format: SignatureFormat, now: i64) -> Pick<'a> {
     let own = mb.takes_mail_at(address);
     let kept = mb.public_keys.of(address);
-    let vouched = |k: &&PublicKey| k.vouched(own);
-    let earlier = |k: &&PublicKey| k.source == KeySource::Earlier && !k.vouched(own);
-    let unconfirmed = |k: &&PublicKey| k.source == KeySource::Unconfirmed && !k.vouched(own);
     // (`of` gives the newest seen first.)
-    let here = || kept.iter().filter(|k| k.format == format);
-    if here().any(|k| vouched(&k)) {
-        return here().filter(vouched).find(|k| usable(k, now)).map_or(Pick::None, Pick::Key);
+    let vouched = || kept.iter().filter(|k| k.format == format && k.vouched(own) && usable(k, now));
+    if let Some(k) = vouched().find(|k| k.verified).or_else(|| vouched().next()) {
+        return Pick::Key(k);
     }
-    let asks = here().any(|k| earlier(&k)) || (kept.iter().any(|k| earlier(&k)) && !kept.iter().any(|k| vouched(&k)));
-    if own && !asks {
-        return Pick::None;
-    }
-    let only_unconfirmed = kept.iter().all(|k| unconfirmed(&k));
     let mut found: Vec<&PublicKey> = Vec::new();
-    for k in here().filter(|k| if own { earlier(k) } else { asks || only_unconfirmed || !unconfirmed(k) }).filter(|k| usable(k, now)) {
+    for k in kept.iter().filter(|k| k.format == format && !k.vouched(own) && usable(k, now)) {
         if !found.iter().any(|f| f.fingerprint == k.fingerprint) {
             found.push(k);
         }
     }
-    if asks && !found.is_empty() {
+    if found.is_empty() {
+        return Pick::None;
+    }
+    if own || kept.iter().any(|k| k.vouched(own) || k.source == KeySource::Earlier) {
         return Pick::Several(found);
     }
-    match found.as_slice() {
-        [] => Pick::None,
+    let unconfirmed = |k: &PublicKey| k.source == KeySource::Unconfirmed;
+    let only_unconfirmed = kept.iter().all(unconfirmed);
+    let came: Vec<&PublicKey> = found.iter().copied().filter(|k| only_unconfirmed || !unconfirmed(k)).collect();
+    match came.as_slice() {
+        [] => Pick::Several(found),
         [one] => Pick::Key(one),
-        _ => Pick::Several(found),
+        _ => Pick::Several(came),
     }
 }
 
@@ -477,6 +487,8 @@ pub trait Sealer: Send + Sync {
     /// The body of an Encrypted message (content fields and body, as a message is kept) of the MIME
     /// entity `entity`, in `format`, to the owner's own key for `address`; why not, in words.
     fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String>;
+    /// Whether it finds the owner's own key in `format` for `address`: one whose private half is theirs.
+    fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> bool;
 }
 
 /// Why a draft kept Encrypted can't be opened to edit yet.
@@ -544,7 +556,7 @@ pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
         let visible = addresses_of(&[&m.to, &m.cc]);
         recipients.retain(|r| visible.contains(r) || !m.blind_sent.contains(r));
         let blind = m.blind_addresses();
-        m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now) {
+        m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now, &|_| true) {
             Will::Encrypted { to, .. } => Some(to),
             // Several keys for a recipient since it was queued: held for the owner to choose, never
             // sent in the clear, whatever governed it.

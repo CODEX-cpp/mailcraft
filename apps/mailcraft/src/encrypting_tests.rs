@@ -320,6 +320,18 @@ fn the_owners_own_key_in_the_plan_is_not_looked_for_again() {
     assert!(read(&m, &ada).is_some(), "Sent Items stays readable");
 }
 
+/// A message to the owner alone, whose own key the host finds: Encrypted to that one.
+#[test]
+fn a_message_to_the_owner_alone_is_encrypted_to_the_key_found() {
+    let ada = public(&secret("Ada <ada@mail.example>", 75));
+    let mut m = Message { to: vec![Address::new("", "Ada@mail.example")], ..message(2) };
+    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![]));
+    assert!(encrypt_with(&mut m, NOW, &mut seeded(2), &no_own).is_err());
+    assert!(mailcraft_mime_model::encryption_missing(&m));
+    encrypt_with(&mut m, NOW, &mut seeded(2), &|_, _, _, _| Ok(ada.clone())).unwrap();
+    assert!(read(&m, &secret("Ada <ada@mail.example>", 75)).is_some());
+}
+
 #[test]
 fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
     let maya = secret("Maya <maya@lumen.example>", 76);
@@ -472,5 +484,7 @@ fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
     for _ in 0..3 {
         assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
     }
+    // (Nor does the plan, which asks as a message is written.)
+    assert!(!sealer.finds_own_key(SignatureFormat::OpenPgp, "ada@example.org", NOW));
     assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

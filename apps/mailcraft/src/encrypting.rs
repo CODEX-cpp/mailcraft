@@ -53,9 +53,18 @@ pub(crate) fn encrypt_with(
     m.blind_copies.clear();
     let Some(plan) = m.encrypt_with.clone() else {
         // Asked for and nothing decided what it is encrypted to: never sent in the clear.
-        return if mailcraft_mime_model::encryption_missing(m) { Err("it wasn't decided whom it is encrypted to".into()) } else { Ok(()) };
+        return if mailcraft_mime_model::encryption_missing(m) {
+            Err("which key is a recipient's, or your own, isn't known for sure: open the message and press Send to say".into())
+        } else {
+            Ok(())
+        };
     };
-    let plan = plan.checked().ok_or_else(|| "what it is to be encrypted to can't be read".to_string())?;
+    // (One with no key is for a message to the owner alone, whose own key is found here.)
+    let own_alone = || m.to.iter().chain(&m.cc).all(|a| a.email.trim().eq_ignore_ascii_case(&plan.own_address));
+    let plan = plan
+        .checked()
+        .filter(|plan| !plan.recipients.is_empty() || own_alone())
+        .ok_or_else(|| "what it is to be encrypted to can't be read".to_string())?;
     if m.sign_with.is_none() {
         // (Whatever bytes it held before are let go of: made again from the message as it is.)
         m.original = None;
@@ -206,8 +215,9 @@ impl DraftSealer {
     }
 }
 
-impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
-    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
+impl DraftSealer {
+    /// The owner's own key in `format` for `address`, looked for or kept from a look a while ago.
+    fn key(&self, format: SignatureFormat, address: &str, now: i64) -> Result<Vec<u8>, String> {
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
         let kept = self.found.lock().ok().and_then(|f| {
             f.iter()
@@ -218,17 +228,26 @@ impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
             Ok(key) => still_usable(format, key, now),
             Err(_) => true,
         });
-        let key = match kept {
-            Some(found) => found?,
+        match kept {
+            Some(found) => found,
             None => {
                 let found = (self.look)(format, address, None, now);
                 if let Ok(mut f) = self.found.lock() {
                     f.retain(|(fm, a, _, _)| !(*fm == format && a == address));
                     f.push((format, address.to_string(), std::time::Instant::now(), found.clone()));
                 }
-                found?
+                found
             }
-        };
-        seal(format, entity, &[key], now, &mut random)
+        }
+    }
+}
+
+impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
+    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
+        seal(format, entity, &[self.key(format, address, now)?], now, &mut random)
+    }
+
+    fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> bool {
+        self.key(format, address, now).is_ok()
     }
 }

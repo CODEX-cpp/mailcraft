@@ -1039,7 +1039,12 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
         // Which key the owner's own copies are Encrypted to is theirs to say, each time.
-        "keys.import" if crate::cmd::keys::makes_own_key(s, params) => return Access::Asked(Class::Settings),
+        // Nor does an agent have a key take the place of one the owner vouched for, by bringing
+        // another or by taking that one away, without their yes.
+        "keys.import" if crate::cmd::keys::makes_own_key(s, params) || crate::cmd::keys::replaces_key(s, params) => {
+            return Access::Asked(Class::Settings);
+        }
+        "keys.remove" if crate::cmd::keys::removes_vouched(s, params) => return Access::Asked(Class::Settings),
         _ => {}
     }
     if base != Access::Safe {
@@ -3163,14 +3168,28 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
     // How it will go (#30 part 7): an owner who approves a send is told when it goes
     // unencrypted, which an agent adding a recipient without a key would have brought about.
     match crate::cmd::encrypting::will_encrypt(s, c) {
-        crate::cmd::encrypting::Will::Encrypted { .. } => " (Encrypted)".to_string(),
+        crate::cmd::encrypting::Will::Encrypted { unverified, unconfirmed, .. } => {
+            // (Whose key nobody vouched for, and where it is from, as the window says it.)
+            let mut text = " (Encrypted".to_string();
+            if !unconfirmed.is_empty() {
+                text.push_str(&format!("; the key of {} is NOT CONFIRMED: an imported file says it is theirs", some(&unconfirmed, 6)));
+            }
+            if !unverified.is_empty() {
+                text.push_str(&format!("; the key of {} came with mail and you haven't checked it", some(&unverified, 6)));
+            }
+            text.push(')');
+            text
+        }
         crate::cmd::encrypting::Will::ClearBecause { addresses } => {
             format!(" (goes UNENCRYPTED: no single Public key for {})", some(&addresses, 6))
         }
         crate::cmd::encrypting::Will::Missing { addresses, .. } => {
             format!(" (it will be stopped: no Public key for {})", some(&addresses, 6))
         }
-        crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: which key is a recipient's is yours to say)".to_string(),
+        crate::cmd::encrypting::Will::Conflict { conflicts, .. } => {
+            let addresses: Vec<String> = conflicts.into_iter().map(|c| c.address).collect();
+            format!(" (it will be stopped: no key of {} is confirmed, and which is theirs is yours to say)", some(&addresses, 6))
+        }
         // Not Encrypted while the owner encrypts some mail and didn't turn it off for this
         // one: said, as an agent may have brought it about (moving it to an account that
         // doesn't encrypt, review of #1116).

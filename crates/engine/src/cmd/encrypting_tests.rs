@@ -594,6 +594,7 @@ fn a_key_that_only_arrived_with_mail_is_never_the_owners_own() {
     // A forged message for the owner's own address brought a key; it is never encrypted to as the
     // owner's, and the host is told to find the real one.
     let (mut s, a) = imap();
+    s.sealer = Some(std::sync::Arc::new(TestSealer));
     import(&mut s, SMIME_MAYA);
     collected(&mut s, "ada@mail.example", SMIME_KIT, &"AB".repeat(32), NOW);
     write(&mut s, a, "maya@lumen.example");
@@ -719,7 +720,7 @@ fn too_many_bcc_recipients_are_refused() {
     let (s, a) = imap();
     let account = s.mailbox.account(a).unwrap();
     let many: Vec<String> = (0..60).map(|i| format!("p{i}@lumen.example")).collect();
-    assert!(matches!(crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW), Will::Refused(_)));
+    assert!(matches!(crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW, &|_| false), Will::Refused(_)));
 }
 
 /// What the desktop program does for a draft: Encrypts it to the owner's own key (here the
@@ -738,6 +739,9 @@ impl crate::cmd::encrypting::Sealer for TestSealer {
         })
         .map_err(|e| e.to_string())?;
         mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string())
+    }
+    fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> bool {
+        format == SignatureFormat::Smime
     }
 }
 
@@ -782,6 +786,9 @@ fn a_draft_that_cant_be_kept_encrypted_stays_here_as_written_and_says_so() {
     impl crate::cmd::encrypting::Sealer for NoKey {
         fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
             Err("none of your own keys could be found".into())
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> bool {
+            false
         }
     }
     s.sealer = Some(std::sync::Arc::new(NoKey));
