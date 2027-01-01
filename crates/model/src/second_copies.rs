@@ -16,15 +16,20 @@ use crate::{Attachment, ContentRef, Id, MailIdentity, Message};
 /// writes, so the two must be the same mail ([`MailIdentity::is_mail`]) and say the same too
 /// ([`says_the_same`]): a message that only claims to be the owner's never hides what they sent.
 pub fn second_copies(sent: &HashSet<Id>, of: &[&Message], kept: impl Fn(&Message) -> bool) -> HashSet<Id> {
-    let key = |m: &Message| (m.message_id.clone(), m.account, m.from.email.to_ascii_lowercase());
-    let sent: HashMap<_, &Message> =
-        of.iter().filter(|m| !m.message_id.is_empty() && !m.draft && sent.contains(&m.folder)).map(|m| (key(m), *m)).collect();
+    let key = |m: &Message, id: &str| (id.to_string(), m.account, m.from.email.to_ascii_lowercase());
+    // (By the id it was sent with too, which the one that arrived has when the server filed the sent
+    // one under another.)
+    let sent: HashMap<_, &Message> = of
+        .iter()
+        .filter(|m| !m.draft && sent.contains(&m.folder))
+        .flat_map(|m| [&m.message_id, &m.sent_id].into_iter().filter(|id| !id.is_empty()).map(|id| (key(m, id), *m)))
+        .collect();
     let mut out = HashSet::new();
     if sent.is_empty() {
         return out;
     }
     for arrived in of.iter().filter(|m| !m.draft) {
-        let Some(went) = sent.get(&key(arrived)) else { continue };
+        let Some(went) = sent.get(&key(arrived, &arrived.message_id)) else { continue };
         if went.folder == arrived.folder || !MailIdentity::of(went).is_mail(arrived, Some(true)) || !says_the_same(went, arrived) {
             continue;
         }
@@ -48,7 +53,10 @@ fn says_the_same(a: &Message, b: &Message) -> bool {
     let words = |a: &str, b: &str| a.trim().bytes().filter(|c| *c != b'\r').eq(b.trim().bytes().filter(|c| *c != b'\r'));
     same(text(a), text(b), words)
         && same(html(a), html(b), words)
-        && a.attachments.iter().zip(&b.attachments).all(|(f, g)| f.name == g.name && same(file(f), file(g), |f, g| f == g))
+        && a.attachments
+            .iter()
+            .zip(&b.attachments)
+            .all(|(f, g)| f.name == g.name && f.content_id == g.content_id && same(file(f), file(g), |f, g| f == g))
 }
 
 /// A part when it is in memory, and the name of what is kept of it outside.

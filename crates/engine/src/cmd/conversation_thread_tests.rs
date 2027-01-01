@@ -446,3 +446,34 @@ fn a_forged_copy_of_a_sent_message_never_hides_it() {
         assert_eq!(s.rows()[0].others, [a_sent], "{what}");
     }
 }
+
+/// The server files the sent copy under an id of its own; the one that arrived has the id it was sent with.
+#[test]
+fn a_message_sent_to_oneself_and_filed_under_another_id_counts_once() {
+    let (mut s, [_, q_here, a_sent, a_here]) = to_oneself();
+    let m = s.mailbox.message_mut(a_sent).unwrap();
+    m.sent_id = std::mem::replace(&mut m.message_id, "filed@example.org".into());
+    run(&mut s, "folder.select", json!({"kind": "inbox"}));
+    assert_eq!(*s.conversation(a_here), [q_here, a_here]);
+}
+
+/// The same files and the same HTML, with the two pictures it shows swapped, say something else.
+#[test]
+fn a_copy_that_shows_its_pictures_the_other_way_round_hides_nothing() {
+    for swapped in [false, true] {
+        let (mut s, [_, _, a_sent, a_here]) = to_oneself();
+        for id in [a_sent, a_here] {
+            let picture = |cid: &str, data: &[u8]| mailcraft_model::Attachment {
+                content_id: cid.into(),
+                inline: true,
+                ..mailcraft_model::Attachment::new("p.png", "image/png", data.to_vec())
+            };
+            let (one, two) = if swapped && id == a_here { ("two", "one") } else { ("one", "two") };
+            let m = s.mailbox.message_mut(id).unwrap();
+            m.body.html = Some("<img src=\"cid:one\"><img src=\"cid:two\">".into());
+            m.attachments = vec![picture(one, b"yes"), picture(two, b"no")];
+        }
+        run(&mut s, "folder.select", json!({"kind": "inbox"}));
+        assert_eq!(s.conversation(a_here).contains(&a_sent), swapped);
+    }
+}
