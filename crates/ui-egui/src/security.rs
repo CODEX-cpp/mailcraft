@@ -339,16 +339,26 @@ pub(crate) fn imported_said(answer: &Value) -> String {
     said.join(" ")
 }
 
-/// Confirm address: the owner's word, by a click here, that the key kept for `address` is that
-/// address's (their own too, which no file says for them). It is that very key
-/// imported for that address alone, a step of the history as any import is. Never input the control
-/// channel injected into the window.
+/// The owner's word, by a click here or in the stop that Send opens, that the key `fingerprint` kept for
+/// `address` is that address's (their own too, which no file says for them): a step of the history, as an
+/// import is. What to tell them. Never input the control channel injected into the window.
+pub(crate) fn confirm_key(app: &mut MailApp, address: &str, format: SignatureFormat, fingerprint: &str) -> Result<String, String> {
+    let v = app.run("keys.confirm", json!({"address": address, "format": format.as_str(), "fingerprint": fingerprint}))?;
+    let said = if v.get("used").and_then(Value::as_bool) == Some(true) {
+        tl!("Confirmed: the key is used for {address}.")
+    } else {
+        tl!("Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to.")
+    };
+    Ok(crate::i18n::fmt(said, &[("address", &crate::own_keys::clip(address))]))
+}
+
+/// Confirm address, in the list of Public keys.
 fn confirm_address(app: &mut MailApp, address: &str, key: &PublicKey) {
     if app.driven {
         return;
     }
-    let said = match app.run("keys.import", json!({"name": "confirmed key", "data": encode(&key.data), "address": address})) {
-        Ok(_) => (true, crate::i18n::fmt(tl!("Confirmed: the key is used for {address}."), &[("address", &crate::own_keys::clip(address))])),
+    let said = match confirm_key(app, address, key.format, &key.fingerprint) {
+        Ok(said) => (true, said),
         Err(e) => (false, e),
     };
     app.status(said.1.clone());
@@ -965,7 +975,7 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
         // (Marked Verified, it is the owner's word for it wherever it came from.)
         let vouched = key.vouched(app.session.mailbox.takes_mail_at(address));
         let source = match key.source {
-            KeySource::Chosen | KeySource::ChosenFromFile if vouched => tl!("chosen by you"),
+            KeySource::Chosen if vouched => tl!("chosen by you"),
             source if !source.from_file() => tl!("collected from mail"),
             _ if vouched => tl!("imported"),
             _ => tl!("imported, its address not confirmed"),

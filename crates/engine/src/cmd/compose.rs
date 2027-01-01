@@ -2188,12 +2188,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     // made it (review of #1116). The owner turns Encrypt off themselves if they mean to.
     // (Not when the new account would encrypt it by its own setting too: that setting goes on
     // governing it. Judged on the message as this call leaves it, its recipients changed too.)
-    let encrypts = |s: &Session, c: &Compose| {
-        matches!(
-            crate::cmd::encrypting::will_encrypt(s, c),
-            crate::cmd::encrypting::Will::Encrypted { .. } | crate::cmd::encrypting::Will::Conflict { .. } | crate::cmd::encrypting::Will::Refused(_)
-        )
-    };
+    let encrypts = |s: &Session, c: &Compose| crate::cmd::encrypting::will_encrypt(s, c).holds_back();
     let moved = account.is_some_and(|a| a != was_account);
     let was_encrypted = moved && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
     // So with Sign (#2410): one that would go Digitally signed by its account's Always (or is to
@@ -3397,6 +3392,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         _ => false,
     };
     let earlier_copy = away_from_server.then_some(replaced);
+    // (Kept as written only while the owner's own key is looked for: to be saved again, Encrypted then.)
+    let own_key_awaited = sealed == Some(false) && s.mailbox.account(m.account).is_some_and(|a| super::encrypting::looking_up(s, a));
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;
@@ -3420,7 +3417,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     }
     c.autosaved = autosaved;
     // (Whoever saved it, what the owner wrote in it stays theirs until it is closed, #494.)
-    c.dirty = false;
+    c.dirty = own_key_awaited;
     match earlier_copy {
         // A copy saved before Encrypt was on, in the clear, is still on the server (#30 part 7).
         Some(false) => Ok(json!({"draft": id, "clearCopyLeft": true})),

@@ -4983,8 +4983,8 @@ msgstr "Feltételek"
 msgid "Confirm Servers"
 msgstr "A kiszolgálók megerősítése"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Cím megerősítése"
@@ -4994,6 +4994,12 @@ msgstr "Cím megerősítése"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "A kiszolgálók megerősítése"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Megerősítve ehhez: {address}. Most nem használatos: egy Ön által hitelesítettnek jelölt kulcs megelőzi, vagy nem lehet vele titkosítani."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26529,6 +26535,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Ha szeretne hozzáadni egy másik Google címet, menjen vissza és indítson el egy új fiók beállítást."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Titkosítva lesz: a saját kulcsának keresése folyik"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27965,6 +27977,12 @@ msgstr "Teljes dátum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Teljes dátum és idő ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Hogy kié egy kulcs, azt csak Ön mondhatja meg, az ablaknak küldött bemenet nem"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31981,6 +31999,12 @@ msgstr "a piszkozat titkosítva marad ezen a számítógépen, és nem nyitható
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "a piszkozat csak ezen a számítógépen marad meg, úgy, ahogy megírta, titkosítatlanul"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "a piszkozat csak ezen a számítógépen marad meg, úgy, ahogy megírta, amíg a saját kulcsának keresése folyik"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33980,6 +34004,12 @@ msgstr "az identitásszolgáltató nem adja meg, amit kértek: ellenőrizze a to
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "az identitásszolgáltató címeinek https://-sel kell kezdődniük"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "a saját kulcsának keresése még folyik: nyomja meg újra a Küldés gombot egy pillanat múlva"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

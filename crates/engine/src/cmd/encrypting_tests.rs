@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::agent::{self, Access};
 use crate::cmd::account::sync_request;
-use crate::cmd::encrypting::{Will, addresses_of, plan, will_encrypt};
+use crate::cmd::encrypting::{OwnKey, Will, addresses_of, plan, will_encrypt};
 
 /// After the keys were made, before they expire (2030).
 const NOW: i64 = 1_900_000_000;
@@ -633,7 +633,7 @@ fn several_keys_that_came_with_mail_stop_the_send_until_the_owner_says_which() {
     assert!(e.contains("maya@lumen.example") && e.contains("is known to be theirs"), "{e}");
     assert!(s.compose.is_some());
     // The answer is the owner's, in the window: that key is theirs from then on.
-    s.set_key_chosen("maya@lumen.example", SignatureFormat::Smime, &"11".repeat(32)).unwrap();
+    s.run("keys.confirm", &json!({"address": "maya@lumen.example", "format": "smime", "fingerprint": "11".repeat(32)})).unwrap();
     let Will::Encrypted { to, unverified, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert_eq!(to.recipients[0].key.as_slice(), SMIME_MAYA);
     assert!(unverified.is_empty(), "chosen keys are the owner's");
@@ -641,8 +641,9 @@ fn several_keys_that_came_with_mail_stop_the_send_until_the_owner_says_which() {
     collected(&mut s, "maya@lumen.example", SMIME_OWNER, &"33".repeat(32), NOW + 1);
     let Will::Encrypted { to, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert_eq!(to.recipients[0].key.as_slice(), SMIME_MAYA);
-    // And no command chooses.
-    assert!(s.run("keys.choose", &json!({"address": "maya@lumen.example", "fingerprint": "33"})).is_err());
+    // And no agent says it.
+    let v = json!({"address": "maya@lumen.example", "format": "smime", "fingerprint": "33".repeat(32)});
+    assert_eq!(crate::agent::classify(&s, "keys.confirm", &v), crate::agent::Access::Never);
 }
 
 #[test]
@@ -720,7 +721,10 @@ fn too_many_bcc_recipients_are_refused() {
     let (s, a) = imap();
     let account = s.mailbox.account(a).unwrap();
     let many: Vec<String> = (0..60).map(|i| format!("p{i}@lumen.example")).collect();
-    assert!(matches!(crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW, &|_| false), Will::Refused(_)));
+    assert!(matches!(
+        crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW, None, &|_, _| OwnKey::NotFound),
+        Will::Refused(_)
+    ));
 }
 
 /// What the desktop program does for a draft: Encrypts it to the owner's own key (here the
@@ -740,8 +744,8 @@ impl crate::cmd::encrypting::Sealer for TestSealer {
         .map_err(|e| e.to_string())?;
         mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string())
     }
-    fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> bool {
-        format == SignatureFormat::Smime
+    fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> OwnKey {
+        if format == SignatureFormat::Smime { OwnKey::Found } else { OwnKey::NotFound }
     }
 }
 
@@ -787,8 +791,8 @@ fn a_draft_that_cant_be_kept_encrypted_stays_here_as_written_and_says_so() {
         fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
             Err("none of your own keys could be found".into())
         }
-        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> bool {
-            false
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {
+            OwnKey::NotFound
         }
     }
     s.sealer = Some(std::sync::Arc::new(NoKey));
@@ -1332,7 +1336,7 @@ fn a_message_held_for_its_encryption_is_not_made_to_be_signed() {
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     let unsigned = vec![mailcraft_model::signing::Unsigned { message: id, why: "no own key".into(), encrypting: true }];
-    assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, Default::default(), &mut Vec::new()));
+    assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, NOW, Default::default(), &mut Vec::new()));
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.held.is_empty());
     assert!(m.sign_with.is_none());

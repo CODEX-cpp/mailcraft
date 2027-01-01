@@ -4977,8 +4977,8 @@ msgstr "条件"
 msgid "Confirm Servers"
 msgstr "确认服务器"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "确认地址"
@@ -4988,6 +4988,12 @@ msgstr "确认地址"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "确认服务器"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "已为 {address} 确认。该密钥目前未使用：你标记为已验证的密钥优先，或者无法用它加密。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26493,6 +26499,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "要添加另一个 Google 地址，请返回并开始设置新账户。"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "将加密：正在查找你自己的密钥"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27926,6 +27938,12 @@ msgstr "完整日期（{example}）"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "完整日期和时间（{example}）"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "密钥属于谁只能由你说明，发送到窗口的输入无法说明"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31939,6 +31957,12 @@ msgstr "草稿已加密保存在此电脑上，在 MailCraft 能够解密之前�
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "草稿仅保存在此电脑上，保持你写的样子，未加密"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "正在查找你自己的密钥，在此期间草稿仅保存在此电脑上，保持你写的样子"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33936,6 +33960,12 @@ msgstr "你的身份提供程序不提供所请求的内容：请检查 OAuth �
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "你的身份提供程序的地址必须以 https:// 开头"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "仍在查找你自己的密钥：请稍后再按“发送”"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

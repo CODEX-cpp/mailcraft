@@ -12,7 +12,7 @@ use mailcraft_model::public_keys::{KeySource, PublicKey};
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::encrypting::{Will, will_encrypt};
+use crate::cmd::encrypting::{OwnKey, Will, will_encrypt};
 
 const NOW: i64 = 1_900_000_000;
 const OWNER: &str = "ada@mail.example";
@@ -126,12 +126,18 @@ D6GCtYGc7l+g3NuYtf74ZUHLHa8A/jtiU/nfEOEz/RO5hKLqssFwoBnPecOlLz0o
 /// The desktop program, which finds the owner's own key (true) or none.
 struct Host(bool);
 
+/// The owner's word in the window for a key kept; whether it is used now.
+fn confirm(s: &mut Session, address: &str, format: SignatureFormat, fingerprint: &str) -> bool {
+    let v = json!({"address": address, "format": format.as_str(), "fingerprint": fingerprint});
+    s.run("keys.confirm", &v).unwrap()["used"].as_bool().unwrap()
+}
+
 impl crate::cmd::encrypting::Sealer for Host {
     fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
         Err("no key of yours".into())
     }
-    fn finds_own_key(&self, _: SignatureFormat, address: &str, _: i64) -> bool {
-        self.0 && address == OWNER
+    fn finds_own_key(&self, _: SignatureFormat, address: &str, _: i64) -> OwnKey {
+        if self.0 && address == OWNER { OwnKey::Found } else { OwnKey::NotFound }
     }
 }
 
@@ -569,25 +575,29 @@ fn pem(der: &[u8]) -> String {
 
 /// Every key the store can hold for a correspondent, in either form: how it came, and whether the
 /// owner vouched for it.
-const KINDS: [(SignatureFormat, KeySource, bool); 13] = {
-    use KeySource::{Chosen, ChosenFromFile, Collected, Earlier, Imported, Unconfirmed};
+const KINDS: [(SignatureFormat, KeySource, bool); 11] = {
+    use KeySource::{Chosen, Collected, Earlier, Imported, Unconfirmed};
     use SignatureFormat::{OpenPgp, Smime};
     [
         (Smime, Imported, false),
         (Smime, Chosen, false),
-        (Smime, ChosenFromFile, false),
         (Smime, Collected, false),
         (Smime, Unconfirmed, false),
         (Smime, Earlier, false),
         (OpenPgp, Unconfirmed, true),
         (OpenPgp, Imported, false),
         (OpenPgp, Chosen, false),
-        (OpenPgp, ChosenFromFile, false),
         (OpenPgp, Collected, false),
         (OpenPgp, Unconfirmed, false),
         (OpenPgp, Earlier, false),
     ]
 };
+
+/// A key of Maya's that came with mail, in `format`.
+fn a_key(format: SignatureFormat, pgp: &[u8]) -> PublicKey {
+    let data = if format == SignatureFormat::Smime { MAYA_CERT.to_vec() } else { pgp.to_vec() };
+    PublicKey { format, data: data.into(), fingerprint: String::new(), not_after: 0, seen: 0, verified: false, source: KeySource::Collected }
+}
 
 /// One choice over both forms: whatever one to three keys are kept for a correspondent, usable or not, and
 /// whichever form the message is signed in, mail goes to a key from a stranger's file only when nothing
@@ -600,9 +610,7 @@ fn a_key_is_chosen_by_what_is_kept_in_both_forms() {
     let (mut s, a) = session();
     s.clock.now = Some(NOW);
     let pgp = mailcraft_openpgp::PublicKey::parse(MAYA_ASC).unwrap().into_iter().next().unwrap().to_bytes();
-    let vouched = |(_, source, verified): (SignatureFormat, KeySource, bool)| {
-        verified || matches!(source, KeySource::Imported | KeySource::Chosen | KeySource::ChosenFromFile)
-    };
+    let vouched = |(_, source, verified): (SignatureFormat, KeySource, bool)| verified || matches!(source, KeySource::Imported | KeySource::Chosen);
     let (mut seen, mut encrypted, mut asked) = (0, 0, 0);
     let n = KINDS.len();
     // (A set by its bits; `dead` the one of them, if any, that can't be encrypted to.)
@@ -668,9 +676,24 @@ fn a_key_is_chosen_by_what_is_kept_in_both_forms() {
                             };
                             assert_eq!(said, wanted, "{what}");
                         }
-                        Will::Conflict { conflicts, .. } => {
+                        Will::Conflict { format, conflicts } => {
                             asked += 1;
                             assert!(!conflicts[0].candidates.is_empty(), "{what}");
+                            // (Whichever the owner says it is, it is used from then on, and another that
+                            // comes after changes nothing.)
+                            for c in &conflicts[0].candidates {
+                                let mut mb = s.mailbox.clone();
+                                assert!(mb.public_keys.confirm(MAYA, *format, &c.fingerprint, false, 100), "{what}");
+                                for later in [false, true] {
+                                    if later {
+                                        let new = PublicKey { fingerprint: "LATER".into(), seen: 200, ..a_key(*format, &pgp) };
+                                        assert!(mb.public_keys.add(MAYA, new));
+                                    }
+                                    let will = crate::cmd::encrypting::plan(&mb, &account, &[MAYA.to_string()], sign.as_ref(), choice, NOW);
+                                    let Will::Encrypted { to, .. } = &will else { panic!("{what}, then {will:?}") };
+                                    assert_eq!(to.recipients[0].fingerprint, c.fingerprint, "{what}, then {will:?}");
+                                }
+                            }
                         }
                         _ => {
                             // (Nothing goes in the clear, by the account's setting, while a key that could
@@ -724,7 +747,7 @@ fn a_key_an_earlier_version_imported_is_asked_about_once() {
 
     // Their word, in the window: used from then on, and not asked again after the mailbox is opened anew.
     let fingerprint = conflicts[0].candidates[0].fingerprint.clone();
-    assert!(s.set_key_chosen(MAYA, SignatureFormat::Smime, &fingerprint).unwrap());
+    confirm(&mut s, MAYA, SignatureFormat::Smime, &fingerprint);
     s.mailbox.public_keys = serde_json::from_value(serde_json::to_value(&s.mailbox.public_keys).unwrap()).unwrap();
     let will = will_encrypt(&s, s.compose.as_ref().unwrap());
     assert_eq!(key_of(&will, MAYA), MAYA_CERT);
@@ -912,5 +935,190 @@ fn the_question_on_an_agents_send_says_whose_key_isnt_confirmed() {
         encrypted_to(&mut s, a, &format!("{MAYA}, {CY}"));
         let asked = crate::agent::describe(&s, "compose.send", &json!({}));
         assert!(asked.contains(said), "{maya} {cy}: {asked}");
+    }
+}
+
+/// A key for Maya whose owner revoked it. Made with GnuPG for these tests; its secret key was never kept.
+const REVOKED_ASC: &str = "-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEazeY2RYJKwYBBAHaRw8BAQdAJEBAQKWYfEGdYAegiV7rVpxAZ6N5wIGHAWMR
+J9JY9EqIeAQgFgoAIBYhBEO4uGyHBStQVZpVHkEjxOeo+N5rBQJrN5jZAh0AAAoJ
+EEEjxOeo+N5r4LcBAIRKEM+wjSdQJnd5wLnZ1oHVXj80TaJw9LOCxbPZQBj1AP42
+l0rv67IG1oMa9tvY+ILMr3+zuUUmNTLAt06g/LX8BbQZTWF5YSA8bWF5YUBsdW1l
+bi5leGFtcGxlPoiQBBMWCgA4FiEEQ7i4bIcFK1BVmlUeQSPE56j43msFAms3mNkC
+GwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AACgkQQSPE56j43mvdcwEAkzllluia
+xwPimPal17i3/nwFpJiq61HQywHxi+phzgIA/RggQC33PrYTpQZ3M1EmuhhlrHdA
+28Yc6b0rxB8/4GcDuDgEazeY2RIKKwYBBAGXVQEFAQEHQMQ4Qr099qWWNDMKXu85
+SR35vQIvfjqil9/OFS/TJLZPAwEIB4h4BBgWCgAgFiEEQ7i4bIcFK1BVmlUeQSPE
+56j43msFAms3mNkCGwwACgkQQSPE56j43mudswEArZijJFCoSFve50+f4124pBG0
+J0fcyrXbZmPwU7jAVwsA/iIcBr44mAGAA9KqCQTLaDNkMV39nC4NDctl8pRS40sG
+=B2Gt
+-----END PGP PUBLIC KEY BLOCK-----
+";
+
+/// The key the owner vouched for has run out, or was revoked, and a renewed one came: Send asks, their click
+/// in the window settles it, and so does nothing else; an undo has it asked again.
+#[test]
+fn the_owners_word_for_a_renewed_key_settles_it() {
+    let revoked = mailcraft_openpgp::PublicKey::parse(REVOKED_ASC.as_bytes()).unwrap().remove(0);
+    assert!(revoked.revoked());
+    let revoked = crate::digital_signature::kept_pgp_key(&revoked, NOW - 5_000).unwrap();
+    let renewed = mailcraft_openpgp::PublicKey::parse(&other_maya()).unwrap().remove(0);
+    let renewed = crate::digital_signature::kept_pgp_key(&renewed, NOW - 100).unwrap();
+    // (Cy's certificate runs out in 2036.)
+    let expired = PublicKey { fingerprint: "EE".repeat(32), ..a_key(SignatureFormat::Smime, &[]) };
+    let expired = PublicKey { data: cy_cert().into(), ..expired };
+    let new = PublicKey { fingerprint: "FF".repeat(32), seen: NOW - 100, ..a_key(SignatureFormat::Smime, &[]) };
+    for (old, new, verified, now) in
+        [(expired, new, false, 2_120_000_000), (revoked.clone(), renewed.clone(), false, NOW), (revoked, renewed, true, NOW)]
+    {
+        let (mut s, a) = session();
+        s.mailbox.public_keys.add(MAYA, PublicKey { source: KeySource::Imported, ..old.clone() });
+        assert_eq!(s.mailbox.public_keys.set_verified(MAYA, &old.fingerprint, true), old.format == SignatureFormat::OpenPgp);
+        if !verified && old.format == SignatureFormat::OpenPgp {
+            s.mailbox.public_keys.set_verified(MAYA, &old.fingerprint, false);
+        }
+        s.mailbox.public_keys.add(MAYA, new.clone());
+        s.clock.now = Some(now);
+        s.run("mail.new", &json!({"to": MAYA, "subject": "Rota", "body": "for you", "account": a})).unwrap();
+        s.run("compose.encrypt", &json!({"value": true})).unwrap();
+        let plan = |s: &Session| will_encrypt(s, s.compose.as_ref().unwrap());
+        let Will::Conflict { format, conflicts } = plan(&s) else { panic!("{:?}", plan(&s)) };
+        assert_eq!((conflicts[0].candidates.len(), &conflicts[0].candidates[0].fingerprint), (1, &new.fingerprint));
+        assert!(confirm(&mut s, MAYA, format, &new.fingerprint), "used from now on");
+        let Will::Encrypted { to, unverified, .. } = plan(&s) else { panic!("{:?}", plan(&s)) };
+        assert_eq!(to.recipients[0].fingerprint, new.fingerprint);
+        assert!(unverified.is_empty());
+        s.run("edit.undo", &json!({})).unwrap();
+        assert!(matches!(plan(&s), Will::Conflict { .. }), "asked again");
+    }
+}
+
+/// The owner's word beside a Verified key that works: taken, and said that it isn't the one used.
+#[test]
+fn a_verified_key_that_works_goes_before_one_confirmed() {
+    let (mut s, _) = session();
+    import(&mut s, MAYA_ASC);
+    let verified = s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone();
+    s.mailbox.public_keys.set_verified(MAYA, &verified, true);
+    import(&mut s, &other_maya());
+    let other = s.mailbox.public_keys.of(MAYA).iter().find(|k| k.fingerprint != verified).unwrap().fingerprint.clone();
+    s.clock.now = Some(NOW);
+    assert!(!confirm(&mut s, MAYA, SignatureFormat::OpenPgp, &other));
+    assert!(s.mailbox.public_keys.of(MAYA).iter().all(|k| k.vouched(false)));
+    for bad in [
+        json!({}),
+        json!({"address": MAYA}),
+        json!({"address": MAYA, "format": "x", "fingerprint": other}),
+        json!({"address": CY, "format": "openpgp", "fingerprint": other}),
+    ] {
+        assert!(s.run("keys.confirm", &bad).is_err(), "{bad}");
+    }
+}
+
+/// Encrypt when every recipient has a key, and a recipient with none at all: the message goes in the clear
+/// whatever the owner's own key is, so it isn't stopped for that one's sake.
+#[test]
+fn a_message_that_goes_in_the_clear_anyway_is_not_stopped_for_the_owners_own_key() {
+    for both in [false, true] {
+        let (mut s, a) = session();
+        import_own(&mut s, OWNER_CERT);
+        // (Waiting in one form, or in both.)
+        if both {
+            import_own(&mut s, OWNER_ASC);
+        }
+        kept_as(&mut s, OWNER, "unconfirmed");
+        s.run("account.setEncryption", &json!({"account": a, "whenPossible": true})).unwrap();
+        s.clock.now = Some(NOW);
+        s.run("mail.new", &json!({"to": "bob@example.org", "subject": "Rota", "body": "hello", "account": a})).unwrap();
+        assert_eq!(will_encrypt(&s, s.compose.as_ref().unwrap()), Will::ClearBecause { addresses: vec!["bob@example.org".into()] });
+        let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+        assert!(!s.mailbox.message(draft).unwrap().local_only);
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        let going = crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
+        assert!(!mailcraft_mime_model::encryption_missing(&going));
+        // With a key for every recipient it is asked; and a recipient whose key waits is asked about first.
+        s.run("keys.import", &json!({"data": STANDARD.encode(MAYA_CERT), "address": MAYA})).unwrap();
+        s.run("mail.new", &json!({"to": MAYA, "subject": "Rota", "body": "hello", "account": a})).unwrap();
+        let Will::Conflict { conflicts, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("not asked") };
+        assert_eq!(conflicts.iter().map(|c| c.address.as_str()).collect::<Vec<_>>(), [OWNER]);
+    }
+}
+
+/// A host that says `1` of the owner's own key in the form `0`, and has none in the other.
+struct OneForm(SignatureFormat, OwnKey);
+
+impl crate::cmd::encrypting::Sealer for OneForm {
+    fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
+        Err("no key of yours".into())
+    }
+    fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> OwnKey {
+        if format == self.0 { self.1 } else { OwnKey::NotFound }
+    }
+}
+
+/// The form the owner was shown is the one the run uses; when it can't be any more, the message is held for
+/// that once, and sent again it goes in the form there is.
+#[test]
+fn a_message_goes_in_the_form_the_owner_was_shown() {
+    for alone in [false, true] {
+        let (mut s, a) = session();
+        // (Both of the owner's wait for their word; this computer has the private half of the OpenPGP one.)
+        import_own(&mut s, OWNER_CERT);
+        import_own(&mut s, OWNER_ASC);
+        kept_as(&mut s, OWNER, "unconfirmed");
+        for key in [MAYA_CERT, MAYA_ASC] {
+            s.run("keys.import", &json!({"data": STANDARD.encode(key), "address": MAYA})).unwrap();
+        }
+        s.sealer = Some(std::sync::Arc::new(OneForm(SignatureFormat::OpenPgp, OwnKey::Found)));
+        let will = encrypted_to(&mut s, a, if alone { OWNER } else { MAYA });
+        let Will::Encrypted { to, .. } = &will else { panic!("{will:?}") };
+        assert_eq!(to.format, SignatureFormat::OpenPgp);
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        let going = |s: &Session| crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
+        let to = going(&s).encrypt_with.expect("Encrypted");
+        assert_eq!((to.format, to.own_wanted()), (SignatureFormat::OpenPgp, true), "alone: {alone}");
+        if alone {
+            continue;
+        }
+        let gone = s.mailbox.public_keys.of(MAYA).iter().find(|k| k.format == SignatureFormat::OpenPgp).unwrap().fingerprint.clone();
+        s.mailbox.public_keys.remove(MAYA, &gone);
+        let held = going(&s);
+        assert!(held.encrypt_with.is_none() && mailcraft_mime_model::encryption_missing(&held), "not in a form never shown");
+        let unsigned = [mailcraft_model::signing::Unsigned { message: id, why: "why".into(), encrypting: true }];
+        let mut said = Vec::new();
+        assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, NOW, Default::default(), &mut said));
+        assert!(!s.mailbox.message(id).unwrap().held.is_empty() && said.len() == 1);
+        assert_eq!(going(&s).encrypt_with.map(|to| to.format), Some(SignatureFormat::Smime), "the way on");
+    }
+}
+
+/// While the host looks for the owner's own key, the message says so and nothing of it goes, by the account's
+/// setting too; a draft stays here and is saved again once it is known.
+#[test]
+fn nothing_goes_while_the_owners_own_key_is_looked_up() {
+    for waits in [false, true] {
+        let (mut s, a) = session();
+        s.run("account.setEncryption", &json!({"account": a, "whenPossible": true})).unwrap();
+        if waits {
+            import_own(&mut s, OWNER_CERT);
+            kept_as(&mut s, OWNER, "unconfirmed");
+        }
+        s.clock.now = Some(NOW);
+        s.sealer = Some(std::sync::Arc::new(OneForm(SignatureFormat::Smime, OwnKey::LookingUp)));
+        s.run("mail.new", &json!({"to": OWNER, "subject": "Rota", "body": "for me alone", "account": a})).unwrap();
+        assert_eq!(will_encrypt(&s, s.compose.as_ref().unwrap()), Will::LookingUp, "{waits}");
+        let refused = s.run("compose.send", &json!({})).unwrap_err().to_string();
+        assert!(refused.contains("being looked up"), "{refused}");
+        assert!(crate::agent::describe(&s, "compose.send", &json!({})).contains("being looked up"));
+        let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+        assert!(s.mailbox.message(draft).unwrap().local_only);
+        assert!(s.compose.as_ref().unwrap().dirty, "saved again once the key is known");
+        // Found: to the owner alone, with no key of theirs kept here too, and by the run as well.
+        s.sealer = Some(std::sync::Arc::new(OneForm(SignatureFormat::Smime, OwnKey::Found)));
+        assert!(matches!(will_encrypt(&s, s.compose.as_ref().unwrap()), Will::Encrypted { .. }), "{waits}");
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        let going = crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
+        assert!(going.encrypt_with.is_some_and(|to| to.own_wanted()), "{waits}");
     }
 }

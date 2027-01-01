@@ -4644,8 +4644,8 @@ msgstr "Conditions"
 msgid "Confirm Servers"
 msgstr "Confirmer les serveurs"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Confirmer l'adresse"
@@ -4655,6 +4655,12 @@ msgstr "Confirmer l'adresse"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Confirmer les serveurs"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Confirmé pour {address}. Elle n'est pas utilisée pour l'instant : une clé que vous avez marquée comme vérifiée passe avant elle, ou elle ne permet pas de chiffrer."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25956,6 +25962,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Pour ajouter une autre adresse Google, revenez en arrière et lancez une nouvelle configuration de compte."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Sera chiffré : votre propre clé est en cours de recherche"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27372,6 +27384,12 @@ msgstr "Date complète ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Date complète et heure ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Vous seul dites à qui est une clé, pas une entrée envoyée à la fenêtre"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31359,6 +31377,12 @@ msgstr "le brouillon est conservé chiffré sur cet ordinateur et ne peut pas ê
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "le brouillon n'est conservé que sur cet ordinateur, tel que vous l'avez écrit, non chiffré"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "le brouillon n'est conservé que sur cet ordinateur, tel que vous l'avez écrit, pendant la recherche de votre propre clé"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33351,6 +33375,12 @@ msgstr "votre fournisseur d'identité n'accorde pas ce qui a été demandé : v�
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "les adresses de votre fournisseur d'identité doivent commencer par https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "votre propre clé est encore en cours de recherche : appuyez de nouveau sur Envoyer dans un instant"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

@@ -5000,8 +5000,8 @@ msgstr "Pogoji"
 msgid "Confirm Servers"
 msgstr "Potrdi strežnike"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Potrdi naslov"
@@ -5011,6 +5011,12 @@ msgstr "Potrdi naslov"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Potrdi strežnike"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Potrjeno za {address}. Ključ se zdaj ne uporablja: prednost ima ključ, ki ste ga označili kot preverjenega, ali pa z njim ni mogoče šifrirati."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26684,6 +26690,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Če želite dodati še en naslov Google, se vrnite in začnite novo nastavitev računa."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Bo šifrirano: iskanje vašega lastnega ključa poteka"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28132,6 +28144,12 @@ msgstr "Celoten datum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Celoten datum in ura ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Čigav je ključ, poveste samo vi, ne vnos, poslan oknu"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -32166,6 +32184,12 @@ msgstr "osnutek se hrani šifriran v tem računalniku in ga ni mogoče znova odp
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "osnutek se hrani samo v tem računalniku, tako kot ste ga napisali, nešifriran"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "osnutek se hrani samo v tem računalniku, tako kot ste ga napisali, dokler se išče vaš lastni ključ"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -34169,6 +34193,12 @@ msgstr "vaš ponudnik identitete ne bo dal zahtevanega: preverite dodatne obsege
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "naslovi vašega ponudnika identitete se morajo začeti z https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "vaš lastni ključ se še išče: čez trenutek znova pritisnite Pošlji"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

@@ -470,21 +470,39 @@ fn the_owners_own_key_found_before_is_checked_again_when_used() {
     assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW));
 }
 
-/// #2222 (CodeRabbit on #1116): a look for the owner's own key that found none is kept a while, so
-/// that each save of a draft in between is refused at once and doesn't wait on GnuPG again.
+/// The owner's own key is looked for on a thread of its own: who asks is never kept waiting, and is told so.
+/// A look that found none is kept a while (#2222), so that no save of a draft in between asks GnuPG again.
 #[test]
-fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
-    use mailcraft_engine::cmd::encrypting::Sealer;
-    static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn the_owners_own_key_is_looked_up_without_keeping_the_window_waiting() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{Receiver, channel};
+
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    static LOOKS: AtomicUsize = AtomicUsize::new(0);
+    static GO: Mutex<Option<Receiver<()>>> = Mutex::new(None);
     fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
-        LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        LOOKS.fetch_add(1, Ordering::SeqCst);
+        // (It takes as long as this test likes, on a thread of its own.)
+        let go = GO.lock().unwrap().take().unwrap();
+        let _ = go.recv_timeout(std::time::Duration::from_secs(20));
         Err("none found".into())
     }
-    let sealer = crate::encrypting::DraftSealer::looking_with(none);
+    let (go, wait) = channel();
+    *GO.lock().unwrap() = Some(wait);
+    let (woken, wakes) = channel();
+    let woken = Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(none, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::OpenPgp;
     for _ in 0..3 {
-        assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+        assert!(sealer.seal(form, "ada@example.org", b"x", NOW).unwrap_err().contains("being looked up"));
     }
-    // (Nor does the plan, which asks as a message is written.)
-    assert!(!sealer.finds_own_key(SignatureFormat::OpenPgp, "ada@example.org", NOW));
-    assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    go.send(()).unwrap();
+    wakes.recv().unwrap();
+    for _ in 0..3 {
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
+        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+    }
+    assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
 }

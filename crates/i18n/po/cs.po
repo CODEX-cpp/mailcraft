@@ -4991,8 +4991,8 @@ msgstr "Podmínky"
 msgid "Confirm Servers"
 msgstr "Potvrdit servery"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Potvrdit adresu"
@@ -5002,6 +5002,12 @@ msgstr "Potvrdit adresu"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Potvrdit servery"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Potvrzeno pro {address}. Klíč se teď nepoužívá: přednost má klíč, který jste označili jako ověřený, nebo jím nelze šifrovat."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26622,6 +26628,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Chcete-li přidat další adresu Google, vraťte se a začněte nové nastavení účtu."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Bude zašifrováno: hledá se váš vlastní klíč"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28065,6 +28077,12 @@ msgstr "Celé datum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Celé datum a čas ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Čí je klíč, určujete jen vy, ne vstup poslaný do okna"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -32092,6 +32110,12 @@ msgstr "koncept se uchovává zašifrovaný v tomto počítači a nelze jej znov
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "koncept se uchovává jen v tomto počítači, tak jak jste jej napsali, nezašifrovaný"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "koncept se uchovává jen v tomto počítači, tak jak jste jej napsali, dokud se hledá váš vlastní klíč"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -34093,6 +34117,12 @@ msgstr "váš zprostředkovatel identity nedá, co bylo požadováno: zkontroluj
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresy vašeho zprostředkovatele identity musí začínat https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "váš vlastní klíč se stále hledá: za chvíli znovu stiskněte Odeslat"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

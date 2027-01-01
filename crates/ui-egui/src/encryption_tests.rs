@@ -144,6 +144,12 @@ fn a_key_is_chosen_by_the_owners_hand_alone() {
     app.driven = false;
     assert!(stop.choose(&mut app, "kit@lumen.example", &"11".repeat(32)));
     assert!(crate::encryption::before_send(&app).is_none(), "the owner's word settles it");
+    // (The same word as Confirm address: a step an undo takes back; and no script's.)
+    assert!(app.session.mailbox.public_keys.of("kit@lumen.example").iter().any(|k| k.source == KeySource::Imported));
+    let v = json!({"address": "kit@lumen.example", "format": "smime", "fingerprint": "22".repeat(32)});
+    assert!(crate::encryption::refused_from_outside(&app, "keys.confirm", &v).is_some());
+    app.run("edit.undo", json!({})).unwrap();
+    assert!(crate::encryption::before_send(&app).is_some(), "asked again");
     // A key removed after the stop opened: clicked, it isn't taken, and the owner is told
     // (CodeRabbit on #1116).
     app.session.mailbox.public_keys.remove("kit@lumen.example", &"22".repeat(32));
@@ -325,4 +331,29 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
     h.run_steps(4);
     assert!(h.query_by_label("+1 more recipient").is_some(), "the thirteenth address is counted");
     assert_eq!(h.query_all_by_label("+2 more keys").count(), 12, "the keys past twelve are counted, for each address named");
+}
+
+/// While the host looks for the owner's own key the line says so, and it is worked out again at every frame.
+#[test]
+fn the_line_says_that_the_owners_own_key_is_being_looked_up() {
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer, Will};
+    struct Looking;
+    impl Sealer for Looking {
+        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
+            Err("your own key is still being looked up".into())
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {
+            OwnKey::LookingUp
+        }
+    }
+    let mut app = app();
+    app.run("compose.set", json!({"to": "ada@mail.example"})).unwrap();
+    app.session.sealer = Some(std::sync::Arc::new(Looking));
+    let will = crate::encryption::shown(&mut app).unwrap();
+    assert_eq!(will, Will::LookingUp);
+    assert!(app.encryption_shown.is_none());
+    let (text, problem) = crate::encryption::words(&will).unwrap();
+    assert!(!problem && text.contains("being looked up"), "{text}");
+    app.run("compose.saveDraft", json!({})).unwrap();
+    assert!(crate::encryption::draft_note(&app).is_some_and(|note| note.contains("being looked up")));
 }

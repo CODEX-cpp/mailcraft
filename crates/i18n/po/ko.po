@@ -4980,8 +4980,8 @@ msgstr "조건"
 msgid "Confirm Servers"
 msgstr "서버 확인"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "주소 확인"
@@ -4991,6 +4991,12 @@ msgstr "주소 확인"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "서버 확인"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "{address}의 키로 확인했습니다. 지금은 사용되지 않습니다: 확인됨으로 표시한 키가 우선하거나 이 키로 암호화할 수 없습니다."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26504,6 +26510,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "다른 Google 주소를 추가하려면 돌아가서 새 계정 설정을 시작하세요."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "암호화 예정: 본인의 키를 찾는 중"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27937,6 +27949,12 @@ msgstr "전체 날짜({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "전체 날짜 및 시간({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "키가 누구의 것인지는 창에 전송된 입력이 아니라 직접 조작해야만 정해집니다"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31951,6 +31969,12 @@ msgstr "임시 보관 메시지는 이 컴퓨터에 암호화된 상태로 보�
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "임시 보관 메시지는 작성한 그대로 암호화하지 않은 채 이 컴퓨터에만 보관됩니다"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "본인의 키를 찾는 동안 임시 보관 메시지는 작성한 그대로 이 컴퓨터에만 보관됩니다"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33948,6 +33972,12 @@ msgstr "ID 공급자가 요청한 것을 제공하지 않습니다. OAuth 설정
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID 공급자의 주소는 https://로 시작해야 합니다"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "본인의 키를 아직 찾는 중입니다: 잠시 후 보내기를 다시 누르세요"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

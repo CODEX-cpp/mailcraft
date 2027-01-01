@@ -4985,8 +4985,8 @@ msgstr "תנאים"
 msgid "Confirm Servers"
 msgstr "אישור שרתים"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "אישור הכתובת"
@@ -4996,6 +4996,12 @@ msgstr "אישור הכתובת"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "אישור שרתים"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "אושר עבור {address}. המפתח אינו בשימוש כעת: מפתח שסומן כמאומת קודם לו, או שלא ניתן להצפין באמצעותו."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26563,6 +26569,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "כדי להוסיף כתובת Google נוספת, יש לחזור אחורה ולהתחיל הגדרת חשבון חדשה."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "יוצפן: המפתח שלך נמצא בחיפוש"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28001,6 +28013,12 @@ msgstr "תאריך מלא ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "תאריך מלא ושעה ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "למי שייך מפתח נקבע רק בפעולה ידנית, לא על ידי קלט שנשלח לחלון"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -32021,6 +32039,12 @@ msgstr "הטיוטה נשמרת מוצפנת במחשב זה, ולא ניתן ל
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "הטיוטה נשמרת במחשב זה בלבד, כפי שנכתבה, ללא הצפנה"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "הטיוטה נשמרת במחשב זה בלבד, כפי שנכתבה, בזמן שהמפתח שלך נמצא בחיפוש"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -34020,6 +34044,12 @@ msgstr "ספק הזהויות לא יעניק את מה שהתבקש: יש לב�
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "הכתובות של ספק הזהויות חייבות להתחיל ב-https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "המפתח שלך עדיין בחיפוש: יש ללחוץ שוב על שליחה בעוד רגע"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

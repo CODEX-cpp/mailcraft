@@ -4857,8 +4857,8 @@ msgstr "Voorwaarden"
 msgid "Confirm Servers"
 msgstr "Servers bevestigen"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Adres bevestigen"
@@ -4868,6 +4868,12 @@ msgstr "Adres bevestigen"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Servers bevestigen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Bevestigd voor {address}. De sleutel wordt nu niet gebruikt: een sleutel die u als geverifieerd hebt gemarkeerd gaat voor, of er kan niet mee worden versleuteld."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25953,6 +25959,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Om een ander adres van Google toe te voegen, gaat u terug en zet u een afzonderlijk account op."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Wordt versleuteld: uw eigen sleutel wordt opgezocht"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27366,6 +27378,12 @@ msgstr "Volledige datum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Volledige datum en tijd ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Van wie een sleutel is, zegt alleen u, niet invoer die naar het venster is gestuurd"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31363,6 +31381,12 @@ msgstr "het concept wordt versleuteld op deze computer bewaard en kan niet opnie
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "het concept wordt alleen op deze computer bewaard, zoals u het schreef, niet versleuteld"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "het concept wordt alleen op deze computer bewaard, zoals u het schreef, terwijl uw eigen sleutel wordt opgezocht"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33356,6 +33380,12 @@ msgstr "uw identiteitsprovider geeft niet wat is gevraagd: controleer de extra b
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "de adressen van uw identiteitsprovider moeten beginnen met https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "uw eigen sleutel wordt nog opgezocht: druk zo meteen opnieuw op Verzenden"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

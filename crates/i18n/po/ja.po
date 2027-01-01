@@ -4979,8 +4979,8 @@ msgstr "条件"
 msgid "Confirm Servers"
 msgstr "サーバーの確認"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "アドレスを確認"
@@ -4990,6 +4990,12 @@ msgstr "アドレスを確認"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "サーバーの確認"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "{address} のキーとして確認しました。現在は使われません: 検証済みにしたキーが優先されるか、このキーでは暗号化できません。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26504,6 +26510,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "別の Google アドレスを追加するには、戻ってアカウントの新規セットアップを開始してください。"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "暗号化されます: あなた自身のキーを検索中です"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27935,6 +27947,12 @@ msgstr "完全な日付 ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "完全な日付と時刻 ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "キーが誰のものかを決められるのはあなただけで、ウィンドウへの入力では決まりません"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -31944,6 +31962,12 @@ msgstr "下書きはこのコンピューター上に暗号化して保存され
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "下書きはこのコンピューター上だけに、書いたままの暗号化されていない状態で保存されます"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "あなた自身のキーを検索している間、下書きはこのコンピューター上だけに、書いたままの状態で保存されます"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -33941,6 +33965,12 @@ msgstr "ID プロバイダーが要求されたものを提供しません。OAu
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID プロバイダーのアドレスは https:// で始まる必要があります"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "あなた自身のキーをまだ検索中です: 少し待ってからもう一度 [送信] を押してください"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

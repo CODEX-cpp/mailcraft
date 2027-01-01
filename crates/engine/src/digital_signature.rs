@@ -633,23 +633,6 @@ impl Session {
         self.signatures.work_out_again();
     }
 
-    /// Say that the key `fingerprint` of `format` kept for `address` is the one to encrypt to when
-    /// several arrived (#30 part 7): the owner's word in the window only, as marking one Verified is.
-    pub fn set_key_chosen(&mut self, address: &str, format: SignatureFormat, fingerprint: &str) -> Result<bool, crate::CmdError> {
-        let wanted = fingerprint_digits(fingerprint);
-        let Some(key) = self.mailbox.public_keys.of(address).iter().find(|k| k.format == format && fingerprint_digits(&k.fingerprint) == wanted)
-        else {
-            return Err(crate::cmd::fail("no Public key with that fingerprint is kept for that address"));
-        };
-        let exact = key.fingerprint.clone();
-        let own = self.mailbox.takes_mail_at(address);
-        let changed = self.mailbox.public_keys.choose(address, format, &exact, own);
-        if changed {
-            self.dirty = true;
-        }
-        Ok(changed)
-    }
-
     /// Mark the OpenPGP key `fingerprint` (as kept, or in hexadecimal) kept for `address`
     /// Verified, or not (#30 R6, R12): the owner's word after comparing the fingerprint, given
     /// in the window only. No command's params reach it: the window's own command calls it, and

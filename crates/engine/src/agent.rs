@@ -736,6 +736,8 @@ const NEVER: &[&str] = &[
     "account.setSigning",
     // Whether an account Encrypts when every recipient has a key (#30): the owner's alone.
     "account.setEncryption",
+    // Whose a Public key is, which mail is then Encrypted to: the owner's word alone.
+    "keys.confirm",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
     // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
@@ -3196,6 +3198,7 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
         // Encrypt asked for and not to be had (an account that can't encrypt): Send
         // refuses it, so it isn't sent at all (review of #1116).
         crate::cmd::encrypting::Will::Refused(why) => format!(" (it will be stopped: {why})"),
+        crate::cmd::encrypting::Will::LookingUp => " (it will be stopped while your own key is being looked up)".to_string(),
         crate::cmd::encrypting::Will::Clear if c.encrypt != Some(false) && s.mailbox.accounts.iter().any(|a| a.encryption.when_possible) => {
             " (goes UNENCRYPTED)".to_string()
         }

@@ -52,12 +52,9 @@ pub enum KeySource {
     /// no other key of either form is kept for the address, never for one of the owner's own
     /// addresses, and said not to be checked by the owner.
     Unconfirmed,
-    /// One of several keys that arrived for an address, which the owner said to use (#30 part 7):
-    /// by their word in the window, never a command's.
+    /// One of several keys that arrived for an address, which the owner said to use (#30 part 7) in an
+    /// earlier version. Such a word is a confirmation now ([`PublicKeys::confirm`]).
     Chosen,
-    /// [`KeySource::Chosen`], of a key that came from a file and not with mail: what it is again
-    /// ([`KeySource::Unconfirmed`]) once another is chosen.
-    ChosenFromFile,
     /// From a Digitally signed message that arrived (#30 R9): learnt, nothing the owner did. Also
     /// what a source a later build names is read as: kept, and trusted least (#2422; last, as
     /// serde wants it).
@@ -73,7 +70,7 @@ impl KeySource {
             KeySource::Collected => "collected",
             KeySource::Imported | KeySource::Own => "imported",
             KeySource::Unconfirmed | KeySource::Earlier => "unconfirmed",
-            KeySource::Chosen | KeySource::ChosenFromFile => "chosen",
+            KeySource::Chosen => "chosen",
         }
     }
 
@@ -84,7 +81,7 @@ impl KeySource {
     /// Whether it came from a file, and no mail of its address's brought it.
     pub fn from_file(self) -> bool {
         match self {
-            KeySource::Imported | KeySource::Own | KeySource::Earlier | KeySource::Unconfirmed | KeySource::ChosenFromFile => true,
+            KeySource::Imported | KeySource::Own | KeySource::Earlier | KeySource::Unconfirmed => true,
             KeySource::Chosen | KeySource::Collected => false,
         }
     }
@@ -92,19 +89,6 @@ impl KeySource {
     /// Whether the owner imported it as the key of its address.
     fn is_imported(self) -> bool {
         matches!(self, KeySource::Imported | KeySource::Own)
-    }
-
-    fn is_chosen(self) -> bool {
-        matches!(self, KeySource::Chosen | KeySource::ChosenFromFile)
-    }
-
-    /// What a key chosen is once it isn't any more: what it was.
-    fn no_longer_chosen(self) -> KeySource {
-        match self {
-            KeySource::Chosen => KeySource::Collected,
-            KeySource::ChosenFromFile => KeySource::Unconfirmed,
-            other => other,
-        }
     }
 }
 
@@ -141,7 +125,7 @@ pub struct PublicKey {
 impl PublicKey {
     /// Whether the owner vouched for it: Verified, imported for its address, or chosen.
     pub fn is_owners(&self) -> bool {
-        self.verified || self.source.is_imported() || self.source.is_chosen()
+        self.verified || self.source.is_imported() || self.source == KeySource::Chosen
     }
 
     /// Whether the owner vouched for it as the key of its address, which is one of `own` theirs or
@@ -307,34 +291,12 @@ impl PublicKeys {
         removed
     }
 
-    /// Say that the key `fingerprint` of `format` kept for `address` is the one to use (#30 part 7):
-    /// the owner's word in the window, when several keys arrived for the address and nothing said
-    /// which is theirs. Whether it changed.
-    ///
-    /// The latest choice stands: a key chosen before for the address and format is one among the
-    /// others again. A key the owner imported or marked Verified for it stays theirs, and no other
-    /// is chosen over it (a choice asked before it came: CodeRabbit on #1116). `own`: the address is
-    /// one of the owner's, and the key is theirs by their word ([`KeySource::Own`]).
-    pub fn choose(&mut self, address: &str, format: SignatureFormat, fingerprint: &str, own: bool) -> bool {
-        let Some(keys) = self.keys.get_mut(&key_of(address)) else { return false };
-        if !keys.iter().any(|k| k.is(format, fingerprint) && !k.vouched(own)) {
-            return false;
-        }
-        if keys.iter().any(|k| k.format == format && (k.verified || k.source.is_imported()) && k.vouched(own)) {
-            return false;
-        }
-        for k in keys.iter_mut().filter(|k| k.format == format) {
-            k.source = if !k.is(format, fingerprint) {
-                k.source.no_longer_chosen()
-            } else if own {
-                KeySource::Own
-            } else if k.source.from_file() {
-                KeySource::ChosenFromFile
-            } else {
-                KeySource::Chosen
-            };
-        }
-        self.revision = fresh_revision();
+    /// The owner says, at `now` in the window, that the key `fingerprint` of `format` kept for `address`
+    /// is that address's (`own`: theirs, as the address is): as good as importing it for that address,
+    /// whatever else is kept, and the newest of those they vouched for. Whether it is kept at all.
+    pub fn confirm(&mut self, address: &str, format: SignatureFormat, fingerprint: &str, own: bool, now: Timestamp) -> bool {
+        let Some(key) = self.of(address).iter().find(|k| k.is(format, fingerprint)).cloned() else { return false };
+        self.add(address, PublicKey { source: if own { KeySource::Own } else { KeySource::Imported }, seen: now, ..key });
         true
     }
 
@@ -406,6 +368,10 @@ impl PublicKeys {
                     (Some(t), Some(c)) => {
                         let verified = c.verified && t.verified;
                         if c.source != t.source || c.verified != verified {
+                            // (The owner's word put it before the others: back to when it came.)
+                            if c.source != t.source {
+                                c.seen = t.seen;
+                            }
                             c.source = t.source;
                             c.verified = verified;
                             changed = true;
@@ -427,23 +393,11 @@ impl PublicKeys {
                 }
             }
         }
-        // At most one key chosen for an address and form, and the latest choice stands: one put back
-        // as chosen gives way to another chosen since that isn't put back (CodeRabbit on #1116),
-        // and to one imported or marked Verified, as `choose` has it (#2222).
-        for (address, format, fingerprint) in names {
-            let Some(keys) = self.keys.get_mut(address) else { continue };
-            let other = keys.iter().any(|k| {
-                k.format == *format
-                    && !k.is(*format, fingerprint)
-                    && (k.verified
-                        || k.source.is_imported()
-                        || (k.source.is_chosen() && !names.iter().any(|(a, f, fp)| a == address && f == format && k.is(*f, fp))))
-            });
-            if let Some(k) = keys.iter_mut().find(|k| k.is(*format, fingerprint) && k.source.is_chosen())
-                && other
-            {
-                k.source = k.source.no_longer_chosen();
-                changed = true;
+        // (One put back as chosen gives way to one imported or marked Verified since, #2222.)
+        for (address, ..) in names {
+            if let Some(keys) = self.keys.get_mut(address) {
+                changed |= end_overruled_choices(keys);
+                keys.sort_by_key(|k| std::cmp::Reverse(k.seen));
             }
         }
         if changed {
@@ -474,18 +428,20 @@ impl PublicKeys {
     }
 }
 
-/// A key chosen for an address and format (#30 part 7) is one among the others again once
-/// another of that format is imported or marked Verified: a choice is only ever made when the
-/// owner has vouched for none, and the key they vouched for since is the one to use, whichever
-/// was seen last (#2422). `choose` and `put_back` keep the same rule.
-fn end_overruled_choices(keys: &mut [PublicKey]) {
+/// A key chosen for an address and format by an earlier version is one among the others again once
+/// another of that format is confirmed, imported or marked Verified: the key the owner vouched for since is
+/// the one to use, whichever was seen last (#2422). Whether one was.
+fn end_overruled_choices(keys: &mut [PublicKey]) -> bool {
     let vouched: Vec<(SignatureFormat, String)> =
         keys.iter().filter(|k| k.verified || k.source.is_imported()).map(|k| (k.format, k.fingerprint.clone())).collect();
-    for k in keys.iter_mut().filter(|k| k.source.is_chosen()) {
+    let mut changed = false;
+    for k in keys.iter_mut().filter(|k| k.source == KeySource::Chosen) {
         if vouched.iter().any(|(format, fingerprint)| *format == k.format && *fingerprint != k.fingerprint) {
-            k.source = k.source.no_longer_chosen();
+            k.source = KeySource::Collected;
+            changed = true;
         }
     }
+    changed
 }
 
 /// Past [`MAX_KEYS_PER_ADDRESS`] (`keys` newest seen first), the key seen longest ago goes: one

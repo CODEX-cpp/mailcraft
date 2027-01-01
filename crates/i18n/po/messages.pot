@@ -4141,14 +4141,19 @@ msgstr ""
 msgid "Confirm Servers"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 msgid "Confirm address"
 msgstr ""
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm servers"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/security.rs
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
 msgstr ""
 
 #. interface
@@ -22040,6 +22045,11 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "To be Encrypted: your own key is being looked up"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 msgid ""
 "To keep the automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
@@ -23222,6 +23232,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Whole date and time ({example})"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "Whose key it is is said only by you, not by input sent to the window"
 msgstr ""
 
 #. interface
@@ -26575,6 +26590,11 @@ msgstr ""
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 msgid "the encrypted connection was damaged on the way (this is usually antivirus or firewall software that scans mail connections: turn off its mail or SSL scanning for MailCraft, or ask the mail provider)"
@@ -28242,6 +28262,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 msgid "your identity provider's addresses must start with https://"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+msgid "your own key is still being looked up: press Send again in a moment"
 msgstr ""
 
 #. interface

@@ -6684,6 +6684,7 @@ impl MailApp {
         // What was handed to Microsoft and whose answer was lost may have gone: held for the
         // owner, never sent again by itself (AU3-26).
         let (mut said, mut unsigned) = (Vec::new(), Vec::new());
+        let now = self.session.now();
         if mailcraft_engine::cmd::graph_send::hold_lost(
             &mut self.session.mailbox,
             account,
@@ -6695,6 +6696,7 @@ impl MailApp {
             &mut self.session.mailbox,
             account,
             &result.unsigned,
+            now,
             self.session.interface_language,
             &mut unsigned,
         ) {

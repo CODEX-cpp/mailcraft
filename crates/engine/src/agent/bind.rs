@@ -957,6 +957,7 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
             }
         }
         Will::Refused(why) => (6u8, why).hash(&mut out),
+        Will::LookingUp => out.write_u8(10),
     }
     // And the key it would be Digitally signed with, whole: the question shows its last digits
     // only, and a yes is for that key alone (#2424).

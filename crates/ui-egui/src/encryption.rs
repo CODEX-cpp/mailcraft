@@ -56,8 +56,11 @@ pub(crate) fn shown(app: &mut MailApp) -> Option<Will> {
     {
         return Some(will.clone());
     }
+    // (Looked for from now on, so that the first draft saved finds it: away from this thread.)
+    let _ = encrypting::looking_up(&app.session, account);
     let will = encrypting::will_encrypt(&app.session, c);
-    app.encryption_shown = Some((key, will.clone()));
+    // (Known in a moment: the host draws the window again then.)
+    app.encryption_shown = (will != Will::LookingUp).then(|| (key, will.clone()));
     Some(will)
 }
 
@@ -110,6 +113,7 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
             let addresses: Vec<String> = conflicts.iter().map(|c| c.address.clone()).collect();
             Some((crate::i18n::fmt(tl!("Can't be Encrypted yet: you say which key is theirs for {names}"), &[("names", &named(&addresses))]), true))
         }
+        Will::LookingUp => Some((tl!("To be Encrypted: your own key is being looked up").to_string(), false)),
         Will::Refused(why) => Some((crate::i18n::t(why).to_string(), true)),
     }
 }
@@ -120,6 +124,9 @@ pub(crate) fn draft_note(app: &MailApp) -> Option<String> {
     let c = app.session.compose.as_ref()?;
     let kept = match c.draft_sealed? {
         true => tl!("the draft is kept Encrypted on this computer, and can't be reopened to edit until MailCraft can decrypt"),
+        false if app.session.mailbox.account(c.account).is_some_and(|a| encrypting::looking_up(&app.session, a)) => {
+            tl!("the draft is kept on this computer only, as you wrote it, while your own key is being looked up")
+        }
         false => tl!("the draft is kept on this computer only, as you wrote it, not Encrypted"),
     };
     // What became of a copy a server had of it in the clear: never said to be gone while it isn't.
@@ -181,8 +188,8 @@ pub(crate) fn before_send(app: &MailApp) -> Option<Stop> {
 }
 
 /// Whether `id` with `params`, run from input the control channel injected into the window
-/// (`app.driven`), would turn Encrypt off for the message being written: refused, for it is the
-/// owner's choice alone (as sending in the clear is). A command the control channel or an agent
+/// (`app.driven`), would turn Encrypt off for the message being written or say whose a Public key is:
+/// refused, for it is the owner's choice alone (as sending in the clear is). A command the control channel or an agent
 /// runs directly is refused the same in [`refused_from_outside`].
 pub(crate) fn refused_when_driven(app: &MailApp, id: &str, params: &serde_json::Value) -> Option<String> {
     if !app.driven {
@@ -192,13 +199,16 @@ pub(crate) fn refused_when_driven(app: &MailApp, id: &str, params: &serde_json::
 }
 
 /// Whether `id` with `params`, from anything but the owner's own hand (a script on the control
-/// channel, an agent, injected input), would turn Encrypt off for the message being written: the
-/// refusal, said. Fails closed: a toggle with no value counts as turning it off when it is on.
+/// channel, an agent, injected input), would turn Encrypt off for the message being written or say whose a
+/// Public key is: the refusal, said. Fails closed: a toggle with no value counts as turning it off when it is on.
 ///
 /// An account's Encrypt when every recipient has a key is turned off only by the owner's hand too:
 /// a message whose Encrypt comes from it would go in the clear (review of #1116). (A change of the
 /// message's account keeps it to be Encrypted: `compose.set`.)
 pub(crate) fn refused_from_outside(app: &MailApp, id: &str, params: &serde_json::Value) -> Option<String> {
+    if id == "keys.confirm" {
+        return Some(tl!("Whose key it is is said only by you, not by input sent to the window").to_string());
+    }
     if id == "account.setEncryption" {
         let off = params.get("whenPossible").is_none_or(|v| v.as_bool() != Some(true));
         return off.then(|| tl!("Encrypt is turned off only by you, not by input sent to the window").to_string());
@@ -233,10 +243,10 @@ impl Stop {
         }
     }
 
-    /// Say which of the keys that came for `address` is theirs: the owner's word, in the window
-    /// (never a command's, and never input the control channel injected). Whether it was taken.
+    /// Say which of the keys that came for `address` is theirs: the owner's word, in the window (never
+    /// input the control channel injected), the same as Confirm address. Whether it was taken.
     pub(crate) fn choose(&self, app: &mut MailApp, address: &str, fingerprint: &str) -> bool {
-        !app.driven && app.session.set_key_chosen(address, self.format, fingerprint).is_ok_and(|changed| changed)
+        crate::security::confirm_key(app, address, self.format, fingerprint).is_ok()
     }
 
     /// The owner clicked the key `fingerprint` for `address`: taken, or said why not (the keys kept

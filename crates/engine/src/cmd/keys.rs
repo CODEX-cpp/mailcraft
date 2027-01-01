@@ -49,6 +49,8 @@ pub fn specs() -> Vec<CommandSpec> {
             .reads(),
         CommandSpec::new("keys.import", "Import Public Keys", "File › Options › Security", import)
             .params(r#"{"data": base64 | "path": string, "address"?: string} — Public keys only: an X.509 certificate for mail (DER or PEM) or OpenPGP Public keys (armoured or binary), at most 1 MB and 16 keys; each kept, never Verified, for every address it names (certificate: its mail alternative names and subject address; OpenPGP: its own User IDs), or only for `address`, which it must name. A key is the owner's word for an address (used before keys collected from mail) only for `address`, or when the whole file names one address alone and it isn't the owner's own; with no `address`, the keys of a file naming several, or the owner's own, or one the owner vouched for another key of, are kept for each as "unconfirmed", used only while no other key is kept for that address. A file holding a private key (PEM, PKCS #12, OpenPGP secret key) is refused: those are imported in the window. Answers {"imported": [{"address", "format", "fingerprint", "confirmed": bool}]} (confirmed: the owner's key for that address)"#),
+        CommandSpec::new("keys.confirm", "Confirm address", "File › Options › Security", confirm)
+            .params(r#"{"address": string, "format": "smime"|"openpgp", "fingerprint": string} — the owner's word, in the window alone, that this key kept for that address is that address's (never an agent's). Answers {"address", "fingerprint", "used": bool} (used: mail to the address goes to it now; a key marked Verified that still works stays before it)"#),
         CommandSpec::new("keys.remove", "Remove Public Key", "File › Options › Security", remove)
             .params(r#"{"address": string, "fingerprint": string} — takes away the Public key kept for that address with that fingerprint (as `keys.list` gives it; spaces and colons may be left out); an agent's, of a key the owner vouched for, is asked about in the window every time"#),
     ]
@@ -344,6 +346,27 @@ fn merged(s: &Session, address: &str, key: &PublicKey) -> Option<PublicKey> {
     ring.insert(new);
     let merged = kept_pgp_key(ring.get(&fp)?, key.seen)?;
     Some(PublicKey { source: key.source, ..merged })
+}
+
+/// The owner's word that a key kept is its address's: Confirm address, and Use this key in the stop that
+/// Send opens, alike.
+fn confirm(s: &mut Session, v: &Value) -> CmdResult {
+    p::only(v, &["address", "format", "fingerprint"])?;
+    let address = address_param(v)?.ok_or_else(|| bad("`address` is required"))?;
+    let format = match p::req_str(v, "format")? {
+        "smime" => SignatureFormat::Smime,
+        "openpgp" => SignatureFormat::OpenPgp,
+        _ => return Err(bad("`format` is smime or openpgp")),
+    };
+    let wanted = fingerprint_digits(p::req_str(v, "fingerprint")?);
+    let kept = s.mailbox.public_keys.of(&address).iter().find(|k| k.format == format && fingerprint_digits(&k.fingerprint) == wanted);
+    let Some(exact) = kept.map(|k| k.fingerprint.clone()) else {
+        return Err(fail("no Public key with that fingerprint is kept for that address"));
+    };
+    let (own, now) = (s.mailbox.takes_mail_at(&address), s.now());
+    s.mailbox.public_keys.confirm(&address, format, &exact, own, now);
+    let used = super::encrypting::goes_to(&s.mailbox, &address, format, now).is_some_and(|k| k.fingerprint == exact);
+    Ok(json!({"address": address, "fingerprint": exact, "used": used}))
 }
 
 fn remove(s: &mut Session, v: &Value) -> CmdResult {

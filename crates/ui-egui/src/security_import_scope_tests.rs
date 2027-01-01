@@ -138,8 +138,8 @@ fn confirming_one_address_of_several_confirms_that_one_alone() {
 /// forms and wherever it came from, and none that is has it: what an import says to press is there.
 #[test]
 fn every_key_to_be_confirmed_has_the_button_that_confirms_it() {
-    use mailcraft_model::public_keys::KeySource::{Chosen, ChosenFromFile, Collected, Earlier, Imported, Own, Unconfirmed};
-    for source in [Collected, Unconfirmed, Earlier, Imported, Own, Chosen, ChosenFromFile] {
+    use mailcraft_model::public_keys::KeySource::{Chosen, Collected, Earlier, Imported, Own, Unconfirmed};
+    for source in [Collected, Unconfirmed, Earlier, Imported, Own, Chosen] {
         let mut page = security_page(&decode(CY_CERT_B64).unwrap());
         let keys = &mut page.state_mut().session.mailbox.public_keys;
         for address in ["cy@example.net", "maya@lumen.example", OWNER] {
@@ -152,7 +152,7 @@ fn every_key_to_be_confirmed_has_the_button_that_confirms_it() {
         page.run_steps(3);
         // (The rows go by address: ada, cy, maya.)
         for (row, address) in [OWNER, "cy@example.net", "maya@lumen.example"].into_iter().enumerate() {
-            let vouched = source == Own || (row > 0 && matches!(source, Imported | Chosen | ChosenFromFile));
+            let vouched = source == Own || (row > 0 && matches!(source, Imported | Chosen));
             let button = page.state().hit.rect("confirmAddress", row as u64);
             assert_eq!(button.is_none(), vouched, "{source:?} {address}");
             if let Some(button) = button {

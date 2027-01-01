@@ -4991,8 +4991,8 @@ msgstr "Condiții"
 msgid "Confirm Servers"
 msgstr "Confirmare servere"
 
-#. interface
-#: crates/ui-egui/src/security.rs
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Confirm address"
 msgstr "Confirmare adresă"
@@ -5002,6 +5002,12 @@ msgstr "Confirmare adresă"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Confirmați serverele"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Confirmată pentru {address}. Nu este folosită acum: o cheie pe care ați marcat-o ca verificată are prioritate sau nu se poate cripta cu ea."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -26620,6 +26626,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Ca să adăugați altă adresă Google, reveniți și începeți o configurare de cont nouă."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Va fi criptat: se caută propria dumneavoastră cheie"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28061,6 +28073,12 @@ msgstr "Data completă ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Data completă și ora ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "A cui este o cheie spuneți doar dumneavoastră, nu intrări trimise ferestrei"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -32087,6 +32105,12 @@ msgstr "ciorna este păstrată criptată pe acest computer și nu poate fi redes
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "ciorna este păstrată doar pe acest computer, așa cum ați scris-o, necriptată"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
+msgstr "ciorna este păstrată doar pe acest computer, așa cum ați scris-o, cât timp se caută propria dumneavoastră cheie"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
@@ -34087,6 +34111,12 @@ msgstr "furnizorul de identitate nu oferă ce s-a cerut: verificați domeniile s
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresele furnizorului de identitate trebuie să înceapă cu https://"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "propria dumneavoastră cheie este încă în curs de căutare: apăsați din nou Trimitere peste o clipă"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

@@ -60,6 +60,9 @@ pub const TOO_MANY: &str = "there are too many recipients to encrypt to: remove 
 /// Why a message with so many Bcc recipients can't be: each gets a message of their own.
 pub const TOO_MANY_BLIND: &str = "there are too many Bcc recipients to encrypt for, each in a message of their own: remove some, or turn Encrypt off";
 
+/// Why a message isn't Encrypted in another form than the owner was shown.
+const OTHER_FORM: &str = "it can't be Encrypted in the form you were shown";
+
 /// A key kept for an address, offered to the owner to choose from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
@@ -100,8 +103,28 @@ pub enum Will {
     /// These addresses have keys and none the owner vouched for, and which is theirs is the owner's
     /// to say ([`KeyConflict`]): the send stops until they do (the window's, never an agent's).
     Conflict { format: SignatureFormat, conflicts: Vec<KeyConflict> },
+    /// It is to be Encrypted, and the host is still looking for the owner's own key: what it will be is
+    /// known in a moment, and nothing goes until then.
+    LookingUp,
     /// It can't be Encrypted, and why, in words.
     Refused(&'static str),
+}
+
+impl Will {
+    /// Whether nothing of the message may go to a server as it is: it will be Encrypted, or Send stops for
+    /// it, by its account's setting too.
+    pub fn holds_back(&self) -> bool {
+        matches!(self, Will::Encrypted { .. } | Will::Conflict { .. } | Will::LookingUp | Will::Refused(_))
+    }
+}
+
+/// What the host says of the owner's own key in a form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnKey {
+    Found,
+    NotFound,
+    /// It is being looked for, away from the window's thread: asked again, it will be known.
+    LookingUp,
 }
 
 /// The addresses a message goes to, in lower case, each once.
@@ -128,13 +151,13 @@ pub fn will_encrypt(s: &Session, c: &Compose) -> Will {
     // carries, `signing::no_usable_key`, #2424.)
     let sign = super::signing::will_sign(s, c).unwrap_or_else(|_| Some(super::signing::no_usable_key()));
     let own = account.email.trim().to_lowercase();
-    let found = |format| s.sealer.as_ref().is_some_and(|host| host.finds_own_key(format, &own, s.now()));
-    plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now(), &found)
+    let found = |format, _| s.sealer.as_ref().map_or(OwnKey::NotFound, |host| host.finds_own_key(format, &own, s.now()));
+    plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now(), None, &found)
 }
 
 /// [`plan_with`] for a message with no Bcc recipients.
 pub fn plan(mb: &Mailbox, account: &Account, recipients: &[String], sign: Option<&SigningKey>, choice: Option<bool>, now: i64) -> Will {
-    plan_with(mb, account, recipients, &[], sign, choice, now, &|_| true)
+    plan_with(mb, account, recipients, &[], sign, choice, now, None, &|_, waits| if waits { OwnKey::Found } else { OwnKey::NotFound })
 }
 
 /// What a message from `account` to `recipients` is, as far as Encrypt goes: `blind` are those of
@@ -148,7 +171,11 @@ pub fn plan(mb: &Mailbox, account: &Account, recipients: &[String], sign: Option
 /// with no key that can be used does. So too for the account's own address; but the owner's own key,
 /// whose private half the host holds, needs no word: `own_found` says whether it finds one in a format
 /// (a run, which can ask nobody, says that it does: the host then looks, and holds the message when there is
-/// none). It is only asked when a key is kept for that address that isn't the owner's word.
+/// none). It is asked when a key is kept for that address that waits for the owner's word (`true`), and for a
+/// message to the owner alone that no key kept is for (`false`). A message that goes in the clear anyway, as
+/// another recipient has no key, isn't stopped for it.
+///
+/// `only`: the one form it may be Encrypted in, as the owner was shown.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_with(
     mb: &Mailbox,
@@ -158,7 +185,8 @@ pub fn plan_with(
     sign: Option<&SigningKey>,
     choice: Option<bool>,
     now: i64,
-    own_found: &dyn Fn(SignatureFormat) -> bool,
+    only: Option<SignatureFormat>,
+    own_found: &dyn Fn(SignatureFormat, bool) -> OwnKey,
 ) -> Will {
     let asked = choice == Some(true);
     if !asked && !(choice.is_none() && account.encryption.when_possible) {
@@ -193,7 +221,11 @@ pub fn plan_with(
     // else S/MIME, and the other one when that is the one every recipient has a key for.
     let first = sign.map(|k| k.format).or(account.signing.key.as_ref().map(|k| k.format)).unwrap_or(SignatureFormat::Smime);
     let second = if first == SignatureFormat::Smime { SignatureFormat::OpenPgp } else { SignatureFormat::Smime };
-    let formats: Vec<SignatureFormat> = if sign.is_some() { vec![first] } else { vec![first, second] };
+    let mut formats: Vec<SignatureFormat> = if sign.is_some() { vec![first] } else { vec![first, second] };
+    formats.retain(|f| only.is_none_or(|only| only == *f));
+    if formats.is_empty() {
+        return Will::Refused(OTHER_FORM);
+    }
     let mut attempts: Vec<Attempt> = Vec::new();
     for format in formats {
         let mut attempt = Attempt {
@@ -203,7 +235,8 @@ pub fn plan_with(
             conflicts: Vec::new(),
             unverified: Vec::new(),
             unconfirmed: Vec::new(),
-            by_host: false,
+            own_waits: None,
+            by_host: OwnKey::NotFound,
         };
         // (The owner's own, a recipient or not: Sent Items stays readable, R17.)
         let and_own = (!recipients.contains(&own)).then_some(&own);
@@ -225,21 +258,33 @@ pub fn plan_with(
                 // host finds the owner's own key. With keys kept that aren't, and none found, the owner
                 // says which is theirs.)
                 Pick::None if *address == own => {}
-                Pick::Several(_) if *address == own && own_found(format) => attempt.by_host = true,
                 Pick::None => attempt.missing.push(address.clone()),
-                Pick::Several(keys) => attempt.conflicts.push(KeyConflict {
-                    address: address.clone(),
-                    candidates: keys
-                        .iter()
-                        .map(|k| Candidate { fingerprint: k.fingerprint.clone(), seen: k.seen, from_file: k.source.from_file() })
-                        .collect(),
-                }),
+                Pick::Several(keys) => {
+                    let conflict = KeyConflict {
+                        address: address.clone(),
+                        candidates: keys
+                            .iter()
+                            .map(|k| Candidate { fingerprint: k.fingerprint.clone(), seen: k.seen, from_file: k.source.from_file() })
+                            .collect(),
+                    };
+                    if *address != own {
+                        attempt.conflicts.push(conflict);
+                        continue;
+                    }
+                    attempt.by_host = own_found(format, true);
+                    if attempt.by_host == OwnKey::NotFound {
+                        attempt.own_waits = Some(conflict);
+                    }
+                }
             }
         }
-        // (A message to the owner alone with no key of theirs to be had: as for any recipient without
-        // one, never a plan with nobody in it, CodeRabbit on #1116.)
-        if attempt.keys.is_empty() && attempt.lacking() == 0 && !attempt.by_host {
-            attempt.missing.push(own.clone());
+        // (A message to the owner alone with no key of theirs to be had, here or by the host: as for any
+        // recipient without one, never a plan with nobody in it, CodeRabbit on #1116.)
+        if attempt.keys.is_empty() && attempt.lacking() == 0 && attempt.by_host == OwnKey::NotFound {
+            attempt.by_host = own_found(format, false);
+            if attempt.by_host == OwnKey::NotFound {
+                attempt.missing.push(own.clone());
+            }
         }
         attempts.push(attempt);
     }
@@ -247,12 +292,20 @@ pub fn plan_with(
     // with fewest whose key is to be chosen; then the one with the fewest keys the owner never
     // vouched for; then the first.)
     let unvouched = |a: &Attempt| a.unverified.len().saturating_add(a.unconfirmed.len());
-    let at = attempts.iter().enumerate().min_by_key(|(i, a)| (a.missing.len(), a.conflicts.len(), unvouched(a), *i)).map(|(i, _)| i);
-    let Some(best) = at.map(|i| attempts.swap_remove(i)) else { return Will::Clear };
+    let at = attempts
+        .iter()
+        .enumerate()
+        .min_by_key(|(i, a)| (a.missing.len(), a.conflicts.len().saturating_add(usize::from(a.own_waits.is_some())), unvouched(a), *i))
+        .map(|(i, _)| i);
+    let Some(mut best) = at.map(|i| attempts.swap_remove(i)) else { return Will::Clear };
+    // (The owner's own is asked about with the others', and only when it is what is left to know.)
+    if best.missing.is_empty() {
+        best.conflicts.extend(best.own_waits.take());
+    }
     // A recipient with no key in one form and several in the other is not one with no key at all:
     // the conflict stops Send rather than the message going in the clear (review of #1116).
     if !asked
-        && best.lacking() > 0
+        && !best.missing.is_empty()
         && best.conflicts.is_empty()
         && let Some(other) = attempts.into_iter().find(|a| !a.conflicts.is_empty())
     {
@@ -277,6 +330,9 @@ pub fn plan_with(
     if let Some(why) = over {
         return Will::Refused(why);
     }
+    if best.by_host == OwnKey::LookingUp {
+        return Will::LookingUp;
+    }
     let blind = blind.iter().filter(|b| **b != own).cloned().collect();
     Will::Encrypted {
         to: Encryption { format: best.format, recipients: best.keys, own_address: own },
@@ -294,13 +350,15 @@ struct Attempt {
     conflicts: Vec<KeyConflict>,
     unverified: Vec<String>,
     unconfirmed: Vec<String>,
-    /// The host finds the owner's own key, where those kept for their address aren't their word.
-    by_host: bool,
+    /// The keys kept for the owner's own address that wait for their word, when the host finds none.
+    own_waits: Option<KeyConflict>,
+    /// Whether the host finds the owner's own key, where none kept for their address is their word.
+    by_host: OwnKey,
 }
 
 impl Attempt {
     fn lacking(&self) -> usize {
-        self.missing.len().saturating_add(self.conflicts.len())
+        self.missing.len().saturating_add(self.conflicts.len()).saturating_add(usize::from(self.own_waits.is_some()))
     }
 }
 
@@ -360,6 +418,14 @@ fn pick<'a>(mb: &'a Mailbox, address: &str, format: SignatureFormat, now: i64) -
     }
 }
 
+/// The key mail to `address` is encrypted to in `format`, when it is known.
+pub(crate) fn goes_to<'a>(mb: &'a Mailbox, address: &str, format: SignatureFormat, now: i64) -> Option<&'a PublicKey> {
+    match pick(mb, address, format, now) {
+        Pick::Key(k) => Some(k),
+        _ => None,
+    }
+}
+
 /// Whether mail may be encrypted to `k` at `now`, read from the key every time: an OpenPGP key's
 /// subkeys each have their own times, so no answer holds for another second (CodeRabbit on #1116;
 /// the window keeps its preview for the second, `crate::encryption` in the interface).
@@ -385,7 +451,7 @@ fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
     // out only when no value is given.)
     let on = match wanted {
         Some(on) => on,
-        None => !c.encrypt.unwrap_or_else(|| matches!(will_encrypt(s, c), Will::Encrypted { .. } | Will::Conflict { .. } | Will::Refused(_))),
+        None => !c.encrypt.unwrap_or_else(|| will_encrypt(s, c).holds_back()),
     };
     if on && account.as_ref().is_some_and(|a| !can_encrypt(a)) {
         return Err(fail(NOT_HERE));
@@ -485,10 +551,26 @@ pub fn kept_encrypted(m: &Message) -> bool {
 /// key and the random numbers; the engine has neither.
 pub trait Sealer: Send + Sync {
     /// The body of an Encrypted message (content fields and body, as a message is kept) of the MIME
-    /// entity `entity`, in `format`, to the owner's own key for `address`; why not, in words.
+    /// entity `entity`, in `format`, to the owner's own key for `address`; why not, in words, one that is
+    /// still being looked for too: never waits for it.
     fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String>;
     /// Whether it finds the owner's own key in `format` for `address`: one whose private half is theirs.
-    fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> bool;
+    /// Asked as a message is written, each second: never waits for it.
+    fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> OwnKey;
+}
+
+/// The forms an account's own key may be in: the one it signs with, else S/MIME, before the other.
+fn forms(account: &Account) -> [SignatureFormat; 2] {
+    match account.signing.key.as_ref().map(|k| k.format) {
+        Some(SignatureFormat::OpenPgp) => [SignatureFormat::OpenPgp, SignatureFormat::Smime],
+        _ => [SignatureFormat::Smime, SignatureFormat::OpenPgp],
+    }
+}
+
+/// Whether the host is still looking for `account`'s own key, in either form; asking has it look.
+pub fn looking_up(s: &Session, account: &Account) -> bool {
+    let address = account.email.trim().to_lowercase();
+    s.sealer.as_ref().is_some_and(|host| forms(account).map(|f| host.finds_own_key(f, &address, s.now())).contains(&OwnKey::LookingUp))
 }
 
 /// Why a draft kept Encrypted can't be opened to edit yet.
@@ -506,10 +588,8 @@ pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), String> {
         return Err("the draft is too large to keep Encrypted".into());
     }
     let address = account.email.trim().to_lowercase();
-    let first = account.signing.key.as_ref().map(|k| k.format).unwrap_or(SignatureFormat::Smime);
-    let second = if first == SignatureFormat::Smime { SignatureFormat::OpenPgp } else { SignatureFormat::Smime };
     let mut why = String::new();
-    for format in [first, second] {
+    for format in forms(account) {
         match sealer.seal(format, &address, &entity, s.now()) {
             Ok(body) => {
                 m.original = Some(mailcraft_model::Original::new(body).ok_or_else(|| "the draft is too large to keep Encrypted".to_string())?);
@@ -536,7 +616,7 @@ pub fn keeps_draft_here(s: &Session, c: &Compose) -> bool {
             // (A conflict between keys stops Send as Encrypt would: the draft stays here too; so
             // does one past a limit of what is Encrypted, every recipient keyed, CodeRabbit on #1116.)
             s.mailbox.account(c.account).or(s.mailbox.default_account()).is_some_and(|a| a.encryption.when_possible)
-                && matches!(will_encrypt(s, c), Will::Encrypted { .. } | Will::Conflict { .. } | Will::Refused(_))
+                && will_encrypt(s, c).holds_back()
         }
     }
 }
@@ -548,6 +628,9 @@ pub fn keeps_draft_here(s: &Session, c: &Compose) -> bool {
 /// is left without, and every path that sends refuses it
 /// ([`mailcraft_mime_model::encryption_missing`]): it is held, never sent in the clear. One the account's
 /// Encrypt when every recipient has a key governs goes as it is when it can't be.
+///
+/// One decided at Send is Encrypted in the form the owner was shown then, or not at all: when it can't be
+/// in that form any more it is held, and opening it and pressing Send shows what it would be now.
 pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
     if let Some(account) = mb.account(m.account) {
         // (Not a Bcc recipient who had theirs already: nothing more goes to them, so their key is
@@ -556,17 +639,20 @@ pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
         let visible = addresses_of(&[&m.to, &m.cc]);
         recipients.retain(|r| visible.contains(r) || !m.blind_sent.contains(r));
         let blind = m.blind_addresses();
-        m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now, &|_| true) {
+        let shown = m.encrypt_with.take().map(|to| to.format);
+        let own_found = |format, waits| if shown == Some(format) || (shown.is_none() && waits) { OwnKey::Found } else { OwnKey::NotFound };
+        m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now, shown, &own_found) {
             Will::Encrypted { to, .. } => Some(to),
             // Several keys for a recipient since it was queued: held for the owner to choose, never
             // sent in the clear, whatever governed it.
             // (Refused too: every recipient has a key but it is past what is Encrypted. Held,
             // never sent in the clear, CodeRabbit on #1116.)
-            Will::Conflict { .. } | Will::Refused(_) => {
-                m.encrypt = Some(true);
+            will => {
+                if will.holds_back() || shown.is_some() {
+                    m.encrypt = Some(true);
+                }
                 None
             }
-            _ => None,
         };
     }
     m
@@ -594,6 +680,7 @@ pub(crate) fn send_refused(will: &Will) -> Option<crate::CmdError> {
                 recipients = shown.join(", ")
             ))
         }
+        Will::LookingUp => Some(failed!("your own key is still being looked up: press Send again in a moment")),
         Will::Refused(why) => Some(fail(*why)),
         _ => None,
     }
