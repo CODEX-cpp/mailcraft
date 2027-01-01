@@ -44,30 +44,33 @@ fn says_the_same(a: &Message, b: &Message) -> bool {
     if a.partly_here() || b.partly_here() || a.attachments.len() != b.attachments.len() {
         return false;
     }
-    let file = |f: &Attachment, g: &Attachment| f.name == g.name && same(part(f.is_loaded(), &f.data, f.kept), part(g.is_loaded(), &g.data, g.kept));
-    same(text(a), text(b)) && same(html(a), html(b)) && a.attachments.iter().zip(&b.attachments).all(|(f, g)| file(f, g))
+    // (Its line ends are those of the program that wrote it, or of the way it came.)
+    let words = |a: &str, b: &str| a.trim().bytes().filter(|c| *c != b'\r').eq(b.trim().bytes().filter(|c| *c != b'\r'));
+    same(text(a), text(b), words)
+        && same(html(a), html(b), words)
+        && a.attachments.iter().zip(&b.attachments).all(|(f, g)| f.name == g.name && same(file(f), file(g), |f, g| f == g))
 }
 
-/// The bytes of a part when they are in memory, and the name of what is kept of it outside.
-type Part<'a> = (Option<&'a [u8]>, Option<ContentRef>);
+/// A part when it is in memory, and the name of what is kept of it outside.
+type Part<'a, T> = (Option<&'a T>, Option<ContentRef>);
 
-fn part(here: bool, bytes: &[u8], kept: Option<ContentRef>) -> Part<'_> {
-    (here.then_some(bytes), kept)
-}
-
-fn text(m: &Message) -> Part<'_> {
+fn text(m: &Message) -> Part<'_, str> {
     let kept = m.kept.as_deref().and_then(|k| k.text);
     // (Empty while it is kept outside.)
-    part(!m.body.text.is_empty() || kept.is_none(), m.body.text.trim().as_bytes(), kept)
+    (Some(m.body.text.as_str()).filter(|t| !t.is_empty() || kept.is_none()), kept)
 }
 
-fn html(m: &Message) -> Part<'_> {
-    (m.body.html.as_deref().map(|h| h.trim().as_bytes()), m.kept.as_deref().and_then(|k| k.html))
+fn html(m: &Message) -> Part<'_, str> {
+    (m.body.html.as_deref(), m.kept.as_deref().and_then(|k| k.html))
 }
 
-fn same(a: Part<'_>, b: Part<'_>) -> bool {
+fn file(f: &Attachment) -> Part<'_, [u8]> {
+    (f.is_loaded().then_some(f.data.as_slice()), f.kept)
+}
+
+fn same<T: ?Sized>(a: Part<'_, T>, b: Part<'_, T>, alike: impl Fn(&T, &T) -> bool) -> bool {
     match (a, b) {
-        ((Some(a), _), (Some(b), _)) => a == b,
+        ((Some(a), _), (Some(b), _)) => alike(a, b),
         ((_, Some(a)), (_, Some(b))) => a == b,
         ((None, None), (None, None)) => true,
         _ => false,

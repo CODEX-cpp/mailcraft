@@ -1980,15 +1980,15 @@ fn a_reply_to_a_message_filed_under_another_message_id_is_known() {
     };
     assert_ne!(rig.message(id).message_id, went, "the server's own, by which its copy is found");
     let reply = format!(
-        "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Another subject\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
+        "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Re: Its own id\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
          Message-ID: <back@example.org>\r\nIn-Reply-To: <{went}>\r\n\r\nYes.\r\n"
     );
     rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(1, "", reply));
     rig.sync();
-    let back = rig.titled("Another subject");
-    assert!(rig.s.conversation(id).contains(&back), "one conversation");
+    let back = rig.titled("Re: Its own id");
+    let together = rig.s.conversation(id).contains(&back);
     let settled = rig.s.mailbox.settle_follow_ups(now + 3 * 86_400);
-    assert_eq!((settled.cancelled, settled.raised), (vec![id], vec![]), "somebody replied");
+    assert_eq!((together, settled.cancelled, settled.raised), (true, vec![id], vec![]), "one conversation, and somebody replied");
     rig.s.run("mail.reply", &json!({"id": id})).unwrap();
     let references = rig.s.compose.as_ref().unwrap().references.clone();
     assert_eq!(references, [went, rig.message(id).message_id.clone()]);
