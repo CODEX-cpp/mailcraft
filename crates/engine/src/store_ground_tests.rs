@@ -176,6 +176,7 @@ fn a_folder_exchanged_between_two_removals_loses_nothing() {
                 is_kept_at(&path);
             }
             dav_raw::settle();
+            let has_file = path.exists();
             deep_copy(&dir, &theirs);
             let before = all_of(&theirs);
             let asked = Arc::new(AtomicUsize::new(0));
@@ -196,6 +197,7 @@ fn a_folder_exchanged_between_two_removals_loses_nothing() {
                 assert!(n > 0, "{name}: it never looks");
                 break;
             }
+            assert!(!has_file || aside.join("m.mailcraft").exists(), "{name}, at look {n}: its own file has lost its name");
             // (By what each is called in the folder: it has another name now.)
             let inside = |all: BTreeMap<PathBuf, Vec<u8>>, dir: &Path| -> BTreeMap<PathBuf, Vec<u8>> {
                 all.into_iter().map(|(f, bytes)| (f.strip_prefix(dir).unwrap().to_path_buf(), bytes)).collect()
@@ -222,5 +224,56 @@ fn a_folder_that_stays_is_tidied_as_before() {
         job(&path);
         dav_raw::settle();
         assert!(all_of(&t.0) != before, "{name}: it did nothing");
+    }
+}
+
+/// A change of encryption that fails takes back what it wrote, and nothing from a folder exchanged meanwhile, whose
+/// mailbox has the same form and a folder of the other one beside it: that may be the only copy of some mail.
+#[test]
+fn a_folder_exchanged_while_a_failed_change_is_undone_loses_nothing() {
+    for (on, after) in [true, false].into_iter().flat_map(|on| [0, 1, 4].map(|after| (on, after))) {
+        let why = format!("turned on: {on}, after {after}");
+        let t = Temp::in_memory(&format!("ground-failed-{on}-{after}"));
+        let (dir, theirs, aside) = (t.0.join("mail"), t.0.join("theirs"), t.0.join("mail (old)"));
+        fs::create_dir(&dir).unwrap();
+        let (path, key) = (dir.join("m.mailcraft"), Sealed::new());
+        save(&path, &secret_mailbox(6)).unwrap();
+        if !on {
+            key.encrypt(&path);
+        }
+        session_at(&path);
+        // The other: another mailbox of that form, with all that the change would have written, and more.
+        fs::create_dir(&theirs).unwrap();
+        fs::copy(&path, theirs.join("m.mailcraft")).unwrap();
+        let (from, to, back, mine) = (dir.clone(), theirs.clone(), aside.clone(), path.clone());
+        let before = Arc::new(Mutex::new(BTreeMap::new()));
+        let taken = before.clone();
+        convert::WHILE_REMOVING.set(Some((
+            after,
+            Box::new(move || {
+                let there = to.join("m.mailcraft");
+                let (content, documents) = if on { (seal::FOLDER, SEALED_DAV) } else { (PLAIN, PLAIN_DAV) };
+                deep_copy(&beside(&mine, content), &beside(&there, content));
+                fs::create_dir_all(beside(&there, documents).join("5")).unwrap();
+                fs::write(beside(&there, documents).join("5").join("a".repeat(64)), "theirs").unwrap();
+                fs::write(temp_beside(&there), "theirs").unwrap();
+                fs::write(beside(&there, convert::CONVERTING), "theirs\n").unwrap();
+                fs::rename(&from, back).unwrap();
+                assert!(link(&to, &from));
+                *taken.lock().unwrap() = all_of(&to);
+            }),
+        )));
+        // (It fails once everything is written, just before the switch.)
+        convert::FAIL_AT.set(6);
+        let done = if on {
+            convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default())
+        } else {
+            convert::decrypt(&path, &Default::default(), &ConvertProgress::default())
+        };
+        convert::FAIL_AT.set(0);
+        assert!(done.is_err() && convert::WHILE_REMOVING.take().is_none(), "{why}: {done:?}");
+        let (before, now) = (before.lock().unwrap().clone(), all_of(&theirs));
+        let lost: Vec<_> = before.iter().filter(|(f, bytes)| now.get(*f) != Some(bytes)).map(|(f, _)| f).collect();
+        assert!(lost.is_empty(), "{why}: {lost:?}");
     }
 }

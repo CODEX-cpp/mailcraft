@@ -771,7 +771,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   link leads to nothing. A name the owner gives to save to is followed as it is then.
   Whatever removes things beside a mailbox asks for its place again right before each file that goes, and
   before each folder it lists, and stops for good once that isn't the same or can't be told (`Ground`; a
-  change of encryption looks at the mailbox file itself, `Watch`). Not closed:
+  change of encryption, done or undone, looks at the mailbox file itself too, `Watch`). Not closed:
   - the instant between that look and the removal, which goes by name: a folder put there in it can lose
     the one file being removed, when it has a file of that very name (a name that is the hash of its
     content, a pack's number, or one MailCraft gives); where a folder goes whole, as that of a removed

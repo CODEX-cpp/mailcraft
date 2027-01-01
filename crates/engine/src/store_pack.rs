@@ -28,7 +28,7 @@
 //!   offset it is at: one moved, or taken from another pack, doesn't open. The lengths in a record
 //!   stay those of the block itself; on disk each takes [`seal::EXTRA`] bytes more.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -94,6 +94,9 @@ struct Known {
     current: Option<u32>,
     at: HashMap<Digest, Loc>,
     unsynced: bool,
+    /// Blocks no pack here is kept for: the file named them without a place when it was opened, or they were missing
+    /// from what it was copied from. (A pack doesn't say what is where in it, so without a place none is ever read.)
+    lost: HashSet<Digest>,
 }
 
 /// Per content folder, so that what reads a block ([`super::get`]) needs nothing but the folder; by its whole name,
@@ -124,7 +127,20 @@ pub(super) fn known_too(from: &[PathBuf], to: &[PathBuf]) {
 /// What a mailbox file just read says of the packs of `dir`: where its blocks are (`at`), the
 /// pack to append to, and whether an opening wrote into it unflushed.
 pub(super) fn install(dir: &Path, current: Option<u32>, at: HashMap<Digest, Loc>, unsynced: bool) {
-    lock(all_known()).insert(super::key_of(dir), Arc::new(Mutex::new(Known { current, at, unsynced })));
+    lock(all_known()).insert(super::key_of(dir), Arc::new(Mutex::new(Known { current, at, unsynced, lost: HashSet::new() })));
+}
+
+/// The blocks `hashes` are in no pack of `dir` that could be told ([`Known::lost`]).
+pub(super) fn are_lost(dir: &Path, hashes: impl IntoIterator<Item = Digest>) {
+    lock(&known_or_new(dir)).lost.extend(hashes);
+}
+
+/// Whether the block `hash` may be in a pack of `dir` though it isn't known in which.
+pub(super) fn may_be_in_one(dir: &Path, hash: &Digest) -> bool {
+    known(dir).is_none_or(|k| {
+        let k = lock(&k);
+        !k.at.contains_key(hash) && !k.lost.contains(hash)
+    })
 }
 
 /// What a mailbox file somebody else wrote since it was read here says of the packs of `dir`
@@ -483,7 +499,7 @@ impl Writer {
                             bytes
                         }
                         None => {
-                            self.unsure |= known.is_none();
+                            self.unsure |= may_be_in_one(&self.dir, &r.hash);
                             return Ok(None);
                         }
                     },
@@ -652,7 +668,8 @@ impl Writer {
         let mut k = lock(&known);
         if self.fresh {
             let old = k.current.filter(|n| Some(*n) != self.pack);
-            *k = Known { current: self.pack, at: placed, unsynced: false };
+            let lost = std::mem::take(&mut k.lost);
+            *k = Known { current: self.pack, at: placed, unsynced: false, lost };
             return (old, loose);
         }
         if self.synced_known {

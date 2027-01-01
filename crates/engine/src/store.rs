@@ -432,7 +432,9 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
                 copy_documents(from, to);
                 let (dir, folders) = (blob_dir(&resolve(to)), Folders::new());
                 let missing = content.iter().filter(|r| !present(&dir, r, &folders)).count();
-                missing.saturating_add(blocks.iter().filter(|r| !pack::holds(&dir, r) && !present(&dir, r, &folders)).count())
+                let blocks: Vec<&Ref> = blocks.iter().filter(|r| !pack::holds(&dir, r) && !present(&dir, r, &folders)).collect();
+                pack::are_lost(&dir, blocks.iter().map(|r| r.hash));
+                missing.saturating_add(blocks.len())
             }
             None => {
                 seal_as(None, to)?;
@@ -3621,6 +3623,8 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         Some(stash) => stash.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).install_stashed(at, named),
         None => pack::install(&dir, named, at, false),
     }
+    // (Named without a place, a block is a content file of its own, or nobody can tell any more where it is.)
+    pack::are_lost(&dir, parts.values().filter(|p| p.headers_at.is_none()).filter_map(|p| p.headers).map(|h| h.r.hash));
     let filled = fill(st, &dir, &mut mailbox, head, Some(&mut parts), launch);
     mailbox.version = 1;
     let fixed = mailbox.repair();
@@ -6699,10 +6703,10 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     let folders = Folders::new();
     let (placed, unplaced): (Vec<_>, Vec<_>) = unplaced.into_iter().map(|r| (pack::find(&dir, &r.hash), r)).partition(|(at, _)| at.is_some());
     packs.extend(placed.into_iter().filter_map(|(at, _)| at).map(|at| at.pack));
-    // Nor any while a block that is wanted is in none that is known, nor a file of its own: it may be in one of these.
-    // lean: a block that is lost for good keeps them all; a mark on such a message once that costs somebody room.
+    // Nor any while a block that is wanted is in none that is known, nor a file of its own, and that was not so when
+    // the file was opened: it may be in one of these. (One lost for good keeps none, `pack::are_lost`.)
     let stale: Vec<PathBuf> = pack::on_disk(&dir).into_iter().filter(|(n, _)| !packs.contains(n)).map(|(_, stale)| stale).collect();
-    if !stale.is_empty() && unplaced.iter().any(|(_, r)| !present(&dir, r, &folders)) {
+    if !stale.is_empty() && unplaced.iter().any(|(_, r)| pack::may_be_in_one(&dir, &r.hash) && !present(&dir, r, &folders)) {
         log::info!("{}: header lines that some message wants may be in a pack nothing names: the packs stay", path.display());
     } else {
         for stale in stale {

@@ -159,18 +159,15 @@ pub fn put_back(path: &Path, version: &str) -> io::Result<bool> {
         return Ok(false);
     }
     let ground = crate::store::Ground::of(path, path, path);
-    let elsewhere = || io::Error::other(crate::io::elsewhere_text().to_string());
+    // (Once, before both: stopped between them, no file would have the mailbox's name.)
+    if !ground.holds() {
+        return Err(io::Error::other(crate::io::elsewhere_text().to_string()));
+    }
     if fs::symlink_metadata(path).is_ok() {
         if fs::symlink_metadata(&after).is_ok() {
             return Err(io::Error::other("a newer file is kept already"));
         }
-        if !ground.holds() {
-            return Err(elsewhere());
-        }
         fs::rename(path, &after)?;
-    }
-    if !ground.holds() {
-        return Err(elsewhere());
     }
     if let Err(e) = fs::rename(&before, path) {
         let _ = fs::rename(&after, path);

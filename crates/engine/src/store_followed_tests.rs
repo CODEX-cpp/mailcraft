@@ -6,6 +6,7 @@
 use super::*;
 
 /// Every header line of the mailbox at `path`, read back from the disk.
+#[cfg(unix)]
 fn lines(path: &Path) -> Vec<(Id, Vec<(String, String)>)> {
     chosen_anew(path);
     clear_cache();
@@ -14,6 +15,7 @@ fn lines(path: &Path) -> Vec<(Id, Vec<(String, String)>)> {
     mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
 }
 
+#[cfg(unix)]
 fn lines_in(mb: &Mailbox) -> Vec<(Id, Vec<(String, String)>)> {
     mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
 }
@@ -51,29 +53,45 @@ fn header_lines_come_along_from_a_folder_found_away() {
     }
 }
 
-/// Moved, with a link left where it was, and saved and swept there, it has all its header lines too.
+/// Moved, with a link left where it was, or opened through a link that leads to its new place by then, and saved and
+/// swept there, it has all its header lines too.
 #[cfg(unix)]
 #[test]
 fn header_lines_stay_with_a_folder_that_moved() {
-    for sealed in [false, true] {
-        let t = Temp::new(&format!("followed-moved-{sealed}"));
-        let (path, mut s, mb) = with_lines(&t);
+    for (sealed, by_link) in [(false, false), (true, false), (false, true), (true, true)] {
+        let why = format!("encrypted: {sealed}, by a link: {by_link}");
+        let t = Temp::new(&format!("followed-moved-{sealed}-{by_link}"));
+        let (file, mut s, mb) = with_lines(&t);
         let key = Sealed::new();
         if sealed {
-            key.encrypt(&path);
+            key.encrypt(&file);
+        }
+        let (dir, now, by) = (t.0.join("mail"), t.0.join("moved"), t.0.join("by.mailcraft"));
+        let path = if by_link {
+            assert!(link(&file, &by));
+            chosen_anew(&file);
+            by.clone()
+        } else {
+            file
+        };
+        if sealed || by_link {
             s = session_at(&path);
         }
-        let (dir, now) = (t.0.join("mail"), t.0.join("moved"));
         fs::rename(&dir, &now).unwrap();
-        assert!(link(&now, &dir));
+        if by_link {
+            fs::remove_file(&by).unwrap();
+            assert!(link(&now.join("m.mailcraft"), &by));
+        } else {
+            assert!(link(&now, &dir));
+        }
         // Every message is written again, and none of their header lines is in memory.
         for m in s.mailbox.messages.values_mut() {
             let m = Arc::make_mut(m);
             m.read = !m.read;
         }
-        save(&path, &s.mailbox).unwrap();
+        save(&path, &s.mailbox).unwrap_or_else(|e| panic!("{why}: {e}"));
         sweep(&path, Duration::ZERO).unwrap();
-        assert!(lines(&path) == lines_in(&mb), "encrypted: {sealed}");
+        assert!(lines(&path) == lines_in(&mb), "{why}");
     }
 }
 
@@ -201,17 +219,75 @@ fn one_file_named_two_ways_is_one_mailbox() {
 #[cfg(unix)]
 #[test]
 fn a_note_that_cant_be_read_is_not_written_over() {
+    use std::os::unix::fs::PermissionsExt as _;
     let t = Temp::new("followed-note");
     let path = t.file();
     save(&path, &secret_mailbox(2)).unwrap();
-    let key = Sealed::new();
-    let (note, other) = (beside(&path, convert::NOTE), t.0.join("other name"));
-    fs::write(&note, "theirs\n").unwrap();
-    fs::hard_link(&note, &other).unwrap();
+    let (key, note) = (Sealed::new(), beside(&path, convert::NOTE));
+    fs::write(&note, "sealed\n").unwrap();
+    let may_read = |mode| fs::set_permissions(&note, fs::Permissions::from_mode(mode)).unwrap();
+    may_read(0o000);
+    if fs::read(&note).is_ok() {
+        let _ = writeln!(std::io::stderr(), "NOT TESTED: this user reads every file");
+        return;
+    }
     let done = convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default());
     assert!(matches!(&done, Err(Refused::Why(why)) if why == convert::NOTE_AWAY));
-    assert_eq!(fs::read_to_string(&note).unwrap(), "theirs\n");
+    assert!(convert::in_sealed_place(&path), "it may have been encrypted");
+    may_read(0o600);
+    assert_eq!(fs::read_to_string(&note).unwrap(), "sealed\n");
     assert_eq!(sealed_id(&path).unwrap(), None);
+}
+
+/// A backup by hard links gives the note a second name: it is read all the same, the owner isn't asked at every start,
+/// and a change leaves the backup's as it is.
+#[cfg(unix)]
+#[test]
+fn a_note_with_a_second_name_is_read() {
+    let t = Temp::new("followed-note-two");
+    let path = t.file();
+    save(&path, &secret_mailbox(2)).unwrap();
+    let (key, note, backup) = (Sealed::new(), beside(&path, convert::NOTE), t.0.join("backup"));
+    fs::write(&note, "plain\n").unwrap();
+    fs::hard_link(&note, &backup).unwrap();
+    fs::create_dir_all(beside(&path, seal::FOLDER).join("aa")).unwrap();
+    fs::write(beside(&path, seal::FOLDER).join("headers-1.pack"), "x").unwrap();
+    assert!(!convert::in_sealed_place(&path), "it says that it is to be in the clear");
+    fs::remove_dir_all(beside(&path, seal::FOLDER)).unwrap();
+    key.encrypt(&path);
+    assert!(fs::read_to_string(&note).unwrap().contains("sealed"));
+    assert_eq!(fs::read_to_string(&backup).unwrap(), "plain\n");
+}
+
+/// Header lines that are lost for good keep no pack: the lines of mail removed since would stay readable in it.
+#[test]
+fn header_lines_lost_for_good_keep_no_pack() {
+    let t = Temp::new("followed-lost");
+    let (path, mut s, _) = with_lines(&t);
+    let dir = blob_dir(&path);
+    let old = pack::on_disk(&dir);
+    pack::forget(&dir);
+    for m in s.mailbox.messages.values_mut() {
+        let m = Arc::make_mut(m);
+        m.read = !m.read;
+    }
+    save(&path, &s.mailbox).unwrap();
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(old.iter().all(|(_, file)| file.exists()), "in this run it may be known again");
+    // The next start: the file says of none of them where it is.
+    chosen_anew(&path);
+    *lock(&shared(&path).state) = State::default();
+    let opened = session_at(&path);
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(old.iter().all(|(_, file)| !file.exists()), "{old:?}");
+    drop(opened);
+    // A copy of a mailbox whose header lines were missing already.
+    let copy = t.0.join("copy.mailcraft");
+    save_new(Some(&path), &copy, &s.mailbox).unwrap();
+    let stray = blob_dir(&copy).join("headers-77.pack");
+    fs::write(&stray, "nobody's").unwrap();
+    sweep(&copy, Duration::ZERO).unwrap();
+    assert!(!stray.exists());
 }
 
 /// A file whose form can't be told is an error: no save writes over it as if there were none.
