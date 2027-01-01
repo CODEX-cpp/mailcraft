@@ -2155,6 +2155,12 @@ msgid "An Agent Is Asking"
 msgstr "აგენტი ითხოვს"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "თქვენი საფოსტო ყუთის ადრინდელი ასლი"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10337,6 +10343,18 @@ msgstr "ის ჩამოიტვირთა მანამ, სანა�
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "ის გაიგზავნა უფრო ძველი დაშიფვრით, რომელსაც არ შეუძლია გაარკვიოს, შეიცვალა თუ არა გზაში, ამიტომ მისი სურათები არასოდეს ჩამოიტვირთება."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "ის ამ საფოსტო ყუთში ელოდა, როცა MailCraft-მა გახსნა, ამიტომ არ გაიგზავნა. გახსენით მონახაზი და გაგზავნეთ"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "ის ამ საფოსტო ყუთში ელოდა, როცა MailCraft-მა გახსნა, ამიტომ არ გაიგზავნა. ხელახლა გაგზავნა მას აგზავნის"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11220,12 +11238,6 @@ msgstr "ნახვა…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "ნახეთ სერტიფიკატი, რომელსაც სერვერი ახლა აჩვენებს. სანამ გადაწყვეტთ, შესვლა არ ხდება."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "ცვლილებების ნახვა…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15388,6 +15400,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "მხოლოდ მაშინ, როცა MailCraft წინა პლანზე არ არის, და მხოლოდ თქვენი საკუთარი ანგარიშების „შემოსულებისთვის“."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "ამ კითხვაზე პასუხი მხოლოდ თქვენ შეგიძლიათ, ხელით ფანჯარაში"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19246,6 +19264,12 @@ msgid "Send a response?"
 msgstr "გაიგზავნოს პასუხი?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "ყველაფრის გაგზავნა"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21074,8 +21098,8 @@ msgstr "რაღაც ვერ გავიდა ან ისე არ მ
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "თქვენი საფოსტო ყუთის ფაილში სხვა რამემ ჩაწერა მას შემდეგ, რაც MailCraft-მა ის აქ ბოლოს შეინახა. რაც მასში ელოდება, არ იგზავნება და მისი წესები გამორთულია, სანამ არ ნახავთ."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "მას შემდეგ, რაც MailCraft-მა თქვენი საფოსტო ყუთის ფაილი აქ ბოლოს შეინახა, მასში სხვა რამემ ჩაწერა. რაც მასში ელოდება, არ გაიგზავნება, სანამ არ ნახავთ."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25924,11 +25948,29 @@ msgstr "ეს RSA სერტიფიკატია, რომელსა�
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "ეს RSA გასაღებია, რომელსაც MailCraft დამოუკიდებლად არ იყენებს: შეინახეთ ის GnuPG-ში, რომლის აგენტითაც MailCraft ხელს აწერს, და აქ ნუ შემოიტანთ."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "ეს თქვენი საფოსტო ყუთის ადრინდელი ასლია. რაც მასში ელოდება, შესაძლოა უკვე გაიგზავნა, და არ გაიგზავნება, სანამ არ ნახავთ."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "ეს თქვენი საფოსტო ყუთის ადრინდელი ასლია: MailCraft-მა ის მას შემდეგ შეინახა, ან სხვაგან შეინახა. ნაწილი შესაძლოა უკვე გაიგზავნა ან შესრულდა, და ხელახლა გაიგზავნებოდა. გაგზავნეთ მხოლოდ ის, რაც ჯერ კიდევ გასაგზავნია."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "ეს სხვისი შეხვედრა არ არის: წერილით მისი გაუქმება შეუძლებელია."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "ეს თქვენი საკუთარი ფოსტაა MailCraft-ის განახლებამდე. ამიერიდან MailCraft კითხულობს, სანამ გაგზავნის იმას, რაც ელოდება საფოსტო ყუთის ფაილში, რომელიც თავად არ შეუნახავს, და ეს სწორედ ის კითხვაა, ერთხელ. თუ ესენი გეცნობათ, გაგზავნეთ."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27723,6 +27765,12 @@ msgid "Waiting"
 msgstr "მოლოდინში"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "ელოდება განახლებამდელი დროიდან"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
@@ -27925,6 +27973,12 @@ msgstr "რა გააკეთოთ, როცა თქვენმა ო�
 #, fuzzy
 msgid "What to do next"
 msgstr "შემდეგი ნაბიჯი"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "რაც თქვენს საფოსტო ყუთში MailCraft-ის განახლებამდე ელოდა, არ გაიგზავნება, სანამ ერთხელ არ ნახავთ."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29708,7 +29762,7 @@ msgid "and"
 msgstr "და"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -36135,6 +36189,14 @@ msgid_plural "{n} more by mail aren't sent now: select fewer messages to see the
 msgstr[0] "კიდევ {n} წერილით მოთხოვნა ახლა არ გაიგზავნება: მის სანახავად მონიშნეთ ნაკლები წერილი."
 msgstr[1] "კიდევ {n} წერილით მოთხოვნა ახლა არ გაიგზავნება: მათ სანახავად მონიშნეთ ნაკლები წერილი."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "ფაილში კიდევ {n} ცვლილება აღემატებოდა იმას, რასაც MailCraft მაქსიმუმ ინახავს მოლოდინში, და არასოდეს გაიგზავნება."
+msgstr[1] "ფაილში კიდევ {n} ცვლილება აღემატებოდა იმას, რასაც MailCraft მაქსიმუმ ინახავს მოლოდინში, და არასოდეს გაიგზავნება."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -36978,6 +37040,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "ცვლილებების ნახვა…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "თქვენი საფოსტო ყუთის ფაილში სხვა რამემ ჩაწერა მას შემდეგ, რაც MailCraft-მა ის აქ ბოლოს შეინახა. რაც მასში ელოდება, არ იგზავნება და მისი წესები გამორთულია, სანამ არ ნახავთ."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"

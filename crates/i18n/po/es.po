@@ -2154,6 +2154,12 @@ msgid "An Agent Is Asking"
 msgstr "Un agente lo solicita"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "Una copia anterior de su buzón"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10323,6 +10329,18 @@ msgstr "Se descargó antes de que MailCraft conservara los bytes con los que lle
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Se envió con un cifrado antiguo que no puede saber si se modificó por el camino, por lo que sus imágenes nunca se descargan."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "Estaba esperando en este buzón cuando MailCraft lo abrió, así que no se envió. Abra el borrador y envíelo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "Estaba esperando en este buzón cuando MailCraft lo abrió, así que no se envió. Enviar de nuevo lo envía"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11206,12 +11224,6 @@ msgstr "Verlo…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Vea el certificado que muestra ahora el servidor. No se inicia sesión mientras usted decide."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "Ver los cambios…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15373,6 +15385,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Solo cuando MailCraft no es la ventana en primer plano, y solo para las Bandejas de entrada de sus propias cuentas."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "Solo usted puede responder a esta pregunta, a mano en la ventana"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19226,6 +19244,12 @@ msgid "Send a response?"
 msgstr "¿Enviar una respuesta?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "Enviar todo"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21049,8 +21073,8 @@ msgstr "Algo no llegó, o no llegó tal como se envió. Los pasos siguientes ind
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "Algo más escribió en su archivo de buzón desde que MailCraft lo guardó aquí por última vez. Lo que espera en él no se envía, y sus reglas están desactivadas, hasta que usted lo haya visto."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "Otra cosa escribió en su archivo de buzón desde que MailCraft lo guardó aquí por última vez. Lo que espera en él no se envía hasta que usted lo haya mirado."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25898,11 +25922,29 @@ msgstr "Este es un certificado RSA, que MailCraft no usa por sí mismo en este s
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "Esta es una clave RSA, que MailCraft no usa por sí misma: consérvela en GnuPG, cuyo agente usa MailCraft para firmar, y déjela fuera de aquí."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "Esta es una copia anterior de su buzón. Lo que espera en ella puede haberse enviado ya, y no se envía hasta que usted lo haya mirado."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "Esta es una copia anterior de su buzón: MailCraft lo ha guardado después, o lo guardó en otro lugar. Parte de esto puede haberse enviado o hecho ya, y se enviaría otra vez. Envíe solo lo que aún deba salir."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Esta reunión no es de otra persona: un mensaje no puede cancelarla."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "Este es su propio correo de antes de que se actualizara MailCraft. A partir de ahora MailCraft pregunta antes de enviar lo que espera en un archivo de buzón que no guardó él mismo, y esta es esa pregunta, una sola vez. Si reconoce estos elementos, envíelos."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27693,6 +27735,12 @@ msgid "Waiting"
 msgstr "En espera"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "En espera desde antes de la actualización"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Waiting for MailCraft's Google registration"
 msgstr "Esperando el registro de Google de MailCraft"
@@ -27894,6 +27942,12 @@ msgstr "Qué hacer cuando su organización tiene que aprobar MailCraft"
 #, fuzzy
 msgid "What to do next"
 msgstr "Qué hacer a continuación"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "Lo que esperaba en su buzón antes de que se actualizara MailCraft no se envía hasta que usted lo haya mirado una vez."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29674,7 +29728,7 @@ msgid "and"
 msgstr "y"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -36098,6 +36152,14 @@ msgid_plural "{n} more by mail aren't sent now: select fewer messages to see the
 msgstr[0] "{n} más por correo no se envía ahora: seleccione menos mensajes para verla."
 msgstr[1] "{n} más por correo no se envían ahora: seleccione menos mensajes para verlas."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "{n} cambio más del archivo superaba el máximo que MailCraft mantiene en espera, y nunca se envía."
+msgstr[1] "{n} cambios más del archivo superaban el máximo que MailCraft mantiene en espera, y nunca se envían."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -36938,6 +37000,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "Ver los cambios…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "Algo más escribió en su archivo de buzón desde que MailCraft lo guardó aquí por última vez. Lo que espera en él no se envía, y sus reglas están desactivadas, hasta que usted lo haya visto."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"

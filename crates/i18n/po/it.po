@@ -2152,6 +2152,12 @@ msgid "An Agent Is Asking"
 msgstr "Richiesta di un agente"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "Una copia precedente della cassetta postale"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10318,6 +10324,18 @@ msgstr "È stato scaricato prima che MailCraft conservasse i byte con cui è arr
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "È stato inviato con una crittografia più vecchia che non può stabilire se sia stato modificato durante il tragitto, quindi le sue immagini non vengono mai scaricate."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "Era in attesa in questa cassetta postale quando MailCraft l'ha aperta, quindi non è stato inviato. Apra la bozza e la invii"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "Era in attesa in questa cassetta postale quando MailCraft l'ha aperta, quindi non è stato inviato. Invia di nuovo lo invia"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11201,12 +11219,6 @@ msgstr "Guarda…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Esamina il certificato che il server presenta ora. Mentre decidi non viene effettuato alcun accesso."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "Guarda le modifiche…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15365,6 +15377,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Solo quando MailCraft non è la finestra in primo piano, e solo per le cartelle Posta in arrivo dei propri account."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "Solo Lei può rispondere a questa domanda, a mano nella finestra"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19210,6 +19228,12 @@ msgid "Send a response?"
 msgstr "Inviare una risposta?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "Invia tutto"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21031,8 +21055,8 @@ msgstr "Qualcosa non è andato a buon fine, o non è arrivato come era stato inv
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "Qualcos'altro ha scritto nel file della tua casella di posta dall'ultimo salvataggio di MailCraft qui. Ciò che vi attende non viene inviato, e le sue regole sono disattivate, finché non hai guardato."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "Qualcos'altro ha scritto nel file della cassetta postale da quando MailCraft l'ha salvato qui l'ultima volta. Ciò che vi è in attesa non viene inviato finché non ha guardato."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25875,11 +25899,29 @@ msgstr "Questo è un certificato RSA, che MailCraft non usa da solo su questo si
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "Questa è una chiave RSA, che MailCraft non usa da solo: conservala in GnuPG, il cui agente viene usato da MailCraft per firmare, e non importarla qui."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "Questa è una copia precedente della cassetta postale. Ciò che vi è in attesa potrebbe essere già stato inviato, e non viene inviato finché non ha guardato."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "Questa è una copia precedente della cassetta postale: MailCraft l'ha salvata in seguito, o l'ha salvata altrove. Una parte potrebbe essere già stata inviata o fatta, e verrebbe inviata di nuovo. Invii solo ciò che deve ancora partire."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Questa non è la riunione di un'altra persona: un messaggio non può annullarla."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "Questa è la Sua posta di prima dell'aggiornamento di MailCraft. D'ora in poi MailCraft chiede prima di inviare ciò che è in attesa in un file di cassetta postale che non ha salvato lui stesso, e questa è quella domanda, una sola volta. Se riconosce questi elementi, li invii."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27668,6 +27710,12 @@ msgid "Waiting"
 msgstr "In attesa"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "In attesa da prima dell'aggiornamento"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Waiting for MailCraft's Google registration"
 msgstr "In attesa della registrazione Google di MailCraft"
@@ -27869,6 +27917,12 @@ msgstr "Cosa fare quando l'organizzazione deve approvare MailCraft"
 #, fuzzy
 msgid "What to do next"
 msgstr "Cosa fare ora"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "Ciò che era in attesa nella cassetta postale prima dell'aggiornamento di MailCraft non viene inviato finché non l'ha guardato una volta."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29649,7 +29703,7 @@ msgid "and"
 msgstr "e"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -36073,6 +36127,14 @@ msgid_plural "{n} more by mail aren't sent now: select fewer messages to see the
 msgstr[0] "Un'altra ({n}) per posta non viene inviata ora: seleziona meno messaggi per vederla."
 msgstr[1] "Altre {n} per posta non vengono inviate ora: seleziona meno messaggi per vederle."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "{n} altra modifica nel file superava il massimo che MailCraft tiene in attesa, e non viene mai inviata."
+msgstr[1] "{n} altre modifiche nel file superavano il massimo che MailCraft tiene in attesa, e non vengono mai inviate."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -36913,6 +36975,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "Guarda le modifiche…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "Qualcos'altro ha scritto nel file della tua casella di posta dall'ultimo salvataggio di MailCraft qui. Ciò che vi attende non viene inviato, e le sue regole sono disattivate, finché non hai guardato."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"

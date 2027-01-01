@@ -2157,6 +2157,12 @@ msgid "An Agent Is Asking"
 msgstr "Un agent întreabă"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "O copie anterioară a cutiei poștale"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10355,6 +10361,18 @@ msgstr "A fost descărcat înainte ca MailCraft să păstreze octeții cu care a
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "A fost trimis cu o criptare mai veche, care nu poate spune dacă a fost modificat pe drum, deci imaginile sale nu sunt descărcate niciodată."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "Aștepta în această cutie poștală când MailCraft a deschis-o, așa că nu a fost trimis. Deschideți ciorna și trimiteți-o"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "Aștepta în această cutie poștală când MailCraft a deschis-o, așa că nu a fost trimis. Trimitere din nou îl trimite"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11239,12 +11257,6 @@ msgstr "Vedeți…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Uitați-vă la certificatul pe care îl arată acum serverul. Nu se face nicio conectare cât timp decideți."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "Vedeți modificările…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15411,6 +15423,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Doar cât timp MailCraft nu este fereastra din față și doar pentru dosarele Mesaje primite ale propriilor conturi."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "Numai dumneavoastră puteți răspunde la această întrebare, manual în fereastră"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19273,6 +19291,12 @@ msgid "Send a response?"
 msgstr "Trimiteți un răspuns?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "Trimite tot"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21103,8 +21127,8 @@ msgstr "Ceva nu a trecut sau nu a ajuns așa cum a fost trimis. Pașii de mai jo
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "Altceva a scris în fișierul cutiei dvs. poștale de când MailCraft l-a salvat ultima dată aici. Ce așteaptă în el nu se trimite, iar regulile lui sunt dezactivate, până când vă uitați."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "Altceva a scris în fișierul cutiei poștale de când MailCraft l-a salvat ultima dată aici. Ce așteaptă în el nu se trimite până nu v-ați uitat."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25978,11 +26002,29 @@ msgstr "Acesta este un certificat RSA, pe care MailCraft nu îl folosește singu
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "Aceasta este o cheie RSA, pe care MailCraft nu o folosește singur: păstrați-o în GnuPG, cu al cărui agent semnează MailCraft, și nu o adăugați aici."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "Aceasta este o copie anterioară a cutiei poștale. Ce așteaptă în ea poate că a fost deja trimis și nu se trimite până nu v-ați uitat."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "Aceasta este o copie anterioară a cutiei poștale: MailCraft a salvat-o de atunci sau a salvat-o în altă parte. O parte poate că a fost deja trimisă sau făcută și ar fi trimisă din nou. Trimiteți numai ce mai are de plecat."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Aceasta nu este întâlnirea altcuiva: un mesaj nu o poate anula."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "Acesta este propriul e-mail dinaintea actualizării MailCraft. De acum înainte MailCraft întreabă înainte să trimită ce așteaptă într-un fișier de cutie poștală pe care nu l-a salvat el însuși, iar aceasta este acea întrebare, o singură dată. Dacă recunoașteți aceste elemente, trimiteți-le."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27785,6 +27827,12 @@ msgid "Waiting"
 msgstr "În așteptare"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "În așteptare dinaintea actualizării"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
@@ -27987,6 +28035,12 @@ msgstr "Ce trebuie făcut când organizația dvs. trebuie să aprobe MailCraft"
 #, fuzzy
 msgid "What to do next"
 msgstr "Ce urmează"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "Ce aștepta în cutia poștală înainte de actualizarea MailCraft nu se trimite până nu v-ați uitat o dată."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29768,7 +29822,7 @@ msgid "and"
 msgstr "și"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -36314,6 +36368,15 @@ msgstr[0] "Încă {n} prin e-mail nu este trimisă acum: selectați mai puține 
 msgstr[1] "Încă {n} prin e-mail nu sunt trimise acum: selectați mai puține mesaje pentru a le vedea."
 msgstr[2] "Încă {n} de cereri prin e-mail nu sunt trimise acum: selectați mai puține mesaje pentru a le vedea."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "Încă {n} modificare din fișier depășea maximul pe care MailCraft îl ține în așteptare și nu se trimite niciodată."
+msgstr[1] "Încă {n} modificări din fișier depășeau maximul pe care MailCraft îl ține în așteptare și nu se trimit niciodată."
+msgstr[2] "Încă {n} de modificări din fișier depășeau maximul pe care MailCraft îl ține în așteptare și nu se trimit niciodată."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -37213,6 +37276,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "Vedeți modificările…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "Altceva a scris în fișierul cutiei dvs. poștale de când MailCraft l-a salvat ultima dată aici. Ce așteaptă în el nu se trimite, iar regulile lui sunt dezactivate, până când vă uitați."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"

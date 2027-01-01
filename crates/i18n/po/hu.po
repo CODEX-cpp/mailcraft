@@ -2156,6 +2156,12 @@ msgid "An Agent Is Asking"
 msgstr "Egy ügynök kérdezi"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "A postafiók egy korábbi másolata"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10318,6 +10324,18 @@ msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezés
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "Ebben a postafiókban várakozott, amikor a MailCraft megnyitotta, ezért nem lett elküldve. Nyissa meg a piszkozatot, és küldje el"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "Ebben a postafiókban várakozott, amikor a MailCraft megnyitotta, ezért nem lett elküldve. Az Újraküldés elküldi"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11201,12 +11219,6 @@ msgstr "Megnézem…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Nézd meg a tanúsítvány, amit a szerver mutat, semmi sincs aláírva, amíg te döntesz."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "Módosítások megtekintése…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15365,6 +15377,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Csak akkor, amikor a MailCraft ablaka nincs előtérben, és csak a saját fiókok Beérkezett üzenetek mappáihoz."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "Erre a kérdésre csak Ön válaszolhat, kézzel az ablakban"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19215,6 +19233,12 @@ msgid "Send a response?"
 msgstr "Küld választ?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "Az összes küldése"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21041,8 +21065,8 @@ msgstr "Valami nem ment át, vagy nem érkezett meg, ahogy elküldték. Az aláb
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "Valami más írt a postafiókfájljába, mióta a MailCraft itt utoljára mentette. Ami benne vár, nem megy el, és a szabályai ki vannak kapcsolva, amíg meg nem nézte."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "Valami más írt a postafiókfájlba, mióta a MailCraft itt utoljára mentette. Ami benne várakozik, addig nem megy el, amíg meg nem nézte."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25892,11 +25916,29 @@ msgstr "Ez egy RSA tanúsítvány, amelyet a MailCraft nem használ önmagában 
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "Ez egy RSA kulcs, amit MailCraft nem használ önmagában: tartsa GnuPG-ben, akinek az ügynöke MailCraft jelét adja, és hagyja ki innen."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "Ez a postafiók egy korábbi másolata. Ami benne várakozik, azt lehet, hogy már elküldték, és addig nem megy el, amíg meg nem nézte."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "Ez a postafiók egy korábbi másolata: a MailCraft azóta mentette, vagy máshová mentette. Ennek egy része már elküldött vagy elvégzett lehet, és újra elküldésre kerülne. Csak azt küldje el, aminek még mennie kell."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Ez nem valaki más találkozója, egy üzenet nem fújhatja le."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "Ez az Ön saját levelezése a MailCraft frissítése előttről. Mostantól a MailCraft megkérdezi, mielőtt elküldi, ami egy nem általa mentett postafiókfájlban várakozik, és ez az a kérdés, egyszer. Ha ismeri ezeket, küldje el őket."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27689,6 +27731,12 @@ msgid "Waiting"
 msgstr "Várás"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "A frissítés előtt óta várakozik"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
@@ -27891,6 +27939,12 @@ msgstr "Teendők, ha a szervezetnek jóvá kell hagynia a MailCraft használatá
 #, fuzzy
 msgid "What to do next"
 msgstr "Mi a következő lépés?"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "Ami a MailCraft frissítése előtt a postafiókjában várakozott, addig nem megy el, amíg egyszer meg nem nézte."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29668,7 +29722,7 @@ msgid "and"
 msgstr "valamint"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -36095,6 +36149,14 @@ msgid_plural "{n} more by mail aren't sent now: select fewer messages to see the
 msgstr[0] "További {n} levélben küldött kérés most nem megy el: jelöljön ki kevesebb üzenetet, hogy lássa."
 msgstr[1] "További {n} levélben küldött kérés most nem megy el: jelöljön ki kevesebb üzenetet, hogy lássa őket."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "A fájlban további {n} módosítás meghaladta a MailCraft által legfeljebb várakoztatott mennyiséget, és soha nem lesz elküldve."
+msgstr[1] "A fájlban további {n} módosítás meghaladta a MailCraft által legfeljebb várakoztatott mennyiséget, és soha nem lesz elküldve."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -36938,6 +37000,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "Módosítások megtekintése…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "Valami más írt a postafiókfájljába, mióta a MailCraft itt utoljára mentette. Ami benne vár, nem megy el, és a szabályai ki vannak kapcsolva, amíg meg nem nézte."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"

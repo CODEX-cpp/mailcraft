@@ -2152,6 +2152,12 @@ msgid "An Agent Is Asking"
 msgstr "에이전트가 요청 중"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "사서함의 이전 사본"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -10317,6 +10323,18 @@ msgstr "MailCraft가 받은 원본 바이트를 보관하기 전에 다운로드
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "전송 중 변경 여부를 알 수 없는 오래된 암호화 방식으로 전송되었으므로 그림을 다운로드하지 않습니다."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 초안을 열어 보내세요"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 다시 보내기를 누르면 보냅니다"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11199,12 +11217,6 @@ msgstr "살펴보기…"
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "지금 서버가 보여주는 인증서를 살펴보세요. 결정하는 동안에는 아무것도 로그인되지 않습니다."
-
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
-#, fuzzy
-msgid "Look at the changes…"
-msgstr "변경 내용 보기…"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15363,6 +15375,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "MailCraft 창이 앞에 있지 않고 자신의 계정의 받은 편지함에만 해당됩니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "이 질문에는 창에서 직접 손으로만 답할 수 있습니다"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -19215,6 +19233,12 @@ msgid "Send a response?"
 msgstr "응답을 보내시겠습니까?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "모두 보내기"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -21041,8 +21065,8 @@ msgstr "뭔가가 처리되지 않았거나 전송된 대로 도착하지 않았
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
-msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
-msgstr "MailCraft가 여기서 마지막으로 저장한 뒤 다른 무언가가 사서함 파일에 기록했습니다. 살펴볼 때까지 대기 중인 항목은 보내지지 않고 규칙은 꺼져 있습니다."
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "MailCraft가 여기에 마지막으로 저장한 후 다른 무언가가 사서함 파일에 기록했습니다. 그 안에서 대기 중인 항목은 확인할 때까지 보내지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -25868,11 +25892,29 @@ msgstr "이것은 MailCraft가 이 시스템에서 단독으로 사용하지 않
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "이는 MailCraft 자체적으로는 사용되지 않는 RSA 키입니다. 에이전트 MailCraft가 서명하는 GnuPG에 보관하고 여기서는 제외하세요."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "이것은 사서함의 이전 사본입니다. 그 안에서 대기 중인 항목은 이미 보냈을 수 있으며, 확인할 때까지 보내지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "이것은 사서함의 이전 사본입니다. MailCraft가 그 후에 저장했거나 다른 곳에 저장했습니다. 일부는 이미 보냈거나 처리되었을 수 있으며 다시 보내게 됩니다. 아직 보내야 할 것만 보내세요."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "이것은 다른 사람의 모임이 아닙니다. 메시지로 모임을 취소할 수는 없습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "이것은 MailCraft가 업데이트되기 전의 본인 메일입니다. 이제부터 MailCraft는 직접 저장하지 않은 사서함 파일에서 대기 중인 항목을 보내기 전에 묻습니다. 이것이 그 질문이며 한 번만 묻습니다. 아는 항목이면 보내세요."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27659,6 +27701,12 @@ msgid "Waiting"
 msgstr "대기 중"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "업데이트 전부터 대기 중"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
@@ -27861,6 +27909,12 @@ msgstr "조직에서 승인해야 할 때 해야 할 일 MailCraft"
 #, fuzzy
 msgid "What to do next"
 msgstr "다음에해야 할 일"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "MailCraft가 업데이트되기 전에 사서함에서 대기하던 항목은 한 번 확인할 때까지 보내지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -29645,7 +29699,7 @@ msgid "and"
 msgstr "그리고"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -35951,6 +36005,13 @@ msgid "{n} more by mail isn't sent now: select fewer messages to see it."
 msgid_plural "{n} more by mail aren't sent now: select fewer messages to see them."
 msgstr[0] "{n} 이제 더 많은 메일이 전송되지 않습니다. 더 적은 수의 메일을 선택하면 볼 수 있습니다."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "파일의 변경 내용 {n}개가 더 있었지만 MailCraft가 대기시키는 최대치를 넘어 보내지 않습니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -36738,6 +36799,14 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "Look at the changes…"
+#~ msgstr "변경 내용 보기…"
+
+#, fuzzy
+#~ msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent, and its rules are off, until you have looked."
+#~ msgstr "MailCraft가 여기서 마지막으로 저장한 뒤 다른 무언가가 사서함 파일에 기록했습니다. 살펴볼 때까지 대기 중인 항목은 보내지지 않고 규칙은 꺼져 있습니다."
 
 #, fuzzy
 #~ msgid "no change from a mailbox file waits"
