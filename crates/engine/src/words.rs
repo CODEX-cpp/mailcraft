@@ -1524,9 +1524,8 @@ impl Words {
         shared.total.store(0, Ordering::Relaxed);
         shared.building.store(true, Ordering::Relaxed);
         let work = move || {
-            build(&shared, &mailbox, of, open);
-            shared.building.store(false, Ordering::Relaxed);
-            shared.finished.fetch_add(1, Ordering::Relaxed);
+            let over = Over(shared);
+            build(&over.0, &mailbox, of, open);
         };
         match std::thread::Builder::new().name("word index".into()).spawn(work) {
             Ok(thread) => self.thread = Some(thread),
@@ -1768,6 +1767,16 @@ impl Words {
 /// in memory, as it finds any message the index hasn't got.
 pub fn on_disk(mb: &Mailbox, m: &Message) -> bool {
     !mb.account(m.account).is_some_and(mailcraft_model::Account::is_archive)
+}
+
+/// The background is done, however it ended: whoever waits for it waits no longer.
+struct Over(Arc<Shared>);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.building.store(false, Ordering::Relaxed);
+        self.0.finished.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 impl Drop for Words {

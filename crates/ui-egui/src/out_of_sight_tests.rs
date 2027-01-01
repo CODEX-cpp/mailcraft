@@ -404,12 +404,11 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// While the time runs the mailbox file isn't opened to ask whether the index can come back, which
-/// every frame did; once it is over it is, and an index that couldn't stays, for as long again
-/// (#3600 review).
+/// Whether the index can come back, for which the mailbox file is opened, is asked once the time is over:
+/// one that couldn't stays, and is asked about after as long again, not at the next frame (#3600 review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn in_sight_the_mailbox_file_is_asked_only_once_the_time_is_over() {
+fn in_sight_an_index_that_couldnt_come_back_stays_for_as_long_again() {
     let dir = std::env::temp_dir().join(format!("mailcraft-in-sight-asked-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -432,7 +431,7 @@ fn in_sight_the_mailbox_file_is_asked_only_once_the_time_is_over() {
     let quiet = UNSEARCHED * 1000.0;
     unsearched(&mut app, &ctx, 1_000.0);
     unsearched(&mut app, &ctx, 2_000.0);
-    assert_eq!(app.out_of_sight.waits_from(), Some(1_000.0), "the time runs, with nothing asked");
+    assert_eq!(app.out_of_sight.waits_from(), Some(1_000.0), "the time runs");
     unsearched(&mut app, &ctx, 2_000.0 + quiet);
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete, "it stays");
     assert_eq!(app.out_of_sight.waits_from(), Some(2_000.0 + quiet), "and is asked about after as long again");

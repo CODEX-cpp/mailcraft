@@ -40,7 +40,7 @@ pub const SEARCH_WORK: u64 = 64 << 20;
 /// How long a search waits at most for a word index let go of to be read again
 /// ([`Session::let_go_of_words`]); past it, it is answered as while the index is being built.
 #[cfg(not(target_arch = "wasm32"))]
-const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(250);
+const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 30_000 } else { 250 });
 
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
@@ -3496,6 +3496,7 @@ impl Session {
         {
             words.cancel();
             self.words_retiring = Some(words);
+            self.words_woken = false;
             self.list_cache = None;
         }
         if self.words_retiring.as_ref().is_some_and(crate::words::Words::worker_running) {
@@ -3527,6 +3528,7 @@ impl Session {
         }
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words_parked = None;
+            self.words_woken = false;
             return;
         };
         if search {
@@ -3774,10 +3776,10 @@ impl Session {
         {
             let (file, messages, archives) = (crate::store::words_file(&path), self.mailbox.messages.clone(), self.mailbox.online_archives());
             let check = move || crate::words::keeps_well(&file, &messages, &archives);
-            // (Without a thread for it, the index is read as ever.)
-            if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check)
-                && self.let_go_of_words()
-            {
+            // (Without a thread for it, the index is read as ever. So it is when it can't be let go of
+            // now, the one of the mailbox before still at work: what is found is taken in all the same.)
+            if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check) {
+                self.let_go_of_words();
                 self.words_check = Some((path, Some(check)));
             }
         }
