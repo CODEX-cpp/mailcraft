@@ -2735,7 +2735,7 @@ fn messages_text(s: &Session, ids: &[Id]) -> String {
 }
 
 /// `s` with control characters made spaces, in full.
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
@@ -4192,7 +4192,6 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .accounts
                 .iter()
                 .filter(|a| a.kind.has_server())
-                .take(10)
                 .map(|a| format!("{} ({})", plain(&a.email), crate::cmd::account::connects_text(a)))
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))

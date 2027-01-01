@@ -12,6 +12,52 @@ fn sample() -> Session {
     Session::new(crate::sample::mailbox(1_791_993_600, 0))
 }
 
+fn server_session(count: usize) -> Session {
+    let mut s = Session::empty();
+    for n in 0..count {
+        s.run("account.add", &json!({"email": format!("p{n}@example.org"), "incoming": {"host": format!("imap{n}.example.org"), "port": 993}}))
+            .unwrap();
+    }
+    s
+}
+
+#[test]
+fn an_agent_must_show_the_eleventh_server_before_confirming_a_mailbox() {
+    let s = server_session(11);
+    match check(&s, "ui.confirmServers", &json!({}), &[]) {
+        Verdict::Ask(_, question) => {
+            assert!(question.contains("imap10.example.org"), "the last server is missing: {question}");
+        }
+        verdict => panic!("expected a question naming all short servers, got {verdict:?}"),
+    }
+}
+
+#[test]
+fn an_agent_must_show_the_eleventh_server_before_opening_a_mailbox() {
+    let made = server_session(11);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&made.mailbox).unwrap());
+    let params = json!({"name": "made.mailcraft", "data": data});
+    match check(&Session::empty(), "file.open", &params, &[]) {
+        Verdict::Ask(_, question) => {
+            assert!(question.contains("imap10.example.org"), "the last server is missing: {question}");
+        }
+        verdict => panic!("expected a question naming all short servers, got {verdict:?}"),
+    }
+}
+
+#[test]
+fn an_agent_must_refuse_a_server_list_too_long_to_show() {
+    let made = server_session(25);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&made.mailbox).unwrap());
+    let questions = [
+        check(&made, "ui.confirmServers", &json!({}), &[]),
+        check(&Session::empty(), "file.open", &json!({"name": "made.mailcraft", "data": data}), &[]),
+    ];
+    for verdict in questions {
+        assert!(matches!(verdict, Verdict::Refuse(_)), "a question omitted servers: {verdict:?}");
+    }
+}
+
 fn folder_of(s: &Session, kind: FolderKind) -> Id {
     s.mailbox.folders.iter().find(|f| f.kind == kind).map(|f| f.id).unwrap()
 }
