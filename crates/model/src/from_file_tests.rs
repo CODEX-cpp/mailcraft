@@ -32,7 +32,7 @@ fn every_kind_of_waiting_change_is_held_and_let_go_of() {
     let mut mb = queued();
     let changes = (mb.event_changes.clone(), mb.contact_changes.clone());
     assert!(mb.held_from_file().is_empty(), "nothing until a file's mailbox is held");
-    assert_eq!(mb.hold_changes_from_file(true), 6);
+    assert_eq!(mb.hold_changes_from_file(true, CameFrom::Elsewhere), 6);
     let held = mb.held_from_file();
     let kinds: Vec<(HeldKind, bool)> = held.iter().map(|h| (h.kind, h.deletes())).collect();
     use HeldKind::*;
@@ -52,7 +52,7 @@ fn what_is_held_is_held_in_the_file_too() {
     let mut mb = queued();
     let before = serde_json::to_value(&mb).unwrap();
     assert!(before.get("from_file").is_none() && before.get("fromFile").is_none(), "a mailbox that holds nothing is written as before");
-    mb.hold_changes_from_file(true);
+    mb.hold_changes_from_file(true, CameFrom::Elsewhere);
     let again: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
     assert_eq!(again.held_from_file(), mb.held_from_file());
     assert_eq!(again.from_file, mb.from_file);

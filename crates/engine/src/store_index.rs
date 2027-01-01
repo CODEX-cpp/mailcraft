@@ -168,7 +168,7 @@ impl Trail {
         Trail(ring::digest::Context::new(&ring::digest::SHA256))
     }
 
-    fn took(&mut self, sum: &Fp) {
+    pub(super) fn took(&mut self, sum: &Fp) {
         self.0.update(sum);
     }
 

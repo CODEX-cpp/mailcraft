@@ -486,7 +486,9 @@ fn what_a_file_says_of_a_server_changes_nothing_there() {
             mailcraft_engine::cmd::from_file::hold(&mut s.mailbox, Default::default());
             run(&mut s, account, &mut |_, _, _| {});
             // (The owner's yes, when there is anything to say it to.)
-            let _ = s.run("sync.sendHeldChanges", &json!({}));
+            if let Ok(shown) = s.run("sync.sendHeldChanges", &json!({"show": true})) {
+                s.run("sync.sendHeldChanges", &json!({"seen": shown["seen"]})).unwrap();
+            }
         }
         for _ in 0..3 {
             run(&mut s, account, &mut |_, _, _| {});

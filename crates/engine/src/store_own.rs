@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Which mailbox files this installation wrote last: whose word a file is when it is opened
-//! ([`super::Opened::written_here`]). Of each mailbox it saves it keeps, in its own settings and
-//! never in the file, what the file's last saves came to ([`Trail`]): a file that comes to one of
-//! them holds nobody else's word, wherever it lies now and however it is opened. Any other was
-//! written by somebody else, by another computer or by a version before this.
+//! ([`super::Opened::word`]). Of each mailbox it saves it keeps, in its own settings and never in
+//! the file, what the file's last saves came to ([`Trail`]). A file that comes to the newest of them,
+//! where it was saved, is as this installation left it. One that comes to an earlier one, or lies
+//! elsewhere, is an earlier state or a copy of the mailbox: what waits in it may have been done since.
+//! Any other was written by somebody else, by another computer or by a version before this.
 //!
-//! Each save is noted before it is written, beside the one before it: whichever of them a crash
-//! leaves, the file is known. A note that can't be written is no reason not to save: the owner is
-//! asked about the file when it is next opened.
+//! Each save is noted before it is written, beside the one that is there, and as the only one once it
+//! is: whichever of them a crash or a failed write leaves, the file is known. A note that can't be
+//! written is no reason not to save: the owner is asked about the file when it is next opened.
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use mailcraft_model::Mailbox;
+use mailcraft_model::{CameFrom, Mailbox};
 
 use super::index::Trail;
 use super::{AtomicFile, Digest, create_private_dir_all};
@@ -23,8 +24,13 @@ use crate::cmd::from_file::Known;
 /// The notes' folder in the settings folder, a file for each mailbox.
 const FOLDER: &str = "saved-mailboxes";
 
-/// The last saves kept of a mailbox: a copy made a few changes ago is still known.
-const SAVES: usize = 32;
+/// The earlier saves kept of a mailbox, by which an earlier state of it is told from a file somebody
+/// else wrote: both are asked about.
+const SAVES: usize = 8;
+
+/// The saves that may be the one in the file, kept of a mailbox: the last one known to be there and
+/// those begun since that weren't seen to end.
+const BEGUN: usize = 8;
 
 /// The most mailboxes there are notes of; the one saved longest ago goes first.
 const MAILBOXES: usize = 200;
@@ -35,6 +41,8 @@ const STARTED: &str = "started";
 /// Before the digest of what sorts the owner's mail ([`sorting`]), and of what the owner let go to
 /// each account's servers ([`answers`]), in a note.
 const RULES: &str = "rules ";
+/// Before a save that may be the one in the file.
+const NOW: &str = "now ";
 const ANSWERS: &str = "answers ";
 
 static SETTINGS: OnceLock<PathBuf> = OnceLock::new();
@@ -51,8 +59,8 @@ pub fn note_saves_in(settings: &Path) {
     let _ = SETTINGS.set(settings.join(FOLDER));
 }
 
-/// Whether this is the window's first start since saves are noted, said once: the mailbox it starts
-/// with was last written by a version that noted nothing. Not when that can't be kept.
+/// Whether the window starts with its own mailbox for the first time since saves are noted, said once:
+/// a version that noted nothing wrote it last. Not when that can't be kept.
 pub fn first_start() -> bool {
     let Some(dir) = folder() else { return false };
     create_private_dir_all(&dir).is_ok() && super::create_private(&dir.join(STARTED)).is_ok()
@@ -129,34 +137,91 @@ fn answers(mailbox: &Mailbox) -> Option<String> {
     Some(Digest::of(&serde_json::to_vec(&all).ok()?).hex())
 }
 
-/// Notes that the file at `path` is about to say `trail`, with `mailbox` in it (`None`: what it
-/// said before, in another form).
-pub(super) fn note(path: &Path, trail: &Trail, mailbox: Option<&Mailbox>) {
-    let Some(note) = note_of(path) else { return };
-    let now = trail.end();
-    let (mut known, mut saves): (Vec<String>, Vec<String>) = lines(&note).into_iter().partition(|l| l.contains(' '));
-    for (what, says) in [(RULES, mailbox.and_then(sorting)), (ANSWERS, mailbox.and_then(answers))] {
-        if let Some(says) = says {
-            known.retain(|l| !l.starts_with(what));
-            known.push(format!("{what}{says}"));
+/// A mailbox's note, as it is kept: a line each.
+#[derive(Default)]
+struct Note {
+    /// What sorts mail and what was answered ([`RULES`], [`ANSWERS`]), as last saved.
+    says: Vec<String>,
+    /// The saves before, the newest last.
+    earlier: Vec<String>,
+    /// The saves that may be the one in the file, the newest last ([`BEGUN`]).
+    now: Vec<String>,
+}
+
+impl Note {
+    fn read(note: &Path) -> Note {
+        let mut read = Note::default();
+        for line in lines(note) {
+            match line.strip_prefix(NOW) {
+                Some(save) => read.now.push(save.to_string()),
+                None if line.contains(' ') => read.says.push(line),
+                None => read.earlier.push(line),
+            }
         }
+        read
     }
-    saves.retain(|l| *l != now);
-    saves.push(now);
-    let over = saves.len().saturating_sub(SAVES);
-    let text: String = known.iter().take(2).chain(saves.iter().skip(over)).map(|l| format!("{l}\n")).collect();
-    let written = note.parent().map_or(Ok(()), create_private_dir_all).and_then(|()| {
+
+    fn write(&self, note: &Path) -> std::io::Result<()> {
+        note.parent().map_or(Ok(()), create_private_dir_all)?;
         let new = !note.exists();
-        let mut file = AtomicFile::create(&note)?;
+        let earlier = self.earlier.iter().skip(self.earlier.len().saturating_sub(SAVES));
+        let now = self.now.iter().map(|save| format!("{NOW}{save}"));
+        let text: String = self.says.iter().take(2).chain(earlier).cloned().chain(now).map(|l| l + "\n").collect();
+        let mut file = AtomicFile::create(note)?;
         file.write_all(text.as_bytes())?;
         file.commit()?;
         if new {
-            forget_the_oldest(&note);
+            forget_the_oldest(note);
         }
         Ok(())
-    });
-    if let Err(e) = written {
+    }
+
+    /// `save` is the one in the file: every other is an earlier one.
+    fn settle(&mut self, save: &str) {
+        self.earlier.append(&mut self.now);
+        self.earlier.retain(|l| l != save);
+        self.now.push(save.to_string());
+    }
+}
+
+/// Notes that the file at `path` is about to say `trail`, with `mailbox` in it (`None`: what it
+/// said before, in another form). [`written`] says when it does.
+pub(super) fn note(path: &Path, trail: &Trail, mailbox: Option<&Mailbox>) {
+    let Some(at) = note_of(path) else { return };
+    let (mut note, save) = (Note::read(&at), trail.end());
+    for (what, says) in [(RULES, mailbox.and_then(sorting)), (ANSWERS, mailbox.and_then(answers))] {
+        if let Some(says) = says {
+            note.says.retain(|l| !l.starts_with(what));
+            note.says.push(format!("{what}{says}"));
+        }
+    }
+    note.earlier.retain(|l| *l != save);
+    if !note.now.contains(&save) {
+        // (Never the first, which was seen to be there.)
+        if note.now.len() >= BEGUN {
+            note.earlier.push(note.now.remove(1));
+        }
+        note.now.push(save);
+    }
+    if let Err(e) = note.write(&at) {
         log::warn!("the save of the mailbox couldn't be noted ({e}): what waits in it is asked about when it is next opened");
+        // (What it says of the saves before would hold for a file put back later.)
+        let _ = std::fs::remove_file(&at);
+    }
+}
+
+/// The file at `path` says `trail` now, which was noted ([`note`]): what it said before is an earlier
+/// state of the mailbox from here on.
+pub(super) fn written(path: &Path, trail: &Trail) {
+    let Some(at) = note_of(path) else { return };
+    let (mut note, save) = (Note::read(&at), trail.end());
+    if !note.now.contains(&save) || note.now.len() == 1 {
+        return;
+    }
+    note.settle(&save);
+    if let Err(e) = note.write(&at) {
+        log::warn!("the save of the mailbox couldn't be noted as done ({e})");
+        let _ = std::fs::remove_file(&at);
     }
 }
 
@@ -181,20 +246,47 @@ fn forget_the_oldest(but: &Path) {
     }
 }
 
-/// Whether what the file at `path` says, `trail`, is what this installation last saved, there or
-/// elsewhere (a file that was moved or copied).
-pub(super) fn wrote(path: &Path, trail: &Trail) -> bool {
-    let Some(note) = note_of(path) else { return false };
-    let now = trail.end();
-    let says = |note: &Path| lines(note).contains(&now);
-    says(&note) || notes(&note).iter().any(|(_, other)| says(other))
+/// Whose word a mailbox file is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Word {
+    /// As this installation last saved it there.
+    Own,
+    /// As it once saved it, there or elsewhere, and noted here: an earlier state of a mailbox of its
+    /// own, or a copy.
+    Earlier(PathBuf),
+    /// Somebody else's: another program, another computer, a version that noted nothing.
+    #[default]
+    Other,
 }
 
-/// What of `mailbox`, which something else wrote last, is as this installation last saved it at
-/// `path` all the same, so that it didn't come with the file there now.
-pub fn known(path: &Path, mailbox: &Mailbox) -> Known {
-    let Some(note) = note_of(path) else { return Known::default() };
-    let noted = lines(&note);
+/// Whose word the file at `path` is, which says `trail`.
+pub(super) fn word(path: &Path, trail: &Trail) -> Word {
+    let Some(at) = note_of(path) else { return Word::Other };
+    let (mut note, save) = (Note::read(&at), trail.end());
+    if note.now.contains(&save) {
+        // (Of several that may be there this is the one: another of them, put there later, is earlier.)
+        if note.now.len() > 1 {
+            note.settle(&save);
+            let _ = note.write(&at);
+        }
+        return Word::Own;
+    }
+    let says = |note: &Note| note.now.contains(&save) || note.earlier.contains(&save);
+    if says(&note) {
+        return Word::Earlier(at);
+    }
+    notes(&at).into_iter().map(|(_, other)| other).find(|other| says(&Note::read(other))).map_or(Word::Other, Word::Earlier)
+}
+
+/// What is known of `mailbox`, opened from `path`, whose `word` isn't this installation's last: that
+/// it is an earlier state of its own, and what of it is as last saved here all the same, so that it
+/// didn't come with the file there now.
+pub fn known(path: &Path, word: &Word, mailbox: &Mailbox) -> Known {
+    let (at, why) = match word {
+        Word::Earlier(at) => (Some(at.clone()), CameFrom::Earlier),
+        Word::Own | Word::Other => (note_of(path), CameFrom::Elsewhere),
+    };
+    let noted = at.map(|at| Note::read(&at).says).unwrap_or_default();
     let is = |what: &str, says: Option<String>| says.is_some_and(|says| noted.contains(&format!("{what}{says}")));
-    Known { rules: is(RULES, sorting(mailbox)), answers: is(ANSWERS, answers(mailbox)) }
+    Known { rules: is(RULES, sorting(mailbox)), answers: is(ANSWERS, answers(mailbox)), why }
 }

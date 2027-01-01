@@ -2264,7 +2264,7 @@ fn an_answer_that_came_with_a_mailbox_file_waits_for_the_owner() {
         let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
         sends(&mut s, account, true);
         accept(&mut s, "Review");
-        s.mailbox.hold_changes_from_file(true);
+        s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
         // (Whether changes go to the server is asked again too: a question of its own, whose yes ends
         // no answer that still waits for the owner.)
         s.mailbox.take_back_answers();
@@ -2273,7 +2273,7 @@ fn an_answer_that_came_with_a_mailbox_file_waits_for_the_owner() {
         assert!(ask(&mut s, account).answers.is_empty(), "held");
         let held = s.mailbox.held_from_file();
         assert_eq!((held.len(), held[0].to.is_empty()), (1, false), "and says who is written to");
-        run(&mut s, "sync.sendHeldChanges", json!({"discard": discard}));
+        crate::cmd::from_file::tests::yes(&mut s, "sync.sendHeldChanges", json!({"discard": discard})).unwrap();
         assert_eq!(ask(&mut s, account).answers.len(), usize::from(!discard));
     }
 }

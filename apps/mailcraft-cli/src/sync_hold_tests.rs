@@ -69,7 +69,7 @@ fn sync_refuses_what_came_with_a_file_unless_it_is_said_to_be_ones_own() {
     // (Held in the window before, it waits on and is no reason to refuse the rest.)
     write(|s, a| {
         s.mailbox.queued.push(mailcraft_model::Queued::DeleteMessage { account: a, id: "m".into(), kept: None });
-        s.mailbox.hold_changes_from_file(true);
+        s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     });
     assert!(refused().is_ok() && super::open(path).unwrap().mailbox.from_file.mail);
     write(|s, _| s.mailbox.junk.blocked.push("bo@example.org".into()));

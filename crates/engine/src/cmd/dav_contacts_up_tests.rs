@@ -2174,10 +2174,10 @@ fn a_change_that_came_with_a_mailbox_file_waits_for_the_owner() {
     let ada = d.s.mailbox.contacts.values().next().unwrap().id;
     d.s.run("people.edit", &json!({"id": ada, "notes": "New"})).unwrap();
     assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 1);
-    d.s.mailbox.hold_changes_from_file(true);
+    d.s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 0);
     assert!(d.send(Wire::Fine).is_empty());
     assert_eq!(d.s.mailbox.contact_changes.len(), 1, "not dropped");
-    d.s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    crate::cmd::from_file::tests::yes(&mut d.s, "sync.sendHeldChanges", json!({})).unwrap();
     assert_eq!(d.send(Wire::Fine), [DavWriteKind::Change]);
 }

@@ -160,11 +160,7 @@ fn open(path: &str) -> Result<Session, String> {
 fn open_as(path: &str, mine: bool) -> Result<(Session, Came), String> {
     unlock(std::path::Path::new(path))?;
     let mut opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
-    let mut came = Came::default();
-    if !opened.written_here && !mine {
-        let known = mailcraft_engine::store::own::known(std::path::Path::new(path), &opened.mailbox);
-        came = mailcraft_engine::cmd::from_file::hold(&mut opened.mailbox, known);
-    }
+    let came = if mine { Came::default() } else { opened.hold(std::path::Path::new(path)) };
     // Whatever of it couldn't be read: damaged saves left out, missing content.
     if let Some(notice) = opened.notice() {
         eprintln!("warning: {path}: {notice}");
@@ -460,7 +456,7 @@ fn refuse_what_came_with(came: Came) -> Result<(), String> {
     }
     let rules = if came.rules { ", and rules or Safe and Blocked Senders that sort arriving mail" } else { "" };
     Err(format!(
-        "sync: this mailbox was last written somewhere else, and has {} message(s) waiting to be sent and {} change(s) waiting for its server{rules}. \
+        "sync: this mailbox was last written somewhere else, or is an earlier copy of one saved here, and has {} message(s) waiting to be sent and {} change(s) waiting for its server{rules}. \
          If all of it is yours, run this again with --mine; if the file came from somebody else, open it in MailCraft to see what it holds",
         came.mail, came.changes
     ))

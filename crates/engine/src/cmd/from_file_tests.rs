@@ -179,6 +179,12 @@ fn ways_to_change() -> Vec<(&'static str, &'static [AccountKind], Writes)> {
     ]
 }
 
+/// The owner's yes `id` to what it shows now.
+pub(crate) fn yes(s: &mut Session, id: &str, mut params: serde_json::Value) -> crate::CmdResult {
+    params["seen"] = s.run(id, &json!({"show": true}))?["seen"].clone();
+    s.run(id, &params)
+}
+
 /// Whatever a mailbox file says of its mail that would change a server's, or the owner's mail by
 /// itself, waits until the owner has seen it, for each kind of account; then all of it goes, or
 /// none of it ever does.
@@ -191,7 +197,7 @@ fn every_change_of_a_files_mail_waits_for_the_owner() {
             write(&mut s.mailbox, account, id);
             let all = mail_going(&s, account);
             assert!(all > 0, "{way}, {kind:?}: a run would take it");
-            s.mailbox.hold_changes_from_file(true);
+            s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
             assert_eq!(mail_going(&s, account), 0, "{way}, {kind:?}: held");
             let listed = s.mailbox.held_from_file();
             assert!(!listed.is_empty(), "{way}, {kind:?}: the owner is shown it");
@@ -200,13 +206,13 @@ fn every_change_of_a_files_mail_waits_for_the_owner() {
             assert!(again.from_file.mail, "{way}, {kind:?}");
             // The owner's no: nothing of it goes, now or later, and nothing waits any more.
             let mut no = Session::at(s.mailbox.clone(), NOW, 0);
-            let answer = no.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+            let answer = yes(&mut no, "sync.sendHeldChanges", json!({"discard": true})).unwrap();
             assert_eq!(answer["discarded"].as_u64(), Some(listed.len() as u64), "{way}, {kind:?}");
             assert_eq!((mail_going(&no, account), no.mailbox.held_from_file().len()), (0, 0), "{way}, {kind:?}: discarded");
             assert_eq!(no.mailbox.count_changes_from_file(), 0, "{way}, {kind:?}: nor found anew at the next opening");
             assert!(!no.can_undo(), "{way}, {kind:?}");
             // The owner's yes.
-            s.run("sync.sendHeldChanges", &json!({})).unwrap();
+            yes(&mut s, "sync.sendHeldChanges", json!({})).unwrap();
             assert_eq!(mail_going(&s, account), all, "{way}, {kind:?}: sent after the yes");
         }
     }
@@ -266,13 +272,13 @@ fn no_switch_to_graph_while_changes_of_a_file_wait() {
     s.mailbox.account_mut(account).unwrap().oauth = Some(sign_in);
     assert!(s.mailbox.account(account).unwrap().on_imap_with_microsoft());
     s.mailbox.message_mut(id).unwrap().read = true;
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     for answer in ["switch", "switchWithout"] {
         let why = s.run("account.graphSwitch", &json!({"account": account, "answer": answer})).unwrap_err();
         assert!(why.to_string().contains("still wait for you"), "{why}");
         assert_eq!(s.mailbox.account(account).unwrap().graph_switch, mailcraft_model::GraphSwitch::NotAsked);
     }
-    s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    yes(&mut s, "sync.sendHeldChanges", json!({})).unwrap();
     let asked = s.run("account.graphSwitch", &json!({"account": account, "answer": "switch"})).unwrap();
     assert_eq!(asked["waiting"], 1, "the change goes first, as ever");
 }
@@ -294,8 +300,8 @@ fn a_files_rule_without_a_baseline_and_its_own_to_do_follow_the_server() {
     let twin = s.mailbox.add_task(Task { categories: vec!["Theirs".into()], ..twin });
     // (As when a file is read: every id it has is one given out.)
     s.mailbox.repair();
-    s.mailbox.hold_changes_from_file(true);
-    s.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    yes(&mut s, "sync.sendHeldChanges", json!({"discard": true})).unwrap();
     let theirs = mailcraft_model::remote_rules::RemoteRule {
         id: "owners".into(),
         name: "Warnings".into(),
@@ -332,14 +338,14 @@ fn a_yes_is_to_what_each_change_said() {
     ];
     for (what, edit) in edits {
         let (mut s, _) = file();
-        s.mailbox.hold_changes_from_file(true);
+        s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
         let seen = crate::cmd::from_file::shown_as(&s);
         edit(&mut s.mailbox);
         assert!(s.run("sync.sendHeldChanges", &json!({"seen": seen})).is_err(), "{what}");
     }
     let (mut s, _) = file();
     s.mailbox.junk.blocked.push("bo@example.org".into());
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     let seen = crate::cmd::from_file::rules_shown_as(&s);
     s.mailbox.junk.safe.push("mallory@example.org".into());
     assert!(s.run("sync.useFileRules", &json!({"seen": seen})).is_err());
@@ -357,7 +363,7 @@ fn a_held_change_says_what_it_does() {
     }
     let answer = &mut s.mailbox.event_changes[1];
     (answer.kind, answer.response, answer.comment) = (EventChangeKind::Respond, Response::Declined, "No.".into());
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     let held = s.mailbox.held_from_file();
     let acts = |kind, id| held.iter().find(|h| h.kind == kind && h.id == id).unwrap();
     assert_eq!(acts(HeldKind::Rule, 9_100).acts, [HeldAct::TurnOff]);
@@ -376,7 +382,7 @@ fn a_held_change_says_what_it_does() {
 fn a_yes_is_to_what_was_shown() {
     let (mut s, account, id) = in_step(AccountKind::Microsoft);
     s.mailbox.message_mut(id).unwrap().read = true;
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     let seen = crate::cmd::from_file::shown_as(&s);
     s.mailbox.queued.push(Queued::DeleteMessage { account, id: "m-2".into(), kept: None });
     assert!(s.run("sync.sendHeldChanges", &json!({"seen": seen})).is_err());
@@ -391,8 +397,8 @@ fn a_yes_is_to_what_was_shown() {
 #[test]
 fn discarded_changes_put_back_what_the_servers_have() {
     let (mut s, account) = file();
-    assert_eq!(s.mailbox.hold_changes_from_file(true), 9);
-    s.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+    assert_eq!(s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere), 9);
+    yes(&mut s, "sync.sendHeldChanges", json!({"discard": true})).unwrap();
     assert_eq!(going(&s, account), [0; 4]);
     assert_eq!(s.mailbox.count_changes_from_file(), 0);
     let mb = &s.mailbox;
@@ -430,14 +436,14 @@ fn a_files_rules_leave_arriving_mail_alone() {
     let clock = |s: &Session| s.rule_clock();
     let (mut s, id) = world();
     assert!(s.mailbox.sorts_mail());
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     assert!(s.mailbox.from_file.rules_off);
     assert!(s.mailbox.run_rules_due(id, &clock(&s)).is_empty());
     assert!(!s.mailbox.sort_junk(id));
     // (A yes to what waits for the servers is none to them.)
     s.mailbox.send_changes_from_file();
     assert!(s.mailbox.from_file.rules_off);
-    s.run("sync.useFileRules", &json!({})).unwrap();
+    yes(&mut s, "sync.useFileRules", json!({})).unwrap();
     assert!(!s.mailbox.from_file.rules_off && !s.can_undo());
     assert!(s.run("sync.useFileRules", &json!({})).is_err(), "they are on");
     for id in ["sync.sendHeldChanges", "sync.useFileRules"] {
@@ -565,7 +571,7 @@ fn every_change_of_a_file_waits_for_the_owner_and_then_goes() {
     assert_eq!(all, [3, 1, 3, 2]);
     let invites = |s: &Session| remote::event_upload(s, account).unwrap().ops.iter().any(|op| op.send && op.mails_others());
     assert!(invites(&s), "the file's new meeting would write to the people invited");
-    assert_eq!(s.mailbox.hold_changes_from_file(true), 9);
+    assert_eq!(s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere), 9);
     assert_eq!(going(&s, account), [0; 4]);
     // Signing in anew, or trying again, is no yes to them.
     remote::retry_event_changes(&mut s, account);
@@ -574,10 +580,10 @@ fn every_change_of_a_file_waits_for_the_owner_and_then_goes() {
     // The owner's own changes go meanwhile.
     s.mailbox.add_task(Task { title: "Mine".into(), origin: Origin { account, ..Default::default() }, ..Default::default() });
     assert_eq!(going(&s, account), [0, 0, 1, 0]);
-    let answer = s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    let answer = yes(&mut s, "sync.sendHeldChanges", json!({})).unwrap();
     assert_eq!(answer["sent"], 9);
     assert_eq!(going(&s, account), [3, 1, 4, 2]);
-    s.run("sync.useFileRules", &json!({})).unwrap();
+    yes(&mut s, "sync.useFileRules", json!({})).unwrap();
     assert!(s.run("sync.sendHeldChanges", &json!({})).is_err(), "nothing waits any more");
 }
 
@@ -589,7 +595,7 @@ fn a_deletion_that_finds_its_rule_later_is_held() {
     let mut made = s.mailbox.rules.pop().unwrap();
     made.unanswered = true;
     s.mailbox.rule_gone = vec![RuleGone { account, made: Some(Box::new(made)), ..Default::default() }];
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     let theirs = mailcraft_model::remote_rules::RemoteRule {
         id: "owners".into(),
         name: "New rule".into(),
@@ -691,4 +697,28 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
     assert_eq!(mail, of_mail);
     found.sort();
     assert_eq!(found, known.map(|(file, made, n)| (file.to_string(), made, n)));
+}
+
+/// Neither yes is taken without the word for what it was given to, and the refusal says how to get it.
+#[test]
+fn a_yes_says_what_it_saw() {
+    let (mut s, _) = file();
+    s.mailbox.junk.blocked.push("bo@example.org".into());
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    for (id, params) in [
+        ("sync.sendHeldChanges", json!({})),
+        ("sync.sendHeldChanges", json!({"all": true})),
+        ("sync.sendHeldChanges", json!({"discard": true})),
+        ("sync.useFileRules", json!({})),
+    ] {
+        let before = s.mailbox.clone();
+        let refused = s.run(id, &params).unwrap_err().to_string();
+        assert!(refused.contains("\"show\": true"), "{refused}");
+        assert!(s.run(id, &json!({"show": true})).unwrap()["seen"].is_string());
+        assert!(s.mailbox == before, "{id} {params}");
+        yes(&mut Session::new(before), id, params).unwrap();
+    }
+    // Letting everything that waits go turns no rules on.
+    yes(&mut s, "sync.sendHeldChanges", json!({"all": true})).unwrap();
+    assert!(s.mailbox.from_file.rules_off && s.mailbox.held_count() == 0);
 }

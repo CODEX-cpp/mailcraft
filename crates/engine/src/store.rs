@@ -2030,12 +2030,21 @@ pub struct Opened {
     /// The content files left on disk are still to be looked for ([`check_parts`]): bodies and
     /// attachments missing among them aren't in `unavailable` ([`open_for_window`]).
     pub unchecked: bool,
-    /// The file is as this installation last saved it ([`own`]). Otherwise what it has waiting is
-    /// somebody else's word, which whoever opens it holds (`cmd::from_file::hold`).
-    pub written_here: bool,
+    /// Whether the file is as this installation last saved it ([`own`]). Otherwise what it has waiting
+    /// isn't to be done by itself, and whoever opens it holds it ([`Opened::hold`]).
+    pub word: own::Word,
 }
 
 impl Opened {
+    /// Holds what the file opened at `path` has waiting, unless it is as this installation left it.
+    pub fn hold(&mut self, path: &Path) -> crate::cmd::from_file::Came {
+        if self.word == own::Word::Own {
+            return Default::default();
+        }
+        let known = own::known(path, &self.word, &self.mailbox);
+        crate::cmd::from_file::hold(&mut self.mailbox, known)
+    }
+
     /// What the owner is to be told about the opening, when something of the file couldn't be
     /// read: for the host to show (a status line, the CLI's output), not only to log.
     pub fn notice(&self) -> Option<String> {
@@ -2168,22 +2177,31 @@ pub fn open_with(path: &Path, progress: &OpenProgress) -> Result<Opened, String>
 ///
 /// Nobody asks whose word the file is: for one known to be the owner's ([`open_first`]).
 pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, String> {
-    open_first(path, progress, true)
+    open_held(path, progress, |_| {})
 }
 
 /// [`open_for_window`], for the mailbox a window starts with: what a file this installation didn't
-/// write last has waiting is held (`cmd::from_file::hold`), unless `trusted`, before anything is
-/// written; and the file is written at once, so that its owner is asked about it once.
-pub fn open_first(path: &Path, progress: &OpenProgress, trusted: bool) -> Result<Opened, String> {
+/// write last has waiting is held ([`Opened::hold`]) before anything is written; and the file is
+/// written at once, so that its owner is asked about it once. `updated`: it is the installation's
+/// own, which a version that noted nothing wrote last ([`own::first_start`]).
+pub fn open_first(path: &Path, progress: &OpenProgress, updated: bool) -> Result<Opened, String> {
+    open_held(path, progress, |opened| {
+        // (Also an earlier state of it is, where a note says so.)
+        if updated && opened.word == own::Word::Other {
+            crate::cmd::from_file::hold(&mut opened.mailbox, crate::cmd::from_file::Known::UPDATED);
+        } else {
+            opened.hold(path);
+        }
+    })
+}
+
+fn open_held(path: &Path, progress: &OpenProgress, hold: impl FnOnce(&mut Opened)) -> Result<Opened, String> {
     let old = crate::store_before::format_on_disk(path).is_some_and(|f| f < INDEX_VERSION);
     let mut opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
-    if !opened.written_here && !trusted {
-        let known = own::known(path, &opened.mailbox);
-        crate::cmd::from_file::hold(&mut opened.mailbox, known);
-    }
+    hold(&mut opened);
     // (One with damage in it is written when something changes, as ever.)
     let whole = opened.unfinished == 0 && opened.lost_saves == 0 && opened.lost_records == 0;
-    if (old || (own::kept() && !opened.written_here && whole))
+    if (old || (own::kept() && opened.word != own::Word::Own && whole))
         && let Err(e) = save_anew(path, &opened.mailbox)
     {
         log::warn!("{}: couldn't be written by this version yet ({e}); it opens as it is", path.display());
@@ -2452,7 +2470,7 @@ fn open_locked(st: &mut State, path: &Path, progress: &OpenProgress, launch: Lau
         repaired: fixed.len(),
         unchecked: false,
         // (An earlier version's form, or a copy made to be carried.)
-        written_here: false,
+        word: own::Word::Other,
     };
     Ok((opened, true))
 }
@@ -2663,7 +2681,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     // What the file says, item by item. Each is the item in memory, unless the repair changed
     // something: then which is isn't known, each is worked out again at the next save, and what
     // was fixed is written.
-    let written_here = own::wrote(file, &replayed.trail);
+    let word = own::word(file, &replayed.trail);
     let mut disk = Disk::new(rest_fp, replayed.trail);
     (disk.len, disk.tail, disk.old, disk.chain) = (replayed.good_len, replayed.tail, old, replayed.chain);
     let trusted = fixed.is_empty();
@@ -2711,7 +2729,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         bytes: len,
         repaired: fixed.len(),
         unchecked: st.unchecked.is_some(),
-        written_here,
+        word,
     })
 }
 
@@ -4675,6 +4693,7 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     }
     own::note(path, &d.trail, Some(mailbox));
     if records == 0 {
+        own::written(path, &d.trail);
         st.disk = Some(d);
         saved.unchanged = saved.blobs == 0;
         return Ok(saved);
@@ -4718,6 +4737,7 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
         sum
     });
     st.stamp = Stamp::of(path, d.len, sum);
+    own::written(path, &d.trail);
     st.disk = Some(d);
     // (A header block moves into a pack only at a whole rewrite: nothing to remove here.)
     let _ = writer.done();
@@ -4961,6 +4981,7 @@ fn compact_with(
     let Summed { inner, sum, len } = out.out;
     own::note(path, &d.trail, Some(mailbox));
     inner.commit().map_err(io_error)?;
+    own::written(path, &d.trail);
     let (given_up, moved) = pack.done();
 
     // What the pack took the place of goes, unless a file kept aside (after damage, another

@@ -34,23 +34,24 @@ pub fn start(job: impl FnOnce() -> Arrival + Send + 'static, wake: impl Fn() + S
     rx
 }
 
-/// Whether the mailbox the window starts with is the owner's own though nothing says that it was
-/// last written here ([`note_saves`]).
-static TRUSTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// Whether this installation was used before this start ([`note_saves`]).
+static USED_BEFORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 /// From now on what is saved is noted in the settings folder `settings`
-/// ([`mailcraft_engine::store::own`]). Once in its life, at the first start since there are notes,
-/// an installation that was used before (its preferences are there) takes the mailbox it starts with
-/// for its own: a version that noted nothing wrote it last.
+/// ([`mailcraft_engine::store::own`]). `used_before`: the installation's preferences were there.
 pub fn note_saves(settings: &std::path::Path, used_before: bool) {
     mailcraft_engine::store::own::note_saves_in(settings);
-    let _ = TRUSTS.set(mailcraft_engine::store::own::first_start() && used_before);
+    let _ = USED_BEFORE.set(used_before);
 }
 
-/// (A run that keeps nothing in the settings folder can know of no file; the one it was started with
-/// is the one its owner named.)
-fn trusts_the_first() -> bool {
-    TRUSTS.get().copied().unwrap_or(true)
+/// Whether the mailbox the window starts with is the installation's own, which a version that noted
+/// nothing wrote last: so it is once in its life, at the first start with its own mailbox (`ours`: in
+/// the place its settings have for it) since there are notes, when it was used before. Never one that
+/// was named to start with, nor in a run that keeps nothing.
+fn updated(ours: bool) -> bool {
+    // (Told again to an opening that had to ask for the mailbox's key first.)
+    static UPDATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    ours && *UPDATED.get_or_init(|| USED_BEFORE.get().is_some_and(|used| mailcraft_engine::store::own::first_start() && *used))
 }
 
 /// The mailbox to start with and the file it is kept in (none for the sample, or without
@@ -74,6 +75,8 @@ pub fn first_mailbox(
     let ours = chosen.is_none();
     let path = chosen.or_else(|| crate::default_mailbox_path().filter(|_| crate::prefs_enabled()));
     let Some(path) = path else { return Arrival::opened(Mailbox::with_local_account("", ""), None) };
+    // (Before it is looked at whether there is one: a file put there later isn't from before the update.)
+    let updated = updated(ours);
     // An encrypted mailbox's content without its file: neither a first start nor a mailbox in the clear
     // until its owner says so.
     if mailcraft_engine::store::convert::in_sealed_place(&path) {
@@ -111,7 +114,7 @@ pub fn first_mailbox(
             return Arrival::unreadable(Trouble::Locked(why));
         }
     }
-    match mailcraft_engine::store::open_first(&path, progress, trusts_the_first()) {
+    match mailcraft_engine::store::open_first(&path, progress, updated) {
         Ok(opened) => {
             if let Some(notice) = opened.notice() {
                 log::warn!("{}: {notice}", path.display());

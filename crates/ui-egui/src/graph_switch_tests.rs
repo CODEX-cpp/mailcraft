@@ -493,3 +493,20 @@ fn a_mailbox_waiting_for_its_servers_to_be_confirmed_starts_no_switch() {
     assert!(app.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft()));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// While changes to mail that came with a mailbox file wait for the owner, no switch goes ahead by itself
+/// and none is offered.
+#[test]
+fn nothing_of_the_switch_starts_while_a_files_changes_wait() {
+    for held in [true, false] {
+        let (mut app, account, dir) = app(&format!("held-{held}"));
+        app.session.mailbox.from_file.mail = held;
+        app.tick_graph_switch();
+        assert_eq!(app.dialog.is_none(), held, "offered");
+        app.set_dialog(None);
+        app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+        app.tick_graph_switch();
+        assert_eq!(app.graph_switch_tried.is_empty(), held, "gone ahead with");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -5639,6 +5639,10 @@ impl Session {
     pub fn mailbox_changed(&mut self) {
         self.rev += 1;
         self.dirty = true;
+        // (Nothing of a file's is left that would sort the mail: what the owner makes from here on runs.)
+        if self.mailbox.from_file.rules_off && !self.mailbox.sorts_mail() {
+            self.mailbox.from_file.rules_off = false;
+        }
         self.normalize();
     }
 

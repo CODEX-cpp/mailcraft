@@ -4458,13 +4458,13 @@ fn changes_that_came_with_a_mailbox_file_wait_for_the_owner() {
     let going = |s: &mut Session| (creates(s, id).len(), updates(s, id).len(), deletes(s, id).len());
     assert_eq!(going(&mut s), (1, 1, 1));
     let waiting = s.mailbox.event_changes.clone();
-    s.mailbox.hold_changes_from_file(true);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
     assert_eq!(going(&mut s), (0, 0, 0));
     // A read goes by, and the owner changes one of them again: they wait still.
     apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
     s.run("calendar.edit", &json!({"id": e, "title": "Meins, neu"})).unwrap();
     assert_eq!((going(&mut s), s.mailbox.event_changes.len()), ((0, 0, 0), waiting.len()));
-    s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    crate::cmd::from_file::tests::yes(&mut s, "sync.sendHeldChanges", json!({})).unwrap();
     assert_eq!(going(&mut s), (1, 1, 1));
     let _ = std::fs::remove_dir_all(dir);
 }

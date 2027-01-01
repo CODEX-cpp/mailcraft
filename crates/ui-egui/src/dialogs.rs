@@ -3683,7 +3683,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             if close && picked.is_none() && matches!(command.as_str(), "ui.replaceStoredMailbox" | "file.new" | "file.open") {
                 app.stored_copy = None;
             }
-            if let Some(with) = picked {
+            if let Some(with) = picked.filter(|_| app.owners_yes(command)) {
                 close = true;
                 let command = command.clone();
                 // The cut this question's paste was about, if it was: only the yes that goes

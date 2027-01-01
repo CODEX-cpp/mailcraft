@@ -31,7 +31,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
-pub use from_file::{FromFile, HeldAct, HeldChange, HeldKind};
+pub use from_file::{CameFrom, FromFile, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup, HeldKind};
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).

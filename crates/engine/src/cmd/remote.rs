@@ -1477,7 +1477,7 @@ pub(super) fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
         log::debug!("calendar: {said_nothing} waiting changes had nothing left to send");
     }
     mailbox.event_changes = kept;
-    given_up.iter().take(MAX_OUTCOMES).map(|(change, reason)| give_up(mailbox, change, reason)).collect()
+    given_up.iter().take(MAX_OUTCOMES).map(|(change, reason)| give_up(mailbox, change, reason, None)).collect()
 }
 
 /// Whether a noted change has nothing to tell the server any more: the event is, in everything
@@ -1545,19 +1545,30 @@ pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
 /// Give a waiting change up for `reason`: what it changed here is put back to what the server
 /// has, where that can be told, and what became of it is said, for the owner (who is named the
 /// event) and for the log (which is not).
-fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) -> Dropped {
-    let here = mailbox.event(change.event).filter(|event| event.origin.account == change.account).cloned();
-    let name = called(here.as_ref().or(change.base.as_deref()));
+/// (`there`: where each event of its account is by what the server calls it, when the caller has many
+/// changes to give up.)
+fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str, there: Option<&HashMap<(Id, String), Id>>) -> Dropped {
+    let here = mailbox.event(change.event).filter(|event| event.origin.account == change.account);
+    let name = called(here.or(change.base.as_deref()));
+    // (What is needed of it, not a copy: many changes may be of one event, and it as large as its file likes.)
+    let same = here.zip(change.base.as_deref()).is_some_and(|(event, base)| base.origin.id == event.origin.id);
+    let here = here.map(|event| (event.id, event.origin.occurrence));
     let unasked = "it would have made the server write to the people invited, and nobody said to send that";
     let message = match (reason, change.kind) {
         // (The first of them still goes; an account that was removed took its calendar along.)
         (SAID_TWICE | NO_ACCOUNT, _) => String::new(),
         (NOT_SAID, EventChangeKind::Update) if change.of_occurrence() => {
             // The day is the series' own again.
-            if let Some(one) = &here {
-                let _ = mailbox.remove_event(one.id);
-                let series = mailbox.events.values().find(|event| event.origin.account == change.account && event.origin.id == change.series);
-                if let (Some(series), Some(day)) = (series.map(|series| series.id), one.origin.occurrence)
+            if let Some((one, day)) = here {
+                let _ = mailbox.remove_event(one);
+                let series = match there {
+                    Some(there) => there.get(&(change.account, change.series.clone())).copied(),
+                    None => {
+                        let is_it = |event: &&std::sync::Arc<Event>| event.origin.account == change.account && event.origin.id == change.series;
+                        mailbox.events.values().find(is_it).map(|series| series.id)
+                    }
+                };
+                if let (Some(series), Some(day)) = (series, day)
                     && let Ok(series) = mailbox.event_mut(series)
                 {
                     series.exceptions.retain(|skipped| *skipped != day);
@@ -1567,9 +1578,8 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
         }
         (NOT_SAID, EventChangeKind::Update) => {
             // As the server has it.
-            if let (Some(base), Some(event)) = (change.base.as_deref(), here.as_ref())
-                && base.origin.id == event.origin.id
-                && let Ok(event) = mailbox.event_mut(event.id)
+            if let (Some(base), Some((event, _)), true) = (change.base.as_deref(), here, same)
+                && let Ok(event) = mailbox.event_mut(event)
             {
                 let (id, calendar) = (event.id, event.calendar);
                 *event = Event { id, calendar, ..base.clone() };
@@ -1608,14 +1618,16 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
 
 /// The owner won't have `change`, which came with a mailbox file, sent: the event is as its server
 /// has it again, and one no server has stays on this computer ([`super::from_file`]).
-pub(super) fn discard(mailbox: &mut Mailbox, change: &EventChange) {
-    let _ = give_up(mailbox, change, NOT_SAID);
+/// `there`: each event by its account and what its server calls it.
+pub(super) fn discard(mailbox: &mut Mailbox, change: &EventChange, there: &mut HashMap<(Id, String), Id>) {
+    let _ = give_up(mailbox, change, NOT_SAID, Some(there));
     // (Read again only if its server says it changed: what is known of it comes back now.)
     if change.kind == EventChangeKind::Delete
         && let Some(base) = change.base.as_deref()
-        && !mailbox.events.values().any(|e| e.origin.account == change.account && e.origin.id == base.origin.id)
+        && let std::collections::hash_map::Entry::Vacant(place) = there.entry((change.account, base.origin.id.clone()))
+        && let Ok(id) = mailbox.add_event(base.clone())
     {
-        let _ = mailbox.add_event(base.clone());
+        place.insert(id);
     }
 }
 

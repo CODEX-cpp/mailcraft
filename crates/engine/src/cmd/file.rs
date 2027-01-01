@@ -114,7 +114,8 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
             if let Some(keys) = s.and_then(|s| s.mailbox_keys.as_deref()) {
                 crate::store::unlock_with(std::path::Path::new(path), keys).map_err(fail)?;
             }
-            let opened = crate::store::open(std::path::Path::new(path)).map_err(fail)?;
+            let mut opened = crate::store::open(std::path::Path::new(path)).map_err(fail)?;
+            opened.hold(std::path::Path::new(path));
             let left = Left {
                 unavailable: opened.unavailable,
                 lost_saves: opened.lost_saves,
@@ -122,12 +123,7 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
                 lost_records: opened.lost_records,
                 notice: opened.notice(),
             };
-            let (mut mailbox, path) = (opened.mailbox, std::path::Path::new(path));
-            if !opened.written_here {
-                let known = crate::store::own::known(path, &mailbox);
-                super::from_file::hold(&mut mailbox, known);
-            }
-            return Ok((mailbox, left));
+            return Ok((opened.mailbox, left));
         }
     }
     let (name, bytes) = source(v)?;

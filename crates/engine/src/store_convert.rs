@@ -1181,7 +1181,7 @@ fn write_other(
         return Err("part of the mailbox file couldn't be read: save the mailbox, and try again".into());
     }
     // (Kept in the other form, it is still the owner's own word, or still isn't.)
-    let written_here = own::wrote(file, &old.trail);
+    let written_here = own::word(file, &old.trail) == own::Word::Own;
     let (rest, _) = old.rest.ok_or("this mailbox file is damaged (it has no mailbox record)")?;
     let mut items: Vec<(Key, index::Item)> = old.items.into_iter().collect();
     items.sort_unstable_by_key(|(key, _)| *key);
@@ -1420,6 +1420,9 @@ fn write_other(
     };
     if !switched {
         return Err(renamed.err().map_or_else(|| "the mailbox file couldn't be replaced".to_string(), io_error).into());
+    }
+    if written_here {
+        own::written(file, &trail);
     }
     if let Some(vault) = &to.vault {
         seal::keep(vault.clone());

@@ -415,6 +415,19 @@ pub fn rights_follow(s: &mut Session, account: Id) {
     }
 }
 
+/// [`rights_follow`] in a mailbox whose answers were taken back: the address books of a contacts server
+/// can't be changed here until the owner says so again.
+pub(super) fn rights_without_answers(mailbox: &mut mailcraft_model::Mailbox) {
+    let books: std::collections::HashSet<(Id, &str)> = mailbox
+        .accounts
+        .iter()
+        .flat_map(|a| a.dav.iter().flat_map(|d| &d.collections).filter(|c| c.contacts).map(|c| (a.id, c.href.as_str())))
+        .collect();
+    for f in &mut mailbox.contact_folders {
+        f.writable &= !books.contains(&(f.account, f.remote.as_str()));
+    }
+}
+
 /// Whether contacts of the address book may be changed here: the owner lets changes go up
 /// ([`Session::sends_contact_changes`]), and the server says the owner may (one that says nothing is taken
 /// to say no).
