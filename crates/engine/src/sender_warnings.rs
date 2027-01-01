@@ -16,7 +16,7 @@ use std::sync::{Arc, Weak};
 use mailcraft_html::{Block, BlockKind};
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::sender_warnings::{self, Facts, FactsBuilder, Warning};
-use mailcraft_model::{Account, Contact, FolderKind, Id, Message};
+use mailcraft_model::{Account, Contact, FolderKind, Id, Message, auth_results};
 
 use crate::Session;
 
@@ -185,21 +185,25 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
     gone
 }
 
-/// How much of the topmost `Authentication-Results` header a fingerprint reads: the rules read
+/// How much of an `Authentication-Results` header a fingerprint reads: the rules read
 /// no more than this of it (`auth_results`, 4,000 characters), and it is hashed for every row.
 const MAX_RESULTS_HASHED: usize = 4_096;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
 /// its account, what that server said, and whether its body is here. The body's links are
-/// fingerprinted on their own ([`html_print`]), only when they are looked at.
-fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
+/// fingerprinted on their own ([`html_print`]), only when they are looked at. `vouched`: of mail from
+/// an address of the owner's, whether the server vouches for it ([`auth_results::vouched`], worked
+/// out each time, as it reads more of the header than is hashed here); `rev` the mailbox's revision
+/// for one it doesn't, whose copy in Sent Items may come or go.
+fn fingerprint(m: &Message, account: Option<&Account>, vouched: Option<bool>, rev: u64) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
     account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host))).hash(&mut hasher);
-    let results = m.header("Authentication-Results");
-    results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
-    // (What else of the header says whether the server vouches for it: it comes, or goes, with these.)
-    (m.headers.len(), m.headers_cut, m.hops_kept, m.fresh_stamps, m.results_ends_kept, m.results_asides_kept).hash(&mut hasher);
+    // (Every one of them: a provider's verdict may be in a lower one than the topmost.)
+    for v in m.header_values("Authentication-Results") {
+        v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes()).hash(&mut hasher);
+    }
+    (vouched, if vouched == Some(false) { rev } else { 0 }).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }
@@ -358,7 +362,9 @@ impl Session {
         checks.known.update(self);
         let generation = checks.known.generation;
         let account = self.mailbox.account(m.account);
-        let print = fingerprint(m, account);
+        let facts = checks.facts();
+        let vouched = facts.is_own(&m.from.email).then(|| auth_results::vouched(self.mailbox.receiver(m.account), m));
+        let print = fingerprint(m, account, vouched, self.rev());
         let html = links.then(|| {
             let at = html_at(m, self.rev());
             match checks.last_html {
@@ -379,16 +385,18 @@ impl Session {
             self.sender_checks = checks;
             return warnings;
         }
-        let facts = checks.facts();
         let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
+        // (What the owner sent from here is theirs, whatever the server it came back through says or
+        // doesn't: its links aren't checked.)
+        let body = body.filter(|(pairs, _)| vouched != Some(false) || pairs.is_empty() || !self.sent_by_the_owner(m));
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, self.mailbox.receiver(m.account), kind, &facts, pairs);
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)
             && !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
-            && !(facts.is_own(&m.from.email) && mailcraft_model::auth_results::vouched(self.mailbox.receiver(m.account), m))
+            && vouched != Some(true)
         {
             let at = warnings.iter().position(|w| matches!(w, Warning::External { .. })).unwrap_or(warnings.len());
             warnings.insert(at, Warning::LinksUnchecked);
@@ -400,6 +408,30 @@ impl Session {
         checks.kept.insert(m.id, Kept { fingerprint: print, generation, links: html, warnings: warnings.clone() });
         self.sender_checks = checks;
         warnings
+    }
+
+    /// Whether `m`, from an address of the owner's, is known to be a message they sent: a folder of
+    /// sent mail has the message of its Message-ID, from that address, and with the very body. The
+    /// Message-ID alone says nothing, as whoever got the message knows it. Nor does a copy that came in
+    /// by mail (its header says which servers it passed), whoever filed it there.
+    fn sent_by_the_owner(&self, m: &Message) -> bool {
+        let bare = |id: &str| id.trim().trim_matches(['<', '>']).to_string();
+        let id = bare(&m.message_id);
+        if id.is_empty() {
+            return false;
+        }
+        let sent: HashSet<Id> = self.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
+        let came_in = |o: &Message| o.keeps_a_hop() || o.headers_cut || o.has_header("Authentication-Results");
+        let words = |html: &str| html.split_whitespace().collect::<String>();
+        let html = words(m.body.html.as_deref().unwrap_or_default());
+        self.mailbox
+            .messages
+            .values()
+            .filter(|o| sent.contains(&o.folder) && !o.draft && o.id != m.id && !came_in(o) && bare(&o.message_id) == id)
+            .filter(|o| o.from.email.trim().eq_ignore_ascii_case(m.from.email.trim()))
+            .take(4)
+            .filter_map(|o| self.loaded_message(o.id).ok())
+            .any(|o| words(o.body.html.as_deref().unwrap_or_default()) == html)
     }
 }
 
