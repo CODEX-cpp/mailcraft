@@ -14696,7 +14696,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "아무 작업도 수행되지 않았습니다. 상담원이 요청한 내용이 귀하에게 요청한 후 변경되었습니다."
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "아무런 조치도 취하지 않았습니다. 귀하가 요청한 내용이 그 이후로 변경되었습니다. 다시 물어보세요."

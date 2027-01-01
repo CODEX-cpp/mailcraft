@@ -346,6 +346,8 @@ fn agents(h: &mut Window, method: &str, params: Value) -> Option<Value> {
 
 #[test]
 fn an_agent_does_not_change_the_window_while_the_owner_is_asked() {
+    // (The language is every window's in this process: the other tests wait.)
+    let _restore = crate::i18n::RestoreLanguage::hold();
     let changes = [
         ("ui.resize", json!({"width": 900, "height": 600})),
         ("ui.focus", json!({})),
