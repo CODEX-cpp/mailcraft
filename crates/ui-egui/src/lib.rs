@@ -53,6 +53,8 @@ mod account_card_tests;
 mod account_setup;
 pub mod address_book;
 mod advanced_search;
+#[cfg(test)]
+mod agent_answers_tests;
 pub mod agent_gate;
 #[cfg(test)]
 mod agent_gate_binding_tests;
@@ -62,6 +64,9 @@ mod agent_gate_tests;
 mod agent_leaves_tests;
 #[cfg(test)]
 mod agent_names_tests;
+mod agent_settings;
+#[cfg(test)]
+mod agent_settings_tests;
 #[cfg(test)]
 mod agent_undo_tests;
 pub mod alerts;
@@ -7962,6 +7967,7 @@ impl MailApp {
         self.drain_control(ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
+        agent_gate::out_of_sight(self, ctx);
         // A window given back by the system while the main window is minimized.
         windows::wake(self, ctx);
         control::trail(self, ctx);

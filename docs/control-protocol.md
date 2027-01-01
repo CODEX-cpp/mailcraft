@@ -94,7 +94,11 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
 - `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`, and are refused while a
-  question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`.
+  question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`;
+- `ui.inspect` answers an agent with listed fields only (`crates/ui-egui/src/agent_settings.rs`):
+  of the settings in `ui`, those a command that is `safe` for agents sets or shows, and of `input`
+  where the keyboard is, without `trail`; `ui.alerts` leaves out its two switches. A field that
+  isn't listed is left out. The owner's own script gets every field.
 
 A request without `agent` is the owner's own script, as before, unless the window was started
 with `--control-agents-only` (or `MAILCRAFT_CONTROL_AGENTS_ONLY=1`): then every request is an

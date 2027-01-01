@@ -390,6 +390,8 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             Ok(v) => ok(v),
             Err(e) => err(e),
         },
+        // (An agent is given the fields listed for it, and none that was added since.)
+        "ui.inspect" if req.agent.is_some() => ok(crate::agent_settings::inspected(inspect(app, ctx))),
         "ui.inspect" => ok(inspect(app, ctx)),
         // The families installed on this computer, which `format.font` writes text in (#1493).
         // Read-only: it starts the look if it hasn't been made, and says so while it is being.
@@ -402,6 +404,7 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
         "app.status" => ok(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})),
         "ui.parity" => ok(mailcraft_engine::catalog::parity(&app.session.registry)),
         // The desktop alerts the window showed (read only: nothing can ask for one).
+        "ui.alerts" if req.agent.is_some() => ok(crate::agent_settings::alerts(crate::alerts::inspect(app, p))),
         "ui.alerts" => ok(crate::alerts::inspect(app, p)),
         "ui.click" => {
             // By coordinates, or by what to click (`{"kind": "message", "id": 12}`).

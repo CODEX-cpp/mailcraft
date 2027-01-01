@@ -726,6 +726,16 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
   people invited.
+- **A question is answered only once it could be read.** The buttons of an agent's question do
+  nothing until that question has been on the screen for half a second, in a window that is in
+  front and in sight; each question is timed for itself, the time starts again when the window was
+  out of sight, and a press that began before then counts for nothing. A click, a tap, a screen
+  reader and Space wait alike. Enter and Escape say no, as before
+  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`; tests in `agent_answers_tests.rs`).
+- **What an agent reads of the settings is listed.** `ui.inspect` and `ui.alerts` need no yes, so an
+  agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, each beside a
+  command that is safe for agents. A new setting is left out until somebody lists it (tests in
+  `agent_settings_tests.rs`).
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
   HMAC-SHA256 over it keyed with the control key (`auth.challenge`,

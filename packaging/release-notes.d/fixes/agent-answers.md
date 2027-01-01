@@ -1,0 +1,1 @@
+- When an agent asks for your permission, the buttons work once the question has been on the screen for half a second, and an agent that looks at the window is told fewer of your settings.

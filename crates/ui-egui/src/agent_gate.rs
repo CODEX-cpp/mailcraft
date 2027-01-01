@@ -28,6 +28,51 @@ pub const WAIT_MS: f64 = 50_000.0;
 /// Most questions waiting at once.
 const MOST: usize = 8;
 
+/// How long a question is on the screen before a button of it answers, in seconds.
+const ENOUGH: f64 = 0.5;
+
+/// The most one frame adds to that: a slow frame, or one that wasn't drawn where the owner looks,
+/// isn't time to read in.
+const STEP: f64 = 0.1;
+
+/// How often the window is drawn while a question is up, and how long without a frame means that
+/// it couldn't be seen, in seconds. (Not every system says so.)
+const BEAT: f64 = 0.25;
+const LAPSE: f64 = 1.0;
+
+/// How long a question has been on the screen without a break: its buttons answer only after
+/// [`ENOUGH`] of it, and only a press that began after that.
+#[derive(Default)]
+struct OnScreen {
+    /// The pass it came on the screen in; none: it isn't.
+    since: Option<u64>,
+    /// The time of the last frame that showed it, by the toolkit's clock (which nobody sets).
+    last: f64,
+    shown: f64,
+}
+
+impl OnScreen {
+    /// It is drawn in this pass, where the owner can see it or not (`seen`): whether its buttons
+    /// answer now.
+    fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
+        if !seen {
+            *self = OnScreen::default();
+            return false;
+        }
+        let now = ctx.input(|i| i.time);
+        let since = now - self.last;
+        if self.since.is_some() && (0.0..=LAPSE).contains(&since) {
+            self.shown += since.min(STEP);
+        } else {
+            (self.since, self.shown) = (Some(ctx.cumulative_pass_nr()), 0.0);
+        }
+        self.last = now;
+        let ready = self.shown >= ENOUGH;
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(if ready { BEAT } else { STEP / 2.0 }));
+        ready
+    }
+}
+
 /// A question for the owner about what an agent wants.
 pub struct Asking {
     pub id: String,
@@ -63,6 +108,7 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    on_screen: OnScreen,
 }
 
 /// The owner's answer to an agent's question.
@@ -213,6 +259,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        on_screen: OnScreen::default(),
     });
     Outcome::Pending
 }
@@ -551,10 +598,25 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
-/// The question over the window, when there is one. Enter and Escape say no ([`keys`]).
+/// The main window is out of sight, where its logic runs and not its frames: the question on it
+/// isn't being read.
+pub(crate) fn out_of_sight(app: &mut MailApp, ctx: &egui::Context) {
+    if crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden)
+        && let Some(a) = app.asking.front_mut()
+    {
+        a.on_screen = OnScreen::default();
+    }
+}
+
+/// The question over the window, when there is one. Enter and Escape say no ([`keys`]). Its buttons
+/// answer once it has been on the screen for a while ([`OnScreen`]), however they are pressed.
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
-    let Some(a) = app.asking.front() else { return };
+    // (A window behind others may be covered, which not every system says: it has to be in front.)
+    let seen = !crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden) && ctx.input(|i| i.focused);
+    let Some(a) = app.asking.front_mut() else { return };
+    let ready = a.on_screen.drawn(ctx, seen);
+    let since = a.on_screen.since;
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
     let t = Tokens::get(ctx);
@@ -590,10 +652,13 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             ui.label(egui::RichText::new(tln!(waiting - 1, "{n} more question is waiting.", "{n} more questions are waiting.")).color(t.text_dim));
         }
         ui.add_space(6.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let no = primary_button(ui, no_label, true);
-            let moved = bcc.then(|| ui.add(egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
-            let yes = ui.add(egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
+        // Named by when it came on the screen: a press of another question's button, or of this one's
+        // from before it was out of sight, isn't this one's when it is let go.
+        let buttons = egui::UiBuilder::new().id_salt(("agent-answers", since)).layout(egui::Layout::right_to_left(egui::Align::Center));
+        ui.scope_builder(buttons, |ui| {
+            let no = primary_button(ui, no_label, ready);
+            let moved = bcc.then(|| ui.add_enabled(ready, egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
+            let yes = ui.add_enabled(ready, egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
             app.hit.add("agentNo", 0, no.rect);
             app.hit.add("agentYes", 0, yes.rect);
             if let Some(moved) = &moved {
