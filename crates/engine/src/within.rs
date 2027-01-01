@@ -230,6 +230,44 @@ mod system {
     }
 }
 
+/// The browser has no folders: none is opened, so there is no way into one.
+#[cfg(not(any(unix, windows)))]
+mod system {
+    use super::{File, Folder, Path, Result};
+    use std::ffi::OsStr;
+
+    #[derive(Debug)]
+    pub(super) enum Held {}
+
+    pub(super) fn folder(_: &Path) -> Result<Held> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    pub(super) enum Way {}
+
+    impl Way {
+        pub(super) fn to(from: &Folder, _: &[&OsStr]) -> Result<Way> {
+            match *from.held {}
+        }
+
+        pub(super) fn read(&self, _: &OsStr) -> Result<File> {
+            match *self {}
+        }
+
+        pub(super) fn create(&self, _: &OsStr) -> Result<File> {
+            match *self {}
+        }
+
+        pub(super) fn remove(&self, _: &OsStr) {
+            match *self {}
+        }
+
+        pub(super) fn mark(&self, _: &OsStr, _: File) {
+            match *self {}
+        }
+    }
+}
+
 #[cfg(all(test, windows))]
 pub(crate) fn held_name(folder: &Folder) -> PathBuf {
     folder.held.name.clone()

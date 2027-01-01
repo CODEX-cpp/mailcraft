@@ -96,7 +96,6 @@ pub fn write_new_from_mail(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// [`write_new_from_mail`] for a file in `folder`, which `path` names with every link followed: one
 /// put on the way to it since is not followed out of the folder.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn write_new_within(folder: &crate::within::Folder, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     folder.write_new(path, bytes)
 }
