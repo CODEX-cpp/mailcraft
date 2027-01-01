@@ -565,3 +565,27 @@ fn a_part_of_a_picture_for_a_narrow_pane_alone_is_not_empty() {
     let kept = m.body.html.as_deref().is_some_and(|h| h.contains("cid:diagram@example.org")) || !m.attachments.is_empty();
     assert!(kept);
 }
+
+/// A plain footer inside two alternatives is in the text as it is in the HTML, once.
+#[test]
+fn a_footer_inside_two_alternatives_stays_in_the_text() {
+    let within = multi("mixed", "c", &[&html("First"), &plain("Footer")]);
+    for (inner, outer, text) in
+        [("First", "First", "First Footer"), ("First Footer", "First", "First Footer"), ("First", "First Footer", "First Footer")]
+    {
+        let m = read(&multi("alternative", "a", &[&plain(outer), &multi("alternative", "b", &[&plain(inner), &within])]));
+        let said = m.body.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!((said.as_str(), shown(&m).as_str()), (text, "First Footer"), "{inner} / {outer}");
+    }
+}
+
+/// What a part shows in a narrow pane alone, where another part has a style sheet that may hide it: the
+/// part is listed as a file besides. Not where no other has one.
+#[test]
+fn a_part_that_looks_otherwise_in_a_narrow_pane_is_listed_beside_another_style_sheet() {
+    let narrow = "<style>img{display:none}@media(max-width:600px){img{display:block}}</style><p>Second</p><img src=\"cid:diagram@example.org\">";
+    let narrow = named("text/html", "ATT00001.htm", "attachment", narrow);
+    let m = read(&multi("mixed", "b", &[&html("<style>img{display:none!important}</style>First"), &narrow]));
+    assert_eq!((shown(&m).as_str(), names(&m)), ("First Second", vec!["ATT00001.htm"]));
+    assert!(names(&read(&multi("mixed", "b", &[&html("First"), &narrow]))).is_empty());
+}

@@ -25,6 +25,8 @@ struct Piece {
     /// Its plain text. Empty beside HTML when the text of a piece before it says the same.
     text: Option<String>,
     html: Option<String>,
+    /// What a plain text that was made HTML said, for the version around its own.
+    plain: Option<String>,
     /// The part as a file, and its place.
     file: (Place, Attachment),
     /// It has a file name of its own (one that Exchange made up, [`is_exchange_name`]).
@@ -100,7 +102,7 @@ impl Pieces {
             return;
         }
         let (text, html) = if is_html { (None, Some(text)) } else { (Some(text), None) };
-        self.list.push(Piece { text, html, file: ((before, self.added), file), named, cut: false });
+        self.list.push(Piece { text, html, plain: None, file: ((before, self.added), file), named, cut: false });
         self.added = self.added.saturating_add(1);
     }
 
@@ -128,20 +130,25 @@ impl Pieces {
                 // after the one before, then in all of it.)
                 let mut rest = said.as_str();
                 for piece in &mut rich {
-                    let own = piece.text.take().unwrap_or_default();
+                    let text = piece.text.take().unwrap_or_default();
+                    let is_plain = piece.html.is_none() || piece.plain.is_some();
+                    let own = piece.plain.take().unwrap_or(text);
                     // Text the plain version doesn't have (a list's footer beside the HTML) is
                     // said after it.
                     let mut more = false;
-                    if piece.html.is_none() {
+                    if is_plain {
                         match self.after(rest, own.trim(), true).or_else(|| self.after(&said, own.trim(), true)) {
                             Some(after) => rest = after,
                             None => more = true,
                         }
+                    }
+                    if piece.html.is_none() {
                         let written = html::from_text(&own);
                         piece.cut = written.len() > html::MAX_INPUT || Shown::of_part(None, Some(&own)).cut;
                         piece.html = Some(written);
                     }
-                    piece.text = Some(if more { own } else { String::new() });
+                    piece.text = Some(if more { own.clone() } else { String::new() });
+                    piece.plain = is_plain.then_some(own);
                 }
                 if let Some(first) = rich.first_mut() {
                     first.text = Some(append(said, first.text.as_deref().unwrap_or_default()));
@@ -214,6 +221,7 @@ impl Pieces {
             return (Some(self.join_plain(pieces)), None);
         }
         let any_text = pieces.iter().any(|p| p.text.is_some());
+        let styled = pieces.iter().filter(|p| p.html.as_deref().is_some_and(has_style_sheet)).count();
         let (mut text, mut all) = (String::new(), String::new());
         let mut seen = Vec::new();
         let (mut later, mut after_html, mut ended, mut all_in) = (0usize, false, false, true);
@@ -252,7 +260,10 @@ impl Pieces {
             };
             let mut shown = Shown::of(&blocks, length);
             shown.hidden = html::text_and_hidden(&part).1;
-            shown.cut = cut || (piece.named && shown.cut);
+            // (Another part's style sheet may hide for good what this one shows a narrow pane or a dark
+            // one alone: not told, so it is a file besides.)
+            let others_styled = styled > usize::from(has_style_sheet(&part));
+            shown.cut = cut || (piece.named && shown.cut) || (is_html && others_styled && looks_otherwise(&part, &shown));
             if any_text {
                 let own = piece.text.unwrap_or_else(|| html::blocks_to_text(&blocks));
                 text = append(text, &own);
@@ -422,13 +433,25 @@ fn in_word(text: &str, at: usize) -> bool {
     text.split_at_checked(at).is_some_and(|(before, after)| of_word(before.chars().next_back()) && of_word(after.chars().next()))
 }
 
+fn has_style_sheet(html: &str) -> bool {
+    html.as_bytes().windows(6).any(|tag| tag.eq_ignore_ascii_case(b"<style"))
+}
+
+/// Whether `html`, of which a wide light pane shows `shown`, may show another pane more: it has an
+/// `@media`, and hides words or a picture, or has one behind a box.
+fn looks_otherwise(html: &str, shown: &Shown) -> bool {
+    let lower = html.to_ascii_lowercase();
+    let more = !shown.hidden.trim().is_empty() || lower.matches("<img").count() > shown.pictures.len() || lower.contains("url(");
+    more && !html::media_lists(html).is_empty()
+}
+
 /// What it costs to read what `html` shows and hides, in bytes laid out: it is laid out once for what
 /// it shows and once for each look its `@media` may give it ([`html::text_and_hidden`]), and one
 /// with a style sheet costs as much as 8 KB do, however short it is. (No more than the pane reads
 /// counts: what is past that is pictures written into it, which cost next to nothing.)
 fn work(html: &str) -> usize {
     let length = html.len().min(html::MAX_INPUT);
-    if !html.as_bytes().windows(6).any(|tag| tag.eq_ignore_ascii_case(b"<style")) {
+    if !has_style_sheet(html) {
         return length.saturating_mul(2);
     }
     let looks = if html::media_lists(html).is_empty() { 1 } else { html::MAX_MEDIA_ENVS };
