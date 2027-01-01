@@ -153,6 +153,7 @@ fn ways_to_change() -> Vec<(&'static str, &'static [AccountKind], Writes)> {
                 account: a,
                 remote: "e1".into(),
                 start: NOW + 60,
+                at: NOW,
                 ..Default::default()
             });
         }),
@@ -209,6 +210,165 @@ fn every_change_of_a_files_mail_waits_for_the_owner() {
             assert_eq!(mail_going(&s, account), all, "{way}, {kind:?}: sent after the yes");
         }
     }
+}
+
+/// What a file says that a run would take for its own word goes as the mailbox is held: that a
+/// message waits for its copy, was sent from here or put on a server, and the answers to questions
+/// only the owner can be asked. (Each field of a message, an account and a folder is named where that
+/// is done, so that a new one doesn't build until it is decided.)
+#[test]
+fn what_a_file_claims_of_a_server_and_of_the_owner_is_taken_back() {
+    use mailcraft_model::{GraphSwitch, sync::Filing};
+    let (mut s, account, known) = in_step(AccountKind::Imap);
+    let folder = s.mailbox.message(known).unwrap().folder;
+    let claims = Message {
+        folder,
+        account,
+        synced: Some(RemoteFlags::default()),
+        placed: "mailcraft-sent-x".into(),
+        vanished: true,
+        returned: 2,
+        original_placed: account,
+        sent_clear: true,
+        sent_moved_from: Some(account),
+        server: Some(ServerMessage { filing: Some(Box::new(Filing::default())), ..Default::default() }),
+        ..Default::default()
+    };
+    let id = s.mailbox.add_message(claims.clone()).unwrap();
+    // (One whose move waits by a note keeps what the note needs: the note is held and shown.)
+    let noted = s.mailbox.add_message(claims).unwrap();
+    s.mailbox.pending.push(Pending::Move { account, message: noted, from: "INBOX".into(), uid: 9, synced: None, to: folder });
+    let a = s.mailbox.account_mut(account).unwrap();
+    a.graph_switch = GraphSwitch::Switching;
+    a.keep_categories = Some(mailcraft_model::keywords::KeepCategories { server: "imap.example.org".into(), keep: true });
+    a.dav = Some(mailcraft_model::DavServer { send_calendars: Some(true), send_contacts: Some(true), ..Default::default() });
+    let before = s.mailbox.message(known).unwrap().clone();
+    super::hold(&mut s.mailbox, Default::default());
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!((m.synced, m.placed.as_str(), m.vanished, m.returned, m.original_placed), (None, "", false, 0, 0));
+    assert_eq!((m.sent_clear, m.sent_moved_from), (false, None));
+    assert!(m.server.as_ref().unwrap().filing.is_none());
+    let m = s.mailbox.message(noted).unwrap();
+    assert!(m.synced.is_some() && !m.placed.is_empty() && !m.sent_clear);
+    assert_eq!(*s.mailbox.message(known).unwrap(), before, "what claims nothing stays as it is");
+    let a = s.mailbox.account(account).unwrap();
+    assert_eq!((a.graph_switch, a.keep_categories.is_some()), (GraphSwitch::NotAsked, false));
+    let dav = a.dav.as_ref().unwrap();
+    assert_eq!((dav.send_calendars, dav.send_contacts), (None, None));
+}
+
+/// A switch to Microsoft Graph waits until the owner has answered for what came with the file: it
+/// would leave the held changes behind without a word.
+#[test]
+fn no_switch_to_graph_while_changes_of_a_file_wait() {
+    let (mut s, account, id) = in_step(AccountKind::Imap);
+    let sign_in = mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() };
+    s.mailbox.account_mut(account).unwrap().oauth = Some(sign_in);
+    assert!(s.mailbox.account(account).unwrap().on_imap_with_microsoft());
+    s.mailbox.message_mut(id).unwrap().read = true;
+    s.mailbox.hold_changes_from_file(true);
+    for answer in ["switch", "switchWithout"] {
+        let why = s.run("account.graphSwitch", &json!({"account": account, "answer": answer})).unwrap_err();
+        assert!(why.to_string().contains("still wait for you"), "{why}");
+        assert_eq!(s.mailbox.account(account).unwrap().graph_switch, mailcraft_model::GraphSwitch::NotAsked);
+    }
+    s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    let asked = s.run("account.graphSwitch", &json!({"account": account, "answer": "switch"})).unwrap();
+    assert_eq!(asked["waiting"], 1, "the change goes first, as ever");
+}
+
+/// A rule of a file that says nothing of what its server last had is the server's when it is read,
+/// after the owner's word on the changes too; and a to-do said to be kept here alone is no other's.
+#[test]
+fn a_files_rule_without_a_baseline_and_its_own_to_do_follow_the_server() {
+    let (mut s, account) = file();
+    s.mailbox.rules = vec![Rule {
+        id: 9_100,
+        name: "Warnings".into(),
+        account,
+        enabled: true,
+        server: Some(mailcraft_model::ServerRule { id: "owners".into(), sequence: 7, ..Default::default() }),
+        ..Default::default()
+    }];
+    let twin = Task { title: "Pay".into(), local_only: true, origin: Origin { account, ..Default::default() }, ..Default::default() };
+    let twin = s.mailbox.add_task(Task { categories: vec!["Theirs".into()], ..twin });
+    // (As when a file is read: every id it has is one given out.)
+    s.mailbox.repair();
+    s.mailbox.hold_changes_from_file(true);
+    s.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+    let theirs = mailcraft_model::remote_rules::RemoteRule {
+        id: "owners".into(),
+        name: "Warnings".into(),
+        sequence: 1,
+        enabled: false,
+        conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["x".into()])],
+        actions: vec![mailcraft_model::Action::MarkRead],
+        ..Default::default()
+    };
+    let download = mailcraft_model::remote_rules::RulesDownload { account, email: "ada@example.org".into(), complete: true, rules: vec![theirs] };
+    rules_remote::merge_rules(&mut s.mailbox, &download).unwrap();
+    let rule = &s.mailbox.rules[0];
+    assert!(!rule.enabled && rule.server.as_ref().unwrap().sequence == 1, "{rule:?}");
+    assert_eq!(rules_remote::rule_upload(&s.mailbox, account).unwrap().ops.len(), 0);
+    let remote = mailcraft_model::remote_tasks::RemoteTask { id: "t9".into(), list: "L".into(), title: "Pay".into(), ..Default::default() };
+    let tasks = mailcraft_model::remote_tasks::TasksDownload { account, email: "ada@example.org".into(), tasks: vec![remote], ..Default::default() };
+    tasks_remote::merge_tasks(&mut s.mailbox, &tasks).unwrap();
+    assert!(s.mailbox.task(twin).unwrap().origin.id.is_empty(), "the server's is a to-do of its own");
+    assert_eq!(tasks_remote::task_upload(&s.mailbox, account).unwrap().ops.len(), 0);
+}
+
+/// The owner's yes is to the words that were shown: a meeting, a rule or a message changed since
+/// is asked about again.
+#[test]
+fn a_yes_is_to_what_each_change_said() {
+    type Edit = fn(&mut Mailbox);
+    let edits: [(&str, Edit); 3] = [
+        ("a meeting's text", |mb| {
+            let id = mb.event_changes[0].event;
+            mb.event_mut(id).unwrap().description = "other words".into();
+        }),
+        ("a rule", |mb| mb.rules[0].actions = vec![mailcraft_model::Action::Delete]),
+        ("the note of an answer", |mb| mb.event_changes[1].comment = "other words".into()),
+    ];
+    for (what, edit) in edits {
+        let (mut s, _) = file();
+        s.mailbox.hold_changes_from_file(true);
+        let seen = crate::cmd::from_file::shown_as(&s);
+        edit(&mut s.mailbox);
+        assert!(s.run("sync.sendHeldChanges", &json!({"seen": seen})).is_err(), "{what}");
+    }
+    let (mut s, _) = file();
+    s.mailbox.junk.blocked.push("bo@example.org".into());
+    s.mailbox.hold_changes_from_file(true);
+    let seen = crate::cmd::from_file::rules_shown_as(&s);
+    s.mailbox.junk.safe.push("mallory@example.org".into());
+    assert!(s.run("sync.useFileRules", &json!({"seen": seen})).is_err());
+}
+
+/// What each held change does is said: switching a rule off isn't switching it on, and an answer
+/// says which.
+#[test]
+fn a_held_change_says_what_it_does() {
+    use mailcraft_model::{HeldAct, HeldKind, Response};
+    let (mut s, account) = file();
+    let server = |on| mailcraft_model::ServerRule { id: "r".into(), synced_enabled: on, synced_name: "R".into(), ..Default::default() };
+    for (id, on) in [(9_100, true), (9_101, false)] {
+        s.mailbox.rules.push(Rule { id, name: "R".into(), account, enabled: !on, server: Some(server(on)), ..Default::default() });
+    }
+    let answer = &mut s.mailbox.event_changes[1];
+    (answer.kind, answer.response, answer.comment) = (EventChangeKind::Respond, Response::Declined, "No.".into());
+    s.mailbox.hold_changes_from_file(true);
+    let held = s.mailbox.held_from_file();
+    let acts = |kind, id| held.iter().find(|h| h.kind == kind && h.id == id).unwrap();
+    assert_eq!(acts(HeldKind::Rule, 9_100).acts, [HeldAct::TurnOff]);
+    assert_eq!(acts(HeldKind::Rule, 9_101).acts, [HeldAct::TurnOn]);
+    let declined = acts(HeldKind::Event, s.mailbox.event_changes[1].event);
+    assert_eq!((declined.acts.as_slice(), declined.note.as_str(), declined.account), (&[HeldAct::Decline][..], "No.", account));
+    let cancelled = held.iter().find(|h| h.acts.contains(&HeldAct::Cancel)).unwrap();
+    assert!(cancelled.deletes() && cancelled.to[0].email == "bo@example.org");
+    // (A rule that begins to act comes before one that stops.)
+    let at = |id| held.iter().position(|h| h.kind == HeldKind::Rule && h.id == id).unwrap();
+    assert!(at(9_101) < at(9_100));
 }
 
 /// What was added since the question was shown isn't in the owner's yes.
@@ -282,6 +442,18 @@ fn a_files_rules_leave_arriving_mail_alone() {
     assert!(s.run("sync.useFileRules", &json!({})).is_err(), "they are on");
     for id in ["sync.sendHeldChanges", "sync.useFileRules"] {
         assert_eq!(crate::agent::access(id), Some(crate::agent::Access::Never), "{id}");
+    }
+}
+
+/// Send Again on a message with a Send time yet to come lets it go then, and says so.
+#[test]
+fn send_again_says_when_a_message_sent_later_goes() {
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    for (send_at, said) in [(Some(NOW + 600), json!(NOW + 600)), (Some(NOW - 600), serde_json::Value::Null), (None, serde_json::Value::Null)] {
+        let id = s.mailbox.add_message(Message { folder, account, held: "held".into(), send_at, ..Default::default() }).unwrap();
+        assert_eq!(s.run("mail.sendAgain", &json!({"id": id})).unwrap()["sendAt"], said);
+        assert_eq!(s.mailbox.message(id).unwrap().send_at, send_at);
     }
 }
 
@@ -405,6 +577,7 @@ fn every_change_of_a_file_waits_for_the_owner_and_then_goes() {
     let answer = s.run("sync.sendHeldChanges", &json!({})).unwrap();
     assert_eq!(answer["sent"], 9);
     assert_eq!(going(&s, account), [3, 1, 4, 2]);
+    s.run("sync.useFileRules", &json!({})).unwrap();
     assert!(s.run("sync.sendHeldChanges", &json!({})).is_err(), "nothing waits any more");
 }
 
@@ -470,6 +643,7 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
         "cmd/ews_up.rs",
         "cmd/graph_drafts.rs",
         "cmd/graph_mail.rs",
+        "cmd/graph_place.rs",
         "cmd/graph_send.rs",
         "cmd/graph_up.rs",
         "cmd/jmap_mail.rs",

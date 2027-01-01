@@ -20,10 +20,10 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use super::{AccountKind, Folder, FolderKind, FollowUp, Mailbox, Pending, Queued};
+use super::{Account, AccountKind, Folder, FolderKind, FollowUp, GraphSwitch, Mailbox, Pending, Queued, ServerFolder};
 use crate::remote::{EventChange, EventChangeKind};
-use crate::sync::{RemoteFlags, same_category};
-use crate::{Address, Event, FlagStatus, Id, Message, Rule, Task, keywords};
+use crate::sync::{RemoteFlags, ServerDraft, ServerMessage, same_category};
+use crate::{Address, Event, FlagStatus, Id, Message, Response, Rule, Task, keywords};
 
 /// The items whose waiting changes came with a mailbox file and are held (the deletions of rules
 /// and to-dos, whose items are gone, say so themselves: [`crate::RuleGone::held`],
@@ -82,6 +82,47 @@ pub enum HeldKind {
     Reminder,
 }
 
+/// What a held change does to what it is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HeldAct {
+    Make,
+    Change,
+    Delete,
+    /// Into [`HeldChange::into`].
+    Move,
+    /// The answer to somebody's meeting.
+    Accept,
+    Tentative,
+    Decline,
+    /// The people invited are told that it is off.
+    Cancel,
+    Forward,
+    Title,
+    Time,
+    Place,
+    People,
+    Text,
+    TurnOn,
+    TurnOff,
+    /// Where a rule stands among the others.
+    Order,
+    MarkRead,
+    MarkUnread,
+    Flag,
+    ClearFlag,
+    Answered,
+    Forwarded,
+    Importance,
+    Categories,
+    /// Moved to another of Gmail's categories.
+    GmailCategory,
+    /// It comes back when its time comes.
+    Return,
+    /// Flagged when its time comes, should nobody have answered.
+    FlagLater,
+}
+
 /// One change that is held, for the owner to see what a yes sends.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,29 +133,359 @@ pub struct HeldChange {
     /// The item's title or name, as the file has it: text from outside. Empty for a deleted item
     /// of which only the server's id is known.
     pub name: String,
-    /// It deletes the item on the server.
-    pub deletes: bool,
+    /// The account whose server it goes to; 0 when that isn't known.
+    pub account: Id,
+    pub acts: Vec<HeldAct>,
     /// The people the server may write to because of it.
     pub to: Vec<Address>,
+    /// What is written to them with it.
+    pub note: String,
     /// The folder a message goes into; 0 when it isn't moved.
     pub into: Id,
 }
 
 impl HeldChange {
-    fn new(kind: HeldKind, id: Id, name: &str, deletes: bool) -> HeldChange {
-        HeldChange { kind, id, name: name.to_string(), deletes, to: Vec::new(), into: 0 }
+    fn new(kind: HeldKind, id: Id, account: Id, name: &str, act: HeldAct) -> HeldChange {
+        HeldChange { kind, id, name: name.to_string(), account, acts: vec![act], to: Vec::new(), note: String::new(), into: 0 }
+    }
+
+    /// It deletes the item on the server.
+    pub fn deletes(&self) -> bool {
+        self.acts.contains(&HeldAct::Delete)
+    }
+
+    /// A rule on the server does from then on what it didn't before.
+    pub fn starts_rule(&self) -> bool {
+        self.kind == HeldKind::Rule && self.acts.iter().any(|a| matches!(a, HeldAct::Make | HeldAct::Change | HeldAct::TurnOn))
     }
 
     /// What matters most first: a rule, which acts from then on; what writes to people; what
     /// deletes; what moves; the rest.
     fn weight(&self) -> u8 {
         match self {
-            HeldChange { kind: HeldKind::Rule, .. } => 0,
-            HeldChange { to, .. } if !to.is_empty() => 1,
-            HeldChange { deletes: true, .. } => 2,
-            HeldChange { into, .. } if *into != 0 => 3,
-            _ => 4,
+            it if it.starts_rule() => 0,
+            HeldChange { kind: HeldKind::Rule, .. } => 1,
+            HeldChange { to, .. } if !to.is_empty() => 2,
+            it if it.deletes() => 3,
+            HeldChange { into, .. } if *into != 0 => 4,
+            _ => 5,
         }
+    }
+}
+
+impl Mailbox {
+    /// What the file says of its mail that a run would take for its own word later on goes: that a
+    /// message waits for its copy on a server, was sent from here or put there. The server's copy,
+    /// when there is one, comes down as a message of its own, as the server has it. Each field of a
+    /// message, an account and a folder is named here, so that a new one doesn't build until it is
+    /// decided: nothing a file says makes a run change a server unless it is held and shown
+    /// ([`Mailbox::mail_waiting`]) or goes here.
+    pub(crate) fn take_back_claims(&mut self) {
+        // (Of what waits by a note of its own, that it does is held and shown with the note.)
+        let noted: BTreeSet<Id> = self
+            .pending
+            .iter()
+            .filter_map(|p| match p {
+                Pending::Move { message, .. } => Some(*message),
+                Pending::Delete { .. } => None,
+            })
+            .chain(self.queued.iter().filter_map(|q| match q {
+                Queued::CopyMessage { copy: id, .. } | Queued::PlaceMessage { message: id, .. } => Some(*id),
+                Queued::DeleteFolder { .. } | Queued::DeleteMessage { .. } => None,
+            }))
+            .collect();
+        let claiming: Vec<Id> = self.messages.values().filter(|m| claims(m, noted.contains(&m.id))).map(|m| m.id).collect();
+        for id in claiming {
+            if let Ok(m) = self.message_mut(id) {
+                take_back(m, noted.contains(&id));
+            }
+        }
+    }
+
+    /// The answers in the file to what only the owner can be asked go: whether an account switches to
+    /// Microsoft Graph, and what may go to its servers. They are asked again.
+    pub fn take_back_answers(&mut self) {
+        self.accounts.iter_mut().for_each(take_back_answers);
+    }
+}
+
+/// The account's answers to questions only the owner can be asked go: whether it switches to
+/// Microsoft Graph, and what may go to its servers.
+fn take_back_answers(a: &mut Account) {
+    let Account {
+        // Where it connects and how it signs in: the owner is asked, by all of it.
+        // How its mail is written and shown: seen in each message before it goes.
+        // What its server said, and what is kept here of its mail.
+        graph_switch,
+        keep_categories,
+        dav,
+        // (Said by its servers, or so the file says: asked again once the owner confirms them.)
+        sign_in_waits: _,
+        // (Held and shown with its mail.)
+        snoozes_kept: _,
+        id: _,
+        name: _,
+        email: _,
+        display_name: _,
+        kind: _,
+        incoming: _,
+        outgoing: _,
+        username: _,
+        outgoing_without_sign_in: _,
+        outgoing_username: _,
+        outgoing_own_sign_in: _,
+        skip_sent_append: _,
+        signature: _,
+        reply_signature: _,
+        always_cc: _,
+        oauth: _,
+        goa: _,
+        retired_favorites_choice: _,
+        download_in_full: _,
+        keep_offline: _,
+        shared_of: _,
+        archive_of: _,
+        opened_calendars: _,
+        listed_twice: _,
+        sender_addresses: _,
+        server_addresses: _,
+        server_addresses_looked_up: _,
+        sender_state: _,
+        quota: _,
+        jmap: _,
+        encrypted_bodies: _,
+        ews: _,
+        zimbra: _,
+        skip_conversation_question: _,
+        skip_sync_question: _,
+        color: _,
+        time_zone: _,
+        hide_gmail_categories: _,
+        alert_primary_only: _,
+        signing: _,
+        encryption: _,
+        mute_desktop_mail: _,
+        as_written: _,
+        snoozed_folder: _,
+        sign_in_needed: _,
+    } = a;
+    (*graph_switch, *keep_categories) = (GraphSwitch::default(), None);
+    if let Some(d) = dav {
+        (d.send_calendars, d.send_contacts) = (None, None);
+    }
+}
+
+/// Nothing of a folder makes a run change a server but that no server has it, or has it elsewhere or
+/// under another name, which is held and shown ([`Mailbox::mail_waiting`]): the rest is where it is
+/// there, how far it was read, and how it is shown here.
+fn harmless(f: &Folder) {
+    let Folder {
+        id: _,
+        account: _,
+        parent: _,
+        name: _,
+        kind: _,
+        favorite: _,
+        remote: _,
+        uid_validity: _,
+        uid_seen: _,
+        uid_from: _,
+        categories_stay: _,
+        uid_gaps: _,
+        imap_status: _,
+        gmail_sorted_at: _,
+        not_here: _,
+        older_there: _,
+        not_opened: _,
+        failing: _,
+        whole: _,
+        server: _,
+        awaiting_listing: _,
+        unlisted: _,
+        unlisted_runs: _,
+        theirs: _,
+        place: _,
+        favorite_place: _,
+        place_before_move: _,
+        move_waiting: _,
+        holds_only: _,
+    } = f;
+    if let Some(s) = &f.server {
+        let ServerFolder {
+            id: _,
+            name: _,
+            parent: _,
+            delta: _,
+            caught_up: _,
+            round_ended: _,
+            counts: _,
+            sync_state: _,
+            well_known: _,
+            relist: _,
+            relist_gen: _,
+        } = s;
+    }
+}
+
+/// Whether the message `m` claims anything of a server that is taken back
+/// ([`Mailbox::take_back_claims`]). `noted`: a note of its own says it waits.
+fn claims(m: &Message, noted: bool) -> bool {
+    let Message {
+        uid,
+        synced,
+        placed,
+        vanished,
+        returned,
+        original_placed,
+        sent_clear,
+        sent_moved_from,
+        server,
+        // Held and shown where it isn't as its server last had it, or waits for its time
+        // ([`Mailbox::message_waiting`]).
+        moving_out: _,
+        snooze: _,
+        follow_up: _,
+        server_draft: _,
+        read: _,
+        flag: _,
+        flag_due: _,
+        answered: _,
+        forwarded: _,
+        categories: _,
+        importance: _,
+        keywords: _,
+        gmail_category: _,
+        gmail_synced: _,
+        encrypt: _,
+        encrypt_with: _,
+        sealed_draft: _,
+        local_only: _,
+        draft: _,
+        folder: _,
+        account: _,
+        subject: _,
+        id: _,
+        // Of a message in an Outbox, which is held whole.
+        held: _,
+        held_unsent: _,
+        sending: _,
+        send_at: _,
+        sign: _,
+        sign_with: _,
+        unsigned_at_send: _,
+        blind_copies: _,
+        blind_sent: _,
+        sealed: _,
+        answers: _,
+        read_receipt: _,
+        delivery_receipt: _,
+        reaction: _,
+        bcc: _,
+        // That a run leaves it alone where its server filed it itself.
+        sent_here: _,
+        sent_kept: _,
+        sent_kept_by: _,
+        // What it says, how it is shown, and what of it is asked of a server to be read again.
+        message_id: _,
+        in_reply_to: _,
+        references: _,
+        from: _,
+        reply_to: _,
+        to: _,
+        cc: _,
+        date: _,
+        received: _,
+        body: _,
+        hidden_text: _,
+        attachments: _,
+        draft_plain: _,
+        agent_started: _,
+        always_cc: _,
+        pinned: _,
+        warnings_dismissed: _,
+        headers: _,
+        header_block: _,
+        read_header: _,
+        read_header_cut: _,
+        fresh_stamps: _,
+        hops_kept: _,
+        results_ends_kept: _,
+        results_asides_kept: _,
+        not_downloaded: _,
+        gmail_refusals: _,
+        gmail_id: _,
+        gmail_labels: _,
+        unfetched: _,
+        refetch: _,
+        refetched: _,
+        attachments_on_server: _,
+        parts_sealed: _,
+        sealed_listing: _,
+        server_attachments: _,
+        attachments_changed_here: _,
+        sent_signed: _,
+        incomplete: _,
+        headers_cut: _,
+        parts_cut: _,
+        categories_cut: _,
+        stale: _,
+        rules_waiting: _,
+        signature: _,
+        kept: _,
+        rule_alert: _,
+        original: _,
+        parts_removed: _,
+        original_wanted: _,
+        original_asked: _,
+        original_tries: _,
+        original_refused: _,
+        original_retry: _,
+        original_no_room: _,
+    } = m;
+    let filed = server.as_ref().is_some_and(|s| {
+        let ServerMessage {
+            filing,
+            // What the server last said of it, compared with what it is here.
+            id: _,
+            folder: _,
+            read: _,
+            answered: _,
+            forwarded: _,
+            flag: _,
+            categories: _,
+            importance: _,
+            gone: _,
+            size: _,
+            flag_start: _,
+            flag_due: _,
+            flag_completed: _,
+            change_key: _,
+            thread: _,
+            thread_asked: _,
+            thread_tries: _,
+            refused_move: _,
+        } = s;
+        filing.is_some()
+    });
+    (*uid == 0 && !noted && (synced.is_some() || !placed.is_empty()))
+        || *vanished
+        || *returned != 0
+        || *original_placed != 0
+        || *sent_clear
+        || sent_moved_from.is_some()
+        || filed
+}
+
+/// What [`claims`] finds goes.
+fn take_back(m: &mut Message, noted: bool) {
+    // (One with a UID has its marks compared with what the server last said of them.)
+    if m.uid == 0 && !noted {
+        m.synced = None;
+        m.placed.clear();
+    }
+    (m.vanished, m.returned, m.original_placed, m.sent_clear, m.sent_moved_from) = (false, 0, 0, false, None);
+    if let Some(s) = &mut m.server {
+        s.filing = None;
     }
 }
 
@@ -127,11 +498,28 @@ fn rule_waits(r: &Rule) -> bool {
     r.account != 0 && (r.waiting() || r.changed_here())
 }
 
+/// What a run would do to the rule on its server ([`rule_waits`]).
+fn rule_acts(r: &Rule) -> Vec<HeldAct> {
+    let Some(s) = r.server.as_ref().filter(|s| !s.id.is_empty() && !r.waiting()) else { return vec![HeldAct::Make] };
+    let mut acts = Vec::new();
+    if r.enabled != s.synced_enabled {
+        acts.push(if r.enabled { HeldAct::TurnOn } else { HeldAct::TurnOff });
+    }
+    if s.sequence != s.synced_sequence {
+        acts.push(HeldAct::Order);
+    }
+    if !r.changed_parts().is_empty() || acts.is_empty() {
+        acts.push(HeldAct::Change);
+    }
+    acts
+}
+
 impl Mailbox {
     /// Hold every change that waits for a server: the mailbox has just come from a file. What its
     /// rules do to mail that comes is off besides, when `rules_off` and there is anything of it
     /// ([`Mailbox::sorts_mail`]). How many changes are held.
     pub fn hold_changes_from_file(&mut self, rules_off: bool) -> usize {
+        self.take_back_claims();
         // (What a server said it took and no download has shown: one that shows otherwise puts the
         // event back, or deletes the copy a move left, with no word from the owner.)
         let mut events: BTreeSet<Id> = self.event_changes.iter().map(|c| c.event).collect();
@@ -197,28 +585,72 @@ impl Mailbox {
     pub fn held_from_file(&self) -> Vec<HeldChange> {
         let mut held = Vec::new();
         for change in self.event_changes.iter().filter(|c| self.from_file.events.contains(&c.event)) {
-            let event = self.event(change.event).or(change.base.as_deref());
-            let name = event.map(|e| e.title.as_str()).unwrap_or_default();
-            let deletes = change.kind == EventChangeKind::Delete;
-            held.push(HeldChange { to: self.written_to(change), ..HeldChange::new(HeldKind::Event, change.event, name, deletes) });
+            held.push(self.event_waiting(change));
         }
         for change in self.contact_changes.iter().filter(|c| self.from_file.contacts.contains(&c.contact)) {
+            use crate::contact_sync::ContactChangeKind;
             let contact = self.contact(change.contact).or(change.base.as_deref());
             let name = contact.map(|c| c.name()).unwrap_or_default();
-            held.push(HeldChange::new(HeldKind::Contact, change.contact, &name, change.kind == crate::contact_sync::ContactChangeKind::Delete));
+            let act = match change.kind {
+                ContactChangeKind::Create => HeldAct::Make,
+                ContactChangeKind::Change => HeldAct::Change,
+                ContactChangeKind::Delete => HeldAct::Delete,
+            };
+            held.push(HeldChange::new(HeldKind::Contact, change.contact, change.account, &name, act));
         }
-        let tasks = self.tasks.values().filter(|t| self.from_file.tasks.contains(&t.id) && task_waits(t));
-        held.extend(tasks.map(|t| HeldChange::new(HeldKind::Task, t.id, &t.title, false)));
-        held.extend(self.task_gone.iter().filter(|g| g.held).map(|_| HeldChange::new(HeldKind::Task, 0, "", true)));
-        let rules = self.rules.iter().filter(|r| self.from_file.rules.contains(&r.id) && rule_waits(r));
-        held.extend(rules.map(|r| HeldChange::new(HeldKind::Rule, r.id, &r.name, false)));
-        let gone = self.rule_gone.iter().filter(|g| g.held);
-        held.extend(gone.map(|g| HeldChange::new(HeldKind::Rule, 0, g.made.as_deref().map_or("", |r| r.name.as_str()), true)));
+        for t in self.tasks.values().filter(|t| self.from_file.tasks.contains(&t.id) && task_waits(t)) {
+            let act = if t.origin.id.is_empty() { HeldAct::Make } else { HeldAct::Change };
+            held.push(HeldChange::new(HeldKind::Task, t.id, t.origin.account, &t.title, act));
+        }
+        held.extend(self.task_gone.iter().filter(|g| g.held).map(|g| HeldChange::new(HeldKind::Task, 0, g.account, "", HeldAct::Delete)));
+        for r in self.rules.iter().filter(|r| self.from_file.rules.contains(&r.id) && rule_waits(r)) {
+            held.push(HeldChange { acts: rule_acts(r), ..HeldChange::new(HeldKind::Rule, r.id, r.account, &r.name, HeldAct::Make) });
+        }
+        for g in self.rule_gone.iter().filter(|g| g.held) {
+            let name = g.made.as_deref().map_or("", |r| r.name.as_str());
+            held.push(HeldChange::new(HeldKind::Rule, 0, g.account, name, HeldAct::Delete));
+        }
         if self.from_file.mail {
             held.extend(self.mail_waiting());
         }
         held.sort_by_key(HeldChange::weight);
         held
+    }
+
+    /// What a waiting change of an event does, and who the server writes to because of it.
+    fn event_waiting(&self, change: &EventChange) -> HeldChange {
+        let event = self.event(change.event).or(change.base.as_deref());
+        let name = event.map(|e| e.title.as_str()).unwrap_or_default();
+        let to = self.written_to(change);
+        let acts = match change.kind {
+            EventChangeKind::Create => vec![HeldAct::Make],
+            EventChangeKind::Delete if !to.is_empty() => vec![HeldAct::Delete, HeldAct::Cancel],
+            EventChangeKind::Delete => vec![HeldAct::Delete],
+            EventChangeKind::Respond => vec![match change.response {
+                Response::None => HeldAct::Change,
+                Response::Accepted => HeldAct::Accept,
+                Response::Tentative => HeldAct::Tentative,
+                Response::Declined => HeldAct::Decline,
+            }],
+            EventChangeKind::Forward => vec![HeldAct::Forward],
+            EventChangeKind::Update => {
+                let mut acts = vec![HeldAct::Change];
+                if let (Some(now), Some(was)) = (event, change.base.as_deref()) {
+                    let people = |e: &Event| e.attendees.iter().map(|a| a.address.email.to_lowercase()).collect::<BTreeSet<_>>();
+                    let when = |e: &Event| (e.start, e.end, e.all_day, e.recurrence.clone());
+                    let parts = [
+                        (now.title != was.title, HeldAct::Title),
+                        (when(now) != when(was), HeldAct::Time),
+                        (now.location != was.location, HeldAct::Place),
+                        (people(now) != people(was), HeldAct::People),
+                        (now.description != was.description, HeldAct::Text),
+                    ];
+                    acts.extend(parts.into_iter().filter_map(|(is, act)| is.then_some(act)));
+                }
+                acts
+            }
+        };
+        HeldChange { acts, to, note: change.comment.clone(), ..HeldChange::new(HeldKind::Event, change.event, change.account, name, HeldAct::Change) }
     }
 
     /// What of the mailbox waits for a server, or for its time to change what one has, besides what
@@ -306,128 +738,178 @@ impl Mailbox {
         }
         for p in pending {
             out.push(match p {
-                Pending::Delete { seen, .. } => HeldChange::new(HeldKind::Mail, 0, seen.as_ref().map_or("", |s| s.subject.as_str()), true),
+                Pending::Delete { account, seen, .. } => {
+                    HeldChange::new(HeldKind::Mail, 0, *account, seen.as_ref().map_or("", |s| s.subject.as_str()), HeldAct::Delete)
+                }
                 Pending::Move { message, to, .. } => self.moved(*message, *to),
             });
         }
         for q in queued {
             out.push(match q {
-                Queued::DeleteFolder { shown, .. } => HeldChange::new(HeldKind::Folder, 0, &shown.name, true),
-                Queued::DeleteMessage { kept, .. } => HeldChange::new(HeldKind::Mail, 0, kept.as_deref().map_or("", |m| m.subject.as_str()), true),
+                Queued::DeleteFolder { account, shown, .. } => HeldChange::new(HeldKind::Folder, 0, *account, &shown.name, HeldAct::Delete),
+                Queued::DeleteMessage { account, kept, .. } => {
+                    HeldChange::new(HeldKind::Mail, 0, *account, kept.as_deref().map_or("", |m| m.subject.as_str()), HeldAct::Delete)
+                }
                 Queued::CopyMessage { copy, .. } => self.moved(*copy, self.message(*copy).map_or(0, |m| m.folder)),
                 Queued::PlaceMessage { message, .. } => self.moved(*message, self.message(*message).map_or(0, |m| m.folder)),
             });
         }
         for f in folders {
+            harmless(f);
             // (An IMAP or JMAP server is told nothing of a folder by itself.)
             let kind = self.account(f.account).map(|a| a.kind);
             if !matches!(kind, Some(AccountKind::Microsoft | AccountKind::Exchange)) {
                 continue;
             }
             let waits = match &f.server {
-                None if f.awaiting_listing => false,
-                None => f.kind == FolderKind::Custom || (f.kind == FolderKind::Archive && kind == Some(AccountKind::Exchange)),
-                Some(s) if s.well_known || f.kind != FolderKind::Custom => false,
+                None if f.awaiting_listing => None,
+                None => {
+                    (f.kind == FolderKind::Custom || (f.kind == FolderKind::Archive && kind == Some(AccountKind::Exchange))).then_some(HeldAct::Make)
+                }
+                Some(s) if s.well_known || f.kind != FolderKind::Custom => None,
                 Some(s) => {
                     let parent = f.parent.and_then(|p| by_id.get(&p));
-                    f.name != s.name || parent.map_or("", |p| p.server.as_ref().map_or("", |s| s.id.as_str())) != s.parent
+                    (f.name != s.name || parent.map_or("", |p| p.server.as_ref().map_or("", |s| s.id.as_str())) != s.parent)
+                        .then_some(HeldAct::Change)
                 }
             };
             // (That Archive is made only for mail put into it.)
-            if waits && (f.kind == FolderKind::Custom || self.messages_in(f.id).next().is_some()) {
-                out.push(HeldChange::new(HeldKind::Folder, 0, &f.name, false));
+            if let Some(act) = waits
+                && (f.kind == FolderKind::Custom || self.messages_in(f.id).next().is_some())
+            {
+                out.push(HeldChange::new(HeldKind::Folder, 0, f.account, &f.name, act));
             }
         }
         for (owner, synced) in synced_categories.iter().filter(|(owner, _)| on_server(**owner)) {
             let here = account_categories.get(owner).map(Vec::as_slice).unwrap_or_default();
             let local = |name: &str| self.category_is_local(*owner, name);
             let changed = here.iter().filter(|c| !local(&c.name) && !synced.contains(c));
-            out.extend(changed.map(|c| HeldChange::new(HeldKind::Category, 0, &c.name, false)));
+            out.extend(changed.map(|c| {
+                let act = if synced.iter().any(|s| same_category(&s.name, &c.name)) { HeldAct::Change } else { HeldAct::Make };
+                HeldChange::new(HeldKind::Category, 0, *owner, &c.name, act)
+            }));
             let gone = synced.iter().filter(|s| !here.iter().any(|c| !local(&c.name) && same_category(&c.name, &s.name)));
-            out.extend(gone.map(|s| HeldChange::new(HeldKind::Category, 0, &s.name, true)));
+            out.extend(gone.map(|s| HeldChange::new(HeldKind::Category, 0, *owner, &s.name, HeldAct::Delete)));
         }
-        let renamed = category_sweeps.values().flatten().map(|s| &s.to).chain(category_renames.values().flat_map(|r| r.values()));
-        out.extend(renamed.map(|name| HeldChange::new(HeldKind::Category, 0, name, false)));
+        let swept = category_sweeps.iter().flat_map(|(owner, all)| all.iter().map(|s| (*owner, &s.to)));
+        let renamed = swept.chain(category_renames.iter().flat_map(|(owner, all)| all.values().map(|to| (*owner, to))));
+        out.extend(renamed.map(|(owner, name)| HeldChange::new(HeldKind::Category, 0, owner, name, HeldAct::Change)));
         if !reminder_actions.is_empty() {
             let titles: HashMap<(Id, &str), &str> =
                 self.events.values().map(|e| ((e.origin.account, e.origin.id.as_str()), e.title.as_str())).collect();
             out.extend(reminder_actions.iter().map(|a| {
                 let title = titles.get(&(a.account, a.remote.as_str())).copied().unwrap_or_default();
-                HeldChange::new(HeldKind::Reminder, 0, title, false)
+                HeldChange::new(HeldKind::Reminder, 0, a.account, title, HeldAct::Change)
             }));
         }
-        out.extend(clear_markers.iter().map(|_| HeldChange::new(HeldKind::Draft, 0, "", true)));
+        out.extend(clear_markers.iter().map(|c| HeldChange::new(HeldKind::Draft, 0, c.account, "", HeldAct::Delete)));
         // (A reminder "if nobody replies" flags the mail it is for, on its server too.)
-        out.extend(follow_ups_pending.iter().map(|_| HeldChange::new(HeldKind::Reminder, 0, "", false)));
-        out.extend(sent_copies_unwanted.iter().map(|_| HeldChange::new(HeldKind::Mail, 0, "", true)));
-        for kept in accounts.iter().flat_map(|a| &a.snoozes_kept) {
-            out.push(HeldChange { into: kept.snooze.from, ..HeldChange::new(HeldKind::Mail, 0, &kept.seen.subject, false) });
+        out.extend(follow_ups_pending.iter().map(|_| HeldChange::new(HeldKind::Reminder, 0, 0, "", HeldAct::FlagLater)));
+        out.extend(sent_copies_unwanted.iter().map(|(account, ..)| HeldChange::new(HeldKind::Mail, 0, *account, "", HeldAct::Delete)));
+        for a in accounts {
+            out.extend(
+                a.snoozes_kept.iter().map(|kept| HeldChange {
+                    into: kept.snooze.from,
+                    ..HeldChange::new(HeldKind::Mail, 0, a.id, &kept.seen.subject, HeldAct::Return)
+                }),
+            );
         }
         out
     }
 
     fn moved(&self, id: Id, to: Id) -> HeldChange {
-        let subject = self.message(id).map_or("", |m| m.subject.as_str());
-        HeldChange { into: to, ..HeldChange::new(HeldKind::Mail, id, subject, false) }
+        let (account, subject) = self.message(id).map_or((0, ""), |m| (m.account, m.subject.as_str()));
+        HeldChange { into: to, ..HeldChange::new(HeldKind::Mail, id, account, subject, HeldAct::Move) }
     }
 
     /// What of the message `m` waits, of [`Mailbox::mail_waiting`].
     fn message_waiting(&self, m: &Message, folders: &HashMap<Id, &Folder>, out: &mut Vec<HeldChange>) {
+        if m.moving_out.is_some() {
+            out.push(self.moved(m.id, m.folder));
+        }
         let Some(account) = self.account(m.account) else { return };
         // (What is in an Outbox is sent, and held as that.)
         let folder = folders.get(&m.folder);
         let queued = folder.is_some_and(|f| f.kind == FolderKind::Outbox);
-        if m.moving_out.is_some() {
-            out.push(self.moved(m.id, m.folder));
-        }
         if let Some(draft) = &m.server_draft {
+            // (Each field is named, so that a new one is looked at here.)
+            let ServerDraft {
+                pending: _,
+                marker: _,
+                clear_looked: _,
+                // What the server had of it, and how often it was saved here.
+                of: _,
+                synced: _,
+                saves: _,
+                theirs: _,
+                earlier: _,
+            } = draft;
             if draft.pending && !queued {
-                out.push(HeldChange::new(HeldKind::Draft, m.id, &m.subject, false));
+                out.push(HeldChange::new(HeldKind::Draft, m.id, m.account, &m.subject, HeldAct::Change));
             }
             // (A copy a save may have left on the server of one that goes Encrypted, looked for there.)
             let sealed = m.encrypt == Some(true) || m.encrypt_with.is_some() || m.sealed_draft || m.local_only || account.encryption.when_possible;
             if sealed && !draft.clear_looked && !draft.marker.is_empty() && (!m.draft || m.local_only) {
-                out.push(HeldChange::new(HeldKind::Draft, m.id, &m.subject, true));
+                out.push(HeldChange::new(HeldKind::Draft, m.id, m.account, &m.subject, HeldAct::Delete));
             }
         }
         if let Some(z) = m.snooze.filter(|z| z.waiting()) {
-            out.push(self.moved(m.id, z.from));
+            out.push(HeldChange { acts: vec![HeldAct::Return], ..self.moved(m.id, z.from) });
         }
         if m.follow_up.is_some_and(will_flag) {
-            out.push(HeldChange::new(HeldKind::Reminder, m.id, &m.subject, false));
+            out.push(HeldChange::new(HeldKind::Reminder, m.id, m.account, &m.subject, HeldAct::FlagLater));
         }
         if queued {
             return;
         }
-        let mut marked = m.gmail_move_waiting().is_some();
-        if let Some(base) = m.synced.filter(|base| m.uid != 0 && base.uid == m.uid) {
+        let mut marks = Vec::new();
+        let mut mark = |is: bool, act: HeldAct| {
+            if is && !marks.contains(&act) {
+                marks.push(act);
+            }
+        };
+        mark(m.gmail_move_waiting().is_some(), HeldAct::GmailCategory);
+        let (read, flag) = (
+            if m.read { HeldAct::MarkRead } else { HeldAct::MarkUnread },
+            if m.flag == FlagStatus::None { HeldAct::ClearFlag } else { HeldAct::Flag },
+        );
+        if let Some(base) = m.synced.filter(|base| base.uid == m.uid) {
             let here = RemoteFlags::of(m, base.uid);
-            marked |= (here.read, here.flagged, here.answered) != (base.read, base.flagged, base.answered);
+            mark(here.read != base.read, read);
+            mark(here.flagged != base.flagged, flag);
+            mark(here.answered != base.answered, HeldAct::Answered);
             if account.kind == AccountKind::Imap {
                 let (add, remove) = keywords::changes(m, |name| self.category_of(m.account, name).is_some());
-                marked |= !add.is_empty() || !remove.is_empty();
+                mark(!add.is_empty() || !remove.is_empty(), HeldAct::Categories);
             }
         }
         // (One the file says is gone from there too: a listing may find it there after all.)
         if let Some(s) = m.server.as_ref().filter(|s| !s.id.is_empty()) {
             let has = |list: &[String], name: &String| list.iter().any(|c| same_category(c, name));
             let jmap = account.kind == AccountKind::Jmap;
-            marked |= m.read != s.read.unwrap_or(false)
-                || (jmap && (m.answered, m.forwarded) != (s.answered, s.forwarded))
-                || (jmap && (m.flag == FlagStatus::Flagged) != (s.flag == FlagStatus::Flagged))
-                || (!jmap && (m.flag != s.flag || (m.flag == FlagStatus::Flagged && m.flag_due != s.flag_due)))
-                || (!jmap && !(m.categories.iter().all(|c| has(&s.categories, c)) && s.categories.iter().all(|c| has(&m.categories, c))))
-                || (!jmap && m.server_draft.is_none() && m.importance != s.importance);
+            mark(m.read != s.read.unwrap_or(false), read);
+            if jmap {
+                mark(m.answered != s.answered, HeldAct::Answered);
+                mark(m.forwarded != s.forwarded, HeldAct::Forwarded);
+                mark((m.flag == FlagStatus::Flagged) != (s.flag == FlagStatus::Flagged), flag);
+            } else {
+                mark(m.flag != s.flag || (m.flag == FlagStatus::Flagged && m.flag_due != s.flag_due), flag);
+                mark(
+                    !(m.categories.iter().all(|c| has(&s.categories, c)) && s.categories.iter().all(|c| has(&m.categories, c))),
+                    HeldAct::Categories,
+                );
+                mark(m.server_draft.is_none() && m.importance != s.importance, HeldAct::Importance);
+            }
             let there = folder.and_then(|f| f.server.as_ref()).is_some_and(|f| f.id == s.folder);
             // (Refused before, or filed there by the server itself: not asked for.)
             let drafts = |f: &&Folder| f.kind == FolderKind::Drafts && f.server.as_ref().is_some_and(|f| f.id == s.folder);
-            let sent = m.sent_here && folder.is_some_and(|f| f.kind == FolderKind::Sent) && folders.values().any(|f| drafts(f));
+            let sent = m.sent_here && folder.is_some_and(|f| f.kind == FolderKind::Sent) && folders.values().any(drafts);
             if !there && (jmap || (s.refused_move != Some(m.folder) && !sent)) {
                 out.push(self.moved(m.id, m.folder));
             }
         }
-        if marked {
-            out.push(HeldChange::new(HeldKind::Mail, m.id, &m.subject, false));
+        if let Some(first) = marks.first().copied() {
+            out.push(HeldChange { acts: marks, ..HeldChange::new(HeldKind::Mail, m.id, m.account, &m.subject, first) });
         }
     }
 
@@ -515,12 +997,9 @@ impl Mailbox {
         for f in &mut self.folders {
             // (Read again from its start: what was deleted here comes back.)
             f.imap_status = None;
-            match f.server.as_mut() {
-                Some(s) => {
-                    s.sync_state.clear();
-                    (s.counts, s.relist, s.relist_gen) = (None, true, s.relist_gen.wrapping_add(1));
-                }
-                None => {}
+            if let Some(s) = f.server.as_mut() {
+                s.sync_state.clear();
+                (s.counts, s.relist, s.relist_gen) = (None, true, s.relist_gen.wrapping_add(1));
             }
         }
         self.keep_unsent_folders_here();

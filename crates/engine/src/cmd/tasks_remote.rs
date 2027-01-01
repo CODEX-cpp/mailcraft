@@ -187,10 +187,12 @@ pub fn merge_tasks(mailbox: &mut Mailbox, download: &TasksDownload) -> Result<Me
             }
             None => {
                 // A to-do made here whose answer was lost (the server made it, the word didn't
-                // come) is the same one: taken in, not made twice.
+                // come) is the same one: taken in, not made twice. (Not one a mailbox file says is
+                // kept here alone: what it has besides would go up.)
                 let twin = mailbox
                     .tasks
                     .values()
+                    .filter(|t| !(t.local_only && mailbox.came_with_file(t.id)))
                     .find(|t| t.origin.id.is_empty() && t.origin.account == account && same_todo(&t.fields(), &there))
                     .map(|t| t.id);
                 if let Some(twin) = twin

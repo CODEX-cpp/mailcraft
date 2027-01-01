@@ -333,8 +333,10 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             let mut rule = old.clone();
             let had = old.server.clone().unwrap_or_default();
             // What was changed here and not sent yet stays; the rest is the server's.
-            let enabled = if old.enabled != had.synced_enabled { old.enabled } else { remote.enabled };
-            let sequence = if had.sequence != had.synced_sequence { had.sequence } else { remote.sequence };
+            // (A rule of a mailbox file that says nothing of what the server last had is the server's.)
+            let unknown_base = mailbox.came_with_file(old.id) && old.synced_empty();
+            let enabled = if old.enabled != had.synced_enabled && !unknown_base { old.enabled } else { remote.enabled };
+            let sequence = if had.sequence != had.synced_sequence && !unknown_base { had.sequence } else { remote.sequence };
             rule.enabled = enabled;
             rule.server = Some(fresh(sequence));
             // What was changed here and not sent yet (against what the server last had, `had.synced_*`)

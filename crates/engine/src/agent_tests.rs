@@ -500,3 +500,18 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
+
+/// What a question says of a rule has nothing in it that hides, or turns round, what stands beside it.
+#[test]
+fn a_line_an_agent_is_shown_hides_and_turns_nothing() {
+    let mut s = sample();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.rules.push(mailcraft_model::Rule {
+        id,
+        conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["ba\u{202e}n\u{200b}k\nnote".into()])],
+        actions: vec![mailcraft_model::Action::Delete],
+        ..Default::default()
+    });
+    let said = describe(&s, "rules.enable", &json!({"id": id, "value": true}));
+    assert!(said.contains("bank note") && !said.contains(['\u{202e}', '\u{200b}']), "{said:?}");
+}

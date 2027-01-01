@@ -2696,9 +2696,12 @@ fn messages_text(s: &Session, ids: &[Id]) -> String {
     format!("{} ({}{more})", plural(ids.len(), "{n} message", "{n} messages"), subjects.join(", "))
 }
 
-/// `s` with control characters made spaces, in full.
+/// `s` in full, with control characters made spaces and without what shows nothing or turns text
+/// round (a right-to-left override, a zero-width space), which could hide or reorder what stands
+/// beside it.
 fn plain(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
+    let hides = |c: &char| (mailcraft_names::is_format(*c) && !mailcraft_names::is_joiner(*c)) || mailcraft_names::is_ignorable(*c);
+    s.chars().filter(|c| !hides(c)).map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
 /// Up to `n` of `items`, then how many more there are.
@@ -4403,7 +4406,7 @@ fn in_archive(s: &Session, folder: Id) -> String {
 }
 
 /// A rule as it would be made, in words, naming the folders by their paths.
-pub fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
+fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
     let addresses = s.mailbox.rule_reads_addresses(r);
     let when = r.conditions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" and ");
     let except = r.exceptions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" or ");

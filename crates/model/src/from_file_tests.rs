@@ -34,7 +34,7 @@ fn every_kind_of_waiting_change_is_held_and_let_go_of() {
     assert!(mb.held_from_file().is_empty(), "nothing until a file's mailbox is held");
     assert_eq!(mb.hold_changes_from_file(true), 6);
     let held = mb.held_from_file();
-    let kinds: Vec<(HeldKind, bool)> = held.iter().map(|h| (h.kind, h.deletes)).collect();
+    let kinds: Vec<(HeldKind, bool)> = held.iter().map(|h| (h.kind, h.deletes())).collect();
     use HeldKind::*;
     // (A rule first, which acts from then on; then what writes to people, and what deletes.)
     assert_eq!(kinds, [(Rule, false), (Rule, true), (Event, false), (Task, true), (Contact, false), (Task, false)]);

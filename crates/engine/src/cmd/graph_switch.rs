@@ -85,6 +85,10 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
         Some(a) if a == "later" => (GraphSwitch::Later, false),
         _ => return Err(bad("`answer` is switch, switchWithout or later")),
     };
+    // (What waits would be left behind, or go up with the switch, and the owner hasn't seen it.)
+    if answer == GraphSwitch::Switching && s.mailbox.from_file.mail {
+        return Err(fail("changes that came with the mailbox file still wait for you: send or discard them first"));
+    }
     if s.mailbox.account(account).map(|a| a.graph_switch) != Some(answer) {
         s.mailbox.account_mut(account)?.graph_switch = answer;
         s.mailbox_changed();

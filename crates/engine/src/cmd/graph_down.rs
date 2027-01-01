@@ -232,7 +232,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let refused_waiting: Vec<(String, Id)> = match mb.folder_of_kind(account, FolderKind::Outbox) {
         Some(outbox) if in_drafts => mb
             .messages_in(outbox)
-            .filter(|m| m.account == account && (!m.held.is_empty() || m.sending) && !m.message_id.is_empty())
+            // (Not one that came with a mailbox file: a draft of the owner's isn't its copy.)
+            .filter(|m| m.account == account && (!m.held.is_empty() || m.sending) && !m.message_id.is_empty() && !mb.came_with_file(m.id))
             .map(|m| (m.message_id.clone(), m.id))
             .collect(),
         _ => Vec::new(),
