@@ -707,6 +707,42 @@ impl DeleteFolder {
     }
 }
 
+/// `MarkAllItemsAsRead` (Exchange 2013 and later): every item of some folders marked read, no read
+/// receipt answered. Asked only before those folders are deleted: `DeleteFolder` can't say that the
+/// messages that go with a folder are to be answered no "not read" receipt, and Microsoft's documents
+/// don't say that none is (a message deleted unread is answered one).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadAll {
+    folders: Vec<String>,
+}
+
+impl ReadAll {
+    /// Every item in `folders` (server ids; not those in the folders under them).
+    pub fn new(folders: &[String]) -> Self {
+        Self { folders: folders.to_vec() }
+    }
+
+    /// The operation: `ReadFlag`, `SuppressReadReceipts` and `FolderIds`, in the schema's order.
+    pub fn element(&self) -> Element {
+        let ids = self.folders.iter().fold(Element::new("m:FolderIds"), |ids, id| ids.child(id_element("t:FolderId", id, None)));
+        Element::new("m:MarkAllItemsAsRead")
+            .child(Element::new("m:ReadFlag").text("true"))
+            .child(Element::new("m:SuppressReadReceipts").text("true"))
+            .child(ids)
+    }
+
+    /// Whether it was done in every folder that is still there.
+    pub fn answer(&self, reply: &Reply) -> Result<(), Error> {
+        let messages = reply.messages("MarkAllItemsAsRead")?;
+        messages.iter().try_for_each(|message| match message.ok() {
+            Ok(_) | Err(Error::Server(ResponseCode::FolderNotFound)) => Ok(()),
+            Err(e) => Err(e),
+        })?;
+        // (Last, as a refusal of the whole request may be said once.)
+        if messages.len() == self.folders.len() { Ok(()) } else { Err(Error::Unexpected) }
+    }
+}
+
 /// What `GetItem` says of a message for a change: its categories, its change key and its
 /// attachments (by id and name).
 #[derive(Clone, Default, PartialEq, Eq)]

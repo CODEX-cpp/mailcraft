@@ -38,6 +38,7 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{MAX_SHOWN_FOLDERS, MAX_SHOWN_MESSAGES, Shown};
 
+use crate::changes::ReadAll;
 use crate::error::ResponseCode;
 use crate::folder::{FolderPlaces, MAX_FOLDERS};
 use crate::hierarchy::SyncFolderHierarchy;
@@ -70,8 +71,9 @@ pub(crate) enum Found {
 impl<E: HttpExchange> Run<'_, E> {
     /// What the server holds in the folder `id` beyond `shown`. An error is one that ends the run
     /// (called off, the sign-in refused, the server busy or out of reach): the deletion then
-    /// waits, unsent.
-    pub(crate) async fn unshown(&mut self, id: &str, shown: &Shown) -> Result<Found, Asked> {
+    /// waits, unsent. `holding` is given the folders, this one and those under it, that hold messages.
+    pub(crate) async fn unshown(&mut self, id: &str, shown: &Shown, holding: &mut Vec<String>) -> Result<Found, Asked> {
+        holding.clear();
         let (shown_folders, mut shown_messages) = shown.sets();
         // Every mail folder the server has, by the folder it lies in (one moved while the list was
         // read comes again in a later page: by both).
@@ -223,6 +225,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     Err(stop @ Asked::Stop(_)) => return Err(stop),
                     Err(_) => return Ok(Found::Unknown),
                 };
+                if !(page.messages.is_empty() && page.read.is_empty()) && holding.last() != Some(folder) {
+                    holding.push(folder.clone());
+                }
                 // (One whose read state changed is there too, listed before or not.)
                 for id in page.messages.iter().map(|m| &m.server.id).chain(page.read.iter().map(|r| &r.id)) {
                     messages = messages.saturating_add(1);
@@ -249,6 +254,27 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         Ok(Found::Unshown(unshown))
+    }
+
+    /// Marks everything in `folders`, which are about to be deleted, read, telling the server to
+    /// answer no receipt for it ([`ReadAll`]): whether the deletion may go on. It may on a server that has
+    /// no such request (Exchange 2010, or another make's: [`Asked::Bad`] is an answer that is none of
+    /// Exchange's), which can't be told at all; one that has it and refuses keeps its folder. An
+    /// error is one that ends the run, or a busy server.
+    pub(crate) async fn read_before_deleted(&mut self, folders: &[String]) -> Result<bool, Asked> {
+        if folders.is_empty() || !self.client.version().has_preview() {
+            return Ok(true);
+        }
+        let op = ReadAll::new(folders);
+        match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+            Ok(()) => Ok(true),
+            Err(stop @ Asked::Stop(_)) => Err(stop),
+            Err(Asked::Code(ResponseCode::SchemaValidation | ResponseCode::InvalidRequest) | Asked::Bad) => {
+                log::warn!("ews: this server can't be told to answer no read receipt for the messages that go with a folder");
+                Ok(true)
+            }
+            Err(_) => Ok(false),
+        }
     }
 
     /// Asks where the folders lie that the list names as the place of another (`under`, `unchecked`) and

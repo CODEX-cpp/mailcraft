@@ -398,11 +398,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
                 // (How many times the check was made again: at most as often as one request is, #3141.)
                 let mut again = 0u32;
+                let mut holding = Vec::new();
                 loop {
                     // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
                     // holds there first, and anything more keeps the folder (and the folder list is read
                     // afresh, so that it comes back here).
-                    match self.unshown(id, shown).await? {
+                    match self.unshown(id, shown, &mut holding).await? {
                         Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
                         Found::Unshown(0) => {}
                         Found::Unshown(items) => {
@@ -421,7 +422,16 @@ impl<E: HttpExchange> Run<'_, E> {
                             return Ok(Some(ChangeOutcome::Refused { why }));
                         }
                     }
-                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                    let asked = match self.read_before_deleted(&holding).await {
+                        Ok(true) => self.ask_now(&op.element(), &|reply| op.answer(reply)).await,
+                        Ok(false) => {
+                            self.reread_folders = true;
+                            let why = "the server couldn't be told to answer no read receipt for what is in it, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
+                        Err(stop) => Err(stop),
+                    };
+                    match asked {
                         // (A busy server may ask for minutes, and mail may come in meanwhile: what it
                         // holds is checked again before it is asked again, #3141.)
                         Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {

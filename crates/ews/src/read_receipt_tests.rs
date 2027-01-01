@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::FlagStatus;
-use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, FlagUp, MessageChange, MessageOutcome};
+use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FlagUp, FolderChange, MessageChange, MessageOutcome};
 
-use crate::changes::{DeleteItem, UpdateItem};
+use crate::changes::{DeleteItem, ReadAll, UpdateItem};
+use crate::delete_check_tests::{put, request, run_of};
 use crate::directory;
 use crate::soap::{Element, Version, envelope};
 use crate::standin::{AUTHORIZATION, BeforeSp1, StandIn, block_on};
@@ -230,7 +231,11 @@ fn every_builder_of_a_delete_or_an_update_goes_through_the_one_rule() {
         assert_eq!(places(&sources, other), Vec::<String>::new(), "{other}");
     }
     // The other operations that mark mail read take the word as an element of their own: there is none yet.
-    for other in ["\"m:MarkAllItemsAsRead\"", "\"m:ApplyConversationAction\""] {
+    // (But the one asked before a folder is deleted, which always has it.)
+    assert_eq!(places(&sources, "\"m:MarkAllItemsAsRead\""), ["crates/ews/src/changes.rs element"]);
+    let all = envelope(Version::default(), &ReadAll::new(&["folder-1".into(), "folder-2".into()]).element());
+    assert!(all.contains("<m:ReadFlag>true</m:ReadFlag><m:SuppressReadReceipts>true</m:SuppressReadReceipts><m:FolderIds>"), "{all}");
+    for other in ["\"m:ApplyConversationAction\"", "\"m:EmptyFolder\""] {
         assert_eq!(places(&sources, other), Vec::<String>::new(), "{other} answers read receipts too: teach `soap::envelope` to suppress them");
     }
     // And no request goes round the envelope.
@@ -423,4 +428,40 @@ fn the_calendars_delete_answers_no_receipt_for_a_message_either() {
     let op = directory::delete_item(&id, "key-1", false, false).unwrap();
     directory::deleted(&block_on(client().call(&standin, &op)).unwrap().unwrap()).unwrap();
     assert!(standin.state().receipts_answered.is_empty(), "{:?}", standin.state().receipts_answered);
+}
+
+/// A folder deleted with unread messages in it, and in a folder under it: the server is told first to
+/// answer no receipt for any of them. A server that has no such request is asked as before; one that has
+/// it and refuses keeps its folder; and a folder with nothing in it takes no request more.
+#[test]
+fn a_folder_deleted_has_no_receipt_answered_for_what_goes_with_it() {
+    // (The refusal of the request, whether the folder goes, and whether receipts may be answered.)
+    for (refused, goes, answered) in [
+        (None, true, false),
+        (Some("ErrorSchemaValidation"), true, true),
+        (Some("ErrorInvalidRequest"), true, true),
+        (Some("ErrorAccessDenied"), false, false),
+    ] {
+        let standin = StandIn::new();
+        let (top, sub, empty, messages) = {
+            let mut state = standin.state();
+            let (top, sub, empty) = (state.add_folder("Projects"), state.add_folder("Harbour"), state.add_folder("Empty"));
+            put(&mut state, &sub, &top);
+            let messages = vec![state.deliver(&top, "One", false), state.deliver(&sub, "Two", false), state.deliver(&sub, "Three", true)];
+            state.read_all_refused = refused.map(str::to_owned);
+            (top, sub, empty, messages)
+        };
+        let shown = mailcraft_model::sync::Shown::of("Projects", [top.as_str(), sub.as_str()], messages.iter().map(String::as_str));
+        let result = run_of(&standin, &request(vec![FolderChange::Delete { id: top.clone(), shown }]));
+        let done = matches!(result.changes[0].outcome, ChangeOutcome::Done { .. });
+        assert_eq!(done, goes, "{refused:?}: {:?}", result.changes[0].outcome);
+        let state = standin.state();
+        assert_eq!(state.folders.iter().any(|f| f.id == top), !goes, "{refused:?}");
+        assert_eq!(!state.receipts_answered.is_empty(), answered, "{refused:?}: {:?}", state.receipts_answered);
+        drop(state);
+        standin.state().writes.clear();
+        let shown = mailcraft_model::sync::Shown::of("Empty", [empty.as_str()], []);
+        run_of(&standin, &request(vec![FolderChange::Delete { id: empty, shown }]));
+        assert_eq!(standin.state().writes, ["DeleteFolder"]);
+    }
 }

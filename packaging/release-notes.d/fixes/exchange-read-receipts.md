@@ -1,1 +1,1 @@
-- In an Exchange server account, reading or deleting a message that asked for a read receipt no longer lets the server send the sender one: MailCraft now tells the server not to, as it never answers a receipt request itself.
+- In an Exchange server account, reading or deleting a message that asked for a read receipt no longer lets the server send the sender one: MailCraft now tells the server not to, as it never answers a receipt request itself. Before it deletes a folder there, it has the server mark what is in it read without a receipt.
