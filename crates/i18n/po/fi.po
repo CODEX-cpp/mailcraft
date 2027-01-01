@@ -31689,6 +31689,12 @@ msgstr "sarjassa ei ole valittavaa päivää"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "vaihe muuttaa kirjoitettavaksi avattua viestiä: sulje se ensin"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "tämä vaihe sanoisi uudelleen, kenen julkinen avain on, ja sen sanot vain sinä, itse ikkunassa"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32036,12 +32042,6 @@ msgstr "luonnos säilytetään salattuna tällä tietokoneella, eikä sitä voi 
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "luonnos säilytetään vain tällä tietokoneella sellaisena kuin kirjoitit sen, salaamattomana"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "luonnos säilytetään vain tällä tietokoneella sellaisena kuin kirjoitit sen, kun omaa avaintasi haetaan"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34042,6 +34042,12 @@ msgstr "identiteetintarjoajasi ei anna pyydettyä: tarkista OAuth-asetusten lis�
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "identiteetintarjoajasi osoitteiden on alettava https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "omaa avaintasi haetaan vielä, jotta luonnos säilyy salattuna: tallenna se hetken kuluttua uudelleen"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

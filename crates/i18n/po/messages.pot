@@ -26300,6 +26300,11 @@ msgstr ""
 msgid "that step changes a message that is open for writing: close it first"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr ""
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 msgid "that time has passed: choose a time in the future"
@@ -26588,11 +26593,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -28262,6 +28262,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 msgid "your identity provider's addresses must start with https://"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
 msgstr ""
 
 #. what a command says

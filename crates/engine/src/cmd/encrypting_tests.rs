@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::agent::{self, Access};
 use crate::cmd::account::sync_request;
-use crate::cmd::encrypting::{OwnKey, Will, addresses_of, plan, will_encrypt};
+use crate::cmd::encrypting::{NotSealed, OwnKey, Will, addresses_of, plan, will_encrypt};
 
 /// After the keys were made, before they expire (2030).
 const NOW: i64 = 1_900_000_000;
@@ -732,7 +732,7 @@ fn too_many_bcc_recipients_are_refused() {
 struct TestSealer;
 
 impl crate::cmd::encrypting::Sealer for TestSealer {
-    fn seal(&self, format: SignatureFormat, _: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
+    fn seal(&self, format: SignatureFormat, _: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
         if format != SignatureFormat::Smime {
             return Err("no key of yours for that".into());
         }
@@ -742,7 +742,7 @@ impl crate::cmd::encrypting::Sealer for TestSealer {
             true
         })
         .map_err(|e| e.to_string())?;
-        mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string())
+        mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string().into())
     }
     fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> OwnKey {
         if format == SignatureFormat::Smime { OwnKey::Found } else { OwnKey::NotFound }
@@ -788,7 +788,7 @@ fn a_draft_that_cant_be_kept_encrypted_stays_here_as_written_and_says_so() {
     // And one whose key can't be found: the same.
     struct NoKey;
     impl crate::cmd::encrypting::Sealer for NoKey {
-        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
+        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
             Err("none of your own keys could be found".into())
         }
         fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {

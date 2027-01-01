@@ -4060,7 +4060,9 @@ impl MailApp {
         if mailcraft_engine::cmd::compose::leaves(id) {
             self.mark_agent_composes_before_close(id, &params);
         }
+        self.session.driven = self.driven;
         let r = self.session.run(id, &params);
+        self.session.driven = false;
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }

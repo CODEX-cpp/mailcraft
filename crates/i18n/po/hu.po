@@ -31651,6 +31651,12 @@ msgstr "annak a sorozatnak nincs kijelölhető napja"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ez a lépés egy írásra megnyitott üzenetet módosít: előbb zárja be"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "ez a lépés újra megmondaná, kié egy nyilvános kulcs, amit csak Ön mondhat meg, kézzel az ablakban"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31998,12 +32004,6 @@ msgstr "a piszkozat titkosítva marad ezen a számítógépen, és nem nyitható
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "a piszkozat csak ezen a számítógépen marad meg, úgy, ahogy megírta, titkosítatlanul"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "a piszkozat csak ezen a számítógépen marad meg, úgy, ahogy megírta, amíg a saját kulcsának keresése folyik"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34004,6 +34004,12 @@ msgstr "az identitásszolgáltató nem adja meg, amit kértek: ellenőrizze a to
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "az identitásszolgáltató címeinek https://-sel kell kezdődniük"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "a saját kulcsának keresése még folyik, hogy a piszkozat titkosítva maradjon: mentse újra egy pillanat múlva"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

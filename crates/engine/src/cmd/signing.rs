@@ -148,10 +148,10 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], now: 
             .message(u.message)
             .filter(|m| m.sign != Some(false))
             .and_then(|m| signing_decided(mb, m.clone()).sign_with.or_else(|| (!u.encrypting).then(no_usable_key)));
-        // One that can't be Encrypted in the form the owner was shown is held for that once: they are
-        // told, and sent again it takes whatever form there is.
+        // One that can't be Encrypted in the form the owner was shown is held for that once when the
+        // other form will do: they are told, and sent again it takes that.
         let other_form =
-            u.encrypting && mb.message(u.message).is_some_and(|m| m.encrypt_with.is_some() && decided(mb, m.clone(), now).encrypt_with.is_none());
+            u.encrypting && mb.message(u.message).is_some_and(|m| super::encrypting::other_form_will_do(mb, &signing_decided(mb, m.clone()), now));
         let Ok(m) = mb.message_mut(u.message) else { continue };
         if m.account != account || Some(m.folder) != outbox {
             continue;

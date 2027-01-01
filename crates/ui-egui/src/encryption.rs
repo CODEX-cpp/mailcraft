@@ -124,9 +124,6 @@ pub(crate) fn draft_note(app: &MailApp) -> Option<String> {
     let c = app.session.compose.as_ref()?;
     let kept = match c.draft_sealed? {
         true => tl!("the draft is kept Encrypted on this computer, and can't be reopened to edit until MailCraft can decrypt"),
-        false if app.session.mailbox.account(c.account).is_some_and(|a| encrypting::looking_up(&app.session, a)) => {
-            tl!("the draft is kept on this computer only, as you wrote it, while your own key is being looked up")
-        }
         false => tl!("the draft is kept on this computer only, as you wrote it, not Encrypted"),
     };
     // What became of a copy a server had of it in the clear: never said to be gone while it isn't.

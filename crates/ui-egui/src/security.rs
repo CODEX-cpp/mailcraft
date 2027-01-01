@@ -349,7 +349,8 @@ pub(crate) fn confirm_key(app: &mut MailApp, address: &str, format: SignatureFor
     } else {
         tl!("Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to.")
     };
-    Ok(crate::i18n::fmt(said, &[("address", &crate::own_keys::clip(address))]))
+    // (With the key's own digits: the list may have moved under the pointer.)
+    Ok(format!("{} ({})", crate::i18n::fmt(said, &[("address", &crate::own_keys::clip(address))]), short(fingerprint)))
 }
 
 /// Confirm address, in the list of Public keys.

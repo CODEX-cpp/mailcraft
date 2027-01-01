@@ -336,11 +336,11 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
 /// While the host looks for the owner's own key the line says so, and it is worked out again at every frame.
 #[test]
 fn the_line_says_that_the_owners_own_key_is_being_looked_up() {
-    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer, Will};
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer, Will};
     struct Looking;
     impl Sealer for Looking {
-        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
-            Err("your own key is still being looked up".into())
+        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
+            Err(NotSealed::LookingUp)
         }
         fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {
             OwnKey::LookingUp
@@ -354,6 +354,57 @@ fn the_line_says_that_the_owners_own_key_is_being_looked_up() {
     assert!(app.encryption_shown.is_none());
     let (text, problem) = crate::encryption::words(&will).unwrap();
     assert!(!problem && text.contains("being looked up"), "{text}");
-    app.run("compose.saveDraft", json!({})).unwrap();
-    assert!(crate::encryption::draft_note(&app).is_some_and(|note| note.contains("being looked up")));
+    // (Quitting then stops, and says why: nothing is let go of, nor written down in the clear.)
+    assert!(!crate::windows::compose_window::save_all_for_quit(&mut app));
+    assert!(app.status_msg.as_ref().is_some_and(|(said, _)| said.contains("being looked up")), "{:?}", app.status_msg);
+}
+
+/// A key the owner said was Kit's by mistake, and undid: no Redo of a script's says it again, by the command or
+/// by keys it injects. The owner's own Ctrl+Y does.
+#[test]
+fn a_scripts_redo_never_says_whose_a_key_is() {
+    use crate::people_view::testing;
+    let mut w = testing::window_on(Session::empty().mailbox, "view.mail");
+    let key = PublicKey {
+        format: SignatureFormat::Smime,
+        data: std::sync::Arc::new(SMIME_KIT.to_vec()),
+        fingerprint: "11".repeat(32),
+        not_after: 0,
+        seen: NOW,
+        verified: false,
+        source: KeySource::Collected,
+    };
+    let app = w.state_mut();
+    app.session.mailbox.public_keys.add("kit@lumen.example", key);
+    app.execute("keys.confirm", json!({"address": "kit@lumen.example", "format": "smime", "fingerprint": "11".repeat(32)})).unwrap();
+    app.execute("edit.undo", json!({})).unwrap();
+    let ctx = w.ctx.clone();
+    for (method, params) in [
+        ("engine.execute", json!({"command": "edit.redo"})),
+        ("edit.redo", json!({})),
+        ("ui.key", json!({"key": "Y", "command": true, "ctrl": true})),
+    ] {
+        let (req, _reply) = crate::ControlRequest::new(method, params);
+        let _ = crate::control::handle(w.state_mut(), &ctx, &req);
+        for _ in 0..4 {
+            let mut raw = std::mem::take(w.input_mut());
+            w.state_mut().raw_input_hook(&mut raw);
+            *w.input_mut() = raw;
+            w.step();
+        }
+        assert_eq!(w.state().session.mailbox.public_keys.of("kit@lumen.example")[0].source, KeySource::Collected, "{method}");
+        assert!(w.state().session.can_redo(), "{method}: the step is still the owner's to take");
+    }
+    // (The injected one was refused in a box, which has the keyboard until it is closed.)
+    let Some(Dialog::Refused { text }) = &w.state().dialog else { panic!("the injected key was refused in a box") };
+    assert!(text.contains("whose a Public key is"), "{text}");
+    w.state_mut().set_dialog(None);
+    w.run_steps(3);
+    let mac = cfg!(target_os = "macos");
+    w.key_press_modifiers(egui::Modifiers { alt: false, ctrl: !mac, mac_cmd: mac, command: true, shift: false }, egui::Key::Y);
+    let mut raw = std::mem::take(w.input_mut());
+    w.state_mut().raw_input_hook(&mut raw);
+    *w.input_mut() = raw;
+    w.run_steps(3);
+    assert_eq!(w.state().session.mailbox.public_keys.of("kit@lumen.example")[0].source, KeySource::Imported);
 }

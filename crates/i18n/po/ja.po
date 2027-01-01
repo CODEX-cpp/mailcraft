@@ -31614,6 +31614,12 @@ msgstr "その定期的なアイテムには、選択できる日がありませ
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "その操作は、作成のために開いているメッセージを変更します。先に閉じてください"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "この手順は公開鍵が誰のものかを再び決めることになります。それを決められるのは、ウィンドウで自ら操作するあなただけです"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31961,12 +31967,6 @@ msgstr "下書きはこのコンピューター上に暗号化して保存され
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "下書きはこのコンピューター上だけに、書いたままの暗号化されていない状態で保存されます"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "あなた自身のキーを検索している間、下書きはこのコンピューター上だけに、書いたままの状態で保存されます"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -33965,6 +33965,12 @@ msgstr "ID プロバイダーが要求されたものを提供しません。OAu
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID プロバイダーのアドレスは https:// で始まる必要があります"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "下書きを暗号化して保存するため、あなた自身のキーをまだ検索中です: 少し待ってからもう一度保存してください"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

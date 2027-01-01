@@ -545,6 +545,27 @@ pub fn kept_encrypted(m: &Message) -> bool {
     m.sealed_draft || m.original_bytes().is_some_and(mailcraft_mime::is_encrypted)
 }
 
+/// Why the host didn't Encrypt a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSealed {
+    /// The owner's own key is still being looked for: asked again, it will be known.
+    LookingUp,
+    /// It can't, in words.
+    Because(String),
+}
+
+impl From<String> for NotSealed {
+    fn from(why: String) -> NotSealed {
+        NotSealed::Because(why)
+    }
+}
+
+impl From<&str> for NotSealed {
+    fn from(why: &str) -> NotSealed {
+        NotSealed::Because(why.to_string())
+    }
+}
+
 /// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7): a
 /// draft is Encrypted to the owner's own key alone, so that nothing in the mailbox file, and
 /// nothing any server is given, holds what the owner wrote in the clear. The host has the owner's
@@ -553,7 +574,7 @@ pub trait Sealer: Send + Sync {
     /// The body of an Encrypted message (content fields and body, as a message is kept) of the MIME
     /// entity `entity`, in `format`, to the owner's own key for `address`; why not, in words, one that is
     /// still being looked for too: never waits for it.
-    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String>;
+    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, NotSealed>;
     /// Whether it finds the owner's own key in `format` for `address`: one whose private half is theirs.
     /// Asked as a message is written, each second: never waits for it.
     fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> OwnKey;
@@ -580,19 +601,19 @@ pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, an
 /// Encrypted message to the owner's own key ([`Message::original`]), the body it keeps is a note, and
 /// it can't be opened to edit until MailCraft decrypts ([`Message::sealed_draft`]). Why not when
 /// it can't be sealed; the draft is then left as it is (and stays on this computer).
-pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), String> {
-    let sealer = s.sealer.clone().ok_or_else(|| "this program can't encrypt a draft here".to_string())?;
-    let account = s.mailbox.account(m.account).ok_or_else(|| "the account is gone".to_string())?;
+pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), NotSealed> {
+    let sealer = s.sealer.clone().ok_or("this program can't encrypt a draft here")?;
+    let account = s.mailbox.account(m.account).ok_or("the account is gone")?;
     let entity = mailcraft_mime_model::signable(m);
     if entity.len() > mailcraft_smime::MAX_ENCRYPTED_BYTES {
         return Err("the draft is too large to keep Encrypted".into());
     }
     let address = account.email.trim().to_lowercase();
-    let mut why = String::new();
+    let mut why = NotSealed::from("");
     for format in forms(account) {
         match sealer.seal(format, &address, &entity, s.now()) {
             Ok(body) => {
-                m.original = Some(mailcraft_model::Original::new(body).ok_or_else(|| "the draft is too large to keep Encrypted".to_string())?);
+                m.original = Some(mailcraft_model::Original::new(body).ok_or("the draft is too large to keep Encrypted")?);
                 m.body = mailcraft_model::Body { text: s.interface_language.t("This draft is kept Encrypted.").to_string(), html: None };
                 m.attachments.clear();
                 m.hidden_text.clear();
@@ -601,7 +622,9 @@ pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), String> {
                 m.sealed_draft = true;
                 return Ok(());
             }
-            Err(e) => why = e,
+            // (One still looked for may be there: that is the answer, whatever the other form's is.)
+            Err(e) if why != NotSealed::LookingUp => why = e,
+            Err(_) => {}
         }
     }
     Err(why)
@@ -632,16 +655,9 @@ pub fn keeps_draft_here(s: &Session, c: &Compose) -> bool {
 /// One decided at Send is Encrypted in the form the owner was shown then, or not at all: when it can't be
 /// in that form any more it is held, and opening it and pressing Send shows what it would be now.
 pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
-    if let Some(account) = mb.account(m.account) {
-        // (Not a Bcc recipient who had theirs already: nothing more goes to them, so their key is
-        // not needed, and its lack never holds back the rest.)
-        let mut recipients = addresses_of(&[&m.to, &m.cc, &m.bcc]);
-        let visible = addresses_of(&[&m.to, &m.cc]);
-        recipients.retain(|r| visible.contains(r) || !m.blind_sent.contains(r));
-        let blind = m.blind_addresses();
-        let shown = m.encrypt_with.take().map(|to| to.format);
-        let own_found = |format, waits| if shown == Some(format) || (shown.is_none() && waits) { OwnKey::Found } else { OwnKey::NotFound };
-        m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now, shown, &own_found) {
+    let shown = m.encrypt_with.take().map(|to| to.format);
+    if let Some(will) = will_run(mb, &m, shown, now) {
+        m.encrypt_with = match will {
             Will::Encrypted { to, .. } => Some(to),
             // Several keys for a recipient since it was queued: held for the owner to choose, never
             // sent in the clear, whatever governed it.
@@ -656,6 +672,26 @@ pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
         };
     }
     m
+}
+
+/// What a run would do with `m`, in the form `shown` alone when there is one; `None` when its account is gone.
+fn will_run(mb: &Mailbox, m: &Message, shown: Option<SignatureFormat>, now: i64) -> Option<Will> {
+    let account = mb.account(m.account)?;
+    // (Not a Bcc recipient who had theirs already: nothing more goes to them, so their key is
+    // not needed, and its lack never holds back the rest.)
+    let mut recipients = addresses_of(&[&m.to, &m.cc, &m.bcc]);
+    let visible = addresses_of(&[&m.to, &m.cc]);
+    recipients.retain(|r| visible.contains(r) || !m.blind_sent.contains(r));
+    let own_found = |format, waits| if shown == Some(format) || (shown.is_none() && waits) { OwnKey::Found } else { OwnKey::NotFound };
+    Some(plan_with(mb, account, &recipients, &m.blind_addresses(), m.sign_with.as_ref(), m.encrypt, now, shown, &own_found))
+}
+
+/// Whether `m` can't be Encrypted in the form it was shown in any more, and can in the other with keys the
+/// owner vouched for alone. (With any other key it is for them to see first, by opening it.)
+pub(crate) fn other_form_will_do(mb: &Mailbox, m: &Message, now: i64) -> bool {
+    let Some(shown) = m.encrypt_with.as_ref().map(|to| to.format) else { return false };
+    !matches!(will_run(mb, m, Some(shown), now), Some(Will::Encrypted { .. }))
+        && matches!(will_run(mb, m, None, now), Some(Will::Encrypted { unverified, unconfirmed, .. }) if unverified.is_empty() && unconfirmed.is_empty())
 }
 
 /// The error a Send gets when the message can't go as [`will_encrypt`] says it must.

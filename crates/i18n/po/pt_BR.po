@@ -31688,6 +31688,12 @@ msgstr "essa série não tem dia para selecionar"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "esse passo altera uma mensagem aberta para escrita: feche-a primeiro"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "essa etapa diria de novo de quem é uma chave pública, o que só você diz, manualmente na janela"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32035,12 +32041,6 @@ msgstr "o rascunho é mantido criptografado neste computador e não pode ser rea
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "o rascunho é mantido só neste computador, como você o escreveu, sem criptografia"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "o rascunho é mantido só neste computador, como você o escreveu, enquanto sua própria chave é procurada"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34041,6 +34041,12 @@ msgstr "o seu provedor de identidade não dá o que foi pedido: verifique os esc
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "os endereços do seu provedor de identidade devem começar com https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "sua própria chave ainda está sendo procurada, para manter o rascunho criptografado: salve-o novamente em instantes"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

@@ -31836,6 +31836,12 @@ msgstr "ta serija nima dneva za izbiro"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ta korak spremeni sporočilo, ki je odprto za pisanje: najprej ga zaprite"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "ta korak bi znova povedal, čigav je javni ključ, kar poveste samo vi, ročno v oknu"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32183,12 +32189,6 @@ msgstr "osnutek se hrani šifriran v tem računalniku in ga ni mogoče znova odp
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "osnutek se hrani samo v tem računalniku, tako kot ste ga napisali, nešifriran"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "osnutek se hrani samo v tem računalniku, tako kot ste ga napisali, dokler se išče vaš lastni ključ"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34193,6 +34193,12 @@ msgstr "vaš ponudnik identitete ne bo dal zahtevanega: preverite dodatne obsege
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "naslovi vašega ponudnika identitete se morajo začeti z https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "vaš lastni ključ se še išče, da osnutek ostane šifriran: čez trenutek ga znova shranite"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

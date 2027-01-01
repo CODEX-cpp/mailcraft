@@ -478,7 +478,7 @@ fn the_owners_own_key_is_looked_up_without_keeping_the_window_waiting() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::{Receiver, channel};
 
-    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
     static LOOKS: AtomicUsize = AtomicUsize::new(0);
     static GO: Mutex<Option<Receiver<()>>> = Mutex::new(None);
     fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
@@ -496,13 +496,40 @@ fn the_owners_own_key_is_looked_up_without_keeping_the_window_waiting() {
     let form = SignatureFormat::OpenPgp;
     for _ in 0..3 {
         assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
-        assert!(sealer.seal(form, "ada@example.org", b"x", NOW).unwrap_err().contains("being looked up"));
+        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err(NotSealed::LookingUp));
     }
     go.send(()).unwrap();
     wakes.recv().unwrap();
     for _ in 0..3 {
         assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
-        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err(NotSealed::from("none found")));
+    }
+    assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
+}
+
+/// A store that never answers: past a limit there is no own key, so that the owner is asked and told what to do,
+/// and no other look in that form is begun beside the one that hangs.
+#[test]
+fn a_look_that_never_ends_is_given_up_on_and_not_repeated() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    static LOOKS: AtomicUsize = AtomicUsize::new(0);
+    fn hangs(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        LOOKS.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_secs(600));
+        Err("too late".into())
+    }
+    let form = SignatureFormat::Smime;
+    let mut sealer = crate::encrypting::DraftSealer::looking_with(hangs, Arc::new(|| {}));
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+    sealer.lasts = std::time::Duration::ZERO;
+    for address in ["ada@example.org", "ada@example.org", "office@example.org"] {
+        assert_eq!(sealer.finds_own_key(form, address, NOW), OwnKey::NotFound, "{address}");
+        assert!(sealer.seal(form, address, b"x", NOW).is_err());
+    }
+    while LOOKS.load(Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
     }
     assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
 }

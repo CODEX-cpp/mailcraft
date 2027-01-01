@@ -31691,6 +31691,12 @@ msgstr "ამ სერიას მოსანიშნი დღე არ �
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ეს ნაბიჯი ცვლის წერილს, რომელიც დასაწერად გახსნილია: ჯერ დახურეთ"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "ეს ნაბიჯი ხელახლა იტყოდა, ვისია საჯარო გასაღები, რასაც მხოლოდ თქვენ ამბობთ, ხელით ფანჯარაში"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32038,12 +32044,6 @@ msgstr "მონახაზი დაშიფრული სახით ი
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "მონახაზი ინახება მხოლოდ ამ კომპიუტერზე, ისე როგორც დაწერეთ, დაუშიფრავად"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "მონახაზი ინახება მხოლოდ ამ კომპიუტერზე, ისე როგორც დაწერეთ, სანამ თქვენი საკუთარი გასაღები იძებნება"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34044,6 +34044,12 @@ msgstr "თქვენი იდენტობის პროვაიდე�
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "თქვენი იდენტობის პროვაიდერის მისამართები უნდა იწყებოდეს https://-ით"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "თქვენი საკუთარი გასაღები ჯერ კიდევ იძებნება, რომ მონახაზი დაშიფრული შეინახოს: ცოტა ხანში ისევ შეინახეთ"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

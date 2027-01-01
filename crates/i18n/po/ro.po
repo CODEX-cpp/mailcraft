@@ -31757,6 +31757,12 @@ msgstr "seria aceea nu are nicio zi de selectat"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "acest pas schimbă un mesaj deschis pentru scriere: închideți-l mai întâi"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "acest pas ar spune din nou a cui este o cheie publică, ceea ce spuneți doar dumneavoastră, manual, în fereastră"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32104,12 +32110,6 @@ msgstr "ciorna este păstrată criptată pe acest computer și nu poate fi redes
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "ciorna este păstrată doar pe acest computer, așa cum ați scris-o, necriptată"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "ciorna este păstrată doar pe acest computer, așa cum ați scris-o, cât timp se caută propria dumneavoastră cheie"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34111,6 +34111,12 @@ msgstr "furnizorul de identitate nu oferă ce s-a cerut: verificați domeniile s
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresele furnizorului de identitate trebuie să înceapă cu https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "propria dumneavoastră cheie este încă în curs de căutare, pentru a păstra ciorna criptată: salvați-o din nou peste o clipă"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

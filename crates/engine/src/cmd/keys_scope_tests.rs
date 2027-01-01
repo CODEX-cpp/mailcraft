@@ -12,7 +12,7 @@ use mailcraft_model::public_keys::{KeySource, PublicKey};
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::encrypting::{OwnKey, Will, will_encrypt};
+use crate::cmd::encrypting::{NotSealed, OwnKey, Will, will_encrypt};
 
 const NOW: i64 = 1_900_000_000;
 const OWNER: &str = "ada@mail.example";
@@ -133,7 +133,7 @@ fn confirm(s: &mut Session, address: &str, format: SignatureFormat, fingerprint:
 }
 
 impl crate::cmd::encrypting::Sealer for Host {
-    fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
+    fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
         Err("no key of yours".into())
     }
     fn finds_own_key(&self, _: SignatureFormat, address: &str, _: i64) -> OwnKey {
@@ -1049,8 +1049,12 @@ fn a_message_that_goes_in_the_clear_anyway_is_not_stopped_for_the_owners_own_key
 struct OneForm(SignatureFormat, OwnKey);
 
 impl crate::cmd::encrypting::Sealer for OneForm {
-    fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
-        Err("no key of yours".into())
+    fn seal(&self, format: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
+        match self.1 {
+            OwnKey::LookingUp if format == self.0 => Err(NotSealed::LookingUp),
+            OwnKey::Found if format == self.0 => Ok(b"Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nMIIB\r\n".to_vec()),
+            _ => Err("no key of yours".into()),
+        }
     }
     fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> OwnKey {
         if format == self.0 { self.1 } else { OwnKey::NotFound }
@@ -1094,7 +1098,7 @@ fn a_message_goes_in_the_form_the_owner_was_shown() {
 }
 
 /// While the host looks for the owner's own key, the message says so and nothing of it goes, by the account's
-/// setting too; a draft stays here and is saved again once it is known.
+/// setting too; a draft is saved once it is known, Encrypted, and never as written before.
 #[test]
 fn nothing_goes_while_the_owners_own_key_is_looked_up() {
     for waits in [false, true] {
@@ -1111,14 +1115,87 @@ fn nothing_goes_while_the_owners_own_key_is_looked_up() {
         let refused = s.run("compose.send", &json!({})).unwrap_err().to_string();
         assert!(refused.contains("being looked up"), "{refused}");
         assert!(crate::agent::describe(&s, "compose.send", &json!({})).contains("being looked up"));
-        let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
-        assert!(s.mailbox.message(draft).unwrap().local_only);
-        assert!(s.compose.as_ref().unwrap().dirty, "saved again once the key is known");
+        // (Nor is it written down as it is: no save, and it stays open, whatever asks for it.)
+        s.compose.as_mut().unwrap().dirty = true;
+        let compose = s.compose.as_ref().unwrap().id;
+        for saves in [s.run("compose.saveDraft", &json!({})), s.run("compose.close", &json!({})), s.save_in_background(compose)] {
+            let refused = saves.unwrap_err().to_string();
+            assert!(refused.contains("being looked up"), "{refused}");
+        }
+        assert!(s.compose.as_ref().unwrap().dirty && !s.mailbox.messages.values().any(|m| m.subject == "Rota"));
         // Found: to the owner alone, with no key of theirs kept here too, and by the run as well.
         s.sealer = Some(std::sync::Arc::new(OneForm(SignatureFormat::Smime, OwnKey::Found)));
+        let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+        assert!(s.mailbox.message(draft).unwrap().sealed_draft);
         assert!(matches!(will_encrypt(&s, s.compose.as_ref().unwrap()), Will::Encrypted { .. }), "{waits}");
         let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
         let going = crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
         assert!(going.encrypt_with.is_some_and(|to| to.own_wanted()), "{waits}");
     }
+}
+
+/// Whose a Public key is, is the owner's word alone: neither an agent, whatever it was allowed, nor the control
+/// channel has an undo or a redo say it again, whatever the step was; the owner's own do.
+#[test]
+fn only_the_owners_undo_and_redo_bring_back_their_word_for_a_key() {
+    use crate::agent::{Access, Class, classify};
+    let vouched = |s: &Session| {
+        let own = s.mailbox.takes_mail_at(MAYA);
+        s.mailbox.public_keys.of(MAYA).iter().any(|k| k.vouched(own))
+    };
+    // Redo after Use this key and Undo; undo after a removal; undo of an alias that made it the owner's own address.
+    for (case, step) in [("confirmed", "edit.redo"), ("removed", "edit.undo"), ("alias", "edit.undo")] {
+        let (mut s, a) = session();
+        collect_maya_cert(&mut s);
+        confirm(&mut s, MAYA, SignatureFormat::Smime, &"BB".repeat(32));
+        match case {
+            "confirmed" => s.run("edit.undo", &json!({})),
+            "removed" => s.run("keys.remove", &json!({"address": MAYA, "fingerprint": "BB".repeat(32)})),
+            _ => s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": MAYA}]})),
+        }
+        .unwrap();
+        assert!(!vouched(&s), "{case}");
+        assert_eq!(classify(&s, step, &json!({})), Access::Never, "{case}");
+        for agent in [Some(Class::ALL.to_vec()), None] {
+            s.driven = agent.is_none();
+            s.agent = agent;
+            let refused = s.run(step, &json!({})).unwrap_err().to_string();
+            assert!(refused.contains("whose a Public key is"), "{case}: {refused}");
+            assert!(!vouched(&s), "{case}");
+        }
+        (s.agent, s.driven) = (None, false);
+        s.run(step, &json!({})).unwrap();
+        assert!(vouched(&s), "{case}: the owner's own");
+        // The way back takes a word away, and says so in the question.
+        let back = if step == "edit.redo" { "edit.undo" } else { "edit.redo" };
+        if case != "alias" {
+            assert_eq!(classify(&s, back, &json!({})), Access::Owner(Class::Settings), "{case}");
+            assert!(crate::agent::describe(&s, back, &json!({})).contains("Public keys"), "{case}");
+        }
+    }
+}
+
+/// Held because its form can't be used any more, a message goes in the other one by Send Again only with keys
+/// the owner vouched for; else it stays held until they open it, which shows the key.
+#[test]
+fn a_message_held_takes_no_key_the_owner_never_vouched_for_by_itself() {
+    let (mut s, a) = session();
+    import_own(&mut s, OWNER_CERT);
+    import_own(&mut s, OWNER_ASC);
+    collect_maya_cert(&mut s);
+    collect_maya_pgp(&mut s);
+    encrypted_to(&mut s, a, MAYA);
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.public_keys.remove(MAYA, &"BB".repeat(32));
+    let unsigned = [mailcraft_model::signing::Unsigned { message: id, why: "why".into(), encrypting: true }];
+    for _ in 0..2 {
+        assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, NOW, Default::default(), &mut Vec::new()));
+        let going = crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
+        assert!(going.encrypt_with.is_none() && mailcraft_mime_model::encryption_missing(&going), "still held");
+    }
+    let pgp = s.mailbox.public_keys.of(MAYA)[0].fingerprint.clone();
+    confirm(&mut s, MAYA, SignatureFormat::OpenPgp, &pgp);
+    assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, NOW, Default::default(), &mut Vec::new()));
+    let going = crate::cmd::encrypting::decided(&s.mailbox, s.mailbox.message(id).unwrap().clone(), NOW);
+    assert_eq!(going.encrypt_with.map(|to| to.format), Some(SignatureFormat::OpenPgp));
 }

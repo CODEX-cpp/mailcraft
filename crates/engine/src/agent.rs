@@ -1035,6 +1035,10 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if let Some(draft) = draft_in_window(s, id, params) {
         return classify(s, "mail.editDraft", &json!({"id": draft}));
     }
+    // (Not asked about either: whose a Public key is, the owner says by hand, as for `keys.confirm`.)
+    if matches!(id, "edit.undo" | "edit.redo") && s.undo_vouches(id == "edit.redo") {
+        return Access::Never;
+    }
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
@@ -1195,7 +1199,7 @@ struct MadeInOutlook {
 }
 
 /// What an undo or redo that is a change of settings puts back, in its question.
-const SETTINGS_PUT_BACK: &str = "the rules, signatures or Safe and Blocked Senders";
+const SETTINGS_PUT_BACK: &str = "the rules, signatures, Public keys or Safe and Blocked Senders";
 
 /// What an undo or redo that writes to people puts back, in its question.
 const SENT_ITEMS: &str = "a change to a meeting or to a task in a shared list, which other people see, or to the tasks in an account's To Do";
@@ -2302,7 +2306,7 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 /// too (#661); a rule call needs Send for a category made in Outlook and Delete for a rule
 /// deleted on its server or one there that deletes mail, whichever it is asked about (#661), and
 /// the Settings it is besides, whatever it is asked as; so does an undo or redo that puts back
-/// rules, signatures or Safe and Blocked Senders. A change of an account's address asked as a
+/// rules, signatures, Public keys or Safe and Blocked Senders. A change of an account's address asked as a
 /// send for a rule beside it (one that puts mail onto another server, or makes a category in
 /// Outlook) needs the Accounts too (#566, #661), and a change of the Safe or Blocked Senders so
 /// asked the Settings. Asked about as one question, so that the owner's yes lets it

@@ -31609,6 +31609,12 @@ msgstr "该系列没有可选择的日期"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "此步骤会更改一封打开用于写作的邮件：请先关闭它"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "此步骤会再次指明公钥属于谁，而这只能由你在窗口中亲手说明"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31956,12 +31962,6 @@ msgstr "草稿已加密保存在此电脑上，在 MailCraft 能够解密之前�
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "草稿仅保存在此电脑上，保持你写的样子，未加密"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "正在查找你自己的密钥，在此期间草稿仅保存在此电脑上，保持你写的样子"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -33960,6 +33960,12 @@ msgstr "你的身份提供程序不提供所请求的内容：请检查 OAuth �
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "你的身份提供程序的地址必须以 https:// 开头"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "仍在查找你自己的密钥，以便将草稿加密保存：请稍后再次保存"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

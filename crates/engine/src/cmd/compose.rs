@@ -3334,7 +3334,14 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         if away_from_server {
             (m.server, m.uid, m.synced) = (None, 0, None);
         }
-        sealed = Some(super::encrypting::seal_draft(s, &mut m).is_ok());
+        // (While the owner's own key is looked for nothing is saved: never as written for that alone.)
+        sealed = match super::encrypting::seal_draft(s, &mut m) {
+            Ok(()) => Some(true),
+            Err(super::encrypting::NotSealed::LookingUp) => {
+                return Err(failed!("your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"));
+            }
+            Err(super::encrypting::NotSealed::Because(_)) => Some(false),
+        };
     }
     if graph {
         // Begun as an answer to, or a forward of, a message its server has: made there as one.
@@ -3392,8 +3399,6 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         _ => false,
     };
     let earlier_copy = away_from_server.then_some(replaced);
-    // (Kept as written only while the owner's own key is looked for: to be saved again, Encrypted then.)
-    let own_key_awaited = sealed == Some(false) && s.mailbox.account(m.account).is_some_and(|a| super::encrypting::looking_up(s, a));
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;
@@ -3417,7 +3422,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     }
     c.autosaved = autosaved;
     // (Whoever saved it, what the owner wrote in it stays theirs until it is closed, #494.)
-    c.dirty = own_key_awaited;
+    c.dirty = false;
     match earlier_copy {
         // A copy saved before Encrypt was on, in the clear, is still on the server (#30 part 7).
         Some(false) => Ok(json!({"draft": id, "clearCopyLeft": true})),

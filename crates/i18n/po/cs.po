@@ -31762,6 +31762,12 @@ msgstr "tato řada nemá žádný den k výběru"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ten krok mění zprávu, která je otevřená k psaní: nejprve ji zavřete"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "tento krok by znovu řekl, čí je veřejný klíč, což říkáte jen vy, ručně v okně"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32109,12 +32115,6 @@ msgstr "koncept se uchovává zašifrovaný v tomto počítači a nelze jej znov
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "koncept se uchovává jen v tomto počítači, tak jak jste jej napsali, nezašifrovaný"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "koncept se uchovává jen v tomto počítači, tak jak jste jej napsali, dokud se hledá váš vlastní klíč"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34117,6 +34117,12 @@ msgstr "váš zprostředkovatel identity nedá, co bylo požadováno: zkontroluj
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresy vašeho zprostředkovatele identity musí začínat https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "váš vlastní klíč se stále hledá, aby koncept zůstal zašifrovaný: za chvíli jej uložte znovu"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

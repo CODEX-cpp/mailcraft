@@ -1890,6 +1890,9 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
+    /// Set by the window while a command runs that its control channel, or input that channel
+    /// injected, asked for: what only the owner may say isn't said by it.
+    pub driven: bool,
     /// A script is running commands (the CLI). A compose opened then is marked as started by an
     /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
     /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
@@ -2372,6 +2375,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
+            driven: false,
             scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -6222,6 +6226,23 @@ impl Session {
             None => (true, false),
             Some(then) => (false, step.mailbox.folder(then.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox)),
         }
+    }
+
+    /// Whether undoing the last step (or redoing, `redo`) would leave a Public key vouched for that
+    /// isn't now, whatever of the step does it: the owner's word, which nobody else gives. Worked out
+    /// as the undo would, on a copy, as for [`Session::undo_takes`].
+    pub fn undo_vouches(&self, redo: bool) -> bool {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
+        let now = self.as_run_finds();
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &now, self.interface_language);
+        use mailcraft_model::public_keys::PublicKey;
+        let vouched = |mb: &Mailbox, at: &str, k: &PublicKey| k.vouched(mb.takes_mail_at(at));
+        back.public_keys.iter().any(|(at, keys)| {
+            keys.iter().any(|k| {
+                let same = |n: &&PublicKey| n.format == k.format && n.fingerprint == k.fingerprint;
+                vouched(&back, at, k) && !now.public_keys.of(at).iter().find(same).is_some_and(|n| vouched(&now, at, n))
+            })
+        })
     }
 
     /// The drafts that undoing the last step (or redoing, `redo`) would take away, or put back

@@ -31693,6 +31693,12 @@ msgstr "bu serinin seçilecek bir günü yok"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "bu adım yazılmak üzere açık olan bir iletiyi değiştirir: önce iletiyi kapatın"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "bu adım bir genel anahtarın kime ait olduğunu yeniden söylerdi; bunu yalnızca siz, pencerede elle söylersiniz"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -32040,12 +32046,6 @@ msgstr "taslak bu bilgisayarda Şifreli olarak saklanıyor ve MailCraft şifresi
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "taslak yalnızca bu bilgisayarda, yazdığınız gibi, Şifreli olmadan saklanıyor"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "kendi anahtarınız aranırken taslak yalnızca bu bilgisayarda, yazdığınız gibi saklanıyor"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -34046,6 +34046,12 @@ msgstr "kimlik sağlayıcınız istenenleri vermiyor: OAuth ayarlarındaki ek ka
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "kimlik sağlayıcınızın adresleri https:// ile başlamalıdır"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "taslağı Şifreli saklamak için kendi anahtarınız hâlâ aranıyor: birazdan yeniden kaydedin"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

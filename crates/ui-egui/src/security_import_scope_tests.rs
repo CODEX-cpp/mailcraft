@@ -113,7 +113,11 @@ fn the_owners_own_certificate_is_theirs_once_they_confirm_its_address() {
     let at = page.state().hit.rect("confirmAddress", 0).unwrap().center();
     testing::click(&mut page, at, PointerButton::Primary, 1);
     assert_eq!(kept(&page), (KeySource::Own, true));
-    assert_eq!(page.state().security.said.clone().unwrap(), (true, format!("Confirmed: the key is used for {OWNER}.")));
+    // (With the key's last digits.)
+    let (fine, said) = page.state().security.said.clone().unwrap();
+    let key = page.state().session.mailbox.public_keys.of(OWNER)[0].fingerprint.replace(':', "");
+    assert!(fine && said.starts_with(&format!("Confirmed: the key is used for {OWNER}. (")), "{said}");
+    assert!(said.replace(' ', "").ends_with(&format!("{})", &key[key.len() - 4..])), "{said}");
 
     // Imported, so there is nothing left to confirm; and it is a step of the history.
     assert!(page.state().hit.rect("confirmAddress", 0).is_none());

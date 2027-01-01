@@ -26,7 +26,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mailcraft_engine::cmd::encrypting::OwnKey;
+use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey};
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::encrypting::BlindCopy;
 use mailcraft_model::{Message, Original};
@@ -195,7 +195,7 @@ pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> boo
 const OWN_KEY_KEPT: Duration = Duration::from_secs(300);
 /// How long a look for it that found none is kept (#2222).
 const NOT_FOUND_KEPT: Duration = Duration::from_secs(60);
-/// How long a look may take before another is begun.
+/// How long an answer is waited for: past it there is no own key, until the look ends after all.
 const LOOK_LASTS: Duration = Duration::from_secs(120);
 
 /// What looking for the owner's own key does ([`own_key`]).
@@ -205,8 +205,10 @@ type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, Stri
 struct Known {
     format: SignatureFormat,
     address: String,
-    /// When the look going on was begun.
-    begun: Option<Instant>,
+    /// Since when an answer is waited for.
+    asked: Option<Instant>,
+    /// Whether the look for it is going on.
+    looking: bool,
     /// What the last one came to, and when.
     found: Option<(Instant, Result<Vec<u8>, String>)>,
 }
@@ -217,6 +219,7 @@ struct Known {
 pub(crate) struct DraftSealer {
     known: Arc<Mutex<Vec<Known>>>,
     look: Look,
+    pub(crate) lasts: Duration,
     /// Draws the window again once a look is done.
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -228,20 +231,22 @@ impl DraftSealer {
 
     /// One that finds the owner's own key with `look`.
     pub(crate) fn looking_with(look: Look, wake: Arc<dyn Fn() + Send + Sync>) -> DraftSealer {
-        DraftSealer { known: Arc::default(), look, wake }
+        DraftSealer { known: Arc::default(), look, lasts: LOOK_LASTS, wake }
     }
 
     /// The owner's own key in `format` for `address`, or why there is none, from a look a while ago;
-    /// `None` while it is being looked for. One kept a while is looked for again meanwhile.
+    /// `None` while it is being looked for, for as long as [`LOOK_LASTS`]. One kept a while is looked for
+    /// again meanwhile. One look at a time in each form: a store that never answers holds one thread.
     fn key(&self, format: SignatureFormat, address: &str, now: i64) -> Option<Result<Vec<u8>, String>> {
         let mut known = self.known.lock().ok()?;
         let at = match known.iter().position(|k| k.format == format && k.address == address) {
             Some(at) => at,
             None => {
-                known.push(Known { format, address: address.to_string(), begun: None, found: None });
+                known.push(Known { format, address: address.to_string(), asked: None, looking: false, found: None });
                 known.len().saturating_sub(1)
             }
         };
+        let busy = known.iter().any(|k| k.format == format && k.looking);
         let k = known.get_mut(at)?;
         let kept = |found: &Result<Vec<u8>, String>| if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT };
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
@@ -251,31 +256,35 @@ impl DraftSealer {
             .filter(|(at, found)| at.elapsed() < kept(found).saturating_mul(2) && found.as_ref().map_or(true, |key| still_usable(format, key, now)));
         let fresh = holds.is_some_and(|(at, found)| at.elapsed() < kept(found));
         let answer = holds.map(|(_, found)| found.clone());
-        if !fresh && k.begun.is_none_or(|at| at.elapsed() >= LOOK_LASTS) {
-            k.begun = Some(Instant::now());
+        if fresh {
+            return answer;
+        }
+        if !busy {
+            (k.looking, k.asked) = (true, Some(Instant::now()));
             let (known, look, wake, address) = (self.known.clone(), self.look, self.wake.clone(), address.to_string());
             let looking = std::thread::Builder::new().name("own-key".into()).spawn(move || {
                 let found = look(format, &address, None, now);
                 if let Ok(mut known) = known.lock()
                     && let Some(k) = known.iter_mut().find(|k| k.format == format && k.address == address)
                 {
-                    (k.begun, k.found) = (None, Some((Instant::now(), found)));
+                    (k.asked, k.looking, k.found) = (None, false, Some((Instant::now(), found)));
                 }
                 wake();
             });
             if let Err(e) = looking {
                 log::warn!("no thread to look for your own key on: {e}");
-                k.begun = None;
+                (k.looking, k.found) = (false, Some((Instant::now(), Err(e.to_string()))));
             }
         }
-        answer
+        let waited = k.asked.get_or_insert_with(Instant::now).elapsed();
+        answer.or_else(|| (waited >= self.lasts).then(|| Err("your own key wasn't found in time".to_string())))
     }
 }
 
 impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
-    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
-        let key = self.key(format, address, now).ok_or_else(|| "your own key is still being looked up".to_string())??;
-        seal(format, entity, &[key], now, &mut random)
+    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
+        let key = self.key(format, address, now).ok_or(NotSealed::LookingUp)??;
+        Ok(seal(format, entity, &[key], now, &mut random)?)
     }
 
     fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> OwnKey {

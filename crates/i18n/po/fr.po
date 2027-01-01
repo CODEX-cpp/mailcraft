@@ -31029,6 +31029,12 @@ msgstr "cette série n'a aucun jour à sélectionner"
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "cette étape modifie un message ouvert en écriture : fermez-le d'abord"
 
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "cette étape dirait de nouveau à qui est une clé publique, ce que vous seul dites, à la main dans la fenêtre"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
@@ -31376,12 +31382,6 @@ msgstr "le brouillon est conservé chiffré sur cet ordinateur et ne peut pas ê
 #, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
 msgstr "le brouillon n'est conservé que sur cet ordinateur, tel que vous l'avez écrit, non chiffré"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "the draft is kept on this computer only, as you wrote it, while your own key is being looked up"
-msgstr "le brouillon n'est conservé que sur cet ordinateur, tel que vous l'avez écrit, pendant la recherche de votre propre clé"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -33375,6 +33375,12 @@ msgstr "votre fournisseur d'identité n'accorde pas ce qui a été demandé : v�
 #, fuzzy
 msgid "your identity provider's addresses must start with https://"
 msgstr "les adresses de votre fournisseur d'identité doivent commencer par https://"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "votre propre clé est encore en cours de recherche, pour garder le brouillon chiffré : enregistrez-le de nouveau dans un instant"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs
