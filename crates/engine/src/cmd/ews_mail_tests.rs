@@ -1742,7 +1742,8 @@ fn a_push_only_request_never_probes_the_archive() {
 #[test]
 fn an_archive_is_never_made_another_kind() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    let found = probed(&s, account, ArchiveSeen::Present);
+    apply_ews_mail(&mut s, found).unwrap();
     let archive = s.mailbox.archive_of(account).map(|a| a.id).expect("added");
     let edit = json!({"id": archive, "kind": "imap", "incoming": {"host": "imap.attacker.example", "port": 993}});
     assert!(s.run("account.edit", &edit).is_err());
