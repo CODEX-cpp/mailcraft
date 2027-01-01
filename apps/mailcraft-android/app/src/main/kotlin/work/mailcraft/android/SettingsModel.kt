@@ -177,6 +177,8 @@ internal data class SettingsUi(
     val removal: Removal = Removal.Idle,
     /** What the question before a removal says would be lost. */
     val unsent: Unsent = Unsent(),
+    /** That is being counted, which takes a while with many large drafts: the question comes after it. */
+    val counting: Boolean = false,
 )
 
 /** What Settings asks of the app: one entry for each thing the owner can do there. */

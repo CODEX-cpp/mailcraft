@@ -186,11 +186,14 @@ internal class SettingsController(
 
     /** The question says what would be lost with the mail, counted as it is asked. */
     private fun askRemoval() {
+        if (ui.value.counting) return
+        ui.update { it.copy(counting = true) }
         scope.launch {
             val unsent = count()
             ui.update { state ->
                 val asks = state.removal in setOf(Removal.Idle, Removal.Done, Removal.Failed, Removal.NotKept)
-                if (asks) state.copy(removal = Removal.Asking, unsent = unsent) else state
+                val counted = state.copy(counting = false)
+                if (asks) counted.copy(removal = Removal.Asking, unsent = unsent) else counted
             }
         }
     }

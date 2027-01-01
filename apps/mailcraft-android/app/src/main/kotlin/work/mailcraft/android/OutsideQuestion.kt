@@ -74,6 +74,10 @@ internal class OutsideYes {
         now.update { it.copy(covered = flags and COVERED != 0 || (it.covered && !down)) }
     }
 
+    /** An event of this window by its [action]. (A screen reader's finger is a hover: it begins as a touch does.) */
+    fun saw(action: Int, flags: Int) =
+        touched(down = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_HOVER_ENTER, flags)
+
     val takes get() = now.value.takes
 
     fun answer(yes: () -> Unit) {
@@ -96,7 +100,7 @@ internal fun WatchFocus(guard: OutsideYes) {
 /** Tells [guard] of every touch here. */
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun Modifier.watched(guard: OutsideYes): Modifier = motionEventSpy {
-    guard.touched(down = it.actionMasked == MotionEvent.ACTION_DOWN, it.flags)
+    guard.saw(it.actionMasked, it.flags)
 }
 
 /**

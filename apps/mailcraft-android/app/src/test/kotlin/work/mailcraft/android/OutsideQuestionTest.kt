@@ -106,6 +106,24 @@ class OutsideQuestionTest {
         assertEquals("but never a covered touch", 1, yes)
     }
 
+    @Test
+    fun aScreenReadersFingerCoversAndClearsAsATouchDoes() {
+        focus(true).complete(Unit)
+        for (flag in listOf(MotionEvent.FLAG_WINDOW_IS_OBSCURED, MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) {
+            guard.saw(MotionEvent.ACTION_HOVER_ENTER, flag)
+            assertTrue(guard.covered)
+            guard.saw(MotionEvent.ACTION_HOVER_MOVE, 0)
+            guard.saw(MotionEvent.ACTION_HOVER_EXIT, 0)
+            assertTrue("to the end of it", guard.covered)
+            guard.saw(MotionEvent.ACTION_HOVER_ENTER, 0)
+            assertFalse("the other window was closed", guard.covered)
+            guard.saw(MotionEvent.ACTION_HOVER_MOVE, flag)
+            assertTrue("covered on the way", guard.covered)
+            guard.saw(MotionEvent.ACTION_DOWN, 0)
+            assertFalse(guard.covered)
+        }
+    }
+
     /** The question of a file from another app is made in one place, which has the guard. */
     @Test
     fun theImportIsAskedThroughTheOneGuardedQuestion() {

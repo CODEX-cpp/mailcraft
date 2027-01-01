@@ -893,8 +893,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   how many events it replaces; a second one meanwhile is turned away. So that no tap meant for
   another app answers for the owner, that yes, and Send or Discard in such a message, count
   only after a second on screen and in focus (no second again once the owner typed in a message
-  that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`). An app that keeps a window over
-  MailCraft can so hold these up, which the phone says; it can't answer them.
+  that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`).
+  An answer begun with Reply on a notification is such a message too. An app that keeps a window over
+  MailCraft can so hold these up, which the phone says; it can't answer them. The rest of the app
+  takes touches under another app's window, Archive, Delete and the question before deleting for
+  good included.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without
   the bridge's `agent` marking for the owner's own script, so an agent that can run a shell or read

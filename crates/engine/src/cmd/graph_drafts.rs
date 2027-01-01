@@ -78,11 +78,11 @@ pub fn kept_from_server(s: &Session, m: &Message) -> bool {
     if waits_to_go(m, m.account, None) || m.server_draft.as_ref().is_none_or(ServerDraft::only_fetched) {
         return false;
     }
-    // (What can't be read here is no loss of its own: the rest of it is compared.)
-    match s.loaded_to_send(m.id) {
-        Ok(whole) => draft_up(&whole).is_some_and(|up| up.has_fields() || up.attachments.is_some()),
-        Err(_) => draft_up(m).is_some_and(|up| DraftUp { body: None, ..up }.has_fields()),
-    }
+    // What is in memory first: the text and the files are read from the disk only when that is the
+    // same. (What can't be read here is no loss of its own.)
+    let differs = |up: DraftUp| up.has_fields() || up.attachments.is_some_and(|a| a.here.len() != a.synced.len());
+    draft_up(m).is_some_and(|up| differs(DraftUp { body: None, ..up }))
+        || s.loaded_to_send(m.id).is_ok_and(|whole| draft_up(&whole).is_some_and(|up| up.has_fields() || up.attachments.is_some()))
 }
 
 /// What of `m` goes up: what differs from what the server last had.

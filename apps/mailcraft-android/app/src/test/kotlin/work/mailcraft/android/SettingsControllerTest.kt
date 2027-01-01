@@ -93,7 +93,15 @@ private class FakeSettings(var free: Long = 50 * GIB) : SettingsApi {
     var unsent: Unsent? = Unsent()
     var leftAlone = 0
 
-    override suspend fun notSent() = unsent
+    var counted: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun notSent(): Unsent? {
+        counts += 1
+        counted?.await()
+        return unsent
+    }
+
+    var counts = 0
 
     var keepGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var keepWorks = true
@@ -548,6 +556,21 @@ class SettingsControllerTest {
             listOf("What only this phone has could not be counted. Anything that has not reached a server will be lost."),
             unsentLines(EnglishTexts, c.ui.value.unsent),
         )
+    }
+
+    @Test
+    fun aCountThatTakesLongIsShownAndMadeOnce() {
+        val api = FakeSettings().apply { counted = kotlinx.coroutines.CompletableDeferred() }
+        val c = controller(api)
+        val before = api.counts
+        c.actions().onRemoveAsk()
+        c.actions().onRemoveAsk()
+        assertTrue(c.ui.value.counting)
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        assertEquals(before + 1, api.counts)
+        api.counted?.complete(Unit)
+        assertEquals(Removal.Asking, c.ui.value.removal)
+        assertFalse(c.ui.value.counting)
     }
 
     @Test
