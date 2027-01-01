@@ -3224,8 +3224,9 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
 //
 // Who reads them:
 // - `matched`, `OnServer::expect`: the copy that comes down in Sent Items is the message's by the
-//   marker of its wait or of `placed`, or its Message-ID; moved on here, the message follows it
-//   (a `Pending::Move` with the copy's UID).
+//   marker of its wait or of `placed`, or its Message-ID, or else as the same mail (date, sender,
+//   subject and recipients, #2864); moved on here, the message follows it (a `Pending::Move` with
+//   the copy's UID).
 // - `graph_switch::switch` (`on_imap`: `uid != 0 || synced`): drops what the server has, to come
 //   down through Graph; keeps one at UID 0 whose copy waits or carries a sent marker (it may not
 //   be there), and "not there", which has no `synced`.
@@ -3983,11 +3984,19 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
     let is_mail = |m: &Message, same_id| MailIdentity::of(m).is_mail(theirs, same_id);
     let same = |id: &Id, loosely: bool| waiting(id).is_some_and(|m| known(m) && (loosely && m.snooze.is_none() || is_mail(m, Some(true))));
     let by_id = expected.iter().position(|id| same(id, false)).or_else(|| expected.iter().position(|id| same(id, true)));
+    // (So is the copy of a sent message whose marker and Message-ID the server didn't keep, or that
+    // it filed itself under an id of its own, #2864; never one that carries another's marker.)
+    let marked = theirs.header_values(mailcraft_mime::PLACE_HEADER).next().is_some();
     let loose = |m: &Message| {
         let same_id = m.snooze.and_then(|_| MailIdentity::same_id(&m.message_id, &theirs.message_id));
-        m.placed.is_empty() && sent_marker(m).is_none() && is_mail(m, same_id)
+        let open = if sent_marker(m).is_some() { !marked } else { m.placed.is_empty() };
+        open && is_mail(m, same_id)
     };
-    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
+    // (Of several alike in all else, the one that says the same goes first: each its own copy.)
+    let says_it = |m: &Message| loose(m) && m.shown_text().trim() == theirs.shown_text().trim();
+    let at = by_id
+        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(says_it)))
+        .or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
     mb.queued

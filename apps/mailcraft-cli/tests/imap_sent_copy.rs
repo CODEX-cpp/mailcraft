@@ -764,12 +764,12 @@ fn a_copy_whose_marker_the_server_drops_is_there_once() {
     rig.settled(id, "Unmarked");
 }
 
-/// ...and one that changes the Message-ID too, so that the copy can't be known at all: it is
-/// put there a few times at most, never for ever.
+/// ...and one that drops the Message-ID and the date too, so that the copy can't be known at all: it
+/// is put there a few times at most, never for ever.
 #[test]
 fn a_copy_that_cannot_be_known_again_is_not_put_there_for_ever() {
     let mut rig = Rig::with(false);
-    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into()];
+    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into(), "Date".into()];
     let id = rig.send("Unknowable");
     for _ in 0..8 {
         rig.sync();
@@ -1411,7 +1411,7 @@ fn a_copy_given_up_moved_back_to_sent_items_waits_for_no_move() {
 #[test]
 fn a_copy_taken_without_its_uid_while_moved_on_is_known_to_be_there() {
     let mut rig = Rig::with(false);
-    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into()];
+    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into(), "Date".into()];
     let id = rig.send("Moved, taken");
     let projects = rig.folder_named("Projects");
     rig.imap.world().refuse = vec!["APPEND".into()];
@@ -1483,9 +1483,9 @@ fn a_copy_given_up_in_sent_items_and_moved_on_waits_for_nothing() {
 fn a_copy_given_up_with_sent_gone_or_unopenable_is_said_once() {
     for case in ["gone", "unopenable"] {
         let mut rig = Rig::new();
-        // (Kept without its marker or Message-ID, the copy isn't found again: it waits, as one
+        // (Kept without its marker, Message-ID or date, the copy isn't found again: it waits, as one
         // that may be there.)
-        rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into()];
+        rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into(), "Date".into()];
         rig.imap.world().hang_up_after = Some("APPEND".into());
         let id = rig.send("No Sent");
         let mut said = rig.sync();
@@ -1601,12 +1601,12 @@ fn a_copy_the_server_files_late_deleted() {
 }
 
 /// A copy the server takes without saying where on every try, never found again (it drops the
-/// marker and the Message-ID), its message moved on here during each run: after the last try it
-/// is given up on as one that may be there, as the rules say (#2657 review).
+/// marker, the Message-ID and the date), its message moved on here during each run: after the last
+/// try it is given up on as one that may be there, as the rules say (#2657 review).
 #[test]
 fn a_copy_taken_without_its_uid_while_moved_on_on_its_last_try_is_given_up_on() {
     let mut rig = Rig::with(false);
-    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into()];
+    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into(), "Date".into()];
     let id = rig.send("Moved, last");
     rig.imap.world().refuse = vec!["APPEND".into()];
     rig.sync();
@@ -1768,4 +1768,194 @@ fn a_deletion_whose_copy_the_limit_may_hide_is_not_let_go_of_quietly() {
 fn a_deferred_try_that_may_have_kept_its_copy_counts_once() {
     let piece = SyncResult { deferred: vec![7], maybe_placed: vec![7, 8], ..Default::default() };
     assert_eq!(piece.pushed_count(), 2);
+}
+
+/// Once the messages that wait are sent, and before the server lists its mailboxes to the same run,
+/// it files each in Sent itself: as it went, without a marker, and with a Message-ID of the
+/// server's own when `own_id`.
+fn the_server_files_them(rig: &Rig, own_id: bool) {
+    the_server_files(rig, own_id, false);
+}
+
+/// The same, the last one first when `backwards`.
+fn the_server_files(rig: &Rig, own_id: bool, backwards: bool) {
+    let smtp = rig.smtp.world_handle();
+    let file = move |world: &mut ImapWorld| {
+        let sent = world.mailbox("Sent");
+        let smtp = smtp.lock().unwrap();
+        let mut delivered: Vec<_> = smtp.delivered.iter().collect();
+        if backwards {
+            delivered.reverse();
+        }
+        for delivery in delivered {
+            let uid = sent.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 1;
+            let lines: Vec<String> = delivery
+                .data
+                .split("\r\n")
+                .map(|line| match line.split_once(": ") {
+                    Some((name, _)) if own_id && name.eq_ignore_ascii_case("Message-ID") => format!("Message-ID: <{uid}.own@mail.example.org>"),
+                    _ => line.to_string(),
+                })
+                .collect();
+            sent.messages.push(fake::FakeMessage {
+                uid,
+                flags: "\\Seen".into(),
+                internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
+                body: lines.join("\r\n").into_bytes(),
+                claimed_size: None,
+            });
+        }
+    };
+    rig.imap.world().meanwhile = vec![("LIST".into(), Box::new(file))];
+}
+
+/// A server that files what is sent through it itself, and says it is one of those (Coremail's,
+/// 126.com and 163.com among them): MailCraft puts no second copy beside it, and the server's is
+/// the message's, also when the server gave it a Message-ID of its own (#2864).
+#[test]
+fn a_server_known_to_file_what_is_sent_gets_no_second_copy() {
+    for (uidplus, own_id) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut rig = Rig::with(uidplus);
+        rig.imap.world().coremail = true;
+        let id = rig.send("Filed by it");
+        the_server_files_them(&rig, own_id);
+        for _ in 0..3 {
+            assert_eq!(rig.sync(), Vec::<String>::new());
+            assert_eq!((rig.here("Filed by it"), rig.copies_there("Filed by it"), appends(&rig)), (1, 1, 0), "{uidplus} {own_id}");
+        }
+        rig.settled(id, "Filed by it");
+        assert_eq!(rig.delivered(), 1);
+    }
+}
+
+/// ...nor when the server files it only after the run that sent it.
+#[test]
+fn a_server_known_to_file_what_is_sent_may_do_so_after_the_run() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    let id = rig.send("Filed later");
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    assert!(rig.waits(id) && rig.copies_there("Filed later") == 0);
+    the_server_files_them(&rig, false);
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    rig.settled(id, "Filed later");
+    assert_eq!((rig.here("Filed later"), appends(&rig)), (1, 0));
+}
+
+/// ...and one its owner told not to keep what is sent gets the copy with the next run, once.
+#[test]
+fn a_server_that_could_file_what_is_sent_and_does_not_gets_the_copy_with_the_next_run() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    let id = rig.send("Not filed");
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    assert!(rig.in_sent_items(id) && rig.waits(id));
+    for _ in 0..2 {
+        assert_eq!(rig.sync(), Vec::<String>::new());
+        rig.settled(id, "Not filed");
+    }
+    assert_eq!((rig.here("Not filed"), appends(&rig)), (1, 1));
+}
+
+/// A server that keeps the copy without its marker and its Message-ID: it is the same mail by its
+/// date, people and subject, so it is the message's, shown once and never put there again (#2864).
+#[test]
+fn a_copy_that_lost_its_marker_and_its_message_id_is_there_once() {
+    let mut rig = Rig::with(false);
+    rig.imap.world().strip_on_append = vec!["X-MailCraft-Place".into(), "Message-ID".into()];
+    let id = rig.send("Renamed");
+    for _ in 0..4 {
+        assert_eq!(rig.sync(), Vec::<String>::new());
+    }
+    assert_eq!((rig.here("Renamed"), appends(&rig)), (1, 1));
+    rig.settled(id, "Renamed");
+}
+
+/// One copy on the server, filed by it under a Message-ID of its own, and MailCraft's refused:
+/// one here too, now and after more runs (#2864).
+#[test]
+fn a_copy_the_server_filed_under_its_own_message_id_is_shown_once() {
+    let mut rig = Rig::new();
+    rig.imap.world().refuse = vec!["APPEND".into()];
+    let id = rig.send("Its own id");
+    the_server_files_them(&rig, true);
+    for _ in 0..4 {
+        rig.sync();
+        assert_eq!((rig.here("Its own id"), rig.copies_there("Its own id")), (1, 1));
+    }
+    rig.settled(id, "Its own id");
+}
+
+/// Messages alike in subject, people and text are never taken for one another's copy: two sent in
+/// the same second or one after the other are two here and there, and one sent from another
+/// program at another time, or put there by another MailCraft, is a message of its own (#2864).
+#[test]
+fn messages_that_look_alike_are_never_taken_for_one() {
+    for (apart, own_id) in [(0, true), (0, false), (1, true), (1, false)] {
+        let mut rig = Rig::new();
+        rig.imap.world().coremail = true;
+        for n in 0..2 {
+            rig.s.clock.now = Some(1_800_000_000 + n * apart);
+            let made = json!({"account": rig.account, "to": "kit@example.org", "subject": "Alike", "body": "Hello."});
+            rig.s.run("mail.new", &made).unwrap();
+            rig.s.run("compose.send", &json!({})).unwrap();
+        }
+        the_server_files_them(&rig, own_id);
+        for _ in 0..3 {
+            assert_eq!(rig.sync(), Vec::<String>::new());
+        }
+        let mut uids: Vec<u32> = rig.s.mailbox.messages.values().filter(|m| m.subject == "Alike").map(|m| m.uid).collect();
+        uids.sort_unstable();
+        assert_eq!((uids, rig.copies_there("Alike"), appends(&rig)), (vec![1, 2], 2, 0), "{apart} {own_id}");
+    }
+    for other in ["later", "marked"] {
+        let mut rig = Rig::new();
+        rig.imap.world().refuse = vec!["APPEND".into()];
+        let id = rig.send("Alike");
+        rig.sync();
+        assert!(rig.waits(id));
+        let sent = rig.smtp.world().delivered[0].data.clone();
+        let date = sent.split("\r\n").find(|line| line.starts_with("Date: ")).unwrap().to_string();
+        let theirs = if other == "later" {
+            sent.replace(&date, "Date: Mon, 7 Jul 2025 09:00:00 +0000")
+        } else {
+            format!("X-MailCraft-Place: sent-another\r\n{sent}")
+        };
+        let own = rig.message(id).message_id.trim_matches(['<', '>']).to_string();
+        let theirs = theirs.replace(&own, "another@example.org");
+        assert!(theirs.contains("another@example.org"));
+        rig.imap.world().mailbox("Sent").messages.push(fake::FakeMessage {
+            uid: 70,
+            flags: "\\Seen".into(),
+            internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
+            body: theirs.into_bytes(),
+            claimed_size: None,
+        });
+        rig.sync();
+        assert_eq!((rig.here("Alike"), rig.message(id).uid), (2, 0), "{other}");
+    }
+}
+
+/// Two alike in all but their text, whose copies the server files in the other order under ids of
+/// its own: each takes the copy that says what it says (#2864).
+#[test]
+fn of_messages_alike_in_all_but_their_text_each_takes_its_own_copy() {
+    let mut rig = Rig::new();
+    rig.imap.world().coremail = true;
+    rig.s.clock.now = Some(1_800_000_000);
+    for text in ["The first.", "The second."] {
+        let made = json!({"account": rig.account, "to": "kit@example.org", "subject": "Twins", "body": text});
+        rig.s.run("mail.new", &made).unwrap();
+        rig.s.run("compose.send", &json!({})).unwrap();
+    }
+    the_server_files(&rig, true, true);
+    assert_eq!(rig.sync(), Vec::<String>::new());
+    // (The server numbers from 1 what it files, the last one first.)
+    let last_first = rig.smtp.world().delivered.iter().rev().map(|d| d.data.contains("The second.")).collect::<Vec<_>>();
+    let filed = last_first.iter().map(|second| if *second { "The second." } else { "The first." });
+    let filed: Vec<(u32, String)> = (1..).zip(filed.map(str::to_string)).collect();
+    let mut here: Vec<(u32, String)> =
+        rig.s.mailbox.messages.values().filter(|m| m.subject == "Twins").map(|m| (m.uid, m.body.text.trim().to_string())).collect();
+    here.sort();
+    assert_eq!(here, filed);
 }
