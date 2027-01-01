@@ -8794,7 +8794,17 @@ impl MailApp {
                 saver.submit(path, &self.session.mailbox, rev);
             }
             saver.flush();
-            let failed = self.collect_saves();
+            let mut failed = self.collect_saves();
+            // (Nothing comes after this to try it again. One that failed because somebody else wrote
+            // the file meanwhile keeps theirs aside now, and is written.)
+            if unsaved
+                && failed.is_some()
+                && let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path)
+            {
+                saver.submit(path, &self.session.mailbox, rev);
+                saver.flush();
+                failed = self.collect_saves();
+            }
             if unsaved && self.saved_rev < rev {
                 return Err(failed
                     .unwrap_or_else(|| "it was still being written when MailCraft stopped waiting; the file is as the last save left it".into()));

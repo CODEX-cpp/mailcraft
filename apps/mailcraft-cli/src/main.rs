@@ -269,6 +269,13 @@ fn whole_copy(id: &str, r: &Value) -> Option<String> {
     }
 }
 
+/// Says it when the mailbox file `file.save` wrote (its answer `r`) still has mail that was removed.
+fn say_stays(r: &Value) {
+    if let Some(why) = r.get("removedMailStays").and_then(Value::as_str) {
+        eprintln!("mail that was removed can still be read in the mailbox file, which couldn't be written without it: {why}");
+    }
+}
+
 fn sample() -> Session {
     let now = mailcraft_time::now();
     trusting(Session::new(mailcraft_engine::sample::mailbox(now, mailcraft_time::local_offset_minutes(now))))
@@ -588,7 +595,7 @@ fn run_graph(s: &mut Session, account: mailcraft_model::Id, path: &str, mut requ
     } else {
         false
     };
-    s.run("file.save", &json!({"path": path}))?;
+    say_stays(&s.run("file.save", &json!({"path": path}))?);
     print_json(&applied)?;
     if failed || contacts_failed { Err(Failure::Error("sync: finished with errors".into())) } else { Ok(()) }
 }
@@ -925,6 +932,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 if matches!(id.as_str(), "file.import" | "file.importFolderTree") {
                     say_unchecked(&r);
                 }
+                say_stays(&r);
                 let copy = whole_copy(&id, &r);
                 let stop = copy.is_some();
                 let not_done = match (to_run > 0, save.is_some()) {
@@ -1068,7 +1076,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 eprintln!("sync: {e}");
             }
             let applied = mailcraft_engine::cmd::account::apply_sync(&mut s, result)?;
-            s.run("file.save", &json!({"path": path}))?;
+            say_stays(&s.run("file.save", &json!({"path": path}))?);
             print_json(&applied)?;
             if failed { Err(Failure::Error("sync: finished with errors".into())) } else { Ok(()) }
         }

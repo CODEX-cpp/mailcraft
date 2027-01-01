@@ -318,6 +318,7 @@ fn a_file_somebody_else_wrote_meanwhile_is_kept() {
     let tmp = Temp::new("removed-other-writer");
     let path = tmp.file();
     let (mut s, _, theirs, stays) = two_accounts(&path);
+    flip(&mut s, stays);
     s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
     let steps = {
         let path = path.clone();
@@ -328,30 +329,56 @@ fn a_file_somebody_else_wrote_meanwhile_is_kept() {
             Ok(())
         })
     };
-    assert!(!save(&path, &s.mailbox).unwrap().compacted);
+    // What was added to the file went with it: the save isn't done.
+    assert!(save(&path, &s.mailbox).unwrap_err().contains("changed while it was being saved"));
     drop(steps);
     assert_eq!(fs::read(&path).unwrap(), b"somebody else's");
-    flip(&mut s, stays);
     save(&path, &s.mailbox).unwrap();
     assert!(whole(&path) == loaded(&path, &s.mailbox));
     let aside = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".changed-")).unwrap();
     assert_eq!(fs::read(aside.path()).unwrap(), b"somebody else's");
 }
 
-/// Only what the owner removes for good is asked to go at once.
+/// What the owner removes for good is asked to go at once, a draft too; what the program or a server
+/// takes away is not.
 #[test]
-fn a_draft_let_go_of_and_what_a_server_takes_ask_for_nothing() {
+fn what_the_owner_removes_for_good_is_asked_to_go_at_once() {
     let tmp = Temp::new("removed-asked");
     let path = tmp.file();
     let (mut s, _, theirs, stays) = two_accounts(&path);
-    let asked = || shared(&path).whole_from.load(Ordering::Relaxed) != 0;
-    s.mailbox.message_mut(stays).unwrap().draft = true;
-    s.run("mail.deletePermanently", &json!({"ids": [stays]})).unwrap();
-    assert!(!asked());
+    let asked = || shared(&path).whole_from.swap(0, Ordering::Relaxed) != 0;
     s.run("mail.delete", &json!({"ids": [theirs]})).unwrap();
-    assert!(!asked());
+    assert!(!asked(), "it is in Deleted Items");
     s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
     assert!(asked());
+    s.mailbox.message_mut(stays).unwrap().draft = true;
+    s.run("mail.deletePermanently", &json!({"ids": [stays]})).unwrap();
+    assert!(asked(), "a draft");
+    // One that is sent goes as a draft, and is there as the message.
+    let draft = |s: &mut Session| {
+        s.run("mail.new", &json!({"to": "ada@example.org", "subject": "Draft"})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+    };
+    draft(&mut s);
+    s.run("compose.send", &json!({})).unwrap();
+    assert!(!asked(), "sent");
+    draft(&mut s);
+    s.run("compose.discard", &json!({})).unwrap();
+    assert!(asked(), "discarded");
+}
+
+/// Mail that leaves a phone to make room there is on its server still: it waits its time.
+#[test]
+fn mail_that_leaves_to_make_room_asks_for_nothing() {
+    let tmp = Temp::new("removed-trimmed");
+    let path = tmp.file();
+    let (mut s, account, inbox) = crate::cmd::device_limits_tests::graph_session();
+    s.path = Some(path.clone());
+    let old = crate::cmd::device_limits_tests::add(&mut s, account, inbox, 60, 10);
+    s.run("account.deviceLimits", &json!({"storage": mailcraft_model::device_limits::PHONE_STORAGE})).unwrap();
+    assert_eq!(s.run("account.trimDevice", &json!({})).unwrap()["dropped"], 1);
+    assert!(s.mailbox.message(old).is_none());
+    assert_eq!(shared(&path).whole_from.load(Ordering::Relaxed), 0);
 }
 
 /// No room, or no right, to write the file again: the removal itself is saved all the same.
@@ -372,9 +399,9 @@ fn a_file_that_cannot_be_written_whole_still_says_that_the_mail_went() {
         eprintln!("this user writes anywhere: not tested");
         return;
     }
-    let saved = save(&path, &s.mailbox);
+    let saved = s.run("file.save", &json!({}));
     allow(0o700);
-    assert!(!saved.unwrap().compacted);
+    assert!(saved.unwrap()["removedMailStays"].is_string(), "it is said");
     assert!(open(&path).unwrap().mailbox.message(theirs).is_none());
     flip(&mut s, stays);
     assert!(save(&path, &s.mailbox).unwrap().compacted);

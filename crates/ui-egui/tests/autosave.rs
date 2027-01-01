@@ -321,6 +321,35 @@ fn removed_mail_that_stays_in_the_file_is_told_once() {
     assert!(!said());
 }
 
+/// The mailbox file is somebody else's when the last save looks: that save fails, and nothing would
+/// come after it.
+#[test]
+fn a_last_save_that_fails_is_tried_once_more_before_the_window_goes() {
+    struct FailsAtFirst(std::sync::Mutex<(Vec<(PathBuf, u64)>, Vec<SaveReport>, usize)>);
+    impl BackgroundSave for FailsAtFirst {
+        fn follow(&self, _: &Path) {}
+        fn submit(&self, path: &Path, mailbox: &Mailbox, rev: u64) {
+            let mut at = self.0.lock().unwrap();
+            at.2 += 1;
+            let result =
+                if at.2 == 1 { Err("the mailbox file changed while it was being saved".into()) } else { store::save(path, mailbox).map(|_| ()) };
+            at.0.push((path.to_path_buf(), rev));
+            at.1.push(SaveReport { path: path.to_path_buf(), rev, result });
+        }
+        fn reports(&self) -> Vec<SaveReport> {
+            std::mem::take(&mut self.0.lock().unwrap().1)
+        }
+        fn flush(&self) {}
+    }
+    let tmp = Temp::new("last-save-fails");
+    let path = tmp.0.join("mailbox.mailcraft");
+    let mut app = app(&path, Box::new(FailsAtFirst(Default::default())));
+    let id = unread(&app);
+    app.execute("mail.markRead", json!({"id": id})).unwrap();
+    app.save_on_exit().unwrap();
+    assert!(store::open(&path).unwrap().mailbox.message(id).unwrap().read);
+}
+
 #[test]
 fn a_save_that_fails_while_closing_keeps_the_window_open_until_closed_again() {
     // Review of R6.3: closing went on waiting after a save that failed, and the window closed

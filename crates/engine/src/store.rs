@@ -4753,6 +4753,9 @@ fn without_the_removed(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[R
     let pack_live = pack_live(&blob_dir(path), st.disk.as_ref(), mailbox, &pinned);
     match compact(st, path, mailbox, None, pack_live, &pinned, progress) {
         Ok(whole) => Ok(Saved { blobs: saved.blobs + whole.blobs, blob_bytes: saved.blob_bytes + whole.blob_bytes, ..whole }),
+        // (Somebody else's file is there now, or none: what was added went with the one before. The save
+        // isn't done, and the next one keeps theirs aside and writes everything.)
+        Err(why) if st.stamp.as_mut().is_some_and(|s| !s.ours(path)) => Err(why),
         Err(why) => {
             log::warn!("{}: removed mail stays in the file until it can be written whole ({why})", path.display());
             let tries = st.not_whole.as_ref().map_or(1, |n| n.tries.saturating_add(1));
