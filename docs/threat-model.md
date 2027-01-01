@@ -765,19 +765,32 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   (`standing`, `crates/engine/src/store.rs`). Once the file, or a folder it is in, leads somewhere
   else, nothing is saved over, tidied up, encrypted or removed there: the save fails and says why,
   the changes stay in the window, and the mailbox can be saved under another name; MailCraft closed
-  without that keeps it in a new file with "unsaved" in its name, and says so at the next start. A
-  folder that was moved or renamed in the folder it was in is found again (not on Windows), and what
-  is read comes from there. No mailbox is begun, or saved under a new name, where a link leads to
-  nothing. A name the owner gives to save to is followed as it is then. Not closed: a folder swapped
-  in the middle of one save, one import or one change of encryption, or of the look for what such a
-  change left, after it was looked at: files of content, an unfinished copy of the mailbox, or a line
-  in what is noted of its encryption, may be left in the other folder (in the clear when encryption
-  is being turned off). The mailbox file there is not replaced. Nor is a folder
-  told from another that took its very name, no link, when the one it was isn't found beside it:
-  that is what one put back from a backup, or on a drive that came back, looks like (while the
-  folder above can't be listed, nothing is written)
+  without that, or while the folder is gone, keeps it in a new file with "unsaved" in its name, and says
+  so at the next start. A folder that was moved or renamed in the folder it was in is found again (not on
+  Windows), and what is read comes from there. No mailbox is begun, or saved under a new name, where a
+  link leads to nothing. A name the owner gives to save to is followed as it is then.
+  Whatever removes things beside a mailbox asks for its place again right before each file that goes, and
+  before each folder it lists, and stops for good once that isn't the same or can't be told (`Ground`; a
+  change of encryption looks at the mailbox file itself, `Watch`). Not closed:
+  - the instant between that look and the removal, which goes by name: a folder put there in it can lose
+    the one file being removed, when it has a file of that very name (a name that is the hash of its
+    content, a pack's number, or one MailCraft gives); where a folder goes whole, as that of a removed
+    account's documents, or a half-written one, what is in the folder of that name;
+  - writing: a folder swapped in the middle of one save, one import or one change of encryption, after it
+    was looked at, may be left files of content, an unfinished copy of the mailbox, or a line in what is
+    noted of its encryption (in the clear when encryption is being turned off). Content already there under
+    the same name is written again, and a file or link in the place of one of the content's folders of two
+    digits gives way to a folder. The mailbox file there is not replaced, but in that same instant before
+    it is;
+  - a folder that took the very name of the one it was, no link, when that isn't found beside it: that is
+    what one put back from a backup, or on a drive that came back, looks like (while the folder above can't
+    be listed, nothing is written);
+  - on Windows, any real folder that took the place of the mailbox's: folders are told apart there by where
+    their path leads alone, so only a link or junction is noticed. A file whose bytes a cloud drive or
+    the disk itself holds elsewhere is opened a second time there, by its name, and told to be the same by
+    its length and times alone.
   (`crates/engine/src/store_place_tests.rs`, `store_linked_files_tests.rs`,
-  `store_names_tests.rs`).
+  `store_names_tests.rs`, `store_ground_tests.rs`).
 - **A link beside a mailbox is not followed**, but for its content folder. A mailbox may be in a
   folder that others write to, who can leave a link at any name MailCraft gives a file or folder of
   its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
