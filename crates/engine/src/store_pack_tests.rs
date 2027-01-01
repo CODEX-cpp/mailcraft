@@ -473,6 +473,49 @@ fn toggled(mb: &Mailbox) -> Mailbox {
     out
 }
 
+/// In a folder kept in step between computers the mailbox file can arrive before a pack. What is saved meanwhile, added
+/// to the file or the file written whole, says where the blocks in it are all the same; nothing is made under its name,
+/// and once it is there every line is read again, and no tidy-up takes it.
+#[test]
+fn a_pack_that_arrives_late_loses_no_header_lines() {
+    for whole_again in [false, true] {
+        let all = with_exchange_headers(7);
+        let mb = only_first(&all, 6);
+        let tmp = Temp::new(&format!("pack-late-{whole_again}"));
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        let (file, bytes) = the_pack(&path);
+        fs::remove_file(&file).unwrap();
+        let mut mine = opened_lazily(&path);
+        for m in mine.messages.values_mut() {
+            let m = Arc::make_mut(m);
+            m.read = !m.read;
+        }
+        // (And a new message, whose lines go into a pack.)
+        let (id, new) = all.messages.last_key_value().unwrap();
+        mine.messages.insert(*id, new.clone());
+        if whole_again {
+            rewrite(&path, &mine);
+        } else {
+            save(&path, &mine).unwrap();
+        }
+        assert!(!file.exists(), "{whole_again}: nothing took its name");
+        a_day_old_packs(&path);
+        sweep(&path, GRACE).unwrap();
+        // It arrives; the next start; and the tidy-up after it.
+        fs::write(&file, &bytes).unwrap();
+        pack::forget(&blob_dir(&path));
+        opened_lazily(&path);
+        a_day_old_packs(&path);
+        sweep(&path, GRACE).unwrap();
+        clear_cache();
+        let back = lines_of(&path);
+        for (id, was) in lines(&all) {
+            assert_eq!(back[&id], was, "{whole_again}: message {id}");
+        }
+    }
+}
+
 /// Review of #1376, P1: a program without the window's lock (the command line, an agent) wrote
 /// the file, into a fresh pack, and removed the pack this one knew. This one's next save names
 /// where that file says the blocks are, never a place in the pack that is gone.

@@ -97,6 +97,9 @@ struct Known {
     /// Blocks no pack here is kept for: the file named them without a place when it was opened, or they were missing
     /// from what it was copied from. (A pack doesn't say what is where in it, so without a place none is ever read.)
     lost: HashSet<Digest>,
+    /// Packs known here that a mailbox file another program wrote since names no more: one of them that isn't there
+    /// went, where another may only not have arrived yet ([`Writer::is_to_come`]).
+    given_up: HashSet<u32>,
 }
 
 /// Per content folder, so that what reads a block ([`super::get`]) needs nothing but the folder; by its whole name,
@@ -127,7 +130,7 @@ pub(super) fn known_too(from: &[PathBuf], to: &[PathBuf]) {
 /// What a mailbox file just read says of the packs of `dir`: where its blocks are (`at`), the
 /// pack to append to, and whether an opening wrote into it unflushed.
 pub(super) fn install(dir: &Path, current: Option<u32>, at: HashMap<Digest, Loc>, unsynced: bool) {
-    lock(all_known()).insert(super::key_of(dir), Arc::new(Mutex::new(Known { current, at, unsynced, lost: HashSet::new() })));
+    lock(all_known()).insert(super::key_of(dir), Arc::new(Mutex::new(Known { current, at, unsynced, ..Known::default() })));
 }
 
 /// The blocks `hashes` are in no pack of `dir` that could be told ([`Known::lost`]).
@@ -151,6 +154,11 @@ pub(super) fn may_be_in_one(dir: &Path, hash: &Digest) -> bool {
 pub(super) fn refresh(dir: &Path, named: Option<u32>, at: HashMap<Digest, Loc>) {
     let known = known_or_new(dir);
     let mut k = lock(&known);
+    let before: Vec<u32> = k.at.values().map(|loc| loc.pack).chain(k.current).collect();
+    k.given_up.extend(before);
+    for loc in at.values() {
+        k.given_up.remove(&loc.pack);
+    }
     k.at.extend(at);
     // A pack an opening wrote into unflushed, whose places are still known, is flushed before it
     // stops being the one a save flushes ([`Writer::sync`]); one that can't be stays that one.
@@ -462,7 +470,8 @@ impl Writer {
     /// isn't in a pack, or can't be read: it is then unavailable, and kept named all the same).
     ///
     /// A place known from before is named again only when its pack is there and long enough for
-    /// it (another writer of the file may have given that pack up). A writer of a fresh pack fails
+    /// it (another writer of the file may have given that pack up), or may still arrive
+    /// ([`Writer::is_to_come`]): without its place nobody would find the block in it then. A writer of a fresh pack fails
     /// when a block known to be in a pack can't be read now (no permission, a file in use, the
     /// disk): the pack it is in goes once the fresh one is named, and the block with it.
     pub(super) fn place(&mut self, r: &Ref, held: Option<&[u8]>) -> std::io::Result<Option<Loc>> {
@@ -499,14 +508,17 @@ impl Writer {
                             bytes
                         }
                         None => {
-                            self.unsure |= may_be_in_one(&self.dir, &r.hash);
-                            return Ok(None);
+                            let to_come = known.filter(|loc| self.is_to_come(*loc));
+                            // (A fresh pack takes the place of no pack that is still named.)
+                            self.unsure |= to_come.is_some() || may_be_in_one(&self.dir, &r.hash);
+                            self.placed.extend(to_come.map(|loc| (r.hash, loc)));
+                            return Ok(to_come);
                         }
                     },
                 };
                 read.as_slice()
             }
-            None => return Ok(None),
+            None => return Ok(known.filter(|loc| self.is_to_come(*loc))),
         };
         if bytes.len() as u64 != r.len {
             return Ok(None);
@@ -522,6 +534,13 @@ impl Writer {
         let on_disk = *self.lens.entry(loc.pack).or_insert_with(|| len(&self.dir, loc.pack));
         let stored = stored_len(self.vault.as_ref().ok().and_then(Option::as_deref), r.len);
         loc.at.checked_add(stored).is_some_and(|end| end <= on_disk)
+    }
+
+    /// Whether the pack of `loc` isn't there, though the mailbox file as it was last read or written names it: in a
+    /// folder kept in step between computers that file can arrive before the pack does.
+    fn is_to_come(&self, loc: Loc) -> bool {
+        let gone = |file: PathBuf| fs::symlink_metadata(file).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        name(loc.pack).is_some_and(|name| gone(self.dir.join(name))) && known(&self.dir).is_some_and(|k| !lock(&k).given_up.contains(&loc.pack))
     }
 
     /// The block `r` from `loc`, through a handle kept open for the next block of the same pack.
@@ -550,32 +569,33 @@ impl Writer {
         if let Some(n) = self.pack {
             let file = self.dir.join(name(n).ok_or_else(|| std::io::Error::other("no such pack"))?);
             // Never written through a link, or into anything but a plain file.
-            let there = match fs::symlink_metadata(&file) {
+            match fs::symlink_metadata(&file) {
                 // (Nor into a file that has another name as well: a new pack is begun.)
                 Ok(m) if super::has_more_names(&m) => {
                     self.pack = None;
                     return self.open();
                 }
-                Ok(m) if m.file_type().is_file() => true,
+                Ok(m) if m.file_type().is_file() => {}
                 Ok(_) => return Err(std::io::Error::other("something that isn't a pack has its name")),
-                Err(_) => false,
-            };
+                // (Nor is one made in the place of one that may still arrive.)
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    self.pack = None;
+                    return self.open();
+                }
+                Err(e) => return Err(e),
+            }
             // Appending only, never reading as well: some file systems refuse one handle both for
             // a file that is there (a Cryptomator vault, #1871). What is written is read back
             // through a handle of its own ([`Writer::append`]).
-            let f = super::open_single(&file, |open| {
-                #[cfg(unix)]
-                std::os::unix::fs::OpenOptionsExt::mode(open, 0o600);
-                open.append(true).create(!there)
-            })?;
-            self.created = !there;
-            self.file = Some(f);
+            self.file = Some(super::open_single(&file, |open| open.append(true))?);
             return Ok(n);
         }
         // A new pack, under a number nothing has used: never one a save cut short left behind.
         // (After the highest number in use; from the lowest free one when a file named the highest
         // there can be, so that a hostile name never stops every save.)
-        let used: Vec<u32> = on_disk(&self.dir).into_iter().map(|(n, _)| n).chain(current(&self.dir)).collect();
+        // (Nor one that is named and isn't there.)
+        let named: HashSet<u32> = known(&self.dir).map(|k| lock(&k).at.values().map(|loc| loc.pack).collect()).unwrap_or_default();
+        let used: HashSet<u32> = on_disk(&self.dir).into_iter().map(|(n, _)| n).chain(current(&self.dir)).chain(named).collect();
         let mut n = used.iter().copied().max().filter(|n| *n < u32::MAX - 8).unwrap_or(0);
         for _ in 0..64 {
             n = n.checked_add(1).ok_or_else(|| std::io::Error::other("the content folder has too many packs"))?;
@@ -669,7 +689,7 @@ impl Writer {
         if self.fresh {
             let old = k.current.filter(|n| Some(*n) != self.pack);
             let lost = std::mem::take(&mut k.lost);
-            *k = Known { current: self.pack, at: placed, unsynced: false, lost };
+            *k = Known { current: self.pack, at: placed, unsynced: false, lost, ..Known::default() };
             return (old, loose);
         }
         if self.synced_known {
