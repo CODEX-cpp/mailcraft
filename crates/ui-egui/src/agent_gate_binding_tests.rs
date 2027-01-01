@@ -25,6 +25,15 @@ fn app() -> MailApp {
     a
 }
 
+/// `command` from a script of the owner's.
+fn script(a: &mut MailApp, command: &str, params: Value) -> Value {
+    let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+    match crate::control::handle(a, &egui::Context::default(), &req) {
+        Outcome::Done(v) => v,
+        _ => panic!("{command} is answered at once"),
+    }
+}
+
 /// `command` sent by an agent that was allowed nothing in advance: its answer, when it has one.
 fn agent(a: &mut MailApp, command: &str, params: Value) -> (Option<Value>, Receiver<Value>) {
     let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
@@ -421,20 +430,22 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
     }
 }
 
-/// What an agent does while the question is up, each with commands that run at once: it selects
-/// other things, puts another message in view, writes to the message being written and moves mail
-/// into the folder in view; and a script of the owner's opens a meeting in a window, which an agent
-/// can't meanwhile.
+/// What a script of the owner's does while the question is up (an agent can't): it selects other
+/// things, puts another message in view, writes to the message being written and opens a meeting in a
+/// window.
 fn meanwhile(a: &mut MailApp, i: &Ids) {
-    let _ = agent(a, "mail.select", json!({"id": i.other}));
-    let _ = agent(a, "people.select", json!({"id": i.contact2}));
-    let _ = agent(a, "tasks.select", json!({"id": i.task2}));
-    let _ = agent(a, "calendar.select", json!({"id": i.event2}));
-    let _ = agent(a, "compose.set", json!({"to": "mallory@example.org", "bcc": "eve@example.org"}));
-    let other = json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"});
-    assert_eq!(agent(a, "ui.openWindow", other.clone()).0.unwrap()["ok"], false);
-    let _ = a.execute("ui.openWindow", other);
-    let _ = agent(a, "folder.select", json!({"id": i.inbox}));
+    for (command, params) in [
+        ("mail.select", json!({"id": i.other})),
+        ("people.select", json!({"id": i.contact2})),
+        ("tasks.select", json!({"id": i.task2})),
+        ("calendar.select", json!({"id": i.event2})),
+        ("compose.set", json!({"to": "mallory@example.org", "bcc": "eve@example.org"})),
+        ("ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"})),
+        ("folder.select", json!({"id": i.inbox})),
+    ] {
+        assert_eq!(agent(a, command, params.clone()).0.unwrap()["ok"], false, "{command}: an agent only reads meanwhile");
+        script(a, command, params);
+    }
 }
 
 #[test]
@@ -509,9 +520,8 @@ fn deleted_items_emptied_with_messages_moved_in_meanwhile_takes_only_those_shown
     let (now, rx) = agent(&mut a, "folder.empty", json!({"id": i.deleted}));
     assert!(now.is_none(), "asked: {now:?}");
     let moved: Vec<Id> = a.session.mailbox.messages_in(i.inbox).map(|m| m.id).take(3).collect();
-    let (r, _) = agent(&mut a, "mail.move", json!({"ids": moved, "folder": i.deleted}));
-    let r = r.unwrap();
-    assert_eq!(r["ok"], true, "the agent's move runs at once: nothing is locked: {r}");
+    let r = script(&mut a, "mail.move", json!({"ids": moved, "folder": i.deleted}));
+    assert_eq!(r["ok"], true, "the owner's move runs at once: nothing is locked: {r}");
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert!(shown.iter().all(|m| a.session.mailbox.message(*m).is_none()), "what was shown is gone");
@@ -553,6 +563,7 @@ fn an_agent_emptying_an_ordinary_folder_is_described_as_a_move() {
 
 #[test]
 fn folder_delete_questions_match_the_move_and_permanent_delete() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
     let mut a = app();
     let i = ids(&a);
     let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
@@ -687,7 +698,7 @@ fn a_folder_deleted_with_messages_moved_into_it_meanwhile_isnt_deleted() {
     let made = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
     let (now, rx) = agent(&mut a, "folder.delete", json!({"id": made}));
     assert!(now.is_none());
-    agent(&mut a, "mail.move", json!({"ids": [i.message], "folder": made}));
+    script(&mut a, "mail.move", json!({"ids": [i.message], "folder": made}));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.folder(made).is_some());
@@ -701,8 +712,7 @@ fn deleted_items_emptied_with_a_folder_moved_in_meanwhile_keeps_that_folder() {
     let keep = a.execute("folder.new", json!({"name": "Keep", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
     let (now, rx) = agent(&mut a, "folder.empty", json!({"id": i.deleted}));
     assert!(now.is_none(), "asked: {now:?}");
-    let (r, _) = agent(&mut a, "folder.move", json!({"id": keep, "parent": i.deleted}));
-    assert_eq!(r.unwrap()["ok"], true);
+    assert_eq!(script(&mut a, "folder.move", json!({"id": keep, "parent": i.deleted}))["ok"], true);
     assert_eq!(a.session.mailbox.folder(keep).unwrap().parent, Some(i.deleted));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
@@ -720,8 +730,7 @@ fn a_folder_deleted_with_a_folder_moved_into_it_meanwhile_isnt_deleted() {
     assert_eq!(a.session.mailbox.folder(old).unwrap().parent, Some(i.deleted));
     let (now, rx) = agent(&mut a, "folder.delete", json!({"id": old}));
     assert!(now.is_none());
-    let (r, _) = agent(&mut a, "folder.move", json!({"id": keep, "parent": old}));
-    assert_eq!(r.unwrap()["ok"], true);
+    assert_eq!(script(&mut a, "folder.move", json!({"id": keep, "parent": old}))["ok"], true);
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.folder(old).is_some());
@@ -734,7 +743,7 @@ fn a_contact_deleted_from_the_selection_is_the_one_shown_or_none() {
     let i = ids(&a);
     a.execute("people.select", json!({"id": i.contact})).unwrap();
     let (_, rx) = agent(&mut a, "people.delete", json!({}));
-    agent(&mut a, "people.select", json!({"id": i.contact2}));
+    script(&mut a, "people.select", json!({"id": i.contact2}));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.contacts.contains_key(&i.contact) && a.session.mailbox.contacts.contains_key(&i.contact2));
@@ -751,7 +760,7 @@ fn a_sender_put_on_the_safe_senders_is_the_one_shown() {
     let i = ids(&a);
     a.execute("mail.select", json!({"id": i.message})).unwrap();
     let (_, rx) = agent(&mut a, "junk.neverBlockSender", json!({}));
-    agent(&mut a, "mail.select", json!({"id": i.other}));
+    script(&mut a, "mail.select", json!({"id": i.other}));
     let before = a.session.mailbox.clone();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
@@ -764,7 +773,7 @@ fn rules_run_over_the_folder_shown() {
     let i = ids(&a);
     a.execute("folder.select", json!({"id": i.inbox})).unwrap();
     let (_, rx) = agent(&mut a, "rules.run", json!({}));
-    agent(&mut a, "folder.select", json!({"id": i.deleted}));
+    script(&mut a, "folder.select", json!({"id": i.deleted}));
     let before = a.session.mailbox.clone();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
@@ -794,8 +803,7 @@ fn a_message_sent_is_the_one_the_question_showed_whole() {
         agent_writes(&mut a);
         let (now, rx) = agent(&mut a, "compose.send", json!({}));
         assert!(now.is_none(), "asked");
-        let (r, _) = agent(&mut a, command, p.clone());
-        let r = r.unwrap();
+        let r = script(&mut a, command, p.clone());
         assert_eq!(r["ok"], true, "{command} runs at once: {r}");
         answer(&mut a, true);
         assert_eq!(rx.try_recv().unwrap()["ok"], false, "{command} {p}");
@@ -844,20 +852,17 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
 
 #[test]
 fn a_yes_to_a_server_change_does_not_reach_a_server_changed_since_it_was_asked() {
-    // Two questions queued: the first moves the home, the second only pins a certificate. The
-    // second's text names none of what the first changed, and the pin must not go onto the other
-    // server.
+    // The home is moved while the owner is asked about pinning a certificate. The question's text
+    // names none of what that changed, and the pin must not go onto the other server.
     let mut a = app();
     a.session.dav_enabled = true;
     let account =
         a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     a.execute("account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap();
-    let (now, first) = agent(&mut a, "account.davSet", json!({"id": account, "calendarHomes": ["https://other.example.org/cal/"]}));
-    assert!(now.is_none());
     let (now, second) = agent(&mut a, "account.davSet", json!({"id": account, "trusted": "ab".repeat(32)}));
     assert!(now.is_none());
-    answer(&mut a, true);
-    assert_eq!(first.try_recv().unwrap()["ok"], true);
+    let moved = script(&mut a, "account.davSet", json!({"id": account, "calendarHomes": ["https://other.example.org/cal/"]}));
+    assert_eq!(moved["ok"], true);
     answer(&mut a, true);
     let r = second.try_recv().unwrap();
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
@@ -1004,6 +1009,8 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
     assert!(now.is_none());
     assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
     answer(&mut a, false);
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    a.said_no.clear();
 
     a.execute("mail.editDraft", json!({"id": message})).unwrap();
     a.execute("compose.set", json!({"body": "Edited version"})).unwrap();

@@ -30,8 +30,10 @@ fn window() -> Window {
     h
 }
 
-/// An agent asks to send the message.
+/// An agent asks to send the message. (That the owner said no to it before is another test's:
+/// `agent_held_tests.rs`.)
 fn ask(h: &mut Window) -> Receiver<Value> {
+    h.state_mut().said_no.clear();
     let (req, rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "compose.send"}));
     let before = h.state().asking.len();
     let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
@@ -79,16 +81,17 @@ fn no_button_answers_a_question_that_just_came_up() {
 #[test]
 fn a_double_click_answers_one_question_and_the_next_has_its_own_wait() {
     let mut h = window();
-    let (first, second) = (ask(&mut h), ask(&mut h));
+    let first = ask(&mut h);
     h.run_steps(LATER);
     let pos = at(&h, "agentNo");
     click(&mut h, pos);
+    let second = ask(&mut h);
     click(&mut h, pos);
     assert!(first.try_recv().is_ok());
     assert!(h.state().asking.len() == 1 && second.try_recv().is_err(), "the second click was for the first question");
     h.run_steps(SOON);
     click(&mut h, pos);
-    assert!(second.try_recv().is_err(), "the time the second waited behind the first doesn't count");
+    assert!(second.try_recv().is_err());
     h.run_steps(LATER);
     click(&mut h, pos);
     assert!(h.state().asking.is_empty() && second.try_recv().is_ok());
@@ -106,11 +109,11 @@ fn a_press_from_before_the_wait_was_over_answers_nothing_when_it_is_let_go() {
     button(&mut h, pos, false);
     assert!(h.state().asking.len() == 1 && rx.try_recv().is_err());
     // Pressed on the question before, in the very frame this one took its place.
-    let next = ask(&mut h);
     h.run_steps(LATER);
     let pos = at(&h, "agentNo");
     click(&mut h, pos);
     assert!(rx.try_recv().is_ok());
+    let next = ask(&mut h);
     button(&mut h, pos, true);
     assert_eq!(at(&h, "agentNo"), pos);
     h.run_steps(LATER - 5);
@@ -296,19 +299,6 @@ fn buttons_that_moved_wait_again_and_always_come_to_answer() {
 }
 
 #[test]
-fn another_question_behind_it_changes_nothing_of_the_one_on_screen() {
-    let mut h = window();
-    let rx = ask(&mut h);
-    h.run_steps(LATER);
-    let pos = at(&h, "agentYes");
-    let _next = ask(&mut h);
-    h.run_steps(2);
-    assert_eq!(at(&h, "agentYes"), pos);
-    click(&mut h, pos);
-    assert!(rx.try_recv().is_ok());
-}
-
-#[test]
 fn a_question_fits_a_small_window_and_is_read_to_its_end_before_a_yes() {
     let mut h = window();
     h.set_size(egui::vec2(360.0, 200.0));
@@ -373,11 +363,6 @@ fn an_agent_does_not_change_the_window_while_the_owner_is_asked() {
         let said = agents(&mut h, command, params.clone()).unwrap();
         assert!(said["ok"] == false && said["error"].as_str().unwrap().contains("being asked"), "{command}: {said}");
     }
-    // Nor does any other command of the window's own, whatever it is.
-    for (command, ..) in crate::UI_COMMANDS {
-        assert!(agents(&mut h, command, json!({})).is_none_or(|said| said["ok"] == false), "{command}");
-        h.state_mut().asking.truncate(1);
-    }
     // What reads the mailbox still runs.
     assert_eq!(agents(&mut h, "mail.list", json!({})).unwrap()["ok"], true);
     assert!(h.state().sync_panel.is_none() && h.state().windows.is_empty());
@@ -393,20 +378,55 @@ fn an_agent_does_not_change_the_window_while_the_owner_is_asked() {
 }
 
 /// Frames that take longer than the pause that means "not seen" still come to an answer: what the
-/// window spent on them is no pause.
+/// window spent on them is no pause. In the window itself, whose frames here take a while or not.
 #[test]
 fn slow_frames_count_and_pauses_do_not() {
-    let ctx = egui::Context::default();
-    let ready = |work: f64| {
-        let mut on = crate::agent_gate::OnScreen::default();
-        let mut ready = false;
-        for n in 0..8 {
-            let input = egui::RawInput { time: Some(100.0 * work + f64::from(n) * 2.0), ..Default::default() };
-            ctx.run_ui(input, |ui| ready = on.drawn(ui.ctx(), true)).textures_delta.clear();
-            on.work = work;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let slow = Arc::new(AtomicU64::new(0));
+    let takes = slow.clone();
+    let mut s = Session::empty();
+    s.run("account.add", &json!({"email": "avery@lumen.example", "displayName": "Avery Quinn"})).unwrap();
+    let mut app = crate::MailApp::new(s, crate::Services::default());
+    app.autosave = false;
+    let mut h = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            move |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                std::thread::sleep(std::time::Duration::from_millis(takes.load(Ordering::SeqCst)));
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(3);
+    let mut now = h.ctx.input(|i| i.time);
+    // Each frame is a little over a second after the last one.
+    let mut frames = |h: &mut Window, event: fn(Pos2, bool) -> Event, pos: Option<Pos2>| {
+        for n in 0..10 {
+            now += 1.1;
+            h.input_mut().time = Some(now);
+            if let Some(pos) = pos.filter(|_| n == 0) {
+                h.input_mut().events.push(Event::PointerMoved(pos));
+                h.input_mut().events.extend([event(pos, true), event(pos, false)]);
+            }
+            h.step();
         }
-        ready
     };
-    assert!(!ready(0.0), "two seconds without a frame each time");
-    assert!(ready(1.9), "frames of two seconds each");
+    let press = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let (req, rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "file.options", "params": {"clock": "24"}}));
+    let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
+    assert_eq!(h.state().asking.len(), 1);
+    frames(&mut h, press, None);
+    let pos = at(&h, "agentYes");
+    frames(&mut h, press, Some(pos));
+    assert!(rx.try_recv().is_err(), "a second with no frame each time");
+    slow.store(200, Ordering::SeqCst);
+    frames(&mut h, press, None);
+    frames(&mut h, press, Some(pos));
+    assert!(rx.try_recv().is_ok(), "frames that take long");
 }

@@ -35710,14 +35710,6 @@ msgstr[0] "További {n} nincs felsorolva"
 msgstr[1] "További {n} nincs felsorolva"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs
-#, fuzzy
-msgid "{n} more question is waiting."
-msgid_plural "{n} more questions are waiting."
-msgstr[0] "További {n} kérdés vár válaszra."
-msgstr[1] "További {n} kérdés vár válaszra."
-
-#. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {mb} MB at a time"
@@ -36512,6 +36504,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "{n} more question is waiting."
+#~ msgid_plural "{n} more questions are waiting."
+#~ msgstr[0] "További {n} kérdés vár válaszra."
+#~ msgstr[1] "További {n} kérdés vár válaszra."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

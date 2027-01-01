@@ -61,6 +61,8 @@ mod agent_gate_binding_tests;
 #[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
+mod agent_held_tests;
+#[cfg(test)]
 mod agent_leaves_tests;
 #[cfg(test)]
 mod agent_names_tests;
@@ -2878,6 +2880,12 @@ pub struct MailApp {
     pub frame_ms: f64,
     /// When the last run of the logic began ([`now_ms`]).
     pub(crate) logic_began: f64,
+    /// When the window last had a field for a secret ([`agent_gate::note_secret`]).
+    pub(crate) secret_at: f64,
+    /// An agent's input is in [`Self::synthetic`].
+    pub(crate) agents_input: bool,
+    /// What the owner said no to an agent about, by kind.
+    pub(crate) said_no: agent_gate::SaidNo,
     /// The last frame that had a page on it an agent is given no picture of ([`agent_pages`]).
     pub(crate) unlisted_drawn: Option<u64>,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
@@ -2938,6 +2946,8 @@ pub struct MailApp {
     /// The command waiting for its message to download was asked while [`Self::driven`]: it runs
     /// driven too, so what it opens is the control channel's ([`graph_fetch`], #2767).
     fetch_driven: bool,
+    /// An agent's input asked for it. (Its commands don't wait: they are refused.)
+    fetch_agents: bool,
     /// The account whose Inbox pass is under way.
     inbox_run: Option<Id>,
     /// The Inbox checked by itself every minute, between rounds (#276, [`inbox_pass`]).
@@ -3285,6 +3295,9 @@ impl MailApp {
             frame_ms: 0.0,
             logic_began: now_ms(),
             unlisted_drawn: None,
+            secret_at: f64::NEG_INFINITY,
+            agents_input: false,
+            said_no: Default::default(),
             sent_title: String::new(),
             shown_zone: None,
             quit_requested: false,
@@ -3305,6 +3318,7 @@ impl MailApp {
             headless_shots: false,
             driven: false,
             fetch_driven: false,
+            fetch_agents: false,
             inbox_run: None,
             inbox_check: Default::default(),
             folder_look: Default::default(),
@@ -7848,6 +7862,7 @@ impl MailApp {
     /// drops, saving.
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_began = now_ms();
+        agent_gate::note_secret(self);
         self.track_choice();
         swipe::observe_cancelled(ctx);
         attachment_preview::poll(self, ctx);
@@ -8530,11 +8545,17 @@ impl MailApp {
         secret_field::Watch { captured, driven: self.driven }
     }
 
+    /// Whether an agent's picture of the window is waiting to be taken.
+    pub(crate) fn agents_picture_waits(&self) -> bool {
+        self.pending_shots.iter().any(|p| p.5.is_some())
+    }
+
     /// Inject synthetic input events from the control channel (one pointer event per frame), and
     /// the Edit menu's input while the main window has the keyboard.
     pub fn raw_input_hook(&mut self, raw: &mut egui::RawInput) {
         let main_has_keyboard = raw.viewport().focused != Some(false);
         raw.events.extend(self.edit_keys_for_main(main_has_keyboard));
+        agent_gate::drop_input(self);
         self.driven = !self.synthetic.is_empty();
         if self.synthetic.is_empty() {
             return;

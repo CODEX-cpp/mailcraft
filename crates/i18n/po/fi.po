@@ -35748,14 +35748,6 @@ msgstr[0] "{n} muu ei näy luettelossa"
 msgstr[1] "{n} muuta ei näy luettelossa"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs
-#, fuzzy
-msgid "{n} more question is waiting."
-msgid_plural "{n} more questions are waiting."
-msgstr[0] "{n} kysymys lisää odottaa."
-msgstr[1] "{n} kysymystä lisää odottaa."
-
-#. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {mb} MB at a time"
@@ -36550,6 +36542,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "{n} more question is waiting."
+#~ msgid_plural "{n} more questions are waiting."
+#~ msgstr[0] "{n} kysymys lisää odottaa."
+#~ msgstr[1] "{n} kysymystä lisää odottaa."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

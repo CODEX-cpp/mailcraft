@@ -130,6 +130,7 @@ fn dialogs_about_settings_accounts_and_what_the_owner_typed_are_not_given() {
         h.state_mut().dialog = None;
         h.run_steps(3);
     }
+    h.state_mut().secret_at = f64::NEG_INFINITY;
     given(&mut h, "no dialog");
 }
 

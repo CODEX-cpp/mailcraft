@@ -80,7 +80,7 @@ fn over_it(app: &MailApp, ctx: &egui::Context) -> bool {
                 || *layer == crate::reminders::embedded_layer()
                 || app.windows.shown_in(*layer)
         }
-        Order::Foreground => *layer == crate::sync_panel::layer() || *layer == crate::agent_gate::layer(),
+        Order::Foreground => *layer == crate::sync_panel::layer(),
         Order::Debug => false,
     };
     ctx.memory(|m| m.layer_ids().any(|layer| m.areas().is_visible(&layer) && !known(&layer)))

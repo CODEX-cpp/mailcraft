@@ -35750,14 +35750,6 @@ msgstr[0] "ועוד {n} לא מוצג"
 msgstr[1] "ועוד {n} לא מוצגים"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs
-#, fuzzy
-msgid "{n} more question is waiting."
-msgid_plural "{n} more questions are waiting."
-msgstr[0] "ממתינה עוד {n} שאלה."
-msgstr[1] "ממתינות {n} שאלות נוספות."
-
-#. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {mb} MB at a time"
@@ -36552,6 +36544,12 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "{n} more question is waiting."
+#~ msgid_plural "{n} more questions are waiting."
+#~ msgstr[0] "ממתינה עוד {n} שאלה."
+#~ msgstr[1] "ממתינות {n} שאלות נוספות."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

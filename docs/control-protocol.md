@@ -93,19 +93,23 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   `delete`; one that puts back the accounts or a change that writes to people and also takes
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
-- `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`, and are refused while a
-  question is up; `app.quit` is refused;
-- while a question is up, what would change the window is refused to an agent, whatever it was
-  allowed: `ui.resize`, `ui.focus`, every `ui.*` command, and the commands that bring up another
-  window (`view.newWindow`, `view.reminders`, `compose.popOut`, and those that start a message, such as
-  `mail.new` and `mail.reply`). A command that the owner is asked about still waits its turn, and
-  those that only read or change the mailbox run as before. The same are refused, and `file.new` and
-  `file.open`, while the window has a field for a password, a passphrase, a PIN, a recovery key or
-  a private address, also when the agent opened it: only the owner closes it then;
+- `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`; `app.quit` is refused;
+- while a question is up, and while a window has a field for a password, a passphrase, a PIN, a recovery
+  key or a private address (also in a dialog the agent opened) and for three seconds after, an agent
+  only reads, whatever it was allowed: the methods and commands in `READS`
+  (`crates/ui-egui/src/agent_gate.rs`), such as `ui.inspect`, `mail.list` and `calendar.get`. Any other
+  method or command, a second question too, is refused with an error that says to try again later, and
+  what the agent sent before and hasn't been played (`ui.key` and the like) is dropped. One of its
+  commands that waits for a message to download runs afterwards. The owner's own scripts go on;
+- after a no, a command of the same class (`needs`) isn't asked about for half a minute, and for twice as
+  long after each further no, an hour at most: it is refused at once. A yes starts
+  afresh, and so does an hour without a no once that time is over. A question nobody answered counts
+  for nothing, and a class allowed in advance (`allow`) isn't asked about;
 - `ui.screenshot` takes no `path` and answers `data`. An agent gets a picture of mail, the calendar,
   people and tasks, and of the dialogs listed in `crates/ui-egui/src/agent_pages.rs`. While File,
-  another dialog, a message file's window, or an open menu or list is in the window, or was since
-  the picture was asked for, it is refused, and says to go back to Mail or wait for the owner;
+  another dialog, a message file's window, a question, or an open menu or list is in the window, or was
+  since the picture was asked for, it is refused, and says to go back to Mail or wait for the owner. The
+  status bar's message is left out of the picture;
 - `ui.inspect`, `ui.alerts` and `app.status` answer an agent with listed fields only, at every level
   (`crates/ui-egui/src/agent_settings.rs`): of the settings in `ui`, those a command that is `safe`
   for agents sets or shows; no `status`, no `input.trail`, not why a save failed, not the title of a

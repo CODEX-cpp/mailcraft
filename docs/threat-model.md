@@ -732,17 +732,23 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   keyboard and that the system doesn't call minimised or covered, with its buttons standing still.
   Each question is timed for itself, the time starts again when one of these stops being so, and a
   press that began before then counts for nothing. A click, a tap, a screen reader and Space wait
-  alike. Enter and Escape say no, as before. Until the owner has answered, an agent's command that
-  would change the window or open another is refused. A window of another program that covers part
+  alike. Enter and Escape say no, as before. Until the owner has answered, an agent only reads
+  (the next point). A window of another program that covers part
   of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
   second a frame the buttons may stay off: Escape still says no
-  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`, `changes_the_window`; tests in
-  `agent_answers_tests.rs`).
-- **What the owner types of a secret stays where they began.** While the window has a field for a
-  password, a passphrase, a PIN, a recovery key or a private address, an agent's command that would
-  close it, put something in its place or take the keyboard is refused, whatever it was allowed
-  (`agent_gate.rs`: `typing_a_secret`; `Dialog::asks_for_a_secret` names every dialog, so that a new
-  one doesn't build until it is decided).
+  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`; tests in `agent_answers_tests.rs`).
+- **While the owner answers or types a secret, an agent only reads.** While a question is up, and while
+  a window has a field for a password, a passphrase, a PIN, a recovery key or a private address and for
+  three seconds after, one gate on every request of an agent's lets through the reads it lists and nothing
+  else, whatever the agent was allowed: no input, focus, size, picture, command or question. A command or
+  method that is new is refused until somebody lists it. Input sent before is dropped, and a command that
+  waited for a download goes on waiting. What is typed after those three seconds goes where the keyboard
+  is, as ever (`agent_gate.rs`: `READS`, `held`; `Dialog::asks_for_a_secret` names every dialog, so that
+  a new one doesn't build until it is decided; tests in `agent_held_tests.rs`).
+- **An agent doesn't wear the owner down.** After a no, a question of the same class isn't put up again
+  for half a minute, and for twice as long after each further no, an hour at most. An agent with no
+  identity of its own can't be told from another: the time is for all of them (`agent_gate.rs`:
+  `not_again`).
 - **What an agent reads of the settings is listed.** `ui.inspect`, `ui.alerts` and `app.status` need
   no yes, so an agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, at
   every level, each setting beside a command that is safe for agents. A new field is left out until

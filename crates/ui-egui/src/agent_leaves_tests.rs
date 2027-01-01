@@ -32,6 +32,8 @@ fn agent(a: &mut MailApp, command: &str, params: Value) -> (Option<Value>, Recei
 
 /// `command` sent by an agent the owner allowed `allow` in advance (`--allow`).
 fn allowed(a: &mut MailApp, command: &str, params: Value, allow: Vec<Class>) -> (Option<Value>, Receiver<Value>) {
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    a.said_no.clear();
     let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
     let out = crate::control::handle(a, &egui::Context::default(), &req.from_agent(allow));
     (if let Outcome::Done(v) = out { Some(v) } else { None }, rx)

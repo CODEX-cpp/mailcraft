@@ -35937,15 +35937,6 @@ msgstr[1] "{n} další neuvedeny"
 msgstr[2] "{n} dalších neuvedeno"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs
-#, fuzzy
-msgid "{n} more question is waiting."
-msgid_plural "{n} more questions are waiting."
-msgstr[0] "Čeká ještě {n} otázka."
-msgstr[1] "Čekají ještě {n} otázky."
-msgstr[2] "Čeká ještě {n} otázek."
-
-#. interface
 #: crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {mb} MB at a time"
@@ -36790,6 +36781,13 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "{n} more question is waiting."
+#~ msgid_plural "{n} more questions are waiting."
+#~ msgstr[0] "Čeká ještě {n} otázka."
+#~ msgstr[1] "Čekají ještě {n} otázky."
+#~ msgstr[2] "Čeká ještě {n} otázek."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

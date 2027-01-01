@@ -6,10 +6,10 @@
 //! not for agents, or names a file, is refused; one that needs the owner is asked about in a
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. While a question is up,
-//! no input from the control channel reaches the window. Other agent commands still run, and
-//! the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
-//! record with the windows as they were): what changed meanwhile makes it do nothing. What would
-//! change the window itself is refused to agents until the owner has answered ([`changes_the_window`]).
+//! no input from the control channel reaches the window, and an agent does nothing but the reads in
+//! [`READS`]; so it is while the window has a field for a secret ([`held`]). The owner's own scripts
+//! go on, and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
+//! record with the windows as they were): what changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -26,8 +26,54 @@ use crate::widgets::primary_button;
 /// How long a question waits for the owner (the control channel gives up at 60 s).
 pub const WAIT_MS: f64 = 50_000.0;
 
-/// Most questions waiting at once.
-const MOST: usize = 8;
+/// What an agent may still ask for while it is [`held`]: control methods and commands that read, and
+/// change nothing of the window, its focus, what is selected, the mailbox or when anything happens.
+/// Anything else waits, and so does whatever is added later until somebody lists it here.
+pub(crate) const READS: &[&str] = &[
+    "app.status",
+    "engine.commands",
+    "mailbox.inspect",
+    "ui.alerts",
+    "ui.inspect",
+    "ui.parity",
+    "account.list",
+    "account.senderAddresses",
+    "calendar.calendars",
+    "calendar.get",
+    "calendar.list",
+    "category.list",
+    "file.encryption",
+    "file.info",
+    "folder.list",
+    "folder.properties",
+    "journal.get",
+    "journal.list",
+    "mail.dueReminders",
+    "mail.get",
+    "mail.list",
+    "notes.get",
+    "notes.list",
+    "people.get",
+    "people.list",
+    "sync.progress",
+    "tasks.get",
+    "tasks.list",
+    "todo.list",
+    "view.inspect",
+];
+
+/// How long an agent is still held once the field for a secret has gone, in milliseconds: what the
+/// owner types on meanwhile goes to no field an agent chose.
+pub(crate) const AFTER_SECRET_MS: f64 = 3_000.0;
+
+/// How long an agent isn't let ask again about a kind of thing ([`Class`]) the owner said no to: this
+/// after the first no, twice as long after each one more, [`MOST_QUIET_MS`] at most. One that comes
+/// that long after the last quiet time ended counts as a first one.
+pub(crate) const QUIET_MS: f64 = 30_000.0;
+pub(crate) const MOST_QUIET_MS: f64 = 3_600_000.0;
+
+/// The noes to a kind of question, and until when it isn't asked again.
+pub(crate) type SaidNo = std::collections::HashMap<Class, (u32, f64)>;
 
 /// How long a question is on the screen before a button of it answers, in seconds.
 const ENOUGH: f64 = 0.5;
@@ -48,14 +94,14 @@ const STILL: f32 = 0.5;
 /// with its buttons in one place: they answer only after [`ENOUGH`] of it, and only a press that
 /// began after that.
 #[derive(Default)]
-pub(crate) struct OnScreen {
+struct OnScreen {
     /// The pass it came on the screen in; none: it isn't.
     since: Option<u64>,
     /// The time of the last frame that showed it, by the toolkit's clock (which nobody sets).
     last: f64,
     shown: f64,
     /// What the window itself took over that frame, in seconds: no time without one.
-    pub(crate) work: f64,
+    work: f64,
     /// Where its buttons stood when the wait began.
     places: Vec<egui::Rect>,
 }
@@ -63,7 +109,7 @@ pub(crate) struct OnScreen {
 impl OnScreen {
     /// It is drawn in this pass, where the owner can see it or not (`seen`): whether its buttons
     /// answer now.
-    pub(crate) fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
+    fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
         if !seen {
             *self = OnScreen::default();
             return false;
@@ -131,9 +177,6 @@ pub struct Asking {
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
     on_screen: OnScreen,
-    /// How many questions waited behind it when it was first drawn: what it says doesn't change
-    /// while the owner reads it.
-    behind: Option<usize>,
     /// The end of it has been on the screen (in a small window it scrolls).
     read: bool,
 }
@@ -147,7 +190,7 @@ pub enum Answer {
     MoveToBcc,
 }
 
-/// The questions waiting, the first one on screen.
+/// The question on screen: one at a time, as an agent is [`held`] while there is one.
 pub type Questions = VecDeque<Asking>;
 
 fn ok(v: Value) -> Outcome {
@@ -178,7 +221,47 @@ pub fn screen(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Optio
     }
     // Whatever an agent does is not the owner's choice of a message (`owner_chose`).
     app.touch_control();
+    let id = asked_for(req);
+    if held(app) && !READS.contains(&id) {
+        return Some(err(held_why(app, id)));
+    }
     screen_request(app, req, allow)
+}
+
+/// What `req` is for: the command it runs, or its own method.
+fn asked_for(req: &ControlRequest) -> &str {
+    match req.method.as_str() {
+        "engine.execute" | "command" => req.params.get("command").or_else(|| req.params.get("id")).and_then(Value::as_str).unwrap_or(""),
+        method => method,
+    }
+}
+
+/// Whether an agent is kept from everything but [`READS`], whatever it was allowed: while the owner
+/// is asked something, while the window has a field for a secret, and for a moment after
+/// ([`AFTER_SECRET_MS`]). So nothing of an agent's moves, covers or rewords the question, takes the
+/// keyboard from the field or the field from under the keyboard. (A clock put back doesn't hold it.)
+pub(crate) fn held(app: &MailApp) -> bool {
+    !app.asking.is_empty() || secret_shown(app) || (0.0..AFTER_SECRET_MS).contains(&(crate::now_ms() - app.secret_at))
+}
+
+fn held_why(app: &MailApp, id: &str) -> String {
+    let why = if app.asking.is_empty() { "the owner is typing a password or the like" } else { "the owner is being asked something" };
+    format!("{why}, and until that is over an agent only reads: `{id}` did nothing. Try again later")
+}
+
+/// Called in each run of the logic: notes that the window has a field for a secret.
+pub(crate) fn note_secret(app: &mut MailApp) {
+    if secret_shown(app) {
+        app.secret_at = crate::now_ms();
+    }
+}
+
+/// Called before a frame's input is taken: what an agent sent before it was [`held`] isn't played.
+pub(crate) fn drop_input(app: &mut MailApp) {
+    if app.agents_input && held(app) {
+        app.synthetic.clear();
+    }
+    app.agents_input &= !app.synthetic.is_empty();
 }
 
 fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
@@ -186,7 +269,6 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
     let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
     match req.method.as_str() {
         "engine.commands" | "mailbox.inspect" | "ui.inspect" | "ui.alerts" | "ui.parity" | "app.status" => None,
-        "ui.resize" | "ui.focus" if !app.asking.is_empty() => Some(err(question_up(&req.method))),
         "ui.screenshot" if given("path") => Some(err("agents don't name files: the screenshot comes back in the answer (leave out `path`)")),
         "ui.screenshot" | "ui.resize" | "ui.focus" => None,
         "ui.click" | "ui.move" | "ui.drag" | "ui.key" | "ui.text" => {
@@ -195,9 +277,8 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
                     "clicking and typing in the window needs the owner: {}. Only the owner can let an agent do this, by starting the bridge with `mailcraft-cli mcp --allow input`",
                     Class::Input.what()
                 )))
-            } else if !app.asking.is_empty() {
-                Some(err("the owner is being asked something: no input reaches the window until they answer"))
             } else {
+                app.agents_input = true;
                 None
             }
         }
@@ -213,24 +294,10 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
 
 /// Whether the window shows a field for a password, a passphrase, a PIN, a recovery key or a private
 /// address: in a dialog, on the pages of the mailbox's encryption, or in File.
-fn typing_a_secret(app: &MailApp) -> bool {
+fn secret_shown(app: &MailApp) -> bool {
     app.dialog.as_ref().is_some_and(crate::dialogs::Dialog::asks_for_a_secret)
         || app.mailbox_encryption.asks_for_a_secret()
-        || (app.ui.backstage && app.subscribed.again.is_some())
-}
-
-/// Whether `id` changes what the window looks like, or brings up another window: not an agent's to
-/// do while the owner is asked something, or is at a field for a secret ([`typing_a_secret`]),
-/// whatever it was allowed. Nothing then moves, covers or rewords the question, or takes the keyboard
-/// from where it is.
-fn changes_the_window(id: &str) -> bool {
-    crate::UI_COMMANDS.iter().any(|(command, ..)| *command == id)
-        || mailcraft_engine::cmd::compose::STARTING.contains(&id)
-        || matches!(id, "compose.popOut" | "view.newWindow" | "view.reminders")
-}
-
-fn question_up(id: &str) -> String {
-    format!("the owner is being asked something, and `{id}` would change the window meanwhile: nothing was done. Try again once they have answered")
+        || (app.ui.backstage && app.subscribed.again.as_ref().is_some_and(|(id, ..)| app.subscription_needs_address(*id)))
 }
 
 fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, allow: &[Class]) -> Outcome {
@@ -246,7 +313,6 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     // A send warning is the owner's to answer, every time (#509).
     let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
-        Verdict::Run if !app.asking.is_empty() && changes_the_window(id) => err(question_up(id)),
         Verdict::Run if warnings.is_empty() => run(app, id, params, allow, None),
         Verdict::Run => {
             let what = agent::describe(&app.session, id, &params);
@@ -262,7 +328,33 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     }
 }
 
-/// Put the question about what an agent wants in line for the owner.
+/// Why the owner isn't asked about a `class` of thing: they said no to one not long ago.
+fn not_again(app: &MailApp, class: Class) -> Option<String> {
+    let left = app.said_no.get(&class)?.1 - crate::now_ms();
+    // (More than that is a clock that was put back.)
+    (left > 0.0 && left <= MOST_QUIET_MS).then(|| {
+        format!(
+            "the owner said no to this kind of thing (`{}`: {}), and isn't asked about it again for {} seconds: nothing was done",
+            class.as_str(),
+            class.what(),
+            (left / 1000.0).ceil()
+        )
+    })
+}
+
+/// Keep the owner's answer to a question about a `class` of thing.
+fn keep_answer(app: &mut MailApp, class: Class, no: bool) {
+    if !no {
+        app.said_no.remove(&class);
+        return;
+    }
+    let now = crate::now_ms();
+    let noes = app.said_no.get(&class).filter(|(_, until)| now - until < MOST_QUIET_MS).map_or(1, |(noes, _)| noes.saturating_add(1));
+    let quiet = (QUIET_MS * 2f64.powi(noes.min(20) as i32 - 1)).min(MOST_QUIET_MS);
+    app.said_no.insert(class, (noes, now + quiet));
+}
+
+/// Put the question about what an agent wants to the owner.
 fn queue(
     app: &mut MailApp,
     req: &ControlRequest,
@@ -272,8 +364,8 @@ fn queue(
     allow: &[Class],
     warnings: Vec<mailcraft_model::send_warnings::SendWarning>,
 ) -> Outcome {
-    if app.asking.len() >= MOST {
-        return err("too many questions are waiting for the owner; nothing was done");
+    if let Some(why) = not_again(app, class) {
+        return err(why);
     }
     // The message asked about is the one that goes, whichever is current when the owner answers.
     if id == "compose.send" && params.is_null() {
@@ -315,7 +407,6 @@ fn queue(
         shown,
         windows: crate::windows::seen(app),
         on_screen: OnScreen::default(),
-        behind: None,
         read: false,
     });
     Outcome::Pending
@@ -383,13 +474,6 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
-    // What the owner types on goes where they began: not into a field that comes to have the
-    // keyboard instead, nor to another mailbox.
-    if (changes_the_window(id) || matches!(id, "file.new" | "file.open")) && typing_a_secret(app) {
-        return Some(format!(
-            "`{id}` would change the window where the owner is typing a password or the like; nothing was done. Try again once the owner has closed it"
-        ));
-    }
     // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
     if crate::windows::takes_the_dialog(app, id) {
         return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
@@ -427,7 +511,6 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
-        Some(dialog) if dialog.asks_for_a_secret() => app.dialog.take(),
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
     };
@@ -529,6 +612,7 @@ pub fn answer(app: &mut MailApp, yes: bool) {
 /// The owner's answer to the question on screen.
 pub fn answer_with(app: &mut MailApp, said: Answer) {
     let Some(a) = app.asking.pop_front() else { return };
+    keep_answer(app, a.class, said == Answer::No);
     // (Asked again of the mailbox the command will run on, as `screen` asks.)
     app.follow_zone();
     // (What an agent asked for, run on the owner's yes, is still the agent's doing.)
@@ -571,6 +655,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         allow.push(a.class);
         allow.extend(also);
         match verdict {
+            // (One that came up by itself while the owner was asked.)
+            _ if secret_shown(app) => err(held_why(app, &a.id)),
             _ if other => err(format!("what `{}` would close without saving has changed since the owner was asked; nothing was done", a.id)),
             _ if more => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),
             _ if let Some(why) = overwrites(app, &a.id, &params) => err(why),
@@ -679,7 +765,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
     // (A window behind others may be covered, which not every system says: it has to be in front.)
     let seen = !crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden) && ctx.input(|i| i.focused);
-    let waiting = app.asking.len();
     let Some(a) = app.asking.front_mut() else { return };
     // Nothing is over it, a panel, a menu or a tip, as the last frame was drawn and as this one is so
     // far; and it is brought over whatever came up since.
@@ -687,7 +772,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     ctx.move_to_top(layer());
     let ready = a.on_screen.drawn(ctx, seen && top);
     let since = a.on_screen.since;
-    let waiting = *a.behind.get_or_insert(waiting);
     let was_read = a.read;
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
@@ -724,11 +808,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     ))
                     .color(t.text_dim),
                 );
-                if waiting > 1 {
-                    ui.label(
-                        egui::RichText::new(tln!(waiting - 1, "{n} more question is waiting.", "{n} more questions are waiting.")).color(t.text_dim),
-                    );
-                }
             },
         );
         read = text.state.clamped_offset().y + text.inner_rect.height() + 1.0 >= text.content_size.y;
@@ -834,7 +913,8 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap()["ok"], false);
         assert_eq!(sent(&a), 0);
         assert!(a.session.compose.is_some());
-        // Nobody answers: no.
+        // Nobody answers: no. (Asked again so soon after one: `agent_held_tests.rs`.)
+        a.said_no.clear();
         let (_, rx) = ask(&mut a, "compose.send", json!({}), vec![]);
         expire(&mut a, crate::now_ms() + WAIT_MS + 1.0);
         assert!(rx.try_recv().unwrap()["error"].as_str().unwrap().contains("in time"));

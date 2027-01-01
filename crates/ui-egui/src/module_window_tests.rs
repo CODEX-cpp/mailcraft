@@ -353,6 +353,8 @@ fn its_days_are_asked_of_the_server() {
 fn an_agent_asks_before_it_closes_a_form_with_changes() {
     use crate::control::{ControlRequest, Outcome};
     let agent = |h: &mut Harness, w: u64| {
+        // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+        h.state_mut().said_no.clear();
         let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {"window": w}}));
         let asks = matches!(
             crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec())),
