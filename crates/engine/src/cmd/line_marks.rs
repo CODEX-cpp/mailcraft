@@ -10,7 +10,7 @@
 //! marks alone becomes what it says now. A path (`C:\reports`) stays, and nothing is guessed. An
 //! event whose document isn't kept is asked for again; a contact without its card is anyway
 //! ([`super::dav_contacts`]). Of a subscribed calendar nothing is kept: its file is asked for once
-//! more, whatever its server says of it having changed ([`mailcraft_ical::READER`]).
+//! more, whatever its server says of it having changed ([`super::calendar_subscribed`]).
 //!
 //! **No change of the owner's.** The mailbox's items are put right in place: nothing is noted for a
 //! server. Where a change waits to be sent, the server's copy it was made on is put right with it, so
@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactField};
-use mailcraft_model::remote::{EventChange, EventChangeKind};
+use mailcraft_model::remote::EventChangeKind;
 use mailcraft_model::{Contact, DavChange, Event, Id, Mailbox, Origin, PostalAddress, origin_of};
 
 use super::dav_sync::{keyed, raw, resource_of, tidy};
@@ -29,10 +29,50 @@ use crate::Session;
 
 const MARK: &str = "\\r";
 
-/// Whether `was` has marks, and is `now` but for them and the white space they stood at.
+/// Whether `was` is `now` but for the marks at the ends of its lines (of its words, in a text of
+/// one line). A line break that one of them has and the other hasn't is a change, not a mark.
 fn only_marks(was: &str, now: &str) -> bool {
-    let bare = |text: &str| text.replace(MARK, "").split_whitespace().collect::<String>();
-    was != now && was.contains(MARK) && bare(was) == bare(now)
+    if was == now || !was.contains(MARK) {
+        return false;
+    }
+    let same = |was: &[&str], now: &[&str]| was.len() == now.len() && was.iter().zip(now).all(|(w, n)| w == n || w.strip_suffix(MARK) == Some(n));
+    if !was.contains('\n') {
+        let words = |text| str::split(text, ' ').filter(|w| *w != MARK).collect::<Vec<_>>();
+        let (was, now) = (words(was), words(now));
+        return same(&was, &now) || (was.is_empty() && now == [""]);
+    }
+    same(&was.split('\n').collect::<Vec<_>>(), &now.split('\n').collect::<Vec<_>>())
+}
+
+/// [`only_marks`] of a contact's texts, which are read without the white space at their ends: a mark
+/// there had kept it. (An event's keep theirs, so an empty line gone from one is a change.)
+fn only_marks_in_card(was: &str, now: &str) -> bool {
+    let (mut bare_was, mut bare_now) = (was, now);
+    if was.ends_with("\n\\r") {
+        (bare_was, bare_now) = (bare_end(bare_was), bare_end(bare_now));
+    }
+    if was.starts_with("\\r\n") {
+        (bare_was, bare_now) = (bare_start(bare_was), bare_start(bare_now));
+    }
+    only_marks(was, now) || (bare_was != was && (bare_was == bare_now || only_marks(bare_was, bare_now)))
+}
+
+/// `text` without the white space and the lines that are a mark alone at its end.
+fn bare_end(text: &str) -> &str {
+    let mut text = text.trim_end();
+    while let Some(rest) = text.strip_suffix(MARK).filter(|rest| rest.is_empty() || rest.ends_with('\n')) {
+        text = rest.trim_end();
+    }
+    text
+}
+
+/// `text` without the white space and the lines that are a mark alone at its start.
+fn bare_start(text: &str) -> &str {
+    let mut text = text.trim_start();
+    while let Some(rest) = text.strip_prefix(MARK).filter(|rest| rest.is_empty() || rest.starts_with('\n')) {
+        text = rest.trim_start();
+    }
+    text
 }
 
 /// The words of `texts` that end in `\r`.
@@ -94,7 +134,7 @@ fn texts(f: ContactField, c: &mut Contact) -> Vec<&mut String> {
 fn marked_fields(was: &mut Contact, now: &mut Contact) -> Vec<ContactField> {
     let differs = |f: &ContactField| {
         let (was, now) = (texts(*f, was), texts(*f, now));
-        was.len() == now.len() && was.iter().zip(&now).any(|(a, b)| a != b) && was.iter().zip(&now).all(|(a, b)| a == b || only_marks(a, b))
+        was.len() == now.len() && was.iter().zip(&now).any(|(a, b)| a != b) && was.iter().zip(&now).all(|(a, b)| a == b || only_marks_in_card(a, b))
     };
     ContactField::ALL.into_iter().filter(differs).collect()
 }
@@ -127,14 +167,14 @@ fn put_sent(card: &mut Contact, right: &[ContactField], was: &Contact, now: &Con
         if !f.differs(card, was) {
             f.copy(now, card);
         } else if *f == ContactField::Addresses {
-            // (Which part of an address, as it was read and as it is read now.)
-            let mut marks = Vec::new();
-            for (mut was, mut now) in was.addresses.iter().cloned().zip(now.addresses.iter().cloned()) {
-                marks.extend(address(&mut was).into_iter().zip(address(&mut now)).enumerate().map(|(i, (was, now))| (i, was.clone(), now.clone())));
-            }
-            for (i, part) in card.addresses.iter_mut().flat_map(|a| address(a).into_iter().enumerate()) {
-                if let Some((.., now)) = marks.iter().find(|(at, was, now)| *at == i && was == part && only_marks(was, now)) {
-                    part.clone_from(now);
+            // (An address the owner added went as new text, marks and all.)
+            let from = mailcraft_vcard::kept_addresses(&was.addresses, &card.addresses);
+            for (sent, at) in card.addresses.iter_mut().zip(from).filter_map(|(a, at)| Some((a, at?))) {
+                let (Some(mut was), Some(mut now)) = (was.addresses.get(at).cloned(), now.addresses.get(at).cloned()) else { continue };
+                for ((part, was), now) in address(sent).into_iter().zip(address(&mut was)).zip(address(&mut now)) {
+                    if part == was && only_marks_in_card(was, now) {
+                        part.clone_from(now);
+                    }
                 }
             }
         }
@@ -212,7 +252,8 @@ fn put_event(e: &mut Event, was: &Event, now: &Event, sent: bool) -> bool {
             unmarked(text(e), &were, &own);
         }
     }
-    if was.categories.len() == now.categories.len() && only_marks(&was.categories.join("\n"), &now.categories.join("\n")) {
+    let names = || was.categories.iter().zip(&now.categories);
+    if was.categories.len() == now.categories.len() && was.categories != now.categories && names().all(|(a, b)| a == b || only_marks(a, b)) {
         any = true;
         if !sent || e.categories == was.categories {
             for name in &mut e.categories {
@@ -223,6 +264,29 @@ fn put_event(e: &mut Event, was: &Event, now: &Event, sent: bool) -> bool {
         }
     }
     any
+}
+
+/// [`put_event`] for event `id` and all that is noted of a change of it that waits.
+fn put_event_and_changes(mailbox: &mut Mailbox, id: Id, was: &Event, now: &Event) {
+    if let Ok(e) = mailbox.event_mut(id) {
+        put_event(e, was, now, false);
+    }
+    for change in mailbox.event_changes.iter_mut().filter(|c| c.event == id) {
+        if let Some(base) = change.base.as_deref_mut() {
+            put_event(base, was, now, false);
+        }
+        for e in &mut change.tried {
+            put_event(e, was, now, true);
+        }
+    }
+}
+
+/// The server's version `theirs` of event `id` came, for which the change at `at` waits: what that
+/// was made on is put right from it where no document was kept to do so by.
+pub(super) fn put_waiting(mailbox: &mut Mailbox, id: Id, at: usize, theirs: &Event) {
+    if let Some(base) = mailbox.event_changes.get(at).and_then(|c| c.base.as_deref()).filter(|b| marked_event(b)).cloned() {
+        put_event_and_changes(mailbox, id, &base, theirs);
+    }
 }
 
 /// The events of the document kept for `href`, by the names they are kept under.
@@ -261,18 +325,7 @@ fn events(s: &mut Session) -> usize {
             continue;
         }
         done = done.saturating_add(1);
-        if let Ok(e) = s.mailbox.event_mut(id) {
-            put_event(e, &was, now, false);
-        }
-        let of_it = |c: &&mut EventChange| c.event == id;
-        for change in s.mailbox.event_changes.iter_mut().filter(of_it) {
-            if let Some(base) = change.base.as_deref_mut() {
-                put_event(base, &was, now, false);
-            }
-            for e in &mut change.tried {
-                put_event(e, &was, now, true);
-            }
-        }
+        put_event_and_changes(&mut s.mailbox, id, &was, now);
         // (Whoever took the marks out by hand has nothing left to send.)
         let Some(here) = s.mailbox.event(id).cloned() else { continue };
         let offset_at = super::remote::offset_of(s);
