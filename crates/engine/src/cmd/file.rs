@@ -122,7 +122,12 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
                 lost_records: opened.lost_records,
                 notice: opened.notice(),
             };
-            return Ok((opened.mailbox, left));
+            let (mut mailbox, path) = (opened.mailbox, std::path::Path::new(path));
+            if !opened.written_here {
+                let known = crate::store::own::known(path, &mailbox);
+                super::from_file::hold(&mut mailbox, known);
+            }
+            return Ok((mailbox, left));
         }
     }
     let (name, bytes) = source(v)?;
@@ -131,7 +136,9 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
         Some(_) => return Err(failed!("{name} isn't a mailbox; bring it in with File › Import", name)),
         None => return Err(failed!("{name} isn't a MailCraft mailbox", name)),
     }
-    Ok((crate::io::read_mailbox(&bytes).map_err(fail)?, Left::default()))
+    let mut mailbox = crate::io::read_mailbox(&bytes).map_err(fail)?;
+    super::from_file::hold(&mut mailbox, Default::default());
+    Ok((mailbox, Left::default()))
 }
 
 /// What a mailbox file would connect to, for the question put to the owner when an agent asks to
