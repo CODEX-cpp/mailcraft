@@ -114,7 +114,7 @@ fn the_owners_own_certificate_is_theirs_once_they_confirm_its_address() {
     page.state_mut().driven = false;
     let at = page.state().hit.rect("confirmAddress", 0).unwrap().center();
     testing::click(&mut page, at, PointerButton::Primary, 1);
-    assert_eq!(kept(&page), (KeySource::Imported, true));
+    assert_eq!(kept(&page), (KeySource::Own, true));
     assert_eq!(page.state().security.said.clone().unwrap(), (true, format!("Confirmed: the key is used for {OWNER}.")));
 
     // Imported, so there is nothing left to confirm; and it is a step of the history.
@@ -134,4 +134,35 @@ fn confirming_one_address_of_several_confirms_that_one_alone() {
     assert_eq!(source("cy@example.net"), KeySource::Imported);
     assert_eq!(source("maya@lumen.example"), KeySource::Unconfirmed);
     assert_eq!(source(OWNER), KeySource::Unconfirmed);
+}
+
+/// Every key that isn't the owner's word for its address has the button that makes it so, in both
+/// forms and wherever it came from, and none that is has it: what an import says to press is there.
+#[test]
+fn every_key_to_be_confirmed_has_the_button_that_confirms_it() {
+    use mailcraft_model::public_keys::KeySource::{Chosen, ChosenFromFile, Collected, Earlier, Imported, Own, Unconfirmed};
+    for source in [Collected, Unconfirmed, Earlier, Imported, Own, Chosen, ChosenFromFile] {
+        let mut page = security_page(&decode(CY_CERT_B64).unwrap());
+        let keys = &mut page.state_mut().session.mailbox.public_keys;
+        for address in ["cy@example.net", "maya@lumen.example", OWNER] {
+            let key = keys.of(address)[0].clone();
+            keys.remove(address, &key.fingerprint);
+            keys.add(address, mailcraft_model::public_keys::PublicKey { source, ..key });
+        }
+        // (A file brings it again, and says to press the button: a collected one stays collected.)
+        page.state_mut().execute("keys.import", json!({"data": CY_CERT_B64})).unwrap();
+        page.run_steps(3);
+        // (The rows go by address: ada, cy, maya.)
+        for (row, address) in [OWNER, "cy@example.net", "maya@lumen.example"].into_iter().enumerate() {
+            let vouched = source == Own || (row > 0 && matches!(source, Imported | Chosen | ChosenFromFile));
+            let button = page.state().hit.rect("confirmAddress", row as u64);
+            assert_eq!(button.is_none(), vouched, "{source:?} {address}");
+            if let Some(button) = button {
+                testing::click(&mut page, button.center(), PointerButton::Primary, 1);
+                let key = page.state().session.mailbox.public_keys.of(address)[0].clone();
+                assert!(key.vouched(row == 0), "{source:?} {address}: {:?}", key.source);
+                page.run_steps(2);
+            }
+        }
+    }
 }

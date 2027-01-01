@@ -332,7 +332,7 @@ pub(crate) fn imported_said(answer: &Value) -> String {
     }
     if !unconfirmed.is_empty() {
         said.push(crate::i18n::fmt(
-            tl!("Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
+            tl!("Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
             &[("addresses", &named(&unconfirmed))],
         ));
     }
@@ -962,13 +962,13 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
             .on_hover_text(key.fingerprint.as_str());
         let (said, hue) = verified_said(key.format, key.verified, t);
         ui.label(RichText::new(said).color(hue).size(11.5));
+        // (Marked Verified, it is the owner's word for it wherever it came from.)
+        let vouched = key.vouched(app.session.mailbox.takes_mail_at(address));
         let source = match key.source {
-            KeySource::Imported => tl!("imported"),
-            // (Marked Verified, it is the owner's word for it all the same.)
-            KeySource::Unconfirmed if key.is_owners() => tl!("imported"),
-            KeySource::Unconfirmed => tl!("imported, its address not confirmed"),
-            KeySource::Chosen => tl!("chosen by you"),
-            _ => tl!("collected from mail"),
+            KeySource::Chosen | KeySource::ChosenFromFile if vouched => tl!("chosen by you"),
+            source if !source.from_file() => tl!("collected from mail"),
+            _ if vouched => tl!("imported"),
+            _ => tl!("imported, its address not confirmed"),
         };
         let mut facts = vec![source.to_string()];
         if key.not_after != 0 {
@@ -985,7 +985,7 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
                 let _ = app.run("ui.verifyKey", json!({"address": address, "fingerprint": key.fingerprint}));
             }
         }
-        if key.source == KeySource::Unconfirmed && !key.is_owners() {
+        if !vouched {
             let r = ui.small_button(tl!("Confirm address")).on_hover_text(tl!(
                 "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
             ));

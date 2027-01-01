@@ -73,7 +73,7 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
         Will::ClearBecause { addresses } => {
             Some((crate::i18n::fmt(tl!("Goes unencrypted: no single Public key for {names}"), &[("names", &named(addresses))]), true))
         }
-        Will::Encrypted { to, unverified, blind } => {
+        Will::Encrypted { to, unverified, unconfirmed, blind } => {
             let others = to.recipients.iter().filter(|r| !r.own).count();
             let mut text = format!(
                 "{} ({})",
@@ -85,6 +85,13 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
                 text.push_str(&crate::i18n::fmt(
                     tl!("keys of {names} came with their mail and weren't checked by you"),
                     &[("names", &named(unverified))],
+                ));
+            }
+            if !unconfirmed.is_empty() {
+                text.push_str(" · ");
+                text.push_str(&crate::i18n::fmt(
+                    tl!("keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"),
+                    &[("names", &named(unconfirmed))],
                 ));
             }
             if !blind.is_empty() {
@@ -101,13 +108,7 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
         }
         Will::Conflict { conflicts, .. } => {
             let addresses: Vec<String> = conflicts.iter().map(|c| c.address.clone()).collect();
-            Some((
-                crate::i18n::fmt(
-                    tl!("Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"),
-                    &[("names", &named(&addresses))],
-                ),
-                true,
-            ))
+            Some((crate::i18n::fmt(tl!("Can't be Encrypted yet: you say which key is theirs for {names}"), &[("names", &named(&addresses))]), true))
         }
         Will::Refused(why) => Some((crate::i18n::t(why).to_string(), true)),
     }
@@ -264,7 +265,7 @@ impl Stop {
         }
         let mut chosen: Option<(String, String)> = None;
         if !self.conflicts.is_empty() {
-            ui.label(tl!("Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"));
+            ui.label(tl!("Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"));
             ui.add_space(4.0);
             // (Scrolled, so that the buttons below stay in reach however many there are, #2222.)
             egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -275,7 +276,7 @@ impl Stop {
                             ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
                             ui.label(
                                 egui::RichText::new(crate::i18n::fmt(
-                                    tl!("arrived {date}"),
+                                    if candidate.from_file { tl!("imported {date}") } else { tl!("arrived {date}") },
                                     &[(
                                         "date",
                                         &crate::dates::medium(

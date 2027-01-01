@@ -705,26 +705,54 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
     }
 }
 
-/// A key a file named for several people, which then comes with one of them's mail, is a collected
-/// one for them alone: for the others, and for the owner whoever wrote in their name, it stays what
-/// the file made it.
+/// A key a file named for several people, unconfirmed, which a Digital signature that counts then
+/// comes with in mail from one of them: collected for that one alone. For the others, and for an
+/// address of the owner's whoever wrote in their name, it stays what the file made it; and so it does
+/// for the sender when the result in the end names no signer, whatever the check of the bytes found.
 #[test]
-fn a_key_that_comes_with_one_persons_mail_says_nothing_of_the_others_it_names() {
+fn a_key_is_as_one_that_came_with_mail_only_by_a_signature_that_counts() {
     use mailcraft_model::public_keys::{KeySource, PublicKey};
-    const KEY: &[u8] = include_bytes!("../../openpgp/testdata/maya.enc.asc");
-    let (maya, cy, bob) = ("maya@lumen.example", "cy@example.net", "bob@smime.example");
-    let (mut s, _) = session_with(&[]);
-    let key = mailcraft_openpgp::PublicKey::parse(KEY).unwrap().into_iter().next().unwrap();
-    let kept = PublicKey { source: KeySource::Unconfirmed, ..crate::digital_signature::kept_pgp_key(&key, NOW).unwrap() };
-    for address in [maya, cy, bob] {
-        s.mailbox.public_keys.add(address, kept.clone());
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    let signer = s.mailbox.message(ids[0]).unwrap().from.email.clone();
+    let result = s.digital_signature(ids[0]).unwrap();
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    let found = s.mailbox.public_keys.of(&signer)[0].clone();
+    assert_eq!((found.source, &found.fingerprint), (KeySource::Collected, &result.signer.as_ref().unwrap().fingerprint));
+    let reset = |s: &mut Session| {
+        s.mailbox.public_keys = Default::default();
+        for address in [signer.as_str(), "cy@example.net", "bob@smime.example"] {
+            s.mailbox.public_keys.add(address, PublicKey { source: KeySource::Unconfirmed, ..found.clone() });
+        }
+    };
+    let sources = |s: &Session| [signer.as_str(), "cy@example.net", "bob@smime.example"].map(|a| s.mailbox.public_keys.of(a)[0].source);
+    let none = [KeySource::Unconfirmed; 3];
+
+    // The result counts.
+    reset(&mut s);
+    assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, Verdict::Verified);
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": false})).unwrap();
+    assert_eq!(sources(&s), [KeySource::Collected, KeySource::Unconfirmed, KeySource::Unconfirmed]);
+
+    // The check found the key, and the result in the end is another: no signer, part of it, changed.
+    let bare = mailcraft_model::digital_signature::DigitalSignature::bare(result.format, Verdict::Unchecked, Why::Unreadable);
+    let part = (*result).clone().covering(mailcraft_model::digital_signature::Coverage::Part);
+    let changed = mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::Changed, why: Some(Why::Altered), ..(*result).clone() };
+    let other =
+        mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::NotVerified, why: Some(Why::AddressMismatch), ..(*result).clone() };
+    for result in [bare, part, changed, other] {
+        reset(&mut s);
+        let why = format!("{result:?}");
+        s.signatures.to_keep.push((signer.clone(), found.clone()));
+        s.end_with(ids[0], result);
+        s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+        assert_eq!(sources(&s), none, "{why}");
     }
-    // (The armoured copy: the same key in other bytes, as a newer copy of it is.)
-    let came = PublicKey { source: KeySource::Collected, data: KEY.to_vec().into(), ..kept };
-    for address in [maya, bob] {
-        s.signatures.to_keep.push((address.into(), came.clone()));
-    }
-    s.keep_found_certificates();
-    let source = |address| s.mailbox.public_keys.of(address)[0].source;
-    assert_eq!([maya, cy, bob].map(source), [KeySource::Collected, KeySource::Unconfirmed, KeySource::Unconfirmed]);
+
+    // Mail in the owner's own name.
+    reset(&mut s);
+    s.mailbox.message_mut(ids[0]).unwrap().from.email = "bob@smime.example".into();
+    s.end_with(ids[0], (*result).clone());
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    assert_eq!(sources(&s), none);
 }

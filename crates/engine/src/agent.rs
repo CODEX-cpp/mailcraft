@@ -3170,7 +3170,7 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
         crate::cmd::encrypting::Will::Missing { addresses, .. } => {
             format!(" (it will be stopped: no Public key for {})", some(&addresses, 6))
         }
-        crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: several keys for a recipient)".to_string(),
+        crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: which key is a recipient's is yours to say)".to_string(),
         // Not Encrypted while the owner encrypts some mail and didn't turn it off for this
         // one: said, as an agent may have brought it about (moving it to an account that
         // doesn't encrypt, review of #1116).

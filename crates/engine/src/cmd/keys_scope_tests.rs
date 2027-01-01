@@ -236,11 +236,11 @@ fn an_unconfirmed_key_is_never_the_owners_own_and_is_said_unchecked() {
     let (mut s, a) = session();
     import(&mut s, &cy_cert());
     let will = encrypted_to(&mut s, a, CY);
-    let Will::Encrypted { to, unverified, .. } = &will else { panic!("not encrypted: {will:?}") };
+    let Will::Encrypted { to, unverified, unconfirmed, .. } = &will else { panic!("not encrypted: {will:?}") };
     assert!(!to.recipients.iter().any(|r| r.own), "no own copy from the file");
     assert!(to.own_wanted(), "the host finds the owner's own key");
     assert_eq!(key_of(&will, CY), cy_cert().as_slice());
-    assert_eq!(unverified, &[CY.to_string()]);
+    assert_eq!((unverified.len(), unconfirmed.as_slice()), (0, [CY.to_string()].as_slice()), "said to be from a file, not from Cy's mail");
 }
 
 /// The OpenPGP form of the same: a key whose User IDs name Maya and the owner besides its own.
@@ -495,8 +495,11 @@ fn an_unconfirmed_key_that_comes_with_mail_is_a_collected_one() {
     import(&mut s, &[THREE_PEM.as_bytes(), b"\n", pem(MAYA_CERT).as_bytes()].concat());
     let kept = |s: &Session| s.mailbox.public_keys.of(MAYA).iter().find(|k| k.data.as_slice() == MAYA_CERT).cloned().unwrap();
     assert_eq!(kept(&s).source, KeySource::Unconfirmed);
+    // (A copy of it found on the way says nothing by itself: the Digital signature has to count.)
     let came = PublicKey { source: KeySource::Collected, seen: NOW - 3, ..kept(&s) };
-    s.mailbox.public_keys.add(MAYA, came);
+    s.mailbox.public_keys.add(MAYA, came.clone());
+    assert_eq!(kept(&s).source, KeySource::Unconfirmed);
+    assert!(s.mailbox.public_keys.came_with_mail(MAYA, came.format, &came.fingerprint));
     assert_eq!(kept(&s).source, KeySource::Collected);
     // The file's word for it again takes nothing back.
     import(&mut s, &[THREE_PEM.as_bytes(), b"\n", pem(MAYA_CERT).as_bytes()].concat());
@@ -511,7 +514,7 @@ fn an_unconfirmed_key_that_comes_with_mail_is_a_collected_one() {
 fn a_key_for_an_alias_of_the_owners_waits_for_their_word() {
     for source in [KeySource::Unconfirmed, KeySource::Collected] {
         let (mut s, a) = session();
-        s.run("account.edit", &json!({"id": a, "senders": [{"email": MAYA, "alias": true}]})).unwrap();
+        s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": MAYA}]})).unwrap();
         assert!(s.mailbox.is_owners(MAYA) && !s.mailbox.is_own_address(MAYA));
         import(&mut s, MAYA_CERT);
         let imported = s.mailbox.public_keys.of(MAYA)[0].clone();
@@ -542,4 +545,199 @@ fn an_agent_never_sets_the_owners_own_key_without_their_yes() {
 /// `der` as a PEM certificate.
 fn pem(der: &[u8]) -> String {
     format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", STANDARD.encode(der))
+}
+
+/// Every key the store can hold for a correspondent, in either form: how it came, and whether the
+/// owner vouched for it.
+const KINDS: [(SignatureFormat, KeySource, bool); 13] = {
+    use KeySource::{Chosen, ChosenFromFile, Collected, Earlier, Imported, Unconfirmed};
+    use SignatureFormat::{OpenPgp, Smime};
+    [
+        (Smime, Imported, false),
+        (Smime, Chosen, false),
+        (Smime, ChosenFromFile, false),
+        (Smime, Collected, false),
+        (Smime, Unconfirmed, false),
+        (Smime, Earlier, false),
+        (OpenPgp, Unconfirmed, true),
+        (OpenPgp, Imported, false),
+        (OpenPgp, Chosen, false),
+        (OpenPgp, ChosenFromFile, false),
+        (OpenPgp, Collected, false),
+        (OpenPgp, Unconfirmed, false),
+        (OpenPgp, Earlier, false),
+    ]
+};
+
+/// One choice over both forms: whatever one to three keys are kept for a correspondent, usable or not, and
+/// whichever form the message is signed in, mail goes to a key from a stranger's file only when nothing
+/// else is kept, never to one an earlier version imported, to a vouched one whenever there is one in a
+/// form it may go in, and the window says truly where an unvouched one came from.
+#[test]
+fn a_key_is_chosen_by_what_is_kept_in_both_forms() {
+    use SignatureFormat::{OpenPgp, Smime};
+    let (mut s, a) = session();
+    s.clock.now = Some(NOW);
+    let pgp = mailcraft_openpgp::PublicKey::parse(MAYA_ASC).unwrap().into_iter().next().unwrap().to_bytes();
+    let vouched = |(_, source, verified): (SignatureFormat, KeySource, bool)| {
+        verified || matches!(source, KeySource::Imported | KeySource::Chosen | KeySource::ChosenFromFile)
+    };
+    let (mut seen, mut encrypted, mut asked) = (0, 0, 0);
+    let n = KINDS.len();
+    // (A set by its bits; `dead` the one of them, if any, that can't be encrypted to.)
+    for set in (1u32..1 << n).filter(|b| b.count_ones() <= 3) {
+        let kinds: Vec<_> = KINDS.iter().enumerate().filter(|(i, _)| set & (1 << i) != 0).map(|(_, k)| *k).collect();
+        for dead in (0..kinds.len()).map(Some).chain([None]) {
+            let mut keys = mailcraft_model::public_keys::PublicKeys::default();
+            for (i, (format, source, verified)) in kinds.iter().enumerate() {
+                let data = if dead == Some(i) {
+                    vec![1, 2, 3]
+                } else if *format == Smime {
+                    MAYA_CERT.to_vec()
+                } else {
+                    pgp.clone()
+                };
+                let fingerprint = format!("F{i}");
+                let key = PublicKey {
+                    format: *format,
+                    data: data.into(),
+                    fingerprint: fingerprint.clone(),
+                    not_after: 0,
+                    seen: 10 + i as i64,
+                    verified: false,
+                    source: *source,
+                };
+                keys.add(MAYA, key);
+                if *verified {
+                    keys.set_verified(MAYA, &fingerprint, true);
+                }
+            }
+            s.mailbox.public_keys = keys;
+            // (What the store made of them: one chosen beside one imported isn't any more.)
+            let kinds: Vec<_> = s.mailbox.public_keys.of(MAYA).iter().map(|k| (k.format, k.source, k.verified)).collect();
+            let account = s.mailbox.account(a).unwrap();
+            for signed in [None, Some(Smime), Some(OpenPgp)] {
+                for choice in [Some(true), None] {
+                    let mut account = account.clone();
+                    account.encryption.when_possible = true;
+                    let sign = signed.map(|format| mailcraft_model::signing::SigningKey { format, ..crate::cmd::signing::no_usable_key() });
+                    let will = crate::cmd::encrypting::plan(&s.mailbox, &account, &[MAYA.to_string()], sign.as_ref(), choice, NOW);
+                    let what = format!("{kinds:?}, dead {dead:?}, signed {signed:?}, {choice:?}: {will:?}");
+                    seen += 1;
+                    let earlier = kinds.iter().any(|k| k.1 == KeySource::Earlier);
+                    let any_vouched = kinds.iter().any(|k| vouched(*k));
+                    match &will {
+                        Will::Encrypted { to, unverified, unconfirmed, .. } => {
+                            encrypted += 1;
+                            let used = s.mailbox.public_keys.of(MAYA).iter().find(|k| k.fingerprint == to.recipients[0].fingerprint).unwrap();
+                            let kind = (used.format, used.source, used.verified);
+                            assert!(any_vouched || !earlier, "another key, unasked: {what}");
+                            assert!(used.source != KeySource::Earlier, "{what}");
+                            if !vouched(kind) {
+                                assert!(!kinds.iter().any(|k| k.0 == used.format && vouched(*k)), "{what}");
+                            }
+                            if kind.1 == KeySource::Unconfirmed && !used.verified {
+                                assert!(kinds.iter().all(|k| k.1 == KeySource::Unconfirmed && !k.2), "a file's word over another key: {what}");
+                            }
+                            if signed.is_none() && dead.is_none() && any_vouched {
+                                assert!(vouched(kind), "{what}");
+                            }
+                            let said = (unverified.len(), unconfirmed.len());
+                            let wanted = match (vouched(kind), used.source) {
+                                (true, _) => (0, 0),
+                                (false, KeySource::Collected) => (1, 0),
+                                (false, _) => (0, 1),
+                            };
+                            assert_eq!(said, wanted, "{what}");
+                        }
+                        Will::Conflict { conflicts, .. } => {
+                            asked += 1;
+                            assert!(!conflicts[0].candidates.is_empty(), "{what}");
+                        }
+                        _ => {
+                            // (Nothing goes in the clear, by the account's setting, for a key that waits for
+                            // the owner's word and could be used in a form the message may go in.)
+                            let waits =
+                                s.mailbox.public_keys.of(MAYA).iter().any(|k| {
+                                    k.source == KeySource::Earlier && !k.verified && k.data.len() > 3 && signed.is_none_or(|f| f == k.format)
+                                });
+                            let over = kinds.iter().any(|k| vouched(*k) && signed.is_none_or(|f| f == k.0));
+                            assert!(!waits || over, "{what}");
+                            if any_vouched && dead.is_none() && signed.is_none() {
+                                panic!("{what}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 5_000 && encrypted > 500 && asked > 500, "{seen} {encrypted} {asked}");
+}
+
+/// A mailbox of an earlier version: a key it says was imported is used for nothing until the owner says
+/// it is that address's, once. Until then a message neither goes in the clear nor to another key kept for the
+/// address, whatever governs it, a waiting one too; and no key goes.
+#[test]
+fn a_key_an_earlier_version_imported_is_asked_about_once() {
+    let (mut s, a) = session();
+    import(&mut s, MAYA_CERT);
+    import_own(&mut s, OWNER_CERT);
+    collect_maya_pgp(&mut s);
+    // (As the earlier version wrote them.)
+    let mut file = serde_json::to_value(&s.mailbox.public_keys).unwrap();
+    for keys in file.as_object_mut().unwrap().values_mut() {
+        for key in keys.as_array_mut().unwrap().iter_mut().filter(|k| k["format"] == "smime") {
+            key["source"] = json!("imported");
+        }
+    }
+    s.mailbox.public_keys = serde_json::from_value(file).unwrap();
+    assert_eq!(s.mailbox.public_keys.iter().map(|(_, k)| k.len()).sum::<usize>(), 3, "none goes");
+
+    let will = encrypted_to(&mut s, a, MAYA);
+    let Will::Conflict { format, conflicts } = &will else { panic!("not asked: {will:?}") };
+    assert_eq!((*format, conflicts[0].candidates.len(), conflicts[0].candidates[0].from_file), (SignatureFormat::Smime, 1, true));
+    assert!(s.run("compose.send", &json!({})).is_err(), "no command answers for the owner");
+    // By the account's setting alone, it isn't sent in the clear either.
+    s.run("account.setEncryption", &json!({"account": a, "whenPossible": true})).unwrap();
+    s.compose.as_mut().unwrap().encrypt = None;
+    assert!(matches!(will_encrypt(&s, s.compose.as_ref().unwrap()), Will::Conflict { .. }));
+    // Nor one that waited already.
+    let m = mailcraft_model::Message { account: a, to: vec![mailcraft_model::Address::new("", MAYA)], ..Default::default() };
+    let waiting = crate::cmd::encrypting::decided(&s.mailbox, m, NOW);
+    assert!(waiting.encrypt_with.is_none() && mailcraft_mime_model::encryption_missing(&waiting));
+
+    // Their word, in the window: used from then on, and not asked again after the mailbox is opened anew.
+    let fingerprint = conflicts[0].candidates[0].fingerprint.clone();
+    assert!(s.set_key_chosen(MAYA, SignatureFormat::Smime, &fingerprint).unwrap());
+    s.mailbox.public_keys = serde_json::from_value(serde_json::to_value(&s.mailbox.public_keys).unwrap()).unwrap();
+    let will = will_encrypt(&s, s.compose.as_ref().unwrap());
+    assert_eq!(key_of(&will, MAYA), MAYA_CERT);
+    // The owner's own, which nobody confirmed, isn't used: the host finds the owner's own key.
+    let Will::Encrypted { to, unverified, unconfirmed, .. } = &will else { panic!("{will:?}") };
+    assert!(to.own_wanted() && unverified.is_empty() && unconfirmed.is_empty());
+}
+
+/// A key the owner vouched for as somebody else's isn't the owner's own because its address becomes
+/// theirs: an alias added since, or an address their server says the mailbox takes mail at.
+#[test]
+fn a_key_vouched_for_as_somebody_elses_is_not_the_owners_once_the_address_is() {
+    for by_server in [false, true] {
+        let (mut s, a) = session();
+        import(&mut s, MAYA_CERT);
+        assert_eq!(s.mailbox.public_keys.of(MAYA)[0].source, KeySource::Imported);
+        if by_server {
+            s.mailbox.account_mut(a).unwrap().server_addresses = Some(vec![MAYA.into()]);
+        } else {
+            s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": MAYA}]})).unwrap();
+        }
+        assert!(s.mailbox.takes_mail_at(MAYA));
+        assert!(matches!(encrypted_to(&mut s, a, MAYA), Will::Missing { .. }), "{by_server}");
+        // A file naming it alone isn't their word for it now; the address given is.
+        assert_eq!(import(&mut s, MAYA_CERT)["imported"][0]["confirmed"], false, "{by_server}");
+        s.run("keys.import", &json!({"data": STANDARD.encode(MAYA_CERT), "address": MAYA})).unwrap();
+        assert_eq!(s.mailbox.public_keys.of(MAYA)[0].source, KeySource::Own);
+        let will = will_encrypt(&s, s.compose.as_ref().unwrap());
+        assert_eq!(key_of(&will, MAYA), MAYA_CERT);
+    }
 }

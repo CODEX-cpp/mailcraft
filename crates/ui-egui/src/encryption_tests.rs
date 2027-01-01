@@ -177,7 +177,7 @@ fn the_line_says_what_will_happen_to_the_message() {
         conflicts: vec![KeyConflict { address: "bo@lumen.example".into(), candidates: Vec::new() }],
     })
     .unwrap();
-    assert!(problem && text.contains("bo@lumen.example") && text.contains("several keys"), "{text}");
+    assert!(problem && text.contains("bo@lumen.example") && text.contains("which key is theirs"), "{text}");
     assert!(say(Will::Clear).is_none());
 }
 
@@ -311,7 +311,7 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
     use mailcraft_engine::cmd::encrypting::{Candidate, KeyConflict};
     let mut app = app();
     let compose = app.session.compose_id().unwrap();
-    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW }).collect();
+    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW, from_file: false }).collect();
     let conflicts = (0..13).map(|i| KeyConflict { address: format!("r{i}@lumen.example"), candidates: candidates.clone() }).collect();
     let shown = (0, String::new(), String::new(), String::new(), String::new());
     app.dialog = Some(Dialog::EncryptStop(Box::new(crate::encryption::Stop {
