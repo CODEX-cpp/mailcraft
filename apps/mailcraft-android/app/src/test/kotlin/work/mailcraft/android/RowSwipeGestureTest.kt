@@ -69,13 +69,14 @@ class RowSwipeGestureTest {
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5, snapshotHandler = NoPictures)
 
     /** Puts the finger down on the row of [sender] (so far down the list that it can scroll back) and moves it. */
-    @Suppress("LongMethod")
+    @Suppress("LongMethod", "LongParameterList")
     private fun touch(
         moves: List<Pair<Float, Float>>,
         rtl: Boolean = false,
         sender: String = "Sender 3",
         fromItem: Int = 0,
         holdFrames: Int = 0,
+        restFrames: Int = 0,
     ): Seen {
         val seen = Seen()
         val view = ComposeView(paparazzi.context)
@@ -126,6 +127,8 @@ class RowSwipeGestureTest {
                 }
                 withFrameNanos {}
                 watch()
+                // The finger rests where it is, with no events, before it lifts.
+                repeat(restFrames) { withFrameNanos {}; time += FRAME_MS }
                 time += FRAME_MS
                 send(MotionEvent.ACTION_UP, startX + last.first, y0 + last.second)
                 repeat(AFTER) { withFrameNanos {}; watch() }
@@ -232,6 +235,12 @@ class RowSwipeGestureTest {
         val seen = touch(path(600f, 0f, 20) + listOf(520f to 0f, 440f to 0f))
         assertEquals(emptyList<Triage>(), seen.done)
         assertEquals(0f, seen.shiftAtEnd, 1f)
+    }
+
+    @Test
+    fun movedBackThenHeldStillBeforeLettingGoStillActs() {
+        val seen = touch(path(600f, 0f, 20) + listOf(520f to 0f, 440f to 0f), restFrames = 20)
+        assertEquals(listOf(Triage.Archive), seen.done)
     }
 
     // The rest of the row stays as it was.

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -93,6 +94,9 @@ internal fun RowSwipeBox(
                         tracker.addPointerInputChange(it)
                         it.consume()
                     }
+                    // The release too: after a rest it clears the speed of the movement before it.
+                    currentEvent.changes.firstOrNull { it.changedToUpIgnoreConsumed() }
+                        ?.let { tracker.addPointerInputChange(it) }
                     val width = size.width.toFloat()
                     val acts = letGo &&
                         swipeCommits(offset, width, tracker.calculateVelocity().x, FlickBack.toPx())
