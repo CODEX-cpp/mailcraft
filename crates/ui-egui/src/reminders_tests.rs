@@ -431,6 +431,22 @@ fn a_dismissal_in_one_mailbox_hides_nothing_of_another() {
     assert_eq!(other.reminders.showing.len(), 1, "this one was never dismissed");
 }
 
+/// Undo takes back what the owner did to the mailbox, and a dismissal is none of it.
+#[test]
+fn a_dismissed_reminder_stays_dismissed_when_what_was_done_before_it_is_undone() {
+    let mut app = app();
+    let id = only(&mut app, vec![invitation("", "")])[0];
+    assert!(app.session.mailbox.draft_tag.is_empty());
+    let message = *app.session.mailbox.messages.keys().next().unwrap();
+    app.execute("mail.flag", json!({"id": message})).unwrap();
+    assert_eq!(dismiss(&mut app, Some((id, &mailcraft_time::DateTime::from_timestamp(NOW, 0).iso()))), 1);
+    for step in ["edit.undo", "edit.redo"] {
+        app.execute(step, json!({})).unwrap();
+        refresh(&mut app);
+        assert!(app.reminders.showing.is_empty(), "{step}");
+    }
+}
+
 /// What a mailbox file says its tag is goes into the settings only as a tag.
 #[test]
 fn a_files_tag_is_no_longer_in_the_settings_than_a_tag_is() {
