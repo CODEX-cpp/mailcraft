@@ -34,7 +34,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 
 use mailcraft_model::digital_signature::{Coverage, DigitalSignature, MAX_SIGNER_ADDRESSES, SignatureFormat, Signer, Verdict, Why, signer_text};
-use mailcraft_model::public_keys::{MAX_KEY_BYTES, PublicKey};
+use mailcraft_model::public_keys::{KeySource, MAX_KEY_BYTES, PublicKey};
 use mailcraft_model::{Id, KeyKind, Message};
 use mailcraft_openpgp as pgp;
 use sha2::Digest as _;
@@ -67,7 +67,10 @@ pub(crate) struct SignatureChecks {
     /// Whether the host has handed in its authorities yet (`None`: not yet).
     anchors_read: Option<bool>,
     /// Signers' certificates to keep for their addresses at the next command.
-    to_keep: Vec<(String, PublicKey)>,
+    pub(crate) to_keep: Vec<(String, PublicKey)>,
+    /// Keys kept already, by address, which a Digital signature that counts came with
+    /// ([`Session::note_signer`]): for the next command too.
+    came: Vec<(String, SignatureFormat, String)>,
     /// Opaque signed messages read by a build before #30's, to be read again from the bytes
     /// they came as ([`Session::read_opaque_again`]).
     pub(crate) to_read_again: ToReadAgain,
@@ -559,6 +562,7 @@ impl SignatureChecks {
         self.kept.clear();
         self.pending.clear();
         self.to_keep.clear();
+        self.came.clear();
         self.to_read_again.clear();
     }
 }
@@ -657,7 +661,36 @@ impl Session {
             self.signatures.kept.clear();
         }
         self.signatures.pending.remove(&id);
+        self.note_signer(id, &found);
         self.signatures.kept.insert(id, (basis, found));
+    }
+
+    /// Message `id`'s check came to `result`, for the tests.
+    #[cfg(test)]
+    pub(crate) fn end_with(&mut self, id: Id, result: DigitalSignature) {
+        let Some(m) = self.mailbox.messages.get(&id).cloned() else { return };
+        let basis = basis(self, &m);
+        self.keep_found(id, basis, Found { result: Some(Arc::new(result)), part: None });
+    }
+
+    /// The signer's key, kept from a file the owner didn't confirm for the sender's address, came
+    /// with that person's own mail: noted for the next command, by what was `found` of message `id`
+    /// in the end and nothing before it. So a result that says no Digital signature is the message's
+    /// own, whatever a check of its bytes came to on the way, raises no key. Nor does mail in the
+    /// owner's own name.
+    fn note_signer(&mut self, id: Id, found: &Found) {
+        let Some(result) = found.result.as_ref().filter(|r| {
+            matches!(r.verdict, Verdict::Verified | Verdict::NotVerified) && r.why != Some(Why::AddressMismatch) && r.coverage == Coverage::Whole
+        }) else {
+            return;
+        };
+        let (Some(signer), Some(m)) = (result.signer.as_ref(), self.mailbox.messages.get(&id)) else { return };
+        let address = m.from.email.trim();
+        let waits = |k: &PublicKey| k.source == KeySource::Unconfirmed && k.format == result.format && k.fingerprint == signer.fingerprint;
+        if self.signatures.came.len() < MAX_TO_KEEP && !self.mailbox.takes_mail_at(address) && self.mailbox.public_keys.of(address).iter().any(waits)
+        {
+            self.signatures.came.push((address.to_string(), result.format, signer.fingerprint.clone()));
+        }
     }
 
     /// What was found of message `id` already, when it still holds (nothing it rests on changed).
@@ -700,22 +733,6 @@ impl Session {
         self.signatures.gnupg = valid;
         self.signatures.gnupg_revision = self.signatures.gnupg_revision.wrapping_add(1);
         self.signatures.work_out_again();
-    }
-
-    /// Say that the key `fingerprint` of `format` kept for `address` is the one to encrypt to when
-    /// several arrived (#30 part 7): the owner's word in the window only, as marking one Verified is.
-    pub fn set_key_chosen(&mut self, address: &str, format: SignatureFormat, fingerprint: &str) -> Result<bool, crate::CmdError> {
-        let wanted = fingerprint_digits(fingerprint);
-        let Some(key) = self.mailbox.public_keys.of(address).iter().find(|k| k.format == format && fingerprint_digits(&k.fingerprint) == wanted)
-        else {
-            return Err(crate::cmd::fail("no Public key with that fingerprint is kept for that address"));
-        };
-        let exact = key.fingerprint.clone();
-        let changed = self.mailbox.public_keys.choose(address, format, &exact);
-        if changed {
-            self.dirty = true;
-        }
-        Ok(changed)
     }
 
     /// Mark the OpenPGP key `fingerprint` (as kept, or in hexadecimal) kept for `address`
@@ -1165,7 +1182,7 @@ impl Session {
         if address.is_empty() {
             return;
         }
-        let own = self.mailbox.is_own_address(address);
+        let own = self.mailbox.takes_mail_at(address);
         let signer = checked.and_then(|c| match &c.outcome {
             pgp::Outcome::Verified(s) => Some(s.fingerprint.clone()),
             // (Not one whose key names another address than the message's one sender, or a message
@@ -1345,18 +1362,21 @@ impl Session {
     /// Keep the signers' certificates the checks since the last command found (#30 R9): no step
     /// of the history, and saved with the mailbox.
     pub(crate) fn keep_found_certificates(&mut self) {
+        for (address, format, fingerprint) in std::mem::take(&mut self.signatures.came) {
+            self.dirty |= self.mailbox.public_keys.came_with_mail(&address, format, &fingerprint);
+        }
         if self.signatures.to_keep.is_empty() {
             return;
         }
         let mut changed = false;
         for (address, mut key) in std::mem::take(&mut self.signatures.to_keep) {
             // (For one of the owner's own addresses, only a copy of a key kept for it already.)
-            if self.mailbox.is_own_address(&address) && !self.mailbox.public_keys.of(&address).iter().any(|k| k.fingerprint == key.fingerprint) {
+            if self.mailbox.takes_mail_at(&address) && !self.mailbox.public_keys.of(&address).iter().any(|k| k.fingerprint == key.fingerprint) {
                 continue;
             }
             // The same OpenPGP key kept for other addresses takes this copy in too: a revocation
             // it brings stops the key for each of them, not for this address alone (CodeRabbit on
-            // #1116).
+            // #1116). It came with none of their mail: where theirs is from stays as it is.
             if key.format == SignatureFormat::OpenPgp {
                 let others: Vec<(String, PublicKey)> = self
                     .mailbox
@@ -1372,7 +1392,7 @@ impl Session {
                 for (at, other) in others {
                     let merged = merged_kept(&other, &key);
                     if merged.fingerprint == other.fingerprint {
-                        changed |= self.mailbox.public_keys.add(&at, PublicKey { seen: other.seen, ..merged });
+                        changed |= self.mailbox.public_keys.add(&at, PublicKey { seen: other.seen, source: other.source, ..merged });
                     }
                 }
                 // And the one kept for this address, which may have changed since this copy was

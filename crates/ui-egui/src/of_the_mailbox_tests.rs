@@ -116,6 +116,18 @@ fn what_was_said_of_one_mailboxs_file_is_said_again_of_the_next_ones() {
 }
 
 #[test]
+fn no_message_of_another_mailbox_waits_to_be_saved() {
+    let (mut a, ..) = with_shared();
+    a.drafts_waiting = vec![7];
+    a.forget_gone_sign_ins();
+    assert_eq!(a.drafts_waiting, [7], "the same mailbox: it still waits");
+    let other = twin(&a);
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(a.drafts_waiting.is_empty());
+}
+
+#[test]
 fn removing_the_data_leaves_no_sign_in_in_memory() {
     let (mut a, owner, shared) = with_shared();
     a.client_secrets.insert(owner, (String::new(), "invented".into()));

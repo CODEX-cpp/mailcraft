@@ -56,8 +56,11 @@ pub(crate) fn shown(app: &mut MailApp) -> Option<Will> {
     {
         return Some(will.clone());
     }
+    // (Looked for from now on, so that the first draft saved finds it: away from this thread.)
+    let _ = encrypting::looking_up(&app.session, account);
     let will = encrypting::will_encrypt(&app.session, c);
-    app.encryption_shown = Some((key, will.clone()));
+    // (Known in a moment: the host draws the window again then.)
+    app.encryption_shown = (will != Will::LookingUp).then(|| (key, will.clone()));
     Some(will)
 }
 
@@ -73,7 +76,7 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
         Will::ClearBecause { addresses } => {
             Some((crate::i18n::fmt(tl!("Goes unencrypted: no single Public key for {names}"), &[("names", &named(addresses))]), true))
         }
-        Will::Encrypted { to, unverified, blind } => {
+        Will::Encrypted { to, unverified, unconfirmed, blind } => {
             let others = to.recipients.iter().filter(|r| !r.own).count();
             let mut text = format!(
                 "{} ({})",
@@ -85,6 +88,13 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
                 text.push_str(&crate::i18n::fmt(
                     tl!("keys of {names} came with their mail and weren't checked by you"),
                     &[("names", &named(unverified))],
+                ));
+            }
+            if !unconfirmed.is_empty() {
+                text.push_str(" · ");
+                text.push_str(&crate::i18n::fmt(
+                    tl!("keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"),
+                    &[("names", &named(unconfirmed))],
                 ));
             }
             if !blind.is_empty() {
@@ -101,14 +111,9 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
         }
         Will::Conflict { conflicts, .. } => {
             let addresses: Vec<String> = conflicts.iter().map(|c| c.address.clone()).collect();
-            Some((
-                crate::i18n::fmt(
-                    tl!("Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"),
-                    &[("names", &named(&addresses))],
-                ),
-                true,
-            ))
+            Some((crate::i18n::fmt(tl!("Can't be Encrypted yet: you say which key is theirs for {names}"), &[("names", &named(&addresses))]), true))
         }
+        Will::LookingUp => Some((tl!("To be Encrypted: your own key is being looked up").to_string(), false)),
         Will::Refused(why) => Some((crate::i18n::t(why).to_string(), true)),
     }
 }
@@ -180,8 +185,8 @@ pub(crate) fn before_send(app: &MailApp) -> Option<Stop> {
 }
 
 /// Whether `id` with `params`, run from input the control channel injected into the window
-/// (`app.driven`), would turn Encrypt off for the message being written: refused, for it is the
-/// owner's choice alone (as sending in the clear is). A command the control channel or an agent
+/// (`app.driven`), would turn Encrypt off for the message being written or say whose a Public key is:
+/// refused, for it is the owner's choice alone (as sending in the clear is). A command the control channel or an agent
 /// runs directly is refused the same in [`refused_from_outside`].
 pub(crate) fn refused_when_driven(app: &MailApp, id: &str, params: &serde_json::Value) -> Option<String> {
     if !app.driven {
@@ -191,13 +196,16 @@ pub(crate) fn refused_when_driven(app: &MailApp, id: &str, params: &serde_json::
 }
 
 /// Whether `id` with `params`, from anything but the owner's own hand (a script on the control
-/// channel, an agent, injected input), would turn Encrypt off for the message being written: the
-/// refusal, said. Fails closed: a toggle with no value counts as turning it off when it is on.
+/// channel, an agent, injected input), would turn Encrypt off for the message being written or say whose a
+/// Public key is: the refusal, said. Fails closed: a toggle with no value counts as turning it off when it is on.
 ///
 /// An account's Encrypt when every recipient has a key is turned off only by the owner's hand too:
 /// a message whose Encrypt comes from it would go in the clear (review of #1116). (A change of the
 /// message's account keeps it to be Encrypted: `compose.set`.)
 pub(crate) fn refused_from_outside(app: &MailApp, id: &str, params: &serde_json::Value) -> Option<String> {
+    if id == "keys.confirm" {
+        return Some(tl!("Whose key it is is said only by you, not by input sent to the window").to_string());
+    }
     if id == "account.setEncryption" {
         let off = params.get("whenPossible").is_none_or(|v| v.as_bool() != Some(true));
         return off.then(|| tl!("Encrypt is turned off only by you, not by input sent to the window").to_string());
@@ -232,10 +240,10 @@ impl Stop {
         }
     }
 
-    /// Say which of the keys that came for `address` is theirs: the owner's word, in the window
-    /// (never a command's, and never input the control channel injected). Whether it was taken.
+    /// Say which of the keys that came for `address` is theirs: the owner's word, in the window (never
+    /// input the control channel injected), the same as Confirm address. Whether it was taken.
     pub(crate) fn choose(&self, app: &mut MailApp, address: &str, fingerprint: &str) -> bool {
-        !app.driven && app.session.set_key_chosen(address, self.format, fingerprint).is_ok_and(|changed| changed)
+        crate::security::confirm_key(app, address, self.format, fingerprint).is_ok()
     }
 
     /// The owner clicked the key `fingerprint` for `address`: taken, or said why not (the keys kept
@@ -264,7 +272,7 @@ impl Stop {
         }
         let mut chosen: Option<(String, String)> = None;
         if !self.conflicts.is_empty() {
-            ui.label(tl!("Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"));
+            ui.label(tl!("Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"));
             ui.add_space(4.0);
             // (Scrolled, so that the buttons below stay in reach however many there are, #2222.)
             egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -275,7 +283,7 @@ impl Stop {
                             ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
                             ui.label(
                                 egui::RichText::new(crate::i18n::fmt(
-                                    tl!("arrived {date}"),
+                                    if candidate.from_file { tl!("imported {date}") } else { tl!("arrived {date}") },
                                     &[(
                                         "date",
                                         &crate::dates::medium(

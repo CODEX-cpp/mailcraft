@@ -420,6 +420,8 @@ pub mod security;
 #[path = "../../engine/src/private_keys_fixtures_tests.rs"]
 mod security_fixtures_tests;
 #[cfg(test)]
+mod security_import_scope_tests;
+#[cfg(test)]
 mod security_tests;
 mod send_later;
 mod send_receive;
@@ -3009,6 +3011,8 @@ pub struct MailApp {
     /// When the messages being written were last saved by themselves, by the session's clock
     /// (seconds; `None`: none has had changes since one was opened).
     draft_saved_at: Option<i64>,
+    /// The messages whose background save came due and waits for the owner's own key to be looked up.
+    drafts_waiting: Vec<u64>,
     saved_rev: u64,
     /// How far the background saver has got with what it was handed, as of this frame (`None`:
     /// nothing waiting or being written).
@@ -3355,6 +3359,7 @@ impl MailApp {
             stored_copy: None,
             swap_copied: None,
             draft_saved_at: None,
+            drafts_waiting: Vec::new(),
             saved_rev,
             save_progress: None,
             closing_after_save: None,
@@ -4093,7 +4098,9 @@ impl MailApp {
         if mailcraft_engine::cmd::compose::leaves(id) {
             self.mark_agent_composes_before_close(id, &params);
         }
+        self.session.driven = self.driven;
         let r = self.session.run(id, &params);
+        self.session.driven = false;
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }
@@ -6585,6 +6592,7 @@ impl MailApp {
         // What was handed to Microsoft and whose answer was lost may have gone: held for the
         // owner, never sent again by itself (AU3-26).
         let (mut said, mut unsigned) = (Vec::new(), Vec::new());
+        let now = self.session.now();
         if mailcraft_engine::cmd::graph_send::hold_lost(
             &mut self.session.mailbox,
             account,
@@ -6596,6 +6604,7 @@ impl MailApp {
             &mut self.session.mailbox,
             account,
             &result.unsigned,
+            now,
             self.session.interface_language,
             &mut unsigned,
         ) {
@@ -8121,6 +8130,7 @@ impl MailApp {
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;
+            self.drafts_waiting.clear();
             return;
         }
         let now = self.session.now();
@@ -8130,9 +8140,20 @@ impl MailApp {
         // question, an agent's question), nothing is saved behind the answer: once it is given,
         // a save that is due comes at once.
         let asked = matches!(self.dialog, Some(dialogs::Dialog::DiscardDraft { .. })) || self.windows.asks() || !self.asking.is_empty();
-        if !(0..EVERY_SECS).contains(&waited) && !asked {
-            self.draft_saved_at = Some(now);
-            for compose in due {
+        let now_due = !(0..EVERY_SECS).contains(&waited);
+        if (now_due || !self.drafts_waiting.is_empty()) && !asked {
+            let waiting = std::mem::take(&mut self.drafts_waiting);
+            if now_due {
+                self.draft_saved_at = Some(now);
+            }
+            for compose in due.into_iter().filter(|c| now_due || waiting.contains(c)) {
+                // (Not five minutes later: what is written would be in memory alone for as long. A look that
+                // ends draws the window; for one that is given up on it is drawn every ten seconds.)
+                if mailcraft_engine::cmd::encrypting::save_waits(&self.session, compose) {
+                    self.drafts_waiting.push(compose);
+                    ctx.request_repaint_after(std::time::Duration::from_secs(10));
+                    continue;
+                }
                 // (No command: no agent or script can save one in the background, #286. One that
                 // was no draft before leaves Drafts again with Don't Save.)
                 if let Err(e) = self.session.save_in_background(compose) {

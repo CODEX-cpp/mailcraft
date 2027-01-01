@@ -162,7 +162,7 @@ pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on th
 pub const UNREADABLE_COPY_HELD: &str = "Its text or an attachment couldn't be read when this copy of the mailbox was made, so it isn't sent";
 
 /// A run of `account` begins: hold what of its Outbox is never sent as it is, with why
-/// ([`hold_kept_encrypted`], [`hold_unreadable`]). What to tell the owner, when something is newly held.
+/// ([`hold_kept_encrypted`], [`hold_unreadable`], [`hold_drafts_to_encrypt`]). What to tell the owner, when something is newly held.
 pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str> {
     let mut kept = hold_kept_encrypted(s, account);
     let (unreadable, back) = hold_unreadable(s, account);
@@ -170,7 +170,24 @@ pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str>
     if back {
         kept |= hold_kept_encrypted(s, account);
     }
-    kept.then_some(KEPT_ENCRYPTED_HELD).or(unreadable.then_some(UNREADABLE_HELD))
+    let draft = hold_drafts_to_encrypt(s, account);
+    kept.then_some(KEPT_ENCRYPTED_HELD).or(unreadable.then_some(UNREADABLE_HELD)).or(draft.then_some(mailcraft_model::DRAFT_MOVED_INTO_OUTBOX))
+}
+
+/// Hold every draft to be Encrypted that was moved into `account`'s Outbox, as an IMAP or a JMAP account's
+/// holds any: only Send encrypts ([`mailcraft_mime_model::encryption_missing`] refuses it on every way out), so the owner is
+/// told to open it and send it rather than that it couldn't be Encrypted. Whether one was held.
+fn hold_drafts_to_encrypt(s: &mut Session, account: Id) -> bool {
+    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return false };
+    let drafts: Vec<Id> =
+        s.mailbox.messages_in(outbox).filter(|m| m.draft && m.encrypt == Some(true) && m.held.is_empty() && !from_server(m)).map(|m| m.id).collect();
+    for id in &drafts {
+        if let Ok(m) = s.mailbox.message_mut(*id) {
+            m.set_held(mailcraft_model::DRAFT_MOVED_INTO_OUTBOX.to_string(), false);
+            s.dirty = true;
+        }
+    }
+    !drafts.is_empty()
 }
 
 /// Hold every message of `account`'s Outbox whose text, files or bytes can't be read here
@@ -425,6 +442,9 @@ pub fn send_done_at(
                 changed = true;
             }
             mb.mark_answered(done.message);
+            if let Ok(m) = mb.message_mut(done.message) {
+                m.went_from_here = true;
+            }
             if let Some(now) = now {
                 mb.follow_up_sent(done.message, now);
             }

@@ -2188,7 +2188,8 @@ fn main() -> eframe::Result {
                 // An encrypted mailbox opened by a script finds its key where the window does.
                 session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
-                session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
+                let key_ctx = ctx.clone();
+                session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new(std::sync::Arc::new(move || key_ctx.request_repaint()))));
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; what is
                 // changed goes up for the accounts the owner said yes for, and never with
                 // `MAILCRAFT_DAV=read`.

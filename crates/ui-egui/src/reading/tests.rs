@@ -3499,7 +3499,7 @@ fn gap_at(harness: &Window, place: Place, id: u64, start: &str, n: usize) -> (St
     .unwrap_or_else(|| panic!("nothing is laid out at {place:?}"))
 }
 
-fn gap(harness: &Window, id: u64, start: &str, n: usize) -> egui::Pos2 {
+pub(super) fn gap(harness: &Window, id: u64, start: &str, n: usize) -> egui::Pos2 {
     gap_at(harness, Place::Pane, id, start, n).1
 }
 

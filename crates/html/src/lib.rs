@@ -61,7 +61,7 @@ pub use blocks::{
 pub use copied::{COPIED_CELL_MARK, CopiedCells, copied_cells};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
-pub use found::{MAX_FOUND_LINKS, link_addresses};
+pub use found::{MAX_FOUND_LINKS, link_addresses, without_links};
 pub use grid::{Grid, Place, grid};
 pub use imgs::{ImgTag, TextImg, img_tags, text_imgs};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
@@ -284,6 +284,9 @@ pub struct Span {
     /// Where the text leads. Shared by every span of one link, so a link cut into many spans by
     /// the styles inside it is held once.
     pub link: Option<Arc<str>>,
+    /// Where the text would have led, its link taken off ([`without_links`]): to be shown, never opened.
+    #[serde(skip)]
+    pub inert: Option<Arc<str>>,
     /// A link drawn without its line: the link itself says so (`text-decoration: none` in its
     /// style or a rule of the message's style sheet). A link is underlined otherwise, as in a
     /// browser; `underline` is a line the message asks for whether or not it is a link.

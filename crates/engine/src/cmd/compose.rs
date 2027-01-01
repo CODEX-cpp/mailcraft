@@ -2199,12 +2199,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     // made it (review of #1116). The owner turns Encrypt off themselves if they mean to.
     // (Not when the new account would encrypt it by its own setting too: that setting goes on
     // governing it. Judged on the message as this call leaves it, its recipients changed too.)
-    let encrypts = |s: &Session, c: &Compose| {
-        matches!(
-            crate::cmd::encrypting::will_encrypt(s, c),
-            crate::cmd::encrypting::Will::Encrypted { .. } | crate::cmd::encrypting::Will::Conflict { .. } | crate::cmd::encrypting::Will::Refused(_)
-        )
-    };
+    let encrypts = |s: &Session, c: &Compose| crate::cmd::encrypting::will_encrypt(s, c).holds_back();
     let moved = account.is_some_and(|a| a != was_account);
     let was_encrypted = moved && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
     // So with Sign (#2410): one that would go Digitally signed by its account's Always (or is to
@@ -3384,7 +3379,14 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         if away_from_server {
             (m.server, m.uid, m.synced) = (None, 0, None);
         }
-        sealed = Some(super::encrypting::seal_draft(s, &mut m).is_ok());
+        // (While the owner's own key is looked for nothing is saved: never as written for that alone.)
+        sealed = match super::encrypting::seal_draft(s, &mut m) {
+            Ok(()) => Some(true),
+            Err(super::encrypting::NotSealed::LookingUp) => {
+                return Err(failed!("your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"));
+            }
+            Err(super::encrypting::NotSealed::Because(_)) => Some(false),
+        };
     }
     if graph {
         // Begun as an answer to, or a forward of, a message its server has: made there as one.

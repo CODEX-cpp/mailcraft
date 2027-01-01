@@ -3830,8 +3830,8 @@ msgstr "只能读取"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "暂时无法加密：有多个密钥随邮件发给了 {names}，需要由你指定哪个是对方的"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "暂时无法加密：需要由你指定哪个密钥属于 {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -5013,11 +5013,29 @@ msgstr "条件"
 msgid "Confirm Servers"
 msgstr "确认服务器"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "确认地址"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "确认服务器"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "已为 {address} 确认。该密钥目前未使用：你标记为已验证的密钥优先，或者无法用它加密。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "已确认：该密钥用于 {address}。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10322,8 +10340,8 @@ msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载。"
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载，其中的链接也无法打开。"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14402,6 +14420,12 @@ msgid "Not completed"
 msgstr "未完成"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "您尚未确认：{addresses} 的密钥。在您确认之前，它绝不会代替为该地址保存的其他密钥，也不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14754,6 +14778,12 @@ msgstr "没有安排。"
 #, fuzzy
 msgid "Nothing planned"
 msgstr "无安排"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "无法确定哪个密钥属于这些收件人。请选择正确的一个，或不加密发送："
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18681,6 +18711,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "使用 \"confirmed\": true 表示确认。"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "表明此密钥属于此地址：之后发往该地址的加密邮件将使用此密钥加密；如果是您自己的地址，您的副本也是如此"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19783,12 +19819,6 @@ msgstr "设置…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "多个地址：请用分号（;）分隔。符合其中任意一个即可。"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "这些收件人的邮件附带了多个不同的密钥，无法确定哪个是他们的。请选择正确的一个，或不加密发送："
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26596,6 +26626,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "要添加另一个 Google 地址，请返回并开始设置新账户。"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "将加密：正在查找你自己的密钥"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28047,6 +28083,12 @@ msgstr "完整日期（{example}）"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "完整日期和时间（{example}）"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "密钥属于谁只能由你说明，发送到窗口的输入无法说明"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -30127,6 +30169,18 @@ msgstr "重要性为 {level}"
 msgid "imported"
 msgstr "已导入"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "导入于 {date}"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "已导入，地址未确认"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -30307,6 +30361,12 @@ msgstr "内容已损坏"
 msgid "it is damaged, or larger than can be shown"
 msgstr "图片已损坏或超过可显示的大小"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "它需要加密但尚未加密，因此不会交给任何服务器"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30438,6 +30498,12 @@ msgstr "无法创建其文件夹"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "其名称无法用于证书验证"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names} 的密钥来自你导入的文件，你尚未确认它们属于对方"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30937,6 +31003,12 @@ msgstr "没有 {folder} 文件夹"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "没有邀请其他人参加此约会"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "为 {recipients} 保存的密钥中，没有一个能确认属于他们：请在窗口中选择一个（发送时打开的暂停页面），或导入他们的密钥，或不加密发送"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31448,12 +31520,6 @@ msgstr "发送给 {words}"
 msgid "set importance to {level}"
 msgstr "将重要性设为 {level}"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "收到多个随 {recipients} 的邮件而来的不同密钥，且无法确认其中任何一个属于他们：请在窗口中选择一个（发送时打开的暂停页面），或导入他们的密钥，或不加密发送"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31699,6 +31765,12 @@ msgstr "该系列没有可选择的日期"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "此步骤会更改一封打开用于写作的邮件：请先关闭它"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "此步骤会再次指明公钥属于谁，而这只能由你在窗口中亲手说明"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -34052,6 +34124,18 @@ msgstr "你的身份提供程序不提供所请求的内容：请检查 OAuth �
 msgid "your identity provider's addresses must start with https://"
 msgstr "你的身份提供程序的地址必须以 https:// 开头"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "仍在查找你自己的密钥，以便将草稿加密保存：请稍后再次保存"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "仍在查找你自己的密钥：请稍后再按“发送”"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34947,9 +35031,9 @@ msgstr[0] "发件箱中有 {n} 封邮件需要处理"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "已导入 {n} 个公钥。"
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "已为 {addresses} 导入 {n} 个公钥。"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36174,7 +36258,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} 和 {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36518,6 +36602,35 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "未经您确认，因为该文件包含多个地址或您自己的地址：用于 {addresses} 的密钥。仅在该地址没有保存其他密钥时使用，绝不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "未经您确认，因为该文件包含多个地址或您自己的地址：用于 {addresses} 的密钥。它的使用方式与随邮件收到的密钥相同：绝不会取代您导入或选择的密钥，也绝不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "暂时无法加密：有多个密钥随邮件发给了 {names}，需要由你指定哪个是对方的"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "这些收件人的邮件附带了多个不同的密钥，无法确定哪个是他们的。请选择正确的一个，或不加密发送："
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "收到多个随 {recipients} 的邮件而来的不同密钥，且无法确认其中任何一个属于他们：请在窗口中选择一个（发送时打开的暂停页面），或导入他们的密钥，或不加密发送"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载。"
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "已导入 {n} 个公钥。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

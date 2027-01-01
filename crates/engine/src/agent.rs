@@ -768,6 +768,8 @@ const NEVER: &[&str] = &[
     "account.setSigning",
     // Whether an account Encrypts when every recipient has a key (#30): the owner's alone.
     "account.setEncryption",
+    // Whose a Public key is, which mail is then Encrypted to: the owner's word alone.
+    "keys.confirm",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
     // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
@@ -1065,11 +1067,18 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if let Some(draft) = draft_in_window(s, id, params) {
         return classify(s, "mail.editDraft", &json!({"id": draft}));
     }
+    // (Not asked about either: whose a Public key is, the owner says by hand, as for `keys.confirm`.)
+    if matches!(id, "edit.undo" | "edit.redo") && s.undo_vouches(id == "edit.redo") {
+        return Access::Never;
+    }
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
+        // An agent has no other key take the place of one the owner vouched for, by taking that one
+        // away, without their yes. (One it imports is never vouched for, so none does that way.)
+        "keys.remove" if crate::cmd::keys::removes_vouched(s, params) => return Access::Asked(Class::Settings),
         _ => {}
     }
     if base != Access::Safe {
@@ -1219,7 +1228,7 @@ struct MadeInOutlook {
 }
 
 /// What an undo or redo that is a change of settings puts back, in its question.
-const SETTINGS_PUT_BACK: &str = "the rules, signatures or Safe and Blocked Senders";
+const SETTINGS_PUT_BACK: &str = "the rules, signatures, Public keys or Safe and Blocked Senders";
 
 /// What an undo or redo that writes to people puts back, in its question.
 const SENT_ITEMS: &str = "a change to a meeting or to a task in a shared list, which other people see, or to the tasks in an account's To Do";
@@ -2326,7 +2335,7 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 /// too (#661); a rule call needs Send for a category made in Outlook and Delete for a rule
 /// deleted on its server or one there that deletes mail, whichever it is asked about (#661), and
 /// the Settings it is besides, whatever it is asked as; so does an undo or redo that puts back
-/// rules, signatures or Safe and Blocked Senders. A change of an account's address asked as a
+/// rules, signatures, Public keys or Safe and Blocked Senders. A change of an account's address asked as a
 /// send for a rule beside it (one that puts mail onto another server, or makes a category in
 /// Outlook) needs the Accounts too (#566, #661), and a change of the Safe or Blocked Senders so
 /// asked the Settings. Asked about as one question, so that the owner's yes lets it
@@ -3194,20 +3203,35 @@ fn encryption_text(s: &Session, c: &crate::Compose) -> String {
     // How it will go (#30 part 7): an owner who approves a send is told when it goes
     // unencrypted, which an agent adding a recipient without a key would have brought about.
     match crate::cmd::encrypting::will_encrypt(s, c) {
-        crate::cmd::encrypting::Will::Encrypted { .. } => " (Encrypted)".to_string(),
+        crate::cmd::encrypting::Will::Encrypted { unverified, unconfirmed, .. } => {
+            // (Whose key nobody vouched for, and where it is from, as the window says it.)
+            let mut text = " (Encrypted".to_string();
+            if !unconfirmed.is_empty() {
+                text.push_str(&format!("; the key of {} is NOT CONFIRMED: an imported file says it is theirs", some(&unconfirmed, 6)));
+            }
+            if !unverified.is_empty() {
+                text.push_str(&format!("; the key of {} came with mail and you haven't checked it", some(&unverified, 6)));
+            }
+            text.push(')');
+            text
+        }
         crate::cmd::encrypting::Will::ClearBecause { addresses } => {
             format!(" (goes UNENCRYPTED: no single Public key for {})", some(&addresses, 6))
         }
         crate::cmd::encrypting::Will::Missing { addresses, .. } => {
             format!(" (it will be stopped: no Public key for {})", some(&addresses, 6))
         }
-        crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: several keys for a recipient)".to_string(),
+        crate::cmd::encrypting::Will::Conflict { conflicts, .. } => {
+            let addresses: Vec<String> = conflicts.into_iter().map(|c| c.address).collect();
+            format!(" (it will be stopped: no key of {} is confirmed, and which is theirs is yours to say)", some(&addresses, 6))
+        }
         // Not Encrypted while the owner encrypts some mail and didn't turn it off for this
         // one: said, as an agent may have brought it about (moving it to an account that
         // doesn't encrypt, review of #1116).
         // Encrypt asked for and not to be had (an account that can't encrypt): Send
         // refuses it, so it isn't sent at all (review of #1116).
         crate::cmd::encrypting::Will::Refused(why) => format!(" (it will be stopped: {why})"),
+        crate::cmd::encrypting::Will::LookingUp => " (it will be stopped while your own key is being looked up)".to_string(),
         crate::cmd::encrypting::Will::Clear if c.encrypt != Some(false) && s.mailbox.accounts.iter().any(|a| a.encryption.when_possible) => {
             " (goes UNENCRYPTED)".to_string()
         }
@@ -3343,19 +3367,21 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some(found) if !found.is_empty() => {
                     let named: Vec<String> = found
                         .iter()
-                        .map(|(address, format, fingerprint)| {
-                            let fp = crate::digital_signature::fingerprint_digits(fingerprint);
+                        .map(|k| {
+                            let fp = crate::digital_signature::fingerprint_digits(&k.fingerprint);
                             let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
-                            format!("{} ({format} key …{tail})", quoted(&clip(address, 80)))
+                            // (Every address, whole, and whether the key is trusted for it: the yes
+                            // to the import never is the owner's word for that.)
+                            format!("\u{201c}{}\u{201d} ({} key …{tail}, {})", plain(&k.address), k.format, k.trust())
                         })
                         .collect();
-                    format!(" ({})", some(&named, 3))
+                    format!(" ({})", named.join("; "))
                 }
                 Some(_) => " (none of its keys is for an address)".to_string(),
                 None => String::new(),
             };
             format!(
-                "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified)"
+                "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified), and mail to an address is Encrypted to a key trusted for it before any other"
             )
         }
         "keys.remove" => {

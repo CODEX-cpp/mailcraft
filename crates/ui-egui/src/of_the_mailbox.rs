@@ -246,6 +246,8 @@ impl MailApp {
         {
             self.stays_said = false;
         }
+        // (Messages of the last one that waited to be saved: another's are numbered as they come.)
+        self.drafts_waiting.clear();
         self.forget_kept(&Whose::Mailbox);
     }
 
@@ -463,6 +465,8 @@ impl MailApp {
             // (`forget_kept_of_mailbox` sets it anew: it is the mailbox file's, no account's.)
             #[cfg(not(target_arch = "wasm32"))]
                 stays_said: _,
+            // (So is this: messages being written, which an account's end leaves as they are.)
+            drafts_waiting: _,
             // Words about what happened, which nothing acts on.
             sync_problems: _,
             refused_docs: _,

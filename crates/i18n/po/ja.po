@@ -3832,8 +3832,8 @@ msgstr "読み取り専用"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "まだ暗号化できません: {names} 宛てに複数の鍵が届いています。どれが本人のものかを指定してください"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "まだ暗号化できません: {names} の鍵がどれかを指定してください"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -5015,11 +5015,29 @@ msgstr "条件"
 msgid "Confirm Servers"
 msgstr "サーバーの確認"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "アドレスを確認"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "サーバーの確認"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "{address} のキーとして確認しました。現在は使われません: 検証済みにしたキーが優先されるか、このキーでは暗号化できません。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "確認しました。このキーは {address} に使われます。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10325,8 +10343,8 @@ msgstr "MailCraft が届いたときのバイトを保持するようになる�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "古い暗号化方式で送信されたため、途中で変更されたかどうかを判別できず、画像は一切ダウンロードされません。"
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "古い暗号化方式で送信されたため、途中で変更されたかどうかを判別できず、画像は一切ダウンロードされず、リンクも開けません。"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14407,6 +14425,12 @@ msgid "Not completed"
 msgstr "未完了"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "まだ確認されていません: {addresses} の鍵。確認するまで、そのアドレス用に保存されている別の鍵の代わりに使われることも、あなた自身のアドレスに使われることもありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14759,6 +14783,12 @@ msgstr "予定はありません。"
 #, fuzzy
 msgid "Nothing planned"
 msgstr "予定なし"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "これらの受信者の鍵がどれかを確実に示すものがありません。正しいものを選ぶか、暗号化せずに送信してください:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18688,6 +18718,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "これを \"confirmed\": true で指定してください。"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "このキーがこのアドレスのものであることを示します。以後、このアドレス宛ての暗号化メールはこのキーで暗号化され、あなた自身のアドレスであれば、あなたの控えも同様です"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19790,12 +19826,6 @@ msgstr "設定…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "複数のアドレス: セミコロン (;) で区切ってください。いずれか 1 つに一致すれば対象になります。"
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "これらの受信者のメールとともに複数の異なる鍵が届き、どれが本人のものか判断できません。正しいものを選ぶか、暗号化せずに送信してください:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26607,6 +26637,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "別の Google アドレスを追加するには、戻ってアカウントの新規セットアップを開始してください。"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "暗号化されます: あなた自身のキーを検索中です"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28056,6 +28092,12 @@ msgstr "完全な日付 ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "完全な日付と時刻 ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "キーが誰のものかを決められるのはあなただけで、ウィンドウへの入力では決まりません"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -30132,6 +30174,18 @@ msgstr "重要度が{level}"
 msgid "imported"
 msgstr "インポート済み"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "{date} にインポート"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "インポート済み、アドレスは未確認"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -30312,6 +30366,12 @@ msgstr "破損しています"
 msgid "it is damaged, or larger than can be shown"
 msgstr "破損しているか、表示できる大きさを超えています"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "暗号化する予定でまだ暗号化されていないため、どのサーバーにも渡されません"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30443,6 +30503,12 @@ msgstr "フォルダーを作成できませんでした"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "その名前は、証明書で照合できる名前ではありません"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names} の鍵はあなたがインポートしたファイルのもので、本人のものとまだ確認していません"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30942,6 +31008,12 @@ msgstr "{folder}フォルダーがありません"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "この予定には、他に招待されている人はいません"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients} 用に保存されている鍵は、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31453,12 +31525,6 @@ msgstr "{words}に送信されている"
 msgid "set importance to {level}"
 msgstr "重要度を{level}に設定する"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients} 宛てのメールとともに複数の異なる鍵が届き、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31704,6 +31770,12 @@ msgstr "その定期的なアイテムには、選択できる日がありませ
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "その操作は、作成のために開いているメッセージを変更します。先に閉じてください"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "この手順は公開鍵が誰のものかを再び決めることになります。それを決められるのは、ウィンドウで自ら操作するあなただけです"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -34057,6 +34129,18 @@ msgstr "ID プロバイダーが要求されたものを提供しません。OAu
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID プロバイダーのアドレスは https:// で始まる必要があります"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "下書きを暗号化して保存するため、あなた自身のキーをまだ検索中です: 少し待ってからもう一度保存してください"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "あなた自身のキーをまだ検索中です: 少し待ってからもう一度 [送信] を押してください"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34952,9 +35036,9 @@ msgstr[0] "送信トレイの {n} 件のメッセージを確認してくださ�
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "公開鍵を{n} 個インポートしました。"
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{addresses} の公開鍵を {n} 個インポートしました。"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36179,7 +36263,7 @@ msgid "{people} and {nameless}"
 msgstr "{people}と{nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36523,6 +36607,35 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。そのアドレスにほかのキーが保存されていない間だけ使われ、あなた自身のアドレスに使われることはありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。メールと一緒に届いたキーと同じように使われ、あなたがインポートまたは選択したキーより優先されることはなく、あなた自身のアドレスに使われることもありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "まだ暗号化できません: {names} 宛てに複数の鍵が届いています。どれが本人のものかを指定してください"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "これらの受信者のメールとともに複数の異なる鍵が届き、どれが本人のものか判断できません。正しいものを選ぶか、暗号化せずに送信してください:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients} 宛てのメールとともに複数の異なる鍵が届き、どれも相手のものと確認されていません。ウィンドウ (送信で開く確認画面) で 1 つ選ぶか、相手の鍵をインポートするか、暗号化せずに送信してください"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "古い暗号化方式で送信されたため、途中で変更されたかどうかを判別できず、画像は一切ダウンロードされません。"
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "公開鍵を{n} 個インポートしました。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

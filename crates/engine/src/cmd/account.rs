@@ -1568,12 +1568,7 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .chain(s.composing.iter())
         .filter(|c| c.encrypt.is_none())
-        .filter(|c| {
-            matches!(
-                super::encrypting::will_encrypt(s, c),
-                super::encrypting::Will::Encrypted { .. } | super::encrypting::Will::Conflict { .. } | super::encrypting::Will::Refused(_)
-            )
-        })
+        .filter(|c| super::encrypting::will_encrypt(s, c).holds_back())
         .map(|c| (c.id, c.account))
         .collect();
     let (left, messages) = remove_with_content(s, id)?;
@@ -2818,7 +2813,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
-    let clock = s.rule_clock();
+    let (clock, now) = (s.rule_clock(), s.now());
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);
     let mb = &mut s.mailbox;
@@ -2839,7 +2834,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();
-    super::signing::hold_unsigned(mb, account, &result.unsigned, s.interface_language, &mut unsigned);
+    super::signing::hold_unsigned(mb, account, &result.unsigned, now, s.interface_language, &mut unsigned);
     result.errors.extend(unsigned);
     for made in &result.created {
         // A folder that only existed here has its mailbox on the server now.
@@ -3103,6 +3098,9 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         // The server took it: what it answers or forwards is marked so now (#154).
         if mb.message(*id).is_some_and(|m| m.account == account) {
             mb.mark_answered(*id);
+            if let Ok(m) = mb.message_mut(*id) {
+                m.went_from_here = true;
+            }
         }
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;

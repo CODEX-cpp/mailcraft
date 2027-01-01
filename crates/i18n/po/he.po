@@ -3838,8 +3838,8 @@ msgstr "ניתן לקריאה בלבד"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "עדיין לא ניתן להצפין: הגיעו כמה מפתחות עבור {names}, ויש לקבוע איזה מהם שייך להם"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "עדיין לא ניתן להצפין: יש לקבוע איזה מפתח שייך אל {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -5021,11 +5021,29 @@ msgstr "תנאים"
 msgid "Confirm Servers"
 msgstr "אישור שרתים"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "אישור הכתובת"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "אישור שרתים"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "אושר עבור {address}. המפתח אינו בשימוש כעת: מפתח שסומן כמאומת קודם לו, או שלא ניתן להצפין באמצעותו."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "אושר: המפתח משמש עבור {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10347,8 +10365,8 @@ msgstr "היא הורדה לפני ש-MailCraft שמר את הבתים שבהם 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם ואי אפשר לפתוח את הקישורים שלה."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14433,6 +14451,12 @@ msgid "Not completed"
 msgstr "לא הושלמה"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "עדיין לא אושר על ידך: מפתח עבור {addresses}. עד שיאושר, לעולם לא ייעשה בו שימוש במקום מפתח אחר השמור לכתובת זו, ולא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14785,6 +14809,12 @@ msgstr "אין אירועים מתוכננים."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "לא מתוכנן דבר"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "דבר אינו מציין בוודאות איזה מפתח שייך לנמענים האלה. יש לבחור את הנכון, או לשלוח ללא הצפנה:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18719,6 +18749,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "יש לציין שזו הכוונה באמצעות \"confirmed\": true."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "לציין שהמפתח הזה שייך לכתובת הזאת: דואר מוצפן אליה יישלח אז למפתח הזה, ואם הכתובת היא שלך, גם העותקים שלך"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19823,12 +19859,6 @@ msgstr "הגדרות…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "כמה כתובות: יש להפריד ביניהן בנקודה־פסיק (;). די באחת מהן."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "עם הדואר של הנמענים האלה הגיעו כמה מפתחות שונים, ודבר אינו מציין איזה מהם שייך להם. יש לבחור את הנכון, או לשלוח ללא הצפנה:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26667,6 +26697,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "כדי להוסיף כתובת Google נוספת, יש לחזור אחורה ולהתחיל הגדרת חשבון חדשה."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "יוצפן: המפתח שלך נמצא בחיפוש"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28123,6 +28159,12 @@ msgstr "תאריך מלא ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "תאריך מלא ושעה ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "למי שייך מפתח נקבע רק בפעולה ידנית, לא על ידי קלט שנשלח לחלון"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -30208,6 +30250,18 @@ msgstr "החשיבות היא {level}"
 msgid "imported"
 msgstr "יובא"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "יובא {date}"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "יובא, הכתובת לא אושרה"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -30388,6 +30442,12 @@ msgstr "התוכן פגום"
 msgid "it is damaged, or larger than can be shown"
 msgstr "פגום או גדול מדי להצגה"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "ההודעה מיועדת להצפנה ועדיין לא הוצפנה, ולכן אינה נמסרת לאף שרת"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30519,6 +30579,12 @@ msgstr "לא ניתן היה ליצור את התיקייה שלו"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "המפתחות של {names} הגיעו מקובץ שייבאת, ולא אישרת שהם שלהם"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31019,6 +31085,12 @@ msgstr "אין תיקיית {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "איש נוסף אינו מוזמן לפעילות זו"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "לא ידוע על אף אחד מהמפתחות השמורים עבור {recipients} שהוא שלהם: יש לבחור אחד בחלון (העצירה שהשליחה פותחת), לייבא את המפתח שלהם, או לשלוח ללא הצפנה"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31531,12 +31603,6 @@ msgstr "נשלחה אל {words}"
 msgid "set importance to {level}"
 msgstr "קביעת החשיבות ל־{level}"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "הגיעו כמה מפתחות שונים עם הדואר של {recipients} ולא ידוע על אף אחד מהם שהוא שלהם: יש לבחור אחד בחלון (העצירה שהשליחה פותחת), לייבא את המפתח שלהם, או לשלוח ללא הצפנה"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31782,6 +31848,12 @@ msgstr "לסדרה זו אין יום לבחירה"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "שלב זה משנה הודעה הפתוחה לכתיבה: יש לסגור אותה תחילה"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "שלב זה היה קובע שוב למי שייך מפתח ציבורי, והדבר נקבע רק בפעולה ידנית בחלון"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -34137,6 +34209,18 @@ msgstr "ספק הזהויות לא יעניק את מה שהתבקש: יש לב�
 msgid "your identity provider's addresses must start with https://"
 msgstr "הכתובות של ספק הזהויות חייבות להתחיל ב-https://"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "המפתח שלך עדיין בחיפוש, כדי לשמור את הטיוטה מוצפנת: יש לשמור אותה שוב בעוד רגע"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "המפתח שלך עדיין בחיפוש: יש ללחוץ שוב על שליחה בעוד רגע"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -35036,10 +35120,10 @@ msgstr[1] "{n} הודעות בדואר יוצא דורשות טיפול"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "יובא {n} מפתח ציבורי."
-msgstr[1] "יובאו {n} מפתחות ציבוריים."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "יובא {n} מפתח ציבורי עבור {addresses}."
+msgstr[1] "יובאו {n} מפתחות ציבוריים עבור {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36423,7 +36507,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} ו־{nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36771,6 +36855,36 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "לא אושר על ידך, כי הקובץ מציין כמה כתובות או את הכתובת שלך: מפתח עבור {addresses}. הוא משמש רק כל עוד לא שמור מפתח אחר לכתובת הזאת, ואף פעם לא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "לא אושר על ידך, כי הקובץ מציין כמה כתובות או את הכתובת שלך: מפתח עבור {addresses}. הוא משמש כמו מפתח שהגיע עם הדואר: אף פעם לא במקום מפתח שייבאת או בחרת, ואף פעם לא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "עדיין לא ניתן להצפין: הגיעו כמה מפתחות עבור {names}, ויש לקבוע איזה מהם שייך להם"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "עם הדואר של הנמענים האלה הגיעו כמה מפתחות שונים, ודבר אינו מציין איזה מהם שייך להם. יש לבחור את הנכון, או לשלוח ללא הצפנה:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "הגיעו כמה מפתחות שונים עם הדואר של {recipients} ולא ידוע על אף אחד מהם שהוא שלהם: יש לבחור אחד בחלון (העצירה שהשליחה פותחת), לייבא את המפתח שלהם, או לשלוח ללא הצפנה"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "יובא {n} מפתח ציבורי."
+#~ msgstr[1] "יובאו {n} מפתחות ציבוריים."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

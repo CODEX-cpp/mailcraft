@@ -3842,8 +3842,8 @@ msgstr "Yalnızca okunabilir"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Henüz Şifrelenemiyor: {names} için birkaç anahtar geldi ve hangisinin onlara ait olduğunu siz söylüyorsunuz"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Henüz Şifrelenemiyor: {names} için hangi anahtarın onlara ait olduğunu siz söylüyorsunuz"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -5025,11 +5025,29 @@ msgstr "Koşullar"
 msgid "Confirm Servers"
 msgstr "Sunucuları Onayla"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adresi onayla"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Sunucuları onayla"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "{address} için onaylandı. Şu anda kullanılmıyor: Doğrulandı olarak işaretlediğiniz bir anahtar önce geliyor veya bu anahtarla şifrelenemiyor."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Onaylandı: anahtar {address} için kullanılıyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10351,8 +10369,8 @@ msgstr "MailCraft geldiği baytları saklamadan önce indirilmişti: Yeniden Den
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez ve bağlantıları açılamaz."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14437,6 +14455,12 @@ msgid "Not completed"
 msgstr "Tamamlanmadı"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Henüz onaylamadınız: {addresses} için bir anahtar. Siz onaylayana kadar, o adres için saklanan başka bir anahtarın yerine ya da kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14789,6 +14813,12 @@ msgstr "Planlanmış bir şey yok."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Planlanmış bir şey yok"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Bu alıcılara hangi anahtarın ait olduğunu hiçbir şey kesin olarak söylemiyor. Ait olanı seçin ya da şifrelemeden gönderin:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18723,6 +18753,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Bunun istendiğini \"confirmed\": true ile belirtin."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Bu anahtarın bu adrese ait olduğunu belirtin: bu adrese gönderilen şifreli e-postalar bu anahtarla şifrelenir ve adres sizinse kopyalarınız da öyle"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19827,12 +19863,6 @@ msgstr "Ayarlar…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Birden çok adres: noktalı virgülle (;) ayırın. Herhangi birinin eşleşmesi yeterlidir."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Bu alıcılar için gelen postayla birkaç farklı anahtar geldi ve hangisinin onlara ait olduğunu hiçbir şey söylemiyor. Ait olanı seçin ya da şifrelemeden gönderin:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26671,6 +26701,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Başka bir Google adresi eklemek için geri dönün ve yeni bir hesap kurulumu başlatın."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Şifrelenecek: kendi anahtarınız aranıyor"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28125,6 +28161,12 @@ msgstr "Tam tarih ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Tam tarih ve saat ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Bir anahtarın kime ait olduğunu yalnızca siz söylersiniz, pencereye gönderilen girdi değil"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -30210,6 +30252,18 @@ msgstr "önem düzeyi {level}"
 msgid "imported"
 msgstr "içe aktarıldı"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "{date} tarihinde içe aktarıldı"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "içe aktarıldı, adresi onaylanmadı"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -30390,6 +30444,12 @@ msgstr "bozuk"
 msgid "it is damaged, or larger than can be shown"
 msgstr "hasarlı veya gösterilebilecek boyuttan büyük"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "Şifrelenecek ve henüz Şifrelenmedi, bu yüzden hiçbir sunucuya verilmez"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30521,6 +30581,12 @@ msgstr "klasörü oluşturulamadı"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "adı, sertifika ile doğrulanabilecek bir ad değil"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names} için anahtarlar içe aktardığınız bir dosyadan geldi ve onlara ait olduklarını onaylamadınız"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31021,6 +31087,12 @@ msgstr "{folder} klasörü yok"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "bu randevuya başka kimse davet edilmedi"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients} için saklanan anahtarların hiçbirinin onlara ait olduğu bilinmiyor: pencerede birini seçin (Gönder'in açtığı durak), ya da anahtarlarını içe aktarın ya da şifresiz gönderin"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31533,12 +31605,6 @@ msgstr "{words} adresine gönderildi"
 msgid "set importance to {level}"
 msgstr "önem düzeyini {level} yap"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients} için gelen postayla birkaç farklı anahtar geldi ve hiçbirinin onlara ait olduğu bilinmiyor: pencerede birini seçin (Gönder'in açtığı durak), ya da anahtarlarını içe aktarın ya da şifresiz gönderin"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31784,6 +31850,12 @@ msgstr "bu serinin seçilecek bir günü yok"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "bu adım yazılmak üzere açık olan bir iletiyi değiştirir: önce iletiyi kapatın"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "bu adım bir genel anahtarın kime ait olduğunu yeniden söylerdi; bunu yalnızca siz, pencerede elle söylersiniz"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -34139,6 +34211,18 @@ msgstr "kimlik sağlayıcınız istenenleri vermiyor: OAuth ayarlarındaki ek ka
 msgid "your identity provider's addresses must start with https://"
 msgstr "kimlik sağlayıcınızın adresleri https:// ile başlamalıdır"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "taslağı Şifreli saklamak için kendi anahtarınız hâlâ aranıyor: birazdan yeniden kaydedin"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "kendi anahtarınız hâlâ aranıyor: birazdan Gönder'e yeniden basın"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -35038,10 +35122,10 @@ msgstr[1] "Giden Kutusu'ndaki {n} ileti ilgi bekliyor"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} ortak anahtar içe aktarıldı."
-msgstr[1] "{n} ortak anahtar içe aktarıldı."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{addresses} için {n} ortak anahtar içe aktarıldı."
+msgstr[1] "{addresses} için {n} ortak anahtar içe aktarıldı."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36425,7 +36509,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} ve {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36773,6 +36857,36 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. Yalnızca o adres için başka anahtar saklanmadığında kullanılır, kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. E-postayla gelen bir anahtar gibi kullanılır: içe aktardığınız veya seçtiğiniz bir anahtarın yerine ve kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Henüz Şifrelenemiyor: {names} için birkaç anahtar geldi ve hangisinin onlara ait olduğunu siz söylüyorsunuz"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Bu alıcılar için gelen postayla birkaç farklı anahtar geldi ve hangisinin onlara ait olduğunu hiçbir şey söylemiyor. Ait olanı seçin ya da şifrelemeden gönderin:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients} için gelen postayla birkaç farklı anahtar geldi ve hiçbirinin onlara ait olduğu bilinmiyor: pencerede birini seçin (Gönder'in açtığı durak), ya da anahtarlarını içe aktarın ya da şifresiz gönderin"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} ortak anahtar içe aktarıldı."
+#~ msgstr[1] "{n} ortak anahtar içe aktarıldı."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

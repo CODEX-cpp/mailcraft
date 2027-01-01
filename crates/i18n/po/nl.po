@@ -3747,8 +3747,8 @@ msgstr "Kan alleen worden gelezen"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Kan nog niet worden versleuteld: er kwamen meerdere sleutels voor {names}, en u geeft aan welke de hunne is"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Kan nog niet worden versleuteld: u geeft aan welke sleutel van {names} is"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -4893,11 +4893,29 @@ msgstr "Voorwaarden"
 msgid "Confirm Servers"
 msgstr "Servers bevestigen"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Adres bevestigen"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Servers bevestigen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Bevestigd voor {address}. De sleutel wordt nu niet gebruikt: een sleutel die u als geverifieerd hebt gemarkeerd gaat voor, of er kan niet mee worden versleuteld."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Bevestigd: de sleutel wordt gebruikt voor {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10046,8 +10064,8 @@ msgstr "Het is gedownload voordat MailCraft de bytes bewaarde waarmee het binnen
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Het is verzonden met een oudere versleuteling die niet kan zien of het onderweg is gewijzigd, dus de afbeeldingen worden nooit gedownload."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Het is verzonden met een oudere versleuteling die niet kan zien of het onderweg is gewijzigd, dus de afbeeldingen worden nooit gedownload en de koppelingen kunnen niet worden geopend."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14034,6 +14052,12 @@ msgid "Not completed"
 msgstr "Niet voltooid"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Nog niet door u bevestigd: een sleutel voor {addresses}. Totdat u deze bevestigt, wordt deze nooit gebruikt in plaats van een andere sleutel die voor dat adres wordt bewaard, en ook niet voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14385,6 +14409,12 @@ msgstr "Niets gepland."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Niets gepland"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Niets zegt met zekerheid welke sleutel van deze ontvangers is. Kies de juiste, of verzend zonder versleuteling:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18206,6 +18236,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Zeg dat dit wordt bedoeld met \"confirmed\": true."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Aangeven dat deze sleutel bij dit adres hoort: versleutelde e-mail naar dit adres gaat dan naar deze sleutel en, als het uw eigen adres is, ook uw kopieën"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19282,12 +19318,6 @@ msgstr "Instellingen…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Meerdere adressen: scheid ze met een puntkomma (;). Eén ervan is genoeg."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Met de post van deze ontvangers kwamen meerdere verschillende sleutels mee, en niets zegt welke de hunne is. Kies de juiste, of verzend zonder versleuteling:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26057,6 +26087,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Om een ander adres van Google toe te voegen, gaat u terug en zet u een afzonderlijk account op."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Wordt versleuteld: uw eigen sleutel wordt opgezocht"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27488,6 +27524,12 @@ msgstr "Volledige datum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Volledige datum en tijd ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Van wie een sleutel is, zegt alleen u, niet invoer die naar het venster is gestuurd"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -29553,6 +29595,18 @@ msgstr "het belang is {level}"
 msgid "imported"
 msgstr "geïmporteerd"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "geïmporteerd {date}"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "geïmporteerd, adres niet bevestigd"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -29733,6 +29787,12 @@ msgstr "het is beschadigd"
 msgid "it is damaged, or larger than can be shown"
 msgstr "het is beschadigd, of groter dan kan worden weergegeven"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "het moet worden versleuteld en is dat nog niet, dus geen enkele server krijgt het"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -29863,6 +29923,12 @@ msgstr "de map ervoor kon niet worden gemaakt"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "de naam is er geen waartegen een certificaat kan worden gecontroleerd"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "sleutels van {names} komen uit een bestand dat u hebt geïmporteerd, en u hebt niet bevestigd dat ze van hen zijn"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30363,6 +30429,12 @@ msgstr "geen map {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "er is niemand anders uitgenodigd voor deze afspraak"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "van geen van de sleutels die voor {recipients} worden bewaard is bekend dat die van hen is: kies er een in het venster (de stop die Verzenden opent), of importeer hun sleutel, of verzend onversleuteld"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -30875,12 +30947,6 @@ msgstr "verzonden aan {words}"
 msgid "set importance to {level}"
 msgstr "belang instellen op {level}"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "met de post van {recipients} kwamen meerdere verschillende sleutels mee en van geen daarvan is bekend dat die van hen is: kies er een in het venster (de stop die Verzenden opent), of importeer hun sleutel, of verzend onversleuteld"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31125,6 +31191,12 @@ msgstr "die reeks heeft geen dag om te selecteren"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "deze stap wijzigt een bericht dat open staat om te schrijven: sluit het eerst"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "die stap zou opnieuw zeggen van wie een openbare sleutel is, en dat zegt alleen u, met de hand in het venster"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -33473,6 +33545,18 @@ msgstr "uw identiteitsprovider geeft niet wat is gevraagd: controleer de extra b
 msgid "your identity provider's addresses must start with https://"
 msgstr "de adressen van uw identiteitsprovider moeten beginnen met https://"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "uw eigen sleutel wordt nog opgezocht, om het concept versleuteld te bewaren: sla het zo meteen opnieuw op"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "uw eigen sleutel wordt nog opgezocht: druk zo meteen opnieuw op Verzenden"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34369,10 +34453,10 @@ msgstr[1] "{n} berichten in Postvak UIT vragen aandacht"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} openbare sleutel is geïmporteerd."
-msgstr[1] "{n} openbare sleutels zijn geïmporteerd."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{n} openbare sleutel is geïmporteerd voor {addresses}."
+msgstr[1] "{n} openbare sleutels zijn geïmporteerd voor {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -35755,7 +35839,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} en {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36103,6 +36187,36 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Niet door u bevestigd, omdat het bestand meerdere adressen of uw eigen adres noemt: een sleutel voor {addresses}. Deze wordt alleen gebruikt zolang er voor dat adres geen andere sleutel wordt bewaard, en nooit voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Niet door u bevestigd, omdat het bestand meerdere adressen of uw eigen adres noemt: een sleutel voor {addresses}. Deze wordt gebruikt als een sleutel die met e-mail is meegekomen: nooit in plaats van een sleutel die u hebt geïmporteerd of gekozen, en nooit voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Kan nog niet worden versleuteld: er kwamen meerdere sleutels voor {names}, en u geeft aan welke de hunne is"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Met de post van deze ontvangers kwamen meerdere verschillende sleutels mee, en niets zegt welke de hunne is. Kies de juiste, of verzend zonder versleuteling:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "met de post van {recipients} kwamen meerdere verschillende sleutels mee en van geen daarvan is bekend dat die van hen is: kies er een in het venster (de stop die Verzenden opent), of importeer hun sleutel, of verzend onversleuteld"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Het is verzonden met een oudere versleuteling die niet kan zien of het onderweg is gewijzigd, dus de afbeeldingen worden nooit gedownload."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} openbare sleutel is geïmporteerd."
+#~ msgstr[1] "{n} openbare sleutels zijn geïmporteerd."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -96,6 +96,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
+- **A read receipt a sender asks for is never sent.** MailCraft answers no
+  `Disposition-Notification-To`, and tells an Exchange server, which would answer it by itself, not
+  to: `soap::envelope` (`crates/ews/src/soap.rs`) puts `SuppressReadReceipts` on every request that
+  sets the read mark or deletes an item. An Exchange server older than Exchange 2013 SP1 may not
+  understand that, and may then answer when its organisation lets it (PRIVACY.md says so).
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
   `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
@@ -302,7 +307,13 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
   Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
   account's aliases and a shared mailbox's too, and every other address an account's server says
-  it takes mail at: below) only for a failed check, since anybody can write them on a message.
+  it takes mail at: below) for a failed check and, unless the account's own server vouches that it
+  came from there (DMARC or the domain's own signature passed, or Exchange Online calls it
+  internal) or this program had a server take the same message to be sent (`Message::went_from_here`: its
+  Message-ID, its address and its very words; the Message-ID alone is known to whoever got it, and what lies
+  in Sent Items may have been filed, copied or imported there), for its links: anybody can write such an
+  address on a message. A server that writes no verdict vouches for nothing, and a missing
+  `Received` line proves nothing, so such mail is checked.
   An alias's domain is the organisation's too, unless it is a public mail provider's, so a
   colleague there isn't tagged External. Junk E-mail is checked. A message's links are gathered
   in every look its style sheets give it (a
@@ -329,7 +340,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
   domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
   mail quieter, never louder: a domain counted as inside loses the External tag, and its people
-  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the outsiders' question; an address of the owner's is checked only for a failed check and, when nothing tells
+  that it is theirs, its links. So only
   the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
   `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
   not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of
@@ -1089,6 +1101,13 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 - **Malware running as the owner.** A program with the owner's rights can read the mailbox, the
   control key and, usually, the credential store. MailCraft doesn't defend against its own user's
   account being compromised.
+- **An Encrypted message that could have been changed on the way.** S/MIME's usual encryption
+  (AES-CBC, 3DES) can't tell whether its bytes were changed, and a changed copy can be made to put
+  what the message says into a web address. So what such a message opened to fetches nothing,
+  whatever the owner says, and none of its links leads anywhere, on text or on a picture
+  (`Message::links_inert`; the bar above it says so, and where a link would have led is told as
+  plain words under the pointer). That holds for honest mail sent so too. The
+  phone opens no Encrypted message.
 - **No end-to-end encryption yet.** Messages are protected in transit (TLS) but not end to end:
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built

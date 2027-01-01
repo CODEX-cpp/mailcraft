@@ -3539,8 +3539,8 @@ msgstr "En lecture seule"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Ne peut pas encore être chiffré : plusieurs clés sont arrivées pour {names}, et c'est à vous d'indiquer laquelle est la leur"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Ne peut pas encore être chiffré : c'est à vous d'indiquer quelle clé est celle de {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -4680,11 +4680,29 @@ msgstr "Conditions"
 msgid "Confirm Servers"
 msgstr "Confirmer les serveurs"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Confirmer l'adresse"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "Confirmer les serveurs"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Confirmé pour {address}. Elle n'est pas utilisée pour l'instant : une clé que vous avez marquée comme vérifiée passe avant elle, ou elle ne permet pas de chiffrer."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Confirmé : la clé est utilisée pour {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -9906,8 +9924,8 @@ msgstr "Il a été téléchargé avant que MailCraft ne conserve les octets tels
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Il a été envoyé avec un ancien chiffrement qui ne permet pas de savoir s'il a été modifié en chemin ; ses images ne sont donc jamais téléchargées."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Il a été envoyé avec un ancien chiffrement qui ne permet pas de savoir s'il a été modifié en chemin ; ses images ne sont donc jamais téléchargées et ses liens ne peuvent pas être ouverts."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -13932,6 +13950,12 @@ msgid "Not completed"
 msgstr "Non terminée"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Pas encore confirmée par vous : une clé pour {addresses}. Tant que vous ne l'avez pas confirmée, elle n'est jamais utilisée à la place d'une autre clé conservée pour cette adresse, ni pour votre propre adresse. Si une clé est vraiment celle de cette adresse, choisissez Confirmer l'adresse à côté d'elle dans la liste des clés publiques."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14284,6 +14308,12 @@ msgstr "Rien de prévu."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Rien de prévu"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Rien n'indique avec certitude quelle clé est celle de ces destinataires. Choisissez la bonne, ou envoyez sans chiffrement :"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18161,6 +18191,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "Indiquez que c'est voulu avec \"confirmed\": true."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Indiquer que cette clé est celle de cette adresse : le courrier chiffré qui lui est envoyé utilise alors cette clé et, si l'adresse est la vôtre, vos copies aussi"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19252,12 +19288,6 @@ msgstr "Réglages…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Plusieurs adresses : séparez-les par un point-virgule (;). Une seule suffit."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Plusieurs clés différentes sont arrivées avec le courrier de ces destinataires, et rien n'indique laquelle est la leur. Choisissez la bonne, ou envoyez sans chiffrement :"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26060,6 +26090,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Pour ajouter une autre adresse Google, revenez en arrière et lancez une nouvelle configuration de compte."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Sera chiffré : votre propre clé est en cours de recherche"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -27494,6 +27530,12 @@ msgstr "Date complète ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Date complète et heure ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Vous seul dites à qui est une clé, pas une entrée envoyée à la fenêtre"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -29548,6 +29590,18 @@ msgstr "l'importance est {level}"
 msgid "imported"
 msgstr "importé"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "importée {date}"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "importée, adresse non confirmée"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -29727,6 +29781,12 @@ msgstr "il est endommagé"
 msgid "it is damaged, or larger than can be shown"
 msgstr "elle est endommagée, ou trop grande pour être affichée"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "il doit être chiffré et ne l'est pas encore, il n'est donc remis à aucun serveur"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -29857,6 +29917,12 @@ msgstr "son dossier n'a pas pu être créé"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "son nom n'est pas un nom auquel un certificat peut être comparé"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "les clés de {names} viennent d'un fichier que vous avez importé, et vous n'avez pas confirmé que ce sont les leurs"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30357,6 +30423,12 @@ msgstr "aucun dossier {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "personne d'autre n'est invité à ce rendez-vous"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "aucune des clés conservées pour {recipients} n'est connue comme la leur : choisissez-en une dans la fenêtre (l'arrêt qu'ouvre Envoyer), ou importez leur clé, ou envoyez sans chiffrement"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -30869,12 +30941,6 @@ msgstr "envoyé à {words}"
 msgid "set importance to {level}"
 msgstr "définir l'importance sur {level}"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "plusieurs clés différentes sont arrivées avec le courrier de {recipients} et aucune n'est connue comme la leur : choisissez-en une dans la fenêtre (l'arrêt qu'ouvre Envoyer), ou importez leur clé, ou envoyez sans chiffrement"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31120,6 +31186,12 @@ msgstr "cette série n'a aucun jour à sélectionner"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "cette étape modifie un message ouvert en écriture : fermez-le d'abord"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "cette étape dirait de nouveau à qui est une clé publique, ce que vous seul dites, à la main dans la fenêtre"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -33468,6 +33540,18 @@ msgstr "votre fournisseur d'identité n'accorde pas ce qui a été demandé : v�
 msgid "your identity provider's addresses must start with https://"
 msgstr "les adresses de votre fournisseur d'identité doivent commencer par https://"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "votre propre clé est encore en cours de recherche, pour garder le brouillon chiffré : enregistrez-le de nouveau dans un instant"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "votre propre clé est encore en cours de recherche : appuyez de nouveau sur Envoyer dans un instant"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34365,10 +34449,10 @@ msgstr[1] "{n} messages de la Boîte d'envoi demandent votre attention"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} clé publique a été importée."
-msgstr[1] "{n} clés publiques ont été importées."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{n} clé publique a été importée pour {addresses}."
+msgstr[1] "{n} clés publiques ont été importées pour {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -35751,7 +35835,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} et {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36096,6 +36180,36 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Non confirmée par vous, car le fichier nomme plusieurs adresses ou la vôtre : une clé pour {addresses}. Elle n'est utilisée que tant qu'aucune autre clé n'est conservée pour cette adresse, et jamais pour votre propre adresse. Si une clé est vraiment celle de cette adresse, choisissez Confirmer l'adresse à côté d'elle dans la liste des clés publiques."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Non confirmée par vous, car le fichier nomme plusieurs adresses ou la vôtre : une clé pour {addresses}. Elle est utilisée comme une clé arrivée avec le courrier : jamais à la place d'une clé que vous avez importée ou choisie, et jamais pour votre propre adresse. Si une clé est vraiment celle de cette adresse, choisissez Confirmer l'adresse à côté d'elle dans la liste des clés publiques."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Ne peut pas encore être chiffré : plusieurs clés sont arrivées pour {names}, et c'est à vous d'indiquer laquelle est la leur"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Plusieurs clés différentes sont arrivées avec le courrier de ces destinataires, et rien n'indique laquelle est la leur. Choisissez la bonne, ou envoyez sans chiffrement :"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "plusieurs clés différentes sont arrivées avec le courrier de {recipients} et aucune n'est connue comme la leur : choisissez-en une dans la fenêtre (l'arrêt qu'ouvre Envoyer), ou importez leur clé, ou envoyez sans chiffrement"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Il a été envoyé avec un ancien chiffrement qui ne permet pas de savoir s'il a été modifié en chemin ; ses images ne sont donc jamais téléchargées."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} clé publique a été importée."
+#~ msgstr[1] "{n} clés publiques ont été importées."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

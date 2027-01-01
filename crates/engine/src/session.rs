@@ -1895,6 +1895,9 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
+    /// Set by the window while a command runs that its control channel, or input that channel
+    /// injected, asked for: what only the owner may say isn't said by it.
+    pub driven: bool,
     /// A script is running commands (the CLI). A compose opened then is marked as started by an
     /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
     /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
@@ -2237,6 +2240,15 @@ pub enum ReadIn {
     Window(u64),
 }
 
+/// Why a message that is to be Encrypted isn't put on a server.
+const CLEAR_TO_BE_ENCRYPTED: &str = "it is to be Encrypted and isn't yet, so no server is given it";
+
+/// Whether `m`, loaded whole, is to be Encrypted (or is kept on this computer for that) and isn't:
+/// what a server would be given of it is its clear text.
+pub(crate) fn clear_to_be_encrypted(m: &Message) -> bool {
+    (m.encrypt == Some(true) || m.encrypt_with.is_some() || m.local_only) && !crate::cmd::encrypting::kept_encrypted(m)
+}
+
 impl Session {
     /// Message `id` was read in `place` at the width and in the theme `env`, its text part shown
     /// instead of its HTML when `as_text` (the host says so each time it shows it, and only when
@@ -2369,6 +2381,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
+            driven: false,
             scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -4307,9 +4320,14 @@ impl Session {
     /// one read, and the copy it is being moved out of may hold them
     /// ([`crate::cmd::mail::check_again::source_may_hold`]). That copy is asked for them first
     /// ([`Session::ask_for_lost_originals`]), and goes only once nothing can be lost with it:
-    /// made of its parts the copy would be taken for the message.
+    /// made of its parts the copy would be taken for the message. An error for a message to be
+    /// Encrypted that isn't yet, wherever it was moved from or queued by: this is the one way a message
+    /// of the mailbox is put on a server otherwise than by sending it or saving it as a draft.
     pub(crate) fn placeable(&self, m: &Message) -> Result<Option<Arc<Message>>, CmdError> {
         let whole = self.loaded_to_write(m.id)?;
+        if clear_to_be_encrypted(&whole) {
+            return Err(crate::cmd::fail(CLEAR_TO_BE_ENCRYPTED));
+        }
         let fell_back = m.original.is_some() && whole.original.is_none();
         Ok((!fell_back || !crate::cmd::mail::check_again::source_may_hold(&self.mailbox, m.id)).then_some(whole))
     }
@@ -6222,6 +6240,26 @@ impl Session {
             None => (true, false),
             Some(then) => (false, step.mailbox.folder(then.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Outbox)),
         }
+    }
+
+    /// Whether undoing the last step (or redoing, `redo`) would bring back the owner's word for a Public
+    /// key, which nobody else gives: say again where it came from, though its address is one it doesn't
+    /// count for today or the key is Verified too, or leave it vouched for when it isn't now, whatever of
+    /// the step does that. Worked out as the undo would, on a copy, as for [`Session::undo_takes`].
+    pub fn undo_vouches(&self, redo: bool) -> bool {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
+        let now = self.as_run_finds();
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &now, self.interface_language);
+        use mailcraft_model::public_keys::PublicKey;
+        let vouched = |mb: &Mailbox, at: &str, k: &PublicKey| k.vouched(mb.takes_mail_at(at));
+        back.public_keys.iter().any(|(at, keys)| {
+            keys.iter().any(|k| {
+                let same = |n: &&PublicKey| n.format == k.format && n.fingerprint == k.fingerprint;
+                let today = now.public_keys.of(at).iter().find(same);
+                (k.source.is_owners_word() && today.is_none_or(|n| n.source != k.source))
+                    || (vouched(&back, at, k) && !today.is_some_and(|n| vouched(&now, at, n)))
+            })
+        })
     }
 
     /// The drafts that undoing the last step (or redoing, `redo`) would take away, or put back

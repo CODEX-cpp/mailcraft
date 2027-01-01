@@ -3838,8 +3838,8 @@ msgstr "Csak olvasható"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Még nem titkosítható: {names} részére több kulcs érkezett, és Ön mondja meg, melyik az övék"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "Még nem titkosítható: Ön mondja meg, melyik kulcs az övék: {names}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -5019,11 +5019,29 @@ msgstr "Feltételek"
 msgid "Confirm Servers"
 msgstr "A kiszolgálók megerősítése"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "Cím megerősítése"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "A kiszolgálók megerősítése"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "Megerősítve ehhez: {address}. Most nem használatos: egy Ön által hitelesítettnek jelölt kulcs megelőzi, vagy nem lehet vele titkosítani."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "Megerősítve: a kulcs ehhez a címhez használatos: {address}."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -10329,8 +10347,8 @@ msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezés
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le, és a hivatkozásai nem nyithatók meg."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14411,6 +14429,12 @@ msgid "Not completed"
 msgstr "Nincs kész"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Ön még nem erősítette meg: kulcs ehhez: {addresses}. Amíg meg nem erősíti, soha nem használjuk az ehhez a címhez őrzött másik kulcs helyett, sem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
 #, fuzzy
 msgid "Not connected"
@@ -14763,6 +14787,12 @@ msgstr "Nincs semmi."
 #, fuzzy
 msgid "Nothing planned"
 msgstr "Nincs tervezett esemény"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "Semmi sem mondja meg biztosan, melyik kulcs ezeké a címzetteké. Válassza ki a megfelelőt, vagy küldje titkosítás nélkül:"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -18691,6 +18721,12 @@ msgid "Say that this is meant with \"confirmed\": true."
 msgstr "A művelet megerősítéséhez adja meg: \"confirmed\": true."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "Annak megadása, hogy ez a kulcs ezé a címé: az oda küldött titkosított levelek ekkor ehhez a kulcshoz készülnek, és ha a cím az Öné, a saját példányai is"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
@@ -19793,12 +19829,6 @@ msgstr "Beállítások…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Több cím: válassza el őket pontosvesszővel (;). Bármelyik elég."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Ezeknek a címzetteknek a leveleivel több különböző kulcs érkezett, és semmi sem mondja meg, melyik az övék. Válassza ki a megfelelőt, vagy küldje titkosítás nélkül:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26633,6 +26663,12 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Ha szeretne hozzáadni egy másik Google címet, menjen vissza és indítson el egy új fiók beállítást."
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "Titkosítva lesz: a saját kulcsának keresése folyik"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -28087,6 +28123,12 @@ msgstr "Teljes dátum ({example})"
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Teljes dátum és idő ({example})"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "Hogy kié egy kulcs, azt csak Ön mondhatja meg, az ablaknak küldött bemenet nem"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
@@ -30168,6 +30210,18 @@ msgstr "a fontosság: {level}"
 msgid "imported"
 msgstr "import"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "importálva: {date}"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "importálva, a címe nincs megerősítve"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
@@ -30348,6 +30402,12 @@ msgstr "megsérült"
 msgid "it is damaged, or larger than can be shown"
 msgstr "sérült, vagy nagyobb, mint amit kimutathatunk"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "titkosítani kell, és még nincs titkosítva, ezért egyetlen kiszolgáló sem kapja meg"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30479,6 +30539,12 @@ msgstr "a mappáját nem sikerült létrehozni"
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "A neve nem olyan, amivel egy tanúsítvány ellen lehet ellenőrizni"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names} kulcsai egy Ön által importált fájlból származnak, és Ön nem erősítette meg, hogy az övék"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30979,6 +31045,12 @@ msgstr "nincs {folder} mappa"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "Senki más nem lesz meghívva erre a találkozóra."
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "a következőkhöz tárolt kulcsok egyikéről sem tudni, hogy az övék ({recipients}): válasszon egyet az ablakban (a megállás, amelyet a Küldés nyit meg), vagy importálja a kulcsukat, vagy küldje titkosítatlanul"
 
 #. what a command says
 #: crates/engine/src/cmd/followup.rs
@@ -31491,12 +31563,6 @@ msgstr "címzett: {words}"
 msgid "set importance to {level}"
 msgstr "fontosság beállítása: {level}"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients} leveleivel több különböző kulcs érkezett, és egyikről sem tudni, hogy az övék: válasszon egyet az ablakban (a megállás, amelyet a Küldés nyit meg), vagy importálja a kulcsukat, vagy küldje titkosítatlanul"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31742,6 +31808,12 @@ msgstr "annak a sorozatnak nincs kijelölhető napja"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "ez a lépés egy írásra megnyitott üzenetet módosít: előbb zárja be"
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "ez a lépés újra megmondaná, kié egy nyilvános kulcs, amit csak Ön mondhat meg, kézzel az ablakban"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -34097,6 +34169,18 @@ msgstr "az identitásszolgáltató nem adja meg, amit kértek: ellenőrizze a to
 msgid "your identity provider's addresses must start with https://"
 msgstr "az identitásszolgáltató címeinek https://-sel kell kezdődniük"
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "a saját kulcsának keresése még folyik, hogy a piszkozat titkosítva maradjon: mentse újra egy pillanat múlva"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "a saját kulcsának keresése még folyik: nyomja meg újra a Küldés gombot egy pillanat múlva"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34996,10 +35080,10 @@ msgstr[1] "{n} postázandó üzenet figyelmet igényel"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} nyilvános kulcs importálva."
-msgstr[1] "{n} nyilvános kulcs importálva."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "{n} nyilvános kulcs importálva a következőhöz: {addresses}."
+msgstr[1] "{n} nyilvános kulcs importálva a következőkhöz: {addresses}."
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -36383,7 +36467,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} és {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36731,6 +36815,36 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Ön nem erősítette meg, mert a fájl több címet vagy az Ön saját címét nevezi meg: kulcs a következőhöz: {addresses}. Csak addig használjuk, amíg a címhez nincs más kulcs tárolva, és soha nem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Ön nem erősítette meg, mert a fájl több címet vagy az Ön saját címét nevezi meg: kulcs a következőhöz: {addresses}. Úgy használjuk, mint a levéllel érkezett kulcsokat: soha nem az Ön által importált vagy választott kulcs helyett, és soha nem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "Még nem titkosítható: {names} részére több kulcs érkezett, és Ön mondja meg, melyik az övék"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "Ezeknek a címzetteknek a leveleivel több különböző kulcs érkezett, és semmi sem mondja meg, melyik az övék. Válassza ki a megfelelőt, vagy küldje titkosítás nélkül:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients} leveleivel több különböző kulcs érkezett, és egyikről sem tudni, hogy az övék: válasszon egyet az ablakban (a megállás, amelyet a Küldés nyit meg), vagy importálja a kulcsukat, vagy küldje titkosítatlanul"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} nyilvános kulcs importálva."
+#~ msgstr[1] "{n} nyilvános kulcs importálva."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

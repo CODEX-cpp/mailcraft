@@ -944,8 +944,8 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
     match crate::cmd::encrypting::will_encrypt(s, c) {
         Will::Clear => out.write_u8(1),
         Will::ClearBecause { addresses } => (2u8, addresses).hash(&mut out),
-        Will::Encrypted { to, unverified, blind } => {
-            (3u8, to.format as u8, &to.own_address, unverified, blind).hash(&mut out);
+        Will::Encrypted { to, unverified, unconfirmed, blind } => {
+            (3u8, to.format as u8, &to.own_address, unverified, unconfirmed, blind).hash(&mut out);
             for r in &to.recipients {
                 (&r.address, &r.fingerprint, r.own).hash(&mut out);
             }
@@ -958,6 +958,7 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
             }
         }
         Will::Refused(why) => (6u8, why).hash(&mut out),
+        Will::LookingUp => out.write_u8(10),
     }
     // And the key it would be Digitally signed with, whole: the question shows its last digits
     // only, and a yes is for that key alone (#2424).

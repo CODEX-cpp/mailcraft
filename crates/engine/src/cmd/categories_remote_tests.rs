@@ -3076,7 +3076,7 @@ fn a_rule_call_or_an_undo_asked_about_for_something_else_needs_settings_too() {
     s.run("rules.remove", &json!({"id": 903})).unwrap();
     match check(&s, "edit.undo", &json!({}), &[Class::Send]) {
         Verdict::Ask(Class::Settings, text) => {
-            assert!(text.contains("puts the rules, signatures or Safe and Blocked Senders back") && text.contains("Zed"), "{text}")
+            assert!(text.contains("puts the rules, signatures, Public keys or Safe and Blocked Senders back") && text.contains("Zed"), "{text}")
         }
         other => panic!("{other:?}"),
     }
@@ -3087,7 +3087,7 @@ fn a_rule_call_or_an_undo_asked_about_for_something_else_needs_settings_too() {
     }
     assert_eq!(s.undo_reverts(false), Some(Class::Accounts));
     assert!(crate::agent::also(&s, "edit.undo", &json!({}), Class::Accounts).contains(&Class::Settings));
-    assert!(crate::agent::describe(&s, "edit.undo", &json!({})).contains("the rules, signatures or Safe and Blocked Senders"));
+    assert!(crate::agent::describe(&s, "edit.undo", &json!({})).contains("the rules, signatures, Public keys or Safe and Blocked Senders"));
     // And a change that writes to people that it puts back is said as well.
     if let Some(step) = s.history.last_mut() {
         step.mailbox.event_changes.push(mailcraft_model::remote::EventChange { account: a, send: true, ..Default::default() });
