@@ -17,6 +17,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+pub use mailcraft_print::decode::ALL_ROUNDS;
+
 use super::{gif, svg};
 
 /// Largest attached picture that is looked at, in bytes.
@@ -95,17 +97,18 @@ const ICON_KINDS: &[image::ImageFormat] =
 /// The decoder of a picture's bytes, when they are one of `kinds` and within the caps: no side over
 /// `side`, and decoding it takes no more than `room` bytes ([`mailcraft_print::decode::open`]), whatever
 /// its header says (a GIF's frame may be far larger than the screen its header names).
-fn decoder<'a>(data: &'a [u8], kinds: &[image::ImageFormat], side: u32, room: u64) -> Option<Box<dyn image::ImageDecoder + 'a>> {
+fn decoder<'a>(data: &'a [u8], kinds: &[image::ImageFormat], side: u32, room: u64, rounds: &mut u64) -> Option<Box<dyn image::ImageDecoder + 'a>> {
     if data.len() > MAX_PICTURE_BYTES {
         return None;
     }
-    mailcraft_print::decode::open(data, kinds, side.min(MAX_PICTURE_SIDE), room.min(MAX_DECODE_BYTES)).map(|(_, decoder)| decoder)
+    mailcraft_print::decode::open_counted(data, kinds, side.min(MAX_PICTURE_SIDE), room.min(MAX_DECODE_BYTES), rounds).map(|(_, decoder)| decoder)
 }
 
 /// A picture's size in pixels, from its header alone (a drawing's, from the drawing read and
 /// weighed: [`svg::probe`], which can take long on a hostile one: where the window's thread is
 /// the caller, [`Pictures`] reads a drawing apart instead). `None` for bytes that are not a
 /// picture that is decoded here, and for one over the caps.
+#[cfg(test)]
 pub fn probe(data: &[u8]) -> Option<[u32; 2]> {
     if svg::is_svg(data) {
         return svg::probe(data).map(|drawing| drawing.size);
@@ -119,11 +122,17 @@ pub fn probe_raster(data: &[u8]) -> Option<[u32; 2]> {
     probe_as(data, KINDS)
 }
 
+/// [`probe_raster`] for one of many pictures looked at in one go on the window's thread: what it takes
+/// goes off `rounds` ([`ALL_ROUNDS`]), and it is `None` when they don't suffice.
+pub fn probe_counted(data: &[u8], rounds: &mut u64) -> Option<[u32; 2]> {
+    probe_within(data, KINDS, MAX_PICTURE_SIDE, MAX_DECODE_BYTES, rounds)
+}
+
 /// Whether bytes that came from the web may be a picture, as the window can tell without reading
 /// a drawing (that is done on a thread of its own, [`Pictures`]): a raster picture is probed, a
-/// drawing is one by how it begins and within [`svg::MAX_SVG_BYTES`].
-pub fn seems_a_picture(data: &[u8]) -> bool {
-    if svg::is_svg(data) { data.len() <= svg::MAX_SVG_BYTES } else { probe_as(data, KINDS).is_some() }
+/// drawing is one by how it begins and within [`svg::MAX_SVG_BYTES`]. `rounds`: [`probe_counted`].
+pub fn seems_a_picture(data: &[u8], rounds: &mut u64) -> bool {
+    if svg::is_svg(data) { data.len() <= svg::MAX_SVG_BYTES } else { probe_counted(data, rounds).is_some() }
 }
 
 /// [`probe`], for a sender's picture: a web site's icon (ICO) too.
@@ -132,14 +141,15 @@ pub fn probe_icon(data: &[u8]) -> Option<[u32; 2]> {
 }
 
 fn probe_as(data: &[u8], kinds: &[image::ImageFormat]) -> Option<[u32; 2]> {
-    probe_within(data, kinds, MAX_PICTURE_SIDE, MAX_DECODE_BYTES)
+    probe_within(data, kinds, MAX_PICTURE_SIDE, MAX_DECODE_BYTES, &mut { ALL_ROUNDS })
 }
 
 /// [`probe_as`] with the caps of [`decoder`]: what comes before a picture's pixels (a PNG's
 /// colour profile) may be large unpacked, and is read for its size already.
-fn probe_within(data: &[u8], kinds: &[image::ImageFormat], side: u32, room: u64) -> Option<[u32; 2]> {
+fn probe_within(data: &[u8], kinds: &[image::ImageFormat], side: u32, room: u64, rounds: &mut u64) -> Option<[u32; 2]> {
     // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
-    let size = std::panic::catch_unwind(|| decoder(data, kinds, side, room).map(|d| d.dimensions())).ok().flatten()?;
+    let size =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decoder(data, kinds, side, room, rounds).map(|d| d.dimensions()))).ok().flatten()?;
     let (w, h) = size;
     let within = w >= 1 && h >= 1 && w <= MAX_PICTURE_SIDE && h <= MAX_PICTURE_SIDE && u64::from(w) * u64::from(h) <= MAX_PICTURE_PIXELS;
     within.then_some([w, h])
@@ -188,9 +198,11 @@ fn decode_as(data: &[u8], max_side: u32, max_width: u32, kinds: &[image::ImageFo
 }
 
 fn decode_within(data: &[u8], max_side: u32, max_width: u32, kinds: &[image::ImageFormat], side: u32, room: u64) -> Option<egui::ColorImage> {
-    let size = probe_within(data, kinds, side, room).filter(|[w, h]| *w <= side && *h <= side)?;
+    let size = probe_within(data, kinds, side, room, &mut { ALL_ROUNDS }).filter(|[w, h]| *w <= side && *h <= side)?;
     let decoded =
-        std::panic::catch_unwind(|| decoder(data, kinds, side, room).and_then(|d| image::DynamicImage::from_decoder(d).ok())).ok().flatten()?;
+        std::panic::catch_unwind(|| decoder(data, kinds, side, room, &mut { ALL_ROUNDS }).and_then(|d| image::DynamicImage::from_decoder(d).ok()))
+            .ok()
+            .flatten()?;
     let rgba = decoded.into_rgba8();
     let [w, h] = kept_size(size, max_side, max_width);
     let rgba = if [w, h] == [rgba.width(), rgba.height()] { rgba } else { image::imageops::thumbnail(&rgba, w, h) };
@@ -211,10 +223,11 @@ pub fn picture_rgba(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
         return None;
     }
     // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
-    let decoded =
-        std::panic::catch_unwind(|| decoder(data, KINDS, MAX_PICTURE_SIDE, MAX_DECODE_BYTES).and_then(|d| image::DynamicImage::from_decoder(d).ok()))
-            .ok()
-            .flatten()?;
+    let decoded = std::panic::catch_unwind(|| {
+        decoder(data, KINDS, MAX_PICTURE_SIDE, MAX_DECODE_BYTES, &mut { ALL_ROUNDS }).and_then(|d| image::DynamicImage::from_decoder(d).ok())
+    })
+    .ok()
+    .flatten()?;
     let rgba = decoded.into_rgba8();
     let (w, h) = (rgba.width(), rgba.height());
     let (width, height) = (usize::try_from(w).ok()?, usize::try_from(h).ok()?);
@@ -227,6 +240,8 @@ struct Entry {
     data: Arc<Vec<u8>>,
     /// Its size in pixels; `None` when it is not a picture that can be shown.
     size: Option<[u32; 2]>,
+    /// What looking at it took ([`probe_counted`]).
+    rounds: u64,
     /// What it is as a drawing, when it is an SVG one: it is drawn at the size it is shown.
     drawing: Option<svg::Drawing>,
     /// An SVG drawing that is not read yet (its read is done on a thread of its own, never on the
@@ -410,6 +425,12 @@ impl Pictures {
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Pictures>>>(egui::Id::unique("mailcraft-inline-pictures")).clone())
     }
 
+    /// What looking at one more picture may take, beside those asked for in this frame and the last:
+    /// the pictures of a message are all asked for while it is laid out.
+    pub fn rounds_left(&self, frame: u64) -> u64 {
+        ALL_ROUNDS.saturating_sub(self.entries.iter().filter(|e| e.used.saturating_add(1) >= frame).map(|e| e.rounds).sum())
+    }
+
     fn entry(&mut self, data: &Arc<Vec<u8>>, frame: u64) -> Option<&mut Entry> {
         let index = match self.entries.iter().position(|e| Arc::ptr_eq(&e.data, data)) {
             Some(index) => index,
@@ -428,11 +449,14 @@ impl Pictures {
                     // A drawing is read apart (`Pictures::begin_read`); what is decoded here is a raster
                     // picture's header.
                     let unread = svg::is_svg(data);
-                    let size = if unread { None } else { probe(data) };
+                    let left = self.rounds_left(frame);
+                    let mut rounds = left;
+                    let size = if unread { None } else { probe_counted(data, &mut rounds) };
                     let moves = size.is_some_and(|size| gif::moves(data, size));
                     self.entries.push(Entry {
                         data: data.clone(),
                         size,
+                        rounds: left - rounds,
                         drawing: None,
                         unread,
                         texture: None,

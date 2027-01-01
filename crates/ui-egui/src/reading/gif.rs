@@ -157,7 +157,7 @@ impl Player {
 
 /// Decodes the GIF from its first frame to its last, each handed to `take` until that says no.
 /// Whether to go round again: not when nobody takes them, nor when fewer than two came.
-fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> bool {
+pub(super) fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> bool {
     use image::{AnimationDecoder as _, ImageDecoder as _};
     // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
     let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
