@@ -1371,6 +1371,19 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"id": id, "response": response}))
 }
 
+/// Whether an answer takes a meeting, or a day of one, out of the calendar: a decline of one that
+/// a server keeps, or of one in a calendar here that an invitation in the mail is about. For whoever
+/// asks the owner first.
+pub(crate) fn declines_away(s: &Session, v: &Value) -> bool {
+    if p::str(v, "response").and_then(Response::parse) != Some(Response::Declined) {
+        return false;
+    }
+    if v.get("message").is_some() {
+        return invitation::is_on_calendar(s, v);
+    }
+    target(s, v).ok().and_then(|id| s.mailbox.event(id)).is_some_and(|e| kept_by(s, e).is_some())
+}
+
 fn show_as(s: &mut Session, v: &Value) -> CmdResult {
     let before = changing(s, v)?;
     let id = before.id;

@@ -305,3 +305,23 @@ fn a_mailbox_the_owner_said_yes_to_opens() {
     s.agent = Some(vec![Class::Mailbox]);
     s.run("file.new", &json!({})).unwrap();
 }
+
+/// A decline that takes the meeting out of the calendar is a deletion, as Delete's own is.
+#[test]
+fn a_decline_that_removes_the_meeting_asks_as_a_deletion() {
+    let mut w = world();
+    let calendar = w.s.mailbox.alloc_id();
+    let origin = Origin { account: w.work, ..Default::default() };
+    w.s.mailbox.calendars.push(Calendar { id: calendar, name: "Calendar".into(), origin, rights: Rights::Edit, ..Default::default() });
+    let e = w.s.mailbox.event_mut(w.event).unwrap();
+    e.calendar = calendar;
+    e.origin = Origin { account: w.work, id: "AAMkAD-meeting".into(), guest: true, ..Default::default() };
+    e.organizer = Some(Address::new("Bo", "bo@work.example"));
+    let decline = json!({"id": w.event, "response": "decline"});
+    let Verdict::Ask(Class::Delete, what) = agent::check(&w.s, "calendar.respond", &decline, &[]) else { panic!("a decline runs unasked") };
+    assert!(what.contains("Scan results") && what.contains("out of the calendar") && what.contains("without telling"), "{what}");
+    assert_eq!(agent::check(&w.s, "calendar.respond", &decline, &[Class::Delete]), Verdict::Run);
+    assert_eq!(agent::check(&w.s, "calendar.respond", &json!({"id": w.event, "response": "accept"}), &[]), Verdict::Run);
+    w.s.run("calendar.respond", &decline).unwrap();
+    assert!(w.s.mailbox.event(w.event).is_none());
+}

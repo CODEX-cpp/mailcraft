@@ -1094,6 +1094,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             let ids = taken(params);
             if ids.iter().any(|m| deletes_for_good(&s.mailbox, *m)) { Access::Owner(Class::Delete) } else { Access::Safe }
         }
+        // Declined, a meeting goes out of the calendar: a deletion, as Delete's own is (with `send`
+        // it is a send, above, whose question says the answer).
+        "calendar.respond" if crate::cmd::calendar::declines_away(s, params) => Access::Owner(Class::Delete),
         // A password handed to Send/Receive, the account's or the outgoing server's own (#1089),
         // is sent, and remembered or forgotten as the owner's: theirs to give.
         "ui.sync" if ["password", "smtpPassword"].iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null())) => Access::Owner(Class::Accounts),
@@ -3831,6 +3834,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "calendar.propose" => {
             let response = if matches!(st("response").trim(), "decline" | "declined") { "decline" } else { "tentative" };
             format!("answer {} ({response}) and propose another time to {}", event_title(s, id, params), organizer_text(s, params))
+        }
+        "calendar.respond" if p::bool(params, "send") != Some(true) => {
+            let away = if crate::cmd::calendar::declines_away(s, params) { ", which takes it out of the calendar," } else { "" };
+            format!("answer {} ({}){away} without telling its organizer", event_title(s, id, params), quoted(st("response")))
         }
         "calendar.respond" => {
             // (Through a calendar server it is for all of a series, as the window's own question says.)

@@ -1290,6 +1290,12 @@ fn proposer(s: &Session, invitation: &Invitation) -> Address {
     }
 }
 
+/// Whether the meeting that the invitation in the message `v` names is about, or the day of it, is in a
+/// calendar here.
+pub(super) fn is_on_calendar(s: &Session, v: &Value) -> bool {
+    read(s, v).is_ok_and(|invitation| !matches!(about(s, &invitation), About::Nothing))
+}
+
 /// `calendar.respond {"message": id, "response": …, "send"?: bool, "comment"?: string}`: answer
 /// the invitation a message carries.
 pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
