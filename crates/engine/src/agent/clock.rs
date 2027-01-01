@@ -79,7 +79,7 @@ pub(super) fn send_time(s: &Session, at: Timestamp) -> String {
 pub(super) fn replies_range(s: &Session, params: &Value) -> String {
     let Ok((start, end)) = crate::cmd::auto_replies::range(s, params) else {
         // (Not a time, or not an account that has them: the command refuses it.)
-        let given = |key: &str| super::clip(p::str(params, key).unwrap_or_default(), 20);
+        let given = |key: &str| super::plain(p::str(params, key).unwrap_or_default());
         return format!(" from {} to {}", given("start"), given("end"));
     };
     let said = |at: Option<Timestamp>| at.map_or_else(|| "a time not given".to_string(), |at| moment(at, 'T', &offset_of(s)));
@@ -114,7 +114,7 @@ fn of_event(s: &Session, id: &str, params: &Value) -> (Option<Zone>, Option<Zone
 pub(super) fn new_event_start(s: &Session, id: &str, params: &Value) -> Option<String> {
     let Some(text) = p::str(params, "start").filter(|text| !text.trim().is_empty()) else { return start_left_out(s, params) };
     let (zone, _, whole) = of_event(s, id, params);
-    Some(given(s, text, zone, whole).map_or_else(|| super::clip(text, 40), |(at, by)| at + &by))
+    Some(given(s, text, zone, whole).map_or_else(|| super::plain(text), |(at, by)| at + &by))
 }
 
 /// The start that a new event gets when the call gives none: by the day in view, which an agent

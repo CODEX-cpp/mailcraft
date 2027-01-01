@@ -2701,7 +2701,7 @@ fn quoted(s: &str) -> String {
 /// The subject or title of something the mailbox has and the call names by its `id`, to tell it
 /// by: the start of a long one, marked as cut.
 fn titled(s: &str) -> String {
-    in_quotes(plain(s))
+    in_quotes(clip(s, 80))
 }
 
 fn in_quotes(c: String) -> String {
@@ -4719,14 +4719,6 @@ fn whose(s: &Session, account: Id) -> String {
         Some(a) if !a.email.is_empty() => format!(" for the mail of {}", quoted(&a.email)),
         Some(a) if !a.shown_name(80).is_empty() => format!(" for the mail of {}", quoted(&a.shown_name(80))),
         None if account == 0 => " for the mail of every account".to_string(),
-        _ => String::new(),
-    }
-}
-
-fn value_text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Array(a) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; "),
         _ => String::new(),
     }
 }
