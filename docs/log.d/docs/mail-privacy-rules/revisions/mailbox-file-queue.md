@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | GHSA-fc8q-2ch4-j8xp: a yes to a file's servers sends nothing the file queued: its Outbox waits for Send Again, and its changes to events, contacts, tasks and rules for the owner's own yes, at the yes and at each later opening under a kept yes |

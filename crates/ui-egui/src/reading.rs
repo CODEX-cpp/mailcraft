@@ -326,7 +326,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 // The pane lays its header out without gaps; the words and the button need them.
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(tl!("Held:")).font(crate::theme::regular(12.0)).strong().color(t.text));
-                ui.label(egui::RichText::new(m.held.as_str()).font(crate::theme::regular(12.0)).color(t.text_dim));
+                ui.label(egui::RichText::new(crate::unconfirmed::held_reason(&m.held)).font(crate::theme::regular(12.0)).color(t.text_dim));
                 // A draft is sent with Send, from its own bar (#1747).
                 if !m.draft && ui.button(tl!("Send Again")).clicked() {
                     let _ = app.run("mail.sendAgain", serde_json::json!({"id": id}));

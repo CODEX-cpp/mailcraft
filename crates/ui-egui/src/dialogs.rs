@@ -681,6 +681,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // The changes that came with it: what goes, and to whom.
+        "sync.sendHeldChanges" => Some(app.send_held_changes_question()),
         // Every sign-in of a removed Microsoft account: what else stops.
         "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
         // Pictures that https didn't bring, by plain http: who can see it.

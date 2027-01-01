@@ -2611,6 +2611,9 @@ pub struct MailApp {
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
     /// reaches a server ([`unconfirmed`]).
     pub(crate) unconfirmed: bool,
+    /// How many changes that came with a mailbox file wait ([`unconfirmed`]), at the session's
+    /// revision they were counted at.
+    held_changes: Option<(u64, usize)>,
     /// The opening whose accounts were last looked at for an address two of them have: the
     /// mailbox the window started with is looked at too (AU3-03).
     shared_address_judged: Option<u64>,
@@ -3166,6 +3169,7 @@ impl MailApp {
             read_forgotten: Default::default(),
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
+            held_changes: None,
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,

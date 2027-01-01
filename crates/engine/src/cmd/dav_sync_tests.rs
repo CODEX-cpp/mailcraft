@@ -4443,3 +4443,28 @@ fn a_deletion_undone_that_found_nothing_there_makes_no_second_appointment() {
         assert_eq!(s.mailbox.event_changes.len(), usize::from(!still_there), "{still_there}");
     }
 }
+
+/// Changes to a calendar server's events that came with a mailbox file wait for the owner's yes,
+/// neither sent nor dropped.
+#[test]
+fn changes_that_came_with_a_mailbox_file_wait_for_the_owner() {
+    let (mut s, id, e, dir) = theirs_kept("from-file");
+    apply(&mut s, id, None, vec![read(vec![change("b.ics", "\"7\"", &event("b", 23, "b"))], false, true, "t2")]);
+    let b = s.mailbox.events.values().find(|e| e.title == "b").unwrap().id;
+    let cal = s.mailbox.event(e).unwrap().calendar;
+    s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal})).unwrap();
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.delete", &json!({"id": b})).unwrap();
+    let going = |s: &mut Session| (creates(s, id).len(), updates(s, id).len(), deletes(s, id).len());
+    assert_eq!(going(&mut s), (1, 1, 1));
+    let waiting = s.mailbox.event_changes.clone();
+    s.mailbox.hold_changes_from_file();
+    assert_eq!(going(&mut s), (0, 0, 0));
+    // A read goes by, and the owner changes one of them again: they wait still.
+    apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins, neu"})).unwrap();
+    assert_eq!((going(&mut s), s.mailbox.event_changes.len()), ((0, 0, 0), waiting.len()));
+    s.run("sync.sendHeldChanges", &json!({})).unwrap();
+    assert_eq!(going(&mut s), (1, 1, 1));
+    let _ = std::fs::remove_dir_all(dir);
+}

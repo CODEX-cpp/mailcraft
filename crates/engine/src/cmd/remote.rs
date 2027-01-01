@@ -1371,6 +1371,12 @@ fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
         .is_some_and(|calendar| !calendar.can_edit() && keeper(mailbox, &calendar.origin).is_some())
 }
 
+/// Whether a noted change came with a mailbox file and waits for the owner's say-so
+/// ([`mailcraft_model::FromFile`]): neither sent nor dropped.
+pub(super) fn from_file(mailbox: &Mailbox, change: &EventChange) -> bool {
+    mailbox.from_file.events.contains(&change.event)
+}
+
 /// The calendars of `account` that changes are held back for, because the account may no longer
 /// change them (#70), with how many each: for the window to tell the owner, by the calendar's name.
 /// (Not a calendar server's, #209, whose rights are kept as read whatever may be sent there.)
@@ -1637,7 +1643,7 @@ pub fn events_waiting(s: &Session, account: Id) -> EventsWaiting {
         .event_changes
         .iter()
         .filter(|change| change.account == account && holds(&s.mailbox, change, &here) && !lacks_rights(&s.mailbox, change))
-        .filter(|change| !about_dav(&s.mailbox, change))
+        .filter(|change| !about_dav(&s.mailbox, change) && !from_file(&s.mailbox, change))
     {
         waiting.total += 1;
         // (The end of a move waits for the copy to be seen on the server, for a while.)
@@ -1666,7 +1672,7 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         .event_changes
         .iter()
         .filter(|change| change.account == account && change.retry_at <= now && holds(mailbox, change, &here) && !lacks_rights(mailbox, change))
-        .filter(|change| !about_dav(mailbox, change))
+        .filter(|change| !about_dav(mailbox, change) && !from_file(mailbox, change))
     {
         if ops.len() >= MAX_EVENT_OPS {
             break;

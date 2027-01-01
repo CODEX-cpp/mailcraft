@@ -855,6 +855,9 @@ const NEVER: &[&str] = &[
     // The owner's own answer to whether what is changed here goes to an account's calendar and
     // contacts servers (#209): an agent never gives it, asked or not.
     "ui.davSend",
+    // Nor their yes to the changes a mailbox file had queued for its servers, some of which write
+    // to other people.
+    "sync.sendHeldChanges",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment

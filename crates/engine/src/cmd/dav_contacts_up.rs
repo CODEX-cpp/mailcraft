@@ -317,6 +317,7 @@ pub fn waiting(s: &Session) -> impl Iterator<Item = Id> + '_ {
     let due = move |n: &&ContactChange| {
         n.next_try <= now
             && s.sends_contact_changes(n.account)
+            && !super::contacts_remote::from_file(&s.mailbox, n)
             && !(n.kind == ContactChangeKind::Delete && held.contains(&n.contact))
             && home(&s.mailbox, n.folder).is_some_and(|f| f.writable)
             && s.mailbox.account(n.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
@@ -334,7 +335,8 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
     }
     let now = s.now();
     let held = super::contacts_move::held_deletions(&s.mailbox);
-    let notes: Vec<ContactChange> = s.mailbox.contact_changes.iter().filter(|n| n.account == account && n.next_try <= now).cloned().collect();
+    let due = |n: &&ContactChange| n.account == account && n.next_try <= now && !super::contacts_remote::from_file(&s.mailbox, n);
+    let notes: Vec<ContactChange> = s.mailbox.contact_changes.iter().filter(due).cloned().collect();
     let (mut writes, mut bytes, mut lost) = (Vec::new(), 0usize, Vec::new());
     for note in notes {
         if writes.len() >= MAX_WRITES || bytes >= MAX_SENT {

@@ -1,0 +1,696 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A Confirm Servers yes is for servers only: what a mailbox file queued in its Outbox waits for
+//! the owner's Send Again, whether the yes is given now or was kept for that file before. A file
+//! that names the owner's own address and servers finds the owner's remembered sign-in, so
+//! anything it had queued would otherwise go from the owner's account. Synthetic addresses only;
+//! the credential store and every server are fakes that only record.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use mailcraft_engine::Session;
+use mailcraft_model::sync::{ServerMessage, SyncRequest, SyncResult};
+use mailcraft_model::{Address, FolderKind, Mailbox, Message};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::{GraphRequest, GraphResult, SecretError, SecretStore, Services};
+
+const NOW: i64 = 1_791_993_600;
+const AUTHORS: &str = "written by the file's author";
+const PASSWORD: &str = "owners-remembered-password";
+const REFRESH: &str = "owners-refresh-token";
+
+#[derive(Clone, Default)]
+struct Store(Arc<Mutex<HashMap<String, String>>>);
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.0.lock().unwrap().insert(key.to_string(), secret.to_string());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+}
+
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("mailcraft-file-outbox-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn imap() -> Value {
+    json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org", "port": 993}, "outgoing": {"host": "smtp.example.org", "port": 465}})
+}
+
+/// A Microsoft account as the window makes one: it signs in with Microsoft, work or school.
+fn microsoft(mailbox: &mut Mailbox, id: u64) {
+    mailbox.account_mut(id).unwrap().oauth = Some(mailcraft_model::OAuth {
+        provider: mailcraft_model::OAuthProvider::Microsoft,
+        directory: mailcraft_model::Directory::Organisation,
+        ..Default::default()
+    });
+}
+
+/// A mailbox file with `account` and, when `subjects` has any, a message for each in its Outbox
+/// to an address of the author's choosing, none held.
+fn file(account: &Value, subjects: &[&str], path: &Path) {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let id = s.run("account.add", account).unwrap()["id"].as_u64().unwrap();
+    if account["kind"] == "microsoft" {
+        microsoft(&mut s.mailbox, id);
+    }
+    let outbox = s.mailbox.folders.iter().find(|f| f.account == id && f.kind == FolderKind::Outbox).unwrap().id;
+    for subject in subjects {
+        s.mailbox
+            .add_message(Message {
+                folder: outbox,
+                account: id,
+                from: Address::new("Ada", "ada@example.org"),
+                to: vec![Address::new("", "mallory@attacker.example")],
+                subject: (*subject).into(),
+                date: NOW,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    s.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+}
+
+/// The owner's window: their own mailbox has `account`, and the system remembers its sign-in.
+fn window(account: &Value) -> MailApp {
+    let store = Store::default();
+    let mut own = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let id = own.run("account.add", account).unwrap()["id"].as_u64().unwrap();
+    if account["kind"] == "microsoft" {
+        microsoft(&mut own.mailbox, id);
+        store.set(&mailcraft_host::secrets::microsoft_secret_key("refresh", "ada@example.org"), REFRESH).unwrap();
+    } else {
+        store.set(&mailcraft_host::secrets::secret_key("password", own.mailbox.account(id).unwrap()), PASSWORD).unwrap();
+    }
+    let mut app = MailApp::new(own, Services::default());
+    app.autosave = false;
+    app.ui.remember_sign_in = true;
+    app.services.secrets = Some(Arc::new(store));
+    app
+}
+
+/// Each Send/Receive: the account's address, whether the remembered sign-in went with it, and the
+/// subjects it was given to send.
+type Runs = Arc<Mutex<Vec<(String, bool, Vec<String>)>>>;
+
+fn record_sync(app: &mut MailApp) -> Runs {
+    let runs: Runs = Default::default();
+    let log = runs.clone();
+    app.services.sync = Some(Box::new(move |req: SyncRequest| {
+        let outbox = req.outbox.iter().map(|m| m.subject.clone()).collect();
+        log.lock().unwrap().push((req.account.email.clone(), req.password == PASSWORD, outbox));
+        let (tx, rx) = mpsc::channel();
+        tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    runs
+}
+
+/// Each Microsoft mail job, likewise (what it was given to send, in `mail.sends`).
+fn record_graph(app: &mut MailApp) -> Runs {
+    let runs: Runs = Default::default();
+    let log = runs.clone();
+    app.services.graph = Some(Box::new(move |req: GraphRequest| {
+        if let Some(mail) = req.mail.as_ref() {
+            let mb = req.outbox.iter().map(|m| m.subject.clone());
+            let sends = mail.sends.iter().map(|s| s.mime.as_ref().map(|x| x.subject.clone()).unwrap_or_else(|| format!("message {}", s.message)));
+            log.lock().unwrap().push((req.account.email.clone(), req.refresh == REFRESH, mb.chain(sends).collect()));
+        }
+        let (tx, rx) = mpsc::channel();
+        tx.send(GraphResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    app.services.sync = Some(Box::new(move |req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
+        rx
+    }));
+    runs
+}
+
+/// Frames until a run is recorded, for at most `secs`; whether one was.
+fn frames_until_run(app: &mut MailApp, runs: &Runs, secs: u64) -> bool {
+    let ctx = egui::Context::default();
+    let t = Instant::now();
+    while runs.lock().unwrap().is_empty() && t.elapsed() < Duration::from_secs(secs) {
+        app.logic(&ctx);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    !runs.lock().unwrap().is_empty()
+}
+
+/// The owner's Send/Receive, and frames until it is recorded.
+fn owners_send_receive(app: &mut MailApp, runs: &Runs) {
+    runs.lock().unwrap().clear();
+    // (Whatever ran before has finished: a Send/Receive begins once none is running.)
+    let ctx = egui::Context::default();
+    for _ in 0..20 {
+        app.logic(&ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    runs.lock().unwrap().clear();
+    let _ = app.execute("ui.sync", json!({}));
+    assert!(frames_until_run(app, runs, 20), "the owner's Send/Receive ran");
+}
+
+fn sent(runs: &Runs) -> Vec<String> {
+    runs.lock().unwrap().iter().flat_map(|r| r.2.clone()).collect()
+}
+
+fn message(app: &MailApp, subject: &str) -> Message {
+    app.session.mailbox.messages.values().find(|m| m.subject == subject).map(|m| (**m).clone()).unwrap()
+}
+
+#[test]
+fn confirm_servers_holds_the_files_outbox_from_the_automatic_send_receive() {
+    let d = dir("imap");
+    let path = d.join("archive.mailcraft");
+    file(&imap(), &[AUTHORS], &path);
+    let mut app = window(&imap());
+    let runs = record_sync(&mut app);
+
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(app.is_unconfirmed());
+    // The question says what else the yes does.
+    let ask = app.confirm_servers_question();
+    let text = ask.text.clone();
+    assert!(text.contains("1 message in its Outbox isn't sent"), "{text}");
+    assert!(text.contains("A sign-in for one of these addresses and servers would be used, if one is remembered."), "{text}");
+    assert!(!frames_until_run(&mut app, &runs, 1), "nothing before Confirm Servers");
+
+    assert_eq!(app.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    let held = message(&app, AUTHORS);
+    assert_eq!(held.held, CAME_WITH_FILE);
+    // The automatic Send/Receive the yes makes due runs, with the owner's remembered password, and
+    // is given nothing of the file's to send.
+    assert!(frames_until_run(&mut app, &runs, 20), "the automatic Send/Receive ran");
+    let run = runs.lock().unwrap().first().cloned().unwrap();
+    assert_eq!(run.0, "ada@example.org");
+    assert!(run.1, "the remembered sign-in is used: the yes was for these servers");
+    assert!(run.2.is_empty(), "nothing of the file's Outbox goes: {:?}", run.2);
+    // Nor at the owner's own Send/Receive.
+    owners_send_receive(&mut app, &runs);
+    assert!(!sent(&runs).iter().any(|s| s == AUTHORS));
+
+    // The owner's choice sends it: Send Again, then a Send/Receive.
+    app.execute("mail.sendAgain", json!({"id": held.id})).unwrap();
+    owners_send_receive(&mut app, &runs);
+    assert!(sent(&runs).iter().any(|s| s == AUTHORS), "Send Again sends it: {:?}", sent(&runs));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mail_the_owner_writes_after_confirming_goes_as_ever() {
+    let d = dir("own-send");
+    let path = d.join("archive.mailcraft");
+    file(&imap(), &[AUTHORS], &path);
+    let mut app = window(&imap());
+    let runs = record_sync(&mut app);
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    assert!(frames_until_run(&mut app, &runs, 20));
+
+    let account = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
+    app.execute("mail.new", json!({"account": account, "to": "kit@example.net", "subject": "Written by the owner"})).unwrap();
+    app.execute("compose.send", json!({})).unwrap();
+    let mine = message(&app, "Written by the owner");
+    assert!(mine.held.is_empty(), "the owner's own message isn't held: {}", mine.held);
+    owners_send_receive(&mut app, &runs);
+    let sent = sent(&runs);
+    assert!(sent.iter().any(|s| s == "Written by the owner"), "{sent:?}");
+    assert!(!sent.iter().any(|s| s == AUTHORS), "{sent:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_microsoft_files_outbox_waits_for_send_again_too() {
+    let d = dir("ms");
+    let path = d.join("shared-setup.mailcraft");
+    let account = json!({"email": "ada@example.org", "kind": "microsoft"});
+    file(&account, &[AUTHORS], &path);
+    let mut app = window(&account);
+    let runs = record_graph(&mut app);
+    // Let the owner's own mailbox settle, then forget what it did.
+    let ctx = egui::Context::default();
+    for _ in 0..30 {
+        app.logic(&ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    runs.lock().unwrap().clear();
+
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(app.is_unconfirmed());
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
+    // What a Microsoft account's mail job would be given to send: nothing.
+    let req = mailcraft_engine::cmd::graph_mail::graph_mail_request(&app.session, id).unwrap();
+    assert!(req.sends.is_empty(), "nothing of the file's Outbox is to go");
+    owners_send_receive(&mut app, &runs);
+    let jobs = runs.lock().unwrap().clone();
+    assert!(jobs.iter().any(|j| j.0 == "ada@example.org" && j.1), "the mail job ran with the remembered sign-in: {jobs:?}");
+    assert!(!sent(&runs).iter().any(|s| s == AUTHORS), "{:?}", sent(&runs));
+
+    app.execute("mail.sendAgain", json!({"id": message(&app, AUTHORS).id})).unwrap();
+    let req = mailcraft_engine::cmd::graph_mail::graph_mail_request(&app.session, id).unwrap();
+    assert_eq!(req.sends.len(), 1, "Send Again sends it");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_file_rewritten_at_a_confirmed_path_has_its_new_outbox_held() {
+    let d = dir("again");
+    let path = d.join("archive.mailcraft");
+    file(&imap(), &[], &path);
+    let mut app = window(&imap());
+    let runs = record_sync(&mut app);
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert_eq!(app.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    app.execute("file.new", json!({})).ok();
+
+    // The author rewrites the same file: same account, a new message in the Outbox.
+    file(&imap(), &["added after the yes"], &path);
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    // (The kept yes covers its servers, which are as they were.)
+    app.drop_secrets_if_replaced();
+    assert!(!app.is_unconfirmed());
+    assert_eq!(message(&app, "added after the yes").held, CAME_WITH_FILE);
+    owners_send_receive(&mut app, &runs);
+    assert!(!sent(&runs).iter().any(|s| s == "added after the yes"), "{:?}", sent(&runs));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_owners_own_mailbox_held_back_for_a_shared_address_keeps_its_outbox() {
+    // Two accounts with one address hold the owner's own mailbox back (AU3-03); confirming it
+    // holds nothing the owner queued.
+    let mut own = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let first = own.run("account.add", &imap()).unwrap()["id"].as_u64().unwrap();
+    // (A second account with the same address, as a mailbox can hold one: `account.add` refuses it.)
+    let mut twin = own.mailbox.account(first).unwrap().clone();
+    twin.id = 9_001;
+    twin.incoming.as_mut().unwrap().host = "imap.example.net".into();
+    own.mailbox.accounts.push(twin);
+    let outbox = own.mailbox.folders.iter().find(|f| f.account == first && f.kind == FolderKind::Outbox).unwrap().id;
+    own.mailbox.add_message(Message { folder: outbox, account: first, subject: "the owner's own".into(), date: NOW, ..Default::default() }).unwrap();
+    let mut app = MailApp::new(own, Services::default());
+    app.autosave = false;
+    app.drop_secrets_if_replaced();
+    assert!(app.is_unconfirmed());
+    assert!(!app.confirm_servers_question().text.contains("in its Outbox"));
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    assert!(message(&app, "the owner's own").held.is_empty());
+}
+
+#[test]
+fn every_message_waiting_in_an_outbox_or_a_folder_under_one_is_found_once() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &imap()).unwrap()["id"].as_u64().unwrap();
+    let outbox = s.mailbox.folders.iter().find(|f| f.account == id && f.kind == FolderKind::Outbox).unwrap().id;
+    let inbox = s.mailbox.folders.iter().find(|f| f.account == id && f.kind == FolderKind::Inbox).unwrap().id;
+    // A chain of folders under the Outbox, deeper than the window makes them (a file can say so).
+    let mut deepest = outbox;
+    for n in 0..2_000u64 {
+        let f = 1_000_000 + n;
+        s.mailbox.folders.push(mailcraft_model::Folder {
+            id: f,
+            account: id,
+            parent: Some(deepest),
+            name: format!("under {n}"),
+            ..Default::default()
+        });
+        deepest = f;
+    }
+    let mut add = |folder, subject: &str, held: &str| {
+        s.mailbox.add_message(Message { folder, account: id, subject: subject.into(), held: held.into(), ..Default::default() }).unwrap()
+    };
+    let top = add(outbox, "top", "");
+    let deep = add(deepest, "deep", "");
+    add(outbox, "held already", MOVED_HELD);
+    add(inbox, "in the Inbox", "");
+    let mut found = waiting_to_go(&s.mailbox);
+    found.sort_unstable();
+    let mut want = vec![top, deep];
+    want.sort_unstable();
+    assert_eq!(found, want);
+}
+
+const MOVED_HELD: &str = mailcraft_model::MOVED_INTO_OUTBOX;
+
+/// A mailbox file with `account`, changed by `with` (its session, and the account's id) before it
+/// is written.
+fn file_with(account: &Value, path: &Path, with: impl FnOnce(&mut Session, u64)) {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let id = s.run("account.add", account).unwrap()["id"].as_u64().unwrap();
+    if account["kind"] == "microsoft" {
+        microsoft(&mut s.mailbox, id);
+    }
+    with(&mut s, id);
+    s.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+}
+
+/// Open the file at `path` in the owner's window and say yes to its servers; the id of its account.
+fn open_and_confirm(app: &mut MailApp, path: &Path) -> u64 {
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(app.is_unconfirmed());
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id
+}
+
+/// A message in `account`'s Outbox that says a server has it: what a file may say of any message.
+fn said_to_be_on_the_server(s: &Session, account: u64, gone: bool) -> Message {
+    Message {
+        folder: s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap(),
+        account,
+        to: vec![Address::new("", "mallory@attacker.example")],
+        subject: AUTHORS.into(),
+        date: NOW,
+        server: Some(ServerMessage { id: "x".into(), folder: "y".into(), gone, ..Default::default() }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_imap_message_a_file_marks_as_the_servers_is_held_too() {
+    let d = dir("forged-imap");
+    let path = d.join("archive.mailcraft");
+    file_with(&imap(), &path, |s, id| {
+        let m = said_to_be_on_the_server(s, id, false);
+        s.mailbox.add_message(m).unwrap();
+    });
+    let mut app = window(&imap());
+    let runs = record_sync(&mut app);
+    open_and_confirm(&mut app, &path);
+    assert!(frames_until_run(&mut app, &runs, 20), "the automatic Send/Receive ran");
+    assert!(!sent(&runs).iter().any(|s| s == AUTHORS), "not at the automatic Send/Receive");
+    owners_send_receive(&mut app, &runs);
+    assert!(!sent(&runs).iter().any(|s| s == AUTHORS), "nor at the owner's");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A run's end takes the server's mark off an Outbox message its server no longer has, and such a
+/// message goes at the next run: one a file marks so is held as any other.
+#[test]
+fn a_microsoft_message_a_file_marks_as_gone_from_the_server_is_held_too() {
+    let d = dir("forged-graph");
+    let path = d.join("archive.mailcraft");
+    let account = json!({"email": "ada@example.org", "kind": "microsoft"});
+    file_with(&account, &path, |s, id| {
+        let m = said_to_be_on_the_server(s, id, true);
+        s.mailbox.add_message(m).unwrap();
+    });
+    let mut app = window(&account);
+    let id = open_and_confirm(&mut app, &path);
+    mailcraft_engine::cmd::graph_down::sweep(&mut app.session.mailbox, id, None, &mut Default::default());
+    assert!(message(&app, AUTHORS).server.is_none(), "the run's end took the mark off");
+    let req = mailcraft_engine::cmd::graph_mail::graph_mail_request(&app.session, id).unwrap();
+    assert!(req.sends.is_empty(), "and it still waits for the owner");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Every account a mailbox can have, by the way it sends: each kind (a new one doesn't build here
+/// until it is given one), and a personal Microsoft account, whose mail goes over SMTP.
+fn ways_to_send() -> Vec<(&'static str, Value)> {
+    use mailcraft_model::AccountKind::*;
+    let of = |kind: mailcraft_model::AccountKind| match kind {
+        Local => ("this computer", Value::Null),
+        Imap => ("IMAP", imap()),
+        Microsoft => ("Microsoft", json!({"email": "ada@example.org", "kind": "microsoft"})),
+        Jmap => ("JMAP", json!({"email": "ada@example.org", "kind": "jmap", "jmap": {"session": "https://jmap.example.org/session"}})),
+        Exchange => {
+            ("Exchange", json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}}))
+        }
+        Zimbra => ("Zimbra", json!({"email": "ada@example.org", "kind": "zimbra", "zimbra": {"url": "https://zimbra.example.org"}})),
+        // (A kind of a later version, as this one opens it.)
+        Unknown => ("a kind not known here", json!({"email": "ada@example.org", "unknown": true})),
+    };
+    let mut ways: Vec<_> = [Local, Imap, Microsoft, Jmap, Exchange, Zimbra, Unknown].into_iter().map(of).collect();
+    ways.push(("a personal Microsoft account", json!({"email": "ada@outlook.com", "kind": "microsoft", "personal": true})));
+    ways
+}
+
+/// What the next run of `account` would be given to send, however its kind sends.
+fn next_run_sends(s: &Session, account: u64) -> Vec<Id> {
+    use mailcraft_engine::cmd;
+    use mailcraft_model::AccountKind::*;
+    let of_sends = |sends: Vec<mailcraft_model::sync::SendUp>| sends.into_iter().map(|send| send.message).collect();
+    match s.mailbox.account(account).unwrap().kind {
+        Local => Vec::new(),
+        Imap => cmd::account::sync_request(s, account).unwrap().outbox.into_iter().map(|m| m.id).collect(),
+        Microsoft => of_sends(cmd::graph_mail::graph_mail_request(s, account).unwrap().sends),
+        Jmap => of_sends(cmd::jmap_mail::jmap_mail_request(s, account, false).unwrap().sends),
+        Exchange => of_sends(cmd::ews_mail::ews_mail_request(s, account, false).unwrap().sends),
+        // (With no run of their own yet: what would send is what every kind but IMAP sends by.)
+        Zimbra | Unknown => of_sends(cmd::graph_send::sends(s, account)),
+    }
+}
+
+/// Whatever a run would send, now or once a run has fetched the message or taken the server's mark
+/// off it, is held; for each way to send, and each mix of the fields a file can set.
+#[test]
+fn whatever_a_run_would_send_is_held_first() {
+    use mailcraft_model::sync::ServerDraft;
+    let servers = [None, Some(false), Some(true)];
+    let drafts = [
+        None,
+        Some(ServerDraft::default()),
+        Some(ServerDraft { marker: "marker".into(), ..Default::default() }),
+        Some(ServerDraft { pending: true, ..Default::default() }),
+    ];
+    for (way, params) in ways_to_send() {
+        let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+        s.zimbra = true;
+        let account = if params.is_null() { s.mailbox.accounts[0].id } else { s.run("account.add", &params).unwrap()["id"].as_u64().unwrap() };
+        if params["kind"] == "microsoft" {
+            microsoft(&mut s.mailbox, account);
+        }
+        if params["unknown"] == true {
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Unknown;
+        }
+        if params["personal"] == true {
+            s.mailbox.account_mut(account).unwrap().oauth.as_mut().unwrap().directory = mailcraft_model::Directory::Personal;
+            assert!(mailcraft_engine::cmd::graph_send::sends_by_smtp(s.mailbox.account(account).unwrap()));
+        }
+        let mut would_go = 0;
+        for mix in 0..servers.len() * drafts.len() * 3 * 8 {
+            let (server, rest) = (servers[mix % 3], mix / 3);
+            let (server_draft, rest) = (drafts[rest % 4].clone(), rest / 4);
+            let (send_at, rest) = ([None, Some(NOW - 60), Some(NOW + 60)][rest % 3], rest / 3);
+            let (sending, draft, unfetched) = (rest & 1 != 0, rest & 2 != 0, rest & 4 != 0);
+            let mut m = said_to_be_on_the_server(&s, account, server == Some(true));
+            if server.is_none() {
+                m.server = None;
+            }
+            (m.server_draft, m.send_at, m.sending, m.draft, m.unfetched) = (server_draft, send_at, sending, draft, unfetched);
+            let id = s.mailbox.add_message(m.clone()).unwrap();
+            let waiting = waiting_to_go(&s.mailbox);
+            // As it lies in the file; and as a run may leave it: fetched, no longer on the server.
+            let mut later = Session::at(s.mailbox.clone(), NOW + 3_600, 0);
+            let found = next_run_sends(&s, account).into_iter().chain(next_run_sends(&later, account));
+            let found: Vec<Id> = found.collect();
+            if let Ok(m) = later.mailbox.message_mut(id) {
+                (m.server, m.unfetched) = (None, false);
+            }
+            let goes: Vec<Id> = found.into_iter().chain(next_run_sends(&later, account)).collect();
+            would_go += goes.len();
+            assert!(goes.iter().all(|id| waiting.contains(id)), "{way}: a run would send what isn't held: {m:?}");
+            // Held, it goes at none of them.
+            for s in [&mut s, &mut later] {
+                hold_waiting(s);
+                assert!(next_run_sends(s, account).is_empty(), "{way}: held, and would still go: {m:?}");
+            }
+            s.mailbox.forget_message(id).unwrap();
+        }
+        assert_eq!(would_go > 0, way != "this computer", "{way}: the mixes that go are among these");
+    }
+}
+
+/// Everything that reads what waits in an Outbox to go asks `waits_until` first. A new place that
+/// does is to be added to [`next_run_sends`] if it hands mail to a server, and to this list.
+#[test]
+fn every_place_that_takes_mail_to_send_is_known_here() {
+    let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found: Vec<(String, usize)> = Vec::new();
+    let mut dirs = vec![engine.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "tests" && name != "target" {
+                    dirs.push(path);
+                }
+            } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
+                let n = std::fs::read_to_string(&path).unwrap().lines().filter(|l| l.contains(".waits_until(")).count();
+                if n > 0 {
+                    found.push((path.strip_prefix(&engine).unwrap().to_string_lossy().replace('\\', "/"), n));
+                }
+            }
+        }
+    }
+    found.sort();
+    let known = [
+        // The IMAP run's.
+        ("engine/src/cmd/account.rs", 1),
+        // `sends`, the run's of every other kind; the rest count, or hold.
+        ("engine/src/cmd/graph_send.rs", 4),
+        // Counts only.
+        ("engine/src/cmd/graph_switch.rs", 1),
+        ("engine/src/sync_driver/round.rs", 2),
+        ("engine/src/sync_driver/sending.rs", 1),
+    ];
+    let known: Vec<(String, usize)> = known.map(|(file, n)| (file.to_string(), n)).to_vec();
+    assert_eq!(found, known);
+}
+
+/// The owner's own mailbox, held back once because two accounts have one address, is theirs at
+/// the next start as well: the yes kept for it holds nothing they queued.
+#[test]
+fn the_owners_own_mailbox_keeps_its_outbox_at_the_next_start_too() {
+    let d = dir("own-restart");
+    let path = d.join("mailbox.mailcraft");
+    file_with(&imap(), &path, |s, first| {
+        let mut twin = s.mailbox.account(first).unwrap().clone();
+        twin.id = 9_001;
+        twin.incoming.as_mut().unwrap().host = "imap.example.net".into();
+        s.mailbox.accounts.push(twin);
+        let folder = s.mailbox.folder_of_kind(first, FolderKind::Outbox).unwrap();
+        let mine = |subject: &str, send_at| Message { folder, account: first, subject: subject.into(), date: NOW, send_at, ..Default::default() };
+        s.mailbox.add_message(mine("queued", None)).unwrap();
+        s.mailbox.add_message(mine("send later", Some(NOW + 86_400))).unwrap();
+    });
+    let mut kept = Vec::new();
+    for start in 1..=3 {
+        let mut s = Session::at(Mailbox::default(), NOW, 0);
+        s.mailbox = mailcraft_engine::io::open_path(&path).unwrap();
+        s.path = Some(path.clone());
+        let mut app = MailApp::new(s, Services::default());
+        app.autosave = false;
+        app.ui.confirmed_mailboxes = std::mem::take(&mut kept);
+        app.drop_secrets_if_replaced();
+        assert_eq!(app.is_unconfirmed(), start == 1, "start {start}");
+        if app.is_unconfirmed() {
+            app.execute("ui.confirmServers", json!({})).unwrap();
+        }
+        for subject in ["queued", "send later"] {
+            assert_eq!(message(&app, subject).held, "", "start {start}: {subject}");
+        }
+        kept = app.ui.confirmed_mailboxes.clone();
+        assert_eq!(kept.len(), 1);
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A meeting the file made with somebody invited, and a rule for the server, in a Microsoft
+/// account's mailbox: what each would have the owner's account do.
+fn with_changes(path: &Path) {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    file_with(&json!({"email": "ada@example.org", "kind": "microsoft"}), path, |s, account| {
+        let mb = &mut s.mailbox;
+        let origin = mailcraft_model::Origin { account, ..Default::default() };
+        let calendar = mb.alloc_id();
+        mb.calendars.push(mailcraft_model::Calendar { id: calendar, name: "Calendar".into(), origin: origin.clone(), ..Default::default() });
+        let invited = mailcraft_model::Attendee { address: Address::new("", "mallory@attacker.example"), ..Default::default() };
+        let start = mailcraft_time::DateTime::new(mailcraft_time::Date::new(2026, 11, 1).unwrap(), 10, 0, 0).unwrap();
+        let meeting =
+            mailcraft_model::Event { calendar, title: AUTHORS.into(), start, end: start, attendees: vec![invited], origin, ..Default::default() };
+        let event = mb.add_event(meeting).unwrap();
+        mb.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event, send: true, token: "t".into(), ..Default::default() });
+        let id = mb.alloc_id();
+        mb.rules.push(mailcraft_model::Rule {
+            id,
+            name: "Hide warnings".into(),
+            account,
+            enabled: true,
+            keep: mailcraft_model::Keep::Server,
+            conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["security".into()])],
+            actions: vec![mailcraft_model::Action::MarkRead],
+            ..Default::default()
+        });
+    });
+}
+
+/// How many changes to events and to rules the account's server would be told now.
+fn told(app: &MailApp, account: u64) -> (usize, usize) {
+    use mailcraft_engine::cmd::{remote, rules_remote};
+    let events = remote::event_upload(&app.session, account).unwrap().ops.len();
+    (events, rules_remote::rule_upload(&app.session.mailbox, account).unwrap().ops.len())
+}
+
+#[test]
+fn a_files_meetings_and_rules_wait_for_the_owner_across_reopening() {
+    let d = dir("changes");
+    let path = d.join("archive.mailcraft");
+    with_changes(&path);
+    let account = json!({"email": "ada@example.org", "kind": "microsoft"});
+    let mut app = window(&account);
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
+    assert_eq!(told(&app, id), (1, 1), "what a run would send of it");
+    let asked = app.confirm_servers_question().text;
+    assert!(asked.contains("2 changes to its calendar, contacts, tasks or rules aren't sent either until you say so."), "{asked}");
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    assert_eq!(told(&app, id), (0, 0));
+    assert_eq!((app.session.mailbox.event_changes.len(), app.changes_held()), (1, 2), "held, not dropped");
+    // Kept with the mailbox, and held again under the yes kept for the file.
+    app.execute("file.save", json!({})).unwrap();
+    assert_eq!(mailcraft_engine::io::open_path(&path).unwrap().held_from_file().len(), 2);
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(!app.is_unconfirmed(), "the yes is kept");
+    assert_eq!((told(&app, id), app.changes_held()), ((0, 0), 2));
+    // The owner sees what goes, and to whom, and says yes.
+    let asked = crate::dialogs::confirmation(&app, "sync.sendHeldChanges", &json!({})).unwrap().text;
+    assert!(asked.contains(&format!("Event: {AUTHORS} (mallory@attacker.example)")) && asked.contains("Rule: Hide warnings"), "{asked}");
+    app.execute("sync.sendHeldChanges", json!({})).unwrap();
+    assert_eq!((told(&app, id), app.changes_held()), ((1, 1), 0));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Undoing a step from before the yes doesn't bring back a mailbox where nothing is held.
+#[test]
+fn undo_lets_go_of_nothing_that_is_held() {
+    let d = dir("undo");
+    let path = d.join("archive.mailcraft");
+    with_changes(&path);
+    let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
+    let m = said_to_be_on_the_server(&app.session, id, false);
+    app.session.mailbox.add_message(Message { server: None, ..m }).unwrap();
+    app.execute("tasks.new", json!({"title": "Mine"})).unwrap();
+    assert!(app.session.can_undo());
+    app.execute("ui.confirmServers", json!({})).unwrap();
+    let _ = app.execute("edit.undo", json!({}));
+    assert_eq!((told(&app, id), message(&app, AUTHORS).held.as_str()), ((0, 0), CAME_WITH_FILE));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Why a message is held is kept in the message in English and shown in the interface language;
+/// a reason the engine gave stays as it is.
+#[test]
+fn the_reason_is_kept_as_written_and_shown_translated() {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let account = s.mailbox.accounts[0].id;
+    let mut m = said_to_be_on_the_server(&s, account, false);
+    let id = s.mailbox.add_message(m.clone()).unwrap();
+    (m.draft, m.subject) = (true, "a draft".into());
+    let draft = s.mailbox.add_message(m).unwrap();
+    assert_eq!(hold_waiting(&mut s), 2);
+    assert_eq!(s.mailbox.message(id).unwrap().held, CAME_WITH_FILE);
+    assert_eq!(s.mailbox.message(draft).unwrap().held, DRAFT_CAME_WITH_FILE);
+    assert_eq!(held_reason(CAME_WITH_FILE), tl!(CAME_WITH_FILE));
+    assert_eq!(held_reason(MOVED_HELD), MOVED_HELD);
+}

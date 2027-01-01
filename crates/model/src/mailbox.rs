@@ -1935,6 +1935,10 @@ pub struct Mailbox {
     /// oldest first ([`crate::RuleGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub rule_gone: Vec<crate::RuleGone>,
+    /// The events, contacts, to-dos and rules whose waiting changes came with a mailbox file: no
+    /// server is told of them until the owner says so ([`crate::FromFile`]).
+    #[serde(skip_serializing_if = "crate::FromFile::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub from_file: crate::FromFile,
     /// The lists of a Microsoft account's To Do that are shared with other people (#461): what an
     /// agent changes in them, they see.
     #[serde(
@@ -2165,6 +2169,7 @@ impl Default for Mailbox {
             dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
+            from_file: crate::FromFile::default(),
             shared_task_lists: BTreeMap::new(),
             local_tasks: crate::LocalTasks::Unasked,
             task_place: None,
@@ -5624,7 +5629,7 @@ impl Mailbox {
     pub fn remove_task(&mut self, id: Id) -> Result<(), ModelError> {
         let task = self.tasks.remove(&id).ok_or(not_found("task", id))?;
         if task.origin.is_remote() && !task.origin.id.is_empty() && self.task_gone.len() < crate::task::MAX_TASK_GONE {
-            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone() });
+            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone(), held: false });
         }
         Ok(())
     }
