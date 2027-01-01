@@ -623,7 +623,7 @@ pub(crate) fn secure_expecting<'a>(
     {
         match shake(again, host, config, deadline, io, abort, mismatch) {
             Ok(stream) => return Ok(stream),
-            Err(Stopped::Handshake(e, answered)) if older_encryption_failure(&e) && !aborted(abort) => {
+            Err(Stopped::Handshake(e, _)) if older_encryption_failure(&e) && !aborted(abort) => {
                 if system_tls::offers_only_older(&address, host, verifier, deadline, io) {
                     return Err(NetError::OlderEncryption { host: host.to_string() });
                 }
