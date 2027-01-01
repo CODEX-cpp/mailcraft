@@ -203,7 +203,7 @@ impl MailApp {
             // (Under a name that is still the account's the store would give the other's back.)
             if !undone || another && !renamed("refresh") {
                 let mut kinds = vec!["password", "refresh"];
-                kinds.extend((!undone).then_some("smtp"));
+                kinds.extend((!undone && !Self::outgoing_sign_in_stays(was, now)).then_some("smtp"));
                 kinds.extend((!undone && renamed(OAUTH_CLIENT)).then_some(OAUTH_CLIENT));
                 self.forget_secrets(was, &kinds, false);
             }
@@ -218,6 +218,16 @@ impl MailApp {
             }
             self.outgoing_passwords.remove(&was.id);
         }
+    }
+
+    /// Whether the outgoing server has a sign-in of its own, and the same one at the same server as
+    /// before: its password is none of what changed.
+    fn outgoing_sign_in_stays(was: &Account, now: &Account) -> bool {
+        was.outgoing_own_sign_in
+            && now.outgoing_own_sign_in
+            && was.outgoing == now.outgoing
+            && was.email.trim().eq_ignore_ascii_case(now.email.trim())
+            && was.outgoing_login().trim() == now.outgoing_login().trim()
     }
 
     /// Everything kept in memory for the mailbox that was open is forgotten: another took its place,
@@ -242,6 +252,9 @@ impl MailApp {
         let mut whose: HashSet<Id> = self.session.mailbox.accounts.iter().filter(with_it).map(|a| a.id).collect();
         whose.insert(before.id);
         self.forget_kept(&Whose::SignIns(&whose));
+        if !self.session.mailbox.account(before.id).is_some_and(|now| Self::outgoing_sign_in_stays(before, now)) {
+            self.outgoing_passwords.remove(&before.id);
+        }
         // The automatic replies as the old sign-in's mailbox has them, and a change that waits to
         // go to it; and other people's times as it may see them.
         let waited = whose
@@ -544,7 +557,8 @@ impl MailApp {
         // Kept for an account: each says what a changed sign-in does to it; with an account that is gone
         // it always goes.
         passwords.retain(|id, _| !gone(id, Forgotten));
-        outgoing_passwords.retain(|id, _| !gone(id, Forgotten));
+        // (The outgoing server may have a sign-in of its own: `forget_changed_sign_in` says whether it changed.)
+        outgoing_passwords.retain(|id, _| !gone(id, Kept));
         tokens.retain(|id, _| !gone(id, Forgotten));
         graph_tokens.retain(|id, _| !gone(id, Forgotten));
         shared_calendar_tokens.retain(|id, _| !gone(id, Forgotten));

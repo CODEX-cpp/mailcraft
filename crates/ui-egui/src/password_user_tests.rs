@@ -275,6 +275,38 @@ fn an_old_entry_two_accounts_could_have_made_is_neithers() {
 }
 
 #[test]
+fn only_what_a_change_touches_is_forgotten() {
+    // Another user at the incoming server: the outgoing one's own sign-in is as it was.
+    let (mut a, _, store, id) = signed_in(true);
+    a.execute("account.edit", json!({"id": id, "username": "grace"})).unwrap();
+    assert!(!a.passwords.contains_key(&id) && store.holds(OF_ADA) == 0);
+    assert_eq!((a.outgoing_passwords.get(&id).map(|p| p.to_string()).as_deref(), store.holds("of-the-relay")), (Some("of-the-relay"), 1));
+    a.execute("edit.undo", json!({})).unwrap();
+    assert!(a.outgoing_passwords.contains_key(&id) && store.holds("of-the-relay") == 1, "nor by its undo");
+    // Another user at the outgoing one: that password alone.
+    let (mut a, _, store, id) = signed_in(true);
+    a.execute("account.edit", json!({"id": id, "outgoingUsername": "other"})).unwrap();
+    assert!(!a.outgoing_passwords.contains_key(&id) && store.holds("of-the-relay") == 0);
+    assert!(a.passwords.contains_key(&id) && store.holds(OF_ADA) == 1);
+    // Another outgoing server: both, as the account's password is kept for its two servers.
+    let (mut a, _, store, id) = signed_in(true);
+    a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.other.example", "port": 465}})).unwrap();
+    assert!(a.passwords.is_empty() && a.outgoing_passwords.is_empty() && store.kept.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_case_of_an_address_is_no_other_user_and_that_of_a_name_is() {
+    for (first, then, stays) in [("team@mail.example", "Team@Mail.example", true), ("ada", "Ada", false)] {
+        let (mut a, _, store, id) = signed_in(false);
+        a.execute("account.edit", json!({"id": id, "username": first})).unwrap();
+        a.adopt_password(id, "of-the-first".into());
+        a.remember("password", id, "of-the-first");
+        a.execute("account.edit", json!({"id": id, "username": then})).unwrap();
+        assert_eq!((a.passwords.contains_key(&id), store.holds("of-the-first")), (stays, usize::from(stays)), "{then}");
+    }
+}
+
+#[test]
 fn a_files_confirmation_is_for_the_user_its_servers_are_given_too() {
     let of = |username: &str| {
         let mut account = account(false);
