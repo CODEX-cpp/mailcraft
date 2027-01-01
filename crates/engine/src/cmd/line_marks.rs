@@ -10,7 +10,7 @@
 //! marks alone becomes what it says now. A path (`C:\reports`) stays, and nothing is guessed. An
 //! event whose document isn't kept is asked for again; a contact without its card is anyway
 //! ([`super::dav_contacts`]). Of a subscribed calendar nothing is kept: its file is asked for once
-//! more, whatever its server says of it having changed ([`super::calendar_subscribed`]).
+//! more, whatever its server says of it having changed ([`mailcraft_ical::READER`]).
 //!
 //! **No change of the owner's.** The mailbox's items are put right in place: nothing is noted for a
 //! server. Where a change waits to be sent, the server's copy it was made on is put right with it, so

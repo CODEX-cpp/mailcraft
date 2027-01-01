@@ -42,10 +42,6 @@ const MAX_CATEGORIES: usize = 50;
 const HEAD: usize = 64 * 1024;
 /// Most events and to-dos `mailcraft_ical` reads from one file.
 const READER_LIMIT: usize = 20_000;
-/// What a subscription's file was read by. One ahead of the reader of a server's documents since a
-/// line break written as `\r\n` in characters is read as one (#3439): those are put right from
-/// the documents kept ([`super::line_marks`]), and no file of a subscription is.
-const READER: u32 = mailcraft_ical::READER + 1;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -203,7 +199,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .take(MAX_SUBSCRIBED)
         .map(|(id, sub)| {
             // (What an earlier version of the reader made of the file is read again, changed or not.)
-            let marks = if sub.reader < READER { Default::default() } else { (sub.etag.clone(), sub.last_modified.clone()) };
+            let marks = if sub.reader < mailcraft_ical::READER { Default::default() } else { (sub.etag.clone(), sub.last_modified.clone()) };
             SubscriptionAsk { calendar: id, host: sub.host.clone(), etag: marks.0, last_modified: marks.1 }
         })
         .collect();
@@ -415,7 +411,7 @@ fn replace(s: &mut Session, id: Id, text: &str, etag: &str, last_modified: &str,
         if let Some(subscription) = calendar.subscription.as_mut() {
             subscription.etag = subscription::clean_validator(etag);
             subscription.last_modified = subscription::clean_validator(last_modified);
-            subscription.reader = READER;
+            subscription.reader = mailcraft_ical::READER;
             (subscription.checked, subscription.failure, subscription.asked) = (now, String::new(), false);
             (subscription.events, subscription.capped) = (kept, capped);
         }

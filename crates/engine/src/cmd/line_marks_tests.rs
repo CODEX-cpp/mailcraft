@@ -290,20 +290,22 @@ fn an_event_without_its_document_is_asked_for_again_and_a_contact_without_its_ca
 }
 
 /// A change made before the update goes up after it, also when the server's own version changed
-/// meanwhile: no server's events are read anew for this, which would take from the change the ETag
-/// it goes with. One that waits for its ETag is given it by the server's version it was made on.
+/// meanwhile, where the events aren't read anew. Where they are (an older reader, whose next run
+/// takes every ETag off: [`mailcraft_ical::READER`]) and for a change that waits for its ETag, the
+/// server's version it was made on gives it one.
 #[test]
 fn a_change_that_waits_is_never_given_up_for_marks() {
-    for (name, etag) in [("tagged", "\"1\""), ("bare", "")] {
+    for (name, reader) in [("tagged", mailcraft_ical::READER), ("bare", mailcraft_ical::READER), ("older", 1)] {
+        let etag = if name == "tagged" { "\"1\"" } else { "" };
         let mut d = desk(name);
         let e = d.event();
         d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
-        if etag.is_empty() {
+        if name == "bare" {
             d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
             d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
             crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
         }
-        d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().reader = 1;
+        d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().reader = reader;
         d.open();
         let base = |d: &Desk| d.s.mailbox.event_changes[0].base.clone().unwrap();
         // A run that brings nothing new.
