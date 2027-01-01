@@ -6,7 +6,7 @@
 //! is from public descriptions of it, not checked on a real message. Synthetic mail only.
 use proptest::prelude::*;
 
-use crate::body_parts::{MAX_SEARCHED, Pieces, is_exchange_name};
+use crate::body_parts::{MAX_LAID_OUT, MAX_SEARCHED, Pieces, is_exchange_name};
 use crate::{Attachment, Message, parse};
 
 const DOCX: &str = "Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name=\"plan.docx\"\nContent-Disposition: attachment; filename=\"plan.docx\"\nContent-Transfer-Encoding: base64\n\nUEsDBA==";
@@ -481,4 +481,35 @@ proptest! {
             prop_assert!(pane.contains(word) || !m.body.text.contains(word), "{} in {:?}, not in {:?}", word, m.body.text, pane);
         }
     }
+}
+
+/// A part is laid out once for each look its `@media` gives it, so many small ones, or a few large
+/// ones, could take minutes: what is laid out is counted, and a part past it is a file, unread.
+#[test]
+fn laying_out_many_parts_with_looks_of_their_own_is_bounded() {
+    let sheet: String = (3..20).map(|w| format!("@media(max-width:{w}00px){{.w{w}{{color:red}}}}")).collect();
+    for (count, words) in [(900, 1), (12, 300_000)] {
+        let part = |i: usize| format!("<style>{sheet}</style><p class=z>part{i}. {}</p>", "word ".repeat(words));
+        for is_named in [false, true] {
+            let mut pieces = Pieces::default();
+            for i in 0..count {
+                pieces.add(part(i), true, is_named, (0, Attachment::default()));
+            }
+            let (_, all) = pieces.join();
+            assert!(pieces.laid_out > 0 && pieces.laid_out <= MAX_LAID_OUT, "{count}: {}", pieces.laid_out);
+            // Nothing is lost: each is in the body or a file.
+            let shown = all.unwrap().matches("<p class=z>").count();
+            let listed = pieces.with_listed(Vec::new()).len();
+            assert!(shown < count && shown + listed >= count, "{count}, named {is_named}: {shown} {listed}");
+        }
+    }
+}
+
+/// A part too long for the body is a file, and the short one after it is still shown.
+#[test]
+fn a_short_part_after_one_too_long_is_shown() {
+    let long = named("text/html", "ATT00001.htm", "attachment", &"word ".repeat(450_000));
+    let m = read(&multi("mixed", "b", &[&html("First."), &long, &html("Last.")]));
+    assert!(shown(&m).ends_with("Last.") && shown(&m).starts_with("First."));
+    assert_eq!(names(&m), ["ATT00001.htm"]);
 }

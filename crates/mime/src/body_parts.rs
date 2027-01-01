@@ -16,6 +16,10 @@ use crate::Attachment;
 /// there.
 pub(crate) const MAX_SEARCHED: usize = 16 * html::MAX_INPUT;
 
+/// The most bytes of HTML laid out, for one message, to tell what its parts show and hide, each as
+/// often as it is laid out ([`work`]). A part there is no room left to read is listed as a file.
+pub(crate) const MAX_LAID_OUT: usize = 8 * html::MAX_INPUT;
+
 /// One text part, or one version of a `multipart/alternative`.
 struct Piece {
     /// Its plain text. Empty beside HTML when the text of a piece before it says the same.
@@ -45,6 +49,8 @@ pub(crate) struct Pieces {
     listed: Vec<(Place, Attachment)>,
     /// How many bytes were read so far to look for parts in another text (at most [`MAX_SEARCHED`]).
     pub(crate) searched: usize,
+    /// How many bytes were laid out so far (at most [`MAX_LAID_OUT`]).
+    pub(crate) laid_out: usize,
 }
 
 /// Whether `name` is one that Exchange gives a text part that came without a name, for a part of
@@ -90,7 +96,7 @@ impl Pieces {
     pub fn add(&mut self, text: String, is_html: bool, named: bool, (before, file): (usize, Attachment)) {
         // Exchange makes parts of nothing but an empty line too. (Only one that shows nothing,
         // hides no words and has no picture is left out.)
-        if named && if is_html { shows_nothing(&text) } else { text.trim().is_empty() } {
+        if named && if is_html { self.may_lay_out(&text) && shows_nothing(&text) } else { text.trim().is_empty() } {
             return;
         }
         let (text, html) = if is_html { (None, Some(text)) } else { (Some(text), None) };
@@ -167,6 +173,16 @@ impl Pieces {
         end.and_then(|end| text.get(end..))
     }
 
+    /// Whether there is room left to lay `html` out, which is then taken.
+    fn may_lay_out(&mut self, html: &str) -> bool {
+        let after = self.laid_out.saturating_add(work(html));
+        if after > MAX_LAID_OUT {
+            return false;
+        }
+        self.laid_out = after;
+        true
+    }
+
     fn list_named(&mut self, version: Vec<Piece>) {
         self.listed.extend(version.into_iter().filter(|p| p.named).map(|p| p.file));
     }
@@ -214,10 +230,17 @@ impl Pieces {
             // the pane reads of a body, whose pictures aren't counted with its text.)
             let size = all.len().saturating_add(gap.len()).saturating_add(part.len());
             let is_later = !seen.is_empty();
-            let fits = !is_later || !(cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES);
+            let too_long = is_later && (cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES);
+            // (The first is the body, whatever it takes.)
+            let fits = !too_long && (self.may_lay_out(&part) || !is_later);
+            // (One that doesn't fit takes no room from a shorter one after it.)
             let read = fits.then(|| html::measured(&part)).filter(|(_, length)| {
-                later = later.saturating_add(if is_later { *length } else { 0 });
-                later <= html::MAX_INPUT
+                let with = later.saturating_add(if is_later { *length } else { 0 });
+                let fits = with <= html::MAX_INPUT;
+                if fits {
+                    later = with;
+                }
+                fits
             });
             let Some((blocks, length)) = read else {
                 self.listed.push(piece.file);
@@ -378,6 +401,19 @@ fn append(mut all: String, text: &str) -> String {
 fn in_word(text: &str, at: usize) -> bool {
     let of_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
     text.split_at_checked(at).is_some_and(|(before, after)| of_word(before.chars().next_back()) && of_word(after.chars().next()))
+}
+
+/// What it costs to read what `html` shows and hides, in bytes laid out: it is laid out once for what
+/// it shows and once for each look its `@media` may give it ([`html::text_and_hidden`]), and one
+/// with a style sheet costs as much as 8 KB do, however short it is. (No more than the pane reads
+/// counts: what is past that is pictures written into it, which cost next to nothing.)
+fn work(html: &str) -> usize {
+    let length = html.len().min(html::MAX_INPUT);
+    if !html.as_bytes().windows(6).any(|tag| tag.eq_ignore_ascii_case(b"<style")) {
+        return length.saturating_mul(2);
+    }
+    let looks = if html::media_lists(html).is_empty() { 1 } else { html::MAX_MEDIA_ENVS };
+    length.max(8 * 1024).saturating_mul(looks.saturating_add(1))
 }
 
 /// Whether the HTML `text` shows nothing: no words, hidden ones among them, and no picture. (Not
