@@ -196,6 +196,8 @@ mod junk_tests;
 mod keyboard_selection_tests;
 pub mod keys;
 #[cfg(test)]
+mod keys_scope_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod leave_compose_tests;

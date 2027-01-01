@@ -404,6 +404,8 @@ pub mod security;
 #[path = "../../engine/src/private_keys_fixtures_tests.rs"]
 mod security_fixtures_tests;
 #[cfg(test)]
+mod security_import_scope_tests;
+#[cfg(test)]
 mod security_tests;
 mod send_later;
 mod send_receive;

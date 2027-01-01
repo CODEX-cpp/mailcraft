@@ -75,7 +75,8 @@ fn openpgp_keys_are_imported_never_verified_and_removed() {
     let alice = s.mailbox.public_keys.of("alice@example.org");
     assert_eq!(alice.len(), 1);
     assert!(!alice[0].verified);
-    assert_eq!(alice[0].source, KeySource::Imported);
+    // (A file naming two people is its own word for each, not the owner's.)
+    assert_eq!(alice[0].source, KeySource::Unconfirmed);
     // The owner's word in the window marks it, and a second import keeps the mark.
     assert!(s.set_key_verified("alice@example.org", ALICE_FPR, true).unwrap());
     import(&mut s, ALICE_ASC.as_bytes()).unwrap();

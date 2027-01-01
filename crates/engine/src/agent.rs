@@ -1038,6 +1038,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
+        // Which key the owner's own copies are Encrypted to is theirs to say, each time.
+        "keys.import" if crate::cmd::keys::makes_own_key(s, params) => return Access::Asked(Class::Settings),
         _ => {}
     }
     if base != Access::Safe {
@@ -3310,19 +3312,21 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some(found) if !found.is_empty() => {
                     let named: Vec<String> = found
                         .iter()
-                        .map(|(address, format, fingerprint)| {
-                            let fp = crate::digital_signature::fingerprint_digits(fingerprint);
+                        .map(|k| {
+                            let fp = crate::digital_signature::fingerprint_digits(&k.fingerprint);
                             let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
-                            format!("{} ({format} key …{tail})", quoted(&clip(address, 80)))
+                            // (Every address, whole, and whether the key is trusted for it: the yes
+                            // has later mail to it Encrypted to that key.)
+                            format!("\u{201c}{}\u{201d} ({} key …{tail}, {})", plain(&k.address), k.format, k.trust())
                         })
                         .collect();
-                    format!(" ({})", some(&named, 3))
+                    format!(" ({})", named.join("; "))
                 }
                 Some(_) => " (none of its keys is for an address)".to_string(),
                 None => String::new(),
             };
             format!(
-                "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified)"
+                "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified), and mail to an address is Encrypted to a key trusted for it before any other"
             )
         }
         "keys.remove" => {

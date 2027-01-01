@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | `keys.import` is the owner's word only for the address given, or the one address the whole file names when it isn't the owner's own; any other key is kept as `unconfirmed` (`keys.list`'s `source`), each imported entry says `confirmed`, and the owner's question says it of every key and address; one that makes a key the owner's own is asked about every time |

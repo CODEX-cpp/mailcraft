@@ -33,8 +33,14 @@ const MAX_FINGERPRINT: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// Imported by the owner from a file (`keys.import`).
+    /// Imported by the owner from a file (`keys.import`), for the one address the file names (never
+    /// the owner's own) or the one the owner gave: the owner's word that it is that address's key.
     Imported,
+    /// From a file the owner imported that names several addresses, in one key or in many, or the
+    /// owner's own, with none given: the file's word for each, never the owner's, so trusted as one
+    /// that arrived with mail is (never over a key the owner vouched for, never for one of the owner's
+    /// own addresses for encrypting, and said not to be checked by the owner).
+    Unconfirmed,
     /// One of several keys that arrived for an address, which the owner said to use (#30 part 7):
     /// by their word in the window, never a command's.
     Chosen,
@@ -47,11 +53,12 @@ pub enum KeySource {
 }
 
 impl KeySource {
-    /// Its name for an agent and a script: `collected`, `imported`, or `chosen`.
+    /// Its name for an agent and a script: `collected`, `imported`, `unconfirmed`, or `chosen`.
     pub fn as_str(self) -> &'static str {
         match self {
             KeySource::Collected => "collected",
             KeySource::Imported => "imported",
+            KeySource::Unconfirmed => "unconfirmed",
             KeySource::Chosen => "chosen",
         }
     }
@@ -170,7 +177,8 @@ impl PublicKeys {
     /// Keep `key` for `address`. A key kept already (by format and fingerprint) is seen again:
     /// its bytes become those given when they differ (an OpenPGP key's newer copy, which the
     /// caller has merged with the kept one so that a revocation is never lost: the bytes given
-    /// stand), an imported one stays imported and becomes so when `key` is, and whether the
+    /// stand), an imported one stays imported and becomes so when `key` is, one from a file the
+    /// owner didn't confirm is a collected one once it came with mail, and whether the
     /// owner marked it Verified stays as it was. A new key is never Verified, whatever `key`
     /// says. A key chosen for the address and format is one among the others again once another
     /// of that format is imported (#2422). Whether anything changed. A key too large, of no
@@ -200,8 +208,9 @@ impl PublicKeys {
                 kept.not_after = key.not_after;
             }
             kept.seen = kept.seen.max(key.seen);
-            if key.source == KeySource::Imported {
-                kept.source = KeySource::Imported;
+            // (Come with that address's own mail, a key from a file is as good as any that did.)
+            if key.source == KeySource::Imported || (key.source == KeySource::Collected && kept.source == KeySource::Unconfirmed) {
+                kept.source = key.source;
             }
         } else {
             keys.push(key);
