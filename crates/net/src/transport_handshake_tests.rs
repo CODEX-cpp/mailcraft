@@ -89,3 +89,20 @@ fn an_address_under_the_networks_own_nat64_prefix_is_judged_by_the_ipv4_one_it_c
     assert!(allowed(vec![public], false, Reach::Public, || panic!("asked")).is_ok());
     assert!(allowed(vec![under([10, 0, 0, 1])], false, Reach::Any, || panic!("asked")).is_ok());
 }
+
+/// A resolver that never answers about the network's prefixes holds the connection up no longer than
+/// the time it has, and then only IPv4 is used.
+#[test]
+fn asking_for_the_nat64_prefixes_ends_with_the_time_there_is() {
+    let found = || vec!["192.0.0.170:0".parse::<SocketAddr>().unwrap()];
+    assert_eq!(nat64_answer(Duration::from_secs(60), found), found());
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    let started = Instant::now();
+    let silent = move || {
+        let _ = held.recv_timeout(Duration::from_secs(30));
+        found()
+    };
+    assert!(nat64_answer(Duration::from_millis(50), silent).is_empty());
+    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+    drop(hold);
+}

@@ -374,7 +374,7 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
 
 /// Run `work` on a thread of its own and wait `patience` for it; `None` when it took longer
 /// (the thread is left to finish by itself); `None` at once too when `cancel` is given meanwhile.
-fn within<T: Send + 'static>(patience: Duration, cancel: &Cancel, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+pub(crate) fn within<T: Send + 'static>(patience: Duration, cancel: &Cancel, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new().name("picture lookup".into()).spawn(move || {
         let _ = tx.send(work());
@@ -385,10 +385,14 @@ fn within<T: Send + 'static>(patience: Duration, cancel: &Cancel, work: impl FnO
 
 /// The system's answer to "where is `host`". The system takes its own time over a name whose
 /// servers don't answer, so it is asked on a thread that can be left behind.
-pub(crate) fn system_lookup(host: &str, port: u16, patience: Duration, cancel: &Cancel) -> Vec<SocketAddr> {
+fn system_lookup(host: &str, port: u16, patience: Duration, cancel: &Cancel) -> Vec<SocketAddr> {
     let host = host.to_string();
-    let look = move || (host.as_str(), port).to_socket_addrs().map(|found| found.take(MAX_LOOKED_UP).collect::<Vec<_>>()).unwrap_or_default();
-    within(patience, cancel, look).unwrap_or_default()
+    within(patience, cancel, move || system_addresses(&host, port)).unwrap_or_default()
+}
+
+/// The addresses the system has for `host`, however long it takes.
+pub(crate) fn system_addresses(host: &str, port: u16) -> Vec<SocketAddr> {
+    (host, port).to_socket_addrs().map(|found| found.take(MAX_LOOKED_UP).collect()).unwrap_or_default()
 }
 
 fn problem(text: &str) -> PictureError {
