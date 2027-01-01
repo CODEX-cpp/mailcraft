@@ -1910,18 +1910,12 @@ fn already_open(why: single_instance::Why) {
         single_instance::Why::Silent => {
             "MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again."
         }
-        single_instance::Why::Older => {
-            "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again."
-        }
+        single_instance::Why::Older => "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again.",
         single_instance::Why::NotOurs => {
             "MailCraft already has this mailbox open. What you opened wasn't handed to it, because others can write to the file that says how to reach it. Open it from the MailCraft window, or keep the mailbox in a folder and on a drive where files can be yours alone."
         }
     };
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("MailCraft")
-        .set_description(what)
-        .show();
+    let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("MailCraft").set_description(what).show();
 }
 
 fn main() -> eframe::Result {
