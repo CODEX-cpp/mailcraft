@@ -205,3 +205,198 @@ fn the_fact_survives_save_and_load_and_an_older_file_has_none() {
     let plain = Message { held: "held".into(), ..Default::default() };
     assert!(!serde_json::to_string(&plain).unwrap().contains("heldUnsent"), "omitted when false");
 }
+
+/// What is in the account's folders that could be sent, or sent again: `(in the Outbox, in Drafts)`.
+fn left_to_send(s: &Session, a: Id) -> (Vec<Id>, Vec<Id>) {
+    let of = |kind| s.mailbox.folder_of_kind(a, kind).map(|f| s.mailbox.messages_in(f).map(|m| m.id).collect()).unwrap_or_default();
+    (of(FolderKind::Outbox), of(FolderKind::Drafts))
+}
+
+/// Undo neither hides a message that may have gone nor makes a draft of it, which would be sent
+/// again with nothing said; and Redo doesn't let it go.
+#[test]
+fn undo_and_redo_leave_a_message_that_may_have_gone_where_it_is() {
+    for (saved, edited) in [(false, false), (true, false), (false, true)] {
+        let (mut s, a) = imap();
+        // (Adding the account is a step too, and undoing that takes its mail along.)
+        s.history.clear();
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        if saved {
+            s.run("compose.saveDraft", &json!({})).unwrap();
+        }
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        if edited {
+            s.run("mail.setSendTime", &json!({"id": id, "at": s.now() + 900})).unwrap();
+        }
+        apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+        let held = s.mailbox.message(id).unwrap().clone();
+        for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+            let _ = s.run(command, &json!({}));
+            let m = s.mailbox.message(id).map(|m| (m.folder, m.held.clone(), m.draft));
+            assert_eq!(m, Some((held.folder, held.held.clone(), held.draft)), "{command}, saved: {saved}, edited: {edited}");
+            assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}, saved: {saved}, edited: {edited}");
+            assert!(to_send(&s, a).is_empty(), "{command}: held as before");
+        }
+    }
+}
+
+/// The same for the accounts that send in other ways.
+#[test]
+fn undo_leaves_a_message_that_may_have_gone_whichever_server_it_was_for() {
+    for kind in [json!({"kind": "microsoft"}), json!({"kind": "exchange", "ews": {"url": "https://mail.example/EWS/Exchange.asmx"}})] {
+        let mut s = Session::empty();
+        let mut account = kind.clone();
+        account["email"] = json!("ada@mail.example");
+        let a = s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
+        s.history.clear();
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
+        for command in ["edit.undo", "edit.redo"] {
+            let _ = s.run(command, &json!({}));
+            assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}, {kind}");
+            assert!(!s.mailbox.message(id).unwrap().held.is_empty(), "{command}, {kind}");
+        }
+    }
+}
+
+/// Nor does the draft come back while the message is on its way.
+#[test]
+fn undo_gives_no_draft_back_of_a_message_being_sent() {
+    let (mut s, a) = imap();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, a, &[id]));
+    let _ = s.run("edit.undo", &json!({}));
+    assert_eq!(left_to_send(&s, a), (vec![id], vec![]));
+    assert!(s.mailbox.message(id).unwrap().sending);
+}
+
+/// Everything that says a message may have gone is known by its beginning, a refusal isn't.
+#[test]
+fn a_message_that_may_have_gone_is_known_by_what_it_is_held_with() {
+    use crate::cmd::graph_send::{MAY_HAVE_GONE, MAY_HAVE_GONE_BLIND, MAY_HAVE_GONE_JMAP, held_as_perhaps_gone};
+    let held = |why: &str| Message { held: why.into(), ..Default::default() };
+    for why in [MAY_HAVE_GONE, MAY_HAVE_GONE_BLIND, MAY_HAVE_GONE_JMAP] {
+        assert!(held_as_perhaps_gone(&held(why)), "{why}");
+    }
+    assert!(!held_as_perhaps_gone(&held("")));
+    assert!(!held_as_perhaps_gone(&held("It wasn't sent: 550 mailbox unavailable. Change it, or send it again.")));
+    let some_went = Message { blind_sent: vec!["bo@example.org".into()], ..held("It wasn't sent: 550 mailbox unavailable.") };
+    assert!(held_as_perhaps_gone(&some_went));
+}
+
+/// A message the server refused went nowhere: undoing its send still gives the draft back.
+#[test]
+fn undo_still_gives_back_the_draft_of_a_refused_message() {
+    let (mut s, a) = imap();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    apply(&mut s, SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() });
+    assert_eq!(left_to_send(&s, a), (vec![id], vec![]));
+    s.run("edit.undo", &json!({})).unwrap();
+    let (outbox, drafts) = left_to_send(&s, a);
+    assert!(outbox.is_empty() && drafts.len() == 1, "{outbox:?} {drafts:?}");
+}
+
+/// What the owner does with a held message is undone as ever.
+#[test]
+fn undo_still_works_on_what_is_done_with_a_held_message() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let outbox = s.mailbox.message(id).unwrap().folder;
+    s.run("mail.flag", &json!({"id": id})).unwrap();
+    let flagged = s.mailbox.message(id).unwrap().flag;
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_ne!(s.mailbox.message(id).unwrap().flag, flagged, "the flag is undone");
+    s.run("mail.delete", &json!({"id": id})).unwrap();
+    assert_ne!(s.mailbox.message(id).map(|m| m.folder), Some(outbox));
+    s.run("edit.undo", &json!({})).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.folder == outbox && !m.held.is_empty(), "back, and held");
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_ne!(s.mailbox.message(id).map(|m| m.folder), Some(outbox), "deleted again");
+}
+
+/// Another draft, deleted before, comes back when its deletion is undone, whatever the send left.
+#[test]
+fn undo_gives_back_a_draft_that_another_step_deleted() {
+    for doubtful in [true, false] {
+        let (mut s, a) = imap();
+        s.run("mail.new", &json!({"to": "bo@lumen.example", "subject": "Other", "account": a})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+        s.run("compose.close", &json!({})).unwrap();
+        let other = left_to_send(&s, a).1;
+        assert_eq!(other.len(), 1);
+        s.history.clear();
+        s.run("mail.deletePermanently", &json!({"ids": other})).unwrap();
+        assert!(left_to_send(&s, a).1.is_empty());
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        s.run("compose.saveDraft", &json!({})).unwrap();
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        if doubtful {
+            apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+        } else {
+            assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, a, &[id]));
+        }
+        let steps = s.history.len();
+        assert!(steps >= 2, "{steps}");
+        for _ in 0..steps {
+            s.run("edit.undo", &json!({})).unwrap();
+        }
+        assert_eq!(left_to_send(&s, a), (vec![id], other.clone()), "undone, doubtful: {doubtful}");
+        for _ in 0..steps {
+            s.run("edit.redo", &json!({})).unwrap();
+        }
+        assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "redone, doubtful: {doubtful}");
+    }
+}
+
+/// A held message deleted for good goes again when that is redone.
+#[test]
+fn redo_deletes_a_message_that_may_have_gone_again() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    s.history.clear();
+    s.run("mail.deletePermanently", &json!({"ids": [id]})).unwrap();
+    assert!(s.mailbox.message(id).is_none());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+    s.run("edit.redo", &json!({})).unwrap();
+    assert!(s.mailbox.message(id).is_none());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(crate::cmd::graph_send::held_as_perhaps_gone(s.mailbox.message(id).unwrap()));
+}
+
+/// Refused, sent again, and then the answer was lost: Undo doesn't say again that it wasn't sent.
+#[test]
+fn undo_doesnt_call_a_message_refused_that_may_have_gone_since() {
+    refused_then_lost(&[]);
+    // Also when a Bcc recipient had their own copy before the refusal, and none since.
+    refused_then_lost(&["ada@lumen.example"]);
+}
+
+fn refused_then_lost(had: &[&str]) {
+    let (mut s, a) = imap();
+    s.history.clear();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let had: Vec<String> = had.iter().map(|who| who.to_string()).collect();
+    assert_eq!(crate::cmd::graph_send::note_blind_sent(&mut s.mailbox, a, id, &had), !had.is_empty());
+    apply(&mut s, SyncResult { account: a, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() });
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    assert!(s.mailbox.message(id).unwrap().held.is_empty());
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let held = s.mailbox.message(id).unwrap().held.clone();
+    for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+        let _ = s.run(command, &json!({}));
+        assert_eq!(s.mailbox.message(id).map(|m| m.held.clone()), Some(held.clone()), "{command}");
+        assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}");
+    }
+}
