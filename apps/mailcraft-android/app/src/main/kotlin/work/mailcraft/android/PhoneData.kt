@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 package work.mailcraft.android
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentName
@@ -22,6 +21,9 @@ import kotlinx.coroutines.withContext
  * app keeps and leaves is the owner's choices of how it looks and behaves, which name nobody.
  */
 internal enum class PhoneTrace {
+    /** The credential store's files, one the core no longer knows by name too. */
+    SignIns,
+
     /** Every notification that shows, new mail's and reminders', with the buttons on them. */
     Notifications,
 
@@ -75,24 +77,16 @@ internal class PhoneStores(
     private val notices: NoticeStore,
     private val reminders: ReminderScheduler,
     private val pending: PendingSignIn,
-    private val windows: AppWindows,
     private val screens: () -> Unit,
-    private val front: () -> Activity?,
-    /** Takes the files of the credential store away whole; true when none is left. */
-    private val signIns: () -> Boolean,
+    /** Ends the windows from before the removal ([AppWindows]). */
+    private val windows: () -> Unit,
     /** Where files are taken away: never the main thread. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    /**
-     * The core's part of a removal is over; whether all of the app's is gone too. The sign-ins' files go
-     * whole only when the core let go of them by name ([coreDone]): else it tries again with its list.
-     */
-    suspend fun removed(coreDone: Boolean): Boolean {
-        val signInsGone = !coreDone || withContext(io) { runCatching { signIns() }.getOrDefault(false) }
-        return PhoneData(::forget).forgetAll() && signInsGone
-    }
+    suspend fun forgetAll(): Boolean = PhoneData(::forget).forgetAll()
 
     private suspend fun forget(trace: PhoneTrace): Boolean = when (trace) {
+        PhoneTrace.SignIns -> withContext(io) { emptyDirectory(signInsFolder(context)) }
         PhoneTrace.Notifications -> {
             NotificationManagerCompat.from(context).cancelAll()
             true
@@ -116,9 +110,8 @@ internal class PhoneStores(
             true
         }
         PhoneTrace.Windows -> {
-            val counted = withContext(io) { Removals(context).count() }
-            windows.startOver(front())
-            counted
+            windows()
+            true
         }
     }
 }
@@ -127,29 +120,6 @@ internal class PhoneStores(
 internal fun emptyDirectory(dir: File): Boolean {
     dir.listFiles().orEmpty().forEach(::clearDirectory)
     return dir.listFiles().isNullOrEmpty()
-}
-
-/**
- * How often the data on this phone was removed: a number and nothing else. A window that the system
- * brings back with what was saved of it before a removal is opened as new instead ([current]).
- */
-internal class Removals(context: Context) {
-    private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    val current: Int get() = runCatching { prefs.getInt(COUNT, 0) }.getOrDefault(0)
-
-    /** One more removal; true when it is on disk. */
-    // (The KTX `edit {}` gives no answer, and this one is needed.)
-    @SuppressLint("UseKtx")
-    fun count(): Boolean = prefs.edit().putInt(COUNT, current + 1).commit()
-
-    companion object {
-        private const val FILE = "removals"
-        private const val COUNT = "count"
-
-        /** Where a window keeps the count it was saved at. */
-        const val SAVED_AT = "work.mailcraft.android.removals"
-    }
 }
 
 /** The app's windows that are alive, and starting over with a new one when the data was removed. */
@@ -169,6 +139,25 @@ internal class AppWindows(private val app: Context) {
     fun startAt(): NavState =
         (if (removed) NavState().openPage(SettingsPage.RemoveData) else NavState()).also { removed = false }
 
+    /** The data on the phone is being removed from before this start: the first window shows that page. */
+    fun finishing() {
+        removed = true
+    }
+
+    /**
+     * Ends the windows of before this start, which are only pictures in Recents now. Those alive, or
+     * being made, are this start's: nothing saved of an older one is brought back into them.
+     */
+    fun endOld() {
+        val here = live.map { it.taskId }.toSet()
+        tasks().filter { (_, info) -> endsAtStart(info.taskId, info.isRunning, here) }
+            .forEach { (task, _) -> task.finishAndRemoveTask() }
+    }
+
+    // (A task that went meanwhile has no number any more, and nothing to take away.)
+    private fun tasks() = app.getSystemService(ActivityManager::class.java)?.appTasks.orEmpty()
+        .mapNotNull { task -> runCatching { task to task.taskInfo }.getOrNull() }
+
     /**
      * Ends every window, and its place in Recents with the picture the system keeps of it, and opens a
      * new one where the owner is ([front]; with none in front, the next start opens it).
@@ -178,14 +167,13 @@ internal class AppWindows(private val app: Context) {
         val here = front?.taskId
         val old = live.toList()
         old.filter { it.taskId != here }.forEach { it.finishAndRemoveTask() }
-        app.getSystemService(ActivityManager::class.java)?.appTasks.orEmpty().forEach { task ->
-            // (A task that went meanwhile has no number any more, and nothing to take away.)
-            val number = runCatching { task.taskInfo.taskId }.getOrNull()
-            if (number != null && number != here) task.finishAndRemoveTask()
-        }
+        tasks().filter { (_, info) -> info.taskId != here }.forEach { (task, _) -> task.finishAndRemoveTask() }
         if (front != null) {
             front.startActivity(Intent.makeRestartActivityTask(ComponentName(app, MainActivity::class.java)))
             front.finish()
         }
     }
 }
+
+/** Whether the task numbered [task] is from before this start: no window of it runs, and none is among [live]. */
+internal fun endsAtStart(task: Int, running: Boolean, live: Set<Int>): Boolean = !running && task !in live

@@ -137,6 +137,9 @@ internal sealed interface Removal {
     data class Notice(val message: String) : Removal
 }
 
+/** What no server has yet, and a removal loses for good: messages in the Outbox, and changes made here. */
+internal data class Unsent(val messages: Long = 0L, val changes: Long = 0L)
+
 /** What the core says came of removing the data: the words to show, when it has some. */
 internal data class DataRemoval(val notice: String? = null)
 
@@ -158,6 +161,8 @@ internal data class SettingsUi(
     /** Changing the cap did not go through. */
     val storageFailed: Boolean = false,
     val removal: Removal = Removal.Idle,
+    /** What the question before a removal says would be lost. */
+    val unsent: Unsent = Unsent(),
 )
 
 /** What Settings asks of the app: one entry for each thing the owner can do there. */

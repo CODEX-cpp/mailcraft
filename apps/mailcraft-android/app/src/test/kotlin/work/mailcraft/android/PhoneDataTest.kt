@@ -62,7 +62,7 @@ class PhoneDataTest {
     private val fileKeepers = mapOf(
         // [PhoneTrace.PendingSignIn] and [PhoneTrace.NoticeGroups]; the core's own mailbox folder.
         "MailCraftApplication.kt" to "noBackupFilesDir",
-        // The sign-ins, with the core's ([AndroidPlatform.forgetSignIns]).
+        // The sign-ins ([PhoneTrace.SignIns]).
         "AndroidPlatform.kt" to "noBackupFilesDir",
         // [PhoneTrace.CachedFiles].
         "OpenedFiles.kt" to "cacheDir",

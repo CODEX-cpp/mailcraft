@@ -45,8 +45,14 @@ internal interface SettingsApi {
     /** Sets the cap in megabytes; null when it didn't go through. */
     suspend fun setStorageCap(megabytes: Long): StorageUse?
 
+    /** What a removal would lose for good; null when the core can't say. */
+    suspend fun notSent(): Unsent?
+
     /** Removes everything kept on this phone; null when some of it is still there. */
     suspend fun removeData(): DataRemoval?
+
+    /** The owner keeps what a removal left: it is not tried again by itself. */
+    suspend fun keepTheRest()
 
     /** The notice that came with a removal has been read: the core says it no more. */
     suspend fun removalNoticeRead()
@@ -75,8 +81,10 @@ internal interface SettingsApi {
 internal class SettingsController(
     private val api: SettingsApi,
     private val scope: CoroutineScope,
+    /** What a removal that an earlier run of the app began has come to at this start. */
+    finished: Removal = Removal.Idle,
 ) {
-    val ui = MutableStateFlow(SettingsUi(switches = api.switches(), codes = api.codes()))
+    val ui = MutableStateFlow(SettingsUi(switches = api.switches(), codes = api.codes(), removal = finished))
 
     /** One question at a time. */
     private val asking = Mutex()
@@ -107,8 +115,8 @@ internal class SettingsController(
         onSignatureSave = { account -> saveSignature(account.id) },
         onStorageShown = ::readStorage,
         onStorageCap = ::chooseCap,
-        onRemoveAsk = { setRemoval(Removal.Asking, from = setOf(Removal.Idle, Removal.Done, Removal.Failed)) },
-        onRemoveCancel = { setRemoval(Removal.Idle, from = setOf(Removal.Asking, Removal.Failed)) },
+        onRemoveAsk = ::askRemoval,
+        onRemoveCancel = ::keepData,
         onRemoveConfirm = ::removeData,
         onRemoveNoticeRead = ::noticeRead,
         onChannelSettings = onChannelSettings,
@@ -172,8 +180,23 @@ internal class SettingsController(
         }
     }
 
-    private fun setRemoval(next: Removal, from: Set<Removal>) =
-        ui.update { state -> if (state.removal in from) state.copy(removal = next) else state }
+    /** The question says what would be lost with the mail, counted as it is asked. */
+    private fun askRemoval() {
+        scope.launch {
+            val unsent = api.notSent() ?: Unsent()
+            ui.update { state ->
+                val asks = state.removal in setOf(Removal.Idle, Removal.Done, Removal.Failed)
+                if (asks) state.copy(removal = Removal.Asking, unsent = unsent) else state
+            }
+        }
+    }
+
+    private fun keepData() {
+        val was = ui.value.removal
+        if (was != Removal.Asking && was != Removal.Failed) return
+        ui.update { it.copy(removal = Removal.Idle) }
+        if (was == Removal.Failed) scope.launch { api.keepTheRest() }
+    }
 
     /** Removes everything kept on the phone; what the core says of it decides what the owner sees next. */
     private fun removeData() {

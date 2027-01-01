@@ -90,6 +90,15 @@ private class FakeSettings(var free: Long = 50 * GIB) : SettingsApi {
         return storage
     }
 
+    var unsent: Unsent? = Unsent()
+    var leftAlone = 0
+
+    override suspend fun notSent() = unsent
+
+    override suspend fun keepTheRest() {
+        leftAlone++
+    }
+
     override suspend fun removeData(): DataRemoval? {
         removals++
         return removal
@@ -502,6 +511,37 @@ class SettingsControllerTest {
         c.actions().onRemoveConfirm()
         assertEquals(2, api.removals)
         assertEquals(Removal.Done, c.ui.value.removal)
+    }
+
+    @Test
+    fun theQuestionBeforeARemovalSaysWhatWasNotSent() {
+        val api = FakeSettings().apply { unsent = Unsent(messages = 2, changes = 1) }
+        val c = controller(api)
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("2 messages in the Outbox have not been sent and will be lost.", "1 change has not reached the server and will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+        // Counted again each time it is asked.
+        c.actions().onRemoveCancel()
+        api.unsent = Unsent()
+        c.actions().onRemoveAsk()
+        assertEquals(Removal.Asking, c.ui.value.removal)
+        assertTrue(unsentLines(EnglishTexts, c.ui.value.unsent).isEmpty())
+    }
+
+    @Test
+    fun aRemovalFinishedAtTheStartIsSaidAndWhatItLeftIsTheOwners() {
+        assertEquals(Removal.Done, SettingsController(FakeSettings(), app, Removal.Done).ui.value.removal)
+        val api = FakeSettings()
+        val c = SettingsController(api, app, Removal.Failed)
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        assertEquals("not tried again by itself", 1, api.leftAlone)
+        // A no to the question leaves no such word: nothing was begun.
+        c.actions().onRemoveAsk()
+        c.actions().onRemoveCancel()
+        assertEquals(1, api.leftAlone)
     }
 
     @Test

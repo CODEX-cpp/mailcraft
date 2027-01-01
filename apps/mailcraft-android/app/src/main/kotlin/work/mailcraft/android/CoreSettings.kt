@@ -92,6 +92,7 @@ internal fun DeviceStorage.toUse() = StorageUse(
 )
 
 /** [SettingsApi] over the Rust core, the phone's storage and its private preferences. */
+@Suppress("TooManyFunctions") // One function per entry of [SettingsApi], which is that long.
 internal class CoreSettings(
     private val core: Core,
     private val store: SwitchesStore,
@@ -101,11 +102,7 @@ internal class CoreSettings(
     private val changed: (Switches) -> Unit = {},
     /** The accounts held back from their first sync, forgotten with the data ([removeData]). */
     private val holds: FirstSyncHolds? = null,
-    /**
-     * Takes away what the app itself keeps of the mail ([PhoneData]), told whether the core's own part
-     * is gone; true when all of it is.
-     */
-    private val forget: suspend (coreDone: Boolean) -> Boolean,
+    private val removal: RemovalRun,
 ) : SettingsApi {
     override fun codes(): List<String> =
         runCatching { keepOfflineCodes() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: OFFLINE_CODES
@@ -165,21 +162,27 @@ internal class CoreSettings(
         null
     }
 
-    override suspend fun removeData(): DataRemoval? {
-        val remove: suspend () -> DataRemoval? = {
-            try {
-                when (val done = core.deleteLocalData()) {
-                    is DataRemoved.SignInsMayRemain -> DataRemoval(done.message)
-                    else -> DataRemoval()
-                }
-            } catch (_: CoreException) {
-                null
-            }
-        }
-        val done = if (holds != null) holds.removing(remove) else remove()
-        // (Whatever the core came to, so that one failing leaves nothing of the other. Only both are a removal.)
-        return if (forget(done != null)) done else null
+    override suspend fun notSent(): Unsent? = try {
+        core.notSent().let { Unsent(it.messages.toLong(), it.changes.toLong()) }
+    } catch (_: CoreException) {
+        null
     }
+
+    override suspend fun removeData(): DataRemoval? {
+        val gone = removal.run { (if (holds != null) holds.removing(::removeMail) else removeMail()) != null }
+        if (!gone) return null
+        // (Older sign-ins the core could not name went with the store's files: there is nothing to say of them.)
+        removalNoticeRead()
+        return DataRemoval()
+    }
+
+    private suspend fun removeMail(): DataRemoved? = try {
+        core.deleteLocalData()
+    } catch (_: CoreException) {
+        null
+    }
+
+    override suspend fun keepTheRest() = removal.keepTheRest()
 
     override suspend fun removalNoticeRead() {
         try {

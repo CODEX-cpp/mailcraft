@@ -365,11 +365,14 @@ not in a release yet are marked "when the app is released".
   removes everything it kept. Settings › Remove local data removes the mailbox and every sign-in,
   and with them what the app kept beside them that names anyone: its notifications, reminders, the
   senders and domains you allow pictures from, downloaded pictures, copies of attachments you
-  opened, and the app's windows with their place in the recent apps. Your choices of how the app
-  looks and behaves stay.
+  opened, and the app's windows with their place in the recent apps. A removal that is cut short
+  is finished the next time the app starts. Your choices of how the app looks and behaves stay,
+  and so do a number from which new items are counted and how often the data was removed. What is
+  not the app's to remove stays as well: Android's own notification history, text you copied, and
+  files you saved elsewhere.
 - **A calendar file another app opens with MailCraft** is read on the phone and nothing of it is
   added until you say yes to a question that names the file and says how many events and tasks it
-  holds.
+  holds, and how many of your events it replaces.
 - **Connections.** Every connection that carries your mail, a sign-in or anything of yours is
   encrypted (TLS). A picture you allowed whose address in the message is plain `http` is asked
   for over `https`, and stays a placeholder when its server has none. The Android app's network

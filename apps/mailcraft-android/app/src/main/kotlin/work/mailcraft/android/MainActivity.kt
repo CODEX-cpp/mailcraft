@@ -64,6 +64,9 @@ class MainActivity : AppCompatActivity() {
     /** What another app asked for (a mailto: link, a share), until the window has taken it up. */
     private val incoming = mutableStateOf<Incoming?>(null)
 
+    /** The removals there had been when this window was made: what it shows is from no later than that. */
+    private var madeAt = 0
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // The intent this window is for from now on, so that a window made again reads this one.
@@ -74,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(Removals.SAVED_AT, Removals(this).current)
+        outState.putInt(Removals.MADE_AT, madeAt)
     }
 
     /** Reads the calendar file [intent] carries, if it carries one, off the main thread. */
@@ -85,7 +88,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // What was saved of this window before the data on the phone was removed is not brought back.
-        super.onCreate(savedInstanceState?.takeIf { it.getInt(Removals.SAVED_AT) == Removals(this).current })
+        madeAt = Removals(this).current
+        val saved = savedInstanceState?.takeIf { it.getInt(Removals.MADE_AT) == madeAt }
+        super.onCreate(saved)
         // A new window reads what it was opened with; a window made again after the app was put away
         // reads it again only when the file it carried was never taken in.
         if (savedInstanceState == null || window.handoff.readAgain) takeHandedOver(intent)
@@ -93,7 +98,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) incoming.value = incomingOf(intent)
         val application = application as? MailCraftApplication
         application?.begin()
-        val startAt = application?.windows?.takeIf { savedInstanceState == null }?.startAt() ?: NavState()
+        val startAt = application?.windows?.takeIf { saved == null }?.startAt() ?: NavState()
         val starting = application?.started ?: MutableStateFlow(Phase.Failed)
         val version = getString(R.string.app_version)
         setContent {
