@@ -43,6 +43,9 @@ send ([Problem reports](#problem-reports)).
   settings, so that Remove MailCraft's data, and turning remembering off, can remove every one,
   also those of mailboxes you opened earlier, and list any that could not be removed. When the
   names themselves can't be read (their key is gone), removing the data says so.
+- **How each mailbox was last saved here** is noted in the settings folder (`saved-mailboxes`), so that
+  MailCraft can tell a mailbox file something else has written to. These notes are hashes alone: no
+  name, no address, nothing of your mail and not the file's path. They go with Remove MailCraft's data.
 - **What your settings say about people**: the senders whose pictures you always download, the
   mailbox files you opened lately, your recent searches, the words you added to the dictionary,
   the names of the entries above. In the desktop app this part of the settings file is encrypted,
