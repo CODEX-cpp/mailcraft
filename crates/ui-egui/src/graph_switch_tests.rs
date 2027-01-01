@@ -10,6 +10,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailcraft_engine::Session;
+use mailcraft_i18n::Text;
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
 use mailcraft_model::{AccountKind, FolderKind, GraphSwitch, Id, Message};
 use serde_json::json;
@@ -348,7 +349,7 @@ fn after_signing_in_the_mail_run_goes_ahead() {
 }
 
 /// A host that writes the copy in the background: the test says when it is done, and how.
-type Done = Arc<Mutex<Option<(std::path::PathBuf, mailcraft_model::Mailbox, mpsc::Sender<Result<(), String>>)>>>;
+type Done = Arc<Mutex<Option<(std::path::PathBuf, mailcraft_model::Mailbox, mpsc::Sender<Result<(), Text>>)>>>;
 
 fn copying_host(app: &mut MailApp) -> Done {
     let pending: Done = Arc::default();
@@ -400,13 +401,13 @@ fn a_copy_that_cant_be_written_leaves_the_account_on_imap() {
     let mut h = window(app);
     click(&mut h, "Switch");
     let (_, _, tx) = pending.lock().unwrap().take().unwrap();
-    tx.send(Err("No space left on device".into())).unwrap();
+    tx.send(Err(Text::verbatim("/home/ada/mail/copy.mailcraft: No space left on device"))).unwrap();
     h.run_steps(6);
     assert_eq!(page(&h), None);
     let a = h.state().session.mailbox.account(account).unwrap();
     assert!(a.on_imap_with_microsoft());
     assert_ne!(a.graph_switch, GraphSwitch::Switching);
-    assert!(status(&h).contains("couldn't be written, so nothing was changed (No space left on device)"), "{}", status(&h));
+    assert!(status(&h).contains("couldn't be written, so nothing was changed (copy.mailcraft: No space left on device)"), "{}", status(&h));
     // A host that gave up says as much.
     let pending = copying_host(h.state_mut());
     h.state_mut().switch_to_graph(account, "switch").unwrap();
@@ -528,7 +529,7 @@ fn a_mailbox_too_large_for_the_copy_says_so_plainly() {
     let mut h = window(app);
     click(&mut h, "Switch");
     let (_, _, tx) = pending.lock().unwrap().take().unwrap();
-    tx.send(Err(mailcraft_engine::cmd::graph_switch::TOO_LARGE.into())).unwrap();
+    tx.send(Err(mailcraft_engine::cmd::graph_switch::too_large())).unwrap();
     h.run_steps(6);
     assert!(h.state().session.mailbox.account(account).unwrap().on_imap_with_microsoft());
     assert_eq!(
@@ -552,7 +553,7 @@ fn a_copy_that_cant_be_written_ends_a_switch_that_waited() {
     let mut h = window(app);
     h.run_steps(4);
     let (_, _, tx) = pending.lock().unwrap().take().expect("nothing waits any more: it goes ahead by itself");
-    tx.send(Err("part of the message \"Figures\" can't be read".into())).unwrap();
+    tx.send(Err(Text::verbatim("part of the message \"Figures\" can't be read"))).unwrap();
     h.run_steps(6);
     assert!(status(&h).contains("part of the message \"Figures\" can't be read"), "{}", status(&h));
     assert_eq!(page(&h), None);
@@ -643,4 +644,27 @@ fn a_mailbox_waiting_for_its_servers_to_be_confirmed_starts_no_switch() {
     assert!(app.graph_switch_tried.is_empty());
     assert!(app.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft()));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Why the copy can't be made is said in the window's language, and a message's subject isn't logged.
+#[test]
+fn why_the_copy_failed_is_said_in_the_windows_language() {
+    let lines = logged();
+    let (mut app, account, dir) = app("copy-said");
+    app.session.interface_language = mailcraft_i18n::Lang::German;
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
+    let (_, _, tx) = pending.lock().unwrap().take().unwrap();
+    let why = mailcraft_i18n::said!(
+        "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it",
+        subject = "Zahlen 4711"
+    );
+    let german = why.in_lang(mailcraft_i18n::Lang::German);
+    assert_ne!(german, why.to_string(), "it is in the catalogue");
+    tx.send(Err(why.clone())).unwrap();
+    h.run_steps(6);
+    assert!(status(&h).contains(&why.in_lang(crate::i18n::current())), "{}", status(&h));
+    assert!(lines.lock().unwrap().iter().all(|l| !l.contains("Zahlen 4711")));
+    let _ = std::fs::remove_dir_all(&dir);
 }

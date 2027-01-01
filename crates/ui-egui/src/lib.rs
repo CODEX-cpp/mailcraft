@@ -801,7 +801,8 @@ pub struct Services {
     /// place by `account.graphSwitch`.
     /// (The mailbox's own file, the copy's, and what goes in it.)
     #[allow(clippy::type_complexity)]
-    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
+    pub write_copy:
+        Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), mailcraft_i18n::Text>>>>,
     /// Desktop: walk, read and parse a folder of mbox files on a background thread
     /// (`mailcraft_engine::import_tree::load_path`), so that neither the look at it nor the
     /// import holds the window up (#420). The job carries the folder and a shared progress the

@@ -13,7 +13,7 @@
 //!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
 //!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
 //!    content beside it). Nothing is changed unless that worked: one that would lack anything a
-//!    message keeps on disk isn't written, nor one file larger than MailCraft reads ([`TOO_LARGE`]).
+//!    message keeps on disk isn't written, nor one file larger than MailCraft reads ([`too_large`]).
 //!    A copy the window had written while the mailbox changed is written again.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
@@ -34,6 +34,7 @@
 
 use std::collections::HashSet;
 
+use mailcraft_i18n::{Arg, Text};
 use mailcraft_model::{Account, AccountKind, Folder, FolderKind, GraphSwitch, Id, Mailbox, Message, clean_name};
 use serde_json::{Value, json};
 
@@ -137,7 +138,7 @@ fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
     }
     let (target, copy) = prepare_backup(s, account)?;
     let from = s.path.clone().unwrap_or_default();
-    crate::store::save_copy(&from, &target, &copy).map_err(|e| if e == TOO_LARGE { fail(TOO_LARGE) } else { fail(copy_failed(&e)) })?;
+    crate::store::save_copy_said(&from, &target, &copy).map_err(|e| CmdError::Said(copy_failed(e)))?;
     Ok(target.to_string_lossy().into_owned())
 }
 
@@ -174,11 +175,42 @@ pub fn call_off(s: &mut Session, account: Id) {
 }
 
 /// Why nothing changed, when the mailbox is more than the copy, one file, holds.
-pub const TOO_LARGE: &str = "your mailbox is too large for the copy that is saved first, so nothing was changed";
+pub fn too_large() -> Text {
+    said!("your mailbox is too large for the copy that is saved first, so nothing was changed")
+}
 
-/// Why nothing changed, when the copy couldn't be written.
-pub fn copy_failed(why: &str) -> String {
-    format!("the copy of the mailbox couldn't be written, so nothing was changed ({why})")
+/// Why nothing changed, when the message `subject` is more than one the copy is read back with.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn message_too_large(subject: &str) -> Text {
+    said!(
+        "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again",
+        subject = named(subject)
+    )
+}
+
+/// Why nothing changed, when part of the message `subject` isn't there for the copy, and the way out.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn unreadable(subject: &str) -> Text {
+    said!(
+        "part of the message \"{subject}\" can't be read, so nothing was changed. If you delete that message you can switch, but it is deleted on its mail server too, which may still have all of it",
+        subject = named(subject)
+    )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn named(subject: &str) -> Arg {
+    clean_name(subject).map_or(Arg::words("(no subject)"), Arg::Plain)
+}
+
+/// Why nothing changed, when the copy couldn't be written: one of the texts above as it is, or what
+/// the system said.
+pub fn copy_failed(why: Text) -> Text {
+    if why.is_verbatim() { said!("the copy of the mailbox couldn't be written, so nothing was changed ({why})", why = Arg::said(why)) } else { why }
+}
+
+/// [`copy_failed`], when whatever wrote it ended without a word.
+pub fn copy_stopped() -> Text {
+    said!("the copy of the mailbox couldn't be written, so nothing was changed ({why})", why = Arg::words("it stopped unexpectedly"))
 }
 
 /// `mailbox (backup 2026-10-16).mailcraft` beside `mailbox.mailcraft`; with a number when that is

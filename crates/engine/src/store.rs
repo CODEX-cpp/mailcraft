@@ -362,8 +362,20 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
 /// One that would lack any of it (a text, an attachment, the hidden text or the header lines of a
 /// message) is an error that names the message, and isn't written; a message that waits to be
 /// downloaded again ([`Message::unfetched`]) is in it as it is. More than one file holds is
-/// [`TOO_LARGE`](crate::cmd::graph_switch::TOO_LARGE), and isn't written either.
+/// [`too_large`](crate::cmd::graph_switch::too_large), and isn't written either, nor is a message larger
+/// than one that is read back.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
+    save_copy_said(from, to, mailbox).map_err(|e| e.to_string())
+}
+
+/// [`save_copy`], with why it isn't written as a text to say in the interface's language.
+pub fn save_copy_said(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, mailcraft_i18n::Text> {
+    let said = std::cell::Cell::new(None);
+    copy_whole(from, to, mailbox, &said).map_err(|e| said.take().unwrap_or_else(|| mailcraft_i18n::Text::verbatim(e)))
+}
+
+fn copy_whole(from: &Path, to: &Path, mailbox: &Mailbox, said: &std::cell::Cell<Option<mailcraft_i18n::Text>>) -> Result<u64, String> {
+    use crate::cmd::graph_switch::{message_too_large, too_large, unreadable};
     let _reading = being_copied(from);
     let sealed = vault_of(&resolve(from))?.is_some();
     // (A session of its own reads it: the window's isn't on this thread.)
@@ -372,20 +384,34 @@ pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, Strin
     if sealed {
         s.content_source = Some(Arc::new(OnDisk));
     }
+    let why = |text: mailcraft_i18n::Text| {
+        let english = text.to_string();
+        said.set(Some(text));
+        english
+    };
+    let being_written = std::cell::Cell::new(None);
     let load = |id| {
+        being_written.set(Some(id));
         let gaps = crate::session::CopyGaps::default();
         let m = s.message_for_copy(id, &gaps).map_err(|e| e.to_string())?;
         if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
             return Ok(m);
         }
-        Err(match mailcraft_model::clean_name(&m.subject) {
-            Some(subject) => format!("part of the message \"{subject}\" can't be read"),
-            None => "part of a message without a subject can't be read".into(),
-        })
+        Err(why(unreadable(&m.subject)))
     };
     if !sealed {
         let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));
-        return save_single_with(to, mailbox, load, |_| Ok(())).map_err(|e| if e == over { crate::cmd::graph_switch::TOO_LARGE.into() } else { e });
+        let message_over = format!("{}: {}", to.display(), export::message_over());
+        return save_single_with(to, mailbox, load, |_| Ok(())).map_err(|e| {
+            if e == over {
+                why(too_large())
+            } else if e == message_over {
+                let m = being_written.get().and_then(|id| mailbox.message(id));
+                why(message_too_large(m.map_or("", |m| &m.subject)))
+            } else {
+                e
+            }
+        });
     }
     // (Its content is copied as files, and one that isn't there is passed over: all of it is read first.)
     for id in mailbox.messages.keys() {

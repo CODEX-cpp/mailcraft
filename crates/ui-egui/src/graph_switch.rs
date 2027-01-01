@@ -23,7 +23,7 @@
 //!   Elsewhere `account.graphSwitch` writes it itself.
 
 use egui::vec2;
-use mailcraft_engine::cmd::graph_switch::TOO_LARGE;
+use mailcraft_i18n::Text;
 use mailcraft_model::{GraphSwitch, Id};
 use serde_json::{Value, json};
 
@@ -49,7 +49,7 @@ pub(crate) struct Copying {
     opening: u64,
     /// The mailbox's revision it is a copy of ([`mailcraft_engine::Session::rev`]).
     rev: u64,
-    rx: std::sync::mpsc::Receiver<Result<(), String>>,
+    rx: std::sync::mpsc::Receiver<Result<(), Text>>,
 }
 
 /// The account's address, as the page and the status bar name it.
@@ -239,7 +239,7 @@ impl MailApp {
         let done = match c.rx.try_recv() {
             Ok(done) => done,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(tl!("it stopped unexpectedly").to_string()),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(mailcraft_engine::cmd::graph_switch::copy_stopped()),
         };
         let Some(c) = self.graph_switch_copy.take() else { return };
         // A copy of another mailbox, which was replaced while it was written: nothing switches.
@@ -269,7 +269,7 @@ impl MailApp {
                     }
                     return;
                 }
-                Err(KEPT_CHANGING.to_string())
+                Err(Text::new(KEPT_CHANGING, Vec::new()))
             }
             done => done,
         };
@@ -283,17 +283,18 @@ impl MailApp {
                 self.session.graph_switch_backup = None;
             }
             Err(e) => {
-                log::warn!("the copy of the mailbox before the switch to Microsoft Graph couldn't be written: {e}");
+                // (A reason of ours without its values: one is a message's subject.)
+                let logged = if e.is_verbatim() { e.to_string() } else { e.template.to_string() };
+                log::warn!("the copy of the mailbox before the switch to Microsoft Graph couldn't be written: {logged}");
                 mailcraft_engine::cmd::graph_switch::call_off(&mut self.session, c.account);
                 // (Asked again the next time the program runs, or when the owner likes.)
                 self.graph_switch_shown.insert(c.account);
                 if let Some((_, copies)) = self.graph_switch_outdated.get_mut(&c.account) {
                     *copies = 0;
                 }
-                let why = match e.as_str() {
-                    said @ (KEPT_CHANGING | TOO_LARGE) => tl!(said).to_string(),
-                    e => mailcraft_engine::cmd::graph_switch::copy_failed(e),
-                };
+                // (What the system said names the file it was about, never the folders it is in.)
+                let e = if e.is_verbatim() { Text::verbatim(crate::file_names::names_only(&e.to_string())) } else { e };
+                let why = mailcraft_engine::cmd::graph_switch::copy_failed(e).in_lang(crate::i18n::current());
                 self.status(fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)]));
             }
         }
@@ -382,7 +383,7 @@ impl MailApp {
             {
                 let whose = address(self, account);
                 let (path, copy) = mailcraft_engine::cmd::graph_switch::prepare_backup(&self.session, account)
-                    .map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e.to_string())]))?;
+                    .map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e.in_lang(crate::i18n::current()))]))?;
                 // (Over the one the mailbox changed under, when that is beside it too.)
                 let outdated = self.graph_switch_outdated.get(&account).map(|(old, _)| old).filter(|old| old.parent() == path.parent());
                 let path = outdated.cloned().unwrap_or(path);
@@ -403,7 +404,10 @@ impl MailApp {
     fn switch_now(&mut self, account: Id, answer: &str) -> Result<Value, String> {
         let whose = address(self, account);
         let said = self.execute("account.graphSwitch", json!({"account": account, "answer": answer}));
-        let said = said.map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e)]))?;
+        let said = said.map_err(|e| {
+            let why = self.refusal_said(&e);
+            fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)])
+        })?;
         if said.get("later").and_then(Value::as_bool) == Some(true) {
             self.status(fmt(
                 tl!("{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."),

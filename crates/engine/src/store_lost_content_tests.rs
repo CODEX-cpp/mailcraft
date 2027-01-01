@@ -1124,6 +1124,7 @@ fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
         }
         let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
         assert!(e.contains("so nothing was changed") && e.contains(&format!("\"{}\"", m.subject)), "{e}");
+        assert!(e.contains("If you delete that message you can switch, but it is deleted on its mail server too"), "{e}");
         assert!(s.mailbox.accounts[0].on_imap_with_microsoft() && s.mailbox.messages.len() == mb.messages.len());
         assert_eq!(s.mailbox.accounts[0].graph_switch, mb.accounts[0].graph_switch);
         assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
@@ -1151,6 +1152,26 @@ fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
     let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
     assert_eq!(e, "your mailbox is too large for the copy that is saved first, so nothing was changed");
     assert!(s.mailbox == before);
+    assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
+}
+
+/// (One message holds 4 MB under test: `stream::MAX_ITEM`.)
+#[test]
+fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
+    let mut mb = on_microsoft_imap(8);
+    let id = *mb.messages.keys().nth(3).unwrap();
+    let m = mb.message_mut(id).unwrap();
+    m.subject = "Site plans".into();
+    m.attachments.push(mailcraft_model::Attachment::new("plan.bin", "application/octet-stream", vec![7; 5 << 20]));
+    let tmp = Temp::new("graph-backup-large-message");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+    assert!(e.starts_with("the message \"Site plans\" is too large for the copy") && e.contains("remove them from the message"), "{e}");
+    assert!(!e.contains("another folder"), "advice for another command: {e}");
+    assert!(s.mailbox.accounts[0].on_imap_with_microsoft());
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
 }
 
