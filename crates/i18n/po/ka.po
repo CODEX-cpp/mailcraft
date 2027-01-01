@@ -2345,6 +2345,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "ამ ბრაუზერში შენახულ საფოსტო ყუთს MailCraft-ის სხვა ჩანართი მართავს, ან ეს ჯერ უცნობია: სხვა საფოსტო ყუთი აქ არ ინახება. როცა ეს ჩანართი შეძლებს, შენახულს სამუდამოდ მხოლოდ „შენახული საფოსტო ყუთის ჩანაცვლება“ გადააწერს."
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "ამ წერილს სხვა აპი ფარავს. დახურეთ ის და სცადეთ ხელახლა."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7869,6 +7875,12 @@ msgstr "დაასრულეთ Microsoft-ის გვერდზე ბ�
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "დაასრულეთ ან დახურეთ წერილი, რომელსაც წერთ, და კიდევ სცადეთ."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "ანგარიშის დამატებამდე პარამეტრებში დაასრულეთ ამ ტელეფონიდან მონაცემების წაშლა ან შეინარჩუნეთ, რაც დარჩა."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27736,6 +27748,12 @@ msgstr "გაშიფრული შინაარსი უფრო დი
 msgid "What kind of account is it?"
 msgstr "რა ტიპის ანგარიშია?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "მხოლოდ ამ ტელეფონში არსებულის დათვლა ვერ მოხერხდა. ყველაფერი, რასაც სერვერამდე არ მიუღწევია, დაიკარგება."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28501,6 +28519,12 @@ msgstr "თქვენი სერტიფიკატები და გა
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "თქვენი ცვლილებები სერვერზე იგზავნება."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "დანარჩენის შენარჩუნების არჩევანი ვერ შეინახა, ამიტომ MailCraft-მა წაშლა შეიძლება შემდეგი გაშვებისას დაასრულოს. გაათავისუფლეთ ადგილი ტელეფონში და ხელახლა აირჩიეთ „მონაცემების დატოვება“."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35386,6 +35410,14 @@ msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "ელემენტი: {n}"
 msgstr[1] "ელემენტი: {n}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "მხოლოდ ამ ტელეფონშია და დაიკარგება (ფოსტა, კალენდარი, დავალებები, კონტაქტები ან ჩანიშვნები): {n}."
+msgstr[1] "მხოლოდ ამ ტელეფონშია და დაიკარგება (ფოსტა, კალენდარი, დავალებები, კონტაქტები ან ჩანიშვნები): {n}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

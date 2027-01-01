@@ -2337,6 +2337,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "另一个 MailCraft 标签页在保管此浏览器中保存的邮箱，或者尚不确定：另一个邮箱不会保存在这里。即使此标签页可以保存后，也只有“替换已保存的邮箱”会用它永久覆盖已保存的邮箱。"
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "另一个应用正显示在此邮件上方。请先将其关闭，然后重试。"
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7851,6 +7857,12 @@ msgstr "请在浏览器中的 Microsoft 页面上完成操作。MailCraft 正在
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "请先完成或关闭正在撰写的邮件，然后重试。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "添加帐户之前，请先在“设置”中完成删除此手机上的数据，或保留剩余内容。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27660,6 +27672,12 @@ msgstr "打开后的内容超出了 MailCraft 一次可保持打开的大小。"
 msgid "What kind of account is it?"
 msgstr "这是哪种帐户？"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "无法统计仅存在于此手机上的内容。尚未到达服务器的任何内容都将丢失。"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28425,6 +28443,12 @@ msgstr "您的证书和密钥"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "您的更改会发送到服务器。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "无法保存您保留其余内容的选择，因此 MailCraft 可能会在下次启动时完成删除。请释放手机空间，然后再次选择“保留数据”。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35234,6 +35258,13 @@ msgstr[0] "{n} 个一键退订：每个列表的服务器只会收到它给出�
 msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} 项"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "有 {n} 个项目（邮件、日历、待办事项、联系人或便笺）仅存在于此手机上，将会丢失。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

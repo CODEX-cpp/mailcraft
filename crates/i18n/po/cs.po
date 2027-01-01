@@ -2349,6 +2349,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Poštovní schránku uloženou v tomto prohlížeči spravuje jiná karta MailCraftu, nebo se to zatím neví: druhá schránka se sem neukládá. Jakmile to této kartě bude dovoleno, přepíše jí uloženou schránku natrvalo jen Nahradit uloženou schránku."
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "Tuto zprávu překrývá jiná aplikace. Zavřete ji a zkuste to znovu."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7884,6 +7890,12 @@ msgstr "Dokončete to na stránce Microsoftu v prohlížeči. MailCraft čeká."
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "Dokončete nebo zavřete zprávu, kterou píšete, a zkuste to znovu."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "Než přidáte účet, dokončete v Nastavení odebrání dat z tohoto telefonu, nebo si ponechte to, co zbylo."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27801,6 +27813,12 @@ msgstr "To, co se po otevření zobrazí, je větší, než kolik MailCraft udr�
 msgid "What kind of account is it?"
 msgstr "O jaký účet jde?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "Co je jen v tomto telefonu, se nepodařilo spočítat. Vše, co se nedostalo na server, bude ztraceno."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28566,6 +28584,12 @@ msgstr "Vaše certifikáty a klíče"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "Vaše změny se odesílají na server."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "Vaši volbu ponechat zbytek se nepodařilo uložit, takže MailCraft může odebrání dokončit při příštím spuštění. Uvolněte v telefonu místo a znovu zvolte Ponechat data."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35527,6 +35551,15 @@ msgid_plural "{n} items"
 msgstr[0] "{n} položka"
 msgstr[1] "{n} položky"
 msgstr[2] "{n} položek"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} položka (pošta, kalendář, úkoly, kontakty nebo poznámky) je jen v tomto telefonu a bude ztracena."
+msgstr[1] "{n} položky (pošta, kalendář, úkoly, kontakty nebo poznámky) jsou jen v tomto telefonu a budou ztraceny."
+msgstr[2] "{n} položek (pošta, kalendář, úkoly, kontakty nebo poznámky) je jen v tomto telefonu a bude ztraceno."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

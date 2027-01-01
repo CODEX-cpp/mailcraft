@@ -2340,6 +2340,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "다른 MailCraft 탭이 이 브라우저에 저장된 사서함을 보관하고 있거나, 아직 확인되지 않았습니다. 다른 사서함은 여기에 저장되지 않습니다. 이 탭에서 저장할 수 있게 된 뒤에는 저장된 사서함 바꾸기로만 저장된 사서함을 덮어쓰며, 되돌릴 수 없습니다."
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "다른 앱이 이 메시지 위에 표시되어 있습니다. 그 앱을 닫은 다음 다시 시도하세요."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7853,6 +7859,12 @@ msgstr "브라우저의 Microsoft 페이지에서 완료하세요. MailCraft가 
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "작성 중인 메시지를 완료하거나 닫은 후 다시 시도하세요."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "계정을 추가하기 전에 설정에서 이 휴대폰의 데이터 제거를 마치거나 남은 것을 유지하세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27671,6 +27683,12 @@ msgstr "열었을 때의 내용이 MailCraft가 한 번에 열어 둘 수 있는
 msgid "What kind of account is it?"
 msgstr "어떤 종류의 계정인가요?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "이 휴대폰에만 있는 항목을 셀 수 없습니다. 서버에 전달되지 않은 것은 모두 손실됩니다."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28436,6 +28454,12 @@ msgstr "인증서 및 키"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "변경 내용은 서버로 전송됩니다."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "나머지를 유지하겠다는 선택을 저장할 수 없어 다음에 시작할 때 MailCraft가 제거를 마칠 수 있습니다. 휴대폰의 공간을 확보한 다음 데이터 보관을(를) 다시 선택하세요."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35246,6 +35270,13 @@ msgstr[0] "{n} 한 번의 클릭으로: 제공된 주소만 서버에 전송됩�
 msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} 아이템"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "항목 {n}개(메일, 캘린더, 할 일, 연락처 또는 메모)가 이 휴대폰에만 있으며 손실됩니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

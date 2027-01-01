@@ -2339,6 +2339,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "このブラウザーに保存されたメールボックスは別の MailCraft タブが管理しているか、まだ分かりません。もう一方のメールボックスはここに保存されません。このタブで可能になったときも、保存されたメールボックスを完全に上書きするのは「保存されたメールボックスを置き換え」だけです。"
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "別のアプリがこのメッセージの上に表示されています。そのアプリを閉じてから、もう一度お試しください。"
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7852,6 +7858,12 @@ msgstr "ブラウザーで Microsoft のページを開いて完了してくだ�
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "作成中のメッセージを完了するか閉じてから、もう一度お試しください。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "アカウントを追加する前に、設定でこのスマートフォンのデータの削除を完了するか、残っているものを保持してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27671,6 +27683,12 @@ msgstr "開いた内容が、MailCraft が一度に開いたままにできる�
 msgid "What kind of account is it?"
 msgstr "どの種類のアカウントですか?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "このスマートフォンだけにあるものを数えられませんでした。サーバーに届いていないものはすべて失われます。"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28430,6 +28448,12 @@ msgstr "自分の証明書と鍵"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "変更はサーバーに送信されます。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "残りを保持するという選択を保存できなかったため、次回の起動時に MailCraft が削除を完了する場合があります。スマートフォンの空き容量を増やしてから、もう一度「データを保持」を選んでください。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35239,6 +35263,13 @@ msgstr[0] "1 クリックで{n} 件: 各リストのサーバーには、指定�
 msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "アイテム {n} 個"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} 件の項目 (メール、予定表、タスク、連絡先、メモ) はこのスマートフォンだけにあり、失われます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

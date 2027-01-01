@@ -2342,6 +2342,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Un'altra scheda di MailCraft tiene la casella conservata in questo browser, oppure non si sa ancora: l'altra casella non viene salvata qui. Quando questa scheda potrà, solo Sostituisci la casella conservata la scriverà al posto di quella conservata, per sempre."
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "Un'altra app è visualizzata sopra questo messaggio. Chiuderla, poi riprovare."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7860,6 +7866,12 @@ msgstr "Completa sulla pagina di Microsoft nel browser. MailCraft è in attesa."
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "Completa o chiudi il messaggio che stai scrivendo, quindi riprova."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "Prima di aggiungere un account, completare la rimozione dei dati di questo telefono nelle impostazioni o conservare ciò che resta."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27680,6 +27692,12 @@ msgstr "Ciò che si ottiene aprendolo è più grande di quanto MailCraft tenga a
 msgid "What kind of account is it?"
 msgstr "Che tipo di account è?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "Non è stato possibile contare ciò che si trova solo su questo telefono. Tutto ciò che non è arrivato a un server andrà perso."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28443,6 +28461,12 @@ msgstr "I tuoi certificati e le tue chiavi"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "Le modifiche vengono inviate al server."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "Non è stato possibile salvare la scelta di conservare il resto, quindi MailCraft potrebbe completare la rimozione al prossimo avvio. Liberare spazio sul telefono, poi scegliere di nuovo Conserva i dati."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35324,6 +35348,14 @@ msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} elemento (posta, calendario, attività, contatti o note) si trova solo su questo telefono e andrà perso."
+msgstr[1] "{n} elementi (posta, calendario, attività, contatti o note) si trovano solo su questo telefono e andranno persi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt

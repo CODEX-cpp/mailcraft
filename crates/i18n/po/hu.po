@@ -2346,6 +2346,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Egy másik MailCraft-lap kezeli az ebben a böngészőben tárolt postafiókot, vagy ez még nem ismert: a másik postafiók nem mentődik ide. Amint ez a lap megteheti, csak A tárolt postafiók cseréje írja végleg a tárolt fölé."
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "Egy másik alkalmazás eltakarja ezt az üzenetet. Zárja be, majd próbálja újra."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
 #, fuzzy
 msgid "Another app is showing over this question. Close it, then answer."
@@ -7856,6 +7862,12 @@ msgstr "Fejezze be a Microsoft oldalán a böngészőben. A MailCraft várakozik
 #, fuzzy
 msgid "Finish or close the message you are writing, then try again."
 msgstr "Fejezze be vagy zárja be az éppen írt üzenetet, majd próbálja újra."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "Fiók hozzáadása előtt fejezze be a Beállításokban a telefonon lévő adatok eltávolítását, vagy tartsa meg a maradékot."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
@@ -27702,6 +27714,12 @@ msgstr "Amivé megnyílik, az nagyobb, mint amennyit a MailCraft egyszerre nyitv
 msgid "What kind of account is it?"
 msgstr "Milyen fiókról van szó?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "Nem sikerült megszámolni, mi van csak ezen a telefonon. Minden elvész, ami nem jutott el egy kiszolgálóra."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28461,6 +28479,12 @@ msgstr "A tanúsítványod és kulcsaid"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "A módosításai elküldésre kerülnek a kiszolgálóra."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "Nem sikerült menteni, hogy a maradékot megtartja, ezért a MailCraft a következő indításkor befejezheti az eltávolítást. Szabadítson fel helyet a telefonon, majd válassza újra ezt: Adatok megtartása."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35346,6 +35370,14 @@ msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} elem"
 msgstr[1] "{n} elem"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} elem (levél, naptár, teendő, névjegy vagy jegyzet) csak ezen a telefonon van meg, és elvész."
+msgstr[1] "{n} elem (levél, naptár, teendő, névjegy vagy jegyzet) csak ezen a telefonon van meg, és elvész."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
