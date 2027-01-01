@@ -3442,7 +3442,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 let r = if app.still_asked_for(*account, asked_for.as_deref()) {
                     app.execute("ui.sync", params)
                 } else {
-                    Err(tl!("The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again.").to_string())
+                    Err(tl!(
+                        "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+                    )
+                    .to_string())
                 };
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();

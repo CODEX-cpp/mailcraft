@@ -316,6 +316,9 @@ mod move_items;
 #[cfg(test)]
 mod move_items_tests;
 pub mod nav;
+mod of_the_mailbox;
+#[cfg(test)]
+mod of_the_mailbox_tests;
 #[cfg(test)]
 mod on_top_tests;
 mod open_shared;
@@ -326,10 +329,7 @@ mod opened_message;
 mod opened_message_tests;
 pub mod opening;
 mod organisation;
-pub mod of_the_mailbox;
-#[cfg(test)]
-mod of_the_mailbox_tests;
-mod out_of_sight;
+pub mod out_of_sight;
 #[cfg(test)]
 mod out_of_sight_tests;
 pub mod own_keys;

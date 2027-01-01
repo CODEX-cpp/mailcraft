@@ -123,8 +123,8 @@ impl MailApp {
     }
 
     /// `before` signs in as somebody else, or at another server, than it did: the passwords and
-    /// sign-ins in memory for it and for the shared mailboxes and archive read with it are forgotten, and so is
-    /// what was read or is about to be done with the old one.
+    /// sign-ins in memory for it, and for the shared mailboxes and the archive read with it, are
+    /// forgotten, and so is what was read or is about to be done with the old one.
     pub(crate) fn forget_changed_sign_in(&mut self, before: &Account) {
         let id = Some(before.id);
         let with_it = |a: &&Account| a.shared_of == id || a.archive_of == id;
@@ -133,7 +133,9 @@ impl MailApp {
         self.forget_kept(&Whose::SignIns(&|id| whose.contains(&id)));
         // The automatic replies as the old sign-in's mailbox has them, and a change that waits to
         // go to it; and other people's times as it may see them.
-        let waited = whose.iter().any(|id| self.session.driver.auto_replies.waiting.contains_key(id) || self.session.driver.auto_replies.held.contains_key(id));
+        let waited = whose
+            .iter()
+            .any(|id| self.session.driver.auto_replies.waiting.contains_key(id) || self.session.driver.auto_replies.held.contains_key(id));
         self.session.driver.auto_replies.forget_accounts(&whose);
         self.session.driver.free_busy.forget_accounts(&whose);
         for id in &whose {
@@ -213,6 +215,7 @@ impl MailApp {
             favorites_next,
             sync_next,
             mail_only_next,
+            alerts,
             // Let go of by `drop_secrets_if_replaced` itself, or by what it calls (`close_dialog_of_the_mailbox`,
             // `clear_jobs_on_replace`, `forget_folder_look`, `forget_graph_switch`, `judge_mailbox`…).
             dialog: _,
@@ -289,7 +292,6 @@ impl MailApp {
             pending_attachment_preview: _,
             advanced_search: _,
             advanced_search_held: _,
-            alerts: _,
             later: _,
             file_dialog: _,
             mailbox_encryption: _,
@@ -464,6 +466,7 @@ impl MailApp {
         address_lists.clear();
         people_picked.clear();
         left_with_changes.clear();
+        alerts.forget_shown();
         *open_shared = Default::default();
         (*secret_read, *secrets_asked, *sync_password, *sync_outgoing_password) = (None, None, None, None);
         (*ews_ask_again, *password_ask_again, *shared_next) = (None, None, None);
