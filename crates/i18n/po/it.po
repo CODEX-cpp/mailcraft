@@ -14333,8 +14333,8 @@ msgstr "Non completata"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Non confermata da te, perché il file indica più indirizzi o il tuo: una chiave per {addresses}. Viene usata solo finché per quell'indirizzo non è conservata un'altra chiave, e mai per il tuo indirizzo. Se una chiave è davvero di quell'indirizzo, scegli Conferma indirizzo accanto a essa nell'elenco delle chiavi pubbliche."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Non ancora confermata da te: una chiave per {addresses}. Finché non la confermi, non viene mai usata al posto di un'altra chiave conservata per quell'indirizzo, né per il tuo indirizzo. Se una chiave è davvero di quell'indirizzo, scegli Conferma indirizzo accanto a essa nell'elenco delle chiavi pubbliche."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36535,6 +36535,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Non confermata da te, perché il file indica più indirizzi o il tuo: una chiave per {addresses}. Viene usata solo finché per quell'indirizzo non è conservata un'altra chiave, e mai per il tuo indirizzo. Se una chiave è davvero di quell'indirizzo, scegli Conferma indirizzo accanto a essa nell'elenco delle chiavi pubbliche."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

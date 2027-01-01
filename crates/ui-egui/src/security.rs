@@ -332,7 +332,7 @@ pub(crate) fn imported_said(answer: &Value) -> String {
     }
     if !unconfirmed.is_empty() {
         said.push(crate::i18n::fmt(
-            tl!("Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
+            tl!("Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
             &[("addresses", &named(&unconfirmed))],
         ));
     }

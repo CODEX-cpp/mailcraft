@@ -13956,8 +13956,8 @@ msgstr "Niet voltooid"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Niet door u bevestigd, omdat het bestand meerdere adressen of uw eigen adres noemt: een sleutel voor {addresses}. Deze wordt alleen gebruikt zolang er voor dat adres geen andere sleutel wordt bewaard, en nooit voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Nog niet door u bevestigd: een sleutel voor {addresses}. Totdat u deze bevestigt, wordt deze nooit gebruikt in plaats van een andere sleutel die voor dat adres wordt bewaard, en ook niet voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -35932,6 +35932,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Niet door u bevestigd, omdat het bestand meerdere adressen of uw eigen adres noemt: een sleutel voor {addresses}. Deze wordt alleen gebruikt zolang er voor dat adres geen andere sleutel wordt bewaard, en nooit voor uw eigen adres. Als een sleutel echt bij dat adres hoort, kiest u ernaast in de lijst met openbare sleutels Adres bevestigen."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

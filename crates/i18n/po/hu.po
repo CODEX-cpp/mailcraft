@@ -14333,8 +14333,8 @@ msgstr "Nincs kész"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Ön nem erősítette meg, mert a fájl több címet vagy az Ön saját címét nevezi meg: kulcs a következőhöz: {addresses}. Csak addig használjuk, amíg a címhez nincs más kulcs tárolva, és soha nem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Ön még nem erősítette meg: kulcs ehhez: {addresses}. Amíg meg nem erősíti, soha nem használjuk az ehhez a címhez őrzött másik kulcs helyett, sem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36560,6 +36560,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Ön nem erősítette meg, mert a fájl több címet vagy az Ön saját címét nevezi meg: kulcs a következőhöz: {addresses}. Csak addig használjuk, amíg a címhez nincs más kulcs tárolva, és soha nem az Ön saját címéhez. Ha egy kulcs valóban az adott címé, válassza mellette a nyilvános kulcsok listájában a Cím megerősítése lehetőséget."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

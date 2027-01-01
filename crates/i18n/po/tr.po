@@ -14359,8 +14359,8 @@ msgstr "Tamamlanmadı"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. Yalnızca o adres için başka anahtar saklanmadığında kullanılır, kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Henüz onaylamadınız: {addresses} için bir anahtar. Siz onaylayana kadar, o adres için saklanan başka bir anahtarın yerine ya da kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36602,6 +36602,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Dosya birden çok adres ya da sizin adresinizi içerdiğinden sizin tarafınızdan onaylanmadı: {addresses} için bir anahtar. Yalnızca o adres için başka anahtar saklanmadığında kullanılır, kendi adresiniz için asla kullanılmaz. Bir anahtar gerçekten o adresinse, ortak anahtarlar listesinde yanındaki Adresi onayla seçeneğini seçin."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

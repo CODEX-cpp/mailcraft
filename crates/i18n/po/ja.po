@@ -14330,8 +14330,8 @@ msgstr "未完了"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。そのアドレスにほかのキーが保存されていない間だけ使われ、あなた自身のアドレスに使われることはありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "まだ確認されていません: {addresses} の鍵。確認するまで、そのアドレス用に保存されている別の鍵の代わりに使われることも、あなた自身のアドレスに使われることもありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36356,6 +36356,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "ファイルに複数のアドレスまたはあなた自身のアドレスが含まれているため、あなたの確認が済んでいません: {addresses} のキー。そのアドレスにほかのキーが保存されていない間だけ使われ、あなた自身のアドレスに使われることはありません。キーが本当にそのアドレスのものであれば、公開鍵の一覧でその横にある［アドレスを確認］を選んでください。"
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

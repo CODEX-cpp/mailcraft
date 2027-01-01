@@ -56,9 +56,7 @@ fn the_import_is_said_from_what_the_engine_answers() {
     ]});
     let said = security::imported_said(&mixed);
     assert!(
-        said.starts_with(
-            "1 Public key was imported, for maya@lumen.example. Not confirmed by you, as the file names several addresses or your own: a key for cy@example.net, ada@mail.example."
-        ),
+        said.starts_with("1 Public key was imported, for maya@lumen.example. Not confirmed by you yet: a key for cy@example.net, ada@mail.example."),
         "{said}"
     );
     let many: Vec<_> = (0..12).map(|i| json!({"address": format!("p{i}@example.org"), "confirmed": false})).collect();

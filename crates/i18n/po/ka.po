@@ -14356,8 +14356,8 @@ msgstr "არ დასრულებულა"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "თქვენ მიერ დაუდასტურებელია, რადგან ფაილში რამდენიმე მისამართი ან თქვენი საკუთარია მითითებული: გასაღები მისამართებისთვის {addresses}. ის გამოიყენება მხოლოდ მანამ, სანამ ამ მისამართისთვის სხვა გასაღები არ არის შენახული, და არასოდეს თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "თქვენ ჯერ არ დაგიდასტურებიათ: გასაღები {addresses}-ისთვის. სანამ არ დაადასტურებთ, ის არასოდეს გამოიყენება ამ მისამართისთვის შენახული სხვა გასაღების ნაცვლად და არც თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36600,6 +36600,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "თქვენ მიერ დაუდასტურებელია, რადგან ფაილში რამდენიმე მისამართი ან თქვენი საკუთარია მითითებული: გასაღები მისამართებისთვის {addresses}. ის გამოიყენება მხოლოდ მანამ, სანამ ამ მისამართისთვის სხვა გასაღები არ არის შენახული, და არასოდეს თქვენი საკუთარი მისამართისთვის. თუ გასაღები ნამდვილად ამ მისამართისაა, საჯარო გასაღებების სიაში მის გვერდით აირჩიეთ „მისამართის დადასტურება“."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

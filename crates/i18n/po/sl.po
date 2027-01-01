@@ -14408,8 +14408,8 @@ msgstr "Ni dokončano"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se le, dokler za ta naslov ni shranjen noben drug ključ, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Še niste potrdili: ključ za {addresses}. Dokler ga ne potrdite, se nikoli ne uporabi namesto drugega ključa, shranjenega za ta naslov, niti za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -37079,6 +37079,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Niste potrdili, ker datoteka navaja več naslovov ali vašega: ključ za {addresses}. Uporablja se le, dokler za ta naslov ni shranjen noben drug ključ, in nikoli za vaš lastni naslov. Če ključ res pripada temu naslovu, ob njem na seznamu javnih ključev izberite Potrdi naslov."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

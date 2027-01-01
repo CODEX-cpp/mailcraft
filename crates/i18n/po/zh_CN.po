@@ -14325,8 +14325,8 @@ msgstr "未完成"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "未经您确认，因为该文件包含多个地址或您自己的地址：用于 {addresses} 的密钥。仅在该地址没有保存其他密钥时使用，绝不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "您尚未确认：{addresses} 的密钥。在您确认之前，它绝不会代替为该地址保存的其他密钥，也不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36351,6 +36351,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "未经您确认，因为该文件包含多个地址或您自己的地址：用于 {addresses} 的密钥。仅在该地址没有保存其他密钥时使用，绝不会用于您自己的地址。如果某个密钥确实属于该地址，请在公钥列表中选择其旁边的“确认地址”。"
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

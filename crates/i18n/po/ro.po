@@ -14378,8 +14378,8 @@ msgstr "Neterminată"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită doar cât timp nu este păstrată altă cheie pentru acea adresă și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Neconfirmată încă de dumneavoastră: o cheie pentru {addresses}. Până când o confirmați, nu este folosită niciodată în locul altei chei păstrate pentru acea adresă, nici pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36832,6 +36832,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Neconfirmată de dumneavoastră, deoarece fișierul numește mai multe adrese sau pe a dumneavoastră: o cheie pentru {addresses}. Este folosită doar cât timp nu este păstrată altă cheie pentru acea adresă și niciodată pentru propria adresă. Dacă o cheie este într-adevăr a acelei adrese, alegeți Confirmare adresă lângă ea, în lista de chei publice."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

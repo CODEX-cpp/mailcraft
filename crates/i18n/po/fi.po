@@ -14358,8 +14358,8 @@ msgstr "Ei valmis"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "Et ole vahvistanut tätä, koska tiedostossa on useita osoitteita tai oma osoitteesi: avain osoitteille {addresses}. Sitä käytetään vain, kun osoitteelle ei ole säilytetty muuta avainta, eikä koskaan omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "Et ole vielä vahvistanut: avain osoitteelle {addresses}. Ennen kuin vahvistat sen, sitä ei koskaan käytetä toisen kyseiselle osoitteelle tallennetun avaimen sijasta eikä omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36598,6 +36598,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "Et ole vahvistanut tätä, koska tiedostossa on useita osoitteita tai oma osoitteesi: avain osoitteille {addresses}. Sitä käytetään vain, kun osoitteelle ei ole säilytetty muuta avainta, eikä koskaan omalle osoitteellesi. Jos avain todella kuuluu kyseiselle osoitteelle, valitse sen vierestä julkisten avainten luettelosta Vahvista osoite."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."

@@ -14355,8 +14355,8 @@ msgstr "לא הושלמה"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
-msgstr "לא אושר על ידך, כי הקובץ מציין כמה כתובות או את הכתובת שלך: מפתח עבור {addresses}. הוא משמש רק כל עוד לא שמור מפתח אחר לכתובת הזאת, ואף פעם לא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "עדיין לא אושר על ידך: מפתח עבור {addresses}. עד שיאושר, לעולם לא ייעשה בו שימוש במקום מפתח אחר השמור לכתובת זו, ולא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -36600,6 +36600,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "לא אושר על ידך, כי הקובץ מציין כמה כתובות או את הכתובת שלך: מפתח עבור {addresses}. הוא משמש רק כל עוד לא שמור מפתח אחר לכתובת הזאת, ואף פעם לא עבור הכתובת שלך. אם מפתח באמת שייך לכתובת הזאת, יש לבחור באפשרות ״אישור הכתובת״ לידו ברשימת המפתחות הציבוריים."
 
 #, fuzzy
 #~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
