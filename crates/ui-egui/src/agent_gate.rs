@@ -211,9 +211,18 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
     }
 }
 
+/// Whether the window shows a field for a password, a passphrase, a PIN, a recovery key or a private
+/// address: in a dialog, on the pages of the mailbox's encryption, or in File.
+fn typing_a_secret(app: &MailApp) -> bool {
+    app.dialog.as_ref().is_some_and(crate::dialogs::Dialog::asks_for_a_secret)
+        || app.mailbox_encryption.asks_for_a_secret()
+        || (app.ui.backstage && app.subscribed.again.is_some())
+}
+
 /// Whether `id` changes what the window looks like, or brings up another window: not an agent's to
-/// do while the owner is asked something, whatever it was allowed. Nothing then moves, covers or
-/// rewords the question, or takes the keyboard from its window.
+/// do while the owner is asked something, or is at a field for a secret ([`typing_a_secret`]),
+/// whatever it was allowed. Nothing then moves, covers or rewords the question, or takes the keyboard
+/// from where it is.
 fn changes_the_window(id: &str) -> bool {
     crate::UI_COMMANDS.iter().any(|(command, ..)| *command == id)
         || mailcraft_engine::cmd::compose::STARTING.contains(&id)
@@ -374,6 +383,13 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
+    // What the owner types on goes where they began: not into a field that comes to have the
+    // keyboard instead, nor to another mailbox.
+    if (changes_the_window(id) || matches!(id, "file.new" | "file.open")) && typing_a_secret(app) {
+        return Some(format!(
+            "`{id}` would change the window where the owner is typing a password or the like; nothing was done. Try again once the owner has closed it"
+        ));
+    }
     // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
     if crate::windows::takes_the_dialog(app, id) {
         return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
@@ -411,6 +427,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
+        Some(dialog) if dialog.asks_for_a_secret() => app.dialog.take(),
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
     };

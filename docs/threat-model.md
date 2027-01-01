@@ -738,6 +738,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   second a frame the buttons may stay off: Escape still says no
   (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`, `changes_the_window`; tests in
   `agent_answers_tests.rs`).
+- **What the owner types of a secret stays where they began.** While the window has a field for a
+  password, a passphrase, a PIN, a recovery key or a private address, an agent's command that would
+  close it, put something in its place or take the keyboard is refused, whatever it was allowed
+  (`agent_gate.rs`: `typing_a_secret`; `Dialog::asks_for_a_secret` names every dialog, so that a new
+  one doesn't build until it is decided).
 - **What an agent reads of the settings is listed.** `ui.inspect`, `ui.alerts` and `app.status` need
   no yes, so an agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, at
   every level, each setting beside a command that is safe for agents. A new field is left out until

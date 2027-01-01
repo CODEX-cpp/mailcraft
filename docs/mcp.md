@@ -167,6 +167,10 @@ for half a second, over everything else in its window, with the buttons in one p
 that is in front; each question has its own wait, which starts again when one of these stops being
 so. In a small window the question scrolls, and a yes waits until its end has been shown.
 
+**A password being typed.** While the window has a field for a password, a passphrase, a PIN, a
+recovery key or a private address, what would change the window, or open another mailbox, is refused to
+an agent, also when the agent opened that dialog: the owner closes it.
+
 **What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
 or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are
 read, where they can be, with their own command, which asks the owner.

@@ -365,6 +365,67 @@ impl Question {
 }
 
 impl Dialog {
+    /// A field in this dialog holds a password, passphrase, PIN or private address. Agent
+    /// commands must not move the owner's next keystrokes into a field they can inspect.
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        match self {
+            Dialog::Password { .. }
+            | Dialog::DavPassword(_)
+            | Dialog::DavSettings(_)
+            | Dialog::Subscribe { .. }
+            | Dialog::ImportPst(_)
+            | Dialog::SigningPin(_)
+            | Dialog::Form(Form::Account(_)) => true,
+            Dialog::Security(dialog) => match **dialog {
+                crate::security::SecurityDialog::Import(_) => true,
+                crate::security::SecurityDialog::Verify(_) => false,
+            },
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::ImportMbox(_) => false,
+            // (Each by its name, and no `_`: a dialog that is new doesn't build until it is decided.)
+            Dialog::Form(
+                Form::Event(_) | Form::Contact(_) | Form::Task(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_),
+            )
+            | Dialog::Print(_)
+            | Dialog::Commands { .. }
+            | Dialog::Folder { .. }
+            | Dialog::SearchFavorite { .. }
+            | Dialog::GoToDate { .. }
+            | Dialog::MoveItems(_)
+            | Dialog::AddReminder(_)
+            | Dialog::SendLater(_)
+            | Dialog::Snooze(_)
+            | Dialog::ReplyTo { .. }
+            | Dialog::SharedMailbox { .. }
+            | Dialog::OpenCalendar { .. }
+            | Dialog::Link { .. }
+            | Dialog::DateTime { .. }
+            | Dialog::WordCount { .. }
+            | Dialog::DiscardDraft { .. }
+            | Dialog::Report { .. }
+            | Dialog::Refused { .. }
+            | Dialog::Confirm { .. }
+            | Dialog::About(_)
+            | Dialog::GraphSwitch { .. }
+            | Dialog::ReportProblem(_)
+            | Dialog::Meeting(_)
+            | Dialog::FolderProperties(_)
+            | Dialog::AutomaticReplies(_)
+            | Dialog::ImportTree(_)
+            | Dialog::MergeContacts(_)
+            | Dialog::Senders(_)
+            | Dialog::DigitalSignatures(_)
+            | Dialog::EncryptStop(_)
+            | Dialog::MoveContacts(_)
+            | Dialog::Pick(_)
+            | Dialog::NameChoice(_)
+            | Dialog::ViewSource(_)
+            | Dialog::FindReplace(_)
+            | Dialog::Spelling(_)
+            | Dialog::Symbol(_) => false,
+        }
+    }
+
     /// The message being written that the dialog is about, when it comes up over that message's
     /// own window and not over the main one behind it: Check Names' choice.
     pub(crate) fn compose(&self) -> Option<u64> {

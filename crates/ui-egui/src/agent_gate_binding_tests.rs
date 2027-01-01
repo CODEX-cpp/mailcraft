@@ -422,15 +422,18 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
 }
 
 /// What an agent does while the question is up, each with commands that run at once: it selects
-/// other things, puts another message in view, writes to the message being written, opens a
-/// meeting in a window and moves mail into the folder in view.
+/// other things, puts another message in view, writes to the message being written and moves mail
+/// into the folder in view; and a script of the owner's opens a meeting in a window, which an agent
+/// can't meanwhile.
 fn meanwhile(a: &mut MailApp, i: &Ids) {
     let _ = agent(a, "mail.select", json!({"id": i.other}));
     let _ = agent(a, "people.select", json!({"id": i.contact2}));
     let _ = agent(a, "tasks.select", json!({"id": i.task2}));
     let _ = agent(a, "calendar.select", json!({"id": i.event2}));
     let _ = agent(a, "compose.set", json!({"to": "mallory@example.org", "bcc": "eve@example.org"}));
-    let _ = agent(a, "ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
+    let other = json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"});
+    assert_eq!(agent(a, "ui.openWindow", other.clone()).0.unwrap()["ok"], false);
+    let _ = a.execute("ui.openWindow", other);
     let _ = agent(a, "folder.select", json!({"id": i.inbox}));
 }
 
@@ -824,8 +827,9 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
     let (now, rx) = agent(&mut a, "ui.eventWindow", json!({"do": "send"}));
     assert!(now.is_none(), "asked");
     assert!(a.asking.front().unwrap().what.contains("alice@example.org"));
-    let (r, _) = agent(&mut a, "ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
-    let second = r.unwrap()["result"]["window"].as_u64().unwrap();
+    // (Opened by a script of the owner's: an agent can't while they are asked.)
+    let r = a.execute("ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
+    let second = r.unwrap()["window"].as_u64().unwrap();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     for w in 1..=second {

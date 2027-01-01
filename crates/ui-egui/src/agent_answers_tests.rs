@@ -64,7 +64,7 @@ fn no_button_answers_a_question_that_just_came_up() {
     for name in ["agentYes", "agentNo", "agentBcc"] {
         let mut h = window();
         let rx = ask(&mut h);
-        h.run_steps(2);
+        h.run_steps(4);
         let pos = at(&h, name);
         click(&mut h, pos);
         h.run_steps(SOON);
@@ -105,9 +105,8 @@ fn a_press_from_before_the_wait_was_over_answers_nothing_when_it_is_let_go() {
     h.run_steps(LATER - 5);
     button(&mut h, pos, false);
     assert!(h.state().asking.len() == 1 && rx.try_recv().is_err());
-    // Pressed on the question before, in the very frame this one took its place. (A third waits, so
-    // that the button stays where it was.)
-    let (next, _third) = (ask(&mut h), ask(&mut h));
+    // Pressed on the question before, in the very frame this one took its place.
+    let next = ask(&mut h);
     h.run_steps(LATER);
     let pos = at(&h, "agentNo");
     click(&mut h, pos);
@@ -116,7 +115,7 @@ fn a_press_from_before_the_wait_was_over_answers_nothing_when_it_is_let_go() {
     assert_eq!(at(&h, "agentNo"), pos);
     h.run_steps(LATER - 5);
     button(&mut h, pos, false);
-    assert!(h.state().asking.len() == 2 && next.try_recv().is_err());
+    assert!(h.state().asking.len() == 1 && next.try_recv().is_err());
     // A click that began now answers it.
     click(&mut h, pos);
     assert!(next.try_recv().is_ok());

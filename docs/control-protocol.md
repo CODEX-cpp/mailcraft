@@ -99,7 +99,9 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   allowed: `ui.resize`, `ui.focus`, every `ui.*` command, and the commands that bring up another
   window (`view.newWindow`, `view.reminders`, `compose.popOut`, and those that start a message, such as
   `mail.new` and `mail.reply`). A command that the owner is asked about still waits its turn, and
-  those that only read or change the mailbox run as before;
+  those that only read or change the mailbox run as before. The same are refused, and `file.new` and
+  `file.open`, while the window has a field for a password, a passphrase, a PIN, a recovery key or
+  a private address, also when the agent opened it: only the owner closes it then;
 - `ui.screenshot` takes no `path` and answers `data`. An agent gets a picture of mail, the calendar,
   people and tasks, and of the dialogs listed in `crates/ui-egui/src/agent_pages.rs`. While File,
   another dialog, a message file's window, or an open menu or list is in the window, or was since

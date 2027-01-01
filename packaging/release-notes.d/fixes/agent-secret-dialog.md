@@ -1,0 +1,1 @@
+- While a password, a key's passphrase or PIN, a recovery key or a private address is being typed, an agent's commands that would change the window are refused, also in a dialog that the agent opened: you close it. The group of the recovery key you type back is dots in a screenshot.
