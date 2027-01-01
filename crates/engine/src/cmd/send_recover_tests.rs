@@ -400,3 +400,25 @@ fn refused_then_lost(had: &[&str]) {
         assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}");
     }
 }
+
+/// A Bcc recipient has their own message, and the rest waits for the server to take it (a 4xx, which
+/// holds nothing): Undo gives no draft back that knows nothing of that, whose sending would give
+/// them a second one. (Cancel Send refuses it for the same reason.)
+#[test]
+fn undo_leaves_a_message_that_waits_after_a_bcc_recipient_had_theirs() {
+    for saved in [true, false] {
+        let (mut s, a) = imap();
+        s.history.clear();
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        if saved {
+            s.run("compose.saveDraft", &json!({})).unwrap();
+        }
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        assert!(crate::cmd::graph_send::note_blind_sent(&mut s.mailbox, a, id, &["ada@lumen.example".into()]));
+        for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+            let _ = s.run(command, &json!({}));
+            assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}, saved: {saved}");
+            assert_eq!(s.mailbox.message(id).unwrap().blind_sent, ["ada@lumen.example"], "{command}, saved: {saved}");
+        }
+    }
+}
