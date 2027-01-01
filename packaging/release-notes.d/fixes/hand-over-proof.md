@@ -1,0 +1,1 @@
+- A `mailto:` link or a file opened while MailCraft runs is handed only to a window that proves it is the MailCraft that has the mailbox open. A window of an earlier version that is still open can't: close it and start MailCraft again. An address left behind by a MailCraft that crashed is cleared by whatever opens the mailbox next, `mailcraft-cli` too.

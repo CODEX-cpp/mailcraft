@@ -13,8 +13,11 @@
 //! mailbox's folder allows, which is the user's own unless the mailbox was put somewhere shared),
 //! removed on exit.
 //!
-//! The hand-over is a trust boundary (`docs/threat-model.md`): only `127.0.0.1`, one line of
-//! JSON of at most [`MAX_LINE`] bytes that must carry the key (compared in constant time), at most
+//! The hand-over is a trust boundary (`docs/threat-model.md`) in both directions. The port an
+//! `.instance` file names may be another program's by now, another user's even, so a later start
+//! first has the listener prove it holds the key on this very connection ([`prove`], as the MCP
+//! bridge has the control port do), and sends nothing of the owner's, nor the key, before that.
+//! And what comes in is checked: only `127.0.0.1`, one line of JSON of at most [`MAX_LINE`] bytes that must carry the key (compared in constant time), at most
 //! [`MAX_ARGS`] things of at most [`MAX_ARG`] bytes each, and each of them checked as anything
 //! from outside is ([`checked`]): a `mailto:` link, or a file of a kind MailCraft opens (a
 //! message, a calendar or contact file, a folder of mail, a MailCraft mailbox) named by its whole
@@ -37,7 +40,8 @@
 //! (the sample) takes one the same way but doesn't listen: a later start on that file says it is
 //! open elsewhere.
 //! A lock left by a run that crashed was let go of by the system; its `.instance` file names a
-//! port nobody answers on and is replaced by the next first start.
+//! port that is no window's any more, and whoever takes the lock next removes it, this program or
+//! `mailcraft-cli` (`mailcraft_engine::mailbox_lock`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -46,6 +50,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use mailcraft_control_key::proof;
 use mailcraft_engine::io::Format;
 use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
@@ -344,8 +349,6 @@ fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
     let wake: Arc<Mutex<Option<egui::Context>>> = Default::default();
     let held = Held { open: Some((lock_identity(mailbox), Some(lock))), ..Default::default() };
     let guard = Guard { held: Arc::new(Mutex::new(held)), rx, wake: wake.clone() };
-    // A file left by a run that didn't end cleanly names a port nobody answers on.
-    let _ = std::fs::remove_file(&info_path);
     let listening = TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.local_addr().map(|a| (l, a.port()))).map_err(|e| e.to_string());
     let (listener, port, key) = match listening.and_then(|(l, port)| random_key().map(|key| (l, port, key))) {
         Ok(ready) => ready,
@@ -378,9 +381,25 @@ pub(crate) fn read_line(stream: impl Read) -> Option<String> {
     String::from_utf8(buf).ok()
 }
 
-/// A later start's one request: its key and what it was started with.
+/// A later start's challenge, answered, and its one request: its key and what it was started with.
 fn serve(conn: &Conn, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
-    let Some(request) = read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()) else { return };
+    let next = || read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok());
+    let Some(mut request) = next() else { return };
+    // Answered once, and only to a start that shows it has the key itself (the ends the other way
+    // round: [`prove`]). That one keeps its place from its first line on, however many others come.
+    if let Some(nonce) = request.get("challenge").and_then(Value::as_str).filter(|n| proof::valid_nonce(n)) {
+        let Some((start, window)) = conn.ends() else { return };
+        let mark = request.get("mark").and_then(Value::as_str).unwrap_or("");
+        if !proof::proof_ok(key, nonce, window, start, mark) || !conn.keyed() {
+            let _ = conn.say(&json!({"ok": false}));
+            return;
+        }
+        if conn.say(&json!({"proof": proof::proof(key, nonce, start, window)})).is_err() {
+            return;
+        }
+        let Some(after) = next() else { return };
+        request = after;
+    }
     if !keys_match(request.get("key").and_then(Value::as_str).unwrap_or(""), key) || !conn.keyed() {
         let _ = conn.say(&json!({"ok": false}));
         return;
@@ -520,13 +539,41 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
     }
 }
 
+/// The most read of an `.instance` file: a port and a key.
+const MAX_INFO: u64 = 4096;
+
+/// Have the program at the other end of `conn` prove that it holds `key`, and so is the window that
+/// wrote the `.instance` file: HMAC-SHA256 over a fresh nonce and both ends of this connection
+/// (`mailcraft_control_key::proof`; this key is never the control port's). One that only has the
+/// port, or passes the challenge on to the window, can't. An older MailCraft can't either: it is
+/// handed nothing.
+///
+/// The challenge carries a mark, the same made with the ends the other way round: it shows the
+/// window that this start has the key, without the key, and is no answer to the challenge itself.
+fn prove(conn: &Conn, key: &str) -> Result<(), String> {
+    let nonce = proof::new_nonce().ok_or("no random bytes for the challenge")?;
+    let (window, start) = conn.ends().ok_or("the connection's addresses are unknown")?;
+    let mark = proof::proof(key, &nonce, window, start);
+    conn.say(&json!({"challenge": nonce, "mark": mark})).map_err(|e| e.to_string())?;
+    let answer = read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
+    let given = answer.get("proof").and_then(Value::as_str).unwrap_or("");
+    if !proof::proof_ok(key, &nonce, start, window, given) {
+        return Err("what listens there did not prove it is the MailCraft that has the mailbox open (another program, or an older MailCraft)".into());
+    }
+    Ok(())
+}
+
 fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
-    let info = std::fs::read(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+    let file = mailcraft_engine::io::regular_file(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+    let mut info = Vec::new();
+    file.take(MAX_INFO).read_to_end(&mut info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
     let key = info.get("key").and_then(Value::as_str).ok_or("no key")?;
     let stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
     let conn = Conn::new(stream, ANSWER);
+    prove(&conn, key)?;
+    conn.set_deadline(Some(ANSWER));
     // An older MailCraft reads only `key` and `open`, so the extra field is ignored there; a start
     // without a token (or an older one) sends none.
     let mut request = json!({"key": key, "open": args});

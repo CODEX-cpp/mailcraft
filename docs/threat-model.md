@@ -841,8 +841,16 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   line; the port and 32 random bytes from the operating system are in `<mailbox>.instance`,
   created 0600 on Unix (elsewhere the owner's own settings folder) and removed on exit. A later
   start (a second click, a `mailto:` link, a file opened from the file manager) connects only to
-  loopback, sends the key and what it was started with, and exits; a key is compared in constant
-  time, and a line without the right one changes nothing. What is handed over is hostile input:
+  loopback and first has the listener prove it is the window that wrote that file: it sends a random
+  nonce, and the window answers HMAC-SHA256 over it and both ends of that connection, keyed with the
+  key, as the control port answers the MCP bridge. The nonce comes with the same made with the two
+  ends the other way round, which shows the window that the start has the key: it answers nobody
+  else, and keeps that connection's place from its first line on. Only then does it send the key and what it was
+  started with, and exit. After a crash the port may be another program's, another user's even: that
+  one can't answer, and is told neither the link nor the file's path. Whoever takes the mailbox's
+  lock, a window or `mailcraft-cli`, removes an `.instance` a run that is gone left behind. An older
+  MailCraft that is still open can't answer either and is handed nothing. A key is compared in
+  constant time, and a line without the right one changes nothing. What is handed over is hostile input:
   one line of at most 1 MB, at most 256 things of at most 32 KB each, and each kept only when it
   is a `mailto:` link (which the compose command reads as RFC 6068 says, taking only the
   recipients, the subject and the body, without line breaks in a header) or the whole path of a
@@ -876,8 +884,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   together, 100,000 characters of text, 20 web addresses, each `http` or `https`; names lose their
   folders and the text its control characters (`mailcraft_engine::shared`). No web address opens
   one. Another user can't reach the window: the key file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
-  already open and does not open the mailbox twice; a crashed run's lock is gone, and its stale
-  `.instance` is replaced. The sample mailbox and a run without preferences that names no
+  already open and does not open the mailbox twice; it gives a listener a few seconds for a whole
+  answer, however slowly that comes, so one that stalls can't hold it. A crashed run's lock is gone. The sample mailbox and a run without preferences that names no
   `--mailbox` take no lock and don't listen at the start (`apps/mailcraft/src/single_instance.rs`). A
   `.mailcraft` file the window opens later (File › Open, a recent one, a drop, a hand-over) or saves
   to has its lock taken first, before anything is read or asked, while the open mailbox's is still

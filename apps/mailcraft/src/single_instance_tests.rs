@@ -517,11 +517,14 @@ fn startup_does_not_replay_arguments_when_acknowledgement_is_lost() {
     write_key_file(&info, &json!({"port": listener.local_addr().unwrap().port(), "key": "synthetic-test-key"}).to_string()).unwrap();
     let previous = std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let accepted = read_line(&stream).is_some();
+        let conn = Conn::new(stream, Duration::from_secs(2));
+        let asked: Value = serde_json::from_str(&read_line(&conn).unwrap()).unwrap();
+        let (start, window) = conn.ends().unwrap();
+        conn.say(&json!({"proof": proof::proof("synthetic-test-key", asked["challenge"].as_str().unwrap(), start, window)})).unwrap();
+        let accepted = read_line(&conn).is_some();
         std::fs::remove_file(info).unwrap();
         drop(held);
-        drop(stream);
+        drop(conn);
         accepted
     });
     let result = start_within(&mailbox, &["mailto:avery@example.org".into()], Duration::from_secs(2));
@@ -672,4 +675,126 @@ fn unchanged_mailbox_paths_do_not_need_another_lock_lookup() {
     drop(guard);
     let _ = std::fs::remove_dir_all(previous.parent().unwrap());
     assert_eq!(before, after, "no additional lock identity lookups on unchanged frames");
+}
+
+/// A program that isn't MailCraft on the port a `.instance` file names: every line it is sent goes
+/// to the returned channel, and it answers what `answer` says to each.
+fn stranger(answer: impl Fn(&str) -> String + Send + 'static) -> (u16, Receiver<String>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut lines = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while lines.read_line(&mut line).is_ok_and(|n| n > 0) {
+                let _ = tx.send(line.clone());
+                let _ = writeln!(stream, "{}", answer(&line));
+                line.clear();
+            }
+        }
+    });
+    (port, rx)
+}
+
+const LINK: &str = "mailto:maya@lumen.example?subject=Private";
+
+/// The port a window had may be another program's by now, of another user of the computer even: a
+/// later start sends it neither the key nor what it was started with, whatever it answers.
+#[test]
+fn a_listener_that_does_not_prove_it_is_mailcraft_is_handed_nothing() {
+    let mailbox = temp_mailbox("stranger");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let _held = lock(&mailbox).unwrap().unwrap();
+    // A window that has the key, for the one that passes lines on to it.
+    let other = temp_mailbox("stranger-window");
+    let window = first_of(start(&other, &[]));
+    let info: Value = serde_json::from_slice(&std::fs::read(beside(&other, "instance")).unwrap()).unwrap();
+    let (key, real) = (info["key"].as_str().unwrap().to_string(), u16::try_from(info["port"].as_u64().unwrap()).unwrap());
+    let relay = move |line: &str| {
+        let mut window = TcpStream::connect(("127.0.0.1", real)).unwrap();
+        window.write_all(line.as_bytes()).unwrap();
+        let mut answer = String::new();
+        let _ = BufReader::new(window).read_line(&mut answer);
+        answer.trim_end().to_string()
+    };
+    type Answer = Box<dyn Fn(&str) -> String + Send>;
+    let answers: [(&str, Answer); 6] = [
+        ("yes to everything", Box::new(|_| json!({"ok": true}).to_string())),
+        ("a made-up proof", Box::new(|_| json!({"ok": true, "proof": "ab".repeat(32)}).to_string())),
+        ("the line itself", Box::new(|line| line.trim_end().to_string())),
+        ("the start's own mark", Box::new(|line| json!({"proof": serde_json::from_str::<Value>(line).unwrap_or_default()["mark"]}).to_string())),
+        ("no JSON", Box::new(|_| "HTTP/1.1 200 OK".to_string())),
+        ("the window's own answers", Box::new(relay)),
+    ];
+    for (what, answer) in answers {
+        let (port, seen) = stranger(answer);
+        write_key_file(&beside(&mailbox, "instance"), &json!({"port": port, "key": key}).to_string()).unwrap();
+        let started = start_with(&mailbox, &strings(&[LINK]), Duration::from_millis(300), Some("token".into()));
+        assert!(matches!(started, Start::Unreachable(_)), "{what}: taken for MailCraft");
+        let seen: Vec<String> = seen.try_iter().collect();
+        assert!(!seen.is_empty(), "{what}: asked");
+        for line in seen {
+            assert!(!line.contains("maya") && !line.contains(&key) && !line.contains("token"), "{what}: sent {line}");
+        }
+    }
+    assert_eq!(window.handed_over(), None);
+    drop(window);
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+    let _ = std::fs::remove_dir_all(other.parent().unwrap());
+}
+
+/// The window proves itself only to a start that shows it has the key, on that connection.
+#[test]
+fn the_window_answers_no_challenge_without_the_mark_of_the_key() {
+    let mailbox = temp_mailbox("mark");
+    let first = first_of(start(&mailbox, &[]));
+    let info: Value = serde_json::from_slice(&std::fs::read(beside(&mailbox, "instance")).unwrap()).unwrap();
+    let (key, port) = (info["key"].as_str().unwrap(), u16::try_from(info["port"].as_u64().unwrap()).unwrap());
+    let nonce = proof::new_nonce().unwrap();
+    let elsewhere = SocketAddr::from(([127, 0, 0, 1], 9));
+    let ask = |mark: &dyn Fn(SocketAddr, SocketAddr) -> String| {
+        let conn = Conn::new(TcpStream::connect(("127.0.0.1", port)).unwrap(), Duration::from_secs(5));
+        let (window, start) = conn.ends().unwrap();
+        conn.say(&json!({"challenge": nonce, "mark": mark(window, start)})).unwrap();
+        let answer: Value = serde_json::from_str(&read_line(&conn).unwrap()).unwrap();
+        answer["proof"].as_str().is_some_and(|given| proof::proof_ok(key, &nonce, start, window, given))
+    };
+    assert!(ask(&|window, start| proof::proof(key, &nonce, window, start)));
+    assert!(!ask(&|_, _| String::new()), "none");
+    assert!(!ask(&|window, start| proof::proof("another key", &nonce, window, start)), "another key's");
+    assert!(!ask(&|window, _| proof::proof(key, &nonce, window, elsewhere)), "another connection's");
+    assert!(!ask(&|window, start| proof::proof(key, &nonce, start, window)), "the window's own answer");
+    assert_eq!(first.handed_over(), None);
+    drop(first);
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// An old `.instance` file whose port is somebody's who never finishes an answer: the start gives
+/// up on it in time, and opens the mailbox once it is free.
+#[test]
+fn a_stale_address_does_not_keep_a_start_from_opening_the_mailbox() {
+    let mailbox = temp_mailbox("stall");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let held = lock(&mailbox).unwrap().unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    write_key_file(&beside(&mailbox, "instance"), &json!({"port": port, "key": "0".repeat(64)}).to_string()).unwrap();
+    let stalls = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        drop(held);
+        for _ in 0..60 {
+            if stream.write_all(b" ").is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
+    let began = Instant::now();
+    let guard = first_of(start_within(&mailbox, &strings(&[LINK]), Duration::from_millis(300)));
+    assert!(began.elapsed() < Duration::from_secs(8), "{:?}", began.elapsed());
+    drop(guard);
+    stalls.join().unwrap();
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
