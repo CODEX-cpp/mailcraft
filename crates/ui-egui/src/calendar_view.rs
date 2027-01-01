@@ -5721,6 +5721,8 @@ mod tests {
             // The sample has reminders that are due, and the window that says so would come up
             // over whatever is under it a moment later.
             let _ = rig.app.execute("ui.dismissReminder", json!({"all": true}));
+            // (The mailbox's tag, which its dismissals are kept by.)
+            rig.app.session.dirty = false;
             rig.frames(2);
             rig
         }

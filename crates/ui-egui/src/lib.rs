@@ -1540,7 +1540,7 @@ pub struct UiState {
     /// The messages seen held in an Outbox, each as its id and date: a desktop alert tells of a
     /// held message once, also across restarts ([`alerts`]).
     pub held_told: Vec<(u64, i64)>,
-    /// Reminders the owner dismissed (`event@occurrence`), so they don't come back at the next start.
+    /// Reminders the owner dismissed ([`reminders`]), so they don't come back at the next start.
     pub dismissed_reminders: Vec<String>,
     /// Download the pictures mail refers to on the web without being asked. Off unless the owner
     /// turns it on: a picture on the web tells its sender that the message was opened.

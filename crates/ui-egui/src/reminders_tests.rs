@@ -90,7 +90,7 @@ fn a_reminder_is_dismissed_while_the_main_window_has_no_passes() {
     click(&ctx, paint.as_ref(), &mut time, pos2(row.max.x - 20.0, row.center().y));
     assert_eq!(lock(&app.reminders.shared).actions, [Action::Dismiss(first.event, first.start.iso())]);
     assert!(logic_only(&ctx, &mut app).is_empty());
-    assert!(app.ui.dismissed_reminders.contains(&key_of(&app, &first)));
+    assert!(app.ui.dismissed_reminders.contains(&dismissed_key(&app, first.event, &first.start.iso())));
     assert!(!app.reminders.showing.contains(&first));
     // What the window shows follows at once, for its next pass.
     assert_eq!(lock(&app.reminders.shared).rows.len(), before.len() - 1);
@@ -405,4 +405,28 @@ fn a_minimized_window_follows_the_time_zone() {
     logic_only(&egui::Context::default(), &mut app);
     assert_eq!(app.session.mailbox.zone, "Europe/London");
     assert_eq!(app.session.mailbox.event(lunch).unwrap().start.hour, 18);
+}
+
+/// A dismissal is kept in the settings, beyond the mailbox: another mailbox's event of the same
+/// number and time still comes up, and one an earlier version kept by that number alone hides nothing.
+#[test]
+fn a_dismissal_in_one_mailbox_hides_nothing_of_another() {
+    let mut first = app();
+    let id = only(&mut first, vec![invitation("", "")])[0];
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut first);
+    assert_eq!(dismiss(&mut first, Some((id, &start))), 1);
+    assert!(first.reminders.showing.is_empty());
+    // The next start, on the same mailbox: it stays dismissed.
+    let mut again = MailApp::new(Session::at(first.session.mailbox.clone(), NOW, 0), crate::Services::default());
+    again.ui.dismissed_reminders = first.ui.dismissed_reminders.clone();
+    refresh(&mut again);
+    assert!(again.reminders.showing.is_empty(), "dismissed for good");
+    // Another mailbox, whose event has the same number and time.
+    let mut other = app();
+    assert_eq!(only(&mut other, vec![invitation("", "")])[0], id);
+    other.ui.dismissed_reminders = first.ui.dismissed_reminders.clone();
+    other.ui.dismissed_reminders.extend([format!("id:{id}@{start}"), format!("{id}@{start}")]);
+    refresh(&mut other);
+    assert_eq!(other.reminders.showing.len(), 1, "this one was never dismissed");
 }
