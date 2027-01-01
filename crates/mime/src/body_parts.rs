@@ -137,9 +137,10 @@ impl Pieces {
                             Some(after) => rest = after,
                             None => more = true,
                         }
-                        piece.cut = Shown::of_part(None, Some(&own)).cut;
+                        let written = html::from_text(&own);
+                        piece.cut = written.len() > html::MAX_INPUT || Shown::of_part(None, Some(&own)).cut;
+                        piece.html = Some(written);
                     }
-                    piece.html.get_or_insert_with(|| html::from_text(&own));
                     piece.text = Some(if more { own } else { String::new() });
                 }
                 if let Some(first) = rich.first_mut() {
@@ -221,6 +222,8 @@ impl Pieces {
             // (`from_text` reads as much of a text as the pane does; more than that is a file.)
             let cut = piece.cut || (!is_html && Shown::of_part(None, piece.text.as_deref()).cut);
             let part = piece.html.unwrap_or_else(|| html::from_text(piece.text.as_deref().unwrap_or_default()));
+            // (A text written as HTML is longer: what its marks and signs became counts too.)
+            let cut = cut || (!is_html && part.len() > html::MAX_INPUT);
             let gap = match is_html && after_html {
                 true if ended => "\n",
                 true => "<div></div>\n",
@@ -429,7 +432,7 @@ fn shows_nothing(text: &str) -> bool {
     let blocks = html::parse_text(text);
     // (A picture behind a box too, also one written into the message, which `parse_text` leaves out.)
     let lower = text.to_ascii_lowercase();
-    html::images(&blocks).is_empty() && !lower.contains("background=") && !lower.contains("url(")
+    html::images(&blocks).is_empty() && !lower.split("background").skip(1).any(|rest| rest.trim_start().starts_with('=')) && !lower.contains("url(")
 }
 
 /// Whether what follows `html` starts on a line of its own.

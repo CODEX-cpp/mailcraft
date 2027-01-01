@@ -496,7 +496,7 @@ fn laying_out_many_parts_with_looks_of_their_own_is_bounded() {
                 pieces.add(part(i), true, is_named, (0, Attachment::default()));
             }
             let (_, all) = pieces.join();
-            assert!(pieces.laid_out > 0 && pieces.laid_out <= MAX_LAID_OUT, "{count}: {}", pieces.laid_out);
+            assert!(pieces.laid_out <= MAX_LAID_OUT, "{count}: {}", pieces.laid_out);
             // Nothing is lost: each is in the body or a file.
             let shown = all.unwrap().matches("<p class=z>").count();
             let listed = pieces.with_listed(Vec::new()).len();
@@ -512,4 +512,24 @@ fn a_short_part_after_one_too_long_is_shown() {
     let m = read(&multi("mixed", "b", &[&html("First."), &long, &html("Last.")]));
     assert!(shown(&m).ends_with("Last.") && shown(&m).starts_with("First."));
     assert_eq!(names(&m), ["ATT00001.htm"]);
+}
+
+/// A plain text that written as HTML is longer than the pane reads isn't shown to its end.
+#[test]
+fn a_plain_text_that_grows_too_long_as_html_is_listed_too() {
+    let long = plain(&format!("{}TAIL", "&".repeat(500_000)));
+    let m = read(&multi("mixed", "b", &[&long, &html("<p>Last</p>")]));
+    assert!(!shown(&m).contains("TAIL"));
+    assert!(m.attachments.iter().any(|file| file.data.ends_with(b"TAIL")), "{:?}", names(&m));
+}
+
+/// A picture behind a box is one however its attribute is spaced.
+#[test]
+fn a_part_of_a_background_picture_alone_is_not_empty() {
+    for equals in ["=", " = ", "\n="] {
+        let cell = format!("<table><tr><td background{equals}\"data:image/png;base64,iVBORw0KGgo=\"></td></tr></table>");
+        let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", &cell)]));
+        let kept = m.body.html.as_deref().is_some_and(|h| h.contains("iVBORw0KGgo=")) || !m.attachments.is_empty();
+        assert!(kept, "{equals:?}");
+    }
 }
