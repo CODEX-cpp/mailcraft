@@ -222,7 +222,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.graphSwitch", "{}", Setup::None),
     ("ui.switchToGraph", "{}", Setup::None),
     ("ui.confirmServers", "{}", Setup::None),
-    ("ui.sync", r#"{"password": "x"}"#, Setup::None),
+    ("ui.sync", r#"{"account": $account, "password": "x"}"#, Setup::None),
     // Calendars.
     ("calendar.removeCalendar", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.openShared", r#"{"address": "x@example.org"}"#, Setup::None),
@@ -231,7 +231,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
-    ("calendar.moveToAccount", "{}", Setup::None),
+    ("calendar.moveToAccount", r#"{"send": true}"#, Setup::Synced),
     ("ui.checkCalendar", "{}", Setup::None),
     ("calendar.forward", r#"{"to": "x@example.org"}"#, Setup::None),
     ("calendar.propose", "{}", Setup::None),
@@ -448,6 +448,14 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
             mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
             mb.contact_mut(i.contact).unwrap().origin.account = i.account;
+            let (id, origin) = (mb.alloc_id(), mailcraft_model::remote::Origin { account: i.account, ..Default::default() });
+            mb.calendars.push(mailcraft_model::Calendar {
+                id,
+                name: "On the server".into(),
+                origin,
+                rights: mailcraft_model::Rights::Edit,
+                ..Default::default()
+            });
             let red = mailcraft_model::Category { name: "Red category".into(), color: mailcraft_model::outlook_colors::OUTLOOK_COLORS[0] };
             let email = mb.accounts[0].email.clone();
             let download = mailcraft_model::remote::CategoriesDownload { account: i.account, email, categories: vec![red], complete: true };

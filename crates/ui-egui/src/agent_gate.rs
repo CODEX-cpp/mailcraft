@@ -139,7 +139,7 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
         let people = crate::windows::event_window_people(app, &params);
         params["attendees"] = json!(people);
     }
-    let params = as_the_window_has_it(app, id, params);
+    let params = crate::agent_takes::named(app, id, as_the_window_has_it(app, id, params));
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);
     }

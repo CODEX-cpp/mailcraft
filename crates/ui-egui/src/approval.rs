@@ -301,6 +301,15 @@ impl MailApp {
         self.favorites_account(p).map(Target::Account)
     }
 
+    /// The account the approval help is for when none is named; `None` while it is for the one
+    /// being set up, or when there is none.
+    pub(crate) fn approval_account(&self) -> Option<Id> {
+        match self.approval_target(&Value::Null).ok()? {
+            Target::Account(account) => Some(account),
+            Target::Wizard => None,
+        }
+    }
+
     /// Whose approval a command asks for, for an account that exists.
     fn whose(&self, account: Id) -> Result<Whose, String> {
         let (oauth, tenant) = self.approval_of(account)?;

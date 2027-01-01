@@ -66,6 +66,9 @@ mod agent_leaves_tests;
 mod agent_names_tests;
 #[cfg(test)]
 mod agent_params_tests;
+pub(crate) mod agent_takes;
+#[cfg(test)]
+mod agent_takes_tests;
 #[cfg(test)]
 mod agent_undo_tests;
 pub mod alerts;
