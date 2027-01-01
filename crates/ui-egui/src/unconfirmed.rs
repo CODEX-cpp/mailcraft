@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 
 use egui::Ui;
-use mailcraft_engine::cmd::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, WAITED, held_besides, held_mail, stays};
+use mailcraft_engine::cmd::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, HELD_BEFORE, WAITED, held_besides, held_mail, stays};
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
 use mailcraft_model::{Account, CameFrom, HELD_SHOWN, HeldAct, HeldChange, HeldGroup, HeldKind, Id, Mailbox, Rule};
 use serde::{Deserialize, Serialize};
@@ -47,16 +47,21 @@ pub(crate) fn held_reason(m: &mailcraft_model::Message) -> String {
             CameFrom::Elsewhere => tl!("It came with a mailbox opened from a file."),
             CameFrom::Earlier | CameFrom::Update => tl!("It was waiting in this mailbox when MailCraft opened it."),
         };
-        return format!("{came} {more}");
+        return format!("{came} {}", besides_said(more));
     }
     let said = match m.held.as_str() {
         CAME_WITH_FILE => tl!("It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"),
         DRAFT_CAME_WITH_FILE => tl!("It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"),
         WAITED => tl!("It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"),
         DRAFT_WAITED => tl!("It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"),
-        other => other,
+        other => besides_said(other),
     };
     said.to_string()
+}
+
+/// What there is to know of such a message besides ([`held_besides`]), as it is shown.
+fn besides_said(more: &str) -> &str {
+    if more == HELD_BEFORE { tl!("It was held for another reason before. Look at it before you send it again.") } else { more }
 }
 
 /// A file whose accounts' servers the owner confirmed (kept in `ui.json`).
@@ -421,7 +426,7 @@ fn mail_group(mb: &Mailbox, servers: &HashMap<Id, String>, stay: &[Id]) -> ListG
             to = format!("{to} {}", and_more(more));
         }
         if stay.contains(&m.id) {
-            let why = held_besides(m).map(short).unwrap_or_default();
+            let why = held_besides(m).map(besides_said).map(short).unwrap_or_default();
             to = format!("{to} - {} {why}", tl!("This one isn't sent with the rest: it stays in the Outbox until you send it yourself."));
         }
         list_item(&what, (!to.is_empty()).then_some(to))
@@ -698,8 +703,9 @@ impl MailApp {
         let (mb, one, twelve) = (&self.session.mailbox, self.waits_as_one(), self.session.prefs.twelve_hour);
         let (why, servers) = (mb.from_file.why, briefly(mb));
         let mut groups: Vec<ListGroup> = Vec::new();
+        let stay = if one { stays(&self.session) } else { Vec::new() };
         if one {
-            groups.push(mail_group(mb, &servers, &stays(&self.session)));
+            groups.push(mail_group(mb, &servers, &stay));
         }
         let mut paths = HashMap::new();
         for (group, changes, more) in mb.held_groups() {
@@ -730,6 +736,15 @@ impl MailApp {
             ),
         }
         .to_string();
+        // (Said here as well: the list shows the first of them only.)
+        if !stay.is_empty() {
+            summary.push(' ');
+            summary.push_str(&tln!(
+                stay.len(),
+                "{n} message isn't sent with the rest: you send it yourself.",
+                "{n} messages aren't sent with the rest: you send each of them yourself."
+            ));
+        }
         let held = mb.held_count() > 0;
         if held {
             summary.push(' ');

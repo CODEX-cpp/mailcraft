@@ -10325,6 +10325,12 @@ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again
 msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再次检查会下载这些字节。"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was held for another reason before. Look at it before you send it again."
+msgstr "它之前因其他原因被保留。再次发送前请先查看。"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
@@ -35907,6 +35913,13 @@ msgstr[0] "{n} 封邮件未在邮件服务器上移动，服务器此后已将�
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
 msgid_plural "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them."
 msgstr[0] "{n} 封邮件未移动：邮件服务器此后已将其移动或删除，或目标文件夹已不存在或不接受它。"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message isn't sent with the rest: you send it yourself."
+msgid_plural "{n} messages aren't sent with the rest: you send each of them yourself."
+msgstr[0] "{n} 封邮件不会随其余邮件一起发送：请自行逐封发送。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/ui-egui/src/lib.rs

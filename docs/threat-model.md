@@ -683,7 +683,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   is held as an earlier state: what waits in it may have gone already, and would go again. What waits in any other, one
   put in the owner's own mailbox's place included, is **held** as it is read, before anything acts on it
   or saves it: messages in an Outbox until Send Again, whatever the file says of them or of why they are held, by
-  a note MailCraft makes itself and only the owner's yes takes off (`Message::held_from`); its changes, to
+  a note MailCraft makes itself and only the owner's yes takes off (`Message::held_from`); a message
+  anywhere else in it the same from the moment something puts it into an Outbox (`Mailbox::may_go`,
+  which every way to send asks, says no until the owner let that very message go); its changes, to
   events, contacts, tasks and rules by the item and to its mail, folders, categories, reminders and
   snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
   does, for which account and servers and who may be written to (past 500 of a kind, how many more), and

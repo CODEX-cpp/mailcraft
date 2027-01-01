@@ -3580,7 +3580,7 @@ fn files_round_trip() {
     assert_eq!((s.mailbox.messages.len(), s.can_undo(), s.dirty), (0, false, false));
     run(&mut s, "file.open", json!({"name": "mailbox.mailcraft", "data": saved["data"]}));
     // (From bytes anybody may have made, so what came with them is noted.)
-    s.mailbox.from_file = Default::default();
+    (s.mailbox.from_file, s.mailbox.mail_from_file) = Default::default();
     assert!(s.mailbox == before);
     assert!(s.run("file.open", &json!({"name": "x.mailcraft", "data": "bm9wZQ=="})).is_err());
     assert!(s.mailbox == before);

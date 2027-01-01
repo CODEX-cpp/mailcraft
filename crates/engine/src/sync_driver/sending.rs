@@ -245,7 +245,7 @@ impl Session {
     pub fn shared_send_none_waits(&mut self, account: Id) {
         let (mb, now) = (&self.mailbox, self.now());
         let outbox =
-            mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| !m.on_hold() && !m.waits_until(now)).count());
+            mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count());
         if outbox == 0 {
             self.driver.sending.pressed.remove(&account);
         }

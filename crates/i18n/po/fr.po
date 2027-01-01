@@ -9908,6 +9908,12 @@ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again
 msgstr "Il a été téléchargé avant que MailCraft ne conserve les octets tels qu'il est arrivé : Vérifier à nouveau les télécharge."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was held for another reason before. Look at it before you send it again."
+msgstr "Il était déjà retenu pour une autre raison. Regardez-le avant de l'envoyer de nouveau."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
@@ -35413,6 +35419,14 @@ msgid "{n} message isn't moved: its mail server has moved or removed it since, o
 msgid_plural "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them."
 msgstr[0] "{n} message n’est pas déplacé : son serveur de messagerie l’a déplacé ou supprimé depuis, ou son dossier de destination n’existe plus ou le refuse."
 msgstr[1] "{n} messages ne sont pas déplacés : leur serveur de messagerie les a déplacés ou supprimés depuis, ou leurs dossiers de destination n’existent plus ou les refusent."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message isn't sent with the rest: you send it yourself."
+msgid_plural "{n} messages aren't sent with the rest: you send each of them yourself."
+msgstr[0] "{n} message n'est pas envoyé avec les autres : vous l'envoyez vous-même."
+msgstr[1] "{n} messages ne sont pas envoyés avec les autres : vous envoyez chacun vous-même."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/ui-egui/src/lib.rs

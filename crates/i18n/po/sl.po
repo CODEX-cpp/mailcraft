@@ -10394,6 +10394,12 @@ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again
 msgstr "Preneseno je bilo, preden je MailCraft začel hraniti bajte, v katerih je prispelo: Preveri znova jih prenese."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was held for another reason before. Look at it before you send it again."
+msgstr "Prej je bilo zadržano iz drugega razloga. Oglejte si ga, preden ga znova pošljete."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
@@ -36419,6 +36425,16 @@ msgstr[0] "{n} sporočilo ni premaknjeno: poštni strežnik ga je medtem premakn
 msgstr[1] "{n} sporočili nista premaknjeni: poštni strežnik ju je medtem premaknil ali odstranil ali pa mapi, v kateri naj bi bili, ne obstajata več ali ju ne sprejmeta."
 msgstr[2] "{n} sporočila niso premaknjena: poštni strežnik jih je medtem premaknil ali odstranil ali pa mape, v katere naj bi šla, ne obstajajo več ali jih ne sprejmejo."
 msgstr[3] "{n} sporočil ni premaknjenih: poštni strežnik jih je medtem premaknil ali odstranil ali pa mape, v katere naj bi šla, ne obstajajo več ali jih ne sprejmejo."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message isn't sent with the rest: you send it yourself."
+msgid_plural "{n} messages aren't sent with the rest: you send each of them yourself."
+msgstr[0] "{n} sporočilo ni poslano z ostalimi: pošljete ga sami."
+msgstr[1] "{n} sporočili nista poslani z ostalimi: vsako pošljete sami."
+msgstr[2] "{n} sporočila niso poslana z ostalimi: vsako pošljete sami."
+msgstr[3] "{n} sporočil ni poslanih z ostalimi: vsako pošljete sami."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/ui-egui/src/lib.rs

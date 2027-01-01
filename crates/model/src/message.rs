@@ -679,9 +679,15 @@ pub struct Message {
     /// For a message that lay in an Outbox of a mailbox this installation didn't write last: that it
     /// waits for the owner, and whose word it was. MailCraft's own note, made as the mailbox is opened
     /// (`from_file::hold`) whatever the file says of the message; [`Message::held`] says it in words,
-    /// with anything else there is to know. Only the owner's yes takes it off ([`Message::let_go`]).
+    /// with anything else there is to know. Only the owner's yes takes it off ([`crate::Mailbox::let_go`]).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub held_from: Option<crate::CameFrom>,
+    /// Whether the owner let this message go ([`crate::Mailbox::let_go`]), of one that came with a mailbox
+    /// this installation didn't write last. `None`: nobody said, and it came with one when its id says
+    /// so ([`crate::Mailbox::came_unasked`]); `false`: it came with one, whatever its id, or was let go
+    /// and has been put somewhere else since. Never believed of a file: taken off as it is opened.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub goes: Option<bool>,
     /// Send later (#950): for a message in an Outbox, the time (seconds since 1970) before which
     /// it is not sent. It is due once the clock says that time or a later one, judged at each run
     /// ([`Message::waits_until`]); there is no timer that decides. `None` for mail that goes at
@@ -974,7 +980,7 @@ impl Message {
 
     /// Take this message out of its hold: the reason and the "nothing went" fact go together
     /// (#1686), so a later hold, a take-back or a move can never leave a stale takeable fact. Not one
-    /// that waits for the owner's yes ([`Message::let_go`]): that stays as it is.
+    /// that waits for the owner's yes ([`crate::Mailbox::let_go`]): that stays as it is.
     pub fn clear_held(&mut self) {
         if self.waits_for_yes().is_none() {
             self.held.clear();
@@ -993,9 +999,17 @@ impl Message {
         self.held_from.or_else(|| crate::came_by(&self.held))
     }
 
-    /// The owner's yes to what came with a mailbox: nothing holds this message any more.
-    pub fn let_go(&mut self) {
+    /// The owner's yes was to sending it from where it lay: put somewhere else, by whoever it is, it
+    /// takes another one.
+    pub fn no_longer_let_go(&mut self) {
+        self.goes = self.goes.map(|_| false);
+    }
+
+    /// The owner's yes to sending it ([`crate::Mailbox::let_go`]), of one that `came` with a mailbox or
+    /// not: nothing holds this message any more.
+    pub(crate) fn let_go(&mut self, came: bool) {
         self.held_from = None;
+        self.goes = came.then_some(true);
         self.held.clear();
         self.held_unsent = false;
     }
@@ -1026,6 +1040,7 @@ impl Message {
     pub fn lies_in(&mut self, folder: Id, account: Id, uid: u32, synced: Option<RemoteFlags>) {
         if folder != self.folder {
             self.left_gmail_inbox();
+            self.no_longer_let_go();
         }
         // (Moved on in its account and back while it waits, it waits as before.)
         self.vanished &= uid == 0 && account == self.account;

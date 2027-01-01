@@ -32,8 +32,8 @@ use crate::{
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
 pub use from_file::{
-    CAME_WITH_FILE, CameFrom, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, FromFile, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup, HeldKind, WAITED,
-    came_by, came_said,
+    CAME_WITH_FILE, CameFrom, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, FromFile, HELD_BEFORE, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup,
+    HeldKind, WAITED, came_by, came_said,
 };
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
@@ -1945,6 +1945,11 @@ pub struct Mailbox {
     /// server is told of them until the owner says so ([`crate::FromFile`]).
     #[serde(skip_serializing_if = "crate::FromFile::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub from_file: crate::FromFile,
+    /// Every message with a lower id came with a mailbox file, and goes out only once the owner let
+    /// that message go ([`Mailbox::may_go`]); and whose word the file was. Unlike
+    /// [`crate::FromFile::before`], it outlives the answers to what waited then. `None`: none did.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub mail_from_file: Option<(Id, crate::CameFrom)>,
     /// The lists of a Microsoft account's To Do that are shared with other people (#461): what an
     /// agent changes in them, they see.
     #[serde(
@@ -2176,6 +2181,7 @@ impl Default for Mailbox {
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
             from_file: crate::FromFile::default(),
+            mail_from_file: None,
             shared_task_lists: BTreeMap::new(),
             local_tasks: crate::LocalTasks::Unasked,
             task_place: None,
@@ -2272,6 +2278,11 @@ pub const MOVED_INTO_OUTBOX: &str = "Moved into the Outbox, not sent. Send Again
 /// a draft, for nobody has said its recipients are right; Send does, with its questions (#1747).
 pub const DRAFT_MOVED_INTO_OUTBOX: &str = "Moved into the Outbox, not sent. Open the draft and send it";
 
+/// What a message of an Outbox is held with while its text, a file, or the bytes it is kept as
+/// can't be read here. The one reason that ends without the owner, so it is believed only when it was
+/// set here, of a message in an Outbox ([`Mailbox::no_mail_goes_unasked`]).
+pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on this computer, so it isn't sent. It goes once it can be read again";
+
 /// Whether `held` says only that the message was moved into an Outbox ([`MOVED_INTO_OUTBOX`],
 /// [`DRAFT_MOVED_INTO_OUTBOX`]).
 pub fn held_for_moving_in(held: &str) -> bool {
@@ -2294,6 +2305,11 @@ fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.unsigned_at_send = false;
     if !m.draft {
         m.signature = None;
+    }
+    m.no_longer_let_go();
+    // (That ends by itself, and a message moved in isn't to go by itself.)
+    if m.held == UNREADABLE_HELD {
+        m.held = m.held_from.map(|why| came_said(why, m.draft)).unwrap_or_default().to_string();
     }
     if into_outbox {
         if !m.on_hold() {
@@ -3719,6 +3735,7 @@ impl Mailbox {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);
             moved_on(m);
+            self.hold_unasked(id);
             self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
@@ -3736,6 +3753,7 @@ impl Mailbox {
         }
         hold_if_put_in_outbox(m, into_outbox);
         moved_on(m);
+        self.hold_unasked(id);
         self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
     }
@@ -4334,6 +4352,7 @@ impl Mailbox {
             }
             let source = m.server.as_ref().map(|s| s.id.clone()).unwrap_or_default();
             let mut copy = m.clone();
+            copy.goes = self.mail_came(m).then_some(false);
             (copy.id, copy.folder, copy.account, copy.uid, copy.synced) = (0, folder, to_account, 0, None);
             (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None, 0, false);
             copy.rules_waiting = None;
@@ -4370,6 +4389,7 @@ impl Mailbox {
         }
         let server = m.server.clone().filter(|s| from_account == to_account && !s.gone && self.keeps_changes_for_server(from_account));
         let mut copy = m.clone();
+        copy.goes = self.mail_came(m).then_some(false);
         copy.id = 0;
         copy.folder = folder;
         copy.uid = 0;

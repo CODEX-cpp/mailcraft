@@ -400,7 +400,7 @@ fn one_self_contained_file_still_works_everywhere() {
     let mut other = Session::empty();
     other.run("file.open", &json!({"name": "mailbox.mailcraft", "data": saved["data"]})).unwrap();
     // (From bytes anybody may have made, so what came with them is noted.)
-    other.mailbox.from_file = Default::default();
+    (other.mailbox.from_file, other.mailbox.mail_from_file) = Default::default();
     assert!(other.mailbox == mb && other.path.is_none());
 
     // `file.saveAs` writes that one file; a mailbox with no place yet lives there from then on.
@@ -429,7 +429,7 @@ fn one_self_contained_file_still_works_everywhere() {
         let mut t = Session::empty();
         let r = t.run("file.open", &json!({"path": file})).unwrap();
         assert_eq!((r["messages"].as_u64(), r["unavailable"].as_u64()), (Some(12), Some(0)));
-        t.mailbox.from_file = Default::default();
+        (t.mailbox.from_file, t.mailbox.mail_from_file) = Default::default();
         assert!(t.loaded_mailbox().unwrap() == s.mailbox && t.path.as_deref() == Some(file.as_path()));
     }
     assert!(s.run("file.open", &json!({"path": tmp.0.join("nothing.mailcraft")})).is_err());

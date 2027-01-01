@@ -121,7 +121,7 @@ fn send_later(s: &mut Session, v: &Value) -> CmdResult {
 /// moved in and held, is not), and not handed to a server.
 pub fn waits_in_outbox(s: &Session, m: &Message) -> bool {
     let mb = &s.mailbox;
-    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && !m.on_hold() && !super::graph_send::from_server(m)
+    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && mb.may_go(m) && !super::graph_send::from_server(m)
 }
 
 /// Whether `m` is held in its account's Outbox because it couldn't go as it was, found before

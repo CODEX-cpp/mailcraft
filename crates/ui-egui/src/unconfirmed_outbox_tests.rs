@@ -528,21 +528,29 @@ fn whatever_a_run_would_send_is_held_first() {
             mailcraft_engine::cmd::graph_send::MAY_HAVE_GONE,
             "It goes by itself",
         ];
-        for mix in 0..of_ours.len() * servers.len() * 8 {
+        use mailcraft_model::CameFrom;
+        for mix in 0..of_ours.len() * servers.len() * 8 * 9 {
             let (held, rest) = (of_ours[mix % of_ours.len()], mix / of_ours.len());
             let (server, rest) = (servers[rest % 3], rest / 3);
             let (sending, held_unsent, draft) = (rest & 1 != 0, rest & 2 != 0, rest & 4 != 0);
+            let (rest, whose) = (rest / 8, [CameFrom::Elsewhere, CameFrom::Earlier, CameFrom::Update]);
+            let (why, held_from) = (whose[rest % 3], [None, Some(CameFrom::Earlier), Some(CameFrom::Update)][rest / 3]);
             let mut m = said_to_be_on_the_server(&s, account, server == Some(true));
             if server.is_none() {
                 m.server = None;
             }
-            (m.held, m.sending, m.held_unsent, m.draft) = (held.into(), sending, held_unsent, draft);
+            (m.held, m.sending, m.held_unsent, m.draft, m.held_from) = (held.into(), sending, held_unsent, draft, held_from);
+            (m.goes, m.subject) = ([None, Some(true), Some(false)][mix % 7 % 3], "Mine".into());
             let id = s.mailbox.add_message(m.clone()).unwrap();
-            hold(&mut s.mailbox, Default::default());
+            let from_elsewhere = why == CameFrom::Elsewhere;
+            hold(&mut s.mailbox, mailcraft_engine::cmd::from_file::Known { rules: !from_elsewhere, answers: !from_elsewhere, why });
             for run in 0..3 {
                 assert_eq!(a_run_sends(&mut s, account), Vec::<Id>::new(), "{way}, run {run}: {m:?}");
                 let now = s.mailbox.message(id).unwrap();
-                assert!(!now.held.is_empty() && !now.sending && !now.held_unsent && held_mail(&s.mailbox) == [id], "{way}, run {run}: {m:?}");
+                assert!(!now.held.is_empty() && !now.sending && !now.held_unsent, "{way}, {why:?}, run {run}: {m:?}");
+                // (After an update, one held for a reason is left as it was; any other is asked about.)
+                let asked = held_mail(&s.mailbox) == [id];
+                assert!(asked || (why == CameFrom::Update && now.held != mailcraft_model::UNREADABLE_HELD), "{way}, {why:?}, run {run}: {m:?}");
                 // (As a run leaves one its server doesn't have.)
                 s.mailbox.message_mut(id).unwrap().server = None;
             }
@@ -550,10 +558,25 @@ fn whatever_a_run_would_send_is_held_first() {
             let now = s.mailbox.message(id).unwrap();
             let gone = sending || held.starts_with("It may have been sent");
             assert_eq!(held_reason(now).contains("It may have been sent"), gone, "{way}: {m:?}");
-            assert!(held_reason(now).contains("came with a mailbox opened from a file") && !held_reason(now).contains("by itself"), "{way}: {m:?}");
+            let ours = held_reason(now).contains("came with a mailbox opened from a file") && !held_reason(now).contains("by itself");
+            assert!(ours || !from_elsewhere, "{way}: {m:?}");
             s.mailbox.forget_message(id).unwrap();
         }
     }
+}
+
+/// How many aren't sent with the rest is said of all of them, not only of those the list shows.
+#[test]
+fn the_question_counts_every_message_that_stays() {
+    let (mut app, account) = own_with_mail("stay-count", mailcraft_model::CameFrom::Earlier);
+    let folder = app.session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    for _ in 0..620 {
+        app.session.mailbox.add_message(Message { folder, account, held: "It wasn't sent: refused".into(), ..Default::default() }).unwrap();
+    }
+    let known = mailcraft_engine::cmd::from_file::Known { rules: true, answers: true, why: mailcraft_model::CameFrom::Earlier };
+    hold(&mut app.session.mailbox, known);
+    let ask = app.send_held_changes_question();
+    assert!(ask.text.contains("620 messages aren't sent with the rest"), "{}", ask.text.get(..600).unwrap_or_default());
 }
 
 /// What a run of `account` is given to send, asked as each host asks for it: what can't go is held, or let

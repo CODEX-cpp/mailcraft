@@ -61,7 +61,7 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
     // (Not what waits for its Send time: due is judged here, at each run, #950.)
     let now = s.now();
     let mut waiting: Vec<_> =
-        mb.messages_in(outbox).filter(|m| !m.on_hold() && m.uid == 0 && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
+        mb.messages_in(outbox).filter(|m| mb.may_go(m) && m.uid == 0 && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
     waiting.sort_unstable();
     waiting
         .into_iter()
@@ -145,7 +145,7 @@ pub fn sends_by_smtp(account: &mailcraft_model::Account) -> bool {
 /// same (a JMAP server that keeps no two emails alike, RFC 8621 §4.8). Whether anything changed.
 pub fn date_undated(mb: &mut Mailbox, account: Id, now: i64) -> bool {
     let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) else { return false };
-    let undated: Vec<Id> = mb.messages_in(outbox).filter(|m| m.date == 0 && !m.on_hold() && !from_server(m)).map(|m| m.id).collect();
+    let undated: Vec<Id> = mb.messages_in(outbox).filter(|m| m.date == 0 && mb.may_go(m) && !from_server(m)).map(|m| m.id).collect();
     for id in &undated {
         if let Ok(m) = mb.message_mut(*id) {
             m.date = now;
@@ -154,9 +154,7 @@ pub fn date_undated(mb: &mut Mailbox, account: Id, now: i64) -> bool {
     !undated.is_empty()
 }
 
-/// What a message of an Outbox is held with while its text, a file, or the bytes it is kept as
-/// can't be read here.
-pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on this computer, so it isn't sent. It goes once it can be read again";
+pub use mailcraft_model::UNREADABLE_HELD;
 
 /// What such a message is held with in a copy of the mailbox ([`Session::loaded_for_copy`]), where
 /// nothing brings the rest of it back.
@@ -165,6 +163,13 @@ pub const UNREADABLE_COPY_HELD: &str = "Its text or an attachment couldn't be re
 /// A run of `account` begins: hold what of its Outbox is never sent as it is, with why
 /// ([`hold_kept_encrypted`], [`hold_unreadable`]). What to tell the owner, when something is newly held.
 pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str> {
+    // (Whatever put it there, what came with a file and wasn't let go is seen to wait.)
+    if let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) {
+        let unasked: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| !m.on_hold() && s.mailbox.came_unasked(m)).map(|m| m.id).collect();
+        for id in unasked {
+            s.dirty |= s.mailbox.hold_unasked(id);
+        }
+    }
     let mut kept = hold_kept_encrypted(s, account);
     let (unreadable, back) = hold_unreadable(s, account);
     // (What can be read again was passed over while it was held: it is looked at as the rest was.)
@@ -297,7 +302,7 @@ pub fn waiting(s: &Session, account: Id) -> usize {
 /// [`waiting`] against a mailbox and a clock: a message with a Send time ahead of `now` doesn't wait to go.
 pub fn waiting_at(mb: &Mailbox, now: i64, account: Id) -> usize {
     mb.folder_of_kind(account, FolderKind::Outbox)
-        .map_or(0, |outbox| mb.messages_in(outbox).filter(|m| !m.on_hold() && !m.waits_until(now) && !from_server(m)).count())
+        .map_or(0, |outbox| mb.messages_in(outbox).filter(|m| mb.may_go(m) && !m.waits_until(now) && !from_server(m)).count())
 }
 
 /// Take in what became of one message sent. Whether anything changed; a line for the owner when
@@ -641,7 +646,7 @@ pub fn mark_sending(mb: &mut Mailbox, account: Id, ids: &[Id]) -> bool {
     let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) else { return false };
     let mut changed = false;
     for id in ids {
-        let marks = mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox && !m.on_hold() && !m.sending);
+        let marks = mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox && mb.may_go(m) && !m.sending);
         if marks && let Ok(m) = mb.message_mut(*id) {
             m.sending = true;
             changed = true;
@@ -813,7 +818,8 @@ fn hold_sends(s: &mut Session, v: &Value) -> CmdResult {
     let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return Ok(json!({"held": []})) };
     let now = s.now();
     // (A delayed message that isn't due isn't waiting to go, so there is nothing to hold.)
-    let waiting: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| !m.on_hold() && !m.waits_until(now)).map(|m| m.id).take(MAX_SENDS).collect();
+    let waiting: Vec<Id> =
+        s.mailbox.messages_in(outbox).filter(|m| s.mailbox.may_go(m) && !m.waits_until(now)).map(|m| m.id).take(MAX_SENDS).collect();
     let mut said = Vec::new();
     for id in &waiting {
         let done = SendDone {
@@ -875,10 +881,10 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     // (Read just now: Sent Items keeps it as it went, not as what it said meanwhile.)
     s.text_is_back(id);
     let now = s.now();
-    let m = s.mailbox.message_mut(id)?;
     // The hold is gone, and the fact that nothing had gone goes with it (#1686): tried again, it
     // may be handed over, after which it must not be takeable.
-    m.let_go();
+    s.mailbox.let_go(id);
+    let m = s.mailbox.message_mut(id)?;
     m.sending = false;
     if key.is_some() {
         m.sign_with = key;

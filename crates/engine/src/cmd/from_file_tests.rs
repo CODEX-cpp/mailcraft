@@ -17,11 +17,11 @@ use serde_json::json;
 use crate::Session;
 use crate::cmd::{contacts_remote, remote, rules_remote, tasks_remote};
 
-const NOW: i64 = 1_790_000_000;
+pub(super) const NOW: i64 = 1_790_000_000;
 
 /// An account of `kind` whose folders its server has, with one message in the Inbox that its server
 /// knows too, as it is here.
-fn in_step(kind: AccountKind) -> (Session, Id, Id) {
+pub(super) fn in_step(kind: AccountKind) -> (Session, Id, Id) {
     let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
     let add = match kind {
         AccountKind::Microsoft => json!({"email": "ada@example.org", "kind": "microsoft"}),

@@ -10353,6 +10353,12 @@ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again
 msgstr "MailCraft geldiği baytları saklamadan önce indirilmişti: Yeniden Denetle onları indirir."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was held for another reason before. Look at it before you send it again."
+msgstr "Daha önce başka bir nedenle bekletiliyordu. Yeniden göndermeden önce ona bakın."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
@@ -36086,6 +36092,14 @@ msgid "{n} message isn't moved: its mail server has moved or removed it since, o
 msgid_plural "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them."
 msgstr[0] "{n} ileti taşınmadı: posta sunucusu o zamandan beri onu taşımış veya kaldırmış ya da gideceği klasör artık yok veya onu kabul etmiyor."
 msgstr[1] "{n} ileti taşınmadı: posta sunucuları o zamandan beri onları taşımış veya kaldırmış ya da gidecekleri klasörler artık yok veya onları kabul etmiyor."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message isn't sent with the rest: you send it yourself."
+msgid_plural "{n} messages aren't sent with the rest: you send each of them yourself."
+msgstr[0] "{n} ileti diğerleriyle gönderilmez: onu kendiniz gönderirsiniz."
+msgstr[1] "{n} ileti diğerleriyle gönderilmez: her birini kendiniz gönderirsiniz."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/ui-egui/src/lib.rs

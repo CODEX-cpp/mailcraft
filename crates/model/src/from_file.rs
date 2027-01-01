@@ -49,6 +49,10 @@ pub const DRAFT_CAME_WITH_FILE: &str = "It came with a mailbox opened from a fil
 pub const WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it";
 pub const DRAFT_WAITED: &str = "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it";
 
+/// What a message held for a reason of its own before the mailbox was written somewhere else is held
+/// with: the reason is the file's word, that there was one is enough to let it stay.
+pub const HELD_BEFORE: &str = "It was held for another reason before. Look at it before you send it again.";
+
 /// What a message that came with a mailbox, as `why` says, is held with.
 pub fn came_said(why: CameFrom, draft: bool) -> &'static str {
     match (why, draft) {
@@ -576,6 +580,7 @@ fn claims(m: &Message, noted: bool) -> bool {
         held: _,
         held_unsent: _,
         held_from: _,
+        goes: _,
         sending: _,
         send_at: _,
         sign: _,
@@ -801,6 +806,74 @@ impl Mailbox {
         id < self.from_file.before
     }
 
+    /// From now on no message that is here goes out without the owner's yes to it, wherever it lies and
+    /// wherever it is put later: in a folder of any kind, or kept with a change that waits for a
+    /// server. The mailbox has just come from a file. What the file says of a yes, and words that
+    /// would end a hold by themselves, go.
+    pub fn no_mail_goes_unasked(&mut self, why: CameFrom) {
+        let unasked = |m: &mut Message| {
+            m.goes = None;
+            m.held_unsent = false;
+            if m.held == super::UNREADABLE_HELD {
+                m.held = m.held_from.map(|why| came_said(why, m.draft)).unwrap_or_default().to_string();
+            }
+        };
+        let claims = |m: &Message| m.goes.is_some() || m.held_unsent || m.held == super::UNREADABLE_HELD;
+        let claimed: Vec<Id> = self.messages.values().filter(|m| claims(m)).map(|m| m.id).collect();
+        for id in claimed {
+            if let Ok(m) = self.message_mut(id) {
+                unasked(m);
+            }
+        }
+        for q in &mut self.queued {
+            if let Queued::DeleteMessage { kept: Some(m), .. } = q {
+                unasked(m);
+                // (Its id is the file's word, and is none of those given out here.)
+                (m.goes, m.sending) = (Some(false), false);
+            }
+        }
+        self.mail_from_file = Some((self.next_id, why));
+    }
+
+    /// Whether `m`, a message of this mailbox, came with a file this installation didn't write last
+    /// ([`Mailbox::no_mail_goes_unasked`]), or is a copy of one.
+    pub fn mail_came(&self, m: &Message) -> bool {
+        m.goes.is_some() || self.mail_from_file.is_some_and(|(before, _)| m.id < before)
+    }
+
+    /// The owner's yes to sending message `id` from where it lies: nothing holds it any more. Called for
+    /// that alone.
+    pub fn let_go(&mut self, id: Id) {
+        let came = self.message(id).is_some_and(|m| self.mail_came(m));
+        if let Ok(m) = self.message_mut(id) {
+            m.let_go(came);
+        }
+    }
+
+    /// Whether `m` came with a file and its owner hasn't let it go: no run sends it, wherever it lies.
+    pub fn came_unasked(&self, m: &Message) -> bool {
+        self.mail_came(m) && m.goes != Some(true)
+    }
+
+    /// Whether a run may send `m` from its Outbox: nothing holds it, and it is the owner's, or the
+    /// owner let it go. The one question everything that takes mail to send asks.
+    pub fn may_go(&self, m: &Message) -> bool {
+        !m.on_hold() && !self.came_unasked(m)
+    }
+
+    /// Hold `id` when it lies in an Outbox and nobody let it go ([`Mailbox::came_unasked`]), so that
+    /// its owner sees that it waits. Whether it is newly held.
+    pub fn hold_unasked(&mut self, id: Id) -> bool {
+        let why = self.mail_from_file.map(|(_, why)| why).unwrap_or_default();
+        if !self.message(id).is_some_and(|m| !m.on_hold() && self.came_unasked(m) && self.is_send_queue(m.folder)) {
+            return false;
+        }
+        let Ok(m) = self.message_mut(id) else { return false };
+        m.held_from = Some(why);
+        m.set_held(came_said(why, m.draft).to_string(), false);
+        true
+    }
+
     /// Whether anything here sorts mail as it comes: a rule that runs on this computer, or Safe or
     /// Blocked Senders. (A rule the server has runs there, and here only says which come after it.)
     pub fn sorts_mail(&self) -> bool {
@@ -939,6 +1012,7 @@ impl Mailbox {
             junk: _,
             junk_accounts: _,
             from_file: _,
+            mail_from_file: _,
             // What is here alone, what a server said, and how things are shown.
             version: _,
             draft_tag: _,
