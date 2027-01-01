@@ -33973,6 +33973,18 @@ msgstr "თქვენი იდენტობის პროვაიდე�
 msgid "your identity provider's addresses must start with https://"
 msgstr "თქვენი იდენტობის პროვაიდერის მისამართები უნდა იწყებოდეს https://-ით"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "თქვენი საფოსტო ყუთი ზედმეტად დიდია ასლისთვის, რომელიც ჯერ ინახება, ამიტომ არაფერი შეცვლილა"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "თქვენი საფოსტო ყუთი ასლის შენახვისას განუწყვეტლივ იცვლებოდა, ამიტომ ანგარიში IMAP-ზე რჩება. სცადეთ ხელახლა უფრო მშვიდ დროს"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

@@ -33304,6 +33304,18 @@ msgstr "votre fournisseur d'identité n'accorde pas ce qui a été demandé : v�
 msgid "your identity provider's addresses must start with https://"
 msgstr "les adresses de votre fournisseur d'identité doivent commencer par https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "votre boîte aux lettres est trop volumineuse pour la copie enregistrée au préalable, rien n'a donc été modifié"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "votre boîte aux lettres n'a cessé de changer pendant l'enregistrement de la copie, le compte reste donc sur IMAP. Réessayez à un moment plus calme"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

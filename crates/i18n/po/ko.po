@@ -33901,6 +33901,18 @@ msgstr "ID 공급자가 요청한 것을 제공하지 않습니다. OAuth 설정
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID 공급자의 주소는 https://로 시작해야 합니다"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "사서함이 너무 커서 먼저 저장하는 복사본을 만들 수 없으므로 아무것도 변경되지 않았습니다"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "복사본을 저장하는 동안 사서함이 계속 변경되어 계정이 IMAP을 유지합니다. 변경이 적을 때 다시 시도하세요"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

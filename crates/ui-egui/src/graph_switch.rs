@@ -18,10 +18,12 @@
 //! - **The copy first, off the window's thread.** Where the host can write files in the
 //!   background (`Services::write_copy`), the copy of the mailbox is written there while the page
 //!   says so with a spinner, and the engine's switch runs once it is on disk; a copy that can't be
-//!   written changes nothing, and the account stays on IMAP. Elsewhere `account.graphSwitch`
-//!   writes it itself.
+//!   written changes nothing, and the account stays on IMAP. When the mailbox changed while it was
+//!   written, it is written again, [`MAX_COPIES`] times in all; then the account stays on IMAP too.
+//!   Elsewhere `account.graphSwitch` writes it itself.
 
 use egui::vec2;
+use mailcraft_engine::cmd::graph_switch::TOO_LARGE;
 use mailcraft_model::{GraphSwitch, Id};
 use serde_json::{Value, json};
 
@@ -31,6 +33,13 @@ use crate::i18n::fmt;
 use crate::theme::semibold;
 use crate::widgets::primary_button;
 
+/// How many copies in a row are written for a switch while the mailbox changes under each.
+const MAX_COPIES: u8 = 3;
+
+/// Why nothing switched after that many.
+const KEPT_CHANGING: &str =
+    tl_later!("your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time");
+
 /// The copy of the mailbox being written before `account` switches (`answer`), at `path`.
 pub(crate) struct Copying {
     account: Id,
@@ -38,6 +47,8 @@ pub(crate) struct Copying {
     path: std::path::PathBuf,
     /// The mailbox opening the copy was written for ([`mailcraft_engine::Session::openings`]).
     opening: u64,
+    /// The mailbox's revision it is a copy of ([`mailcraft_engine::Session::rev`]).
+    rev: u64,
     rx: std::sync::mpsc::Receiver<Result<(), String>>,
 }
 
@@ -220,8 +231,9 @@ impl MailApp {
         self.syncing() || self.graph_running() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some()
     }
 
-    /// Each frame: the copy of the mailbox written before a switch is done (the switch is made)
-    /// or couldn't be written (nothing changes, and the status bar says why).
+    /// Each frame: the copy of the mailbox written before a switch is done (the switch is made, or,
+    /// when the mailbox changed meanwhile, the copy again) or couldn't be written (nothing changes,
+    /// and the status bar says why).
     pub(crate) fn poll_graph_switch_copy(&mut self) {
         let Some(c) = &self.graph_switch_copy else { return };
         let done = match c.rx.try_recv() {
@@ -236,12 +248,34 @@ impl MailApp {
             return;
         }
         // The page that said the copy was being saved has said all it had to.
-        if matches!(self.dialog, Some(Dialog::GraphSwitch { account }) if account == c.account) {
+        let page = |app: &MailApp| matches!(app.dialog, Some(Dialog::GraphSwitch { account }) if account == c.account);
+        let shown = page(self);
+        if shown {
             self.set_dialog(None);
         }
         let whose = address(self, c.account);
+        let done = match done {
+            // What changed since isn't in it, and the switch would drop it: once more.
+            Ok(()) if c.rev != self.session.rev() => {
+                let copies = self.graph_switch_outdated.get(&c.account).map_or(1, |(_, n)| n.saturating_add(1));
+                self.graph_switch_outdated.insert(c.account, (c.path.clone(), copies));
+                if copies < MAX_COPIES {
+                    if let Err(e) = self.switch_to_graph(c.account, &c.answer) {
+                        self.status(e);
+                    }
+                    // (A page its owner closed stays closed.)
+                    if !shown && page(self) {
+                        self.set_dialog(None);
+                    }
+                    return;
+                }
+                Err(KEPT_CHANGING.to_string())
+            }
+            done => done,
+        };
         match done {
             Ok(()) => {
+                self.graph_switch_outdated.remove(&c.account);
                 self.session.graph_switch_backup = Some((c.account, c.path));
                 if let Err(e) = self.switch_now(c.account, &c.answer) {
                     self.status(e);
@@ -253,7 +287,13 @@ impl MailApp {
                 mailcraft_engine::cmd::graph_switch::call_off(&mut self.session, c.account);
                 // (Asked again the next time the program runs, or when the owner likes.)
                 self.graph_switch_shown.insert(c.account);
-                let why = mailcraft_engine::cmd::graph_switch::copy_failed(&e);
+                if let Some((_, copies)) = self.graph_switch_outdated.get_mut(&c.account) {
+                    *copies = 0;
+                }
+                let why = match e.as_str() {
+                    said @ (KEPT_CHANGING | TOO_LARGE) => tl!(said).to_string(),
+                    e => mailcraft_engine::cmd::graph_switch::copy_failed(e),
+                };
                 self.status(fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)]));
             }
         }
@@ -263,6 +303,7 @@ impl MailApp {
     /// the old one, its copy and its backup, belong to it alone.
     pub(crate) fn forget_graph_switch(&mut self) {
         self.graph_switch_copy = None;
+        self.graph_switch_outdated.clear();
         self.session.graph_switch_backup = None;
         self.graph_switch_shown.clear();
         self.graph_switch_tried.clear();
@@ -342,8 +383,12 @@ impl MailApp {
                 let whose = address(self, account);
                 let (path, copy) = mailcraft_engine::cmd::graph_switch::prepare_backup(&self.session, account)
                     .map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e.to_string())]))?;
+                // (Over the one the mailbox changed under, when that is beside it too.)
+                let outdated = self.graph_switch_outdated.get(&account).map(|(old, _)| old).filter(|old| old.parent() == path.parent());
+                let path = outdated.cloned().unwrap_or(path);
                 let rx = write(self.session.path.clone().unwrap_or_default(), path.clone(), copy);
-                self.graph_switch_copy = Some(Copying { account, answer: answer.to_string(), path, opening: self.session.openings(), rx });
+                let (opening, rev) = (self.session.openings(), self.session.rev());
+                self.graph_switch_copy = Some(Copying { account, answer: answer.to_string(), path, opening, rev, rx });
                 if self.dialog.is_none() {
                     self.set_dialog(Some(Dialog::GraphSwitch { account }));
                 }

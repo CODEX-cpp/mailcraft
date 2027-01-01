@@ -33889,6 +33889,18 @@ msgstr "你的身份提供程序不提供所请求的内容：请检查 OAuth �
 msgid "your identity provider's addresses must start with https://"
 msgstr "你的身份提供程序的地址必须以 https:// 开头"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "您的邮箱过大，无法保存切换前所需的副本，因此未进行任何更改"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "保存副本期间您的邮箱一直在变化，因此该账户继续使用 IMAP。请在邮箱变动较少时重试"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

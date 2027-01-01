@@ -33973,6 +33973,18 @@ msgstr "ספק הזהויות לא יעניק את מה שהתבקש: יש לב�
 msgid "your identity provider's addresses must start with https://"
 msgstr "הכתובות של ספק הזהויות חייבות להתחיל ב-https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "תיבת הדואר גדולה מדי עבור העותק שנשמר תחילה, ולכן דבר לא השתנה"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "תיבת הדואר המשיכה להשתנות בזמן שמירת העותק, ולכן החשבון נשאר ב־IMAP. יש לנסות שוב בזמן רגוע יותר"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

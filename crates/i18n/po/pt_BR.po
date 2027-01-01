@@ -33970,6 +33970,18 @@ msgstr "o seu provedor de identidade não dá o que foi pedido: verifique os esc
 msgid "your identity provider's addresses must start with https://"
 msgstr "os endereços do seu provedor de identidade devem começar com https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "sua caixa é grande demais para a cópia que é salva primeiro, então nada foi alterado"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "sua caixa não parou de mudar enquanto a cópia era salva, então a conta fica em IMAP. Tente de novo num momento mais tranquilo"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

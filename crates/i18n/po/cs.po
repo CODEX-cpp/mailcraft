@@ -34046,6 +34046,18 @@ msgstr "váš zprostředkovatel identity nedá, co bylo požadováno: zkontroluj
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresy vašeho zprostředkovatele identity musí začínat https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "vaše poštovní schránka je příliš velká pro kopii, která se ukládá jako první, takže se nic nezměnilo"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "vaše poštovní schránka se během ukládání kopie stále měnila, takže účet zůstává na IMAPu. Zkuste to znovu v klidnější chvíli"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

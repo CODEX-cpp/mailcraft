@@ -33971,6 +33971,18 @@ msgstr "identiteetintarjoajasi ei anna pyydetty채: tarkista OAuth-asetusten lis�
 msgid "your identity provider's addresses must start with https://"
 msgstr "identiteetintarjoajasi osoitteiden on alettava https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "postilaatikkosi on liian suuri ensin tallennettavaa kopiota varten, joten mit채채n ei muutettu"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "postilaatikkosi muuttui jatkuvasti kopiota tallennettaessa, joten tili k채ytt채채 edelleen IMAPia. Yrit채 uudelleen rauhallisempana hetken채"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

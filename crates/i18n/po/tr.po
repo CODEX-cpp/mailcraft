@@ -33975,6 +33975,18 @@ msgstr "kimlik sağlayıcınız istenenleri vermiyor: OAuth ayarlarındaki ek ka
 msgid "your identity provider's addresses must start with https://"
 msgstr "kimlik sağlayıcınızın adresleri https:// ile başlamalıdır"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "posta kutunuz önce kaydedilen kopya için çok büyük, bu nedenle hiçbir şey değiştirilmedi"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "kopya kaydedilirken posta kutunuz değişmeye devam etti, bu nedenle hesap IMAP üzerinde kalıyor. Daha sakin bir zamanda yeniden deneyin"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

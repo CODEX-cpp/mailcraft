@@ -33933,6 +33933,18 @@ msgstr "az identitásszolgáltató nem adja meg, amit kértek: ellenőrizze a to
 msgid "your identity provider's addresses must start with https://"
 msgstr "az identitásszolgáltató címeinek https://-sel kell kezdődniük"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "a postafiókja túl nagy az először mentendő másolathoz, ezért semmi sem változott"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "a postafiókja folyamatosan változott a másolat mentése közben, ezért a fiók az IMAP-on marad. Próbálja újra egy nyugodtabb időpontban"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

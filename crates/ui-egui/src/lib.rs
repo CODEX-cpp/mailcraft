@@ -2908,6 +2908,9 @@ pub struct MailApp {
     /// The copy of the mailbox being written before an account switches to Microsoft Graph
     /// ([`graph_switch`]): the window shows that it is working until it is done.
     pub(crate) graph_switch_copy: Option<graph_switch::Copying>,
+    /// Accounts for whose switch a copy was written that the mailbox changed under: where it is (the
+    /// next is written over it), and how many in a row were.
+    graph_switch_outdated: std::collections::HashMap<Id, (std::path::PathBuf, u8)>,
     /// Accounts whose waiting switch was offered "Switch without Them" in this run.
     graph_switch_waiting_shown: std::collections::HashSet<Id>,
     /// Scroll bars float over what they scroll, slim, and show only while it moves or the pointer
@@ -3284,6 +3287,7 @@ impl MailApp {
             graph_switch_shown: Default::default(),
             graph_switch_tried: Default::default(),
             graph_switch_copy: None,
+            graph_switch_outdated: Default::default(),
             graph_switch_waiting_shown: Default::default(),
             overlay_scroll_bars: cfg!(target_os = "macos"),
             headless_shots: false,

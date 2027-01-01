@@ -34122,6 +34122,18 @@ msgstr "vaš ponudnik identitete ne bo dal zahtevanega: preverite dodatne obsege
 msgid "your identity provider's addresses must start with https://"
 msgstr "naslovi vašega ponudnika identitete se morajo začeti z https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "vaš poštni predal je prevelik za kopijo, ki se shrani najprej, zato ni bilo nič spremenjeno"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "vaš poštni predal se je med shranjevanjem kopije ves čas spreminjal, zato račun ostaja pri IMAP. Poskusite znova ob mirnejšem času"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

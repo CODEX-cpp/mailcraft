@@ -34046,6 +34046,18 @@ msgstr "Twój dostawca tożsamości nie daje tego, o co poproszono: sprawdź dod
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresy Twojego dostawcy tożsamości muszą zaczynać się od https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "skrzynka pocztowa jest za duża na kopię zapisywaną na początku, więc nic nie zostało zmienione"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "skrzynka pocztowa ciągle się zmieniała podczas zapisywania kopii, więc konto pozostaje przy IMAP. Spróbuj ponownie w spokojniejszej chwili"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy

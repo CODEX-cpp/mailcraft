@@ -1134,6 +1134,26 @@ fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
     }
 }
 
+/// (One file holds 16 MB under test: `MAX_MAILBOX_JSON`.)
+#[test]
+fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
+    let mut mb = on_microsoft_imap(8);
+    for (n, id) in mb.messages.keys().copied().collect::<Vec<_>>().into_iter().enumerate() {
+        let file = mailcraft_model::Attachment::new("plan.bin", "application/octet-stream", vec![n as u8; 2 << 20]);
+        mb.message_mut(id).unwrap().attachments.push(file);
+    }
+    let tmp = Temp::new("graph-backup-large");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    let before = s.mailbox.clone();
+    let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+    assert_eq!(e, "your mailbox is too large for the copy that is saved first, so nothing was changed");
+    assert!(s.mailbox == before);
+    assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
+}
+
 /// Found gone at opening, which says so: it comes down again with the rest of the account's mail.
 #[test]
 fn mail_that_waits_to_be_downloaded_again_does_not_stop_a_switch_to_graph() {
