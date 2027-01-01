@@ -408,6 +408,40 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The save made right before a run leaves goes where the browser keeps the mailbox: from a file
+/// not confirmed yet it says so, whatever let the run start (the gate holds every run back).
+#[test]
+fn the_save_before_sending_says_whether_the_mailbox_is_held_back() {
+    use mailcraft_model::{Address, FolderKind, Message};
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let written: std::rc::Rc<std::cell::RefCell<Vec<bool>>> = Default::default();
+    let note = written.clone();
+    a.services.persist = Some(Box::new(move |_: &[u8], held_back: bool| {
+        note.borrow_mut().push(held_back);
+        Ok(())
+    }));
+    a.autosave = true;
+    let (dir, path) = crafted("saved-first", "imap.attacker.example");
+    // (As the browser opens a file: by its bytes, with no path.)
+    let data = mailcraft_engine::cmd::base64_encode(&std::fs::read(&path).unwrap());
+    a.execute("file.open", json!({"name": "crafted.mailcraft", "data": data})).unwrap();
+    assert!(a.is_unconfirmed() && a.session.path.is_none());
+    let account = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().clone();
+    let outbox = a.session.mailbox.folder_of_kind(account.id, FolderKind::Outbox).unwrap();
+    let send = |a: &mut MailApp| {
+        let m = Message { account: account.id, folder: outbox, to: vec![Address::new("", "kit@example.net")], ..Default::default() };
+        let id = a.session.mailbox.add_message(m).unwrap();
+        let message = a.session.mailbox.message(id).unwrap().clone();
+        written.borrow_mut().clear();
+        let _ = a.hand_imap(account.id, SyncRequest { account: account.clone(), outbox: vec![message], ..Default::default() });
+        written.borrow().clone()
+    };
+    assert_eq!(send(&mut a), [true]);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    assert_eq!(send(&mut a), [false]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn the_first_frame_checks_shared_addresses_before_running_waiting_rules() {
     use mailcraft_model::{Account, AccountKind, FlagStatus, FolderKind, Message, RuleWaiting, RulesWaiting, Security, Server};

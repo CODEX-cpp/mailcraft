@@ -770,14 +770,18 @@ pub struct Services {
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
     pub animations_enabled: Option<Box<dyn Fn() -> bool>>,
     /// Keep the mailbox where the host stores it (the browser's storage); called a moment after
-    /// each change. Desktop saves to the mailbox file instead (see `saver`).
-    pub persist: Option<Box<dyn Fn(&[u8]) -> Result<(), String>>>,
+    /// each change. Desktop saves to the mailbox file instead (see `saver`). The `bool`: the
+    /// mailbox was opened from a file and the window holds it back until the owner confirms its
+    /// servers, which the host stores with it, so that the next start holds it back too
+    /// ([`opening::Arrival::unconfirmed`]); `false` takes that back. Called through
+    /// [`opening::write_kept`] alone, which says which it is.
+    pub persist: Option<Box<dyn Fn(&[u8], bool) -> Result<(), String>>>,
     /// Web: write the mailbox over the one kept in the browser's storage (one that couldn't be
     /// read, or one another tab keeps or saved), for `ui.replaceStoredMailbox`, the owner's own
     /// choice; with the bytes downloaded first, only while they are still what is stored. Refused
     /// while the window keeps the mailbox as usual. Absent where nothing is kept (`?sample`,
-    /// `?empty`).
-    pub replace_stored: Option<Box<dyn Fn(&[u8], Option<&[u8]>) -> Result<(), String>>>,
+    /// `?empty`). The `bool` as for `persist`.
+    pub replace_stored: Option<Box<dyn Fn(&[u8], Option<&[u8]>, bool) -> Result<(), String>>>,
     /// Web: what is kept in the browser's storage now, read afresh, for
     /// `ui.downloadStoredMailbox` (`Ok(None)`: nothing).
     pub stored_text: Option<Box<dyn Fn() -> Result<Option<Vec<u8>>, String>>>,
@@ -2614,6 +2618,9 @@ pub struct MailApp {
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
     /// reaches a server ([`unconfirmed`]).
     pub(crate) unconfirmed: bool,
+    /// The window started on a mailbox the browser's storage kept while it was unconfirmed
+    /// ([`MailApp::hold_kept_unconfirmed`]): one from a file, not the owner's own.
+    kept_unconfirmed: bool,
     /// The opening whose accounts were last looked at for an address two of them have: the
     /// mailbox the window started with is looked at too (AU3-03).
     shared_address_judged: Option<u64>,
@@ -3169,6 +3176,7 @@ impl MailApp {
             read_forgotten: Default::default(),
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
+            kept_unconfirmed: false,
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,
@@ -8250,7 +8258,7 @@ impl MailApp {
         self.last_autosave = now;
         let rev = self.session.rev();
         let result = if let Some(persist) = &self.services.persist {
-            mailcraft_engine::io::write_mailbox(&self.session.mailbox).and_then(|bytes| persist(&bytes))
+            opening::write_kept(self, persist)
         } else if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             // A snapshot costs next to nothing (the items are shared), and is only taken of a
             // state not already on its way. Writing it is the saver's business, all of it on its

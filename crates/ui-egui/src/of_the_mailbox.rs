@@ -363,6 +363,7 @@ impl MailApp {
             settings_unread: _,
             software_drawing: _,
             own_mailbox: _,
+            kept_unconfirmed: _,
             secrets_trouble: _,
             epoch: _,
             control_epoch: _,

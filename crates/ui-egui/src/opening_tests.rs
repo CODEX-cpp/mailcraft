@@ -914,13 +914,13 @@ fn stored_unreadable(original: bool) -> (egui_kittest::Harness<'static, MailApp>
     let screen = state.clone();
     let build: Build = Box::new(move |arrival: Arrival| {
         let services = Services {
-            persist: Some(Box::new(move |bytes: &[u8]| {
+            persist: Some(Box::new(move |bytes: &[u8], _: bool| {
                 let mut kept = saved.borrow_mut();
                 kept.saves += 1;
                 kept.stored = Some(bytes.to_vec());
                 Ok(())
             })),
-            replace_stored: Some(Box::new(move |bytes: &[u8], copy: Option<&[u8]>| {
+            replace_stored: Some(Box::new(move |bytes: &[u8], copy: Option<&[u8]>, _: bool| {
                 if now.get() == StoredState::Kept {
                     return Err("kept".into());
                 }
