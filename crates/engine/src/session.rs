@@ -923,6 +923,11 @@ pub struct Compose {
     pub mode: ComposeMode,
     /// The message replied to or forwarded.
     pub source: Option<Id>,
+    /// The accounts that what it holds of the mailbox comes from (0: this computer): the message
+    /// it answers, forwards or opens again, the items attached to it. A draft of it saved in
+    /// another account is put on that one's server as mail moved there is ([`crate::agent`]).
+    #[serde(skip)]
+    pub carries: std::collections::BTreeSet<Id>,
     /// It forwards `source` whole, as an attachment (#315): a Microsoft account's draft of it is
     /// made as a message of its own, not as a forward of `source`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -991,7 +996,8 @@ pub struct Compose {
     pub draft_sealed: Option<bool>,
     /// What became of a copy of it a server had in the clear, when a save with Encrypt on dealt
     /// with one (#30 part 7): `Some(true)` it is being deleted there, as a discarded draft is;
-    /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
+    /// `Some(false)` it was left there ([`Compose::agent_changed`]) or couldn't be taken out here, and it is
+    /// still there, in Drafts. Not kept.
     #[serde(skip)]
     pub clear_copy_deleted: Option<bool>,
     /// The message it answers names people only inside its encryption whom this reply leaves out
@@ -1053,6 +1059,11 @@ pub struct Compose {
     /// opening it later still leaves the original. Never read from a file.
     #[serde(skip)]
     pub agent_started: bool,
+    /// An agent not allowed `delete` changed it since it was opened, and the owner, or an agent
+    /// allowed that, hasn't turned Encrypt on since: a save leaves the copy a server has of its
+    /// draft where it is. Never read from a file: only [`Session::run`] sets it.
+    #[serde(skip)]
+    pub agent_changed: bool,
     /// It is in Drafts only because it was saved in the background (`compose.saveDraft` with
     /// `background`) and wasn't a draft when it was opened (#286): closing it with `discard`
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.
@@ -2536,10 +2547,24 @@ impl Session {
         if self.agent.is_some() {
             return Err(CmdError::Failed("a message is saved in the background by the window's own timer alone".into()));
         }
+        if self.kept_from_drafts(compose) {
+            return Err(CmdError::Failed(
+                "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it".into(),
+            ));
+        }
         let was = std::mem::replace(&mut self.saving, Saving::Background);
         let r = self.run("compose.saveDraft", &serde_json::json!({"compose": compose}));
         self.saving = was;
         r
+    }
+
+    /// Whether the message being written `compose` isn't saved behind the owner's back
+    /// ([`Session::save_in_background`]): an agent's that would go up to a shared mailbox's
+    /// Drafts, where its members read it, or to another account's server with what it holds of this
+    /// one's. It goes there only when the owner saves or sends it.
+    pub fn kept_from_drafts(&self, compose: u64) -> bool {
+        self.composing_by_id(compose)
+            .is_some_and(|c| !c.owner_changed && (crate::agent::shared_drafts(self, c) || crate::agent::carries_elsewhere(self, c)))
     }
 
     pub fn now(&self) -> Timestamp {
@@ -2691,7 +2716,7 @@ impl Session {
     /// what a window would lose) is worked out of the mailbox it will run on, whether a frame
     /// has settled the zone yet or not. Borrowed when the zone is settled, which is nearly
     /// always; else a copy by the new zone's clock (O(n)).
-    fn as_run_finds(&self) -> Cow<'_, Mailbox> {
+    pub(crate) fn as_run_finds(&self) -> Cow<'_, Mailbox> {
         match self.zone_due() {
             None => Cow::Borrowed(&self.mailbox),
             Some(zone) => {
@@ -6382,11 +6407,14 @@ impl Session {
     /// the rules and signatures, as they were; or a draft, taken away or as it was before. For
     /// the agent gate, which asks the owner first.
     pub fn undo_reverts(&self, redo: bool) -> Option<crate::agent::Class> {
-        self.undo_reverts_with(redo, || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty())
+        self.undo_reverts_with(redo, || {
+            !self.undo_places(redo).is_empty() || !self.undo_places_events(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
+        })
     }
 
-    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail or a rule on its way
-    /// onto another account's server ([`Session::undo_places`], [`Session::undo_rules_onto_server`]),
+    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail, an appointment or a
+    /// rule on its way onto another account's server ([`Session::undo_places`],
+    /// [`Session::undo_places_events`], [`Session::undo_rules_onto_server`]),
     /// for a question that has worked those out already: each works the undo out on a copy.
     pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<crate::agent::Class> {
         use crate::agent::Class;
@@ -6400,10 +6428,15 @@ impl Session {
         if self.undo_sends_items(redo) {
             return Some(Class::Send);
         }
-        // A message the step puts on its way onto another account's server again, or a rule it
-        // brings back or switches on that files mail there (#566): an agent's move there, or its
-        // rule that does, is a send too.
+        // A message or an appointment the step puts on its way onto another account's server
+        // again, or a rule it brings back or switches on that files mail there (#566): an agent's
+        // move there, or its rule that does, is a send too.
         if onto() {
+            return Some(Class::Send);
+        }
+        // Mail it puts into Sent Items on a server, and contacts it puts back there:
+        // an agent's move there, or its change of them, asks.
+        if !self.undo_reaches_servers(redo).is_empty() {
             return Some(Class::Send);
         }
         // A category kept on this computer alone that the step has go to Outlook (#661), as Add
@@ -6414,6 +6447,10 @@ impl Session {
         // So does one it has made in Outlook again, or given another colour there: a deletion or
         // a rename undone after it went there, a new one or a colour redone (#661).
         if !self.undo_makes_categories(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        // And what it puts where other people read it within one account.
+        if crate::agent::undo_puts(self, redo) {
             return Some(Class::Send);
         }
         // And one that has a server give its own mail and events another name (#851), as the
@@ -6443,6 +6480,34 @@ impl Session {
             || to.junk_accounts != now.junk_accounts
             || to.organisation_domains != now.organisation_domains
             || step.touched.changed_keys()
+    }
+
+    /// The changes to events that write to people and that undoing (`redo`: redoing) brings back:
+    /// those of the step that the mailbox hasn't got.
+    fn undo_sent_changes(&self, redo: bool) -> impl Iterator<Item = &mailcraft_model::remote::EventChange> {
+        let step = if redo { self.redo.last() } else { self.history.last() };
+        step.into_iter().flat_map(|step| crate::agent::new_sends(&self.mailbox, &step.mailbox))
+    }
+
+    /// Whom those changes write to, for the owner's question about the step: the people a meeting
+    /// is forwarded to, the organizer it is answered to, else everybody invited to it, before the
+    /// change or after it.
+    pub(crate) fn undo_writes_to(&self, redo: bool) -> Vec<String> {
+        use mailcraft_model::remote::EventChangeKind;
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        let mut who = Vec::new();
+        for c in self.undo_sent_changes(redo) {
+            for event in step.mailbox.event(c.event).into_iter().chain(c.base.as_deref()) {
+                match c.kind {
+                    EventChangeKind::Forward => {}
+                    EventChangeKind::Respond => who.extend(event.organizer.iter().map(|a| a.email.clone())),
+                    _ => who.extend(event.attendees.iter().map(|a| a.address.email.clone())),
+                }
+            }
+            who.extend(c.to.iter().map(|a| a.email.clone()));
+        }
+        who.retain(|email| !email.trim().is_empty());
+        who
     }
 
     /// Whether undoing (`redo`: redoing) puts back a change that other people see or that goes to
@@ -6571,6 +6636,28 @@ impl Session {
         onto
     }
 
+    /// The appointments that undoing the last step (or redoing, `redo`) puts on their way to an
+    /// account's server that hasn't got them now, each with that
+    /// account: one that waits to be made there after it, and is not that account's
+    /// now (a copy brought back, or one put in the account's calendar again), as
+    /// [`Session::undo_places`] reads a message. Where it came from is no matter: the owner took
+    /// it back, or away. One that goes from a calendar of the account to another of its calendars
+    /// is there already. Worked out on the mailbox the step will run on, as [`Session::undo_takes`].
+    pub(crate) fn undo_places_events(&self, redo: bool) -> Vec<(Id, Arc<mailcraft_model::Event>)> {
+        use mailcraft_model::remote::EventChangeKind::Create;
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        // (None waits in the step: those that wait now wait already. Nothing to work out.)
+        if !step.mailbox.event_changes.iter().any(|c| c.kind == Create) {
+            return Vec::new();
+        }
+        let ahead = self.as_run_finds();
+        let now: &Mailbox = &ahead;
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        let there = |event: Id, account: Id| now.event(event).is_some_and(|e| e.origin.account == account);
+        let new = back.event_changes.iter().filter(|c| c.kind == Create && !there(c.event, c.account));
+        new.filter_map(|c| Some((c.account, Arc::clone(back.events.get(&c.event)?)))).collect()
+    }
+
     /// The accounts on whose servers rules file mail, when undoing the last step (or redoing,
     /// `redo`) changes the rules and leaves such rules switched on (#566), as
     /// [`Session::undo_places`] reads a message.
@@ -6596,7 +6683,20 @@ impl Session {
     /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
     /// delete (#566).
     pub fn undo_sends(&self, redo: bool) -> bool {
-        self.undo_sends_items(redo) || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
+        self.undo_sends_items(redo)
+            || !self.undo_places(redo).is_empty()
+            || !self.undo_rules_onto_server(redo).is_empty()
+            || !self.undo_reaches_servers(redo).is_empty()
+    }
+
+    /// What undoing the last step (or redoing, `redo`) puts into the Sent Items or the contacts an
+    /// account's server keeps ([`crate::agent::kept`]), worked out as the undo itself does it, on
+    /// a copy.
+    pub(crate) fn undo_reaches_servers(&self, redo: bool) -> crate::agent::kept::Reached {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Default::default() };
+        let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &self.mailbox, self.interface_language);
+        crate::cmd::contacts_remote::after_undo(&mut back, &self.mailbox, &step.touched);
+        crate::agent::kept::reached(&self.mailbox, &back)
     }
 
     /// Whether undoing the last step (or redoing, `redo`) needs Delete: it takes away contacts and
@@ -6885,12 +6985,13 @@ impl Session {
         }
         // A message being written isn't let go of with what isn't saved of it (#442): it goes to
         // Drafts first, in a step of its own, and a save that fails stops here.
+        let mut copy_left = false;
         for unsaved in crate::cmd::compose::saves_first(self, id, params) {
             // (Nobody chose to keep it: one only the background saves had put in Drafts still is.)
             let was = std::mem::replace(&mut self.saving, Saving::Unasked);
             let saved = self.run("compose.saveDraft", &serde_json::json!({"compose": unsaved}));
             self.saving = was;
-            saved?;
+            copy_left |= saved?.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
         }
         // Undo and redo manage the history themselves; a save in the background is no step.
         let background = self.saving == Saving::Background;
@@ -7031,8 +7132,15 @@ impl Session {
             (Ok(_), Some(_)) if changes_owners_message(compose.as_ref(), self.compose.as_ref()) => Err(CmdError::Failed(format!(
                 "`{id}` would change the message the owner is writing, which is theirs until they close it; nothing was changed. Ask the owner to make the change, or to close the message first"
             ))),
-            (Ok(_), Some(allow)) if let Some(c) = crate::agent::overstep(&before.mailbox, &self.mailbox, allow) => {
+            (Ok(_), Some(allow))
+                if let Some(c) = crate::agent::overstep(id, &before.mailbox, &self.mailbox, compose.as_ref().and_then(|c| c.draft), allow) =>
+            {
                 Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed")))
+            }
+            // Or put mail among an account's sent mail on its server, or changed its contacts there.
+            (Ok(_), Some(allow)) if let Some(c) = crate::agent::kept::overstep(id, &before.mailbox, &self.mailbox, allow) => {
+                let what = "change the sent mail or the contacts an account's server keeps, and so the owner's other devices; nothing was changed";
+                Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, what)))
             }
             // A change to a contact on a contacts server that couldn't be sent is not made (#209).
             (Ok(_), _) if history && let Err(refused) = crate::cmd::dav_contacts_up::check(self, &before.mailbox) => Err(refused),
@@ -7045,7 +7153,10 @@ impl Session {
         // pictures until the owner edits it (#891). Whatever the command, not only those that
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.
         if result.is_ok() && self.agent.is_some() {
-            crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
+            crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox, matches!(id, "file.open" | "file.new"));
+            // Nor are whom mail an agent put into Sent Items or the Outbox went to known to the
+            // sender and send warnings.
+            crate::sender_warnings::mark_agent_mail(&before.mailbox, &mut self.mailbox);
         }
         self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {
@@ -7065,6 +7176,19 @@ impl Session {
                     && !compose.as_ref().is_some_and(|before| as_it_was(before, c))
                 {
                     c.owner_changed = true;
+                }
+                // Taking a server's copy of a draft away is `delete`: what an agent not allowed that
+                // changed is noted as it happens, and only Encrypt turned on by someone who may
+                // takes the note back.
+                let unallowed = self.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+                if let (Some(was), Some(c)) = (compose.as_ref(), self.compose.as_mut())
+                    && was.id == c.id
+                {
+                    if unallowed {
+                        c.agent_changed = c.agent_changed || (c.dirty && !as_it_was(was, c));
+                    } else if id == "compose.encrypt" && was.encrypt != Some(true) && c.encrypt == Some(true) {
+                        c.agent_changed = false;
+                    }
                 }
                 // Another list (a folder, a tab, a search) keeps selected only what it shows (#485),
                 // with every conversation closed (#503).
@@ -7236,6 +7360,14 @@ impl Session {
             }
         }
         self.settle_dav_aside(dav_outer, result.is_ok());
+        // The save made first kept a server's copy: the command that saved it says so too.
+        let mut result = result;
+        if copy_left
+            && let Ok(answer) = &mut result
+            && let Some(map) = answer.as_object_mut()
+        {
+            map.insert("clearCopyLeft".into(), Value::Bool(true));
+        }
         result
     }
 }

@@ -2222,8 +2222,8 @@ msgstr "Una dirección sin dominio."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Un agente creó este contacto o le añadió una dirección. Hasta que edite el contacto, las imágenes de los correos de esas direcciones no se descargarán automáticamente."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Un agente creó este contacto o cambió su nombre o sus direcciones. Hasta que edite el contacto, las imágenes de los correos de esas direcciones no se descargarán automáticamente."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20941,7 +20941,7 @@ msgid "Snooze Reminders"
 msgstr "Posponer avisos"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Pospuestos"
@@ -29322,6 +29322,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "un mensaje cifrado para destinatarios en CCO se envía con Enviar y recibir, que lleva la cuenta de quién tiene ya el suyo"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "un mensaje que escribe un agente no se guarda por sí solo donde otras personas lo leerían ni en el servidor de otra cuenta. Guárdelo o descártelo"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31755,7 +31761,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "ese buzón está abierto en otra ventana de MailCraft; ciérrelo primero allí"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "ese mensaje es un borrador: ábralo y envíelo"

@@ -87,6 +87,33 @@ fn confirming_lets_it_connect_and_is_remembered_for_that_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn an_agent_confirmation_question_names_every_server_it_will_release() {
+    use mailcraft_engine::agent::{Verdict, check};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let dir = std::env::temp_dir().join(format!("mailcraft-eleven-servers-{}-{unique}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("eleven.mailcraft");
+    let mut made = Session::empty();
+    for n in 0..11 {
+        made.run("account.add", &json!({"email": format!("p{n}@example.org"), "incoming": {"host": format!("imap{n}.example.org"), "port": 993}}))
+            .unwrap();
+    }
+    made.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    open(&mut a, &path);
+    assert!(a.is_unconfirmed() && a.services.sync.is_none());
+    assert_eq!(a.account_servers().len(), 11);
+    match check(&a.session, "ui.confirmServers", &json!({}), &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("imap10.example.org"), "the last released server is missing: {question}"),
+        verdict => panic!("expected the server confirmation question, got {verdict:?}"),
+    }
+    assert_eq!(a.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    assert!(!a.is_unconfirmed() && a.services.sync.is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// What a file from elsewhere says its servers said about a password is nobody's word (#2804).
 #[test]
 fn a_file_from_elsewhere_brings_no_word_of_its_servers() {

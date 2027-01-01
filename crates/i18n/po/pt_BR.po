@@ -2223,8 +2223,8 @@ msgstr "Um endereço sem domínio."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Um agente criou este contato ou deu um endereço a ele. Até que você o edite, os endereços dele não baixam imagens em e-mails dos seus contatos."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Um agente criou este contato ou alterou o nome ou os endereços dele. Até que você o edite, os endereços dele não baixam imagens em e-mails dos seus contatos."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20964,7 +20964,7 @@ msgid "Snooze Reminders"
 msgstr "Adiar Lembretes"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Adiado"
@@ -29353,6 +29353,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "uma mensagem criptografada para destinatários em Cco é enviada por Enviar/Receber, que acompanha quem já recebeu a sua"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "uma mensagem que um agente está escrevendo não é salva sozinha onde outras pessoas a leriam nem no servidor de outra conta. Salve-a ou descarte-a"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31787,7 +31793,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "essa caixa está aberta noutra janela do MailCraft; feche-a lá primeiro"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "essa mensagem é um rascunho: abra-a e envie"

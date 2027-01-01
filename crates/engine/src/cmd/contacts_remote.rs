@@ -432,6 +432,8 @@ fn keep_local(fresh: &mut Contact, old: &Contact, categories: bool) {
     // And whether an agent made it, which the owner hasn't confirmed (#891): the server's word
     // doesn't, and a change of it mustn't make the contact trusted for pictures.
     fresh.by_agent = old.by_agent;
+    fresh.owner_addresses.clone_from(&old.owner_addresses);
+    fresh.doubted.clone_from(&old.doubted);
     if categories {
         fresh.categories.clone_from(&old.categories);
     }

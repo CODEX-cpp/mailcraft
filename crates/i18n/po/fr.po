@@ -1976,8 +1976,8 @@ msgstr "Une adresse sans domaine."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Un agent a créé ce contact ou lui a ajouté une adresse. Tant que vous ne modifiez pas ce contact, les images des messages de ces adresses ne sont pas téléchargées automatiquement."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Un agent a créé ce contact ou a modifié son nom ou ses adresses. Tant que vous ne modifiez pas ce contact, les images des messages de ces adresses ne sont pas téléchargées automatiquement."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20379,7 +20379,7 @@ msgid "Snooze Reminders"
 msgstr "Reporter les rappels"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Reporté"
@@ -28704,6 +28704,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "un message chiffré pour des destinataires en Cci est envoyé par Envoyer/Recevoir, qui garde trace de qui a déjà le sien"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "un message qu'écrit un agent n'est pas enregistré de lui-même là où d'autres personnes le liraient, ni sur le serveur d'un autre compte. Enregistrez-le ou ignorez-le"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31128,7 +31134,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "cette boîte aux lettres est ouverte dans une autre fenêtre MailCraft ; fermez-la d'abord là-bas"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "ce message est un brouillon : ouvrez-le et envoyez-le"

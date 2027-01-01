@@ -2225,8 +2225,8 @@ msgstr "Adresa bez domény."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Tento kontakt vytvořil agent nebo mu přidal adresu. Dokud kontakt neupravíte, obrázky ze zpráv z jeho adres se nebudou stahovat automaticky."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Tento kontakt vytvořil agent nebo změnil jeho jméno či adresy. Dokud kontakt neupravíte, obrázky ze zpráv z jeho adres se nebudou stahovat automaticky."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20998,7 +20998,7 @@ msgid "Snooze Reminders"
 msgstr "Odložit připomenutí"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Odloženo"
@@ -29421,6 +29421,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "zprávu zašifrovanou pro příjemce skryté kopie odesílá Odeslat/přijmout, které sleduje, kdo už svou kopii má"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "zpráva, kterou píše agent, se sama neukládá tam, kde by ji četli jiní lidé, ani na server jiného účtu. Uložte ji, nebo zahoďte"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31862,7 +31868,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "ta poštovní schránka je otevřená v jiném okně MailCraftu; nejprve ji tam zavřete"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "tato zpráva je koncept: otevřete ho a odešlete"

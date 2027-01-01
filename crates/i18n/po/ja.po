@@ -2219,8 +2219,8 @@ msgstr "ドメインのないアドレス。"
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "この連絡先は、エージェントが作成したか、アドレスを追加したものです。編集するまでは、この連絡先のアドレスから届いたメールの画像は自動でダウンロードされません。"
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "この連絡先は、エージェントが作成したか、名前またはアドレスを変更したものです。編集するまでは、この連絡先のアドレスから届いたメールの画像は自動でダウンロードされません。"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20932,7 +20932,7 @@ msgid "Snooze Reminders"
 msgstr "アラームの再通知"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "再通知中"
@@ -29285,6 +29285,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "BCC の宛先向けに暗号化されたメッセージは、誰がすでに受け取ったかを記録する［送受信］で送信されます"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "エージェントが書いているメッセージは、他の人が読める場所や別のアカウントのサーバーには自動では保存されません。保存するか破棄してください"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31712,7 +31718,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "そのメールボックスは別の MailCraft ウィンドウで開かれています。先にそちらで閉じてください"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "そのメッセージは下書きです。開いて送信してください"

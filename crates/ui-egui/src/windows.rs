@@ -855,10 +855,14 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     // Counted first: the commands that close a message being written let its window go too (#3206).
     let closed = app.windows.open.iter().filter(|w| closing.contains(&w.id)).count();
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
-    compose_window::close_by_command(app, &closing, p)?;
+    let copy_left = compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     open.retain(|w| !closing.contains(&w.id));
-    Ok(json!({"closed": closed, "open": open.len()}))
+    let mut answer = json!({"closed": closed, "open": open.len()});
+    if copy_left {
+        answer["clearCopyLeft"] = json!(true);
+    }
+    Ok(answer)
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
@@ -1084,6 +1088,21 @@ pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
     let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
     meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+}
+
+/// What the window an agent's `id` (`ui.eventWindow`, `ui.closeWindow`) with `p` is about has in it,
+/// for its question: an appointment's title as its form has it now, else the window's own.
+pub(crate) fn window_title(app: &MailApp, id: &str, p: &Value) -> Option<String> {
+    let open = &app.windows.open;
+    let window = if id == "ui.eventWindow" {
+        let wanted = p.get("window").and_then(Value::as_u64);
+        open.iter().rev().find(|w| wanted.is_none_or(|id| w.id == id) && w.what.form().is_some_and(|f| f.event().is_some()))
+    } else {
+        let closing = closing(open, p).ok()?;
+        open.iter().find(|w| closing.contains(&w.id))
+    }?;
+    let typed = window.what.form().and_then(Form::event).map(|f| f.subject().to_string()).filter(|t| !t.trim().is_empty());
+    Some(typed.unwrap_or_else(|| title(app, &window.what)))
 }
 
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what

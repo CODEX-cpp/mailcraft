@@ -62,7 +62,7 @@ use serde_json::{Value, json};
 
 use super::{bad, fail};
 use crate::dav_aside::LetGo;
-use crate::{CmdError, CmdResult, CommandSpec, Session};
+use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What the commands that send changes up say while they have nothing to do yet.
 const NOT_YET: &str = "Changes to calendars and contacts on a server are not sent yet in this version.";
@@ -1353,10 +1353,10 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     if v.get("contacts").and_then(Value::as_bool).unwrap_or(false) {
         return super::dav_contacts::request(s, v);
     }
-    let wanted = v.get("account").and_then(Value::as_u64);
+    let wanted = p::u64(v, "account");
     // Accounts the host is not to be asked about now (waiting out a back-off, or refused).
     let skip: HashSet<u64> =
-        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(Value::as_u64).collect()).unwrap_or_default();
+        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(p::whole).collect()).unwrap_or_default();
     // The account whose server was asked longest ago (or never): each has its turn.
     let account = s
         .mailbox
@@ -2203,8 +2203,8 @@ fn take_listing(
         match d.collections.iter_mut().find(|c| c.href == item.href) {
             Some(c) => {
                 let components: Vec<String> = item.components.iter().take(16).cloned().collect();
-                if (&c.name, c.color, c.read_only, &c.components) != (&name, item.color, item.read_only, &components) {
-                    (c.name, c.color, c.read_only, c.components) = (name.clone(), item.color, item.read_only, components);
+                if (&c.name, c.color, c.read_only, c.theirs, &c.components) != (&name, item.color, item.read_only, item.theirs, &components) {
+                    (c.name, c.color, c.read_only, c.theirs, c.components) = (name.clone(), item.color, item.read_only, item.theirs, components);
                     changed = true;
                 }
             }
@@ -2214,6 +2214,7 @@ fn take_listing(
                     name: name.clone(),
                     color: item.color,
                     read_only: item.read_only,
+                    theirs: item.theirs,
                     components: item.components.iter().take(16).cloned().collect(),
                     ..Default::default()
                 });

@@ -2182,8 +2182,8 @@ msgstr "Een adres zonder domein."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Een agent heeft dit contact gemaakt of er een adres aan toegevoegd. Totdat u het contact bewerkt, worden afbeeldingen in e-mails van die adressen niet automatisch gedownload."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Een agent heeft dit contact gemaakt of de naam of adressen ervan gewijzigd. Totdat u het contact bewerkt, worden afbeeldingen in e-mails van die adressen niet automatisch gedownload."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20394,7 +20394,7 @@ msgid "Snooze Reminders"
 msgstr "Herinneringen uitstellen"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Uitgesteld"
@@ -28702,6 +28702,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "een voor Bcc-ontvangers versleuteld bericht wordt verzonden met Verzenden/ontvangen, dat bijhoudt wie het zijne al heeft"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "een bericht dat een agent schrijft, wordt niet vanzelf opgeslagen waar anderen het zouden lezen, of op de server van een ander account. Sla het op of verwijder het"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31133,7 +31139,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "dat postvak is geopend in een ander MailCraft-venster; sluit het daar eerst"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "dat bericht is een concept: open het en verzend het"

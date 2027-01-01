@@ -2231,8 +2231,8 @@ msgstr "Naslov brez domene."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Ta stik je ustvaril ali mu dodal naslov agent. Dokler ga ne uredite, njegovi naslovi ne prinašajo slik v pošti od vaših stikov."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Ta stik je ustvaril agent ali pa je spremenil njegovo ime ali naslove. Dokler ga ne uredite, njegovi naslovi ne prinašajo slik v pošti od vaših stikov."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21034,7 +21034,7 @@ msgid "Snooze Reminders"
 msgstr "Odloži opomnike"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Odloženo"
@@ -29489,6 +29489,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "sporočilo, šifrirano za prejemnike skrite kopije, pošlje Pošlji/prejmi, ki beleži, kdo že ima svojega"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "sporočilo, ki ga piše posrednik, se ne shrani samo od sebe tja, kjer bi ga brali drugi, ali v strežnik drugega računa. Shranite ga ali zavrzite"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31937,7 +31943,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "ta poštni predal je odprt v drugem oknu MailCraft; najprej ga tam zaprite"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "to sporočilo je osnutek: odprite ga in ga pošljite"

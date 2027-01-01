@@ -53,6 +53,8 @@ mod account_card_tests;
 mod account_setup;
 pub mod address_book;
 mod advanced_search;
+#[cfg(test)]
+mod agent_calendar_server_tests;
 pub mod agent_gate;
 #[cfg(test)]
 mod agent_gate_binding_tests;
@@ -62,6 +64,11 @@ mod agent_gate_tests;
 mod agent_leaves_tests;
 #[cfg(test)]
 mod agent_names_tests;
+#[cfg(test)]
+mod agent_params_tests;
+pub(crate) mod agent_takes;
+#[cfg(test)]
+mod agent_takes_tests;
 #[cfg(test)]
 mod agent_undo_tests;
 pub mod alerts;
@@ -166,6 +173,8 @@ pub mod digital_signatures;
 mod dock_badge_tests;
 #[cfg(test)]
 mod draft_continue_tests;
+#[cfg(test)]
+mod draft_copy_tests;
 #[cfg(test)]
 mod draft_selection_tests;
 #[cfg(not(target_arch = "wasm32"))]
@@ -4101,6 +4110,12 @@ impl MailApp {
         self.session.driven = self.driven;
         let r = self.session.run(id, &params);
         self.session.driven = false;
+        // Said here too: a window that closes saves through this, and shows no answer.
+        if let Ok(answer) = &r
+            && answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true)
+        {
+            self.status(encryption::copy_left_note());
+        }
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }
@@ -9085,6 +9100,8 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         // A copy of the mailbox without what couldn't be read of it never passes for a whole one.
         "file.saveAs" => files::copy_not_whole(v),
         "compose.send" => Some(tl!("Sent").to_string()),
+        // A clear copy of the draft left on its server is what there is to say.
+        "compose.saveDraft" if v.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) => Some(encryption::copy_left_note().to_string()),
         "compose.saveDraft" => Some(tl!("Draft saved").to_string()),
         "mail.markAllRead" | "rules.run" => n("changed").or(n("matched")).map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
         // (A batch handed over by the import's window, `staged`, says nothing: the window does.)

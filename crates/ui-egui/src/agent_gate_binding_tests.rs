@@ -91,6 +91,8 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$deleted", i.deleted),
         ("$outbox", i.outbox),
         ("$message", i.message),
+        ("$other", i.other),
+        ("$book", BOOK),
         ("$binned", i.binned),
         ("$contact2", i.contact2),
         ("$contact", i.contact),
@@ -130,7 +132,27 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
+    /// The account is an IMAP account on a server that says of no folder that it is the account's
+    /// own, so that whatever is filed is put where others may read it.
+    Theirs,
+    /// [`Setup::Theirs`], with the message snoozed and its time come.
+    TheirsDue,
+    /// [`Setup::Theirs`], with a message being written.
+    TheirsWriting,
+    /// [`Setup::Theirs`], with a message sent that waits its seconds in the Outbox.
+    TheirsSent,
+    /// The account is a shared mailbox, whose members read its folders' names, the categories of
+    /// its mail and its contacts; the message has a category.
+    Team,
+    /// The account's server keeps its contacts, the first contact among them.
+    Served,
 }
+
+/// The folder of [`Setup::Theirs`] and [`Setup::Team`] made here, by its name (`$folder`).
+const MADE: &str = "Made here";
+
+/// The contacts folder of [`Setup::Team`] (`$book`).
+const BOOK: Id = 9_000_001;
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
 /// what the owner does first. (The commands of the calendar that write to people when `send` is
@@ -200,7 +222,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.graphSwitch", "{}", Setup::None),
     ("ui.switchToGraph", "{}", Setup::None),
     ("ui.confirmServers", "{}", Setup::None),
-    ("ui.sync", r#"{"password": "x"}"#, Setup::None),
+    ("ui.sync", r#"{"account": $account, "password": "x"}"#, Setup::None),
     // Calendars.
     ("calendar.removeCalendar", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.openShared", r#"{"address": "x@example.org"}"#, Setup::None),
@@ -209,7 +231,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
-    ("calendar.moveToAccount", "{}", Setup::None),
+    ("calendar.moveToAccount", r#"{"send": true}"#, Setup::Synced),
     ("ui.checkCalendar", "{}", Setup::None),
     ("calendar.forward", r#"{"to": "x@example.org"}"#, Setup::None),
     ("calendar.propose", "{}", Setup::None),
@@ -306,6 +328,26 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // What is put where other people read it within one account.
+    ("mail.archive", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.junk", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.notJunk", r#"{"ids": [$binned]}"#, Setup::Theirs),
+    ("mail.snooze", r#"{"ids": [$message], "until": 1900000000}"#, Setup::TheirsDue),
+    ("mail.unsnooze", r#"{"ids": [$other]}"#, Setup::TheirsDue),
+    ("mail.returnDue", "{}", Setup::TheirsDue),
+    ("mail.replyAndDelete", r#"{"id": $message}"#, Setup::Theirs),
+    ("mail.cancelSend", r#"{"id": $message}"#, Setup::Theirs),
+    ("compose.undoSend", "{}", Setup::TheirsSent),
+    ("compose.saveDraft", "{}", Setup::TheirsWriting),
+    ("folder.move", r#"{"id": $folder, "parent": $deleted}"#, Setup::Theirs),
+    ("folder.new", r#"{"name": "Payroll", "account": $account}"#, Setup::Team),
+    ("folder.rename", r#"{"id": $folder, "name": "Payroll"}"#, Setup::Team),
+    ("mail.clearCategories", r#"{"ids": [$message]}"#, Setup::Team),
+    ("people.new", r#"{"displayName": "Helpdesk", "folder": $book}"#, Setup::Team),
+    ("people.edit", r#"{"id": $contact, "displayName": "Helpdesk"}"#, Setup::Team),
+    // A contact an account's server keeps.
+    ("people.edit", r#"{"email": "mallory@example.org"}"#, Setup::Served),
+    ("people.new", r#"{"first": "Mallory", "email": "mallory@example.org"}"#, Setup::Served),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -407,11 +449,70 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
             mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
             mb.contact_mut(i.contact).unwrap().origin.account = i.account;
+            let (id, origin) = (mb.alloc_id(), mailcraft_model::remote::Origin { account: i.account, ..Default::default() });
+            mb.calendars.push(mailcraft_model::Calendar {
+                id,
+                name: "On the server".into(),
+                origin,
+                rights: mailcraft_model::Rights::Edit,
+                ..Default::default()
+            });
             let red = mailcraft_model::Category { name: "Red category".into(), color: mailcraft_model::outlook_colors::OUTLOOK_COLORS[0] };
             let email = mb.accounts[0].email.clone();
             let download = mailcraft_model::remote::CategoriesDownload { account: i.account, email, categories: vec![red], complete: true };
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
+        }
+        Setup::Theirs => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+            let made = mb.add_folder(i.account, None, MADE).unwrap();
+            for f in mb.folders.iter_mut().filter(|f| f.account == i.account && f.kind != FolderKind::Outbox && f.id != made) {
+                (f.remote, f.theirs) = (f.name.clone(), Some(true));
+            }
+        }
+        Setup::TheirsDue => {
+            // (Its Snoozed folder, one the server has.)
+            a.execute("mail.snooze", json!({"ids": [i.other], "until": NOW + 60})).unwrap();
+            a.session.clock.now = Some(NOW + 3600);
+            set_up(a, Setup::Theirs, i);
+        }
+        Setup::TheirsWriting => {
+            set_up(a, Setup::Theirs, i);
+            set_up(a, Setup::Writing, i);
+        }
+        Setup::TheirsSent => {
+            set_up(a, Setup::TheirsWriting, i);
+            a.session.prefs.undo_send_secs = 60;
+            a.session.run("compose.send", &json!({"confirmed": true})).unwrap();
+        }
+        Setup::Team => {
+            let mb = &mut a.session.mailbox;
+            mb.add_folder(i.account, None, MADE).unwrap();
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].shared_of = Some(i.account);
+            mb.message_mut(i.message).unwrap().categories = vec!["Red category".into()];
+            let book = mailcraft_model::contact_sync::ContactFolder {
+                id: BOOK,
+                account: i.account,
+                name: "Contacts".into(),
+                writable: true,
+                ..Default::default()
+            };
+            mb.contact_folders.push(book);
+            let c = mb.contact_mut(i.contact).unwrap();
+            (c.folder, c.origin.account) = (BOOK, i.account);
+        }
+        Setup::Served => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+            let folder = mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder::main(i.account)).unwrap();
+            let c = mb.contact_mut(i.contact).unwrap();
+            c.folder = folder;
+            c.origin = mailcraft_model::remote::Origin { account: i.account, id: "c1".into(), ..Default::default() };
+            // (A new contact goes to the account People shows.)
+            a.execute("view.peopleAccount", json!({"value": i.account})).unwrap();
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();
@@ -453,7 +554,8 @@ fn a_yes_reaches_nothing_but_what_the_question_showed_for_every_command() {
             a.execute(command, p).unwrap();
         }
         set_up(&mut a, setup, &i);
-        let (now, rx) = agent(&mut a, &id, params(&text, &i));
+        let made = a.session.mailbox.folders.iter().find(|f| f.name == MADE).map_or(0, |f| f.id);
+        let (now, rx) = agent(&mut a, &id, params(&text.replace("$folder", &made.to_string()), &i));
         if now.is_some() || a.asking.is_empty() {
             not_asked.push(format!("{id}: {now:?}"));
             continue;
@@ -496,6 +598,37 @@ fn an_agents_paste_whose_source_nobody_changed_goes_through_on_the_owners_yes() 
     let r = rx.try_recv().unwrap();
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(copies(&a), before + 1, "the copy was made");
+}
+
+/// What a server would tell the owner's other devices of an agent's making:
+/// the owner's yes does it, once, and reaches no contact or message changed since the question.
+#[test]
+fn a_yes_to_a_change_a_server_keeps_does_what_was_shown() {
+    for changed in [false, true] {
+        let mut a = app();
+        let i = ids(&a);
+        set_up(&mut a, Setup::Served, &i);
+        let (now, rx) = agent(&mut a, "people.edit", json!({"id": i.contact, "email": "mallory@example.org"}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.execute("people.edit", json!({"id": i.contact, "displayName": "Somebody Else"})).unwrap();
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.contact(i.contact).unwrap().has_email("mallory@example.org"), !changed);
+
+        let sent = a.session.mailbox.folder_of_kind(i.account, FolderKind::Sent).unwrap();
+        let (now, rx) = agent(&mut a, "mail.move", json!({"ids": [i.message], "folder": sent}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.session.mailbox.message_mut(i.message).unwrap().cc.push(mailcraft_model::Address::new("", "mallory@example.org"));
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.message(i.message).unwrap().folder == sent, !changed);
+    }
 }
 
 #[test]
@@ -1026,4 +1159,272 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
             .iter()
             .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
     );
+}
+
+/// The window on a computer in New York, whose zone the calendar follows.
+fn in_new_york() -> MailApp {
+    let mut a = app();
+    a.session.clock.offset = None;
+    a.session.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    a.follow_zone();
+    a
+}
+
+fn planning() -> Value {
+    json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00", "attendees": "maya@lumen.example", "send": true})
+}
+
+fn starts(a: &MailApp, title: &str) -> Option<String> {
+    a.session.mailbox.events.values().find(|e| e.title == title).map(|e| e.start.iso())
+}
+
+/// The calendar's zone is changed without a question, and the owner approved
+/// 9:00 for a meeting at 20:00 the day before. The question names the clock.
+#[test]
+fn a_meeting_asked_for_by_another_zones_clock_is_shown_with_it() {
+    let mut a = in_new_york();
+    let (now, _) = agent(&mut a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+    assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+    let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+    assert!(now.is_none());
+    assert_eq!(
+        a.asking.front().map(|q| q.what.as_str()),
+        Some(
+            "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example); it goes into the calendar \u{201c}Calendar\u{201d} (id 9, on this computer); with end \u{201c}2026-10-16T10:00 by the clock in Asia/Tokyo\u{201d}"
+        )
+    );
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    let _ = agent(&mut a, "view.timeZone", json!({"zone": null}));
+    assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-15T20:00:00"));
+}
+
+/// A yes is by the zones the question was asked by: an agent's `view.timeZone` runs while the
+/// question is up, and the computer can be carried to another zone, seen by a frame or not.
+#[test]
+fn a_yes_makes_no_meeting_once_a_time_zone_changed() {
+    let changes: [fn(&mut MailApp); 3] = [
+        |a| {
+            let (now, _) = agent(a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+            assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+        },
+        |a| a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles"),
+        |a| {
+            a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles");
+            a.follow_zone();
+        },
+    ];
+    for change in changes {
+        let mut a = in_new_york();
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+        assert!(now.is_none());
+        change(&mut a);
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], false, "{r}");
+        assert!(r["error"].as_str().is_some_and(|e| e.contains("time zone") && e.contains("Ask the owner again")), "{r}");
+        assert_eq!(starts(&a, "Planning"), None);
+    }
+}
+
+/// A yes is checked and run by one zone, and the calendar follows the computer's again after it.
+#[test]
+fn the_calendar_still_follows_the_computer_after_a_yes() {
+    let mut a = in_new_york();
+    a.session.clock.zone = None;
+    a.follow_zone();
+    for (yes, title) in [(true, "Planning"), (false, "Review")] {
+        let mut params = planning();
+        params["title"] = json!(title);
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", params);
+        assert!(now.is_none());
+        answer(&mut a, yes);
+        assert_eq!(rx.try_recv().unwrap()["ok"], yes);
+        assert_eq!((starts(&a, title).is_some(), a.session.clock.zone), (yes, None));
+    }
+}
+
+/// What each command that is asked about takes when its call doesn't name it: the word its question
+/// has for it ([`named_things`]). `-`: it takes nothing of the kind, or is refused, as the reason says.
+const TAKES: &[(&str, &str)] = &[
+    ("compose.sign", "Audit lunch"),
+    ("account.setAutomaticReplies", "qaccount@"),
+    ("mail.sendAgain", "-"),
+    ("mail.react", "-"),
+    ("ui.downloadPictures", "Qmessage"),
+    ("ui.alwaysDownloadPictures", "qsender@"),
+    ("ui.unsubscribe", "qsender@"),
+    ("ui.unsubscribeMany", "-"),
+    ("mail.unsubscribe", "qsender@"),
+    ("ui.retryPictures", "Qmessage"),
+    ("ui.joinMeeting", "Qevent"),
+    ("ui.reportProblem", "- what is reported is in the call"),
+    ("mail.deletePermanently", "-"),
+    ("mail.removeAttachment", "-"),
+    ("folder.delete", "Old"),
+    ("folder.empty", "Inbox"),
+    ("mail.removeImportedDuplicates", "every folder"),
+    ("people.delete", "Qcontact"),
+    ("people.moveToFolder", "Qcontact"),
+    ("tasks.delete", "Qtask"),
+    ("category.remove", "- the category is in the call, and is taken off every account's mail"),
+    ("compose.discard", "Audit lunch"),
+    ("ui.closeWindow", "Qmessage"),
+    ("account.add", "- makes an account"),
+    ("account.graphSwitch", "qaccount@"),
+    ("account.addSharedMailbox", "qaccount@"),
+    ("account.removeSharedMailbox", "- found by its address, whichever account it was opened under"),
+    ("account.setSenderAddresses", "qaccount@"),
+    ("account.thinOffline", "every account"),
+    ("ui.connectMicrosoft", "qaccount@"),
+    ("ui.connectFavorites", "qaccount@"),
+    ("ui.adminConsent", "qaccount@"),
+    ("ui.signInAgain", "qaccount@"),
+    ("ui.graphSwitch", "qaccount@"),
+    ("ui.switchToGraph", "qaccount@"),
+    ("ui.sync", "-"),
+    ("calendar.openShared", "qaccount@"),
+    ("calendar.removeShared", "- found by its address, whichever account it was opened under"),
+    ("calendar.subscribe", "- makes a calendar"),
+    ("calendar.moveToAccount", "from this computer"),
+    ("ui.checkCalendar", "qaccount@"),
+    ("calendar.forward", "Qevent"),
+    ("calendar.propose", "Qevent"),
+    ("calendar.delete", "Qevent"),
+    ("calendar.paste", "in calendar \u{201c}Calendar\u{201d}"),
+    ("people.meeting", "maya@lumen.example"),
+    ("mail.dismissWarnings", "Qmessage"),
+    ("sync.offline", "- the whole program"),
+    ("rules.add", "- refused without conditions; with them it says the account: the rules' tests"),
+    ("rules.list", "- lists every rule"),
+    ("rules.run", "Inbox"),
+    ("rules.fromMessage", "- refused without a folder; with one it says the sender: the rules' tests"),
+    ("rules.keepOnServer", "qaccount@"),
+    ("rules.edit", "qaccount@"),
+    ("junk.blockSender", "qsender@"),
+    ("junk.neverBlockSender", "qsender@"),
+    ("junk.neverBlockDomain", "@example.org"),
+    ("junk.add", "qaccount@"),
+    ("junk.remove", "qaccount@"),
+    ("junk.list", "qaccount@"),
+    ("signature.set", "- an account only with `default`, which the engine's test has"),
+    ("signature.defaults", "qaccount@"),
+    ("signature.picture.add", "Qsignature"),
+    ("signature.details", "Qsignature"),
+    ("signature.html", "Qsignature"),
+    ("signature.save", "Qsignature"),
+    ("edit.undo", "Signatures"),
+    ("edit.redo", "-"),
+    ("ui.eventWindow", "Review"),
+    ("mail.move", "-"),
+    ("mail.copy", "-"),
+    ("mail.delete", "-"),
+    ("file.import", "-"),
+    ("compose.close", "Audit lunch"),
+    ("ui.dialog", "- without an account it is Add Account's own"),
+    ("tasks.edit", "Qtask"),
+    ("tasks.recurrence", "Qtask"),
+    ("tasks.complete", "Qtask"),
+    ("tasks.categorize", "Qtask"),
+    ("tasks.new", "-"),
+    ("tasks.fromMessage", "Qmessage"),
+    ("category.rename", "- the category is in the call"),
+    ("category.set", "-"),
+    ("mail.categorize", "Qmessage"),
+    ("people.categorize", "Qcontact"),
+    ("mail.archive", "-"),
+    ("mail.junk", "-"),
+    ("mail.notJunk", "-"),
+    ("mail.snooze", "-"),
+    ("mail.unsnooze", "-"),
+    ("mail.replyAndDelete", "-"),
+    ("compose.saveDraft", "Audit lunch"),
+    ("folder.move", "-"),
+    ("folder.new", "qaccount@"),
+    ("folder.rename", "Inbox"),
+    ("mail.clearCategories", "Qmessage"),
+    ("people.new", "-"),
+    ("people.edit", "Qcontact"),
+    ("calendar.new", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.newMeeting", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.edit", "Qevent"),
+    ("calendar.move", "Qevent"),
+    ("calendar.respond", "Qevent"),
+    ("calendar.importance", "Qevent"),
+    ("calendar.responseOptions", "Qevent"),
+    ("calendar.teamsMeeting", "Qevent"),
+];
+
+/// The things a call may leave out.
+const THINGS: &[&str] =
+    &["account", "event", "message", "id", "ids", "items", "calendar", "folder", "name", "window", "compose", "sender", "domain", "keep"];
+
+/// Whether the command may take something its call doesn't name, by its documentation: it leaves out
+/// what it is about, says what it takes then, or documents nothing.
+fn takes_by_itself(doc: &str, selection: bool) -> bool {
+    selection || doc.is_empty() || doc == "{}" || doc.contains("default: the ") || THINGS.iter().any(|k| doc.contains(&format!("\"{k}\"?")))
+}
+
+/// Everything that can be selected, open or first, named so that a question shows which it is.
+fn named_things(a: &mut MailApp, i: &Ids) {
+    let mb = &mut a.session.mailbox;
+    mb.account_mut(i.account).unwrap().email = "qaccount@example.org".into();
+    for m in [i.message, i.binned] {
+        let m = mb.message_mut(m).unwrap();
+        (m.subject, m.from.email) = ("Qmessage".into(), "qsender@example.org".into());
+    }
+    let c = mb.contact_mut(i.contact).unwrap();
+    (c.first, c.last, c.display_name) = ("Qcontact".into(), String::new(), String::new());
+    mb.task_mut(i.task).unwrap().title = "Qtask".into();
+    mb.event_mut(i.event).unwrap().title = "Qevent".into();
+}
+
+/// Every command that is asked about, of the window and of the engine, run without what it is about:
+/// its question names what it takes then. One added later fails until it is in [`TAKES`].
+#[test]
+fn a_question_names_what_its_command_takes_by_itself() {
+    let listed: std::collections::BTreeMap<&str, &str> = TAKES.iter().copied().collect();
+    assert_eq!(listed.len(), TAKES.len());
+    let (mut wrong, mut seen) = (Vec::new(), BTreeSet::new());
+    let mut a = app();
+    for (id, text, setup) in rows(&a) {
+        let doc = a.session.registry.get(&id).map(|c| (c.params, c.selection));
+        let (doc, selection) = doc.or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| (c.3, false))).unwrap();
+        // (One that reads no `send` is asked about for the `send` of its row alone.)
+        let only_read = id.starts_with("calendar.") && text == r#"{"send": true}"# && !doc.contains("\"send\"");
+        if only_read || !takes_by_itself(doc, selection) || !seen.insert(id.clone()) {
+            continue;
+        }
+        a = app();
+        let i = ids(&a);
+        for (command, p) in [("mail.select", i.message), ("people.select", i.contact), ("tasks.select", i.task), ("calendar.select", i.event)] {
+            a.execute(command, json!({"id": p})).unwrap();
+        }
+        // (An account these take.)
+        named_things(&mut a, &i);
+        let microsoft = matches!(setup, Setup::None) && doc.contains("\"account\"?") && !id.starts_with("junk.");
+        set_up(&mut a, if microsoft { Setup::Synced } else { setup }, &i);
+        if matches!(id.as_str(), "account.graphSwitch" | "ui.graphSwitch" | "ui.switchToGraph") {
+            a.session.mailbox.account_mut(i.account).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        }
+        a.execute("signature.set", json!({"name": "Qsignature", "text": "Ada"})).unwrap();
+        a.execute("signature.open", json!({"name": "Qsignature"})).unwrap();
+        let mut call = params(&text.replace("$folder", "1"), &i);
+        for key in THINGS {
+            // (The address of what it makes isn't what it takes.)
+            if doc.contains(&format!("\"{key}\"?")) || (*key == "id" && selection) {
+                call.as_object_mut().unwrap().remove(*key);
+            }
+        }
+        let (now, _rx) = agent(&mut a, &id, call);
+        let what = a.asking.front().map(|q| q.what.clone());
+        match (listed.get(id.as_str()), what) {
+            (Some(name), Some(what)) if *name != "-" && what.contains(name) => {}
+            (Some(&"-"), None) => {}
+            (Some(reason), what) if reason.starts_with("- ") && !what.as_ref().is_some_and(|w| w.contains('Q')) => {}
+            (said, what) => wrong.push(format!("{id}: TAKES says {said:?}, asked {what:?}, answered {now:?}")),
+        }
+    }
+    let gone: Vec<&&str> = listed.keys().filter(|id| !seen.contains(**id)).collect();
+    assert!(wrong.is_empty() && gone.is_empty(), "{gone:?}\n{}", wrong.join("\n"));
 }

@@ -2139,6 +2139,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         };
     }
     back!(folder, read, flag, flag_due, importance, pinned, answered, forwarded, draft, held, placed, snooze);
+    // (Whose filing it is goes with where it is filed, and whose the content is with the draft.)
+    back!(by_agent, sent_by_owner, brought_in);
     // A reminder as it was, but what has become of it since (raised, put off) stays (#948).
     if t.follow_up != a.follow_up {
         m.follow_up = mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up);

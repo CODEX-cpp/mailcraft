@@ -1165,6 +1165,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         mode,
         signature_file_warning: signature_file_warning(s),
         source: Some(m.id),
+        carries: [m.account].into(),
         account: m.account,
         from,
         to: format_list(&to),
@@ -1318,6 +1319,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
         mode: ComposeMode::Forward,
         signature_file_warning: signature_file_warning(s),
         source: Some(focus),
+        carries: ids.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| m.account).collect(),
         also: ids.iter().copied().filter(|id| *id != focus).collect(),
         as_attachment: true,
         encrypt: encrypt.then_some(true),
@@ -1594,7 +1596,8 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     let earlier_draft = m.server_draft.as_ref().is_some_and(|sd| sd.earlier);
     // (Its server's copy may have another Cc line by now.)
     let always_cc = m.always_cc.iter().filter(|a| m.cc.iter().any(|x| x.same_mailbox(a))).cloned().collect();
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, always_cc, ..reopened(s, &m)? })?;
+    let carries = [m.account].into();
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, always_cc, carries, ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -1629,7 +1632,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     has_its_text(&m)?;
     let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
-    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
+    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, carries: [m.account].into(), ..c })?;
     s.view.module = crate::Module::Mail;
     Ok(json!({"composing": true, "from": m.id, "compose": compose}))
 }
@@ -2644,8 +2647,13 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let mut hits: Vec<Value> = Vec::new();
                 let mut addresses: Vec<Address> = Vec::new();
+                // One that is somebody's by an agent's word alone is asked about, never put in: the
+                // owner sees the address first.
+                let mut agents = false;
                 for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
-                    if let Some(address) = k.address().filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
+                    let owners = k.owners_address();
+                    agents |= owners.is_none() && k.address().is_some();
+                    if let Some(address) = owners.or_else(|| k.address()).filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
                         hits.push(choice(&address, "contacts", &k.company, &k.department, &k.title, None));
                         addresses.push(address);
                     }
@@ -2657,7 +2665,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                         addresses.push(address);
                     }
                 }
-                let incomplete = more.contains(&key);
+                let incomplete = more.contains(&key) || agents;
                 match addresses.as_slice() {
                     [one] if !incomplete => one.full(),
                     _ => {
@@ -3326,6 +3334,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
+    // (Held to what an agent may do with it, should an undo bring it back: [`crate::agent`].)
+    m.brought_in = crate::agent::carries_elsewhere(s, &c);
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,
@@ -3364,17 +3374,24 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let graph = s.mailbox.keeps_drafts_on_server(m.account) && !m.local_only;
     let mut away_from_server = false;
     let mut sealed = None;
+    // Taking a copy its server has away is `delete`. One only the background saves made goes, as
+    // Don't Save takes it. Any other stays when an agent not allowed that changed the message
+    // ([`Compose::agent_changed`](crate::Compose::agent_changed)), or saves one the owner hasn't:
+    // as one that can't be deleted does.
+    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+    let may_take = c.autosaved || (!c.agent_changed && (c.owner_changed || !unallowed));
+    let mut maybe_left = false;
     if m.local_only {
         away_from_server = old.as_ref().is_some_and(|o| !o.local_only && (o.server.is_some() || o.uid != 0));
         // (Its marker stays when the server may have a copy this computer never heard of, a save
         // whose answer never came: that copy is looked for by it, across a restart too, until it is
         // found and taken away or found not to be there. Nothing else of the server's is kept.
         // CodeRabbit on #1116.)
-        let leftover = m
-            .server_draft
-            .take()
-            .filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty())
-            .map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
+        let leftover = m.server_draft.take().filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty());
+        // (A copy whose making was never answered may be there as one that was: nothing looks for
+        // it to take it away where that may not be taken, unless an earlier save had it looked for.)
+        maybe_left = leftover.is_some() && !may_take && old.as_ref().is_some_and(|o| !o.local_only);
+        let leftover = leftover.filter(|_| !maybe_left).map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
         (m.server_draft, m.sealed_draft) = (leftover, false);
         if away_from_server {
             (m.server, m.uid, m.synced) = (None, 0, None);
@@ -3440,10 +3457,10 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
     // beside the new one.)
     let replaced = match old.as_ref().map(|o| o.id) {
-        Some(d) if away_from_server => s.mailbox.remove_message(d).is_ok(),
+        Some(d) if away_from_server && may_take => s.mailbox.remove_message(d).is_ok(),
         _ => false,
     };
-    let earlier_copy = away_from_server.then_some(replaced);
+    let earlier_copy = (away_from_server || maybe_left).then_some(replaced);
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;
@@ -3750,19 +3767,21 @@ fn seed_candidates(s: &Session, typed: &Typed) -> (HashMap<String, ContactFact>,
     let mut account_names: HashMap<String, String> = HashMap::new();
     let mut people: HashMap<String, Candidate> = HashMap::new();
     for c in contacts {
-        let name = c.name();
-        for e in &c.emails {
-            let email = e.value.trim();
+        // Of a contact an agent made or changed, what the owner had given it, under the name it had
+        // then: an address an agent gave Jane isn't offered as Jane's.
+        let offered: Vec<(String, String)> =
+            if c.by_agent { c.known_addresses() } else { c.emails.iter().map(|e| (e.value.trim().to_string(), c.name())).collect() };
+        for (email, name) in &offered {
             if !is_valid_email(email) {
                 continue;
             }
-            let fits = typed.fits(&name, email);
+            let fits = typed.fits(name, email);
             let key = email.to_lowercase();
             if let Some(fact) = facts.get_mut(&key) {
                 fact.favorite |= c.favorite;
                 fact.fits |= fits;
                 if fact.name.is_empty() && !name.is_empty() {
-                    fact.name.clone_from(&name);
+                    fact.name.clone_from(name);
                 }
             } else if facts.len() < MAX_SUGGEST_TRACKED {
                 facts.insert(key.clone(), ContactFact { name: name.clone(), favorite: c.favorite, fits });
@@ -4092,11 +4111,15 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
     let mut reports = super::undeliverable::Reports::default();
     let mut tallies: HashMap<String, Tally> = HashMap::new();
     for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
+        if !m.sent_by_owner && (m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder)) {
             continue;
         }
-        if !outgoing.contains(&m.folder) {
-            reports.note(m, at);
+        // Mail an agent put among the sent isn't the owner's sending: it counts as mail seen. The
+        // owner's that an agent took out of there still is.
+        if !m.sent_by_owner && (!outgoing.contains(&m.folder) || m.by_agent) {
+            if !outgoing.contains(&m.folder) {
+                reports.note(m, at);
+            }
             for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
                 tally(&mut tallies, &mut counts.seen_full, a, m.date);
             }

@@ -2222,8 +2222,8 @@ msgstr "כתובת ללא דומיין."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "סוכן יצר את איש הקשר הזה או נתן לו כתובת. עד לעריכתו, הכתובות שלו אינן מורידות תמונות בדואר מאנשי הקשר."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "סוכן יצר את איש הקשר הזה או שינה את שמו או את כתובותיו. עד לעריכתו, הכתובות שלו אינן מורידות תמונות בדואר מאנשי הקשר."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20965,7 +20965,7 @@ msgid "Snooze Reminders"
 msgstr "דחיית תזכורות"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "נדחה"
@@ -29356,6 +29356,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "הודעה מוצפנת לנמעני עותק מוסתר נשלחת דרך שליחה/קבלה, שעוקבת אחר מי שכבר קיבל את שלו"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "הודעה שסוכן כותב אינה נשמרת מעצמה במקום שבו אנשים אחרים יקראו אותה, או בשרת של חשבון אחר. שמור אותה או מחק אותה"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31790,7 +31796,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "תיבת דואר זו פתוחה בחלון MailCraft אחר; יש לסגור אותה שם תחילה"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "הודעה זו היא טיוטה: יש לפתוח אותה ולשלוח אותה"

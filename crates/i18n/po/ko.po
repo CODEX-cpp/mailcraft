@@ -2220,8 +2220,8 @@ msgstr "도메인이 없는 주소입니다."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "에이전트가 이 연락처를 만들었거나 주소를 지정했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "에이전트가 이 연락처를 만들었거나 이름 또는 주소를 변경했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20932,7 +20932,7 @@ msgid "Snooze Reminders"
 msgstr "스누즈 알림"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "다시 알림 보류"
@@ -29292,6 +29292,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "숨은 참조 수신자에게 암호화한 메시지는 보내기/받기로 전송하며, 누가 받았는지 추적합니다"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "에이전트가 작성 중인 메시지는 다른 사람이 읽을 수 있는 곳이나 다른 계정의 서버에 저절로 저장되지 않습니다. 저장하거나 삭제하세요"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31719,7 +31725,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "해당 메일함은 다른 MailCraft 창에 열려 있습니다. 먼저 거기 닫아"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "그 메시지는 초안입니다. 열어서 보내세요"

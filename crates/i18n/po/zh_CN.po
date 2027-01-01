@@ -2217,8 +2217,8 @@ msgstr "没有域名的地址。"
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "此联系人由代理创建，或由代理为其添加了地址。在您编辑此联系人之前，来自这些地址的邮件中的图片不会自动下载。"
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "此联系人由代理创建，或其姓名或地址被代理更改过。在您编辑此联系人之前，来自这些地址的邮件中的图片不会自动下载。"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20921,7 +20921,7 @@ msgid "Snooze Reminders"
 msgstr "稍后提醒"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "已暂缓"
@@ -29280,6 +29280,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "为密送收件人加密的邮件通过“发送/接收”发送，它会记录谁已收到自己的副本"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "代理正在撰写的邮件不会自动保存到其他人能看到的位置，也不会保存到其他帐户的服务器上。请保存或放弃它"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31707,7 +31713,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "此邮箱已在另一个 MailCraft 窗口中打开；请先在该窗口中关闭"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "该邮件是草稿：请打开并发送"

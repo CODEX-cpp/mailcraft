@@ -2319,6 +2319,11 @@ fn invalid(msg: impl Into<String>) -> ModelError {
     ModelError::Invalid(msg.into())
 }
 
+/// That a draft doesn't go to another mailbox.
+fn stays_said(m: &Message) -> String {
+    format!("The draft \"{}\" stays in its own mailbox: send it from there", subject_said(m))
+}
+
 /// A message's subject as a refusal names it: no control characters, not too long.
 fn subject_said(m: &Message) -> String {
     m.subject.chars().filter(|c| !c.is_control()).take(80).collect()
@@ -3688,6 +3693,9 @@ impl Mailbox {
         if !self.moves_into(m, account) {
             return Err(invalid(INTO_ARCHIVE));
         }
+        if let Some(why) = self.stays_in_its_mailbox(m, account) {
+            return Err(invalid(why));
+        }
         // Moved in from another mailbox and not made on this account's server yet, it is mail from
         // elsewhere still: not into an Outbox that would send it, as straight from there (#704).
         if m.account == account
@@ -3963,13 +3971,20 @@ impl Mailbox {
         } else if m.unfetched && !fetched_first {
             Some(not_downloaded_yet(&subject))
         } else if m.draft || m.server_draft.is_some() || (!m.held.is_empty() && !held_for_moving_in(&m.held)) {
-            Some(format!("The draft \"{subject}\" stays in its own mailbox: send it from there"))
+            Some(stays_said(m))
         } else if (m.encrypt == Some(true) || m.encrypt_with.is_some()) && !m.sealed_draft && !m.has_original() {
             // (What is here of it is its clear text, and that server is never given it.)
             Some(format!("\"{subject}\" is to be Encrypted and isn't yet, so it can't be {doing} to another mailbox"))
         } else {
             None
         }
+    }
+
+    /// Why `m` can't go into the account `to`, when it is a draft of another one and `to`'s server is
+    /// given the drafts in it ([`Mailbox::keeps_drafts_on_server`]): it would be written there, files
+    /// and all, by the next Send/Receive.
+    fn stays_in_its_mailbox(&self, m: &Message, to: Id) -> Option<String> {
+        (m.account != to && (m.draft || m.server_draft.is_some()) && self.keeps_drafts_on_server(to)).then(|| stays_said(m))
     }
 
     /// Put `id` on its account's server again, from the whole message here: the server's copy
@@ -4327,6 +4342,9 @@ impl Mailbox {
                 return Err(invalid(COPY_INTO_ARCHIVE));
             }
             return Err(invalid(COPY_OUT_OF_ARCHIVE));
+        }
+        if let Some(why) = self.stays_in_its_mailbox(m, to_account) {
+            return Err(invalid(why));
         }
         // A copy in a Microsoft or an Exchange server account's Outbox would be sent by the next
         // Send/Receive, and made on the server as well (#704): only Send sends. In a JMAP account's

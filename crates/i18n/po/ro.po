@@ -2225,8 +2225,8 @@ msgstr "O adresă fără domeniu."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Un agent a creat acest contact sau i-a adăugat o adresă. Până când editați contactul, imaginile din mesajele de la adresele lui nu se descarcă automat."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Un agent a creat acest contact sau i-a modificat numele ori adresele. Până când editați contactul, imaginile din mesajele de la adresele lui nu se descarcă automat."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20996,7 +20996,7 @@ msgid "Snooze Reminders"
 msgstr "Amânare mementouri"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "Amânate"
@@ -29417,6 +29417,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "un mesaj criptat pentru destinatari Bcc este trimis prin Trimitere/primire, care ține evidența celor care au primit deja al lor"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "un mesaj pe care îl scrie un agent nu se salvează de la sine acolo unde l-ar citi alte persoane și nici pe serverul altui cont. Salvați-l sau renunțați la el"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -31857,7 +31863,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "acea cutie poștală este deschisă în altă fereastră MailCraft; închideți-o întâi acolo"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "acest mesaj este o ciornă: deschideți-l și trimiteți-l"

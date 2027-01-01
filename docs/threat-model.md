@@ -128,8 +128,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
   mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
   address, and File › Options says the switch trusts no more than that; and not a contact an
-  agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
-  or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
+  agent made, renamed, or gave or took an address: `people.new`, `people.edit`, `people.fromMessage` and a vCard
+  or .pst import are safe for agents, so the engine marks what they add or change (`Contact::by_agent`,
   `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
   server's update of a contact keeps it. Command parameters cannot set it). A merge keeps the
   mark if any input contact has it.
@@ -299,7 +299,30 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
   of its own); the owner's contacts and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
-  is not the correspondent's word); a short look-alike table and a short public-suffix list (a
+  is not the correspondent's word). What an agent put there counts for nothing: a contact an agent
+  made, renamed, or gave or took an address (`Contact::by_agent`) gives only what the owner had
+  given it before (`Contact::owner_addresses`, set again by the engine after each agent's command,
+  never taken from a file; of a contact marked by a version that didn't note it, its names and addresses
+  raise warnings and quiet none, `Contact::doubted_addresses`), so the owner's name and address for somebody still count, and mail an
+  agent's command put into Sent Items or the Outbox, by whatever path (a move, a copy, an import, a
+  mailbox file opened, a change of whom it went to), is marked (`Message::by_agent`,
+  `sender_warnings::mark_agent_mail`) and its recipients are not known, so an agent can't quiet a
+  warning that way either. The owner's sent mail an agent takes out of there (archived, deleted,
+  snoozed) still says whom the owner wrote to (`Message::sent_by_owner`), until it is deleted for
+  good, which the owner is asked about. The owner's own word clears a mark: their edit of the
+  contact, their own move of the message (a copy they make is without it). Suggestions as an
+  address is typed and Check Names use the same: an address only an agent gave a contact is never
+  offered or put in as that person's. The marks are in this computer's mailbox alone, and
+  MailCraft on another device, this computer after its mailbox is made anew, or another program
+  takes what a server holds for the owner's own. So an agent's move or copy into Sent Items of an
+  account on a server, and its making or changing a contact a server keeps, need the owner's yes
+  (`agent::kept`: asked from the call, and checked again on what the command did, whatever path it
+  took, an undo too), and so does moving a contact an agent made or changed onto a server, besides
+  the delete it is; the question names the server, every address and why it is asked. After a
+  yes the owner's other devices do count them. Mail an agent takes **out** of a server's Sent
+  Items needs no yes, and on another device those it went to are then no longer known unless they
+  are contacts;
+  a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail
   provider's domain is nobody's lookalike; a name of one word ("Maya") is never compared with
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
@@ -376,9 +399,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   with a known address hides nothing) and 20 lookalikes said; a message to more is a warning of its
   own (`tooManyRecipients`), so what isn't looked at is never let through unasked. What they don't cover: only `compose.send`
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
-  are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
-  that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
-  known; and an agent allowed input (`--allow input`) can press any button, a question's included.
+  are not); the known correspondents are the contacts and Sent Items as the owner made them (a
+  contact or mail an agent put there doesn't count, above); and an agent allowed input (`--allow input`) can press any button, a question's included.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -626,7 +648,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
   and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
   counts half for every 90 days since it, #3178), without trusting
-  an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
+  an incoming `From:` (a sender writes that line), or mail an agent put there (`Message::by_agent`, counted as mail seen). When nobody was written to, contacts come ahead
   of people only seen in mail that arrived. An address that a delivery report says doesn't exist
   comes last. A report can be forged, so one counts only when it answers a message in Sent Items
   that was addressed to that recipient and went out within a week of it, and never from Junk
@@ -724,7 +746,36 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   has a Deleted Items to come back from), and before an Undo or Redo that would put back the
   accounts, rules or signatures of before. The question shows the call in full: one too long to
   show (`MAX_QUESTION`) is refused, never cut; a calendar question names the event and the people
-  it writes to. `ui.copyDiagnostics` is not available to agents.
+  it writes to. What a yes reaches is listed whole, never cut to "and N more": a send names
+  every recipient on its line (To, Cc, Bcc), and so does each message put in an Outbox, sent
+  again or given another time to go (a yes to a move there is held to the recipients shown); a
+  forward, a meeting's invitees, the organizer an answer goes to, whom an undo writes to, the
+  contacts merged or moved, the senders put on a junk list and the addresses keys are imported
+  for are named each one. A test holds every command asked as a send to it. Every param a call gives
+  is in its question: in words, or else as it came (`crates/engine/src/agent/said.rs`), so that one
+  added later can't be left out; tests go through every command that asks. A number of messages that
+  are deleted or moved is said with their subjects, all of them while they can be read and else the
+  first three: the yes reaches the messages named in the call, which stay as they were counted.
+  Messages that go onto another account's server or where others read them are named one by one,
+  whatever their number. What a call names by its number is said by its name
+  (`crates/engine/src/agent/named.rs`). Text of a message, a file or the agent can't end the quotation
+  it stands in, and a character that shows as nothing or turns the line round is written as its
+  code, so an address can't pass for another (`agent::plain`, `agent::address`); tests put such text
+  everywhere in a mailbox and in every param. A yes about messages is held to what they say and whom
+  they go to, as shown (`bind.rs`).
+  Where the owner's data ends up decides what is asked, not the command: on another account's
+  server (a draft that holds what another account has too, `Compose::carries`), or where others
+  read it (`crates/engine/src/agent/others.rs`), and a place its server hasn't said is the account's own
+  counts as somebody else's: a mail folder, a calendar, an address book. What was done is compared
+  with that after every command.
+  A draft is sent by Send alone: none is moved or copied into an Outbox that sends what it holds.
+  `ui.copyDiagnostics` is not available to agents.
+  An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
+  gives for an appointment is by that zone's clock, or by one the call names (`startZone`). So a
+  time in a question is the one the command takes, with the clock's name when that isn't this
+  computer's own, and of a time shown twice as the clocks go back, which of the two. The yes holds
+  only while the calendar's zone and the computer's are the ones it was asked by
+  (`crates/engine/src/agent/clock.rs`).
   Undo and redo put back what the step changed (mail, contacts and events that downloads changed
   since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,
@@ -746,6 +797,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   An undo or redo that puts a message on its way onto another account's server again, or
   changes the rules and leaves a rule switched on that copies or moves mail there, asks `send`
   and names that server (#566).
+  So does one that puts an appointment on its way to an account's server that doesn't have it
+  now: a copy or a move onto another account's calendar, redone after the owner took it back.
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the

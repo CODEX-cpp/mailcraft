@@ -118,6 +118,11 @@ pub(crate) fn words(will: &Will) -> Option<(String, bool)> {
     }
 }
 
+/// Said of a clear copy of a draft that a server still has.
+pub(crate) fn copy_left_note() -> &'static str {
+    tl!("a copy saved on the server before, not Encrypted, is still there, in Drafts: delete it there")
+}
+
 /// What the last save of the message being written as a draft kept, when it was to be Encrypted
 /// (#30 part 7): said in the line under its header.
 pub(crate) fn draft_note(app: &MailApp) -> Option<String> {
@@ -131,7 +136,7 @@ pub(crate) fn draft_note(app: &MailApp) -> Option<String> {
         Some(true) => {
             tl!("the copy saved on the server before, not Encrypted, is being deleted there, and may stay among its deleted items for a while")
         }
-        Some(false) => tl!("a copy saved on the server before, not Encrypted, is still there, in Drafts: delete it there"),
+        Some(false) => copy_left_note(),
         None => return Some(kept.to_string()),
     };
     Some(format!("{kept}; {earlier}"))

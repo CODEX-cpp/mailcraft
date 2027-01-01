@@ -82,7 +82,7 @@ impl<'a> Reports<'a> {
         }
         let sent: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
         let mut by_address: HashMap<String, Reported> = HashMap::new();
-        for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
+        for m in s.mailbox.messages.values().filter(|m| !m.draft && !m.by_agent && sent.contains(&m.folder)) {
             let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
             for (at, part) in reports {
                 for address in unknown_recipients(part) {
@@ -97,7 +97,8 @@ impl<'a> Reports<'a> {
             if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
                 continue;
             }
-            if sent.contains(&m.folder) {
+            // (What an agent put there isn't the owner's sending, and says nothing of an address.)
+            if sent.contains(&m.folder) && !m.by_agent {
                 for_each_sent_address(m, |lower| {
                     let Some(reported) = by_address.get_mut(lower) else { return };
                     match reported.about.get_mut(m.message_id.as_str()) {

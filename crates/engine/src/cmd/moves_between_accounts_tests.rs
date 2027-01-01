@@ -1693,12 +1693,22 @@ fn ids_named_wrongly_never_move_or_copy_the_selected_message_onto_another_server
     assert_eq!((at(&s, one).0, at(&s, two).0, s.mailbox.messages.len()), (ms, a, 5));
 }
 
+/// The IMAP accounts' folders as their servers' listings give them: the accounts' own. A folder
+/// no listing has said is the account's own is asked about as one other people read
+///.
+fn listed_as_own(s: &mut Session, accounts: &[Id]) {
+    for f in s.mailbox.folders.iter_mut().filter(|f| accounts.contains(&f.account) && !f.remote.is_empty()) {
+        f.theirs = Some(false);
+    }
+}
+
 #[test]
 fn an_agent_is_asked_before_it_puts_mail_on_another_accounts_server() {
     use crate::agent::{Access, Class, classify, describe};
     let (mut s, a, kept) = imap();
     let ms = microsoft(&mut s, OWNER);
     let b = second_imap(&mut s);
+    listed_as_own(&mut s, &[a, b]);
     let (theirs, other) = (s.mailbox.folder_of_kind(ms, FolderKind::Inbox).unwrap(), s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap());
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     let two = titled(&s, "Two");
@@ -1727,6 +1737,7 @@ fn an_agent_is_asked_before_a_rule_puts_mail_on_another_accounts_server() {
     use crate::agent::{Access, Class, classify, describe};
     let (mut s, a, kept) = imap();
     let b = second_imap(&mut s);
+    listed_as_own(&mut s, &[a, b]);
     let (inbox, other) = (s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap(), s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap());
     let two = titled(&s, "Two");
     let rule = |folder: Id| json!({"name": "R", "account": a, "conditions": [{"type": "subjectContains", "value": "two"}], "actions": [{"type": "moveTo", "value": folder}]});
