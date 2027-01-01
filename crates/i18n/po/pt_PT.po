@@ -34960,10 +34960,11 @@ msgstr[1] "{n} alterações feitas aqui não chegaram ao servidor e serão perdi
 
 #. interface
 #: crates/ui-egui/src/files.rs
+#, fuzzy
 msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
 msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} alteração num calendário ou contacto aguarda até que o MailCraft a leia novamente do servidor"
+msgstr[1] "{n} alterações em calendários ou contactos aguardam até que o MailCraft as leia novamente dos servidores"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
