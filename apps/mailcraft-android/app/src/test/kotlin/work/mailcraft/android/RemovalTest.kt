@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -34,6 +35,9 @@ class RemovalTest {
         var stuck: PhoneTrace? = null
         override var underWay = false
 
+        /** The disk takes nothing. */
+        var refuses = false
+
         private fun step() {
             if (steps == endsAt) throw Ended()
             steps += 1
@@ -41,14 +45,14 @@ class RemovalTest {
 
         override fun begin(): Boolean {
             step()
-            underWay = true
-            return true
+            if (!refuses) underWay = true
+            return !refuses
         }
 
         override fun end(): Boolean {
             step()
-            underWay = false
-            return true
+            if (!refuses) underWay = false
+            return !refuses
         }
 
         fun run() = RemovalRun(this, CacheGate(), Dispatchers.Unconfined) {
@@ -93,7 +97,11 @@ class RemovalTest {
             assertFalse(phone.remove())
             assertEquals(setOf(stuck), phone.traces)
             assertTrue(phone.underWay)
-            phone.run().keepTheRest()
+            phone.refuses = true
+            assertFalse(phone.run().keepTheRest())
+            assertTrue("not kept while the disk still says it is removed", phone.underWay)
+            phone.refuses = false
+            assertTrue(phone.run().keepTheRest())
             assertFalse(phone.underWay)
         }
         // The mailbox that stays doesn't keep the rest here, nor is it a removal.
@@ -125,21 +133,144 @@ class RemovalTest {
         assertNotNull(gate.write { true })
     }
 
+    /** The disk was full until the mail went: a removal cut short after that is still found. */
     @Test
-    fun theMarkIsKeptAndEveryRemovalCounts() {
+    fun aMarkTheDiskRefusedIsWrittenOnceTheMailMadeRoom() = runBlocking {
+        val phone = Phone().apply {
+            refuses = true
+            stuck = PhoneTrace.CachedFiles
+        }
+        assertFalse(
+            phone.run().run {
+                phone.refuses = false
+                true
+            },
+        )
+        assertTrue(phone.underWay)
+    }
+
+    @Test
+    fun whateverAStepThrowsTheOthersAreDoneAndItIsNoRemoval() = runBlocking {
+        for (thrown in listOf(IllegalStateException(), java.io.IOException(), OutOfMemoryError())) {
+            val phone = Phone()
+            assertFalse(phone.run().run { throw thrown })
+            assertTrue(phone.traces.isEmpty() && phone.underWay)
+            val run = RemovalRun(phone, CacheGate(), Dispatchers.Unconfined) { throw thrown }
+            assertFalse(run.run { true })
+        }
+    }
+
+    @Test
+    fun aStartTriesOnceToFinishAndSaysWhatCameOfIt() = runBlocking {
+        val phone = Phone()
+        assertEquals("nothing was begun", Removal.Idle, finishRemoval(phone) { error("not asked for") })
+        phone.underWay = true
+        var tries = 0
+        repeat(2) {
+            assertEquals(
+                Removal.Failed,
+                finishRemoval(phone) {
+                    tries++
+                    error("the phone said no")
+                },
+            )
+        }
+        assertEquals("once at each start", 2, tries)
+        assertTrue(phone.underWay)
+        assertEquals(Removal.Done, finishRemoval(phone) { phone.remove() })
+        assertFalse(phone.underWay || phone.mailbox)
+    }
+
+    private fun removals(prefs: SharedPreferences = MemoryPreferences()) = Removals(prefs, File(tmp.root, "removals"))
+
+    @Test
+    fun theMarkIsKeptAndEveryRemovalCountsOnce() {
         val prefs = MemoryPreferences()
-        val removals = Removals(prefs)
+        val removals = removals(prefs)
         assertFalse(removals.underWay)
+        assertTrue(removals.end())
         assertTrue(removals.begin())
         // (As a later start reads it.)
-        assertTrue(Removals(prefs).underWay)
-        assertEquals(1, Removals(prefs).current)
+        assertTrue(removals(prefs).underWay)
+        assertEquals(1, removals(prefs).current)
+        // Finished by that start: its windows are from after the removal began, and are brought back.
+        assertTrue(removals(prefs).begin())
+        assertEquals(1, removals(prefs).current)
         assertTrue(removals.end())
-        assertFalse(Removals(prefs).underWay)
+        assertFalse(removals(prefs).underWay)
         removals.begin()
-        assertEquals("a window of before the second is told from one after it", 2, Removals(prefs).current)
-        prefs.refuses = true
-        assertFalse(removals.end())
+        assertEquals("a window of before the second is told from one after it", 2, removals(prefs).current)
+    }
+
+    @Test
+    fun whatTheDiskRefusedIsNotSaidToBeThere() {
+        val prefs = MemoryPreferences().apply { refuses = true }
+        assertFalse("the count isn't on disk", removals(prefs).begin())
+        assertTrue("the mark is", removals(prefs).underWay)
+        prefs.refuses = false
+        assertTrue(removals(prefs).begin())
+        assertEquals(1, prefs.disk["count"])
+        // A disk that takes nothing: the mark stands, and is said to.
+        val mark = File(tmp.root, "removals")
+        assumeTrue(mark.setReadOnly() && tmp.root.setReadOnly() && !File(tmp.root, "x").runCatching { createNewFile() }.getOrDefault(false))
+        try {
+            assertFalse(removals(prefs).end())
+            assertTrue(removals(prefs).underWay)
+            // It can't be deleted, but can be written over: that is enough.
+            mark.setWritable(true)
+            assertTrue(removals(prefs).end())
+            assertFalse(removals(prefs).underWay)
+        } finally {
+            tmp.root.setWritable(true)
+        }
+    }
+
+    @Test
+    fun aMarkThatIsNotWholeRemovesNothing() {
+        for (text in listOf("", "0", "x")) {
+            File(tmp.root, "removals").writeText(text)
+            assertFalse(removals().underWay)
+        }
+        File(tmp.root, "removals").delete()
+        File(tmp.root, "removals").mkdirs()
+        assertFalse(removals().begin())
+        assertFalse(removals().underWay)
+    }
+
+    /** The next start would take a new account with what it finishes: none is added before that is over. */
+    @Test
+    fun noAccountIsAddedWhileARemovalIsNotOver() = runBlocking {
+        val gate = CacheGate()
+        val api = object : NoMailApi() {
+            override suspend fun addMail(form: AddAccountState.Mail): MailResult = MailResult.Ready(9uL)
+            override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.SignedIn(9uL, email, "")
+            override suspend fun grant(account: ULong, permission: PermissionKind): GrantResult = GrantResult.Granted
+            override suspend fun status(account: ULong, permission: PermissionKind) = PermissionStatus.Unknown
+            override suspend fun remove(account: ULong) = true
+            override fun approvalLink(email: String): String? = null
+            override fun cancel() = Unit
+        }
+        val accounts = AccountsAfterRemoval(api, EnglishTexts, gate)
+        suspend fun adds() = listOf(
+            accounts.signIn("ada@example.org", KeepChoice()) is SignInResult.SignedIn,
+            accounts.addMail(AddAccountState.Mail("ada@example.org")) is MailResult.Ready,
+        )
+        assertEquals(listOf(true, true), adds())
+        val phone = Phone().apply { stuck = PhoneTrace.SignIns }
+        val during = ArrayList<Boolean>()
+        val run = RemovalRun(phone, gate, Dispatchers.Unconfined) {
+            during += adds()
+            false
+        }
+        assertFalse(run.run { true })
+        assertEquals(listOf(false, false), during)
+        assertEquals(listOf(false, false), adds())
+        phone.refuses = true
+        assertFalse(run.keepTheRest())
+        assertEquals(listOf(false, false), adds())
+        phone.refuses = false
+        assertTrue(run.keepTheRest())
+        assertEquals(listOf(true, true), adds())
     }
 
     @Test
@@ -149,9 +280,10 @@ class RemovalTest {
         assertFalse(endsAtStart(8, running = false, live = setOf(8)))
     }
 
-    /** Preferences in memory; [refuses] is a disk that takes nothing. */
+    /** Preferences as Android keeps them: a change is in memory whether or not the [disk] took it ([refuses]: it doesn't). */
     private class MemoryPreferences : SharedPreferences {
         private val kept = HashMap<String, Any?>()
+        val disk = HashMap<String, Any?>()
         var refuses = false
 
         override fun getAll(): Map<String, *> = kept
@@ -181,9 +313,11 @@ class RemovalTest {
             override fun clear() = with { next.clear() }
 
             override fun commit(): Boolean {
+                kept.clear()
+                kept.putAll(next)
                 if (!refuses) {
-                    kept.clear()
-                    kept.putAll(next)
+                    disk.clear()
+                    disk.putAll(kept)
                 }
                 return !refuses
             }

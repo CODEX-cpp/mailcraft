@@ -126,7 +126,7 @@ internal fun SpaceCard(texts: Texts, ask: SpaceAsk, actions: SettingsActions) {
     }
 }
 
-/** What a removal loses that no server has, a line for each kind there is. */
+/** What a removal loses that no server has, a line for each kind there is, or that it could not be counted. */
 internal fun unsentLines(texts: Texts, unsent: Unsent): List<String> = listOfNotNull(
     unsent.messages.takeIf { it > 0 }?.let {
         texts.tn(
@@ -141,6 +141,18 @@ internal fun unsentLines(texts: Texts, unsent: Unsent): List<String> = listOfNot
             "{n} change has not reached the server and will be lost.",
             "{n} changes have not reached the server and will be lost.",
         )
+    },
+    unsent.onlyHere.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost.",
+            "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost.",
+        )
+    },
+    if (unsent.counted) {
+        null
+    } else {
+        texts.t("What only this phone has could not be counted. Anything that has not reached a server will be lost.")
     },
 )
 
@@ -164,7 +176,14 @@ internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsAct
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            val working = removal == Removal.Working
+            if (removal == Removal.NotKept) {
+                Text(
+                    texts.t("Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            val working = removal == Removal.Working || removal == Removal.Keeping
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = actions.onRemoveCancel, enabled = !working) { Text(texts.t("Keep data")) }
                 TextButton(onClick = actions.onRemoveConfirm, enabled = !working) { Text(texts.t("Remove")) }
@@ -191,7 +210,7 @@ internal fun RemovalNoticeCard(texts: Texts, message: String, actions: SettingsA
 @Composable
 internal fun RemovalDialogs(texts: Texts, ui: SettingsUi, actions: SettingsActions) {
     when (val removal = ui.removal) {
-        Removal.Asking, Removal.Working, Removal.Failed ->
+        Removal.Asking, Removal.Working, Removal.Failed, Removal.Keeping, Removal.NotKept ->
             Dialog(onDismissRequest = actions.onRemoveCancel) {
                 Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     RemoveDataCard(texts, removal, actions, ui.unsent)

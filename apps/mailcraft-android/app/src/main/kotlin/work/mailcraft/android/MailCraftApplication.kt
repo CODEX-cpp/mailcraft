@@ -48,7 +48,7 @@ class MailCraftApplication : Application() {
     private val foreground = ForegroundActivity()
 
     /** Every window of the app, to start over when the data on the phone was removed. */
-    internal val windows = AppWindows(this)
+    internal val windows = AppWindows(AndroidWindows(this))
 
     /** Outlives every window: the sign-in, the account work and the save in `onStop` run here. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -101,11 +101,13 @@ class MailCraftApplication : Application() {
      * Finishes a removal that was cut short, before a core is opened on what is left of the mailbox.
      * One that still can't be finished is said and asked about, and tried again at the next start.
      */
-    private suspend fun finishRemoval(io: CoroutineDispatcher = Dispatchers.IO) {
-        if (!removals.underWay) return
-        val run = removalRun(screens = {}, windows = windows::endOld)
-        val gone = withContext(Dispatchers.Main) { run.run { withContext(io) { removeMailboxFiles() } } }
-        finished = if (gone) Removal.Done else Removal.Failed
+    private suspend fun finishLastRemoval(io: CoroutineDispatcher = Dispatchers.IO) {
+        finished = finishRemoval(removals) {
+            // (First: no account is added before this is over, whatever goes wrong here.)
+            cacheGate.close()
+            val run = removalRun(screens = {}, windows = windows::endOld)
+            withContext(Dispatchers.Main) { run.run { withContext(io) { removeMailboxFiles() } } }
+        }
     }
 
     private fun removeMailboxFiles(): Boolean =
@@ -125,7 +127,7 @@ class MailCraftApplication : Application() {
     internal fun begin() {
         startup.begin(
             open = {
-                finishRemoval()
+                finishLastRemoval()
                 open()
             },
             ready = ::wire,
@@ -292,7 +294,7 @@ class MailCraftApplication : Application() {
                 core.holdBackgroundSync(account, held)
             }
             val hub = AccountsHub(
-                api = CoreAccounts(core, handback),
+                api = AccountsAfterRemoval(CoreAccounts(core, handback), CoreTexts(core)),
                 texts = CoreTexts(core),
                 scope = scope,
                 save = { core.saveNow() },
@@ -313,6 +315,7 @@ class MailCraftApplication : Application() {
                     changed = { refreshRemindersSoon(core) },
                     holds = holds,
                     removal = removalRun(
+                        callOff = hub.controller::callOff,
                         screens = {
                             hub.forget()
                             mail.forget()
@@ -334,10 +337,20 @@ class MailCraftApplication : Application() {
         }
 
     /** A removal of all the data on the phone: what the app keeps beside the core's mailbox, and its mark. */
-    private fun removalRun(screens: () -> Unit, windows: () -> Unit) = RemovalRun(
+    private fun removalRun(screens: () -> Unit, windows: () -> Unit, callOff: () -> Unit = {}) = RemovalRun(
         removals,
         cacheGate,
-        phone = PhoneStores(applicationContext, notices, reminders, pendingSignIn, screens, windows)::forgetAll,
+        callOff = callOff,
+        phone = PhoneStores(
+            PhoneFolders(applicationContext),
+            AndroidPhoneSystem(applicationContext),
+            DevicePicturePrefs(applicationContext),
+            notices,
+            reminders,
+            pendingSignIn,
+            screens,
+            windows,
+        )::forgetAll,
     )
 
     /** Wires the core that was opened to the rest of the app, on the main thread, before anything else sees it. */

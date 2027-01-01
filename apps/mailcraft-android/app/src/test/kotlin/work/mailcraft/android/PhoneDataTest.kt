@@ -64,6 +64,8 @@ class PhoneDataTest {
         "MailCraftApplication.kt" to "noBackupFilesDir",
         // The sign-ins ([PhoneTrace.SignIns]).
         "AndroidPlatform.kt" to "noBackupFilesDir",
+        // The mark of a removal that is not over, which goes last and names nothing.
+        "Removal.kt" to "noBackupFilesDir",
         // [PhoneTrace.CachedFiles].
         "OpenedFiles.kt" to "cacheDir",
         "PictureStack.kt" to "cacheDir",
@@ -155,6 +157,74 @@ class PhoneDataTest {
         assertEquals(Remembered(), store.remembered)
         // An alarm that comes all the same shows nothing.
         assertFalse(store.update { firing(it, 3L) })
+    }
+
+    @Test
+    fun oneCutShortStillKnowsWhichRemindersAreLeftToCallOff() = runBlocking {
+        val kept = Remembered(mapOf(1L to Long.MAX_VALUE, 2L to Long.MAX_VALUE))
+        val store = MemoryReminderStore(kept)
+        val ending = object : AlarmSink {
+            override fun set(alarm: ReminderAlarm, words: ReminderWords) = Unit
+            override fun cancel(key: Long) = check(key != 2L)
+            override fun withdraw(key: Long) = Unit
+        }
+        assertTrue(runCatching { ReminderScheduler(ending, store, { 0L }, Dispatchers.Unconfined) { true }.forget() }.isFailure)
+        assertEquals(kept, store.remembered)
+        val alarms = Alarms()
+        ReminderScheduler(alarms, store, { 0L }, Dispatchers.Unconfined) { true }.forget()
+        assertEquals(setOf(1L, 2L), alarms.cancelled)
+    }
+
+    /** Everything [PhoneStores] is given, with something of the owner's in each; what is [left] of it. */
+    private inner class Stores {
+        val signIns = tmp.newFolder().also { File(it, "token").writeText("x") }
+        val cache = tmp.newFolder().also { File(it, "picture").writeText("x") }
+        val groups = tmp.newFolder()
+        val notices = NoticeStore(groups).also { it.save(1uL, "10.2.1,") }
+        val asked = HashSet<PhoneTrace>()
+        val pictures = MemoryPicturePrefs(PicturePrefs(senders = setOf("ada@example.org")))
+        val reminders = MemoryReminderStore(Remembered(mapOf(1L to Long.MAX_VALUE)))
+        val signIn = File(tmp.newFolder(), "pending").also { PendingSignIn(it).save("owner@example.org") }
+
+        val all = PhoneStores(
+            PhoneFolders(signIns, cache),
+            object : PhoneSystem {
+                override fun cancelNotifications() {
+                    asked += PhoneTrace.Notifications
+                }
+
+                override fun cancelWork() {
+                    asked += PhoneTrace.QueuedWork
+                }
+            },
+            pictures,
+            notices,
+            ReminderScheduler(Alarms(), reminders, { 0L }, Dispatchers.Unconfined) { true },
+            PendingSignIn(signIn),
+            screens = { asked += PhoneTrace.Screens },
+            windows = { asked += PhoneTrace.Windows },
+            io = Dispatchers.Unconfined,
+        )
+
+        fun left(): Set<PhoneTrace> = PhoneTrace.entries.filterTo(HashSet()) { trace ->
+            when (trace) {
+                PhoneTrace.SignIns -> File(signIns, "token").exists()
+                PhoneTrace.NoticeGroups -> notices.current(1uL) != null || groups.walk().any { it.isFile }
+                PhoneTrace.Reminders -> reminders.remembered != Remembered()
+                PhoneTrace.PictureChoices -> pictures.load() != PicturePrefs()
+                PhoneTrace.CachedFiles -> File(cache, "picture").exists()
+                PhoneTrace.PendingSignIn -> signIn.exists()
+                PhoneTrace.Notifications, PhoneTrace.QueuedWork, PhoneTrace.Screens, PhoneTrace.Windows -> trace !in asked
+            }
+        }
+    }
+
+    @Test
+    fun theStoresTakeEveryKindAway() = runBlocking {
+        val phone = Stores()
+        assertEquals("there is something of each", PhoneTrace.entries.toSet(), phone.left())
+        assertTrue(phone.all.forgetAll())
+        assertEquals(emptySet<PhoneTrace>(), phone.left())
     }
 
     @Test

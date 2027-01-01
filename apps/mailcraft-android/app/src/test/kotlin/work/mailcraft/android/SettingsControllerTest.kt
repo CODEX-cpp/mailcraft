@@ -95,8 +95,13 @@ private class FakeSettings(var free: Long = 50 * GIB) : SettingsApi {
 
     override suspend fun notSent() = unsent
 
-    override suspend fun keepTheRest() {
+    var keepGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var keepWorks = true
+
+    override suspend fun keepTheRest(): Boolean {
         leftAlone++
+        keepGate?.await()
+        return keepWorks
     }
 
     override suspend fun removeData(): DataRemoval? {
@@ -528,6 +533,62 @@ class SettingsControllerTest {
         c.actions().onRemoveAsk()
         assertEquals(Removal.Asking, c.ui.value.removal)
         assertTrue(unsentLines(EnglishTexts, c.ui.value.unsent).isEmpty())
+        // What is on this phone alone is said too, and so is that nothing could be counted.
+        c.actions().onRemoveCancel()
+        api.unsent = Unsent(onlyHere = 3)
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("3 items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+        c.actions().onRemoveCancel()
+        api.unsent = null
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("What only this phone has could not be counted. Anything that has not reached a server will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+    }
+
+    @Test
+    fun theSecondQuestionSaysWhatIsLeft() {
+        val api = FakeSettings().apply {
+            removal = null
+            unsent = Unsent(messages = 2)
+        }
+        val c = controller(api)
+        c.actions().onRemoveAsk()
+        api.unsent = Unsent(onlyHere = 1)
+        c.actions().onRemoveConfirm()
+        assertEquals(Unsent(onlyHere = 1), c.ui.value.unsent)
+        // One that the last start left unfinished too.
+        assertEquals(Unsent(onlyHere = 1), SettingsController(api, app, Removal.Failed).ui.value.unsent)
+    }
+
+    @Test
+    fun theRestIsKeptOnceThatIsOnDiskAndTheQuestionStandsUntilThen() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val api = FakeSettings().apply {
+            keepWorks = false
+            keepGate = gate
+        }
+        val c = SettingsController(api, app, Removal.Failed)
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Keeping, c.ui.value.removal)
+        // Neither answer is taken while it is being written.
+        c.actions().onRemoveConfirm()
+        c.actions().onRemoveCancel()
+        assertEquals(0 to 1, api.removals to api.leftAlone)
+        gate.complete(Unit)
+        assertEquals(Removal.NotKept, c.ui.value.removal)
+        api.keepWorks = true
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        // Or removed after all.
+        val other = SettingsController(FakeSettings().apply { keepWorks = false }, app, Removal.Failed)
+        other.actions().onRemoveCancel()
+        other.actions().onRemoveConfirm()
+        assertEquals(Removal.Done, other.ui.value.removal)
     }
 
     @Test

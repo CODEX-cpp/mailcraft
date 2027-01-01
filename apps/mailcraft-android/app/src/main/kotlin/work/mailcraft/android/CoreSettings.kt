@@ -6,7 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.StatFs
 import java.io.File
-import uniffi.mailcraft_mobile.Core
+import uniffi.mailcraft_mobile.CoreInterface
 import uniffi.mailcraft_mobile.CoreException
 import uniffi.mailcraft_mobile.DataRemoved
 import uniffi.mailcraft_mobile.DeviceSettings
@@ -79,7 +79,7 @@ internal fun freeBytesAt(dir: File): Long =
     }
 
 /** Tells the core the phone's switches that change what it raises (the notification privacy switch). */
-internal fun followSwitches(core: Core, switches: Switches) {
+internal fun followSwitches(core: CoreInterface, switches: Switches) {
     runCatching { core.setNotifyNewMailOnly(switches.newMailOnly) }
     runCatching { core.setNotifyPrimaryOnly(switches.primaryOnly) }
 }
@@ -94,7 +94,7 @@ internal fun DeviceStorage.toUse() = StorageUse(
 /** [SettingsApi] over the Rust core, the phone's storage and its private preferences. */
 @Suppress("TooManyFunctions") // One function per entry of [SettingsApi], which is that long.
 internal class CoreSettings(
-    private val core: Core,
+    private val core: CoreInterface,
     private val store: SwitchesStore,
     private val dir: File,
     private val keep: suspend () -> Unit,
@@ -163,7 +163,7 @@ internal class CoreSettings(
     }
 
     override suspend fun notSent(): Unsent? = try {
-        core.notSent().let { Unsent(it.messages.toLong(), it.changes.toLong()) }
+        core.notSent().let { Unsent(it.messages.toLong(), it.changes.toLong(), it.onlyHere.toLong()) }
     } catch (_: CoreException) {
         null
     }
@@ -182,7 +182,7 @@ internal class CoreSettings(
         null
     }
 
-    override suspend fun keepTheRest() = removal.keepTheRest()
+    override suspend fun keepTheRest(): Boolean = removal.keepTheRest()
 
     override suspend fun removalNoticeRead() {
         try {

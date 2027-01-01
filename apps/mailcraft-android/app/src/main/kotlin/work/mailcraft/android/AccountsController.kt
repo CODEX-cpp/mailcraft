@@ -221,10 +221,15 @@ internal class AccountsController(
         ui.update { it.copy(add = AddAccountState.Choice) }
     }
 
-    /** Every account was removed: a sign-in under way is called off, and only what is said of saving stays. */
-    fun forget() {
+    /** A sign-in under way is called off, whichever kind: the data on the phone is being removed. */
+    fun callOff() {
         api.cancel()
         leaveAdd()
+    }
+
+    /** Every account was removed: a sign-in under way is called off, and only what is said of saving stays. */
+    fun forget() {
+        callOff()
         ui.update { AccountsUi(savingOff = it.savingOff, saveFailed = it.saveFailed) }
     }
 

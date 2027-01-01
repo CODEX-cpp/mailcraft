@@ -94,15 +94,16 @@ internal class ReminderScheduler(
 
     /**
      * The data on the phone was removed: every alarm is called off and every notification taken away,
-     * snoozed and started ones too, and none is remembered (first, so that an alarm that comes
-     * meanwhile shows nothing).
+     * snoozed and started ones too, and then none is remembered: one cut short still knows which are
+     * left to call off. (What comes meanwhile shows nothing: [ReminderReceiver].)
      */
     suspend fun forget() = lock.withLock {
-        val was = withContext(io) { store.update { Remembered() to it } }
+        val was = withContext(io) { store.update { it to it } }
         for (key in was.scheduled.keys + was.snoozed.keys + was.handled) {
             alarms.cancel(key)
             alarms.withdraw(key)
         }
+        withContext(io) { store.update { Remembered() to Unit } }
     }
 }
 

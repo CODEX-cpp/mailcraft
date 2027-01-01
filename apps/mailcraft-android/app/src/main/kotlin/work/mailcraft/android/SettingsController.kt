@@ -51,8 +51,8 @@ internal interface SettingsApi {
     /** Removes everything kept on this phone; null when some of it is still there. */
     suspend fun removeData(): DataRemoval?
 
-    /** The owner keeps what a removal left: it is not tried again by itself. */
-    suspend fun keepTheRest()
+    /** The owner keeps what a removal left; true when that is on disk, and it is not tried again by itself. */
+    suspend fun keepTheRest(): Boolean
 
     /** The notice that came with a removal has been read: the core says it no more. */
     suspend fun removalNoticeRead()
@@ -100,6 +100,10 @@ internal class SettingsController(
 
     /** The one run of thinning older mail: a second window choice, or Stop, ends it. */
     private var thinning: Job? = null
+
+    init {
+        if (finished == Removal.Failed) scope.launch { countAgain() }
+    }
 
     fun actions(
         onChannelSettings: (String) -> Unit = {},
@@ -183,24 +187,40 @@ internal class SettingsController(
     /** The question says what would be lost with the mail, counted as it is asked. */
     private fun askRemoval() {
         scope.launch {
-            val unsent = api.notSent() ?: Unsent()
+            val unsent = count()
             ui.update { state ->
-                val asks = state.removal in setOf(Removal.Idle, Removal.Done, Removal.Failed)
+                val asks = state.removal in setOf(Removal.Idle, Removal.Done, Removal.Failed, Removal.NotKept)
                 if (asks) state.copy(removal = Removal.Asking, unsent = unsent) else state
             }
         }
     }
 
+    private suspend fun count(): Unsent = api.notSent() ?: Unsent(counted = false)
+
+    /** What is left is not what there was: a second question says what it would take. */
+    private suspend fun countAgain() {
+        val unsent = count()
+        ui.update { it.copy(unsent = unsent) }
+    }
+
+    /** What a removal left is kept once that is on disk: until then the question stands. */
     private fun keepData() {
-        val was = ui.value.removal
-        if (was != Removal.Asking && was != Removal.Failed) return
-        ui.update { it.copy(removal = Removal.Idle) }
-        if (was == Removal.Failed) scope.launch { api.keepTheRest() }
+        when (ui.value.removal) {
+            Removal.Asking -> ui.update { it.copy(removal = Removal.Idle) }
+            Removal.Failed, Removal.NotKept -> {
+                ui.update { it.copy(removal = Removal.Keeping) }
+                scope.launch {
+                    val kept = api.keepTheRest()
+                    ui.update { it.copy(removal = if (kept) Removal.Idle else Removal.NotKept) }
+                }
+            }
+            else -> Unit
+        }
     }
 
     /** Removes everything kept on the phone; what the core says of it decides what the owner sees next. */
     private fun removeData() {
-        if (ui.value.removal != Removal.Asking && ui.value.removal != Removal.Failed) return
+        if (ui.value.removal !in setOf(Removal.Asking, Removal.Failed, Removal.NotKept)) return
         ui.update { it.copy(removal = Removal.Working) }
         stopThinning()
         scope.launch {
@@ -218,6 +238,7 @@ internal class SettingsController(
                     )
                 }
             }
+            if (gone == null) countAgain()
         }
     }
 

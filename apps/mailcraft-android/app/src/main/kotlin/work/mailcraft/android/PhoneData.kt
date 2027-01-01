@@ -62,7 +62,7 @@ internal class PhoneData(private val forget: suspend (PhoneTrace) -> Boolean) {
                 forget(trace)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: RuntimeException) {
+            } catch (_: Exception) {
                 false
             }
             all = gone && all
@@ -71,9 +71,33 @@ internal class PhoneData(private val forget: suspend (PhoneTrace) -> Boolean) {
     }
 }
 
+/** The folders of the app's that [PhoneStores] empties. */
+internal class PhoneFolders(val signIns: File, val cache: File) {
+    constructor(context: Context) : this(signInsFolder(context), context.cacheDir)
+}
+
+/** What [PhoneStores] asks of the system. */
+internal interface PhoneSystem {
+    fun cancelNotifications()
+
+    fun cancelWork()
+}
+
+internal class AndroidPhoneSystem(private val context: Context) : PhoneSystem {
+    override fun cancelNotifications() = NotificationManagerCompat.from(context).cancelAll()
+
+    override fun cancelWork() {
+        val work = WorkManager.getInstance(context)
+        work.cancelUniqueWork(SEND_WORK)
+        work.cancelUniqueWork(REMINDERS_WORK)
+    }
+}
+
 /** The app's stores and screens as [PhoneData] takes them away. */
 internal class PhoneStores(
-    private val context: Context,
+    private val folders: PhoneFolders,
+    private val system: PhoneSystem,
+    private val pictures: PicturePrefsStore,
     private val notices: NoticeStore,
     private val reminders: ReminderScheduler,
     private val pending: PendingSignIn,
@@ -86,9 +110,9 @@ internal class PhoneStores(
     suspend fun forgetAll(): Boolean = PhoneData(::forget).forgetAll()
 
     private suspend fun forget(trace: PhoneTrace): Boolean = when (trace) {
-        PhoneTrace.SignIns -> withContext(io) { emptyDirectory(signInsFolder(context)) }
+        PhoneTrace.SignIns -> withContext(io) { emptyDirectory(folders.signIns) }
         PhoneTrace.Notifications -> {
-            NotificationManagerCompat.from(context).cancelAll()
+            system.cancelNotifications()
             true
         }
         PhoneTrace.NoticeGroups -> withContext(io) { notices.clear() }
@@ -96,13 +120,11 @@ internal class PhoneStores(
             reminders.forget()
             true
         }
-        PhoneTrace.PictureChoices -> withContext(io) { DevicePicturePrefs(context).forget() }
-        PhoneTrace.CachedFiles -> withContext(io) { emptyDirectory(context.cacheDir) }
+        PhoneTrace.PictureChoices -> withContext(io) { pictures.forget() }
+        PhoneTrace.CachedFiles -> withContext(io) { emptyDirectory(folders.cache) }
         PhoneTrace.PendingSignIn -> withContext(io) { pending.clear() }
         PhoneTrace.QueuedWork -> {
-            val work = WorkManager.getInstance(context)
-            work.cancelUniqueWork(SEND_WORK)
-            work.cancelUniqueWork(REMINDERS_WORK)
+            system.cancelWork()
             true
         }
         PhoneTrace.Screens -> {
@@ -122,17 +144,49 @@ internal fun emptyDirectory(dir: File): Boolean {
     return dir.listFiles().isNullOrEmpty()
 }
 
-/** The app's windows that are alive, and starting over with a new one when the data was removed. */
-internal class AppWindows(private val app: Context) {
-    private val live = LinkedHashSet<Activity>()
-    private var removed = false
+/** A place in Recents. */
+internal class OldTask(val id: Int, val running: Boolean, val end: () -> Unit)
 
-    fun created(activity: Activity) {
-        live += activity
+/** What [AppWindows] asks of the system, about windows of the kind [W]. */
+internal interface WindowSystem<W> {
+    fun taskOf(window: W): Int
+
+    /** Ends [window], and its place in Recents with the picture the system keeps of it. */
+    fun end(window: W)
+
+    fun tasks(): List<OldTask>
+
+    /** Puts a new window where [front] is, which ends. */
+    fun replace(front: W)
+}
+
+internal class AndroidWindows(private val app: Context) : WindowSystem<Activity> {
+    override fun taskOf(window: Activity) = window.taskId
+
+    override fun end(window: Activity) = window.finishAndRemoveTask()
+
+    // (A task that went meanwhile has no number any more, and nothing to take away.)
+    override fun tasks() = app.getSystemService(ActivityManager::class.java)?.appTasks.orEmpty().mapNotNull { task ->
+        runCatching { task.taskInfo.let { OldTask(it.taskId, it.isRunning, task::finishAndRemoveTask) } }.getOrNull()
     }
 
-    fun destroyed(activity: Activity) {
-        live -= activity
+    override fun replace(front: Activity) {
+        front.startActivity(Intent.makeRestartActivityTask(ComponentName(app, MainActivity::class.java)))
+        front.finish()
+    }
+}
+
+/** The app's windows that are alive, and starting over with a new one when the data was removed. */
+internal class AppWindows<W : Any>(private val system: WindowSystem<W>) {
+    private val live = LinkedHashSet<W>()
+    private var removed = false
+
+    fun created(window: W) {
+        live += window
+    }
+
+    fun destroyed(window: W) {
+        live -= window
     }
 
     /** Where the window being made starts: on Remove local data the first time after one, as the owner left it. */
@@ -149,29 +203,20 @@ internal class AppWindows(private val app: Context) {
      * being made, are this start's: nothing saved of an older one is brought back into them.
      */
     fun endOld() {
-        val here = live.map { it.taskId }.toSet()
-        tasks().filter { (_, info) -> endsAtStart(info.taskId, info.isRunning, here) }
-            .forEach { (task, _) -> task.finishAndRemoveTask() }
+        val here = live.map(system::taskOf).toSet()
+        system.tasks().filter { endsAtStart(it.id, it.running, here) }.forEach { it.end() }
     }
 
-    // (A task that went meanwhile has no number any more, and nothing to take away.)
-    private fun tasks() = app.getSystemService(ActivityManager::class.java)?.appTasks.orEmpty()
-        .mapNotNull { task -> runCatching { task to task.taskInfo }.getOrNull() }
-
     /**
-     * Ends every window, and its place in Recents with the picture the system keeps of it, and opens a
-     * new one where the owner is ([front]; with none in front, the next start opens it).
+     * Ends every window, and its place in Recents, and opens a new one where the owner is ([front];
+     * with none in front, the next start opens it).
      */
-    fun startOver(front: Activity?) {
+    fun startOver(front: W?) {
         removed = true
-        val here = front?.taskId
-        val old = live.toList()
-        old.filter { it.taskId != here }.forEach { it.finishAndRemoveTask() }
-        tasks().filter { (_, info) -> info.taskId != here }.forEach { (task, _) -> task.finishAndRemoveTask() }
-        if (front != null) {
-            front.startActivity(Intent.makeRestartActivityTask(ComponentName(app, MainActivity::class.java)))
-            front.finish()
-        }
+        val here = front?.let(system::taskOf)
+        live.toList().filter { system.taskOf(it) != here }.forEach(system::end)
+        system.tasks().filter { it.id != here }.forEach { it.end() }
+        if (front != null) system.replace(front)
     }
 }
 

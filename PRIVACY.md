@@ -366,7 +366,7 @@ not in a release yet are marked "when the app is released".
   and with them what the app kept beside them that names anyone: its notifications, reminders, the
   senders and domains you allow pictures from, downloaded pictures, copies of attachments you
   opened, and the app's windows with their place in the recent apps. A removal that is cut short
-  is finished the next time the app starts. Your choices of how the app looks and behaves stay,
+  is finished the next time the app starts, unless you chose to keep what was left. Your choices of how the app looks and behaves stay,
   and so do a number from which new items are counted and how often the data was removed. What is
   not the app's to remove stays as well: Android's own notification history, text you copied, and
   files you saved elsewhere.
