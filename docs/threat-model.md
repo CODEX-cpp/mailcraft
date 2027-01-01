@@ -882,6 +882,19 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   held; one another window has open is refused and the open mailbox stays as it was. Once the
   window has the other file open, later starts are told of it and the old lock is let go of; after
   File › New nothing is held (#517).
+- **Other apps on the phone** can hand MailCraft for Android a `mailto:` link (a web page can too), a
+  share (text, a subject and files) or a calendar file of at most 2 MB. Nothing of it is sent, or
+  added to the calendar, by itself. (A share with files is saved to Drafts after a moment, as any
+  message being written is.) A link or a share only starts a message: the link is read by the core as RFC 6068 says;
+  of a share, 100,000 characters of text and 20 files are taken at most, 25 MB each and 50 MB
+  together, each only from another app's provider (never a `file:` address or MailCraft's own),
+  its kind told by its bytes and its name made one plain line. A calendar file is read whole or
+  refused, and added only after a yes to a question that names it, counts what it holds and says
+  how many events it replaces; a second one meanwhile is turned away. So that no tap meant for
+  another app answers for the owner, that yes, and Send or Discard in such a message until the
+  owner types in it, count only after a second on screen and in focus, and never by a touch
+  through or under another app's window (`OutsideQuestion.kt`). An app that keeps a window over
+  MailCraft can so hold these up, which the phone says; it can't answer them.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without
   the bridge's `agent` marking for the owner's own script, so an agent that can run a shell or read

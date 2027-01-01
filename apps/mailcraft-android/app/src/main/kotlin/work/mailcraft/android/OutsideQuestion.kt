@@ -12,60 +12,88 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
-/** How long a question another app raised is on screen and in focus before it takes a yes. */
+/** How long a question or a message another app raised is on screen and in focus before it takes a yes. */
 internal const val SEEN_MS = 1_000L
 
 /** A touch that came through a window of another app, or while one covered part of this one. */
 private const val COVERED = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
 
+internal data class OutsideLook(
+    /** It has been on screen and in focus for [SEEN_MS], without a break until now. */
+    val seen: Boolean = false,
+    /** The last touch came with another app's window over this one. */
+    val covered: Boolean = false,
+)
+
 /**
- * When a question that another app raised takes a yes: once it has been [seen] for a while, so that a
- * tap meant for what was on screen before is none, and never by a touch through or under
- * another app's window, whose words the owner may have read instead of these.
+ * When a question that another app raised takes a yes, and a message that one started is sent or
+ * discarded: once it has been [seen] for a while, so that a tap meant for what was on screen before
+ * is none, and never by a touch through or under another app's window, whose words the owner may
+ * have read instead of these.
  */
 internal class OutsideYes {
-    /** It has been on screen and in focus for [SEEN_MS], without a break until now. */
-    var seen by mutableStateOf(false)
-        private set
+    /** What is drawn of it. */
+    val look: StateFlow<OutsideLook> get() = now
+    private val now = MutableStateFlow(OutsideLook())
 
-    /** The last touch came with another app's window over this one. */
-    var covered by mutableStateOf(false)
-        private set
+    val seen get() = now.value.seen
+    val covered get() = now.value.covered
 
     /** The question came into [focus] or lost it: seen once [wait] is over (called off without it). */
     suspend fun focused(focus: Boolean, wait: suspend () -> Unit) {
-        seen = false
+        now.update { it.copy(seen = false) }
         if (!focus) return
         wait()
-        seen = true
+        now.update { it.copy(seen = true) }
     }
 
     /** A touch of the question, each event of it with its [flags]; one covered at any moment stays so to its end. */
     fun touched(down: Boolean, flags: Int) {
-        covered = flags and COVERED != 0 || (covered && !down)
+        now.update { it.copy(covered = flags and COVERED != 0 || (it.covered && !down)) }
     }
 
+    val takes get() = seen && !covered
+
     fun answer(yes: () -> Unit) {
-        if (seen && !covered) yes()
+        if (takes) yes()
     }
+}
+
+/** Tells [guard] when this window is in focus, while it is drawn. (A dialog and a menu are windows of their own.) */
+@Composable
+internal fun WatchFocus(guard: OutsideYes) {
+    val focus = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(guard, focus) {
+        guard.focused(focus) {
+            withFrameNanos {}
+            delay(SEEN_MS)
+        }
+    }
+}
+
+/** Tells [guard] of every touch here. */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun Modifier.watched(guard: OutsideYes): Modifier = motionEventSpy {
+    guard.touched(down = it.actionMasked == MotionEvent.ACTION_DOWN, it.flags)
 }
 
 /**
  * The one form of a question that another app raised (a file it handed over): every such question goes through here, as
  * [OutsideYes] says when it takes a yes. A no is taken at once.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun OutsideQuestion(
     texts: Texts,
@@ -81,20 +109,11 @@ internal fun OutsideQuestion(
         title = { Text(title) },
         text = {
             // (Read in here: the dialog is a window of its own, with a focus of its own.)
-            val focus = LocalWindowInfo.current.isWindowFocused
-            LaunchedEffect(focus) {
-                guard.focused(focus) {
-                    withFrameNanos {}
-                    delay(SEEN_MS)
-                }
-            }
-            Column(
-                modifier = Modifier.motionEventSpy {
-                    guard.touched(down = it.actionMasked == MotionEvent.ACTION_DOWN, it.flags)
-                },
-            ) {
+            WatchFocus(guard)
+            val look by guard.look.collectAsState()
+            Column(modifier = Modifier.watched(guard)) {
                 content()
-                if (guard.covered) {
+                if (look.covered) {
                     Text(
                         texts.t("Another app is showing over this question. Close it, then answer."),
                         color = MaterialTheme.colorScheme.error,
@@ -102,7 +121,7 @@ internal fun OutsideQuestion(
                 }
                 TextButton(
                     onClick = { guard.answer(onYes) },
-                    enabled = guard.seen,
+                    enabled = look.seen,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(yes) }
                 TextButton(onClick = onNo, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Cancel")) }

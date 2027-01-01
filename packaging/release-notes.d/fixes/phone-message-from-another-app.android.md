@@ -1,0 +1,1 @@
+- When another app starts a message in MailCraft (a mail link, a share), or you tap a mail link in a message, Send and Discard can be tapped once the message has been on screen for a second, and not while another app shows over it. As soon as you type in the message, they work at once.

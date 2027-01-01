@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,8 +162,10 @@ internal fun ComposerScreen(
         }
     }
     BackHandler(enabled = ui.open) { actions.onClose() }
+    val guard = ui.guard
+    if (guard != null) WatchFocus(guard)
     Scaffold(
-        modifier = modifier,
+        modifier = if (guard == null) modifier else modifier.watched(guard),
         topBar = { ComposerBar(texts, ui, actions, pickers) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -202,14 +205,21 @@ private fun ComposerBar(texts: Texts, ui: ComposeUi, actions: ComposerActions, p
         },
         actions = {
             IconButton(onClick = pickers.file) { Icon(AppIcons.Attach, contentDescription = texts.t("Attach a file")) }
-            FilledTonalButton(onClick = actions.onSend, enabled = ui.view != null && !ui.sending, modifier = Modifier.padding(horizontal = 4.dp)) {
+            FilledTonalButton(onClick = actions.onSend, enabled = ui.view != null && !ui.sending && takesATap(ui.guard), modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(texts.t("Send"))
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(AppIcons.More, contentDescription = texts.t("More")) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                val guard = ui.guard
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    modifier = if (guard == null) Modifier else Modifier.watched(guard),
+                ) {
+                    if (guard != null) WatchFocus(guard)
                     DropdownMenuItem(
                         text = { Text(texts.t("Discard")) },
+                        enabled = takesATap(guard),
                         onClick = {
                             menu = false
                             actions.onDiscard()
@@ -232,6 +242,7 @@ private fun ComposerBody(
 ) {
     var more by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+        if (ui.guard?.look?.collectAsState()?.value?.covered == true) CoveredBanner(texts)
         ui.skipped?.let { SkippedBanner(texts, it, actions.onSkippedDismissed) }
         if (ui.accounts.size > 1) {
             FromRow(texts, ui.accounts, view.account, actions.onFrom)
@@ -271,6 +282,25 @@ private fun SkippedBanner(texts: Texts, text: String, onDismiss: () -> Unit) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
         TextButton(onClick = onDismiss) { Text(texts.t("Dismiss")) }
     }
+}
+
+/** Whether what sends or discards is live: at once in the owner's own message. */
+@Composable
+private fun takesATap(guard: OutsideYes?): Boolean = guard == null || guard.look.collectAsState().value.seen
+
+/** Why Send and Discard do nothing. */
+@Composable
+private fun CoveredBanner(texts: Texts) {
+    Text(
+        texts.t("Another app is showing over this message. Close it, then try again."),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = Gutter, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

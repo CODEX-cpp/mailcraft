@@ -4,6 +4,7 @@
 
 package work.mailcraft.android
 
+import android.view.MotionEvent
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -91,6 +92,13 @@ class ComposerShareScreenshotTest {
 
     @Test
     fun severalFiles() = shoot("several_files", ShareShots.severalFiles())
+
+    /** It was not on screen for a moment yet, and another app shows over it: Send waits. */
+    @Test
+    fun waiting() {
+        val guard = OutsideYes().apply { touched(down = true, MotionEvent.FLAG_WINDOW_IS_OBSCURED) }
+        shoot("waiting", ShareShots.oneFile().copy(guard = guard))
+    }
 
     @Test
     fun refused() = shoot("refused", ShareShots.refused())
