@@ -130,6 +130,30 @@ struct SignIn {
     taken: bool,
     /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
+    /// The try that the request under way is, whose end others wait to hear: over as soon as the
+    /// server took the sign-in ([`head_came`]), whenever the body comes.
+    trial: Option<Trial>,
+}
+
+/// The head of an answer came to a request that carried the sign-in, on a connection that showed
+/// `certificate`: whether the server took it (`took`) goes into `taken`, and ends `trial` if so.
+fn head_came(took: bool, taken: &mut bool, trial: &mut Option<Trial>, certificate: Option<&[u8]>) {
+    *taken = took;
+    if let Some(trial) = trial.take_if(|_| took) {
+        trial.taken(certificate);
+    }
+}
+
+/// What the server said to a request called off in the middle of its answer, when that is that the
+/// sign-in is refused (`status`, of the head): a refusal all the same. Lost with the rest, the
+/// password would go out once more.
+fn refused_all_the_same(answer: Result<mailcraft_net::https::Response, NetError>, status: u16) -> Result<mailcraft_net::https::Response, NetError> {
+    match answer {
+        Err(error) if status == 401 && mailcraft_net::https::is_stopped(&error) => {
+            Ok(mailcraft_net::https::Response { status, ..Default::default() })
+        }
+        other => other,
+    }
 }
 
 /// One HTTPS exchange after another with the server of one account.
@@ -155,6 +179,8 @@ pub(crate) struct Transport {
     /// the one it has.
     places: Option<Places>,
     place: Mutex<Option<Place>>,
+    /// What had happened to sign-ins when a run that waits for places began ([`SignIns::now`]).
+    began: u64,
     /// The sign-ins servers took before.
     known: Arc<SignIns>,
     /// How the one more try ends that this run was refused beside, or made itself.
@@ -189,6 +215,7 @@ impl Transport {
             stop: None,
             places: None,
             place: Mutex::new(None),
+            began: 0,
             known: crate::ews_known_sign_in::of_this_run(),
             waiting: Mutex::default(),
             #[cfg(test)]
@@ -238,14 +265,18 @@ impl Transport {
     #[must_use]
     pub(crate) fn with_places(mut self, places: &Places) -> Self {
         self.places = Some(places.clone());
+        self.began = self.known.now();
         self
     }
 
     /// Takes the run's place, right before it asks for a whole message; false when it was called off
-    /// before there was one.
-    fn take_place(&self) -> bool {
+    /// before there was one. So it is when the password `request` goes with was turned down for good
+    /// since the run began, whoever was told of that: waiting here, it would be sent once more. (Not
+    /// called a refusal: the owner may have typed the same one again by now.)
+    fn take_place(&self, request: &HttpRequest) -> bool {
         let Some(places) = &self.places else { return true };
-        let place = places.wait(&|| self.stopped());
+        let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        let place = places.wait(&|| self.stopped()).filter(|_| !self.known.turned_down_since(&asked, self.began));
         let taken = place.is_some();
         *self.place.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = place;
         taken
@@ -363,7 +394,14 @@ impl Transport {
             trusted: &self.trusted,
         };
         let answer = if request.carries_whole_message() {
-            mailcraft_net::https::send_heard(&ask, patience_for(request), &|| self.take_place(), &|| self.stopped(), on_head)
+            let mut said = 0;
+            let mut on_head = |status: u16, hash: Option<Vec<u8>>| {
+                said = status;
+                on_head(status, hash);
+            };
+            let answer =
+                mailcraft_net::https::send_heard(&ask, patience_for(request), &|| self.take_place(request), &|| self.stopped(), &mut on_head);
+            refused_all_the_same(answer, said)
         } else {
             mailcraft_net::https::send_told(&ask, patience_for(request), on_head)
         };
@@ -380,7 +418,13 @@ impl Transport {
         on_head: &mut dyn FnMut(u16),
     ) -> Result<mailcraft_net::https::Response, NetError> {
         if request.carries_whole_message() {
-            connection.send_heard(ask, patience_for(request), &|| self.take_place(), &|| self.stopped(), on_head)
+            let mut said = 0;
+            let mut on_head = |status: u16| {
+                said = status;
+                on_head(status);
+            };
+            let answer = connection.send_heard(ask, patience_for(request), &|| self.take_place(request), &|| self.stopped(), &mut on_head);
+            refused_all_the_same(answer, said)
         } else {
             connection.send_told(ask, on_head)
         }
@@ -390,7 +434,8 @@ impl Transport {
     fn over_basic(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         state.certificate = None;
         self.alone(request, true, &mut |status, hash| {
-            (state.certificate, state.taken) = (self.shown(request.url(), hash), status == 200);
+            state.certificate = self.shown(request.url(), hash);
+            head_came(status == 200, &mut state.taken, &mut state.trial, state.certificate.as_deref());
         })
         .map(Self::response)
     }
@@ -400,14 +445,17 @@ impl Transport {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
         let settles = match self.next(&asked) {
-            Next::Send => None,
-            Next::Settle(trial) => Some(trial),
+            Next::Send => false,
+            Next::Settle(trial) => {
+                state.trial = Some(trial);
+                true
+            }
             Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
             Next::Wait => return Err(TransportError::Unreachable),
         };
         let answer = self.send_once(&mut state, request);
-        if let Some(trial) = settles {
-            self.over(trial, &state, &answer);
+        if settles {
+            self.over(&mut state, &answer);
             return answer;
         }
         if let Some(certificate) = state.certificate.as_deref().filter(|_| state.taken) {
@@ -427,11 +475,11 @@ impl Transport {
         self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(&self.known, asked)
     }
 
-    /// `trial` was answered with `answer`, which may say nothing of the password.
-    fn over(&self, trial: Trial, state: &SignIn, answer: &Result<HttpResponse, TransportError>) {
-        if state.taken {
-            trial.taken(state.certificate.as_deref());
-        } else if self.auth_problem().is_none() && answer.as_ref().is_ok_and(|answer| answer.status() == 401) {
+    /// The try under way was answered with `answer`, which may say nothing of the password. (One the
+    /// server took was over with the head of its answer.)
+    fn over(&self, state: &mut SignIn, answer: &Result<HttpResponse, TransportError>) {
+        let Some(trial) = state.trial.take() else { return };
+        if self.auth_problem().is_none() && answer.as_ref().is_ok_and(|answer| answer.status() == 401) {
             trial.refused();
         }
     }
@@ -475,6 +523,7 @@ impl Transport {
             trial.refused();
             return Ok(refused);
         }
+        state.trial = Some(trial);
         let answer = if state.scheme == Some(Scheme::Ntlm) {
             // (As the first request's connection: not signed in yet.)
             state.connection = Some(connection);
@@ -492,10 +541,12 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            let answer = self.on_connection(&mut connection, &ask, request, &mut |status| state.taken = status == 200);
+            let answer = self.on_connection(&mut connection, &ask, request, &mut |status| {
+                head_came(status == 200, &mut state.taken, &mut state.trial, certificate.as_deref());
+            });
             answer.map(Self::response).map_err(|error| self.judged_for(error, request))
         };
-        self.over(trial, state, &answer);
+        self.over(state, &answer);
         answer
     }
 
@@ -763,7 +814,9 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            let answer = self.on_connection(connection, &ask, request, &mut |status| state.taken = third.is_some() && status == 200);
+            let answer = self.on_connection(connection, &ask, request, &mut |status| {
+                head_came(third.is_some() && status == 200, &mut state.taken, &mut state.trial, state.certificate.as_deref());
+            });
             match answer {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:

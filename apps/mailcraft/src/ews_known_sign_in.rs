@@ -21,9 +21,11 @@
 //! - That holds for the account's next run as well, until it was told of a refusal
 //!   ([`Waiting::told`]). After a try that came to nothing, the first request of the next run of any
 //!   of them is sent, and what it is answered holds for all of them.
+//! - A download that waits for its place when the password is turned down sends nothing once it has one
+//!   ([`SignIns::turned_down_since`]), whoever was told of that refusal.
 //! - The next try needs a sign-in taken after the last one, and after every refusal since: what the
 //!   last try itself was answered will do, unless another run was refused meanwhile. A request
-//!   whose answer comes little by little is taken when the answer begins. With Basic, a server may
+//!   is taken when its answer begins, however long the rest is in coming. With Basic, a server may
 //!   take a sign-in from memory without asking its directory, so there it is
 //!   [`MOST_BASIC_TRIES`] in half an hour too, whatever was taken in between.
 //! - It never goes where the sign-in wasn't taken: another server, another address of this one, or
@@ -144,6 +146,17 @@ impl SignIns {
         // (No request goes to an address that isn't one.)
         let (server, address) = mailcraft_net::https::server_and_path(url).unwrap_or_else(|| (url.to_owned(), String::new()));
         Asked { sign_in: self.key.hash_one((server, authorization)), address: address.to_ascii_lowercase(), began: self.kept().now }
+    }
+
+    /// How much has happened up to now, for [`SignIns::turned_down_since`].
+    pub(crate) fn now(&self) -> u64 {
+        self.kept().now
+    }
+
+    /// Whether the password of `asked` was turned down after `began` ([`SignIns::now`]) and not
+    /// taken since.
+    pub(crate) fn turned_down_since(&self, asked: &Asked, began: u64) -> bool {
+        self.kept().known.get(&asked.sign_in).is_some_and(|known| known.turned_down > began.max(known.taken))
     }
 
     /// Whether the sign-in of `asked` is being tried once more just now.

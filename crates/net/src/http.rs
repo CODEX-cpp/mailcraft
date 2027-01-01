@@ -484,12 +484,16 @@ struct Heard<'a, 's> {
     stream: &'a mut transport::Stream<'s>,
     quiet: Duration,
     stop: &'a dyn Fn() -> bool,
+    /// A read ended because `stop` said so: whatever is made of the answer then, it was stopped.
+    stopped: bool,
 }
 
 impl Read for Heard<'_, '_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let (began, quiet, stop) = (Instant::now(), self.quiet, self.stop);
-        self.stream.read_heard(buf, &mut || !stop() && began.elapsed() < quiet)
+        let read = self.stream.read_heard(buf, &mut || !stop() && began.elapsed() < quiet);
+        self.stopped |= read.is_err() && stop();
+        read
     }
 }
 
@@ -519,11 +523,14 @@ pub(crate) fn exchange_heard(
     stream.begin();
     let (started, patience) = write_request(stream, url, request, keep)?;
     stream.look_every(listen::LOOK).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
-    let mut heard = Heard { stream, quiet, stop };
-    let (reply, reusable) = match read_reply_kept(&mut heard, started, patience, request.max_body.min(MAX_LARGE_BODY), on_head) {
-        Err(_) if stop() => return Err(listen::stopped()),
-        other => other?,
-    };
+    let mut heard = Heard { stream, quiet, stop, stopped: false };
+    let read = read_reply_kept(&mut heard, started, patience, request.max_body.min(MAX_LARGE_BODY), on_head);
+    // (Also in the body of a refusal, which [`read_body`] has for an answer without it: `on_head` was
+    // told of it.)
+    if heard.stopped || (read.is_err() && stop()) {
+        return Err(listen::stopped());
+    }
+    let (reply, reusable) = read?;
     log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
     Ok((reply, keep && reusable))
 }

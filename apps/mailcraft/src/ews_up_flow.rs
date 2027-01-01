@@ -64,6 +64,8 @@ pub(crate) struct Misbehaviour {
     pub(crate) chunked: bool,
     /// Such an answer ends after its head, with none of its body.
     pub(crate) cut_after_head: bool,
+    /// So many such answers stop after their head, until the channel's other end is gone.
+    pub(crate) held_after_head: Vec<std::sync::mpsc::Receiver<()>>,
 }
 
 impl Misbehaviour {
@@ -259,6 +261,10 @@ fn connection(
         }
         if chunked {
             stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+            let held = misbehaves.lock().unwrap().held_after_head.pop();
+            if let Some(held) = held {
+                let _ = held.recv();
+            }
             if !cut {
                 stream.write_all(b"4\r\n<x/>\r\n4\r\n<y/>\r\n0\r\n\r\n")?;
             }

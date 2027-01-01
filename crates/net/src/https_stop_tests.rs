@@ -21,6 +21,11 @@ fn ask(url: &str) -> Request<'_> {
 /// A server that answers its first request with half of the answer it promised, then sets the flag
 /// it gives and says nothing more: its address, the flag, and word of when the client hung up.
 fn half_sent() -> (String, Arc<AtomicBool>, Receiver<bool>) {
+    half_sent_of("200 OK")
+}
+
+/// [`half_sent`], the answer's status being `status`.
+fn half_sent_of(status: &'static str) -> (String, Arc<AtomicBool>, Receiver<bool>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
     let sent = Arc::new(AtomicBool::new(false));
@@ -28,7 +33,8 @@ fn half_sent() -> (String, Arc<AtomicBool>, Receiver<bool>) {
     std::thread::spawn(move || {
         let Ok((mut stream, _)) = listener.accept() else { return };
         read_head(&mut stream);
-        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n").and_then(|()| stream.write_all(&[b'x'; 500]));
+        let head = format!("HTTP/1.1 {status}\r\nContent-Length: 1000\r\n\r\n");
+        let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&[b'x'; 500]));
         flag.store(true, Ordering::Relaxed);
         let _ = tx.send(hung_up(&mut stream));
     });
@@ -61,6 +67,26 @@ fn an_answer_half_come_is_given_up_on_when_told_to_stop() {
     assert!(!is_too_long(&error) && !is_closed(&error) && !is_too_slow(&error));
     assert!(began.elapsed() < SOON, "{:?}", began.elapsed());
     assert!(gone.recv().unwrap(), "the connection is closed");
+}
+
+/// A refusal stopped in its body is stopped like any other answer, and its status was told.
+#[test]
+fn a_refusal_half_come_is_given_up_on_when_told_to_stop() {
+    for held in [false, true] {
+        let (url, sent, gone) = half_sent_of("401 Unauthorized");
+        let stop = || sent.load(Ordering::Relaxed);
+        let mut heard = Vec::new();
+        let answer = if held {
+            let mut connection = Connection::open(&url, "").unwrap();
+            connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status| heard.push(status))
+        } else {
+            send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status, _| heard.push(status))
+        };
+        let error = answer.unwrap_err();
+        assert!(is_stopped(&error), "{error}");
+        assert_eq!(heard, [401]);
+        assert!(gone.recv().unwrap());
+    }
 }
 
 #[test]

@@ -638,3 +638,99 @@ fn an_answer_that_breaks_off_after_its_head_was_taken() {
         }
     }
 }
+
+/// Whoever waits to hear how the one more try ended goes on as soon as the server took it, however
+/// long the rest of that answer is in coming: the try after a stray refusal, and the request of a
+/// later run that settles it.
+#[test]
+fn who_waits_goes_on_once_the_head_of_the_answer_has_come() {
+    for mode in MODES {
+        for which in [Cut::Try, Cut::Settles] {
+            let (server, known) = (serve(mode), Arc::<SignIns>::default());
+            server.misbehaves.lock().unwrap().chunked = true;
+            let run = || {
+                let (transport, request) = transport(&server, &known);
+                (transport.of_account(1), request)
+            };
+            let (first, request) = run();
+            assert_eq!(first.send(&request).unwrap().status(), 200);
+            if which == Cut::Settles {
+                {
+                    let mut misbehaves = server.misbehaves.lock().unwrap();
+                    (misbehaves.stray, misbehaves.silent_at) = (2, Some(2));
+                }
+                assert!(run().0.send(&request).is_err());
+            }
+            let (go, held) = std::sync::mpsc::channel::<()>();
+            {
+                let mut misbehaves = server.misbehaves.lock().unwrap();
+                (misbehaves.stray, misbehaves.held_after_head) = (usize::from(which == Cut::Try), vec![held]);
+            }
+            let asked = known.asking(request.url(), request.field("authorization").unwrap());
+            std::thread::scope(|threads| {
+                let slow = threads.spawn(|| run().0.send(&request).unwrap().status());
+                let until = |done: &dyn Fn() -> bool| {
+                    let began = Instant::now();
+                    while !done() && began.elapsed() < Duration::from_secs(10) {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                };
+                // Its answer has begun, and no more of it comes.
+                until(&|| server.misbehaves.lock().unwrap().held_after_head.is_empty());
+                // (The head may still be on its way.)
+                until(&|| !known.is_trying(&asked));
+                let (other, request) = self::transport(&server, &known);
+                other.waiting.lock().unwrap().begin(&known, &asked);
+                let went = other.send(&request).map(|answer| answer.status());
+                let over = slow.is_finished();
+                drop(go);
+                assert_eq!(slow.join().unwrap(), 200);
+                assert_eq!((went, over), (Ok(200), false), "{which:?}");
+            });
+        }
+    }
+}
+
+/// A download waits for its place while a run of its account is turned down for good, which the owner
+/// is told: once it has the place it doesn't send the password again. Nor is it a refusal of its own.
+#[test]
+fn a_download_that_waited_for_its_place_does_not_send_a_password_turned_down_meanwhile() {
+    for mode in MODES {
+        for typed_again in [false, true] {
+            let server = serve(mode);
+            assert!(whole_run(&server, 1).errors.is_empty());
+            let places = Places::of(1);
+            let taken = places.wait(&|| false);
+            let request = EwsFetchRequest {
+                account: 1,
+                email: "account1@example.org".into(),
+                url: server.url.clone(),
+                username: USER.into(),
+                ids: vec!["an-invented-id".into()],
+                ..Default::default()
+            };
+            std::thread::scope(|threads| {
+                let waits = threads.spawn(|| run_fetch_with(&request, PASSWORD, &Arc::default(), &places));
+                let began = Instant::now();
+                while places.counts().1 == 0 && began.elapsed() < Duration::from_secs(10) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                refused(&server);
+                server.misbehaves.lock().unwrap().changed = true;
+                assert!(whole_run(&server, 1).auth_refused, "the owner is told");
+                assert_eq!(refused(&server), 2);
+                if typed_again {
+                    // The same one, right by now.
+                    server.misbehaves.lock().unwrap().changed = false;
+                    assert!(!whole_run(&server, 1).auth_refused);
+                }
+                let asked = server.standin.state().requests.len();
+                drop(taken);
+                let went = waits.join().unwrap();
+                assert_eq!(refused(&server), 0, "typed again: {typed_again}");
+                assert!(!went.auth_refused && !went.offline, "{went:?}");
+                assert_eq!(server.standin.state().requests.len() > asked, typed_again);
+            });
+        }
+    }
+}
