@@ -53,6 +53,8 @@ mod account_card_tests;
 mod account_setup;
 pub mod address_book;
 mod advanced_search;
+#[cfg(test)]
+mod agent_calendar_server_tests;
 pub mod agent_gate;
 #[cfg(test)]
 mod agent_gate_binding_tests;

@@ -929,6 +929,22 @@ pub fn mail_of(s: &Session, id: &str, v: &Value) -> Option<Mail> {
     (people > 0 && seen).then_some(Mail::Update(people))
 }
 
+/// The event `calendar.edit` with `v` changes and the calendar it is in afterwards, read as
+/// [`edit`] reads them, for the agent gate: `None` when it names an event, a day or a calendar the
+/// command would refuse.
+pub(crate) fn edit_into(s: &Session, v: &Value) -> Option<(Id, Id)> {
+    let before = changing(s, v).ok()?;
+    // One day of a series stays in the series' calendar, whatever `calendar` says.
+    let calendar = match part(s, &before, v).ok()? {
+        Part::One(_) => before.calendar,
+        Part::Series => match p::id(v, "calendar") {
+            Some(c) => s.mailbox.calendar(c)?.id,
+            None => before.calendar,
+        },
+    };
+    Some((before.id, calendar))
+}
+
 /// What `calendar.new`, `calendar.newMeeting` or `calendar.edit` with `v` does to an event's
 /// categories, read as the commands read it, for the agent gate (#661): the account whose list
 /// they use (that of the calendar the event ends up in), the names given, the names it had and
@@ -953,17 +969,10 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
             Some((account, given, Vec::new(), account))
         }
         "calendar.edit" => {
-            let before = changing(s, v).ok()?;
-            let was = s.mailbox.event_account(&before);
-            // One day of a series stays in the series' calendar, whatever `calendar` says.
-            let calendar = match part(s, &before, v).ok()? {
-                Part::One(_) => before.calendar,
-                Part::Series => match p::id(v, "calendar") {
-                    Some(c) => s.mailbox.calendar(c)?.id,
-                    None => before.calendar,
-                },
-            };
-            Some((account_of(calendar), given, before.categories, was))
+            let (id, calendar) = edit_into(s, v)?;
+            let before = s.mailbox.event(id)?;
+            let was = s.mailbox.event_account(before);
+            Some((account_of(calendar), given, before.categories.clone(), was))
         }
         _ => None,
     }

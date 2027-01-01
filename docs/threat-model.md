@@ -739,6 +739,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   An undo or redo that puts a message on its way onto another account's server again, or
   changes the rules and leaves a rule switched on that copies or moves mail there, asks `send`
   and names that server (#566).
+  So does one that puts an appointment on its way to an account's server that doesn't have it
+  now: a copy or a move onto another account's calendar, redone after the owner took it back.
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the

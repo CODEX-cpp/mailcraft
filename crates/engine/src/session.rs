@@ -6330,11 +6330,14 @@ impl Session {
     /// the rules and signatures, as they were; or a draft, taken away or as it was before. For
     /// the agent gate, which asks the owner first.
     pub fn undo_reverts(&self, redo: bool) -> Option<crate::agent::Class> {
-        self.undo_reverts_with(redo, || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty())
+        self.undo_reverts_with(redo, || {
+            !self.undo_places(redo).is_empty() || !self.undo_places_events(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
+        })
     }
 
-    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail or a rule on its way
-    /// onto another account's server ([`Session::undo_places`], [`Session::undo_rules_onto_server`]),
+    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail, an appointment or a
+    /// rule on its way onto another account's server ([`Session::undo_places`],
+    /// [`Session::undo_places_events`], [`Session::undo_rules_onto_server`]),
     /// for a question that has worked those out already: each works the undo out on a copy.
     pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<crate::agent::Class> {
         use crate::agent::Class;
@@ -6348,9 +6351,9 @@ impl Session {
         if self.undo_sends_items(redo) {
             return Some(Class::Send);
         }
-        // A message the step puts on its way onto another account's server again, or a rule it
-        // brings back or switches on that files mail there (#566): an agent's move there, or its
-        // rule that does, is a send too.
+        // A message or an appointment the step puts on its way onto another account's server
+        // again, or a rule it brings back or switches on that files mail there (#566): an agent's
+        // move there, or its rule that does, is a send too.
         if onto() {
             return Some(Class::Send);
         }
@@ -6545,6 +6548,28 @@ impl Session {
         onto.sort_unstable();
         onto.dedup();
         onto
+    }
+
+    /// The appointments that undoing the last step (or redoing, `redo`) puts on their way to an
+    /// account's server that hasn't got them now, each with that
+    /// account: one that waits to be made there after it, and is not that account's
+    /// now (a copy brought back, or one put in the account's calendar again), as
+    /// [`Session::undo_places`] reads a message. Where it came from is no matter: the owner took
+    /// it back, or away. One that goes from a calendar of the account to another of its calendars
+    /// is there already. Worked out on the mailbox the step will run on, as [`Session::undo_takes`].
+    pub(crate) fn undo_places_events(&self, redo: bool) -> Vec<(Id, Arc<mailcraft_model::Event>)> {
+        use mailcraft_model::remote::EventChangeKind::Create;
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        // (None waits in the step: those that wait now wait already. Nothing to work out.)
+        if !step.mailbox.event_changes.iter().any(|c| c.kind == Create) {
+            return Vec::new();
+        }
+        let ahead = self.as_run_finds();
+        let now: &Mailbox = &ahead;
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        let there = |event: Id, account: Id| now.event(event).is_some_and(|e| e.origin.account == account);
+        let new = back.event_changes.iter().filter(|c| c.kind == Create && !there(c.event, c.account));
+        new.filter_map(|c| Some((c.account, Arc::clone(back.events.get(&c.event)?)))).collect()
     }
 
     /// The accounts on whose servers rules file mail, when undoing the last step (or redoing,
