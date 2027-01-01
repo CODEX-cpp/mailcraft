@@ -10,17 +10,21 @@
 //! The streams looked at are those `image-webp` decodes for one picture: the still one, or the first
 //! frame of a moving one (the others are never decoded: [`super::decode::open`] hands out a decoder of
 //! one picture). Where that decoder and the specification part ways it is followed, as it is its memory
-//! that is counted.
+//! that is counted, but for a few streams that no program writes: it takes them, and they are refused
+//! here. A new version of `image-webp` has to be held against this file before it is taken.
 
 /// Longest side of a WebP's picture data.
 const MAX_SIDE: u32 = 1 << 14;
-/// Most a lossy stream makes its decoder take for a part of the data that isn't there.
-const MISSING_PART: u64 = 1 << 24;
+/// Most pixels of the small pictures in its headers that are gone through for one picture. (An honest
+/// one of 48 million pixels has some 400,000, in blocks of 16 x 16.)
+const MAX_ROUNDS: u64 = 1 << 20;
+/// The same for all the pictures looked at together, which a window does without decoding them.
+pub const ALL_ROUNDS: u64 = 4 * MAX_ROUNDS;
 /// What an allocation takes beside its bytes, at most.
 const ALLOCATION: u64 = 32;
 /// The five codes of a group, without their tables.
 const GROUP: u64 = 5 * 56;
-/// The colour caches, and the lengths a code is built from.
+/// The colour caches and the lengths a code is built from, or what a lossy frame's rows begin with.
 const SMALL_THINGS: u64 = 64 * 1024;
 /// How many symbols each code of a group has (§3.7.1): green with the lengths, red, blue, alpha,
 /// distances.
@@ -29,8 +33,17 @@ const ALPHABETS: [usize; 5] = [256 + 24, 256, 256, 256, 40];
 const LENGTHS_ORDER: [usize; 19] = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 /// The most the decoder of the WebP `bytes`, `size` pixels with or without `alpha`, takes beside the
-/// finished picture. `None` when that is more than `room`, or can't be told.
-pub(crate) fn beside(bytes: &[u8], size: [u32; 2], alpha: bool, room: u64) -> Option<u64> {
+/// finished picture. `None` when that is more than `room`, or can't be told. What reading it takes goes
+/// off `rounds`, and when they don't suffice it is `None` too.
+pub(crate) fn beside(bytes: &[u8], size: [u32; 2], alpha: bool, room: u64, rounds: &mut u64) -> Option<u64> {
+    let given = (*rounds).min(MAX_ROUNDS);
+    let mut left = given;
+    let taken = beside_within(bytes, size, alpha, room, &mut left);
+    *rounds -= given - left;
+    taken
+}
+
+fn beside_within(bytes: &[u8], size: [u32; 2], alpha: bool, room: u64, rounds: &mut u64) -> Option<u64> {
     if size.iter().any(|side| *side == 0 || *side > MAX_SIDE) {
         return None;
     }
@@ -46,16 +59,17 @@ pub(crate) fn beside(bytes: &[u8], size: [u32; 2], alpha: bool, room: u64) -> Op
         _ => 2,
     };
     let len = bytes.len() as u64;
-    let taken = if lossy { (pixels * each).max(pixels * 3 + MISSING_PART).checked_add(len.checked_mul(3)?)? } else { pixels * each + len };
+    // (A lossy stream's parts are copied, the last one twice.)
+    let taken = pixels * each + if lossy { len.checked_mul(3)?.checked_add(SMALL_THINGS)? } else { len };
     let left = room.checked_sub(taken)?;
     // (One stream after the other, and each lets go of its tables.)
     let mut tables = 0;
     for data in data {
         tables = tables.max(match data {
-            Data::Lossy(frame) => (lossy_size(frame)? == size_of_data).then_some(0)?,
-            Data::Lossless(stream) => tables_of(Bits { bytes: stream, at: 0 }, size_of_data, true, left)?,
+            Data::Lossy(frame) => (whole_lossy(frame)? == size_of_data).then_some(0)?,
+            Data::Lossless(stream) => tables_of(Bits { bytes: stream, at: 0 }, size_of_data, true, left, rounds)?,
             // (How it is filtered and kept, and then the stream without its size.)
-            Data::Alpha([how, stream @ ..]) if how & 3 == 1 => tables_of(Bits { bytes: stream, at: 0 }, size_of_data, false, left)?,
+            Data::Alpha([how, stream @ ..]) if how & 3 == 1 => tables_of(Bits { bytes: stream, at: 0 }, size_of_data, false, left, rounds)?,
             Data::Alpha(_) => 0,
         });
     }
@@ -119,15 +133,94 @@ impl<'a> Iterator for Chunks<'a> {
 }
 
 /// The size a lossy frame says it has (RFC 6386 §9.1): its decoder makes room for that, whatever the
-/// size of the picture it is in.
-fn lossy_size(frame: &[u8]) -> Option<[u32; 2]> {
-    let [_, _, _, 0x9D, 0x01, 0x2A, w0, w1, h0, h1, ..] = *frame else { return None };
-    Some([[w0, w1], [h0, h1]].map(|side| u32::from(u16::from_le_bytes(side) & 0x3FFF)))
+/// size of the picture it is in. `None` when a part of the frame says it is longer than what there is:
+/// the decoder makes room for that too, and then refuses the frame.
+fn whole_lossy(frame: &[u8]) -> Option<[u32; 2]> {
+    let (&[t0, t1, t2, 0x9D, 0x01, 0x2A, w0, w1, h0, h1], rest) = frame.split_first_chunk::<10>()? else { return None };
+    let tag = u32::from_le_bytes([t0, t1, t2, 0]);
+    if tag & 1 != 0 {
+        return None;
+    }
+    let (first, rest) = rest.split_at_checked((tag >> 5) as usize)?;
+    // (The last part has no size: it is what is left.)
+    let (sizes, rest) = rest.split_at_checked(3 * (parts(first)? - 1))?;
+    let all: u64 = sizes.chunks(3).map(|size| size.iter().rev().fold(0, |sum, byte| sum << 8 | u64::from(*byte))).sum();
+    (all <= rest.len() as u64).then(|| [[w0, w1], [h0, h1]].map(|side| u32::from(u16::from_le_bytes(side) & 0x3FFF)))
+}
+
+/// How many parts come after the first, `first`, which says so after what is said of segments and the
+/// loop filter (RFC 6386 §9.2 to §9.5, §19.2).
+fn parts(first: &[u8]) -> Option<usize> {
+    let mut flags = Flags { bytes: first.iter(), ended: false, value: 0, range: 255, bits: -8 };
+    // (The colours, and whether they are kept within bounds.)
+    flags.skip(2)?;
+    if flags.next()? {
+        let (map, data) = (flags.next()?, flags.next()?);
+        if data {
+            flags.skip(1)?;
+            flags.skip_optional(4, 7 + 1)?;
+            flags.skip_optional(4, 6 + 1)?;
+        }
+        if map {
+            flags.skip_optional(3, 8)?;
+        }
+    }
+    // (The filter's kind, its level and its sharpness.)
+    flags.skip(1 + 6 + 3)?;
+    if flags.next()? && flags.next()? {
+        flags.skip_optional(4 + 4, 6 + 1)?;
+    }
+    Some(1 << (usize::from(flags.next()?) * 2 + usize::from(flags.next()?)))
+}
+
+/// The flags of a lossy frame's header: a boolean decoder (RFC 6386 §7.3) for even chances alone.
+struct Flags<'a> {
+    bytes: std::slice::Iter<'a, u8>,
+    /// The one byte that may be missing at the end, a zero, was read.
+    ended: bool,
+    value: u32,
+    range: u32,
+    bits: i32,
+}
+
+impl Flags<'_> {
+    fn next(&mut self) -> Option<bool> {
+        if self.bits < 0 {
+            let byte = match self.bytes.next() {
+                Some(byte) => *byte,
+                None if !std::mem::replace(&mut self.ended, true) => 0,
+                None => return None,
+            };
+            self.value = self.value << 8 | u32::from(byte);
+            self.bits += 8;
+        }
+        let split = 1 + ((self.range - 1) >> 1);
+        let flag = self.value >= split << self.bits;
+        if flag {
+            self.value -= split << self.bits;
+            self.range -= split;
+        } else {
+            self.range = split;
+        }
+        let shift = self.range.leading_zeros().saturating_sub(24);
+        self.range <<= shift;
+        self.bits -= shift as i32;
+        Some(flag)
+    }
+
+    fn skip(&mut self, flags: usize) -> Option<()> {
+        (0..flags).try_for_each(|_| self.next().map(drop))
+    }
+
+    /// `values` values of `flags` flags each, which are only there when a flag before them says so.
+    fn skip_optional(&mut self, values: usize, flags: usize) -> Option<()> {
+        (0..values).try_for_each(|_| if self.next()? { self.skip(flags) } else { Some(()) })
+    }
 }
 
 /// The most the code tables of a lossless stream take at once, `None` when that is more than `most`.
 /// `headed`: it says its size itself, which is `size`.
-fn tables_of(mut bits: Bits<'_>, [w, h]: [u32; 2], headed: bool, most: u64) -> Option<u64> {
+fn tables_of(mut bits: Bits<'_>, [w, h]: [u32; 2], headed: bool, most: u64, rounds: &mut u64) -> Option<u64> {
     if headed {
         let (mark, size) = (bits.take(8)?, [bits.take(14)? + 1, bits.take(14)? + 1]);
         // (Whether it has an alpha is a hint; then the version, which is none.)
@@ -145,12 +238,12 @@ fn tables_of(mut bits: Bits<'_>, [w, h]: [u32; 2], headed: bool, most: u64) -> O
         match kind {
             0 | 1 => {
                 let block = bits.take(3)? + 2;
-                small_picture(&mut bits, wide.div_ceil(1 << block), h.div_ceil(1 << block), most, &mut taken)?;
+                small_picture(&mut bits, wide.div_ceil(1 << block), h.div_ceil(1 << block), most, &mut taken, rounds)?;
             }
             2 => {}
             _ => {
                 let colours = bits.take(8)? + 1;
-                small_picture(&mut bits, colours, 1, most, &mut taken)?;
+                small_picture(&mut bits, colours, 1, most, &mut taken, rounds)?;
                 wide = wide.div_ceil(match colours {
                     0..=2 => 8,
                     3..=4 => 4,
@@ -164,9 +257,8 @@ fn tables_of(mut bits: Bits<'_>, [w, h]: [u32; 2], headed: bool, most: u64) -> O
     let mut groups = 1;
     if bits.take(1)? == 1 {
         let block = bits.take(3)? + 2;
-        let which = small_picture(&mut bits, wide.div_ceil(1 << block), h.div_ceil(1 << block), most, &mut taken)?;
         // (The number of a group is in the red and the green of a pixel; all up to the last are there.)
-        groups = which.iter().map(|argb| (argb >> 8) & 0xFFFF).max()? + 1;
+        groups = small_picture(&mut bits, wide.div_ceil(1 << block), h.div_ceil(1 << block), most, &mut taken, rounds)? + 1;
     }
     // (The list of them doubles as it grows, with the old one still there.)
     let mut all = u64::from(groups.next_power_of_two().max(4)) * GROUP / 2 * 3;
@@ -197,9 +289,10 @@ fn group(bits: &mut Bits<'_>, cache: usize, kept: bool) -> Option<[Code; 5]> {
     Some([code(green + cache)?, code(red)?, code(blue)?, code(alpha)?, code(distance)?])
 }
 
-/// The pixels (ARGB) of one of the small pictures in the headers, a pixel for a block of the real one
-/// (§3.5.2). What its codes take, `most` at most, goes into `taken` when that is more.
-fn small_picture(bits: &mut Bits<'_>, w: u32, h: u32, most: u64, taken: &mut u64) -> Option<Vec<u32>> {
+/// Reads one of the small pictures in the headers, a pixel for a block of the real one (§3.5.2): the
+/// highest number the red and the green of its pixels make. What its codes take, `most` at most, goes
+/// into `taken` when that is more; its pixels go off `rounds`, unless they are all the same.
+fn small_picture(bits: &mut Bits<'_>, w: u32, h: u32, most: u64, taken: &mut u64, rounds: &mut u64) -> Option<u32> {
     let size = colour_cache(bits)?;
     let codes = group(bits, size, true)?;
     *taken = (*taken).max(codes.iter().map(|code| code.takes).sum());
@@ -207,6 +300,11 @@ fn small_picture(bits: &mut Bits<'_>, w: u32, h: u32, most: u64, taken: &mut u64
         return None;
     }
     let [green, red, blue, alpha, distance] = codes;
+    // (One colour takes no bits.)
+    if let ([g @ 0..256], [r], [_], [_]) = (&green.symbols[..], &red.symbols[..], &blue.symbols[..], &alpha.symbols[..]) {
+        return Some(u32::from(*r) << 8 | u32::from(*g));
+    }
+    *rounds = rounds.checked_sub(u64::from(w) * u64::from(h))?;
     let mut cache = vec![0u32; size];
     let keep = |cache: &mut [u32], argb: u32| {
         if let Some(at) = cache.len().checked_ilog2()
@@ -251,7 +349,7 @@ fn small_picture(bits: &mut Bits<'_>, w: u32, h: u32, most: u64, taken: &mut u64
             g => pixels.push(*cache.get(g - 280)?),
         }
     }
-    Some(pixels)
+    pixels.iter().map(|argb| (argb >> 8) & 0xFFFF).max()
 }
 
 /// A length or a distance: its prefix code says how many more bits it has (§3.6.2.2).

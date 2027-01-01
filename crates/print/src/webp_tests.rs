@@ -44,9 +44,11 @@ proptest! {
             2 => file(b"VP8X", &[&[bytes.first().copied().unwrap_or(0), 0, 0, 0, 0, 0, 0, 0, 0, 0], &bytes[..]].concat()),
             _ => file(b"VP8L", &bytes),
         };
-        prop_assert!(beside(&data, [side, side], alpha, ROOM).is_none_or(|taken| taken <= ROOM));
+        let mut rounds = ALL_ROUNDS;
+        prop_assert!(beside(&data, [side, side], alpha, ROOM, &mut rounds).is_none_or(|taken| taken <= ROOM));
+        prop_assert!(rounds >= ALL_ROUNDS - MAX_ROUNDS);
         for headed in [false, true] {
-            let taken = tables_of(Bits { bytes: &bytes, at: 0 }, [64, 64], headed, ROOM);
+            let taken = tables_of(Bits { bytes: &bytes, at: 0 }, [64, 64], headed, ROOM, &mut { ALL_ROUNDS });
             prop_assert!(taken.is_none_or(|taken| taken <= ROOM));
         }
     }
@@ -56,11 +58,12 @@ proptest! {
         let samples: Vec<u8> = (0..64 * 64 * 3u32).map(|i| ((i * i) >> 5) as u8).collect();
         let mut webp = Vec::new();
         image::ImageEncoder::write_image(image::codecs::webp::WebPEncoder::new_lossless(&mut webp), &samples, 64, 64, image::ExtendedColorType::Rgb8).unwrap();
-        prop_assert!(beside(&webp, [64, 64], false, ROOM).is_some());
+        let charged = |webp: &[u8]| beside(webp, [64, 64], false, ROOM, &mut { ALL_ROUNDS });
+        prop_assert!(charged(&webp).is_some());
         for (at, byte) in changes {
             if let Some(b) = webp.get_mut(at) { *b = byte }
         }
         webp.truncate(webp.len().saturating_sub(cut));
-        prop_assert!(beside(&webp, [64, 64], false, ROOM).is_none_or(|taken| taken <= ROOM));
+        prop_assert!(charged(&webp).is_none_or(|taken| taken <= ROOM));
     }
 }

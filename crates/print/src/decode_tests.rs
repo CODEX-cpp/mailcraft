@@ -111,12 +111,16 @@ fn lossless(w: u32, h: u32, alpha: bool) -> (Vec<u8>, Vec<u8>) {
 
 /// A lossy frame: its headers, and nothing but zeros to decode.
 fn lossy(w: u32, h: u32) -> Vec<u8> {
-    let first = 200_000u32;
+    lossy_of(w, h, 200_000)
+}
+
+/// The same, with `first` bytes in each of its two parts.
+fn lossy_of(w: u32, h: u32, first: u32) -> Vec<u8> {
     let mut out = (((first << 5) | 0x10).to_le_bytes())[..3].to_vec();
     out.extend([0x9D, 0x01, 0x2A]);
     out.extend((w as u16).to_le_bytes());
     out.extend((h as u16).to_le_bytes());
-    out.extend(vec![0; first as usize + 200_000]);
+    out.extend(vec![0; first as usize * 2]);
     out
 }
 
@@ -275,7 +279,7 @@ fn the_code_tables_of_a_small_webp_count_too() {
     a_table_and_a_tree(&mut b);
     b.put(0, 32);
     let in_headers = still(b.0);
-    assert!(crate::webp::beside(&in_headers, [4, 4], false, 4 * MB).is_none());
+    assert!(crate::webp::beside(&in_headers, [4, 4], false, 4 * MB, &mut { ALL_ROUNDS }).is_none());
 }
 
 #[test]
@@ -333,6 +337,107 @@ fn an_honest_lossless_webp_is_charged_for_what_it_takes() {
         assert!(crate::picture::Pictures::default().add(&webp).is_some(), "{name}");
     }
     assert!(least(&honest(1920, 1080, false)) < 25);
+}
+
+/// A lossy WebP of 24 x 40 pixels, a gradient with noise on it: segments with values of their
+/// own, and eight parts after the first.
+fn in_parts() -> Vec<u8> {
+    let hex = "52494646ee0100005745425056503820e20100005207009d012a180028003f65a8c157332c26a3a5699e6cec89ec5a0e31d568b87087f14f81ef83a1272283a122\
+        1a4750345562ef0c7bf00d600f4000a0db88901b8a00008a00007900007b0000020000020000020000020000fee7cffafff1ecfd7ddffea5bb180ce9e37ce7dcce\
+        d90e73bfe28a07db15cff6348cbeab2e628e23596fee81b7efd26e9eb80fa622d8f5563abd1471f38f3e8aaabadc933a1e7ff31815a7fffc35d55cd4819e21f785\
+        6c55467b6c7c051f511a586dd34fddf73d9157997634974466eaba74f47625a6b34dccbca1d6e9cccb2b47f071b268d12e1b4000e77c5d81b92660fa82d87baf64\
+        715c9ab2e6823a89b0592cf51a80ca8401cee7cbc57dd586d5aab3863bd939f3801f720b1aa37fdaff3effcacc93fb921449c25da1561c3c482bec3f2e48a7fbf6\
+        5e56b1ff3e392975d7710dcf69ff8161e7fe029aa0d8e1ec324942ff3179693a946ba28e9d02a88a162000feed7f20ddd75bfce13e527a17f41c6d20708cfd3cdd\
+        a907881aa67229f99228b8d32cb78b2550d2e0b78b2550ee58a02ac01107f14199c28e6f3de67afedd57a91c43b099dbe0e78958bf37d2849efbe8f2f73238bc57\
+        fd4bc591666e75274ddb874830ec4998f9718b17a7598f15ea997dee9e4d3279e3b600000000000000000000000000";
+    (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()).collect()
+}
+
+#[test]
+fn a_small_lossy_webp_is_charged_for_its_own_size_and_printed() {
+    let printed = |webp: &[u8]| crate::picture::Pictures::default().add(webp).map(|(_, w, h)| (w, h));
+    for (w, h) in [(1, 1), (18, 18), (20, 20), (24, 24), (32, 32), (600, 1), (600, 4)] {
+        let webp = riff(&[(b"VP8 ", lossy_of(w, h, 2000))]);
+        assert!(least(&webp) <= 2, "{w} x {h}: {} MB", least(&webp));
+        assert_eq!(printed(&webp), Some((w, h)));
+    }
+    assert_eq!(printed(&in_parts()), Some((24, 40)));
+}
+
+/// The decoder makes room for a part as long as it says it is before it looks whether it is there.
+#[test]
+fn a_lossy_webp_with_a_part_that_is_not_all_there_is_refused() {
+    let whole = in_parts();
+    assert!(opens(&whole, 2 * MB));
+    // After the chunk's name and size and the frame's ten bytes comes the first part, then the sizes.
+    let first = u32::from_le_bytes([whole[20], whole[21], whole[22], 0]) >> 5;
+    for part in 0..7 {
+        let mut webp = whole.clone();
+        webp[30 + first as usize + part * 3 + 2] = 0xFF;
+        assert!(!opens(&webp, 320 * MB), "part {part}");
+    }
+    let mut webp = whole;
+    webp[22] = 0xFF;
+    assert!(!opens(&webp, 320 * MB), "the first part");
+}
+
+/// A lossless picture of `w` x `h` pixels, with an alpha and `small` small pictures in its headers, a pixel for
+/// 4 x 4 of its own: of one colour, or of two, which take a bit each.
+fn with_small_pictures(w: u32, h: u32, small: u32, colours: u32) -> Vec<u8> {
+    let mut b = Bits::default();
+    for (value, count) in [(0x2F, 8), (w - 1, 14), (h - 1, 14), (1, 4)] {
+        b.put(value, count);
+    }
+    for kind in 0..small {
+        // (The third says which group of codes: there is one.)
+        if kind < 2 {
+            b.put(1 | kind << 1, 3);
+        } else {
+            b.put(0b100, 3);
+        }
+        b.put(0, 4);
+        b.single(0);
+        if colours == 2 {
+            b.put(0b111, 3);
+            b.put(0, 16);
+        } else {
+            b.single(0);
+        }
+        for _ in 0..3 {
+            b.single(0);
+        }
+        for _ in 0..if colours == 2 { w.div_ceil(4) * h.div_ceil(4) } else { 0 } {
+            b.put(0, 1);
+        }
+    }
+    b.put(0, if small < 3 { 3 } else { 0 });
+    for _ in 0..5 {
+        b.single(0);
+    }
+    b.put(0, 32);
+    still(b.0)
+}
+
+#[test]
+fn looking_at_many_webps_ends_however_little_they_are() {
+    let look = |webp: &[u8], rounds: &mut u64| open_counted(webp, KINDS, SIDE, 320 * MB, rounds).is_some();
+    // One colour is known without going through the pixels, nine million of them here.
+    let one = with_small_pictures(8000, 6000, 3, 1);
+    assert!(one.len() < 80, "{}", one.len());
+    let mut rounds = ALL_ROUNDS;
+    assert!((0..200).all(|_| look(&one, &mut rounds)));
+    assert_eq!(rounds, ALL_ROUNDS);
+    // Others count, each picture's and all together.
+    let two = with_small_pictures(2048, 2048, 3, 2);
+    let each = 3 * 512 * 512;
+    let fit = ALL_ROUNDS / each;
+    for n in 0..fit {
+        assert!(look(&two, &mut rounds), "{n}");
+        assert_eq!(rounds, ALL_ROUNDS - (n + 1) * each);
+    }
+    assert!(!look(&two, &mut rounds));
+    assert!(opens(&two, 320 * MB), "one that is looked at alone");
+    assert!(!opens(&with_small_pictures(8000, 6000, 1, 2), 320 * MB), "too many for one");
 }
 
 /// The headers of a JPEG of three components (a tiny Huffman table and quantisation table for all),

@@ -17,6 +17,6 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let name = [b"VP8 ", b"VP8L", b"VP8X"][usize::from(*kind) % 3];
     let chunk = [b"RIFF\0\0\0\0WEBP", &name[..], &(rest.len() as u32).to_le_bytes(), rest].concat();
     for bytes in [rest, &chunk] {
-        assert!(webp::beside(bytes, size, kind & 0x80 != 0, ROOM).is_none_or(|taken| taken <= ROOM));
+        assert!(webp::beside(bytes, size, kind & 0x80 != 0, ROOM, &mut { webp::ALL_ROUNDS }).is_none_or(|taken| taken <= ROOM));
     }
 });

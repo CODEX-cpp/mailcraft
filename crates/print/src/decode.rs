@@ -20,9 +20,23 @@ const BEFORE_PIXELS: u64 = 16 * 1024 * 1024;
 /// Most bytes one compressed byte unpacks to (deflate).
 const MOST_UNPACKED: u64 = 1032;
 
+pub use crate::webp::ALL_ROUNDS;
+
 /// The decoder of the picture `bytes`, with its kind: one of `kinds` by what the bytes are, no side
 /// over `side`, and decoding it takes no more than `room` bytes, the picture included. `None` else.
 pub fn open<'a>(bytes: &'a [u8], kinds: &[ImageFormat], side: u32, room: u64) -> Option<(ImageFormat, Box<dyn ImageDecoder + 'a>)> {
+    open_counted(bytes, kinds, side, room, &mut { ALL_ROUNDS })
+}
+
+/// [`open`], for many pictures that are looked at one after the other and not decoded: what reading
+/// their headers takes goes off `rounds`, [`ALL_ROUNDS`] to begin with, and it is `None` when none are left.
+pub fn open_counted<'a>(
+    bytes: &'a [u8],
+    kinds: &[ImageFormat],
+    side: u32,
+    room: u64,
+    rounds: &mut u64,
+) -> Option<(ImageFormat, Box<dyn ImageDecoder + 'a>)> {
     let before = (room / 8).min(BEFORE_PIXELS);
     let (format, mut decoder) = started(bytes, kinds, side, before)?;
     let (w, h) = decoder.dimensions();
@@ -33,7 +47,7 @@ pub fn open<'a>(bytes: &'a [u8], kinds: &[ImageFormat], side: u32, room: u64) ->
         // numbers: a byte for four.)
         ImageFormat::Gif => room / 5,
         ImageFormat::Jpeg => jpeg(bytes, w, h),
-        ImageFormat::WebP => crate::webp::beside(bytes, [w, h], decoder.color_type().has_alpha(), room.checked_sub(decoder.total_bytes())?)?,
+        ImageFormat::WebP => crate::webp::beside(bytes, [w, h], decoder.color_type().has_alpha(), room.checked_sub(decoder.total_bytes())?, rounds)?,
         _ => return None,
     };
     let mut limits = limits(side, room.checked_sub(beside)?);
