@@ -66,7 +66,7 @@ pub(crate) struct SignatureChecks {
     /// Whether the host has handed in its authorities yet (`None`: not yet).
     anchors_read: Option<bool>,
     /// Signers' certificates to keep for their addresses at the next command.
-    to_keep: Vec<(String, PublicKey)>,
+    pub(crate) to_keep: Vec<(String, PublicKey)>,
     /// Opaque signed messages read by a build before #30's, to be read again from the bytes
     /// they came as ([`Session::read_opaque_again`]).
     pub(crate) to_read_again: ToReadAgain,
@@ -1059,7 +1059,7 @@ impl Session {
             }
             // The same OpenPGP key kept for other addresses takes this copy in too: a revocation
             // it brings stops the key for each of them, not for this address alone (CodeRabbit on
-            // #1116).
+            // #1116). It came with none of their mail: where theirs is from stays as it is.
             if key.format == SignatureFormat::OpenPgp {
                 let others: Vec<(String, PublicKey)> = self
                     .mailbox
@@ -1075,7 +1075,7 @@ impl Session {
                 for (at, other) in others {
                     let merged = merged_kept(&other, &key);
                     if merged.fingerprint == other.fingerprint {
-                        changed |= self.mailbox.public_keys.add(&at, PublicKey { seen: other.seen, ..merged });
+                        changed |= self.mailbox.public_keys.add(&at, PublicKey { seen: other.seen, source: other.source, ..merged });
                     }
                 }
                 // And the one kept for this address, which may have changed since this copy was
@@ -1088,6 +1088,13 @@ impl Session {
                         key = PublicKey { seen: key.seen, ..merged };
                     }
                 }
+            }
+            // (Mail in the owner's own name says nothing of whose key it is: theirs stays what it was
+            // kept as, for them to confirm.)
+            if self.mailbox.is_owners(&address)
+                && let Some(kept) = self.mailbox.public_keys.of(&address).iter().find(|k| k.format == key.format && k.fingerprint == key.fingerprint)
+            {
+                key.source = kept.source;
             }
             changed |= self.mailbox.public_keys.add(&address, key);
         }

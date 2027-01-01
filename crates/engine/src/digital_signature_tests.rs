@@ -704,3 +704,27 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
 }
+
+/// A key a file named for several people, which then comes with one of them's mail, is a collected
+/// one for them alone: for the others, and for the owner whoever wrote in their name, it stays what
+/// the file made it.
+#[test]
+fn a_key_that_comes_with_one_persons_mail_says_nothing_of_the_others_it_names() {
+    use mailcraft_model::public_keys::{KeySource, PublicKey};
+    const KEY: &[u8] = include_bytes!("../../openpgp/testdata/maya.enc.asc");
+    let (maya, cy, bob) = ("maya@lumen.example", "cy@example.net", "bob@smime.example");
+    let (mut s, _) = session_with(&[]);
+    let key = mailcraft_openpgp::PublicKey::parse(KEY).unwrap().into_iter().next().unwrap();
+    let kept = PublicKey { source: KeySource::Unconfirmed, ..crate::digital_signature::kept_pgp_key(&key, NOW).unwrap() };
+    for address in [maya, cy, bob] {
+        s.mailbox.public_keys.add(address, kept.clone());
+    }
+    // (The armoured copy: the same key in other bytes, as a newer copy of it is.)
+    let came = PublicKey { source: KeySource::Collected, data: KEY.to_vec().into(), ..kept };
+    for address in [maya, bob] {
+        s.signatures.to_keep.push((address.into(), came.clone()));
+    }
+    s.keep_found_certificates();
+    let source = |address| s.mailbox.public_keys.of(address)[0].source;
+    assert_eq!([maya, cy, bob].map(source), [KeySource::Collected, KeySource::Unconfirmed, KeySource::Unconfirmed]);
+}
