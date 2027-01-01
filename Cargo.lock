@@ -3988,6 +3988,7 @@ dependencies = [
  "mailcraft-html",
  "mailcraft-link",
  "pdf-writer",
+ "proptest",
  "skrifa 0.50.0",
  "subsetter",
 ]

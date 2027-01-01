@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Decoding a picture somebody else made, within a limit of memory: the one way every part of
 //! MailCraft does it (the reading pane, signatures, a picture put in a message, print, the
-//! clipboard).
+//! clipboard), but for the frames of a GIF that plays or is made smaller, which come one after the
+//! other from its own decoder, within a limit set there.
 //!
 //! `image` counts the finished picture against its limits, but not all that its decoders take
-//! beside it: some keep a second copy of the picture, and WebP's knows no limit at all. So what a
+//! beside it: some keep a second copy of the picture, and WebP's knows no limit at all ([`crate::webp`]). So what a
 //! decoder may take at most is worked out here from what the picture says of itself and from its
 //! bytes, and a picture that could pass the limit is refused before its decoder starts. The factors
 //! are measured in `decode_tests.rs`.
@@ -18,10 +19,6 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 const BEFORE_PIXELS: u64 = 16 * 1024 * 1024;
 /// Most bytes one compressed byte unpacks to (deflate).
 const MOST_UNPACKED: u64 = 1032;
-/// Most bytes of code tables one byte of a lossless WebP makes its decoder build, however small
-/// the picture is: a table of 4 KB takes some ten bytes to ask for, and each further code of it
-/// half a byte for 32.
-const WEBP_TABLES: u64 = 512;
 
 /// The decoder of the picture `bytes`, with its kind: one of `kinds` by what the bytes are, no side
 /// over `side`, and decoding it takes no more than `room` bytes, the picture included. `None` else.
@@ -36,7 +33,7 @@ pub fn open<'a>(bytes: &'a [u8], kinds: &[ImageFormat], side: u32, room: u64) ->
         // numbers: a byte for four.)
         ImageFormat::Gif => room / 5,
         ImageFormat::Jpeg => jpeg(bytes, w, h),
-        ImageFormat::WebP => webp(bytes, w, h, decoder.color_type().has_alpha()),
+        ImageFormat::WebP => crate::webp::beside(bytes, [w, h], decoder.color_type().has_alpha(), room.checked_sub(decoder.total_bytes())?)?,
         _ => return None,
     };
     let mut limits = limits(side, room.checked_sub(beside)?);
@@ -117,24 +114,6 @@ fn jpeg_by_rows(bytes: &[u8]) -> Option<()> {
         }
         at = end;
     }
-}
-
-/// What the WebP decoder takes beside the picture, by pixel: a still one's samples again with an
-/// alpha it hasn't, or its brightness and colour planes and an alpha read as a picture of its own; a
-/// moving one's canvas, and the frame beside it. And the code tables of what is lossless in it.
-fn webp(bytes: &[u8], w: u32, h: u32, alpha: bool) -> u64 {
-    let pixels = u64::from(w).next_multiple_of(16).saturating_mul(u64::from(h).next_multiple_of(16));
-    let each = match (has(bytes, b"ANMF"), alpha) {
-        (true, _) => 11,
-        (false, true) if has(bytes, b"VP8 ") => 8,
-        (false, false) if has(bytes, b"VP8L") => 5,
-        _ => 2,
-    };
-    let lossless = bytes.windows(8).enumerate().filter(|(_, c)| c.starts_with(b"VP8L") || c.starts_with(b"ALPH")).fold(0u64, |all, (at, c)| {
-        let says = c.get(4..8).and_then(|s| s.try_into().ok()).map_or(u32::MAX, u32::from_le_bytes);
-        all.saturating_add(u64::from(says).min(len(bytes).saturating_sub(at as u64)))
-    });
-    pixels.saturating_mul(each).saturating_add(lossless.saturating_mul(WEBP_TABLES)).saturating_add(len(bytes))
 }
 
 #[cfg(test)]

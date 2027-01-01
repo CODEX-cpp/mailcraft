@@ -5612,3 +5612,22 @@ fn a_spacer_row_at_the_foot_of_a_column_keeps_its_room_in_the_pane() {
         assert!(after(foot) - after("") >= 29.0, "{table}");
     }
 }
+
+/// A lossless WebP of over a megabyte, as a screenshot is: shown in the pane, as a contact's picture
+/// and in a signature.
+#[test]
+fn a_large_lossless_webp_is_shown() {
+    let noisy = |w: u32, h: u32| {
+        let mut seed = 7u32;
+        let image = image::RgbImage::from_fn(w, h, |x, _| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            image::Rgb([24, 16, 8].map(|by| (x / 8) as u8 ^ (seed >> by) as u8 & 7))
+        });
+        encode(image::DynamicImage::ImageRgb8(image), image::ImageFormat::WebP)
+    };
+    let wide = noisy(1920, 1080);
+    assert!(wide.len() > 1_000_000, "{}", wide.len());
+    assert_eq!(super::images::decode(&wide, 1920, 1920).unwrap().size, [1920, 1080]);
+    assert!(super::images::decode_raster_within(&wide, 2048, 64, 64).is_some());
+    assert!(super::images::decode_raster_within(&noisy(2048, 2048), 2048, 64, 64).is_some());
+}

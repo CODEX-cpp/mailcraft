@@ -176,27 +176,36 @@ impl Bits {
     }
 }
 
-/// A WebP of 4 x 4 pixels whose stream says it has `groups` groups of five codes, each with one of
-/// ten bits, which takes a table of 4 KB.
-fn tables(groups: u32) -> Vec<u8> {
+/// The lossless stream of a picture of 4 x 4 pixels that says it has `groups` groups of codes, each
+/// written by `group`, with a colour cache of `cache` bits (0: none).
+fn stream(groups: u32, cache: u32, group: impl Fn(&mut Bits)) -> Vec<u8> {
     let mut b = Bits::default();
     b.put(0x2F, 8);
     b.put(3, 14);
     b.put(3, 14);
     b.put(0, 4);
-    // No transform, no colour cache; more than one group, for blocks of four pixels.
-    b.put(0, 2);
+    // No transform; more than one group, for blocks of four pixels.
+    b.put(0, 1);
+    b.put(u32::from(cache > 0), 1);
+    b.put(cache, if cache > 0 { 4 } else { 0 });
     b.put(1, 1);
     b.put(0, 3);
     // The picture that says which group: one pixel, its red and green the last group's number.
     b.put(0, 1);
     let last = groups - 1;
-    b.single(last & 0xFF);
-    b.single(last >> 8);
-    b.single(0);
-    b.single(0);
-    b.single(0);
-    for _ in 0..groups * 5 {
+    for symbol in [last & 0xFF, last >> 8, 0, 0, 0] {
+        b.single(symbol);
+    }
+    for _ in 0..groups {
+        group(&mut b);
+    }
+    b.put(0, 32);
+    b.0
+}
+
+/// Five codes, each with one of ten bits, which takes a table of 4 KB.
+fn five_tables(b: &mut Bits) {
+    for _ in 0..5 {
         // Lengths 1 to 10 and 10 once more, each length written as a code of four bits but for the
         // five of them (and the length zero) that fill the code.
         b.put(0, 1);
@@ -220,16 +229,110 @@ fn tables(groups: u32) -> Vec<u8> {
             }
         }
     }
-    b.put(0, 32);
-    riff(&[(b"VP8L", b.0)])
+}
+
+/// With a cache of 11 bits: 2048 symbols of 11 bits, whose lengths take no bits at all, and four
+/// codes of one symbol. 82 bits for some 70 KB.
+fn a_table_and_a_tree(b: &mut Bits) {
+    b.put(0, 1);
+    b.put(15 - 4, 4);
+    for length in [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] {
+        b.put(length, 3);
+    }
+    b.put(1, 1);
+    b.put(5, 3);
+    b.put(2048 - 2, 12);
+    for _ in 0..4 {
+        b.put(1, 4);
+    }
+}
+
+fn still(stream: Vec<u8>) -> Vec<u8> {
+    riff(&[(b"VP8L", stream)])
 }
 
 #[test]
 fn the_code_tables_of_a_small_webp_count_too() {
-    let bytes = tables(6000);
+    let bytes = still(stream(6000, 0, five_tables));
     assert!(bytes.len() < 400_000, "{}", bytes.len());
     holds("webp-tables", &bytes, 110);
-    assert!(!opens(&tables(20_000), 256 * MB));
+    let bytes = still(stream(2000, 11, a_table_and_a_tree));
+    assert!(bytes.len() < 21_000, "{}", bytes.len());
+    holds("webp-tables-and-trees", &bytes, 100);
+    // Half a megabyte that would take over 3 GB, wherever a stream is.
+    let vast = stream(51_000, 11, a_table_and_a_tree);
+    assert!(!opens(&still(vast.clone()), 320 * MB));
+    let alpha = [vec![1], vast[5..].to_vec()].concat();
+    let both = [(b"ALPH", alpha), (b"VP8 ", lossy(4, 4))];
+    assert!(!opens(&riff(&[vec![(b"VP8X", vp8x(0x10, 4, 4))], both.to_vec()].concat()), 320 * MB));
+    assert!(!opens(&moving(4, 4, 0, &[(b"VP8L", vast)]), 320 * MB));
+    assert!(!opens(&moving(4, 4, 0x10, &both), 320 * MB));
+    // The codes of a small picture in the headers: here the one of a colour table.
+    let mut b = Bits::default();
+    for (value, count) in [(0x2F, 8), (3, 14), (3, 14), (0, 4), (1, 1), (3, 2), (255, 8), (1, 1), (11, 4)] {
+        b.put(value, count);
+    }
+    a_table_and_a_tree(&mut b);
+    b.put(0, 32);
+    let in_headers = still(b.0);
+    assert!(crate::webp::beside(&in_headers, [4, 4], false, 4 * MB).is_none());
+}
+
+#[test]
+fn a_moving_webp_is_charged_for_the_frame_that_is_decoded() {
+    let (_, chunk) = lossless(4, 4, false);
+    let vast = stream(4000, 11, a_table_and_a_tree);
+    let mut moving = moving(4, 4, 0, &[(b"VP8L", chunk)]);
+    let second = [vec![0; 6], vec![3, 0, 0, 3, 0, 0, 10, 0, 0, 0], chunk_of(&(b"VP8L", vast))].concat();
+    moving.extend(chunk_of(&(b"ANMF", second)));
+    let size = moving.len() as u32 - 8;
+    moving[4..8].copy_from_slice(&size.to_le_bytes());
+    assert!(opens(&moving, 2 * MB));
+    assert!(!cfg!(target_os = "linux") || peak("webp-second-frame", &moving, 2) <= 4);
+}
+
+/// A lossy stream makes its decoder take room for the size it says itself, which may not be the
+/// picture's: it is refused then.
+#[test]
+fn a_lossy_webp_of_another_size_than_the_picture_is_refused() {
+    let vast = lossy(16_383, 16_383);
+    for (name, webp) in [
+        ("still", riff(&[(b"VP8X", vp8x(0, 64, 64)), (b"VP8 ", vast.clone())])),
+        ("moving", moving(64, 64, 0, &[(b"VP8 ", vast.clone())])),
+        ("moving-alpha", moving(64, 64, 0x10, &[(b"ALPH", vec![0; 1 + 64 * 64]), (b"VP8 ", vast)])),
+    ] {
+        let took = if cfg!(target_os = "linux") && opens(&webp, 64 * MB) { peak(name, &webp, 64) } else { 0 };
+        assert!(!opens(&webp, 64 * MB), "{name}: takes {took} MB");
+    }
+}
+
+/// A picture like a screenshot with a photo in it, as far as its size goes: over a megabyte.
+fn honest(w: u32, h: u32, alpha: bool) -> Vec<u8> {
+    let each = if alpha { 4 } else { 3 };
+    let mut seed = 7u32;
+    let samples: Vec<u8> = (0..w * h * each)
+        .map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (i / each % w / 8) as u8 ^ (seed >> 29) as u8
+        })
+        .collect();
+    let kind = if alpha { image::ExtendedColorType::Rgba8 } else { image::ExtendedColorType::Rgb8 };
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out).write_image(&samples, w, h, kind).unwrap();
+    assert!(out.len() > 1_000_000, "{}", out.len());
+    out
+}
+
+#[test]
+fn an_honest_lossless_webp_is_charged_for_what_it_takes() {
+    for (name, webp) in
+        [("webp-1080", honest(1920, 1080, false)), ("webp-1080-alpha", honest(1920, 1080, true)), ("webp-12-mp", honest(4000, 3000, false))]
+    {
+        holds(name, &webp, 7);
+        // And printed.
+        assert!(crate::picture::Pictures::default().add(&webp).is_some(), "{name}");
+    }
+    assert!(least(&honest(1920, 1080, false)) < 25);
 }
 
 /// The headers of a JPEG of three components (a tiny Huffman table and quantisation table for all),

@@ -17,6 +17,7 @@ mod font;
 mod layout;
 mod pdf;
 mod picture;
+mod webp;
 
 use std::collections::HashMap;
 use std::sync::Arc;
