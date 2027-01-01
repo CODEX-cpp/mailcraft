@@ -157,7 +157,7 @@ const LOOKING: &[(&str, usize, &str)] = &[
 /// that may write, and how often it is read only.
 const IN_STORE: &[&str] = &["resolve(", "resolve_now(", "canonicalize("];
 const LOOKING_IN_STORE: &[(&str, usize, &str)] = &[
-    ("crates/engine/src/store.rs", 29, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
+    ("crates/engine/src/store.rs", 30, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
     ("crates/engine/src/store_convert.rs", 17, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
 ];
