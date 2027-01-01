@@ -530,3 +530,109 @@ fn redo_lets_go_what_undo_held_again_and_never_what_a_later_attempt_did() {
     let _ = s.run("edit.redo", &json!({}));
     assert!(held(&s, id) && to_send(&s, a).is_empty());
 }
+
+/// A file taken out of a message that waits, whose send then came to nothing sure: Undo brings it
+/// back, Redo takes it out again, and the message stays held all the while.
+#[test]
+fn undo_brings_back_a_file_taken_out_before_the_answer_was_lost() {
+    for refused in [true, false] {
+        let (mut s, a) = imap();
+        s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Hi", "account": a})).unwrap();
+        let file = mailcraft_model::Attachment::new("plan.txt", "text/plain", b"The plan".to_vec());
+        s.compose.as_mut().unwrap().attachments.push(file);
+        let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+        s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+        apply(&mut s, came_to(a, id, refused));
+        let held = s.mailbox.message(id).unwrap().held.clone();
+        assert!(!held.is_empty());
+        for (command, files) in [("edit.undo", 1), ("edit.redo", 0), ("edit.undo", 1)] {
+            s.run(command, &json!({})).unwrap();
+            let m = s.mailbox.message(id).unwrap();
+            assert_eq!((m.attachments.len(), m.parts_removed, &m.held), (files, files == 0, &held), "{command}, refused: {refused}");
+            assert!(m.attachments.iter().all(|f| f.data.as_slice() == b"The plan"));
+            assert_eq!((to_send(&s, a), left_to_send(&s, a)), (vec![], (vec![id], vec![])), "{command}, refused: {refused}");
+        }
+    }
+}
+
+fn came_to(account: Id, id: Id, refused: bool) -> SyncResult {
+    match refused {
+        true => SyncResult { account, refused: vec![(id, "550 mailbox unavailable".into())], ..Default::default() },
+        false => SyncResult { account, unsure: vec![id], ..Default::default() },
+    }
+}
+
+/// Whatever a step changed of a message goes back as it was, in every kind of account, and what came
+/// of its send since stays: it is held, with its warning, and isn't sent by itself.
+#[test]
+fn undo_takes_back_whatever_was_changed_and_never_what_came_of_the_send() {
+    use mailcraft_model::{Address, Attachment, FollowUp, Importance};
+    type Change = fn(&mut Message);
+    let changes: [(&str, Change); 12] = [
+        ("files", |m| m.attachments.clear()),
+        ("text", |m| m.body.text = "Other words".into()),
+        ("html", |m| m.body.html = Some("<p>Other words</p>".into())),
+        ("subject", |m| m.subject = "Other".into()),
+        ("recipients", |m| m.to = vec![Address::new("", "kit@lumen.example")]),
+        ("bcc", |m| m.bcc = vec![Address::new("", "kit@lumen.example")]),
+        ("pin", |m| m.pinned = true),
+        ("reminder", |m| m.follow_up = Some(FollowUp::new(2_000_000_000, false, 0))),
+        ("send time", |m| (m.send_at, m.date, m.received) = (Some(2_000_000_000), 2_000_000_000, 2_000_000_000)),
+        ("importance", |m| m.importance = Importance::High),
+        ("warnings", |m| m.warnings_dismissed = vec!["links".into()]),
+        ("marks", |m| (m.read, m.forwarded, m.categories) = (!m.read, true, vec!["Work".into()])),
+    ];
+    let accounts = [
+        json!({"incoming": {"host": "imap.mail.example"}}),
+        json!({"kind": "microsoft"}),
+        json!({"kind": "exchange", "ews": {"url": "https://mail.example/EWS/Exchange.asmx"}}),
+    ];
+    for mut account in accounts {
+        account["email"] = json!("ada@mail.example");
+        let mut s = Session::empty();
+        let a = s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
+        let id = queued(&mut s, a);
+        s.mailbox.message_mut(id).unwrap().attachments.push(Attachment::new("plan.txt", "text/plain", b"The plan".to_vec()));
+        for (what, change) in changes {
+            for refused in [true, false] {
+                let before = s.mailbox.clone();
+                let mut after = before.clone();
+                change(after.message_mut(id).unwrap());
+                let mut now = after.clone();
+                match refused {
+                    true => crate::cmd::graph_send::hold_in_outbox(&mut now, a, &[(id, "550 mailbox unavailable".into())], false),
+                    false => crate::cmd::graph_send::hold_lost(&mut now, a, &[id], "mail.example", Default::default(), &mut Vec::new()),
+                };
+                let expect = |of: &mailcraft_model::Mailbox| {
+                    let held = now.message(id).unwrap();
+                    Message { held: held.held.clone(), held_unsent: held.held_unsent, ..of.message(id).unwrap().clone() }
+                };
+                assert!(!now.message(id).unwrap().held.is_empty());
+                let step = crate::undo::touched(&before, &after);
+                let (undone, _) = crate::undo::keep_in_step(before.clone(), &step, &now, Default::default());
+                assert_eq!(undone.message(id).unwrap(), &expect(&before), "{what} undone, refused: {refused}, {account}");
+                let mut step = crate::undo::touched(&now, &undone);
+                step.redo = true;
+                let (redone, _) = crate::undo::keep_in_step(now.clone(), &step, &undone, Default::default());
+                assert_eq!(redone.message(id).unwrap(), &expect(&after), "{what} redone, refused: {refused}, {account}");
+            }
+        }
+    }
+}
+
+/// While it is being sent, what goes out is with the server already: the marks go back, and the file
+/// that isn't in what goes doesn't.
+#[test]
+fn undo_while_a_message_is_being_sent_changes_nothing_of_what_goes_out() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    s.mailbox.message_mut(id).unwrap().attachments.push(mailcraft_model::Attachment::new("plan.txt", "text/plain", b"The plan".to_vec()));
+    s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+    s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+    assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, a, &[id]));
+    for _ in 0..2 {
+        s.run("edit.undo", &json!({})).unwrap();
+    }
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!((m.pinned, m.attachments.len(), m.sending), (false, 0, true));
+}
