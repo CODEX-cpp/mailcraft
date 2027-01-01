@@ -1011,17 +1011,22 @@ fn people_given_as_a_list_are_refused() {
 #[test]
 fn a_task_for_another_account_names_it_and_its_message() {
     let mut t = things("qzxname");
-    let id = microsoft(&mut t.s);
+    let home = microsoft(&mut t.s);
+    let other = json!({"email": "maya@lumen.example", "kind": "microsoft", "auth": "oauth2"});
+    let id = t.s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+    assert_ne!(home, id);
     t.s.mailbox.account_mut(id).unwrap().email = "ma\u{200b}ya@lumen.example".into();
-    for (command, params) in [("tasks.new", json!({"title": "x", "account": id})), ("tasks.fromMessage", json!({"id": t.message, "account": id}))] {
+    let inbox = t.s.mailbox.folder_of_kind(id, FolderKind::Inbox).unwrap();
+    let m = t.s.mailbox.message_mut(t.message).unwrap();
+    (m.account, m.folder) = (id, inbox);
+    t.s.sel.messages = vec![t.message];
+    for (command, params) in
+        [("tasks.new", json!({"title": "x", "account": id})), ("tasks.fromMessage", json!({"id": t.message})), ("tasks.fromMessage", json!({}))]
+    {
         let what = describe(&t.s, command, &params);
-        assert!(what.contains("ma<U+200B>ya@lumen.example"), "{command}: {what}");
+        assert!(what.contains("in the To Do of ma<U+200B>ya@lumen.example"), "{command}: {what}");
         assert_eq!(what.contains("\u{201c}qzxname\u{201d}"), command == "tasks.fromMessage", "{command}: {what}");
     }
-    // And the one that is selected, when the call names none.
-    t.s.sel.messages = vec![t.message];
-    let what = describe(&t.s, "tasks.fromMessage", &json!({"account": id}));
-    assert!(what.contains("\u{201c}qzxname\u{201d}"), "{what}");
 }
 
 /// What a mailbox file says of its servers is text of the file's.
