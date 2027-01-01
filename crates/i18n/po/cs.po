@@ -2213,8 +2213,8 @@ msgstr "Adresa bez domény."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Tento kontakt vytvořil agent nebo mu přidal adresu. Dokud kontakt neupravíte, obrázky ze zpráv z jeho adres se nebudou stahovat automaticky."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Tento kontakt vytvořil agent nebo změnil jeho jméno či adresy. Dokud kontakt neupravíte, obrázky ze zpráv z jeho adres se nebudou stahovat automaticky."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

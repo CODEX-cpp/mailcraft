@@ -2130,8 +2130,8 @@ msgstr "Eine Adresse ohne Domain."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Ein Agent hat diesen Kontakt angelegt oder ihm eine Adresse hinzugefügt. Bis Sie den Kontakt bearbeiten, werden für seine Adressen keine Bilder automatisch heruntergeladen."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Ein Agent hat diesen Kontakt angelegt oder seinen Namen oder seine Adressen geändert. Bis Sie den Kontakt bearbeiten, werden für seine Adressen keine Bilder automatisch heruntergeladen."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

@@ -17,7 +17,6 @@
 //!   set: mail put in an Outbox (which sends it, or, an IMAP account's, holds it for Send Again)
 //!   or gone for good without the grant is undone.
 
-use mailcraft_model::auto_replies::AutoReplyStatus;
 use mailcraft_model::{FolderKind, Id, Mailbox, Task};
 use serde_json::{Value, json};
 
@@ -41,6 +40,7 @@ mod said_tests;
 mod others;
 use others::drafts_said;
 pub(crate) use others::{others_read, shared_drafts, undo_puts};
+pub(crate) mod kept;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
@@ -1012,6 +1012,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     // A to-do put in another account's To Do than the owner's own would go to is on that server
     // at once, as mail moved there is (#632).
     if new_task_onto(s, id, params).is_some() {
+        return Access::Owner(Class::Send);
+    }
+    // What an account's server keeps among the people the owner knows, its Sent Items and its
+    // contacts, is brought down on the owner's other devices as the owner's own.
+    if kept::asks(s, id, params) {
         return Access::Owner(Class::Send);
     }
     // A rule that files mail into another account's folder puts it on that server, as a move
@@ -2329,7 +2334,8 @@ pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Cla
 /// rules, signatures or Safe and Blocked Senders. A change of an account's address asked as a
 /// send for a rule beside it (one that puts mail onto another server, or makes a category in
 /// Outlook) needs the Accounts too (#566, #661), and a change of the Safe or Blocked Senders so
-/// asked the Settings. Asked about as one question, so that the owner's yes lets it
+/// asked the Settings. A move of contacts that puts what an agent made or changed on a server
+/// needs Send too. Asked about as one question, so that the owner's yes lets it
 /// run.
 pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
     others::with_send(s, id, params, class, also_besides(s, id, params, class))
@@ -2368,6 +2374,9 @@ fn also_besides(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Clas
             }
             more
         }
+        // Moved among the contacts a server keeps, what an agent made or changed is
+        // more than a delete.
+        "people.moveToFolder" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
         // A category a to-do in a shared list has is deleted as `send` asks; one that goes from
         // Outlook too, where an undo only makes it anew, needs Delete as well (#661).
         "category.remove" if class != Class::Delete && removes_in_outlook(s, params) => vec![Class::Delete],
@@ -3607,7 +3616,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     account(f.account)
                 ),
                 Some(f) if !is_outbox(&s.mailbox, f.id) => {
-                    format!("{verb} {} onto the server of {}, into {}", messages_text(s, &ids), account(f.account), quoted(&f.name))
+                    let known = kept::sent_said(s, id, params);
+                    format!("{verb} {} onto the server of {}, into {}{known}", messages_text(s, &ids), account(f.account), quoted(&f.name))
                 }
                 // An IMAP account's holds what is put there (#607), and so does a JMAP account's
                 // what is moved there (#1074).
@@ -3780,7 +3790,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             } else {
                 format!("{} ({})", plural(names.len(), "{n} contact", "{n} contacts"), all(&names))
             };
-            format!("move {who} into {into}, deleting them where they are now")
+            format!("move {who} into {into}, deleting them where they are now{}", kept::carried_said(s, id, params))
         }
         "tasks.new" | "tasks.fromMessage" if new_task_onto(s, id, params).is_some() => {
             let account = new_task_onto(s, id, params).and_then(|a| s.mailbox.account(a));
@@ -3809,6 +3819,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         {
             made_in_outlook_text(s, id, params)
         }
+        "people.new" | "people.edit" | "people.categorize" if let Some(text) = kept::contact_said(s, id, params) => text,
         "category.remove" => {
             let shared = if shared_category(s, id, params) { SHARED_CATEGORY } else { "" };
             let owner = p::id(params, "account").and_then(|a| s.mailbox.category_list_owner(a));
@@ -3941,6 +3952,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // Send for a message (#566): it waits again to be made on another account's server.
                 does.push(format!("puts mail back on its way onto the server of {}", servers_named(s, &places)));
             }
+            // Mail and contacts it puts back on a server.
+            does.extend(s.undo_reaches_servers(redo).said(s));
             if !rule_onto.is_empty() {
                 // Send for the rules (#566): one that files mail onto another server is on after it,
                 // and more mail may reach it (the rules, the Safe or Blocked Senders or an address
@@ -4773,34 +4786,51 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
     None
 }
 
-/// Marks the contacts an agent's command made, or gave an address the contact didn't have
-/// (#891), as the agent's ([`mailcraft_model::Contact::by_agent`]): "Download pictures in mail
-/// from people in my contacts" doesn't trust them until the owner edits them. Whatever path the
-/// command took there (`people.new`, `people.edit`, `people.fromMessage`, a vCard or .pst import,
-/// a merge). A merge also preserves any existing mark, even when the owner runs it.
+/// Marks the contacts an agent's command made, gave an address the contact didn't have (#891),
+/// renamed or took an address off, as the agent's ([`mailcraft_model::Contact::by_agent`]):
+/// "Download pictures in mail from people in my contacts" doesn't trust them until the owner edits
+/// them, and the sender and send warnings know of them only what the owner had given them before
+/// ([`mailcraft_model::Contact::owner_addresses`]). So an agent can't make an address known and
+/// quiet a warning for it, nor make the owner's name or address for somebody unknown and with it
+/// lose the warning that another sender passes for them. Whatever path the command took there
+/// (`people.new`, `people.edit`, `people.fromMessage`, a vCard or .pst import, a merge, a mailbox
+/// file). A merge also preserves any existing mark, even when the owner runs it.
 /// [`Session::run`](crate::Session::run) checks what agents do.
 pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
-    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
-    let marked: Vec<Id> = after
+    // What it tells the warnings: the addresses, each with the contact's name.
+    let tells = |c: &mailcraft_model::Contact| -> std::collections::BTreeSet<(String, String)> {
+        c.known_addresses().into_iter().filter(|(address, _)| !address.is_empty()).collect()
+    };
+    let marked: Vec<(Id, Vec<(String, String)>)> = after
         .contacts
         .iter()
-        .filter(|(_, c)| !c.by_agent)
-        .filter(|(id, c)| match before.contacts.get(id) {
-            // (Not touched: most commands touch no contact, and the copy shares what they leave.)
-            Some(old) if std::sync::Arc::ptr_eq(old, c) => false,
-            None => c.emails.iter().any(|e| !e.value.trim().is_empty()),
-            // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
-            // (the same file opened a second time brings it back unmarked, with the same addresses).
-            // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
-            // toward not trusting.
-            Some(old) if old.by_agent => true,
-            Some(old) => c.emails.iter().any(|e| !e.value.trim().is_empty() && !old.emails.iter().any(|o| same(&o.value, &e.value))),
+        .filter_map(|(id, c)| {
+            let old = before.contacts.get(id);
+            let mark = match old {
+                // (Not touched: most commands touch no contact, and the copy shares what they leave.)
+                Some(old) if std::sync::Arc::ptr_eq(old, c) => return None,
+                // One the agent's command brought marked (from a file) or left marked: what it
+                // tells the warnings is set again here, never taken from the file.
+                _ if c.by_agent => true,
+                None => !tells(c).is_empty(),
+                // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
+                // (the same file opened a second time brings it back unmarked, with the same addresses).
+                // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
+                // toward not trusting.
+                Some(old) if old.by_agent => true,
+                // An address more, one less, or another name: any of them changes whom the
+                // warnings know, and they go on knowing whom the owner had.
+                Some(old) => tells(old) != tells(c),
+            };
+            // What the owner had given it: nothing for one that wasn't theirs before.
+            let owners = old.map(|old| old.known_addresses()).unwrap_or_default();
+            (mark && !(c.by_agent && c.owner_addresses == owners)).then_some((*id, owners))
         })
-        .map(|(id, _)| *id)
         .collect();
-    for id in marked {
+    for (id, owners) in marked {
         if let Ok(c) = after.contact_mut(id) {
             c.by_agent = true;
+            c.owner_addresses = owners;
         }
     }
 }

@@ -2207,8 +2207,8 @@ msgstr "ドメインのないアドレス。"
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "この連絡先は、エージェントが作成したか、アドレスを追加したものです。編集するまでは、この連絡先のアドレスから届いたメールの画像は自動でダウンロードされません。"
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "この連絡先は、エージェントが作成したか、名前またはアドレスを変更したものです。編集するまでは、この連絡先のアドレスから届いたメールの画像は自動でダウンロードされません。"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

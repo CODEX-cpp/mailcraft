@@ -7,7 +7,11 @@
 //!
 //! The known correspondents are the contacts' addresses and whoever mail in Sent Items or the
 //! Outbox went to. The same set says whose pictures sender images may ask for
-//! ([`Session::knows`]).
+//! ([`Session::knows`]). What an agent put there doesn't count: an address an agent gave a
+//! contact ([`Contact::owner_addresses`]), and mail an agent's command put into Sent Items or the
+//! Outbox ([`Message::by_agent`], [`mark_agent_mail`]), so an agent can't quiet a warning. Nor
+//! does what an agent took away: the name and addresses the owner's contact had, and whom the
+//! owner's sent mail went to ([`Message::sent_by_owner`]), still count.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -16,7 +20,7 @@ use std::sync::{Arc, Weak};
 use mailcraft_html::{Block, BlockKind};
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::sender_warnings::{self, Facts, FactsBuilder, Warning};
-use mailcraft_model::{Account, Contact, FolderKind, Id, Message};
+use mailcraft_model::{Account, Contact, FolderKind, Id, Mailbox, Message};
 
 use crate::Session;
 
@@ -95,14 +99,8 @@ impl Known {
             && self.contacts.iter().zip(&mailbox.contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
         if fresh || !same {
             self.contacts = mailbox.contacts.clone();
-            self.contact_names = self
-                .contacts
-                .values()
-                .flat_map(|c| {
-                    let name = c.name();
-                    c.emails.iter().map(move |e| (e.value.trim().to_lowercase(), name.clone()))
-                })
-                .collect();
+            // Of a contact an agent made or gave an address, only what the owner had given it.
+            self.contact_names = self.contacts.values().flat_map(|c| c.known_addresses()).collect();
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }
@@ -128,8 +126,10 @@ impl Known {
             let mut was: HashMap<Id, Sent> = was.into_iter().flatten().map(|s| (s.id, s)).collect();
             let mut sent: Vec<Sent> = Vec::new();
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
-            // for it, or Send would let a lookalike in it go unasked (#1747).
-            for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
+            // for it, or Send would let a lookalike in it go unasked (#1747). Nor are those of
+            // mail an agent put there: the owner didn't write to them.
+            // (And those of the owner's own that an agent took out of there still are.)
+            for m in chunk.values().filter(|m| m.sent_by_owner || (self.outgoing.contains(&m.folder) && !m.draft && !m.by_agent)) {
                 // (One that changed stays in `was`: what it went to before is forgotten at the end,
                 // once what every message goes to now is counted.)
                 if was.get(&m.id).is_some_and(|s| std::ptr::eq(s.message.as_ptr(), Arc::as_ptr(m)))
@@ -183,6 +183,91 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
         }
     }
     gone
+}
+
+/// Marks the mail an agent's command put into Sent Items or an Outbox ([`Message::by_agent`]),
+/// whatever path it took there (`mail.move`, `mail.copy`, `file.import`, a .pst, a mailbox file
+/// opened), and mail there whose recipients it changed: its recipients don't become known
+/// correspondents, so an agent can't quiet the sender or send warnings for an address by filing
+/// mail to it among the owner's sent mail. And notes the owner's own mail its command took out of
+/// there ([`Message::sent_by_owner`]): whom the owner wrote to stays known, or an agent could
+/// quiet the warning about an address made to look like theirs by archiving that mail.
+/// [`Session::run`] checks what agents do.
+pub(crate) fn mark_agent_mail(before: &Mailbox, after: &mut Mailbox) {
+    let outgoing = |mb: &Mailbox| -> HashSet<Id> {
+        mb.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect()
+    };
+    let (was_out, now_out) = (outgoing(before), outgoing(after));
+    let mut taken_out: Vec<(Id, bool)> = Vec::new();
+    for (k, chunk) in after.messages.chunks() {
+        if was_out == now_out && before.messages.chunks().get(k).is_some_and(|old| Arc::ptr_eq(old, chunk)) {
+            continue;
+        }
+        for (id, m) in chunk.iter() {
+            // (Worked out here, never taken from a file the command opened.)
+            let owners = before
+                .messages
+                .get(id)
+                .is_some_and(|old| (old.sent_by_owner || (placed(old, &was_out) && !old.by_agent && !old.draft)) && same_recipients(old, m));
+            let note = owners && !now_out.contains(&m.folder);
+            if m.sent_by_owner != note {
+                taken_out.push((*id, note));
+            }
+        }
+    }
+    for id in newly_in(before, after, &now_out, &was_out) {
+        // The owner's own, taken out by an agent and put back, is still the owner's.
+        let back = before.messages.get(&id).zip(after.messages.get(&id)).is_some_and(|(old, m)| old.sent_by_owner && same_recipients(old, m));
+        if back {
+            continue;
+        }
+        if let Ok(m) = after.message_mut(id) {
+            m.by_agent = true;
+        }
+    }
+    for (id, note) in taken_out {
+        if let Ok(m) = after.message_mut(id) {
+            m.sent_by_owner = note;
+        }
+    }
+}
+
+/// Whether `m` is in one of `folders`, or comes back to one when its snooze ends. (Either: mail
+/// moved out of the Snoozed folder keeps its snooze until the next look at them.)
+fn placed(m: &Message, folders: &HashSet<Id>) -> bool {
+    folders.contains(&m.folder) || m.snooze.is_some_and(|z| z.waiting() && folders.contains(&z.from))
+}
+
+fn same_recipients(a: &Message, b: &Message) -> bool {
+    a.to == b.to && a.cc == b.cc && a.bcc == b.bcc
+}
+
+/// The messages of `after` in one of the folders `into` ([`placed`]) that an agent put there since
+/// `before`: not there then (`was`: those folders as they were), or addressed to others now. Mail
+/// that was there, to the same people, stays whose it was. Reads only the chunks of the messages
+/// that changed.
+pub(crate) fn newly_in(before: &Mailbox, after: &Mailbox, into: &HashSet<Id>, was: &HashSet<Id>) -> Vec<Id> {
+    if into.is_empty() {
+        return Vec::new();
+    }
+    // A folder that became one the mail went out from: its mail is looked at too, changed or not.
+    let every = !into.is_subset(was);
+    let mut found = Vec::new();
+    for (k, chunk) in after.messages.chunks() {
+        if !every && before.messages.chunks().get(k).is_some_and(|old| Arc::ptr_eq(old, chunk)) {
+            continue;
+        }
+        for (id, m) in chunk.iter().filter(|(_, m)| placed(m, into)) {
+            let stayed = before.messages.get(id).is_some_and(|old| {
+                // (An agent's, and unmarked now: put in its place by a file, say.)
+                placed(old, was) && (m.by_agent || !old.by_agent) && same_recipients(old, m)
+            });
+            if !stayed {
+                found.push(*id);
+            }
+        }
+    }
+    found
 }
 
 /// How much of the topmost `Authentication-Results` header a fingerprint reads: the rules read

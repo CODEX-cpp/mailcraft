@@ -117,7 +117,7 @@ pub fn object(id: &str) -> Option<Object> {
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
-        // (A new contact or a change put in a contacts folder other people read.)
+        // (A new contact or a change put in a contacts folder other people read, or that a server keeps.)
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
@@ -248,6 +248,9 @@ pub struct Shown {
     /// alone.
     composing: u64,
     keys: RandomState,
+    /// The messages a Move puts into a server's Sent Items, each with whom it is addressed to, as
+    /// the question said ([`super::kept::into_sent`]).
+    into_sent: Vec<(Id, Vec<String>)>,
     /// A folder emptied or deleted, and the messages and folders that go with it.
     held: Option<Held>,
     /// Everybody a calendar command writes to, in full, as the question names them.
@@ -404,6 +407,7 @@ impl Shown {
             view: s.view.clone(),
             accounts: s.mailbox.accounts.iter().map(|a| a.id).collect(),
             composing: digest(&keys, s.all_composing()),
+            into_sent: super::kept::into_sent(s, id, params),
             keys,
             held,
             people: people(s, id, object, params),
@@ -471,6 +475,11 @@ impl Shown {
         // The messages of a Delete or a Move are named (`NEEDS_IDS`) and counted where they are by
         // the window, which takes on the yes those of them still there (#503).
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
+            return changed();
+        }
+        // (A Move isn't described again, below: what it puts into a server's Sent Items is held to
+        // the addresses shown: an agent may write to a draft meanwhile.)
+        if super::kept::into_sent(s, id, params).iter().any(|now| !self.into_sent.contains(now)) {
             return changed();
         }
         if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {

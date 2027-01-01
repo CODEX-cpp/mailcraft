@@ -2685,7 +2685,7 @@ impl Session {
     /// what a window would lose) is worked out of the mailbox it will run on, whether a frame
     /// has settled the zone yet or not. Borrowed when the zone is settled, which is nearly
     /// always; else a copy by the new zone's clock (O(n)).
-    fn as_run_finds(&self) -> Cow<'_, Mailbox> {
+    pub(crate) fn as_run_finds(&self) -> Cow<'_, Mailbox> {
         match self.zone_due() {
             None => Cow::Borrowed(&self.mailbox),
             Some(zone) => {
@@ -6370,6 +6370,11 @@ impl Session {
         if onto() {
             return Some(Class::Send);
         }
+        // Mail it puts into Sent Items on a server, and contacts it puts back there:
+        // an agent's move there, or its change of them, asks.
+        if !self.undo_reaches_servers(redo).is_empty() {
+            return Some(Class::Send);
+        }
         // A category kept on this computer alone that the step has go to Outlook (#661), as Add
         // to Outlook asks.
         if !self.undo_sends_categories(redo).is_empty() {
@@ -6614,7 +6619,20 @@ impl Session {
     /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
     /// delete (#566).
     pub fn undo_sends(&self, redo: bool) -> bool {
-        self.undo_sends_items(redo) || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
+        self.undo_sends_items(redo)
+            || !self.undo_places(redo).is_empty()
+            || !self.undo_rules_onto_server(redo).is_empty()
+            || !self.undo_reaches_servers(redo).is_empty()
+    }
+
+    /// What undoing the last step (or redoing, `redo`) puts into the Sent Items or the contacts an
+    /// account's server keeps ([`crate::agent::kept`]), worked out as the undo itself does it, on
+    /// a copy.
+    pub(crate) fn undo_reaches_servers(&self, redo: bool) -> crate::agent::kept::Reached {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Default::default() };
+        let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &self.mailbox, self.interface_language);
+        crate::cmd::contacts_remote::after_undo(&mut back, &self.mailbox, &step.touched);
+        crate::agent::kept::reached(&self.mailbox, &back)
     }
 
     /// Whether undoing the last step (or redoing, `redo`) needs Delete: it takes away contacts and
@@ -7042,6 +7060,11 @@ impl Session {
             (Ok(_), Some(allow)) if let Some(c) = crate::agent::overstep(&before.mailbox, &self.mailbox, allow) => {
                 Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed")))
             }
+            // Or put mail among an account's sent mail on its server, or changed its contacts there.
+            (Ok(_), Some(allow)) if let Some(c) = crate::agent::kept::overstep(id, &before.mailbox, &self.mailbox, allow) => {
+                let what = "change the sent mail or the contacts an account's server keeps, and so the owner's other devices; nothing was changed";
+                Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, what)))
+            }
             // A change to a contact on a contacts server that couldn't be sent is not made (#209).
             (Ok(_), _) if history && let Err(refused) = crate::cmd::dav_contacts_up::check(self, &before.mailbox) => Err(refused),
             (r, _) => r,
@@ -7054,6 +7077,9 @@ impl Session {
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.
         if result.is_ok() && self.agent.is_some() {
             crate::agent::mark_agent_contacts(&before.mailbox, &mut self.mailbox);
+            // Nor are whom mail an agent put into Sent Items or the Outbox went to known to the
+            // sender and send warnings.
+            crate::sender_warnings::mark_agent_mail(&before.mailbox, &mut self.mailbox);
         }
         self.settle_steps_aside(steps_outer, result.is_ok());
         match &result {

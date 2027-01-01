@@ -2219,8 +2219,8 @@ msgstr "Naslov brez domene."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Ta stik je ustvaril ali mu dodal naslov agent. Dokler ga ne uredite, njegovi naslovi ne prinašajo slik v pošti od vaših stikov."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Ta stik je ustvaril agent ali pa je spremenil njegovo ime ali naslove. Dokler ga ne uredite, njegovi naslovi ne prinašajo slik v pošti od vaših stikov."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

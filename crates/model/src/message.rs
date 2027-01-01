@@ -416,6 +416,24 @@ pub struct Message {
     /// mail that comes in.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub always_cc: Vec<crate::Address>,
+    /// An agent's command put it into Sent Items or an Outbox (moved, copied, imported, opened
+    /// with a mailbox file), or changed whom it went to there: it is not mail the owner sent, so
+    /// its recipients are not among the people the owner wrote to, for the sender and send
+    /// warnings and for the suggestions as an address is typed. Set by the engine after an
+    /// agent's command and kept after that, until the owner moves the message themselves (a copy
+    /// they make is without it): that says it is where they want it, as their edit of a contact
+    /// confirms one an agent made. Nothing else clears it: not reading, flagging or filing by a
+    /// rule. Mail the owner sends, or a server brings into Sent Items, never has it, which is why
+    /// an agent asks before it puts mail into Sent Items on a server.
+    #[serde(skip_serializing_if = "is_false")]
+    pub by_agent: bool,
+    /// The owner's own sent mail that an agent's command took out of Sent Items or the Outbox
+    /// (archived, deleted, moved, snoozed): its recipients are still people the owner wrote to,
+    /// so an agent can't make them strangers and quiet the warning about an address that looks
+    /// like theirs. Set and cleared by the engine alone, as [`Message::by_agent`] is; the owner's
+    /// own move clears it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_by_owner: bool,
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.

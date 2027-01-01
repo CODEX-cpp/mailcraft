@@ -2213,8 +2213,8 @@ msgstr "O adresă fără domeniu."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Un agent a creat acest contact sau i-a adăugat o adresă. Până când editați contactul, imaginile din mesajele de la adresele lui nu se descarcă automat."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Un agent a creat acest contact sau i-a modificat numele ori adresele. Până când editați contactul, imaginile din mesajele de la adresele lui nu se descarcă automat."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

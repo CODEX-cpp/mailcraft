@@ -2212,8 +2212,8 @@ msgstr "Tartomány nélküli cím."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Ezt a névjegyet egy ügynök hozta létre vagy adott hozzá címet. Amíg nem szerkeszti a névjegyet, a címeiről érkező levelek képei nem töltődnek le automatikusan."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Ezt a névjegyet egy ügynök hozta létre, vagy megváltoztatta a nevét vagy a címeit. Amíg nem szerkeszti a névjegyet, a címeiről érkező levelek képei nem töltődnek le automatikusan."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

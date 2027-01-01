@@ -436,15 +436,17 @@ pub(super) fn rule_delete_said(s: &Session, a: &Action, from: Option<Id>) -> Opt
 /// worked out on a copy by the merge the undo itself makes.
 pub(crate) fn undo_puts(s: &Session, redo: bool) -> bool {
     let Some(step) = (if redo { s.redo.last() } else { s.history.last() }) else { return false };
-    let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &s.mailbox, s.interface_language);
-    puts(&s.mailbox, &back)
+    let now = s.as_run_finds();
+    let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &now, s.interface_language);
+    puts(&now, &back)
 }
 
 /// [`undo_puts`], as the undo's question says it.
 pub(super) fn undo_said(s: &Session, redo: bool) -> Option<String> {
     let step = (if redo { s.redo.last() } else { s.history.last() })?;
-    let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &s.mailbox, s.interface_language);
-    let (now, mut does) = (&s.mailbox, Vec::new());
+    let ahead = s.as_run_finds();
+    let (now, mut does): (&Mailbox, _) = (&ahead, Vec::new());
+    let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, s.interface_language);
     let folder = files_into(now, &back).or_else(|| folders_into(now, &back));
     if let Some(folder) = folder {
         let account = back.folder(folder).map_or(0, |f| f.account);

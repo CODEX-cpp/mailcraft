@@ -2638,8 +2638,13 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let mut hits: Vec<Value> = Vec::new();
                 let mut addresses: Vec<Address> = Vec::new();
+                // One that is somebody's by an agent's word alone is asked about, never put in: the
+                // owner sees the address first.
+                let mut agents = false;
                 for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
-                    if let Some(address) = k.address().filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
+                    let owners = k.owners_address();
+                    agents |= owners.is_none() && k.address().is_some();
+                    if let Some(address) = owners.or_else(|| k.address()).filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
                         hits.push(choice(&address, "contacts", &k.company, &k.department, &k.title, None));
                         addresses.push(address);
                     }
@@ -2651,7 +2656,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                         addresses.push(address);
                     }
                 }
-                let incomplete = more.contains(&key);
+                let incomplete = more.contains(&key) || agents;
                 match addresses.as_slice() {
                     [one] if !incomplete => one.full(),
                     _ => {
@@ -3702,19 +3707,21 @@ fn seed_candidates(s: &Session, typed: &Typed) -> (HashMap<String, ContactFact>,
     let mut account_names: HashMap<String, String> = HashMap::new();
     let mut people: HashMap<String, Candidate> = HashMap::new();
     for c in contacts {
-        let name = c.name();
-        for e in &c.emails {
-            let email = e.value.trim();
+        // Of a contact an agent made or changed, what the owner had given it, under the name it had
+        // then: an address an agent gave Jane isn't offered as Jane's.
+        let offered: Vec<(String, String)> =
+            if c.by_agent { c.known_addresses() } else { c.emails.iter().map(|e| (e.value.trim().to_string(), c.name())).collect() };
+        for (email, name) in &offered {
             if !is_valid_email(email) {
                 continue;
             }
-            let fits = typed.fits(&name, email);
+            let fits = typed.fits(name, email);
             let key = email.to_lowercase();
             if let Some(fact) = facts.get_mut(&key) {
                 fact.favorite |= c.favorite;
                 fact.fits |= fits;
                 if fact.name.is_empty() && !name.is_empty() {
-                    fact.name.clone_from(&name);
+                    fact.name.clone_from(name);
                 }
             } else if facts.len() < MAX_SUGGEST_TRACKED {
                 facts.insert(key.clone(), ContactFact { name: name.clone(), favorite: c.favorite, fits });
@@ -4044,11 +4051,15 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
     let mut reports = super::undeliverable::Reports::default();
     let mut tallies: HashMap<String, Tally> = HashMap::new();
     for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
+        if !m.sent_by_owner && (m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder)) {
             continue;
         }
-        if !outgoing.contains(&m.folder) {
-            reports.note(m, at);
+        // Mail an agent put among the sent isn't the owner's sending: it counts as mail seen. The
+        // owner's that an agent took out of there still is.
+        if !m.sent_by_owner && (!outgoing.contains(&m.folder) || m.by_agent) {
+            if !outgoing.contains(&m.folder) {
+                reports.note(m, at);
+            }
             for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
                 tally(&mut tallies, &mut counts.seen_full, a, m.date);
             }

@@ -2214,8 +2214,8 @@ msgstr "Etki alanı olmayan bir adres."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Bu kişiyi bir aracı oluşturdu veya adres ekledi. Siz düzenleyene kadar adresleri, kişilerinizden gelen postalarda resimleri indirmez."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Bu kişiyi bir aracı oluşturdu veya adını ya da adreslerini değiştirdi. Siz düzenleyene kadar adresleri, kişilerinizden gelen postalarda resimleri indirmez."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

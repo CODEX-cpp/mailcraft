@@ -1005,6 +1005,7 @@ fn move_to(s: &mut Session, v: &Value) -> CmdResult {
             crossed.push(id);
         }
     }
+    owners_word(s, &moved)?;
     let waiting = waiting_for_microsoft(s);
     let into_microsoft = crossed.iter().filter(|id| waiting.contains(id)).count();
     select_after_removal(s, &before, &moved);
@@ -1021,9 +1022,26 @@ fn copy_to(s: &mut Session, v: &Value) -> CmdResult {
     for id in &ids {
         copies.push(s.mailbox.copy_message_marked(*id, folder, u64::try_from(s.now()).unwrap_or_default())?);
     }
+    owners_word(s, &copies)?;
     let waiting = waiting_for_microsoft(s);
     let into_microsoft = copies.iter().filter(|c| waiting.contains(c)).count();
     Ok(json!({"copies": copies, "folder": folder, "intoMicrosoft": into_microsoft}))
+}
+
+/// The owner moved or copied these themselves: mail an agent had put among the sent
+/// ([`mailcraft_model::Message::by_agent`]) is where the owner wants it now, as their edit of a
+/// contact confirms it. (What an agent moves is marked once its command is done.)
+fn owners_word(s: &mut Session, ids: &[Id]) -> Result<(), crate::CmdError> {
+    if s.agent.is_some() {
+        return Ok(());
+    }
+    for id in ids {
+        if s.mailbox.message(*id).is_some_and(|m| m.by_agent || m.sent_by_owner) {
+            let m = s.mailbox.message_mut(*id)?;
+            (m.by_agent, m.sent_by_owner) = (false, false);
+        }
+    }
+    Ok(())
 }
 
 /// The messages that wait to be made on a Microsoft server, put into its account from elsewhere:

@@ -2215,8 +2215,8 @@ msgstr "Adres bez domeny."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "Agent utworzył ten kontakt lub dodał do niego adres. Dopóki nie edytujesz kontaktu, obrazy w wiadomościach z jego adresów nie będą pobierane automatycznie."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "Agent utworzył ten kontakt lub zmienił jego nazwę albo adresy. Dopóki nie edytujesz kontaktu, obrazy w wiadomościach z jego adresów nie będą pobierane automatycznie."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs

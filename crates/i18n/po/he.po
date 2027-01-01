@@ -2210,8 +2210,8 @@ msgstr "כתובת ללא דומיין."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "סוכן יצר את איש הקשר הזה או נתן לו כתובת. עד לעריכתו, הכתובות שלו אינן מורידות תמונות בדואר מאנשי הקשר."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "סוכן יצר את איש הקשר הזה או שינה את שמו או את כתובותיו. עד לעריכתו, הכתובות שלו אינן מורידות תמונות בדואר מאנשי הקשר."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
