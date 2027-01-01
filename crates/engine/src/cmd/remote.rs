@@ -1606,6 +1606,19 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
     Dropped { account: change.account, kind: change.kind, reason, message }
 }
 
+/// The owner won't have `change`, which came with a mailbox file, sent: the event is as its server
+/// has it again, and one no server has stays on this computer ([`super::from_file`]).
+pub(super) fn discard(mailbox: &mut Mailbox, change: &EventChange) {
+    let _ = give_up(mailbox, change, NOT_SAID);
+    // (Read again only if its server says it changed: what is known of it comes back now.)
+    if change.kind == EventChangeKind::Delete
+        && let Some(base) = change.base.as_deref()
+        && !mailbox.events.values().any(|e| e.origin.account == change.account && e.origin.id == base.origin.id)
+    {
+        let _ = mailbox.add_event(base.clone());
+    }
+}
+
 /// Give up the waiting changes that can't be sent any more ([`tidy_changes`]), outside of an
 /// answer or a download: before a host is told what to send. What was given up, for the host to
 /// tell the owner and to log.
@@ -3799,6 +3812,10 @@ fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, ha
                 base: Some(Box::new(base)),
                 ..Default::default()
             });
+            // (Given before the owner had this mailbox: theirs to see first, as what waited in it.)
+            if mailbox.came_with_file(fresh.id) {
+                mailbox.from_file.events.insert(fresh.id);
+            }
             merged.settled = true;
         }
     }

@@ -7,8 +7,10 @@ use std::path::Path;
 
 use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFolder};
 use mailcraft_model::remote::{EventChange, EventChangeKind};
+use mailcraft_model::sync::{FolderDelta, RemoteFlags, ServerDraft, ServerMessage};
 use mailcraft_model::{
-    Account, AccountKind, Address, Attendee, Calendar, Contact, Event, FolderKind, Id, Keep, Mailbox, Origin, Rule, RuleGone, Task, TaskGone,
+    Account, AccountKind, Address, Attendee, Calendar, Contact, Event, FlagStatus, FolderKind, Id, Keep, Mailbox, Message, Origin, Pending, Queued,
+    Rule, RuleGone, ServerFolder, Task, TaskGone,
 };
 use serde_json::json;
 
@@ -16,6 +18,301 @@ use crate::Session;
 use crate::cmd::{contacts_remote, remote, rules_remote, tasks_remote};
 
 const NOW: i64 = 1_790_000_000;
+
+/// An account of `kind` whose folders its server has, with one message in the Inbox that its server
+/// knows too, as it is here.
+fn in_step(kind: AccountKind) -> (Session, Id, Id) {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let add = match kind {
+        AccountKind::Microsoft => json!({"email": "ada@example.org", "kind": "microsoft"}),
+        AccountKind::Exchange => json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://ex.example.org/EWS/Exchange.asmx"}}),
+        AccountKind::Jmap => json!({"email": "ada@example.org", "kind": "jmap", "jmap": {"session": "https://jmap.example.org/session"}}),
+        _ => json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}),
+    };
+    let account = s.run("account.add", &add).unwrap()["id"].as_u64().unwrap();
+    if kind == AccountKind::Microsoft {
+        let work = mailcraft_model::OAuth { directory: mailcraft_model::Directory::Organisation, ..Default::default() };
+        s.mailbox.account_mut(account).unwrap().oauth = Some(work);
+    }
+    let imap = kind == AccountKind::Imap;
+    for f in s.mailbox.folders.iter_mut().filter(|f| f.account == account && f.kind != FolderKind::Outbox) {
+        if imap {
+            (f.remote, f.uid_validity) = (f.name.clone(), 7);
+        } else {
+            f.server = Some(ServerFolder {
+                id: format!("f-{}", f.name.replace(' ', "-")),
+                name: f.name.clone(),
+                well_known: f.kind != FolderKind::Custom,
+                ..Default::default()
+            });
+        }
+    }
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let id = s.mailbox.add_message(Message { folder: inbox, account, subject: "Letter".into(), date: NOW, ..Default::default() }).unwrap();
+    let there = s.mailbox.folder(inbox).unwrap().server.as_ref().map(|f| f.id.clone()).unwrap_or_default();
+    let m = s.mailbox.message_mut(id).unwrap();
+    if imap {
+        m.uid = 5;
+        m.synced = Some(RemoteFlags { uid: 5, ..Default::default() });
+    } else {
+        m.server = Some(ServerMessage { id: "m-1".into(), folder: there, read: Some(false), ..Default::default() });
+    }
+    (s, account, id)
+}
+
+/// How many changes of its mail, categories and reminders the next runs of `account` would take to
+/// its server, or make by themselves.
+fn mail_going(s: &Session, account: Id) -> usize {
+    use crate::cmd::{account::sync_request, calendar_reminders, categories_remote, ews_mail, graph_mail, jmap_mail};
+    let here = calendar_reminders::upload(s, account).len()
+        + categories_remote::category_upload(s, account).map_or(0, |up| up.changes.len())
+        + s.mailbox.due_snoozes(NOW + 1).len()
+        + s.mailbox.clone().settle_follow_ups(NOW + 1).raised.len();
+    here + match s.mailbox.account(account).unwrap().kind {
+        AccountKind::Imap => {
+            let r = sync_request(s, account).unwrap();
+            r.ops.len() + r.places.len() + r.gmail_moves.len()
+        }
+        AccountKind::Microsoft => {
+            let r = graph_mail::graph_mail_request(s, account).unwrap();
+            r.changes.len() + r.messages.len() + r.drafts.len() + r.clear_copies.len() + r.places.len()
+        }
+        AccountKind::Exchange => {
+            let r = ews_mail::ews_mail_request(s, account, false).unwrap();
+            r.changes.len() + r.messages.len() + r.drafts.len() + r.clear_copies.len() + r.places.len()
+        }
+        AccountKind::Jmap => jmap_mail::jmap_mail_request(s, account, false).unwrap().changes.len(),
+        _ => 0,
+    }
+}
+
+/// A way a mailbox file can have a run change the owner's mail or its server: what it writes into a
+/// mailbox that is in step.
+type Writes = fn(&mut Mailbox, Id, Id);
+
+/// Each of them, and the kinds of account whose runs it is for.
+fn ways_to_change() -> Vec<(&'static str, &'static [AccountKind], Writes)> {
+    use AccountKind::{Exchange, Imap, Jmap, Microsoft};
+    const ALL: &[AccountKind] = &[Imap, Microsoft, Exchange, Jmap];
+    const BY_ID: &[AccountKind] = &[Microsoft, Exchange, Jmap];
+    const FOLDERS: &[AccountKind] = &[Microsoft, Exchange];
+    vec![
+        ("read", ALL, |mb, _, id| mb.message_mut(id).unwrap().read = true),
+        ("flag", ALL, |mb, _, id| mb.message_mut(id).unwrap().flag = FlagStatus::Flagged),
+        ("answered", &[Imap, Jmap], |mb, _, id| mb.message_mut(id).unwrap().answered = true),
+        ("categories", &[Microsoft, Exchange], |mb, _, id| mb.message_mut(id).unwrap().categories = vec!["Red".into()]),
+        ("importance", &[Microsoft, Exchange], |mb, _, id| mb.message_mut(id).unwrap().importance = mailcraft_model::Importance::High),
+        ("moved by where it lies", BY_ID, |mb, a, id| {
+            let to = mb.folder_of_kind(a, FolderKind::Deleted).unwrap();
+            mb.message_mut(id).unwrap().folder = to;
+        }),
+        ("moved by a note", &[Imap], |mb, a, id| {
+            let (from, to) = (mb.folder_of_kind(a, FolderKind::Inbox).unwrap(), mb.folder_of_kind(a, FolderKind::Deleted).unwrap());
+            let from = mb.folder(from).unwrap().remote.clone();
+            let m = mb.message_mut(id).unwrap();
+            let synced = m.synced.take();
+            (m.folder, m.uid) = (to, 0);
+            mb.pending.push(Pending::Move { account: a, message: id, from, uid: 5, synced, to });
+        }),
+        ("deleted", &[Imap], |mb, a, id| {
+            let from = mb.folder(mb.message(id).unwrap().folder).unwrap().remote.clone();
+            mb.forget_message(id).unwrap();
+            mb.pending.push(Pending::Delete { account: a, from, uid: 5, message_id: String::new(), seen: None, original: false });
+        }),
+        ("deleted by id", BY_ID, |mb, a, id| {
+            mb.forget_message(id).unwrap();
+            mb.queued.push(Queued::DeleteMessage { account: a, id: "m-1".into(), kept: None });
+        }),
+        ("copied", FOLDERS, |mb, a, id| {
+            let copy = Message { id: 0, server: None, ..mb.message(id).unwrap().clone() };
+            let copy = mb.add_message(copy).unwrap();
+            mb.queued.push(Queued::CopyMessage { account: a, id: "m-1".into(), to: "f-Inbox".into(), copy, marker: "mc-1".into() });
+        }),
+        ("folder deleted", FOLDERS, |mb, a, _| mb.queued.push(Queued::DeleteFolder { account: a, id: "f-gone".into(), shown: Default::default() })),
+        ("folder made", FOLDERS, |mb, a, _| {
+            mb.add_folder(a, None, "Theirs").unwrap();
+        }),
+        ("folder renamed", FOLDERS, |mb, a, _| {
+            let id = mb.add_folder(a, None, "Theirs").unwrap();
+            mb.folder_mut(id).unwrap().server = Some(ServerFolder { id: "f-x".into(), name: "Owner's".into(), ..Default::default() });
+        }),
+        ("draft", FOLDERS, |mb, a, _| {
+            let folder = mb.folder_of_kind(a, FolderKind::Drafts).unwrap();
+            let server_draft = Some(ServerDraft { marker: "mc-2".into(), pending: true, ..Default::default() });
+            mb.add_message(Message { folder, account: a, draft: true, subject: "Theirs".into(), server_draft, ..Default::default() }).unwrap();
+        }),
+        ("category deleted", &[Microsoft], |mb, a, _| {
+            let red = mailcraft_model::Category { name: "Red".into(), color: mailcraft_model::GREY_CATEGORY };
+            mb.account_categories.insert(a, Vec::new());
+            mb.synced_categories.insert(a, vec![red]);
+            mb.server_categories.insert(a, vec!["Red".into()]);
+            mb.category_writes.insert(a);
+        }),
+        ("reminder dismissed", &[Microsoft], |mb, a, _| {
+            mb.reminder_actions.push(mailcraft_model::remote_reminders::ReminderAction {
+                account: a,
+                remote: "e1".into(),
+                start: NOW + 60,
+                ..Default::default()
+            });
+        }),
+        ("reminder that flags", ALL, |mb, a, id| {
+            let sent = mb.folder_of_kind(a, FolderKind::Sent).unwrap();
+            let there = mb.folder(sent).unwrap().server.as_ref().map(|f| f.id.clone()).unwrap_or_default();
+            let m = mb.message_mut(id).unwrap();
+            (m.folder, m.to) = (sent, vec![Address::new("", "bo@example.org")]);
+            if let Some(server) = m.server.as_mut() {
+                server.folder = there;
+            }
+            m.follow_up = Some(mailcraft_model::FollowUp { at: NOW, if_no_reply: true, ..Default::default() });
+        }),
+        ("snoozed", &[Imap, Microsoft, Exchange], |mb, a, id| {
+            let (from, snoozed) = (mb.message(id).unwrap().folder, mb.add_folder(a, None, "Snoozed").unwrap());
+            mb.folder_mut(snoozed).unwrap().awaiting_listing = true;
+            mb.account_mut(a).unwrap().snoozed_folder = Some(snoozed);
+            let m = mb.message_mut(id).unwrap();
+            // (It lies there on the server too: nothing but its return waits.)
+            (m.folder, m.uid, m.synced, m.server) = (snoozed, 0, None, None);
+            m.snooze = Some(mailcraft_model::Snooze { until: NOW, from, ..Default::default() });
+        }),
+    ]
+}
+
+/// Whatever a mailbox file says of its mail that would change a server's, or the owner's mail by
+/// itself, waits until the owner has seen it, for each kind of account; then all of it goes, or
+/// none of it ever does.
+#[test]
+fn every_change_of_a_files_mail_waits_for_the_owner() {
+    for (way, kinds, write) in ways_to_change() {
+        for kind in kinds {
+            let (mut s, account, id) = in_step(*kind);
+            assert_eq!((mail_going(&s, account), s.mailbox.count_changes_from_file()), (0, 0), "{way}, {kind:?}: in step at first");
+            write(&mut s.mailbox, account, id);
+            let all = mail_going(&s, account);
+            assert!(all > 0, "{way}, {kind:?}: a run would take it");
+            s.mailbox.hold_changes_from_file(true);
+            assert_eq!(mail_going(&s, account), 0, "{way}, {kind:?}: held");
+            let listed = s.mailbox.held_from_file();
+            assert!(!listed.is_empty(), "{way}, {kind:?}: the owner is shown it");
+            // Kept in the file, and over every other way a change is counted.
+            let again: Mailbox = serde_json::from_str(&serde_json::to_string(&s.mailbox).unwrap()).unwrap();
+            assert!(again.from_file.mail, "{way}, {kind:?}");
+            // The owner's no: nothing of it goes, now or later, and nothing waits any more.
+            let mut no = Session::at(s.mailbox.clone(), NOW, 0);
+            let answer = no.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+            assert_eq!(answer["discarded"].as_u64(), Some(listed.len() as u64), "{way}, {kind:?}");
+            assert_eq!((mail_going(&no, account), no.mailbox.held_from_file().len()), (0, 0), "{way}, {kind:?}: discarded");
+            assert_eq!(no.mailbox.count_changes_from_file(), 0, "{way}, {kind:?}: nor found anew at the next opening");
+            assert!(!no.can_undo(), "{way}, {kind:?}");
+            // The owner's yes.
+            s.run("sync.sendHeldChanges", &json!({})).unwrap();
+            assert_eq!(mail_going(&s, account), all, "{way}, {kind:?}: sent after the yes");
+        }
+    }
+}
+
+/// What was added since the question was shown isn't in the owner's yes.
+#[test]
+fn a_yes_is_to_what_was_shown() {
+    let (mut s, account, id) = in_step(AccountKind::Microsoft);
+    s.mailbox.message_mut(id).unwrap().read = true;
+    s.mailbox.hold_changes_from_file(true);
+    let seen = crate::cmd::from_file::shown_as(&s);
+    s.mailbox.queued.push(Queued::DeleteMessage { account, id: "m-2".into(), kept: None });
+    assert!(s.run("sync.sendHeldChanges", &json!({"seen": seen})).is_err());
+    assert_eq!(mail_going(&s, account), 0);
+    let seen = crate::cmd::from_file::shown_as(&s);
+    s.run("sync.sendHeldChanges", &json!({"seen": seen})).unwrap();
+    assert_eq!(mail_going(&s, account), 2);
+}
+
+/// The changes to events, contacts, to-dos and rules go unsent when the owner says so: each is as
+/// its server has it again, and what no server has stays here.
+#[test]
+fn discarded_changes_put_back_what_the_servers_have() {
+    let (mut s, account) = file();
+    assert_eq!(s.mailbox.hold_changes_from_file(true), 9);
+    s.run("sync.sendHeldChanges", &json!({"discard": true})).unwrap();
+    assert_eq!(going(&s, account), [0; 4]);
+    assert_eq!(s.mailbox.count_changes_from_file(), 0);
+    let mb = &s.mailbox;
+    let mut events: Vec<&str> = mb.events.values().map(|e| e.title.as_str()).collect();
+    events.sort_unstable();
+    assert_eq!(events, ["Before", "Deleted", "New"]);
+    assert!(mb.contacts.values().any(|c| c.display_name == "Cy"), "a new contact stays on this computer");
+    let mut tasks: Vec<&str> = mb.tasks.values().map(|t| t.title.as_str()).collect();
+    tasks.sort_unstable();
+    assert_eq!(tasks, ["Before", "New to-do"]);
+    assert!(mb.rules.iter().all(|r| r.name != "New rule" || !r.enabled), "a rule that was to go to the server does nothing here instead");
+}
+
+/// The rules and the Blocked Senders of a file leave arriving mail alone until the owner turns them
+/// on, whatever asks for them; Run Rules Now is the owner's own word.
+#[test]
+fn a_files_rules_leave_arriving_mail_alone() {
+    let world = || {
+        let (mut s, account, id) = in_step(AccountKind::Imap);
+        let to = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let rule = s.mailbox.alloc_id();
+        s.mailbox.rules.push(Rule {
+            id: rule,
+            name: "Hide".into(),
+            account,
+            enabled: true,
+            conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["Letter".into()])],
+            actions: vec![mailcraft_model::Action::MoveTo(to)],
+            ..Default::default()
+        });
+        s.mailbox.message_mut(id).unwrap().from = Address::new("", "bo@example.org");
+        s.mailbox.junk.blocked.push("bo@example.org".into());
+        (s, id)
+    };
+    let clock = |s: &Session| s.rule_clock();
+    let (mut s, id) = world();
+    assert!(s.mailbox.sorts_mail());
+    s.mailbox.hold_changes_from_file(true);
+    assert!(s.mailbox.from_file.rules_off);
+    assert!(s.mailbox.run_rules_due(id, &clock(&s)).is_empty());
+    assert!(!s.mailbox.sort_junk(id));
+    // (A yes to what waits for the servers is none to them.)
+    s.mailbox.send_changes_from_file();
+    assert!(s.mailbox.from_file.rules_off);
+    s.run("sync.useFileRules", &json!({})).unwrap();
+    assert!(!s.mailbox.from_file.rules_off && !s.can_undo());
+    assert!(s.run("sync.useFileRules", &json!({})).is_err(), "they are on");
+    for id in ["sync.sendHeldChanges", "sync.useFileRules"] {
+        assert_eq!(crate::agent::access(id), Some(crate::agent::Access::Never), "{id}");
+    }
+}
+
+/// An Outbox follows no folder of a server: what a file says so of is not downloaded into, and
+/// what lies there from a server isn't sent.
+#[test]
+fn an_outbox_is_never_a_servers_folder() {
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let queued = |uid| Message { folder: outbox, account, uid, subject: format!("uid {uid}"), ..Default::default() };
+    for uid in [0, 9] {
+        s.mailbox.add_message(queued(uid)).unwrap();
+    }
+    let f = s.mailbox.folder_mut(outbox).unwrap();
+    (f.remote, f.uid_validity) = ("INBOX".into(), 7);
+    // As it is run without being read from a file: neither asked for, nor sent, nor taken in.
+    let request = crate::cmd::account::sync_request(&s, account).unwrap();
+    assert!(request.folders.iter().all(|f| f.id != outbox));
+    assert_eq!(request.outbox.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), ["uid 0"]);
+    let delta = FolderDelta { id: Some(outbox), remote: "INBOX".into(), uid_validity: 7, ..Default::default() };
+    let arrived = Message { uid: 10, subject: "Owner's".into(), ..Default::default() };
+    let result = mailcraft_model::sync::SyncResult { account, folders: vec![FolderDelta { new: vec![arrived], ..delta }], ..Default::default() };
+    s.run("sync.apply", &json!({"result": result})).unwrap();
+    assert_eq!(s.mailbox.messages_in(outbox).count(), 2, "nothing came into it");
+    // Read from a file: it is the queue it is, and what a server had put there is held, not lost.
+    s.mailbox.repair();
+    let f = s.mailbox.folder(outbox).unwrap();
+    assert_eq!((f.remote.as_str(), f.uid_validity), ("", 0));
+    let held: Vec<(String, bool)> = s.mailbox.messages_in(outbox).map(|m| (m.subject.clone(), !m.held.is_empty())).collect();
+    assert!(held.contains(&("uid 9".into(), true)) && held.contains(&("uid 0".into(), false)), "{held:?}");
+}
 
 /// A mailbox file of a Microsoft account with changes of every kind waiting for its server.
 fn file() -> (Session, Id) {
@@ -96,7 +393,7 @@ fn every_change_of_a_file_waits_for_the_owner_and_then_goes() {
     assert_eq!(all, [3, 1, 3, 2]);
     let invites = |s: &Session| remote::event_upload(s, account).unwrap().ops.iter().any(|op| op.send && op.mails_others());
     assert!(invites(&s), "the file's new meeting would write to the people invited");
-    assert_eq!(s.mailbox.hold_changes_from_file(), 9);
+    assert_eq!(s.mailbox.hold_changes_from_file(true), 9);
     assert_eq!(going(&s, account), [0; 4]);
     // Signing in anew, or trying again, is no yes to them.
     remote::retry_event_changes(&mut s, account);
@@ -119,7 +416,7 @@ fn a_deletion_that_finds_its_rule_later_is_held() {
     let mut made = s.mailbox.rules.pop().unwrap();
     made.unanswered = true;
     s.mailbox.rule_gone = vec![RuleGone { account, made: Some(Box::new(made)), ..Default::default() }];
-    s.mailbox.hold_changes_from_file();
+    s.mailbox.hold_changes_from_file(true);
     let theirs = mailcraft_model::remote_rules::RemoteRule {
         id: "owners".into(),
         name: "New rule".into(),
@@ -162,9 +459,27 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
         "RuleOp {",
         "outbox.extend(",
     ];
+    // What tells a server of changes to mail, or changes mail by itself: all of it behind
+    // `FromFile::mail`, with a row in `ways_to_change`. By the files that name it alone.
+    const OF_MAIL: [&str; 9] =
+        ["RemoteOp::", "ImapPlace {", "GmailMove {", "FolderChange::", "MessageChange::", "JmapChange::", "DraftUp {", "PlaceUp::", "due_snoozes("];
+    let of_mail = [
+        "cmd/account.rs",
+        "cmd/device_limits.rs",
+        "cmd/ews_mail.rs",
+        "cmd/ews_up.rs",
+        "cmd/graph_drafts.rs",
+        "cmd/graph_mail.rs",
+        "cmd/graph_send.rs",
+        "cmd/graph_up.rs",
+        "cmd/jmap_mail.rs",
+        "cmd/jmap_up.rs",
+        "cmd/snooze.rs",
+    ];
     let known = [
         ("cmd/account.rs", "outbox.push(", 1),
         ("cmd/contacts_remote.rs", "ContactOp {", 1),
+        ("cmd/dav_answers.rs", "DavUpdate {", 1),
         ("cmd/dav_contacts_up.rs", "ContactOp {", 1),
         ("cmd/dav_contacts_up.rs", "DavWrite {", 1),
         ("cmd/dav_sync.rs", "DavCreate {", 1),
@@ -176,7 +491,7 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
         ("cmd/tasks_remote.rs", "TaskOp {", 3),
     ];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let (mut found, mut dirs) = (Vec::new(), vec![src.clone()]);
+    let (mut found, mut dirs, mut mail) = (Vec::new(), vec![src.clone()], Vec::new());
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
@@ -186,6 +501,9 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
             } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
                 let file = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+                if OF_MAIL.iter().any(|made| text.contains(made)) {
+                    mail.push(file.clone());
+                }
                 for made in MADE {
                     let n = text.lines().filter(|l| l.contains(made) && !l.contains("->")).count();
                     if n > 0 {
@@ -195,6 +513,8 @@ fn every_place_that_hands_changes_to_a_host_is_known_here() {
             }
         }
     }
+    mail.sort();
+    assert_eq!(mail, of_mail);
     found.sort();
     assert_eq!(found, known.map(|(file, made, n)| (file.to_string(), made, n)));
 }

@@ -60,7 +60,8 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
     let by_smtp = mb.account(account).is_some_and(sends_by_smtp);
     // (Not what waits for its Send time: due is judged here, at each run, #950.)
     let now = s.now();
-    let mut waiting: Vec<_> = mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
+    let mut waiting: Vec<_> =
+        mb.messages_in(outbox).filter(|m| m.held.is_empty() && m.uid == 0 && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
     waiting.sort_unstable();
     waiting
         .into_iter()
@@ -869,6 +870,7 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     });
     // (Read just now: Sent Items keeps it as it went, not as what it said meanwhile.)
     s.text_is_back(id);
+    let now = s.now();
     let m = s.mailbox.message_mut(id)?;
     // The hold is gone, and the fact that nothing had gone goes with it (#1686): tried again, it
     // may be handed over, after which it must not be takeable.
@@ -877,8 +879,13 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     if key.is_some() {
         m.sign_with = key;
     }
+    // (A message sent later keeps its time, and the answer says so: it doesn't go just yet.)
+    let send_at = m.send_at.filter(|at| *at > now);
     s.mailbox_changed();
-    Ok(json!({"id": id, "held": false}))
+    Ok(match send_at {
+        Some(at) => json!({"id": id, "held": false, "sendAt": at}),
+        None => json!({"id": id, "held": false}),
+    })
 }
 
 #[cfg(test)]

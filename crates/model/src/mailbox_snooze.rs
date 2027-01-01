@@ -310,6 +310,10 @@ impl Mailbox {
     /// Messages waiting in a Snoozed folder whose Return time is `now` or earlier, the earliest
     /// first. Only those that could come back.
     pub fn due_snoozes(&self, now: Timestamp) -> Vec<Id> {
+        // (Those that came with a mailbox file wait for the owner, [`crate::FromFile::mail`].)
+        if self.from_file.mail {
+            return Vec::new();
+        }
         let mut due: Vec<(Timestamp, Id)> =
             self.messages.values().filter(|m| self.waits(m)).filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id))).collect();
         due.sort_unstable();

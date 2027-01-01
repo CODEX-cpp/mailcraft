@@ -683,6 +683,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
         // The changes that came with it: what goes, and to whom.
         "sync.sendHeldChanges" => Some(app.send_held_changes_question()),
+        "sync.useFileRules" => Some(app.use_file_rules_question()),
         // Every sign-in of a removed Microsoft account: what else stops.
         "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
         // Pictures that https didn't bring, by plain http: who can see it.
@@ -1865,6 +1866,10 @@ const NOTICES_SHOWN: usize = 12;
 const PEOPLE_SHOWN: usize = 6;
 /// About how many lines of a batch question's list show at once: the rest scroll.
 const LISTING_ROWS: f32 = 8.5;
+/// The most items of a question's list laid out whole; a longer one only where it is in view.
+const LISTING_WHOLE: usize = 200;
+/// How many characters of a longer one go on a line.
+const LISTING_CHARS: usize = 56;
 
 /// What a batch question says: what the batch does, then each item it names, grouped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1894,6 +1899,24 @@ pub(crate) struct ListItem {
 }
 
 impl Listing {
+    /// Its lines, each with how far it is indented, when there are too many of them (or one is too
+    /// long) to lay out whole at every frame.
+    fn long_rows(&self) -> Option<Vec<(i8, &str)>> {
+        let items = || self.groups.iter().flat_map(|g| &g.items);
+        let long = items().nth(LISTING_WHOLE).is_some() || items().any(|i| i.to.as_ref().is_some_and(|to| to.len() > LISTING_WHOLE * 20));
+        long.then(|| {
+            let mut rows = Vec::new();
+            for group in &self.groups {
+                rows.push((0, group.heading.as_str()));
+                for item in &group.items {
+                    rows.extend(pieces(&item.what).map(|piece| (12, piece)));
+                    rows.extend(item.to.iter().flat_map(|to| pieces(to)).map(|piece| (28, piece)));
+                }
+            }
+            rows
+        })
+    }
+
     /// All of it as text, a line for each heading, item and list of people, indented as it is
     /// drawn: the question's `text`, which the control channel reports.
     pub(crate) fn plain(&self) -> String {
@@ -1912,6 +1935,22 @@ impl Listing {
         }
         out
     }
+}
+
+/// `text` in pieces that each fit a line of a question's list, broken at a space where there is one.
+fn pieces(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.char_indices().nth(LISTING_CHARS).map_or(rest.len(), |(at, _)| at);
+        let head = rest.get(..end).unwrap_or(rest);
+        let cut = if end == rest.len() { end } else { head.rfind(' ').map_or(end, |at| at.saturating_add(1)) };
+        let (piece, left) = rest.split_at_checked(cut).unwrap_or((rest, ""));
+        rest = left;
+        Some(piece)
+    })
 }
 
 /// How an account is named where its server is said to write to people: its address (its name
@@ -2108,29 +2147,43 @@ fn listing_ui(ui: &mut Ui, t: &Tokens, listing: &Listing) {
             style.visuals.widgets.inactive.bg_fill = crate::widgets::scroll_ink(t);
             style.visuals.widgets.hovered.bg_fill = t.text;
             style.visuals.widgets.active.bg_fill = t.accent;
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .max_height(LISTING_ROWS * line)
                 .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-                .show(ui, |ui| {
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
+            // A list as long as a file makes it: only the lines in view are laid out, each cut to
+            // the width beforehand, so that every one can be read.
+            if let Some(rows) = listing.long_rows() {
+                area.show_rows(ui, line - gap, rows.len(), |ui, seen| {
                     ui.spacing_mut().item_spacing.y = gap;
-                    for (i, group) in listing.groups.iter().enumerate() {
-                        if i > 0 {
-                            ui.add_space(6.0);
-                        }
-                        ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
-                        for item in &group.items {
-                            indented(ui, 12, |ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
-                            });
-                            if let Some(to) = &item.to {
-                                indented(ui, 28, |ui| {
-                                    ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
-                                });
-                            }
-                        }
+                    for (by, text) in rows.get(seen).unwrap_or_default() {
+                        let ink = if *by == 28 { t.text_dim } else { t.text };
+                        indented(ui, *by, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(*text).color(ink)).truncate());
+                        });
                     }
                 });
+                return;
+            }
+            area.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = gap;
+                for (i, group) in listing.groups.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(6.0);
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
+                    for item in &group.items {
+                        indented(ui, 12, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
+                        });
+                        if let Some(to) = &item.to {
+                            indented(ui, 28, |ui| {
+                                ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
+                            });
+                        }
+                    }
+                }
+            });
         });
 }
 

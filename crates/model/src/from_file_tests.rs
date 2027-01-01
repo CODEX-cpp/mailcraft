@@ -32,18 +32,19 @@ fn every_kind_of_waiting_change_is_held_and_let_go_of() {
     let mut mb = queued();
     let changes = (mb.event_changes.clone(), mb.contact_changes.clone());
     assert!(mb.held_from_file().is_empty(), "nothing until a file's mailbox is held");
-    assert_eq!(mb.hold_changes_from_file(), 6);
+    assert_eq!(mb.hold_changes_from_file(true), 6);
     let held = mb.held_from_file();
     let kinds: Vec<(HeldKind, bool)> = held.iter().map(|h| (h.kind, h.deletes)).collect();
     use HeldKind::*;
-    assert_eq!(kinds, [(Event, false), (Contact, false), (Task, false), (Task, true), (Rule, false), (Rule, true)]);
-    assert_eq!((held[0].name.as_str(), held[0].to[0].email.as_str()), ("Budget", "bo@example.org"));
+    // (A rule first, which acts from then on; then what writes to people, and what deletes.)
+    assert_eq!(kinds, [(Rule, false), (Rule, true), (Event, false), (Task, true), (Contact, false), (Task, false)]);
+    assert_eq!((held[2].name.as_str(), held[2].to[0].email.as_str()), ("Budget", "bo@example.org"));
     // The copy a finished move left, and the original's id, whose deletion a download may ask for.
     let copy = mb.events.values().find(|e| e.title == "Moved").unwrap().id;
     assert!(mb.from_file.events.contains(&copy) && mb.from_file.events.contains(&9_000));
     assert_eq!((mb.event_changes.clone(), mb.contact_changes.clone()), changes, "held, not dropped");
     assert_eq!(mb.send_changes_from_file(), 6);
-    assert!(mb.from_file.is_empty() && mb.held_from_file().is_empty());
+    assert!(!mb.from_file.mail && mb.from_file.events.is_empty() && mb.held_from_file().is_empty());
 }
 
 #[test]
@@ -51,7 +52,7 @@ fn what_is_held_is_held_in_the_file_too() {
     let mut mb = queued();
     let before = serde_json::to_value(&mb).unwrap();
     assert!(before.get("from_file").is_none() && before.get("fromFile").is_none(), "a mailbox that holds nothing is written as before");
-    mb.hold_changes_from_file();
+    mb.hold_changes_from_file(true);
     let again: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
     assert_eq!(again.held_from_file(), mb.held_from_file());
     assert_eq!(again.from_file, mb.from_file);

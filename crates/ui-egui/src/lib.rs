@@ -2614,6 +2614,8 @@ pub struct MailApp {
     /// How many changes that came with a mailbox file wait ([`unconfirmed`]), at the session's
     /// revision they were counted at.
     held_changes: Option<(u64, usize)>,
+    /// The state of the mailbox its rules were last kept for ([`MailApp::note_rules`]).
+    rules_noted: Option<(u64, u64)>,
     /// The opening whose accounts were last looked at for an address two of them have: the
     /// mailbox the window started with is looked at too (AU3-03).
     shared_address_judged: Option<u64>,
@@ -3170,6 +3172,7 @@ impl MailApp {
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             held_changes: None,
+            rules_noted: None,
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,
@@ -7982,6 +7985,7 @@ impl MailApp {
         self.poll_admin_consent();
         self.sweep_admin_consent();
         self.drop_secrets_if_replaced();
+        self.note_rules();
         self.private_settings_tick();
         // The mailbox the window started with: secrets kept the old way are filed under its servers.
         self.secrets_tick();

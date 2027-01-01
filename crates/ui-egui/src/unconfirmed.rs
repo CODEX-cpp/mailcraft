@@ -18,29 +18,29 @@
 //! ([`CAME_WITH_FILE`]). A file that names the owner's own address and servers would otherwise
 //! send its author's mail from the owner's account, with the owner's remembered sign-in.
 //!
-//! Its waiting changes to events, contacts, to-dos and rules are held likewise
+//! Its waiting changes to events, contacts, to-dos and rules, and those of its mail, are held likewise
 //! ([`mailcraft_model::FromFile`]): a meeting's write to the people invited, and any of them may
-//! change what others share. A line across the window says how many wait, and
-//! `sync.sendHeldChanges` is the owner's yes, once they have seen what goes.
+//! change what others share, or delete the owner's mail. A line across the window says how many
+//! wait, and `sync.sendHeldChanges` is the owner's yes, once they have seen what goes, or their no.
+//!
+//! Its rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
+//! owner turns them on (`sync.useFileRules`). That is kept with the yes to the servers, for those
+//! rules as they are ([`rules_digest`]): a file put in its place with others has them off again.
 
+use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 
 use egui::Ui;
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
-use mailcraft_model::{Account, FolderKind, HeldChange, HeldKind, Id, Mailbox};
+use mailcraft_model::{Account, Action, FolderKind, HeldChange, HeldKind, Id, Mailbox};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::dialogs::Question;
+use crate::dialogs::{ListGroup, ListItem, Listing, Question};
 use crate::{GraphRequest, GraphResult, MailApp, SignInRequest};
 
 /// The most files a confirmation is kept for.
 const MAX_CONFIRMED: usize = 200;
-
-/// The most held changes the question about sending them names (the rest are counted), and the most
-/// people it names for one.
-const MAX_NAMED: usize = 12;
-const MAX_PEOPLE: usize = 5;
 
 /// What a message waiting in an Outbox of a mailbox from a file is held with: it goes only when
 /// the owner says so, whoever queued it.
@@ -99,6 +99,28 @@ pub struct ConfirmedMailbox {
     /// account's id: a yes the file has for another isn't theirs, nor one kept before the id was in it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
+    /// The rules on this computer and the Safe and Blocked Senders the owner has had sort their
+    /// mail with this file ([`rules_digest`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rules: String,
+}
+
+/// A hash of what sorts mail as it comes in `mailbox`: each rule that runs on this computer, whose
+/// it is and the folders it files into, and the Safe and Blocked Senders.
+fn rules_digest(mailbox: &Mailbox) -> String {
+    let mut rules = Vec::new();
+    for rule in mailbox.rules.iter().filter(|r| !r.on_server()) {
+        let into = rule.actions.iter().filter_map(|a| match a {
+            Action::MoveTo(f) | Action::CopyTo(f) => mailbox.folder(*f),
+            _ => None,
+        });
+        // (Another folder under the same id is another rule.)
+        let into: Vec<Value> = into
+            .map(|f| json!([f.id, f.account, format!("{:?}", f.kind), mailbox.folder_path(f.id), f.remote, f.server.as_ref().map(|s| &s.id)]))
+            .collect();
+        rules.push(json!([mailcraft_model::Rule { server: None, ..rule.clone() }, into]));
+    }
+    digest(json!([rules, mailbox.junk, mailbox.junk_accounts]).to_string().as_bytes())
 }
 
 /// The server the account's answer lets its categories go to, as [`ConfirmedMailbox`] keeps it.
@@ -277,32 +299,39 @@ fn hold_waiting(session: &mut mailcraft_engine::Session) -> usize {
     let waiting = waiting_to_go(&session.mailbox);
     for id in &waiting {
         let Ok(m) = session.mailbox.message_mut(*id) else { continue };
-        m.held = if m.draft { DRAFT_CAME_WITH_FILE } else { CAME_WITH_FILE }.to_string();
+        m.set_held(if m.draft { DRAFT_CAME_WITH_FILE } else { CAME_WITH_FILE }.to_string(), false);
     }
     waiting.len()
 }
 
-/// A held change in a line: what it is about, whether it deletes that, and who may be written to.
-fn change_line(change: &HeldChange) -> String {
+/// A held change as the question lists it: what it is about, whether it deletes that and where it
+/// goes; then everybody who may be written to. A rule says what it does.
+fn change_item(session: &mailcraft_engine::Session, paths: &mut HashMap<Id, String>, change: &HeldChange) -> ListItem {
     let kind = match change.kind {
         HeldKind::Event => tl!("Event"),
         HeldKind::Contact => tl!("Contact"),
         HeldKind::Task => tl!("Task"),
         HeldKind::Rule => tl!("Rule"),
+        HeldKind::Mail => tl!("Message"),
+        HeldKind::Draft => tl!("Draft"),
+        HeldKind::Folder => tl!("Folder"),
+        HeldKind::Category => tl!("Category"),
+        HeldKind::Reminder => tl!("Reminder"),
     };
     let name = mailcraft_names::shown(change.name.trim(), 60);
     let name = if name.is_empty() { tl!("(no name)").to_string() } else { name };
-    let mut line = format!("{kind}: {name}");
+    let mut what = format!("{kind}: {name}");
     if change.deletes {
-        line = crate::i18n::fmt(tl!("{item} (deleted)"), &[("item", &line)]);
+        what = crate::i18n::fmt(tl!("{item} (deleted)"), &[("item", &what)]);
     }
-    if !change.to.is_empty() {
-        let people: Vec<String> = change.to.iter().take(MAX_PEOPLE).map(|a| mailcraft_names::shown(&a.email, 60)).collect();
-        let more = change.to.len().saturating_sub(MAX_PEOPLE);
-        let more = if more > 0 { format!(" +{more}") } else { String::new() };
-        line = format!("{line} ({}{more})", people.join(", "));
+    if change.into != 0 {
+        let path = paths.entry(change.into).or_insert_with(|| mailcraft_names::shown(&session.mailbox.folder_path(change.into), 120));
+        what = crate::i18n::fmt(tl!("{item}, into {folder}"), &[("item", &what), ("folder", path)]);
     }
-    line
+    let people: Vec<String> = change.to.iter().map(|a| mailcraft_names::shown(&a.email, 254)).collect();
+    let rule = session.mailbox.rules.iter().find(|r| change.kind == HeldKind::Rule && r.id == change.id);
+    let to = rule.map(|r| mailcraft_engine::agent::rule_words(session, r)).or_else(|| (!people.is_empty()).then(|| people.join(", ")));
+    ListItem { what, to }
 }
 
 /// What an account connects to, in a line.
@@ -328,7 +357,13 @@ impl MailApp {
     pub(crate) fn judge_mailbox(&mut self) {
         self.unconfirmed = false;
         self.release_services();
-        if !self.session.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
+        if !self.reaches_servers() {
+            // (An account may be added to it: what the file has waiting, and its rules, aren't the
+            // owner's then either.)
+            if !self.opened_own_mailbox() && (self.session.mailbox.sorts_mail() || self.session.mailbox.count_changes_from_file() > 0) {
+                self.session.mailbox.hold_changes_from_file(true);
+                self.session.forget_history();
+            }
             return;
         }
         let shared_address = self.has_shared_address();
@@ -339,6 +374,7 @@ impl MailApp {
             }
             let print = fingerprint(&self.session.mailbox);
             if let Some(confirmed) = self.ui.confirmed_mailboxes.iter().find(|c| c.path == path && c.fingerprint == print) {
+                let rules_known = !confirmed.rules.is_empty() && confirmed.rules == rules_digest(&self.session.mailbox);
                 // (Another file may have been put in its place: its yes to categories isn't the owner's.)
                 for a in &mut self.session.mailbox.accounts {
                     if categories_go_to(a).is_some_and(|server| !confirmed.categories.contains(&server)) {
@@ -351,7 +387,7 @@ impl MailApp {
                 // into the file since. (Not in the owner's own mailbox, here only because two
                 // accounts have one address, as in `confirm_servers`.)
                 if !self.opened_own_mailbox() {
-                    self.hold_what_came_with_the_file();
+                    self.hold_what_came_with_the_file(!rules_known);
                 }
                 return;
             }
@@ -435,6 +471,7 @@ impl MailApp {
                 path: kept_path(&path.to_string_lossy()),
                 fingerprint: fingerprint(&self.session.mailbox),
                 categories: self.categories_answers(),
+                rules: String::new(),
             };
             self.ui.confirmed_mailboxes.retain(|c| c.path != entry.path);
             self.ui.confirmed_mailboxes.push(entry);
@@ -444,9 +481,10 @@ impl MailApp {
         // What the file queued to go waits for the owner's Send Again: the yes was for servers.
         // (Not in the owner's own mailbox, held back only for two accounts with one address.)
         if !self.opened_own_mailbox() {
-            self.hold_what_came_with_the_file();
+            self.hold_what_came_with_the_file(true);
         }
         self.unconfirmed = false;
+        self.note_rules();
         self.release_services();
         // A Send/Receive is due now rather than at the next interval.
         self.session.driver.round.last_auto = 0.0;
@@ -468,10 +506,34 @@ impl MailApp {
         }
     }
 
+    /// The rules that sort arriving mail now are the owner's word for this file: kept with its
+    /// servers' yes, once a state of the mailbox. Not while those that came with it are off.
+    pub(crate) fn note_rules(&mut self) {
+        let now = (self.session.openings(), self.session.rev());
+        if self.unconfirmed || self.rules_noted == Some(now) || self.session.mailbox.from_file.rules_off {
+            return;
+        }
+        self.rules_noted = Some(now);
+        if self.ui.confirmed_mailboxes.is_empty() {
+            return;
+        }
+        let Some(path) = self.session.path.as_ref().map(|path| kept_path(&path.to_string_lossy())) else { return };
+        let digest = rules_digest(&self.session.mailbox);
+        if let Some(confirmed) = self.ui.confirmed_mailboxes.iter_mut().find(|c| c.path == path) {
+            confirmed.rules = digest;
+        }
+    }
+
+    /// Whether any account of the open mailbox has a server.
+    fn reaches_servers(&self) -> bool {
+        self.session.mailbox.accounts.iter().any(|a| a.kind.has_server())
+    }
+
     /// Hold every message waiting to go in the open mailbox's Outboxes, each until the owner's
-    /// Send Again (a draft: until it is opened and sent), and every change to events, contacts,
-    /// to-dos and rules that waits for a server, until `sync.sendHeldChanges`.
-    fn hold_what_came_with_the_file(&mut self) {
+    /// Send Again (a draft: until it is opened and sent), and every change that waits for a server,
+    /// until `sync.sendHeldChanges`; and with `rules_off`, have its rules leave arriving mail alone
+    /// until `sync.useFileRules`.
+    fn hold_what_came_with_the_file(&mut self, rules_off: bool) {
         // One an earlier run handed to a server and heard nothing back about may have gone: it is
         // held as that (AU3-26), which says more than that it came with the file.
         let marked: std::collections::BTreeSet<Id> = self.session.mailbox.messages.values().filter(|m| m.sending).map(|m| m.account).collect();
@@ -480,18 +542,21 @@ impl MailApp {
                 self.status(first);
             }
         }
-        let held = hold_waiting(&mut self.session) + self.session.mailbox.hold_changes_from_file();
-        if held > 0 || !self.session.mailbox.from_file.is_empty() {
-            // (Undoing a step from before the yes would bring the mailbox back with nothing held.)
-            self.session.forget_history();
+        let was = self.session.mailbox.from_file.clone();
+        let held = hold_waiting(&mut self.session) + self.session.mailbox.hold_changes_from_file(rules_off);
+        // (Undoing a step from before the yes would bring the mailbox back with nothing held, or
+        // with a message in an Outbox, or a change, that wasn't there to be held now: always, also
+        // when nothing waits.)
+        self.session.forget_history();
+        if held > 0 || self.session.mailbox.from_file != was {
             self.session.mailbox_changed();
         }
     }
 
     /// How many changes that came with the mailbox file wait for the owner's yes; none are said
-    /// while its servers aren't confirmed, as nothing of it goes then.
+    /// while its servers aren't confirmed, or it has none, as nothing of it goes then.
     fn changes_held(&mut self) -> usize {
-        if self.unconfirmed {
+        if self.unconfirmed || !self.reaches_servers() {
             return 0;
         }
         let rev = self.session.rev();
@@ -505,22 +570,65 @@ impl MailApp {
         }
     }
 
-    /// What the owner is asked before the changes that came with a mailbox file go: what each is
-    /// about, and who may be written to. Everything named is the file's own text.
+    /// What the owner is asked before the changes that came with a mailbox file go: every one of
+    /// them, what each rule does and everybody who may be written to. All of it is the file's own text.
     pub(crate) fn send_held_changes_question(&self) -> Question {
-        let held = self.session.mailbox.held_from_file();
-        let mut lines: Vec<String> = held.iter().take(MAX_NAMED).map(change_line).collect();
-        let more = held.len().saturating_sub(MAX_NAMED);
-        if more > 0 {
-            lines.push(tln!(more, "and {n} more", "and {n} more").to_string());
+        let mut groups: Vec<ListGroup> = Vec::new();
+        let mut paths = HashMap::new();
+        for change in &self.session.mailbox.held_from_file() {
+            // (They come sorted so.)
+            let heading = match change {
+                HeldChange { kind: HeldKind::Rule, .. } => tl!("Rules on the server, which act on mail from then on"),
+                HeldChange { to, .. } if !to.is_empty() => tl!("Write to these people in your name"),
+                HeldChange { deletes: true, .. } => tl!("Deleted on the server"),
+                HeldChange { into, .. } if *into != 0 => tl!("Moved on the server"),
+                _ => tl!("Changed on the server"),
+            };
+            if groups.last().is_none_or(|g| g.heading != heading) {
+                groups.push(ListGroup { heading: heading.to_string(), items: Vec::new() });
+            }
+            if let Some(group) = groups.last_mut() {
+                group.items.push(change_item(&self.session, &mut paths, change));
+            }
         }
-        let text = format!(
-            "{}\n\n{}\n\n{}",
-            tl!("These changes came with the mailbox file. Sent, they change what its servers keep, and the people named may get mail in your name:"),
-            lines.join("\n"),
-            tl!("Only send them if you made them.")
+        let summary = format!(
+            "{} {}",
+            tl!(
+                "These changes came with the mailbox file, or were made to its mail since. Sent, they change what its servers keep. Only send them if you made them."
+            ),
+            tl!("Discarded, they are never sent: what the servers have is shown again, and what no server has stays on this computer.")
         );
-        Question::new(tl!("Send Changes From This Mailbox File"), text, tl!("Send changes"), Value::Null)
+        let listing = Listing { summary, groups };
+        let seen = mailcraft_engine::cmd::from_file::shown_as(&self.session);
+        let mut ask = Question::new(tl!("Send Changes From This Mailbox File"), listing.plain(), tl!("Send changes"), json!({"seen": seen}));
+        ask.more = vec![(tl!("Discard changes").to_string(), json!({"seen": seen, "discard": true}))];
+        ask.listing = Some(listing);
+        ask
+    }
+
+    /// What the owner is asked before the rules and the Safe and Blocked Senders that came with a
+    /// mailbox file sort their mail: every one of them, and what each rule does.
+    pub(crate) fn use_file_rules_question(&self) -> Question {
+        let mb = &self.session.mailbox;
+        let rules = mb
+            .rules
+            .iter()
+            .filter(|r| r.enabled && !r.on_server())
+            .map(|r| ListItem { what: mailcraft_names::shown(r.name.trim(), 60), to: Some(mailcraft_engine::agent::rule_words(&self.session, r)) });
+        let mut groups = vec![ListGroup { heading: tl!("Rules").to_string(), items: rules.collect() }];
+        for lists in std::iter::once(&mb.junk).chain(mb.junk_accounts.values()) {
+            for (heading, list) in [(tl!("Blocked Senders"), &lists.blocked), (tl!("Safe Senders"), &lists.safe)] {
+                let items = list.iter().map(|who| ListItem { what: mailcraft_names::shown(who, 254), to: None }).collect();
+                groups.push(ListGroup { heading: heading.to_string(), items });
+            }
+        }
+        groups.retain(|g| !g.items.is_empty());
+        let summary =
+            tl!("These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours.").to_string();
+        let listing = Listing { summary, groups };
+        let mut ask = Question::new(tl!("Turn On Rules From This Mailbox File"), listing.plain(), tl!("Turn on"), json!({}));
+        ask.listing = Some(listing);
+        ask
     }
 
     /// What the owner is asked before the servers are confirmed.
@@ -546,15 +654,18 @@ impl MailApp {
                     "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
                 ));
             }
-            let mut held = self.session.mailbox.clone();
-            let changes = held.hold_changes_from_file();
+            let changes = self.session.mailbox.count_changes_from_file();
             if changes > 0 {
                 then.push(' ');
                 then.push_str(&tln!(
                     changes,
-                    "{n} change to its calendar, contacts, tasks or rules isn't sent either until you say so.",
-                    "{n} changes to its calendar, contacts, tasks or rules aren't sent either until you say so."
+                    "{n} change that waits in it isn't sent either until you say so.",
+                    "{n} changes that wait in it aren't sent either until you say so."
                 ));
+            }
+            if self.session.mailbox.sorts_mail() {
+                then.push(' ');
+                then.push_str(tl!("Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."));
             }
         }
         let opening = self.held_back_because();
@@ -604,18 +715,23 @@ pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
-/// The line that says changes came with the mailbox file and wait, with the button that shows
-/// them and asks whether they go.
+/// The lines that say changes came with the mailbox file and wait, and that its rules are off, each
+/// with the button that shows them and asks.
 fn changes_bar(app: &mut MailApp, ui: &mut Ui) {
     let held = app.changes_held();
-    if held == 0 {
-        return;
+    if held > 0 {
+        let said = tln!(held, "{n} change came with this mailbox file and isn't sent.", "{n} changes came with this mailbox file and aren't sent.")
+            .to_string();
+        crate::updates::bar(app, ui, "held_changes", &said, &[("sendHeldChanges", tl!("Look at the changes…"), false)], |app, _| {
+            let _ = app.run("sync.sendHeldChanges", json!({}));
+        });
     }
-    let said =
-        tln!(held, "{n} change came with this mailbox file and isn't sent.", "{n} changes came with this mailbox file and aren't sent.").to_string();
-    crate::updates::bar(app, ui, "held_changes", &said, &[("sendHeldChanges", tl!("Send changes…"), false)], |app, _| {
-        let _ = app.run("sync.sendHeldChanges", json!({}));
-    });
+    if app.session.mailbox.from_file.rules_off && app.reaches_servers() {
+        let said = tl!("The rules and the Safe and Blocked Senders that came with this mailbox file are off.");
+        crate::updates::bar(app, ui, "file_rules", said, &[("useFileRules", tl!("Look at the rules…"), false)], |app, _| {
+            let _ = app.run("sync.useFileRules", json!({}));
+        });
+    }
 }
 
 #[cfg(test)]

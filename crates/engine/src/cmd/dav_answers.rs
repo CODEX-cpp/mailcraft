@@ -462,7 +462,7 @@ pub(super) fn asked(s: &Session, account: Id, collections: &mut [DavAskCollectio
     // (One further off than the wait it was given was noted by a clock that was ahead.)
     let due = |c: &EventChange| c.retry_at <= now || c.retry_at > now.saturating_add(remote::wait_after(c.failures, None));
     let mut out = Vec::new();
-    for c in s.mailbox.event_changes.iter().filter(|c| is_answer(c, account)) {
+    for c in s.mailbox.event_changes.iter().filter(|c| is_answer(c, account) && !remote::from_file(&s.mailbox, c)) {
         let href = resource_of(&c.remote);
         let Some(collection) = collections.iter_mut().find(|k| within(&k.href, href)) else { continue };
         if c.out.is_some() {

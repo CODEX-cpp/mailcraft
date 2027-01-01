@@ -327,6 +327,14 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(tl!("Held:")).font(crate::theme::regular(12.0)).strong().color(t.text));
                 ui.label(egui::RichText::new(crate::unconfirmed::held_reason(&m.held)).font(crate::theme::regular(12.0)).color(t.text_dim));
+                // Send Again doesn't send one with a Send time yet to come at once: say when it goes.
+                if let Some(at) = m.send_at.filter(|at| !m.draft && *at > app.session.now()) {
+                    let said = crate::i18n::fmt(
+                        tl!("It keeps its send time: after Send Again it goes {when}."),
+                        &[("when", &crate::send_later::label(app, at))],
+                    );
+                    ui.label(egui::RichText::new(said).font(crate::theme::regular(12.0)).strong().color(t.text));
+                }
                 // A draft is sent with Send, from its own bar (#1747).
                 if !m.draft && ui.button(tl!("Send Again")).clicked() {
                     let _ = app.run("mail.sendAgain", serde_json::json!({"id": id}));

@@ -146,7 +146,7 @@ mod forward_attachment_headers_tests;
 mod forward_attachment_tests;
 #[cfg(test)]
 mod forward_several_tests;
-mod from_file;
+pub mod from_file;
 #[cfg(test)]
 mod full_count_tests;
 pub mod gmail_move;

@@ -268,7 +268,7 @@ like the text above.
 **Editing the original.** `compose.editQuote` and `compose.removeQuote` (class `safe`, through `execute`; need a message being written that carries an HTML original below its text, #1006) turn the carried original into editable rich text in the body (keeping its `cid:` pictures within the caps, dropping web pictures and links outside what a reader follows) or remove it whole, each as one step of the message's undo. `compose.editQuote` takes `opening` (optional bool, #1584): with `opening` true the original is folded in as part of opening an untouched reply or forward, with no undo step and without marking the message changed, and is refused once the message was edited, when the message is plain text, and when a picture would be lost (from the web, or one a reply cannot keep). File › Options › Mail keeps that as `editOriginal` (`file.options`, off by default) and, when it is on, folds the original only for a reply or forward the owner opened; a message an agent or a script started keeps the original below the text, even if the owner later opens that draft, including after it was saved, MailCraft restarted, a headless MCP session wrote it, or the CLI wrote it. They return only `{"picturesLeftOut": number}` or `{}` and return no message text.
 
 A headless session works on the mailbox file only. It does not connect to mail servers: sending
-from an account with a server puts the message in its Outbox, and `mailcraft-cli sync` (or the
+from an account with a server puts the message in its Outbox, and `mailcraft-cli sync --mine` (or the
 app's Send/Receive) delivers it. (An Outlook.com account's goes with a sign-in only: with a token in
 `MAILCRAFT_ACCESS_TOKEN`, which is for Microsoft Graph, it waits in the Outbox.)
 

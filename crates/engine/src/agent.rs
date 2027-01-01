@@ -858,6 +858,8 @@ const NEVER: &[&str] = &[
     // Nor their yes to the changes a mailbox file had queued for its servers, some of which write
     // to other people.
     "sync.sendHeldChanges",
+    // Nor to what such a file's rules and Blocked Senders do to their mail.
+    "sync.useFileRules",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -4401,7 +4403,7 @@ fn in_archive(s: &Session, folder: Id) -> String {
 }
 
 /// A rule as it would be made, in words, naming the folders by their paths.
-fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
+pub fn rule_words(s: &Session, r: &mailcraft_model::Rule) -> String {
     let addresses = s.mailbox.rule_reads_addresses(r);
     let when = r.conditions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" and ");
     let except = r.exceptions.iter().map(|c| plain(&c.describe_as(addresses))).collect::<Vec<_>>().join(" or ");

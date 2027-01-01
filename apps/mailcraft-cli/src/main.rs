@@ -54,7 +54,7 @@ USAGE:
                                                 run commands headlessly, then save; it stops at a
                                                 copy (file.saveAs) that is not complete, with nothing
                                                 after it run or saved
-  mailcraft-cli sync <mailbox> [--account EMAIL]
+  mailcraft-cli sync <mailbox> [--account EMAIL] [--mine]
                                                 Send/Receive with the account's mail server; the
                                                 password is read from MAILCRAFT_PASSWORD. An account
                                                 that signs in on its provider's page prints the
@@ -63,7 +63,12 @@ USAGE:
                                                 MAILCRAFT_CLIENT_SECRET), or takes a token from
                                                 MAILCRAFT_ACCESS_TOKEN (for Microsoft, one for
                                                 Graph: an Outlook.com account's Outbox waits
-                                                then, as its mail goes only with a sign-in)
+                                                then, as its mail goes only with a sign-in).
+                                                A mailbox that has something waiting to be sent or
+                                                changed on its server, or rules or Blocked Senders
+                                                that would sort the mail that comes, is refused
+                                                unless --mine says that all of it is yours: a file
+                                                from somebody else would send their mail as you
   mailcraft-cli detect <address> [--offline]    the mail servers and sign-in an address usually
                                                 takes; for a domain it doesn't know it asks the
                                                 DNS who takes the domain's mail (only the domain
@@ -431,6 +436,27 @@ fn hold_before_sync(s: &mut Session, account: mailcraft_model::Id) {
     if let Some(said) = s.send_hold_unanswered(account) {
         eprintln!("sync: {said}");
     }
+}
+
+/// Without `--mine` nobody said that what the mailbox file has waiting is theirs: `sync` refuses one
+/// that would send mail, change what its server keeps or sort the mail that comes. What the owner
+/// has been asked about in the window and is held goes on being held, and is no reason to refuse.
+fn refuse_what_came_with(s: &mut Session) -> Result<(), String> {
+    let mb = &mut s.mailbox;
+    let outboxes: Vec<_> = mb.folders.iter().filter(|f| f.kind == mailcraft_model::FolderKind::Outbox).map(|f| f.id).collect();
+    let mail = mb.messages.values().filter(|m| m.held.is_empty() && outboxes.contains(&m.folder)).count();
+    let changes = mb.count_changes_from_file().saturating_sub(mb.held_from_file().len());
+    let sorts = mb.sorts_mail() && !mb.from_file.rules_off;
+    if mail > 0 || changes > 0 || sorts {
+        let rules = if sorts { ", and rules or Safe and Blocked Senders that sort arriving mail" } else { "" };
+        return Err(format!(
+            "sync: this mailbox has {mail} message(s) waiting to be sent and {changes} change(s) waiting for its server{rules}. \
+             If all of it is yours, run this again with --mine; if the file came from somebody else, open it in MailCraft to see what it holds"
+        ));
+    }
+    // (And what a run would only find out from the server's answer waits for the owner too.)
+    mb.hold_changes_from_file(true);
+    Ok(())
 }
 
 /// The tokens a run of `sync` through Microsoft Graph goes with.
@@ -950,12 +976,15 @@ fn run(args: &[String]) -> Result<(), Failure> {
             all_there(left)
         }
         "sync" => {
-            let pos = positionals("sync", &rest, &[value("--account")])?;
+            let pos = positionals("sync", &rest, &[value("--account"), flag("--mine")])?;
             let path = pos.first().ok_or_else(missing)?;
             // Held through the whole run, the server's answers included, and the save after it: a
             // window with the file open would send its Outbox again and save over what came (#2432).
             let _held = hold(path)?;
             let mut s = open(path)?;
+            if !rest.iter().any(|a| a == "--mine") {
+                refuse_what_came_with(&mut s)?;
+            }
             let account = match arg_value(&rest, "--account") {
                 Some(email) => s
                     .mailbox

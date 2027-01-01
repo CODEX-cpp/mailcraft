@@ -676,22 +676,27 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
-- The yes is for servers, not for what the file queued. A file can name the owner's own address
-  and servers, which then find the owner's remembered sign-in, so every message waiting in an
+- The yes is for servers, not for what the file queued: every message waiting in an
   Outbox of a mailbox from a file, or a folder under one, is **held** when the yes lets it
   connect, and again each time the file is opened under a yes kept before: it goes only when the
   owner chooses Send Again for it (a draft: when it is opened and sent), whatever the file says
   of it (a message marked as the server's own included). Confirm Servers says so, with how many
   wait, and that a sign-in would be used if one is remembered. Mail the owner sends from that
   mailbox afterwards goes as ever (`unconfirmed::waiting_to_go`).
-- The file's waiting changes to events, contacts, tasks and rules are held at the same moments,
-  kept as held in the mailbox (`mailcraft_model::FromFile`): a meeting's go out as invitations from
-  the owner's account, a rule on the server acts on the owner's mail from then on, and contacts
-  and tasks may be in a folder or list others share. A line across the window says how many wait;
-  they go once the owner has seen what they are and who may be written to, and says yes
-  (`sync.sendHeldChanges`, which an agent never runs). Undo brings back nothing from before they
-  were held. Still sent once the servers are confirmed: what the file has waiting for the owner's
-  own mail and categories (marks, moves, deletions, drafts), which writes to nobody else.
+- The file's waiting changes are held at the same moments, kept as held in the mailbox
+  (`mailcraft_model::FromFile`): to events, contacts, tasks and rules by the item, and to its mail,
+  folders, categories, reminders and snoozes by one switch, behind which nothing of its mail goes up
+  but what is sent. A line across the window says how many wait; they go, or are discarded, once the
+  owner has seen every one of them, who may be written to and what each rule does
+  (`sync.sendHeldChanges`, which an agent never runs). Changes the owner makes to that mailbox's mail
+  while the switch is on wait with them.
+- The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until
+  the owner has seen them and turned them on (`sync.useFileRules`, never an agent's); the yes is kept
+  for that file with a hash of them. In a file without a server account too: one may be added.
+- Nothing from before the yes, or the opening, can be undone to. An Outbox follows no folder of a
+  server, whatever a file says: it is neither downloaded into nor sent from as one.
+- `mailcraft-cli sync` has nobody to ask: it refuses a mailbox with mail or changes waiting, or rules
+  that sort arriving mail, unless `--mine` says all of it is the caller's.
 - No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`
   and `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or
   an older version), so incoming mail is never relayed by the owner's SMTP account

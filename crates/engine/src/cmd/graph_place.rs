@@ -40,7 +40,7 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
     let now = s.now();
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
-    for queued in &mb.queued {
+    for queued in mb.queued.iter().filter(|_| !mb.from_file.mail) {
         let Queued::PlaceMessage { account: a, message, marker, copy, .. } = queued else { continue };
         if *a != account {
             continue;

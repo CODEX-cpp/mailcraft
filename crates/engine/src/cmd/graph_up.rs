@@ -51,6 +51,10 @@ pub(super) fn counts(s: &Session, account: Id) -> (usize, usize) {
 /// the count is asked after every change to the mailbox, and walked every message each time).
 fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, usize) {
     let mb = &s.mailbox;
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (Vec::new(), 0, 0);
+    }
     let mut noted = Noted { changes: Vec::new(), count: 0, limit };
     let today = s.instant_of(DateTime::at_midnight(s.today()));
     let now = s.now();

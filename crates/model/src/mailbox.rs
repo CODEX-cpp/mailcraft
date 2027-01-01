@@ -16,6 +16,8 @@ mod bulk;
 mod folder_tree;
 #[path = "mailbox_followup.rs"]
 mod followup;
+#[path = "from_file.rs"]
+mod from_file;
 #[path = "mailbox_snooze.rs"]
 mod snooze;
 #[path = "category_sweep.rs"]
@@ -29,6 +31,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
+pub use from_file::{FromFile, HeldChange, HeldKind};
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
@@ -3049,7 +3052,9 @@ impl Mailbox {
         if id.is_empty() {
             return None;
         }
-        self.folders.iter().find(|f| f.account == account && f.server.as_ref().is_some_and(|s| s.id == id)).map(|f| f.id)
+        // (Never an Outbox: that is the queue here, no folder of a server.)
+        let there = |f: &&Folder| f.account == account && f.kind != FolderKind::Outbox && f.server.as_ref().is_some_and(|s| s.id == id);
+        self.folders.iter().find(there).map(|f| f.id)
     }
 
     /// Remove exactly the folders `gone` with the mail in them: what a Microsoft account's server
@@ -4617,6 +4622,10 @@ impl Mailbox {
     /// read whole once ([`Folder::read_whole`], Graph's [`ServerFolder::round_ended`]), never a first download:
     /// mail that was here before (or before a list changed) stays where it is.
     pub fn sort_junk(&mut self, id: Id) -> bool {
+        // (Lists that came with a mailbox file sort nothing until the owner turns them on.)
+        if self.from_file.rules_off {
+            return false;
+        }
         let Some(m) = self.message(id) else { return false };
         // (Nor one whose server stores it encrypted and didn't list who it is from, #1520.)
         if m.parts_sealed && m.sealed_listing.from == crate::Listed::Nothing {
@@ -4657,6 +4666,41 @@ impl Mailbox {
     pub fn junk_lists_mut(&mut self, account: Id) -> &mut crate::JunkLists {
         let owner = self.junk_owner(account);
         self.junk_accounts.entry(owner).or_default()
+    }
+
+    /// An Outbox is the queue here, and follows no folder of a server: whatever a file says of it
+    /// goes. What a server had put into it would go out as the owner's mail, so it is held, never
+    /// sent by itself and never lost. Whether anything changed.
+    fn unbind_outboxes(&mut self) -> bool {
+        let mut changed = false;
+        let mut bound = HashMap::new();
+        for f in self.folders.iter_mut().filter(|f| f.kind == FolderKind::Outbox) {
+            let follows = !f.remote.is_empty() || f.uid_validity != 0 || f.server.is_some();
+            if follows {
+                (f.uid_validity, f.uid_seen, f.uid_from, f.server, f.imap_status) = (0, 0, 0, None, None);
+                f.remote.clear();
+                f.uid_gaps.clear();
+                f.failing.clear();
+                changed = true;
+            }
+            bound.insert(f.id, follows);
+        }
+        for m in self.messages.values_mut() {
+            let Some(follows) = bound.get(&m.folder) else { continue };
+            // (A draft saved from here has its marker, or a change that waits: that was queued here.)
+            let delivered = *follows && m.server.is_some() && m.server_draft.as_ref().is_none_or(|d| d.marker.is_empty() && !d.pending);
+            if m.uid == 0 && m.synced.is_none() && !delivered {
+                continue;
+            }
+            let m = Arc::make_mut(m);
+            let theirs = m.uid != 0 || delivered;
+            (m.uid, m.synced) = (0, None);
+            if theirs && m.held.is_empty() {
+                m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
+            }
+            changed = true;
+        }
+        changed
     }
 
     /// Move the mailbox-wide lists of a file from before #516 to every account's own lists
@@ -4857,6 +4901,10 @@ impl Mailbox {
     ) -> (Vec<String>, Vec<(String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
+        // (Rules that came with a mailbox file do nothing by themselves until the owner turns them on.)
+        if !now && self.from_file.rules_off {
+            return (ran, problems);
+        }
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
         // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
         // is no new mail of the owner's, and theirs leave it alone (#2276).
@@ -4990,7 +5038,7 @@ impl Mailbox {
     /// ([`crate::RulesWaiting::binned`]).
     pub fn run_waiting_rules(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
         let mut ran = Vec::new();
-        if !self.message(id).is_some_and(|m| m.rules_due()) {
+        if self.from_file.rules_off || !self.message(id).is_some_and(|m| m.rules_due()) {
             return ran;
         }
         // What the pane shows of it, within what is left of [`Mailbox::rule_work`], when a rule
@@ -5169,6 +5217,9 @@ impl Mailbox {
     /// listed ([`Mailbox::run_waiting_rules`]); a list from a version that didn't mark it
     /// `deferred` runs so too. Returns the names of the rules that acted.
     pub fn run_rules_due(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
+        if self.from_file.rules_off {
+            return Vec::new();
+        }
         let Some(waiting) = self.message(id).and_then(|m| m.rules_waiting.as_deref()) else { return Vec::new() };
         if !waiting.deferred {
             return self.run_waiting_rules(id, clock);
@@ -6072,7 +6123,7 @@ impl Mailbox {
     /// of a job. For the agent gate, which asks before an undo writes these there (#661).
     pub fn categories_to_write(&self, owner: Id) -> Vec<(String, bool)> {
         let (Some(list), Some(synced)) = (self.account_categories.get(&owner), self.synced_categories.get(&owner)) else { return Vec::new() };
-        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) {
+        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) || self.from_file.mail {
             return Vec::new();
         }
         list.iter()
@@ -6096,7 +6147,7 @@ impl Mailbox {
     pub fn category_upload(&self, owner: Id) -> Vec<crate::remote::CategoryChange> {
         use crate::remote::{CategoryChange, CategoryChangeKind};
         let (Some(list), Some(synced)) = (self.account_categories.get(&owner), self.synced_categories.get(&owner)) else { return Vec::new() };
-        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) {
+        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) || self.from_file.mail {
             return Vec::new();
         }
         let here: Vec<&Category> = list.iter().filter(|c| !self.category_is_local(owner, &c.name)).collect();
@@ -6975,6 +7026,9 @@ impl Mailbox {
         if over > 0 {
             self.sent_drafts_left.drain(..over);
             fixed.push("drafts of messages sent, kept hidden, cut".to_string());
+        }
+        if self.unbind_outboxes() {
+            fixed.push("an Outbox that followed a folder of a mail server made the queue it is".to_string());
         }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());

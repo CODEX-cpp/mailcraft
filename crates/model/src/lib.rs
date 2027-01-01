@@ -34,7 +34,6 @@ mod device_limits_tests;
 pub mod digital_signature;
 pub mod encrypting;
 mod ews_server;
-mod from_file;
 pub mod gmail;
 pub mod headers;
 mod jmap_server;
@@ -113,7 +112,6 @@ pub use dav_own::DavOwn;
 pub use dav_server::{DavCollectionState, DavSaid, DavServer, origin_of};
 pub use device_limits::{DeviceLimits, PHONE_DEFAULTS, PHONE_DOWNLOAD, PHONE_KEEP, PHONE_STORAGE};
 pub use ews_server::{EwsServer, is_exchange_online, is_google_host, is_microsoft_domain, is_microsoft_or_google_host, is_within};
-pub use from_file::{FromFile, HeldChange, HeldKind};
 pub use gmail::{GmailCategory, is_gmail_host};
 pub use headers::{HeaderBlock, HeaderLine};
 pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
@@ -122,7 +120,7 @@ pub use load_limit::{MIN_ITEM_BYTES, from_json};
 pub use mailbox::{
     Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,
     Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp, FollowUpsSettled,
-    GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, KeptSnooze, MAX_CATEGORIES,
+    FromFile, GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, HeldChange, HeldKind, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, KeptSnooze, MAX_CATEGORIES,
     MAX_FOLDER_DEPTH, MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_MADE_CATEGORIES, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY,
     MAX_SENT_COPIES_UNWANTED, MAX_SHARED, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider,
     ONLY_SERVER_FOLDERS, PALETTE, Pending, PendingFollowUp, Queued, Quota, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server,

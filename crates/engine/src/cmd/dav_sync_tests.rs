@@ -4458,7 +4458,7 @@ fn changes_that_came_with_a_mailbox_file_wait_for_the_owner() {
     let going = |s: &mut Session| (creates(s, id).len(), updates(s, id).len(), deletes(s, id).len());
     assert_eq!(going(&mut s), (1, 1, 1));
     let waiting = s.mailbox.event_changes.clone();
-    s.mailbox.hold_changes_from_file();
+    s.mailbox.hold_changes_from_file(true);
     assert_eq!(going(&mut s), (0, 0, 0));
     // A read goes by, and the owner changes one of them again: they wait still.
     apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);

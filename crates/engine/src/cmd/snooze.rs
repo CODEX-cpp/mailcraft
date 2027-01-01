@@ -236,7 +236,7 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
         Some(oldest) => arrived_for(mb, &waiting, oldest, &filled),
         None => Vec::new(),
     };
-    if !back.is_empty() {
+    if !back.is_empty() && !s.mailbox.from_file.mail {
         let now = s.now();
         changed |= !s.mailbox.return_snoozed(&back, now).is_empty();
     }
