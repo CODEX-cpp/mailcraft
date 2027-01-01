@@ -798,10 +798,24 @@ fn landed(app: &mut MailApp, path: &str, writing: Option<u64>, let_go: bool) {
     let _ = opened_path(app, purpose, &path, writing);
 }
 
-/// Whether `path` names a file of mail (.eml or .mbox), by its extension.
+/// What `file.import` would take the file at `path` for: by its extension, and for a name without
+/// one MailCraft knows, by how the file begins.
+fn kind_of(path: &str) -> Option<mailcraft_engine::io::Format> {
+    use mailcraft_engine::io::Format;
+    #[cfg(not(target_arch = "wasm32"))]
+    if Format::from_extension(path).is_none() {
+        use std::io::Read as _;
+        let mut head = Vec::new();
+        mailcraft_engine::io::regular_file(std::path::Path::new(path)).ok()?.take(512).read_to_end(&mut head).ok()?;
+        return Format::detect(path, &head);
+    }
+    Format::from_extension(path)
+}
+
+/// Whether `path` is a file of mail (one message, or many), as `file.import` would take it.
 fn is_mail_file(path: &str) -> bool {
     use mailcraft_engine::io::Format;
-    matches!(Format::from_extension(path), Some(Format::Eml | Format::Mbox))
+    matches!(kind_of(path), Some(Format::Eml | Format::Mbox))
 }
 
 /// `path` waits its turn to be asked about ([`ask_next`]): once, and no more than
@@ -831,7 +845,11 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
     if crate::shared_in::is_share(&path) {
         return crate::shared_in::open(app, &path);
     }
-    match Format::from_extension(&path) {
+    // (While a message is being written, a file of no kind its name tells is attached to it, below:
+    // nothing is imported then.)
+    let writing = crate::windows::compose_window::target(app).is_some();
+    let kind = if writing { Format::from_extension(&path) } else { kind_of(&path) };
+    match kind {
         Some(Format::Eml) => {
             // Read in a window of its own and filed nowhere (#515): the owner keeps it with Move
             // to Folder or Save As, and closing the window leaves nothing in the mailbox.
@@ -965,7 +983,7 @@ pub(crate) fn import_question(app: &MailApp, path: &str) -> crate::dialogs::Ques
         let text = format!("{text} {}", tl!("Messages already in that folder are left out."));
         return crate::dialogs::Question::new(tl!("Import Mail"), text, tl!("Import"), Value::Null);
     }
-    let (title, text) = if Format::from_extension(path) == Some(Format::Vcf) {
+    let (title, text) = if kind_of(path) == Some(Format::Vcf) {
         (tl!("Import Contacts"), crate::i18n::fmt(tl!("Import the contacts in {name} into Contacts?"), &[("name", &name)]))
     } else {
         (tl!("Import Calendar File"), crate::i18n::fmt(tl!("Import the appointments and tasks in {name} into your calendar?"), &[("name", &name)]))
