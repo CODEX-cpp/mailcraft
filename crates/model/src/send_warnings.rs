@@ -147,11 +147,12 @@ pub fn lookalike(facts: &Facts, address: &str) -> Option<String> {
     if mine.seen.len() < MIN_LOOKALIKE_NAME {
         return None;
     }
-    let known = facts.locals.get(domain)?;
-    if known.iter().any(|theirs| theirs.mailbox == mine.mailbox) {
+    let (known, doubted) = (facts.locals.get(domain).into_iter().flatten(), facts.doubted.get(domain).into_iter().flatten());
+    if known.clone().any(|theirs| theirs.mailbox == mine.mailbox) {
         return None;
     }
-    known.iter().find(|theirs| mine.looks_like(theirs)).map(|theirs| format!("{}@{}", theirs.text, wire(domain)))
+    let others = doubted.filter(|theirs| theirs.mailbox != mine.mailbox);
+    known.chain(others).find(|theirs| mine.looks_like(theirs)).map(|theirs| format!("{}@{}", theirs.text, wire(domain)))
 }
 
 /// Domains whose mailboxes ignore dots before the @.

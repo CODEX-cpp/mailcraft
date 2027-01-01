@@ -110,7 +110,7 @@ fn agent_new_contact_quiets_no_warning() {
     assert!(ran.is_ok(), "{ran:?}");
     let made = contact_id(&s, LOOKALIKE);
     let c = s.mailbox.contact(made).unwrap();
-    assert!(c.by_agent && c.owner_addresses.is_empty(), "{c:?}");
+    assert!(c.by_agent && c.known_addresses().is_empty(), "{c:?}");
     still_warned(&mut s, &m, "people.new");
     // The direct way to hide a warning still asks the owner.
     assert!(!matches!(agent::check(&s, "mail.dismissWarnings", &json!({"id": 1}), &[]), Verdict::Run));
@@ -128,7 +128,7 @@ fn agent_address_on_owners_contact_quiets_no_warning() {
     assert!(ran.is_ok(), "{ran:?}");
     let c = s.mailbox.contact(jane).unwrap();
     assert!(c.by_agent, "{c:?}");
-    assert_eq!(c.owner_addresses, vec![(REAL.to_string(), "Jane Doe".to_string())]);
+    assert_eq!(c.known_addresses(), vec![(REAL.to_string(), "Jane Doe".to_string())]);
     still_warned(&mut s, &m, "people.edit");
     // The owner's own address for the contact stays known: mail from it is Jane's.
     assert!(s.knows(REAL));
@@ -138,7 +138,7 @@ fn agent_address_on_owners_contact_quiets_no_warning() {
     // A second edit by the agent keeps what the owner had, not what the agent gave.
     let again = json!({"id": jane, "emails": [{"label": "other", "value": LOOKALIKE}]});
     assert!(as_agent(&mut s, "people.edit", &again).1.is_ok());
-    assert_eq!(s.mailbox.contact(jane).unwrap().owner_addresses, vec![(REAL.to_string(), "Jane Doe".to_string())]);
+    assert_eq!(s.mailbox.contact(jane).unwrap().known_addresses(), vec![(REAL.to_string(), "Jane Doe".to_string())]);
     still_warned(&mut s, &m, "a second people.edit");
 }
 
@@ -245,7 +245,7 @@ fn agent_opened_mailbox_file_quiets_no_warning() {
         last: "Doe".into(),
         emails: vec![Labeled { value: LOOKALIKE.into(), ..Default::default() }],
         by_agent: true,
-        owner_addresses: vec![(LOOKALIKE.into(), "Jane Doe".into())],
+        owner_addresses: Some(vec![(LOOKALIKE.into(), "Jane Doe".into())]),
         ..Default::default()
     };
     s.mailbox.add_contact(forged);
@@ -274,7 +274,7 @@ fn agent_opened_mailbox_file_quiets_no_warning() {
     s.agent = None;
     assert!(ran.is_ok(), "{ran:?}");
     let c = s.mailbox.contact(contact_id(&s, LOOKALIKE)).unwrap();
-    assert!(c.by_agent && c.owner_addresses.is_empty(), "the file's word isn't taken: {c:?}");
+    assert!(c.by_agent && c.known_addresses().is_empty(), "the file's word isn't taken: {c:?}");
     still_warned(&mut s, &m, "file.open");
     // The owner's own contact in it is still theirs.
     assert!(s.knows(REAL));
@@ -301,7 +301,7 @@ fn owners_contact_makes_address_known() {
     let made = contact_id(&s, LOOKALIKE);
     s.run("people.edit", &json!({"id": made, "notes": "checked"})).unwrap();
     let c = s.mailbox.contact(made).unwrap();
-    assert!(!c.by_agent && c.owner_addresses.is_empty(), "{c:?}");
+    assert!(!c.by_agent && c.owner_addresses.is_none() && c.doubted.is_empty(), "{c:?}");
     assert!(s.knows(LOOKALIKE));
     let k = kinds(&mut s, &m);
     assert!(!has(&k, "lookalikeSender"), "{k:?}");
@@ -343,7 +343,7 @@ fn agent_rename_or_removal_on_owners_contact_quiets_no_warning() {
         assert!(ran.is_ok(), "{what}: {ran:?}");
         let c = s.mailbox.contact(jane).unwrap();
         assert!(c.by_agent, "{what}: {c:?}");
-        assert_eq!(c.owner_addresses, vec![(REAL.to_string(), "Jane Doe".to_string())], "{what}");
+        assert_eq!(c.known_addresses(), vec![(REAL.to_string(), "Jane Doe".to_string())], "{what}");
         still_warned(&mut s, &m, what);
         assert!(s.knows(REAL), "{what}");
         // The owner's own edit is their word on it as it is now.
@@ -793,18 +793,85 @@ fn the_marks_are_saved_and_a_mailbox_without_them_opens() {
     }
     let opened = read_mailbox(&old).unwrap();
     let m = opened.message(id).unwrap();
-    assert!(!m.by_agent && !m.sent_by_owner && opened.contact(contact).unwrap().owner_addresses.is_empty());
+    assert!(!m.by_agent && !m.sent_by_owner && opened.contact(contact).unwrap().owner_addresses.is_none());
     assert_eq!(opened.contact(contact).unwrap().known_addresses(), [(REAL.to_string(), "Jane Doe".to_string())]);
 
     let m = s.mailbox.message_mut(id).unwrap();
     (m.by_agent, m.sent_by_owner) = (true, true);
     let c = s.mailbox.contact_mut(contact).unwrap();
-    (c.by_agent, c.owner_addresses) = (true, vec![(REAL.into(), "Jane Doe".into())]);
+    (c.by_agent, c.owner_addresses) = (true, Some(vec![(REAL.into(), "Jane Doe".into())]));
     let new = write_mailbox(&s.mailbox).unwrap();
     for key in KEYS {
         assert!(String::from_utf8_lossy(&new).contains(key), "{key} isn't written");
     }
     let opened = read_mailbox(&new).unwrap();
-    assert_eq!(opened.message(id).unwrap().as_ref(), s.mailbox.message(id).unwrap().as_ref());
+    assert_eq!(opened.message(id).unwrap(), s.mailbox.message(id).unwrap());
     assert_eq!(opened.contact(contact), s.mailbox.contact(contact));
+}
+
+/// The owner's Jane as 0.19 kept her once an agent had given her another address: the mark, and
+/// nothing of what was whose. Written and read back, as such a file is opened.
+fn from_0_19() -> (Session, Id, Id) {
+    const OTHER: &str = "jane@home.example";
+    let (mut s, a, inbox, _) = owner();
+    let jane = contact_id(&s, REAL);
+    let c = s.mailbox.contact_mut(jane).unwrap();
+    c.emails.push(Labeled { value: OTHER.into(), ..Default::default() });
+    c.by_agent = true;
+    let file = String::from_utf8(mailcraft_engine::io::write_mailbox(&s.mailbox).unwrap()).unwrap();
+    assert!(file.contains("byAgent") && !file.contains("ownerAddresses") && !file.contains("doubted"));
+    s.mailbox = mailcraft_engine::io::read_mailbox(file.as_bytes()).unwrap();
+    (s, a, inbox)
+}
+
+/// A contact an agent had touched before it was noted what was the owner's of it goes on raising
+/// the warnings it raised, and makes nobody known.
+#[test]
+fn a_contact_marked_before_goes_on_raising_its_warnings() {
+    let (mut s, a, inbox) = from_0_19();
+    let m = phish(a, inbox, 999_401);
+    still_warned(&mut s, &m, "a file of 0.19");
+    // Which of the two the agent gave can't be told, so neither is known.
+    assert!(!s.knows(REAL) && !s.knows("jane@home.example"));
+    // An agent's next change, and one more, take nothing of that away.
+    let jane = contact_id(&s, REAL);
+    for edit in [json!({"id": jane, "first": "Joan", "email": LOOKALIKE}), json!({"id": jane, "first": "Ann", "email": "ann@home.example"})] {
+        assert!(as_agent(&mut s, "people.edit", &edit).1.is_ok());
+        still_warned(&mut s, &m, "an agent's change after it");
+    }
+    // And so it is kept.
+    let file = mailcraft_engine::io::write_mailbox(&s.mailbox).unwrap();
+    s.mailbox = mailcraft_engine::io::read_mailbox(&file).unwrap();
+    still_warned(&mut s, &m, "saved and opened");
+    // The owner's own edit settles it.
+    s.run("people.edit", &json!({"id": jane, "first": "Jane", "last": "Doe", "email": REAL})).unwrap();
+    assert!(s.knows(REAL));
+    still_warned(&mut s, &m, "the owner's edit");
+}
+
+/// Somebody the owner wrote to is known for that, and mail from there is theirs.
+#[test]
+fn a_contact_marked_before_is_known_where_the_owner_wrote_to() {
+    let (mut s, a, inbox) = from_0_19();
+    let sent = s.mailbox.folder_of_kind(a, FolderKind::Sent).unwrap();
+    let to = vec![Address::new("", REAL)];
+    s.mailbox.add_message(Message { account: a, folder: sent, to, from: Address::new("Avery", "avery@mail.example"), ..Default::default() }).unwrap();
+    let real = Message { from: Address::new("Jane Doe", REAL), ..phish(a, inbox, 999_402) };
+    let k = kinds(&mut s, &real);
+    assert!(!has(&k, "nameHidesAddress") && !has(&k, "lookalikeSender"), "{k:?}");
+    still_warned(&mut s, &phish(a, inbox, 999_403), "written to");
+}
+
+/// A file of this version saved by 0.19, which keeps the mark and drops what it doesn't know.
+#[test]
+fn a_contact_saved_by_an_older_version_raises_its_warnings() {
+    let (mut s, a, inbox, _) = owner();
+    let jane = contact_id(&s, REAL);
+    let edit = json!({"id": jane, "emails": [{"label": "work", "value": REAL}, {"label": "home", "value": "jane@home.example"}]});
+    assert!(as_agent(&mut s, "people.edit", &edit).1.is_ok());
+    let c = s.mailbox.contact_mut(jane).unwrap();
+    (c.owner_addresses, c.doubted) = (None, Vec::new());
+    let file = mailcraft_engine::io::write_mailbox(&s.mailbox).unwrap();
+    s.mailbox = mailcraft_engine::io::read_mailbox(&file).unwrap();
+    still_warned(&mut s, &phish(a, inbox, 999_404), "saved by 0.19");
 }

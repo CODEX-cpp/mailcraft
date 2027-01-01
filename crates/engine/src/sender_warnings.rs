@@ -42,6 +42,8 @@ struct Known {
     contacts: BTreeMap<Id, Arc<Contact>>,
     of_contacts: HashSet<String>,
     contact_names: Vec<(String, String)>,
+    /// What may be the owner's of a contact an agent touched ([`Contact::doubted_addresses`]).
+    doubted: Vec<(String, String)>,
     /// Whoever mail in Sent Items or the Outbox went to (by address alone: the name the owner
     /// wrote is not the correspondent's own), with how many of those messages went to each.
     written_to: HashMap<String, u32>,
@@ -101,6 +103,7 @@ impl Known {
             self.contacts = mailbox.contacts.clone();
             // Of a contact an agent made or gave an address, only what the owner had given it.
             self.contact_names = self.contacts.values().flat_map(|c| c.known_addresses()).collect();
+            self.doubted = self.contacts.values().flat_map(|c| c.doubted_addresses()).collect();
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }
@@ -341,6 +344,9 @@ impl SenderChecks {
         }
         for address in known.written_to.keys() {
             b.known(address, "");
+        }
+        for (address, name) in &known.doubted {
+            b.doubted(address, name);
         }
         let facts = Arc::new(b.build());
         self.facts = Some((generation, facts.clone()));

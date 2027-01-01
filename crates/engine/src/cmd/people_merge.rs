@@ -516,7 +516,8 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
     // Merging contacts does not confirm any address an agent added (#891).
     out.by_agent = contacts.iter().any(|c| c.by_agent);
     // And tells the warnings no more of the owner's correspondents than the contacts did.
-    out.owner_addresses = if out.by_agent { contacts.iter().flat_map(|c| c.known_addresses()).collect() } else { Vec::new() };
+    out.owner_addresses = out.by_agent.then(|| contacts.iter().flat_map(|c| c.known_addresses()).collect());
+    out.doubted = contacts.iter().flat_map(|c| c.doubted_addresses()).collect();
     // (Where each came from in an imported file all stay known, so that importing the file again
     // doesn't bring back one that was merged away.)
     let mut keys: Vec<&str> = Vec::new();

@@ -4978,16 +4978,13 @@ pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
                 // warnings know, and they go on knowing whom the owner had.
                 Some(old) => tells(old) != tells(c),
             };
-            // What the owner had given it: nothing for one that wasn't theirs before.
-            let owners = old.map(|old| old.known_addresses()).unwrap_or_default();
-            (mark && !(c.by_agent && c.owner_addresses == owners)).then_some((*id, owners))
+            mark.then_some(*id)
         })
         .collect();
     for id in marked {
         // (What the owner had given it, and what may be theirs.)
         if let Ok(c) = after.contact_mut(id) {
-            c.by_agent = true;
-            c.owner_addresses = owners;
+            c.mark_by_agent(before.contacts.get(&id).map(std::sync::Arc::as_ref));
         }
     }
 }
