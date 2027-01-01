@@ -40,7 +40,7 @@ use super::dav_sync::{Seen, Took, settings_of, within};
 use super::fail;
 use crate::dav_aside::LetGo;
 use crate::dav_cards::{Cards, sweep};
-use crate::{CmdError, CmdResult, Session};
+use crate::{CmdError, CmdResult, Session, p};
 
 /// An account's contacts are read this often (seconds).
 const EVERY: i64 = 900;
@@ -189,9 +189,9 @@ pub(crate) fn sweep_cards(s: &Session, account: Id) {
 // ---- asking ---------------------------------------------------------------------------------
 
 pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
-    let wanted = v.get("account").and_then(Value::as_u64);
+    let wanted = p::u64(v, "account");
     let skip: HashSet<u64> =
-        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(Value::as_u64).collect()).unwrap_or_default();
+        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(p::whole).collect()).unwrap_or_default();
     let now = s.now();
     let last = |id: Id| s.dav_contacts.asked.get(&id).copied();
     let changed: HashSet<Id> = super::dav_contacts_up::waiting(s).collect();

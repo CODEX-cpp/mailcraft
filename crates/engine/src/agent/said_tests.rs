@@ -758,6 +758,44 @@ fn what_a_call_names_by_its_number_is_named() {
     assert!(seen > 60, "{seen}");
 }
 
+/// `v` with every whole number written with a point, as some callers write them.
+fn pointed(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => n.as_u64().map_or_else(|| v.clone(), |n| json!(n as f64)),
+        Value::Array(list) => list.iter().map(pointed).collect(),
+        Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), pointed(v))).collect(),
+        _ => v.clone(),
+    }
+}
+
+/// A question reads a number as its command does: `12.0` is 12, and names what 12 names.
+#[test]
+fn a_number_written_with_a_point_names_the_same() {
+    let mut t = things("qzxname");
+    called(&mut t.s, "qzxname");
+    let more = t.s.mailbox.add_contact(mailcraft_model::Contact { first: "Zed".into(), ..Default::default() });
+    let mut calls: Vec<(&str, Value)> = asked().into_iter().flat_map(|id| t.calls(id).into_iter().map(move |(_, params)| (id, params))).collect();
+    calls.push(("people.merge", json!({"keep": t.contact, "others": [more]})));
+    calls.push(("people.moveToFolder", json!({"ids": [t.contact, more], "folder": 0})));
+    t.s.sel = Default::default();
+    for (id, params) in &calls {
+        let (whole, point) = (describe(&t.s, id, params), describe(&t.s, id, &pointed(params)));
+        // (A number shown as the call gives it has its point.)
+        assert_eq!(point.replace(".0", ""), whole, "{id} {params}");
+    }
+    // What can't be read is said, and refused by the command.
+    for (id, params) in
+        [("people.merge", json!({"keep": t.contact, "others": [more, "7"]})), ("people.moveToFolder", json!({"ids": [more, "7"], "folder": 0}))]
+    {
+        let what = describe(&t.s, id, &params);
+        assert!(what.contains("2 contacts") && what.contains("Zed") && what.contains("(none)"), "{id}: {what}");
+        assert!(t.s.run(id, &params).is_err(), "{id}");
+    }
+    // The command takes what the question named.
+    t.s.run("people.merge", &pointed(&json!({"keep": t.contact, "others": [more]}))).unwrap();
+    assert!(t.s.mailbox.contact(more).is_none());
+}
+
 /// The params whose number isn't named, each with why.
 const UNNAMED: &[(&str, &str)] = &[
     // Said by the sender's address, which is what the command takes of the message.

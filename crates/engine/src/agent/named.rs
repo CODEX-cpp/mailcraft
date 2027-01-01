@@ -13,7 +13,7 @@ use crate::{Session, p};
 
 /// What the param `key` names, when it is one that names something by its number.
 pub(super) fn by_key(s: &Session, key: &str, value: &Value) -> Option<String> {
-    let id = value.as_u64().filter(|id| *id != 0)?;
+    let id = p::whole(value).filter(|id| *id != 0)?;
     match key {
         "account" => s.mailbox.account(id).map(account_said),
         "calendar" => s.mailbox.calendar(id).map(|c| calendar_text(s, c)),

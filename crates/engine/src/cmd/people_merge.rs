@@ -605,7 +605,7 @@ fn id_list(v: &Value, key: &str) -> Result<Vec<Id>, CmdError> {
     if list.len() > MAX_MERGE {
         return Err(failed!("At most {max} contacts can be merged at once.", max = MAX_MERGE));
     }
-    list.iter().map(|x| x.as_u64().filter(|i| *i != 0).ok_or_else(|| bad(format!("`{key}` must hold contact ids")))).collect()
+    list.iter().map(|x| p::whole(x).filter(|i| *i != 0).ok_or_else(|| bad(format!("`{key}` must hold contact ids")))).collect()
 }
 
 /// `fields` of `people.merge`.
@@ -616,7 +616,7 @@ fn picks(v: &Value) -> Result<BTreeMap<String, Pick>, CmdError> {
     for (k, x) in fields.iter().take(64) {
         let pick = match x {
             Value::String(s) if s == "all" => Pick::All,
-            _ => Pick::From(x.as_u64().filter(|i| *i != 0).ok_or_else(|| bad("each of `fields` is a contact id or \"all\""))?),
+            _ => Pick::From(p::whole(x).filter(|i| *i != 0).ok_or_else(|| bad("each of `fields` is a contact id or \"all\""))?),
         };
         out.insert(k.clone(), pick);
     }

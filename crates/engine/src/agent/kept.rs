@@ -108,7 +108,7 @@ fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
     let into = (id == "people.moveToFolder").then(|| p::u64(params, "folder")).flatten()?;
     let account = contacts_remote::home(mb, into)?.account;
     let ids: Vec<Id> = match params.get("ids").and_then(Value::as_array) {
-        Some(ids) => ids.iter().filter_map(Value::as_u64).collect(),
+        Some(ids) => ids.iter().filter_map(p::whole).collect(),
         None => s.sel.contact.into_iter().collect(),
     };
     let mut who = Vec::new();

@@ -3907,7 +3907,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "people.merge" => {
             let name =
                 |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none)".to_string());
-            let others: Vec<String> = params.get("others").and_then(Value::as_array).into_iter().flatten().map(|o| name(o.as_u64())).collect();
+            let others: Vec<String> = params.get("others").and_then(Value::as_array).into_iter().flatten().map(|o| name(p::whole(o))).collect();
             format!(
                 "merge {} into the contact {} and permanently delete them; contacts don't go to Deleted Items",
                 if others.is_empty() {
@@ -3919,13 +3919,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             )
         }
         "people.moveToFolder" => {
-            let ids: Vec<Id> = match params.get("ids").and_then(Value::as_array) {
-                Some(a) => a.iter().filter_map(Value::as_u64).collect(),
-                None => s.sel.contact.into_iter().collect(),
+            // (One that can't be read, or isn't there, is said too: the command refuses it.)
+            let ids: Vec<Option<Id>> = match params.get("ids") {
+                Some(ids) => ids.as_array().into_iter().flatten().map(p::whole).collect(),
+                None => s.sel.contact.into_iter().map(Some).collect(),
             };
-            let names: Vec<String> = ids.iter().filter_map(|c| s.mailbox.contact(*c)).map(|c| quoted_name(&c.shown_name(80))).collect();
+            let name = |c: &Option<Id>| c.and_then(|c| s.mailbox.contact(c)).map_or_else(|| "(none)".to_string(), |c| quoted_name(&c.shown_name(80)));
+            let names: Vec<String> = ids.iter().map(name).collect();
             // 0 is On this computer, which `p::id` doesn't take.
-            let into = match params.get("folder").and_then(Value::as_u64) {
+            let into = match p::u64(params, "folder") {
                 Some(0) => "On this computer".to_string(),
                 Some(f) => s.mailbox.contact_folders.iter().find(|x| x.id == f).map_or_else(
                     || "a folder that isn't there".to_string(),
@@ -4756,7 +4758,7 @@ fn unsaved_item(params: &Value) -> (String, bool) {
     let title = quoted(field("title"));
     let mut item = if field("title").trim().is_empty() { format!("the {kind}") } else { format!("the {kind} {title}") };
     // Windows: how many more it closes with changes that aren't saved.
-    let more = params.get("unsaved").and_then(|u| u.get("more")).and_then(Value::as_u64).unwrap_or(0);
+    let more = params.get("unsaved").and_then(|u| p::u64(u, "more")).unwrap_or(0);
     if more > 0 {
         item.push_str(&format!(" and {}", plural(usize::try_from(more).unwrap_or(usize::MAX), "{n} more window", "{n} more windows")));
     }
