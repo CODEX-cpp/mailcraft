@@ -936,11 +936,30 @@ fn the_links_of_an_opened_message_lead_nowhere_unless_it_can_tell_it_was_not_cha
             for place in [Place::Pane, Place::Window(7), Place::Quote, Place::Preview] {
                 let links = links_in(&view::doc_in(&ctx, &view, place, true, mailcraft_html::Env::default()).blocks);
                 assert_eq!(links > 0, authenticated, "{place:?}: {links}");
+                // (Where its words would have led is kept to be told, and laid out as no link.)
+                let doc = view::doc_in(&ctx, &view, place, true, mailcraft_html::Env::default());
+                let told = doc.blocks.iter().flat_map(|b| &b.spans).filter(|s| s.inert.is_some()).count();
+                assert!(told == 0 || !authenticated, "{place:?}");
+                assert!(entity != LINKED[0] || (told > 0) != authenticated, "{place:?}: {told}");
             }
             // The stored message is never marked, nor what it is written as.
             assert!(!app.session.mailbox.message(ids[0]).unwrap().links_inert);
         }
     }
+}
+
+/// Every text painted in the last frame.
+fn painted(harness: &egui_kittest::Harness<'_, crate::MailApp>) -> String {
+    fn walk(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Text(t) => out.extend([t.galley.text(), "\n"]),
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    harness.output().shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+    out
 }
 
 /// A click on such a link opens nothing and writes no message; the same link in a message whose
@@ -961,6 +980,11 @@ fn a_click_on_a_link_of_an_opened_message_opens_it_only_when_it_can_tell_it_was_
             tx.send(Ok(Plain { data, inline: false, signatures: Vec::new(), authenticated })).unwrap();
         }
         harness.run_steps(6);
+        // (The pointer over it tells where it goes, or would have.)
+        let on = super::tests::gap(&harness, id, "Press ", 7) + egui::vec2(1.0, 0.0);
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(4);
+        assert!(painted(&harness).contains("https://ev.example/?b"), "{authenticated}");
         let mut asked = 0;
         for at in [7, 15, 40] {
             let on = super::tests::gap(&harness, id, "Press ", at) + egui::vec2(1.0, 0.0);

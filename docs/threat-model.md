@@ -1011,7 +1011,8 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   (AES-CBC, 3DES) can't tell whether its bytes were changed, and a changed copy can be made to put
   what the message says into a web address. So what such a message opened to fetches nothing,
   whatever the owner says, and none of its links leads anywhere, on text or on a picture
-  (`Message::links_inert`; the bar above it says so). That holds for honest mail sent so too. The
+  (`Message::links_inert`; the bar above it says so, and where a link would have led is told as
+  plain words under the pointer). That holds for honest mail sent so too. The
   phone opens no Encrypted message.
 - **No end-to-end encryption yet.** Messages are protected in transit (TLS) but not end to end:
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation

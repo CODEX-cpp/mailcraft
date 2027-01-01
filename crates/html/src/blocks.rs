@@ -742,6 +742,7 @@ impl Style {
             strike: self.strike,
             code: self.code,
             link: self.link.clone(),
+            inert: None,
             bare: self.bare && self.link.is_some(),
             found: false,
             cut: false,

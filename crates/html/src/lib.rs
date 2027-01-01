@@ -281,6 +281,9 @@ pub struct Span {
     /// Where the text leads. Shared by every span of one link, so a link cut into many spans by
     /// the styles inside it is held once.
     pub link: Option<Arc<str>>,
+    /// Where the text would have led, its link taken off ([`without_links`]): to be shown, never opened.
+    #[serde(skip)]
+    pub inert: Option<Arc<str>>,
     /// A link drawn without its line: the link itself says so (`text-decoration: none` in its
     /// style or a rule of the message's style sheet). A link is underlined otherwise, as in a
     /// browser; `underline` is a line the message asks for whether or not it is a link.

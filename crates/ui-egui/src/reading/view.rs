@@ -853,14 +853,19 @@ pub fn paint(
                 let mut galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
                 let at = pos2(rect.min.x + text.anchor, rect.min.y);
                 if let Some(link) = over.and_then(|p| link_at(text, &galley, p - at)) {
-                    hover = Some(Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None });
+                    hover = Some(if link.leads {
+                        Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None }
+                    } else {
+                        // (Told as words only: no click, menu or key reaches it.)
+                        Hover { link: None, flagged: false, note: Some(link_tip(&link.url)) }
+                    });
                 }
                 if let (Some(marks), Some(part)) = (&marks, part(text.chars as usize)) {
                     marks.text(&mut galley, part);
                 }
                 if !flagged.is_empty() {
                     for link in &text.links {
-                        if is_flagged(link, flagged) {
+                        if link.leads && is_flagged(link, flagged) {
                             for r in char_rects(&galley, &link.range) {
                                 painter.rect_stroke(
                                     r.translate(at.to_vec2()).expand(1.5),
