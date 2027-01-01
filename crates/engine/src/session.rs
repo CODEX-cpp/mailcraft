@@ -1773,6 +1773,10 @@ pub struct Session {
     /// (`cmd::ews_directory`, #2594): a calendar the server says nothing changed in since isn't
     /// read again. In memory only.
     pub(crate) ews_calendar_states: HashMap<Id, ((u64, u64), String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
+    /// The days of each account's calendar its server was asked about, and when (#3465), and how
+    /// many times one was. In memory only.
+    pub(crate) calendar_days_read: HashMap<Id, crate::cmd::calendar::passed_on::DaysRead>,
+    pub(crate) calendar_reads: u64,
     /// Where each Exchange server was when last asked about an account's calendars and contacts
     /// folders (`cmd::ews_directory`, #2594). In memory only.
     pub(crate) ews_places: HashMap<Id, crate::cmd::ews_directory::Places>,
@@ -2323,6 +2327,8 @@ impl Session {
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
             ews_calendar_states: HashMap::new(),
+            calendar_days_read: HashMap::new(),
+            calendar_reads: 0,
             ews_places: HashMap::new(),
             ews_turn: std::sync::atomic::AtomicU64::new(0),
             ews_books_read: HashMap::new(),
@@ -2754,6 +2760,12 @@ impl Session {
     /// Counts every change to the mailbox (caches key on it).
     pub fn rev(&self) -> u64 {
         self.rev
+    }
+
+    /// Changes each time a server's answer about its calendar is taken in, also when that changed
+    /// nothing: whether an invitation can be answered may hang on it (`calendar.invitation`).
+    pub fn calendar_reads(&self) -> u64 {
+        self.calendar_reads
     }
 
     /// Changes each time another mailbox (or the same file again) is opened: a host that does
