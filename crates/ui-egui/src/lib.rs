@@ -5294,6 +5294,8 @@ impl MailApp {
     /// Drop what is remembered of these `kinds` for the account as it is, and, `with_dav`, its
     /// calendar and contacts server's passwords; and what is noted of these for its address and is
     /// under no name an account here has now: what it had before, which the store didn't let go of.
+    /// (That only in the owner's own mailbox: a file's account may have the address of the owner's,
+    /// whose sign-ins at other servers are none of its business.)
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, kinds: &[&str], with_dav: bool) {
         self.end_old_names(kinds.iter().filter_map(|kind| mailcraft_host::secrets::nameless_secret_key(kind, a)));
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
@@ -5313,7 +5315,8 @@ impl MailApp {
         let address = a.email.trim().to_ascii_lowercase();
         let earlier = kinds.iter().copied().chain(with_dav.then_some(mailcraft_host::secrets::DAV_PASSWORD));
         let earlier: Vec<String> = earlier.map(|kind| format!("{kind}:{address}|")).collect();
-        let noted = self.ui.remembered_keys.iter().filter(|key| !in_use.contains(*key) && earlier.iter().any(|name| key.starts_with(name)));
+        let own = self.opened_own_mailbox();
+        let noted = self.ui.remembered_keys.iter().filter(|key| own && !in_use.contains(*key) && earlier.iter().any(|name| key.starts_with(name)));
         named.extend(noted.cloned());
         for key in &named {
             self.secret_cache.remove(key);

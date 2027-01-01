@@ -671,7 +671,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   under the address alone, Graph and Microsoft's sign-in page being fixed): an account that names
   other servers or another user, such as one in a mailbox from a file, finds nothing and asks.
   Changing an account's server or user, also by Undo, drops what was kept for the old one, and so does removing
-  the account: under every name it is noted to have had for that address. An entry the store won't let go of is found under no name an account has.
+  the account: in the owner's own mailbox under every name it is noted to have had for that address, and for an account in a mailbox
+  file under that account's names alone, never the owner's at other servers. An entry the store won't let go of is found under no name an account has.
   What 0.19 kept, under a name without the user, is looked at only when nothing is under the full
   name, for the owner's own mailbox alone, and never once that account was changed or removed, had a newer one, or
   remembering was turned off: a hash of the name then says that it ended, in the sealed part of `ui.json`, and while that part

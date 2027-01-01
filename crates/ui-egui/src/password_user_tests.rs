@@ -346,6 +346,60 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
     assert!(a.session.mailbox.account(id).is_none() && store.kept.lock().unwrap().is_empty());
 }
 
+/// A file's account with the address of the owner's own, at other servers: whatever is done with it,
+/// confirmed or not, the owner's sign-ins stay, in the store and among the noted names.
+#[test]
+fn an_account_in_a_file_takes_none_of_the_owners_sign_ins_along() {
+    let owners = [
+        "refresh:team@mail.example|graph",
+        "password:team@mail.example|imap=imap.own.example:993|smtp=smtp.own.example:465|user=ada",
+        "password:team@mail.example|imap=imap.own.example:993|smtp=smtp.own.example:465",
+        "smtp:team@mail.example|imap=imap.own.example:993|smtp=smtp.own.example:465|user=relay",
+        "dav-password:team@mail.example|dav=https://dav.own.example|user=ada|pin=",
+    ];
+    let mut lost = Vec::new();
+    for confirmed in [false, true] {
+        for change in ["server", "user", "undone", "removed", "add undone"] {
+            let store = Store::default();
+            let (mut a, _) = start(Mailbox::with_local_account("", ""), &store);
+            settle(&mut a);
+            for name in owners {
+                store.set(name, name).unwrap();
+                a.ui.remembered_keys.push(name.into());
+            }
+            let mut other = account(false);
+            other["email"] = json!("other@elsewhere.example");
+            let accounts = if change == "add undone" { vec![other] } else { vec![other, account(true)] };
+            let (file, ids) = mailbox(&accounts);
+            a.session.replace_mailbox(file, Some("/nowhere/a-file.mailcraft".into()));
+            a.judge_mailbox();
+            assert!(a.unconfirmed);
+            if confirmed {
+                a.confirm_servers().unwrap();
+            }
+            let id = ids.last().copied().unwrap();
+            let mut run = |command: &str, params: Value| drop(a.execute(command, params).unwrap());
+            match change {
+                "server" => run("account.edit", json!({"id": id, "incoming": {"host": "imap.other.example", "port": 993}})),
+                "user" => run("account.edit", json!({"id": id, "username": "grace"})),
+                "undone" => {
+                    run("account.edit", json!({"id": id, "username": "grace"}));
+                    run("edit.undo", json!({}));
+                }
+                "removed" => run("account.remove", json!({"id": id})),
+                _ => {
+                    run("account.add", account(true));
+                    run("edit.undo", json!({}));
+                }
+            }
+            if !owners.iter().all(|name| store.holds(name) == 1 && a.ui.remembered_keys.iter().any(|key| key == name)) {
+                lost.push((change, confirmed));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "the owner's sign-ins went: {lost:?}");
+}
+
 #[test]
 fn a_user_name_as_long_as_a_file_likes_is_no_name_to_keep_a_secret_by() {
     let store = Store::default();
