@@ -146,6 +146,9 @@ pub enum Dialog {
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
         outgoing: bool,
+        /// The account as it was when its password was asked for: what was typed goes to no other
+        /// address or server than that one's.
+        asked_for: Option<Box<mailcraft_model::Account>>,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -553,6 +556,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
+                asked_for: id("account").and_then(|id| app.session.mailbox.account(id)).cloned().map(Box::new),
                 password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
@@ -3377,7 +3381,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing } => {
+        Dialog::Password { account, password, shown, outgoing, asked_for } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
@@ -3435,7 +3439,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 } else {
                     json!({"account": account, "password": password.as_str()})
                 };
-                let r = app.execute("ui.sync", params);
+                let r = if app.still_asked_for(*account, asked_for.as_deref()) {
+                    app.execute("ui.sync", params)
+                } else {
+                    Err(tl!("The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again.").to_string())
+                };
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {

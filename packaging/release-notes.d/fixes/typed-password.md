@@ -1,0 +1,1 @@
+- The password dialog closes when another mailbox is opened, and what was typed in it is sent only to the address and server it was asked for. If the account's settings changed meanwhile, nothing is sent and MailCraft says so.

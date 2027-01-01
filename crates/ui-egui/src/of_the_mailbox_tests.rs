@@ -168,6 +168,25 @@ fn a_password_being_typed_goes_with_its_mailbox() {
     assert!(went.lock().unwrap().iter().all(|(.., secret)| secret != "invented-password"), "{went:?}");
 }
 
+/// Whatever way the account came to be another one while its password was typed, it isn't sent.
+#[test]
+fn a_typed_password_goes_only_to_the_address_and_server_it_was_asked_for() {
+    for changed in [false, true] {
+        let (a, id, went) = asking();
+        let mut h = window(a);
+        if changed {
+            let account = h.state_mut().session.mailbox.accounts.iter_mut().find(|a| a.id == id).unwrap();
+            account.ews.as_mut().unwrap().url = "https://mail.other.example/EWS/Exchange.asmx".into();
+        }
+        enter(&mut h);
+        assert!(h.state().dialog.is_none());
+        let sent = went.lock().unwrap().iter().any(|(.., secret)| secret == "invented-password");
+        assert_eq!(sent, !changed, "{went:?}");
+        let said = h.state().status_msg.as_ref().map(|(said, _)| said.clone()).unwrap_or_default();
+        assert_eq!(said.contains("nothing was sent"), changed, "{said}");
+    }
+}
+
 /// A dialog about an item or an account closes with the mailbox; one of the program's own stays.
 #[test]
 fn a_dialog_about_the_mailbox_closes_with_it() {
