@@ -48,9 +48,9 @@ pub fn second_copies(
     if went.is_empty() {
         return out;
     }
-    for arrived in of.iter().filter(|m| !m.draft) {
+    for arrived in of.iter().filter(|m| !m.draft && !sent.contains(&m.folder)) {
         for went in went.get(&key(arrived, &arrived.message_id)).into_iter().flatten() {
-            if went.folder == arrived.folder || !MailIdentity::of(went).is_mail(arrived, Some(true)) || !says_the_same(went, arrived, digest) {
+            if !MailIdentity::of(went).is_mail(arrived, Some(true)) || !says_the_same(went, arrived, digest) {
                 continue;
             }
             if !kept(went) {

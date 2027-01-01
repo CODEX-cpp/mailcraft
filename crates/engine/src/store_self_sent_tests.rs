@@ -170,3 +170,20 @@ fn the_list_counts_as_the_reading_pane_does_once_a_conversation_was_opened() {
     assert_eq!(s.conversation(twice).len(), 1);
     assert_eq!(s.rows().iter().find(|r| r.id == twice).unwrap().size(), 1);
 }
+
+/// Two copies in two Sent Items folders, and none that arrived: neither goes for the other.
+#[test]
+fn copies_in_two_sent_items_folders_never_hide_each_other() {
+    let copy = |id: Id| Message {
+        id,
+        folder: id,
+        subject: "Shopping".into(),
+        message_id: "q@example.org".into(),
+        from: Address::new("Avery Quinn", "avery@example.org"),
+        date: 1_000,
+        ..Default::default()
+    };
+    let (one, two) = (copy(1), copy(2));
+    assert!(mailcraft_model::second_copies(&[1, 2].into(), &[&one, &two], |_| false, &|_| None).is_empty());
+    assert_eq!(mailcraft_model::second_copies(&[1].into(), &[&one, &two], |_| false, &|_| None), [1].into());
+}
