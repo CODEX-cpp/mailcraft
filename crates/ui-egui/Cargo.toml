@@ -58,6 +58,8 @@ serde_json = { workspace = true }
 toml = "1"
 
 [dev-dependencies]
+# GIFs with a frame beside their screen, for the tests of what a picture may take.
+gif = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 toml = "1"

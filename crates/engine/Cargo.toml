@@ -73,6 +73,8 @@ sysinfo = { workspace = true, features = ["disk"] }
 test-support = []
 
 [dev-dependencies]
+# GIFs with a frame beside their screen, for the tests of what a picture may take.
+gif = { workspace = true }
 # Its own integration tests (`tests/`) with `test-support`.
 mailcraft-engine = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the import's tests (the writer is a dev-only feature).

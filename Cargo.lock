@@ -3679,6 +3679,7 @@ name = "mailcraft-engine"
 version = "0.20.0-rc.1"
 dependencies = [
  "flate2",
+ "gif",
  "image",
  "libc",
  "log",
@@ -4074,6 +4075,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "epaint",
+ "gif",
  "image",
  "js-sys",
  "log",

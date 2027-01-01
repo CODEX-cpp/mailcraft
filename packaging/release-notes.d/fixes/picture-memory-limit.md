@@ -1,0 +1,1 @@
+- Putting a picture into a message or a signature stays within the picture's memory limit: a small GIF that says it has a vast screen, or a frame beside its screen, is no longer decoded past it, and making a large picture smaller takes little more than the picture itself. In a signature such a GIF is refused; in a message it goes in as it is when it is small enough to.

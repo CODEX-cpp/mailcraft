@@ -9,6 +9,7 @@
 //! bytes, or that the decoder won't read within its limits, is returned as it is, for the caps
 //! to refuse in words.
 
+use std::borrow::Cow;
 use std::io::Cursor;
 
 use image::{ImageDecoder as _, ImageEncoder as _, ImageFormat};
@@ -41,7 +42,12 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
         return None;
     }
     let mut decoder = reader.into_decoder().ok()?;
-    decoder.set_limits(limits()).ok()?;
+    // The decoded picture is taken from the budget first, as `ImageReader::decode` does, so that a
+    // decoder's own buffers (a GIF's frame beside its screen) get only what is left: the decoder
+    // alone checks each side, and a GIF of a few bytes can say it has a vast screen.
+    let mut limits = limits();
+    limits.reserve(decoder.total_bytes()).ok()?;
+    decoder.set_limits(limits).ok()?;
     let (w, h) = decoder.dimensions();
     if bytes.len() <= MAX_PICTURE_BYTES && w <= u32::from(MAX_SHOWN_WIDTH) {
         return None;
@@ -57,22 +63,20 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
             return None;
         }
         let height = u32::try_from(u64::from(h) * u64::from(width) / u64::from(w.max(1))).ok()?.max(1);
-        let small = if width == w { img.clone() } else { img.resize_exact(width, height, image::imageops::FilterType::Triangle) };
+        // `thumbnail_exact` takes only what it makes (`resize_exact` takes a float copy, 16 bytes a
+        // pixel), and the picture is not copied when its width stays.
+        let resized = (width != w).then(|| img.thumbnail_exact(width, height));
+        let small = resized.as_ref().unwrap_or(&img);
+        let pixels = samples(small, opaque);
+        let kind = if opaque { image::ExtendedColorType::Rgb8 } else { image::ExtendedColorType::Rgba8 };
         let mut png = Vec::new();
-        let encoder = image::codecs::png::PngEncoder::new(&mut png);
-        if opaque {
-            encoder.write_image(small.to_rgb8().as_raw(), width, height, image::ExtendedColorType::Rgb8).ok()?;
-        } else {
-            encoder.write_image(small.to_rgba8().as_raw(), width, height, image::ExtendedColorType::Rgba8).ok()?;
-        }
+        image::codecs::png::PngEncoder::new(&mut png).write_image(&pixels, width, height, kind).ok()?;
         if png.len() <= MAX_PICTURE_BYTES {
             return Some((png, "png"));
         }
         if opaque {
             let mut jpeg = Vec::new();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
-                .write_image(small.to_rgb8().as_raw(), width, height, image::ExtendedColorType::Rgb8)
-                .ok()?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85).write_image(&pixels, width, height, kind).ok()?;
             if jpeg.len() <= MAX_PICTURE_BYTES {
                 return Some((jpeg, "jpg"));
             }
@@ -80,6 +84,16 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
         width = width * 2 / 3;
     }
     None
+}
+
+/// `img`'s 8-bit RGB (or RGBA) samples, borrowed when that is what it holds.
+fn samples(img: &image::DynamicImage, opaque: bool) -> Cow<'_, [u8]> {
+    match (img, opaque) {
+        (image::DynamicImage::ImageRgb8(b), true) => Cow::Borrowed(b.as_raw()),
+        (image::DynamicImage::ImageRgba8(b), false) => Cow::Borrowed(b.as_raw()),
+        (_, true) => Cow::Owned(img.to_rgb8().into_raw()),
+        (_, false) => Cow::Owned(img.to_rgba8().into_raw()),
+    }
 }
 
 /// What decoding one picture may take.
