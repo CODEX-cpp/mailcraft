@@ -1846,8 +1846,8 @@ pub struct Mailbox {
     /// carry on a server begin with ([`Mailbox::draft_tag`]): two installs whose drafts have the
     /// same id here make the same marker only by a chance not worth counting (review of #1116).
     /// Empty in a file from before. (Markers made with an earlier tag are still found: a marker
-    /// is kept whole with its draft.)
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// is kept whole with its draft.) One of any other shape counts as none.
+    #[serde(default, skip_serializing_if = "String::is_empty", deserialize_with = "draft_tag_or_none")]
     pub draft_tag: String,
     /// The markers whose clear copies are still looked for in the server's Drafts after their
     /// message was looked for once or is gone from here ([`crate::sync::ClearMarker`], #30 part 7).
@@ -2324,6 +2324,17 @@ fn subject_said(m: &Message) -> String {
     m.subject.chars().filter(|c| !c.is_control()).take(80).collect()
 }
 
+/// Whether `tag` has the shape of [`Mailbox::draft_tag`]: a marker is only ever letters, digits and dashes.
+fn is_draft_tag(tag: &str) -> bool {
+    tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The tag a file has: what isn't one (a file edited by hand) is none, and another is made when one
+/// is needed. It goes into other names, so its length isn't the file's to choose.
+fn draft_tag_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    Ok(Some(String::deserialize(from)?).filter(|tag| is_draft_tag(tag)).unwrap_or_default())
+}
+
 /// Why a message can't go elsewhere before it is fetched whole.
 fn not_downloaded_yet(subject: &str) -> String {
     format!("\"{subject}\" isn't downloaded yet: open it, then try again")
@@ -2333,11 +2344,9 @@ impl Mailbox {
     /// This mailbox's tag for its drafts' markers ([`Mailbox::draft_tag`]): made the first time it
     /// is asked for, from the process's random hash keys and the time, and kept.
     pub fn draft_tag(&mut self) -> String {
-        // (One of any other shape, a file edited by hand, is made again: a marker is only ever
-        // letters, digits and dashes.)
         // 64 random bits: two installs' tags are the same only by a chance not worth counting,
         // never by design (collision-resistant, not collision-free).
-        if self.draft_tag.len() != 16 || !self.draft_tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !is_draft_tag(&self.draft_tag) {
             use std::hash::BuildHasher;
             let seed = std::collections::hash_map::RandomState::new().hash_one((self.accounts.len(), self.messages.len(), mailcraft_time::now()));
             self.draft_tag = format!("{seed:016x}");

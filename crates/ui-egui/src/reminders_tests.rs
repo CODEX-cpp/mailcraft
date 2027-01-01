@@ -430,3 +430,15 @@ fn a_dismissal_in_one_mailbox_hides_nothing_of_another() {
     refresh(&mut other);
     assert_eq!(other.reminders.showing.len(), 1, "this one was never dismissed");
 }
+
+/// What a mailbox file says its tag is goes into the settings only as a tag.
+#[test]
+fn a_files_tag_is_no_longer_in_the_settings_than_a_tag_is() {
+    let mut app = app();
+    let id = only(&mut app, vec![invitation("", "")])[0];
+    let mut file = serde_json::to_value(&app.session.mailbox).unwrap();
+    file["draftTag"] = json!("ab".repeat(1_000_000));
+    app.session.mailbox = serde_json::from_value(file).unwrap();
+    dismiss(&mut app, Some((id, &mailcraft_time::DateTime::from_timestamp(NOW, 0).iso())));
+    assert!(app.ui.dismissed_reminders.iter().all(|key| key.len() < 100) && app.ui.dismissed_reminders.len() == 1);
+}
