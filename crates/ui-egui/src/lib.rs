@@ -280,6 +280,7 @@ mod job_sign_in_store_tests;
 mod job_sign_in_tests;
 mod jobs;
 mod keep_offline;
+pub mod kept_unsaved;
 #[cfg(test)]
 mod key_chain_tests;
 #[cfg(test)]
@@ -799,9 +800,9 @@ pub struct Services {
     /// background thread: the copy kept before an account switches to Microsoft Graph, which can
     /// take a while for a large mailbox. Without one (tests, scripts) the copy is written in
     /// place by `account.graphSwitch`.
-    /// (The mailbox's own file, the copy's, and what goes in it.)
+    /// (The mailbox's own file, the copy's, and what goes in it; how many pieces of content couldn't be read.)
     #[allow(clippy::type_complexity)]
-    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
+    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<usize, String>>>>,
     /// Desktop: walk, read and parse a folder of mbox files on a background thread
     /// (`mailcraft_engine::import_tree::load_path`), so that neither the look at it nor the
     /// import holds the window up (#420). The job carries the folder and a shared progress the
@@ -1414,6 +1415,10 @@ pub struct UiState {
     /// The owner has seen where the window goes on its first close to the tray (#544).
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray_notice_seen: bool,
+    /// Where the mailbox was kept at an end of MailCraft, when its own place was another's by then
+    /// ([`kept_unsaved`]), the last one at the end: said at every start until the line is put away.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept_unsaved: Vec<kept_unsaved::KeptUnsaved>,
     /// The accent colour of the window.
     pub accent: theme::Accent,
     /// The colour of the custom accent (`accent` = `custom`), as "#rrggbb"; anything else reads
@@ -1642,6 +1647,7 @@ impl Default for UiState {
             animations: motion::Motion::default(),
             close_to_tray: false,
             close_to_tray_notice_seen: false,
+            kept_unsaved: Vec::new(),
             accent: theme::Accent::default(),
             custom_accent: None,
             dark_style: theme::DarkStyle::default(),
@@ -2378,6 +2384,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Go Back to the Previous Version",
         "Above the status bar",
         r#"{} — offered when a newly installed version didn't start twice running and the one it replaced is kept: closes the window as quitting does, puts the kept version back (and the mailbox file as it was before the new version changed its format, when it did) and starts it; the version gone back from is never installed by itself again. The owner's click only: refused for agents and the control channel"#,
+    ),
+    (
+        "ui.dismissKeptUnsavedNotice",
+        "Dismiss Kept Mailbox Notice",
+        "Above the status bar",
+        r#"{} — puts away the line that says which new file the mailbox was kept in when MailCraft last closed, its own place being another's by then. The file stays. Answers {"dismissed": bool}"#,
     ),
     (
         "ui.dismissSettingsNotice",
@@ -4373,6 +4385,7 @@ impl MailApp {
             "ui.downloadStoredMailbox" => opening::download_stored(self),
             "ui.confirmServers" => self.confirm_servers(),
             "ui.dismissSettingsNotice" => settings_notice::dismiss(self),
+            "ui.dismissKeptUnsavedNotice" => kept_unsaved::dismiss(self),
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
@@ -7760,6 +7773,10 @@ impl MailApp {
             }
         }
         let added = (report.named.len(), report.more.len()) != before;
+        #[cfg(not(target_arch = "wasm32"))]
+        let content = report.named.iter().any(|(folder, _)| mailcraft_engine::store::is_content_folder(folder));
+        #[cfg(target_arch = "wasm32")]
+        let content = false;
         if added {
             let mut lines: Vec<String> = report.named.iter().map(|(_, said)| said.clone()).collect();
             if !report.more.is_empty() {
@@ -7768,7 +7785,7 @@ impl MailApp {
             self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
             self.keep_sync_problems(REFUSED_DOCUMENTS, &lines);
             if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_DOCUMENTS) {
-                *name = tl!("Calendar and contacts documents").to_string();
+                *name = if content { tl!("Folders beside the mailbox") } else { tl!("Calendar and contacts documents") }.to_string();
             }
         }
         Noted { busy, added }
@@ -8361,7 +8378,7 @@ impl MailApp {
             Ok(()) => self.saved_rev = rev,
             Err(e) => {
                 log::warn!("saving the mailbox failed: {e}");
-                self.status(i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)]));
+                self.status(save_failed(&e));
             }
         }
     }
@@ -8388,7 +8405,7 @@ impl MailApp {
                 }
                 Err(e) => {
                     log::warn!("saving the mailbox failed: {e}");
-                    self.status(i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)]));
+                    self.status(save_failed(&e));
                     // Tried again in ten seconds rather than three: a full disk needs a moment.
                     self.last_autosave = now_ms() + 7000.0;
                     failed = Some(e);
@@ -8633,6 +8650,7 @@ impl MailApp {
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
+            kept_unsaved::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);
             software::bar(self, ui);
@@ -8779,6 +8797,25 @@ impl MailApp {
     /// `Err` says why the mailbox couldn't be saved.
     pub fn save_on_exit(&mut self) -> Result<(), String> {
         self.answer_before_leaving();
+        let result = self.save_where_it_is();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Err(why), Some(path)) = (&result, self.session.path.clone())
+            && mailcraft_engine::store::out_of_sight(&path).is_some()
+        {
+            // Nothing is written where the mailbox's name leads now, or its folder is gone, and nothing of it is lost: all of it goes
+            // into a new file, which the next start tells of.
+            let own = self.services.data_folder.as_ref().map(|folder| folder.path.clone());
+            let (path, missing, waiting) =
+                mailcraft_engine::cmd::file::keep_unsaved(&mut self.session, own.as_deref()).map_err(|e| format!("{why}; nor in a new file: {e}"))?;
+            self.saved_rev = self.session.rev();
+            log::warn!("{why} (at the end it was kept as {})", path.display());
+            kept_unsaved::add(self, kept_unsaved::KeptUnsaved { path: path.to_string_lossy().into_owned(), missing, waiting });
+            return Ok(());
+        }
+        result
+    }
+
+    fn save_where_it_is(&mut self) -> Result<(), String> {
         // Its data was removed from this computer: writing now would bring some of it back.
         // And a window that was still opening its mailbox has nothing to write.
         if self.data_removed || self.opening.is_some() {
@@ -9011,6 +9048,11 @@ pub(crate) struct SignatureHeld {
     closing: bool,
     signature: mailcraft_model::signature::Signature,
     text: mailcraft_model::rich::RichText,
+}
+
+/// What the status bar says of a save that failed.
+fn save_failed(error: &str) -> String {
+    i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &mailcraft_engine::io::save_error(error, i18n::current()))])
 }
 
 /// What the window has said of documents that were refused (#2816) for the mailbox now open.

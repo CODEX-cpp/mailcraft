@@ -6330,6 +6330,12 @@ msgid "Dismiss All"
 msgstr "모두 해제"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Kept Mailbox Notice"
+msgstr "보관된 사서함 알림 닫기"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"
@@ -6887,6 +6893,12 @@ msgstr "각 발신자는 아래 메시지가 포함된 하나의 자동 회신�
 #, fuzzy
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "선택한 각 발신자의 최신 메시지에 방법이 나와 있습니다. MailCraft가 먼저 물어봅니다."
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "이전에도 사서함이 새 파일에 보관되었습니다: {files}."
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -8017,6 +8029,12 @@ msgstr "폴더 {folder}({n}/{of})"
 #, fuzzy
 msgid "Folders"
 msgstr "폴더"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "사서함 옆에 있는 폴더"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -10330,6 +10348,12 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "메시지, 첨부 파일, 설정 및 기억된 로그인이 함께 이동하며 서버에서 제공된 캘린더, 연락처, 작업 및 근무 시간도 마찬가지입니다."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "그 이름은 {place}(으)로 연결되는 링크이며, 그곳에는 아무것도 없습니다. 사서함이 그곳에 있었다면 폴더나 파일을 다시 넣으세요. 새 사서함을 시작하려면 링크를 제거하세요."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -11938,6 +11962,12 @@ msgstr "사서함"
 #, fuzzy
 msgid "Mailbox Encryption"
 msgstr "사서함 암호화"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "제자리에 저장할 수 없었던 사서함도 MailCraft 폴더에 있으며, 최신 메일이 들어 있을 수 있습니다. 이 사서함도 함께 제거됩니다. 보관하려면 먼저 해당 파일과 그 이름을 딴 폴더를 다른 곳으로 옮기세요:"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -14810,7 +14840,7 @@ msgid "OAuth settings"
 msgstr "OAuth 설정"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "확인"
@@ -15309,7 +15339,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "이 계정의 서명 방식은 창에서 직접 선택해야만 합니다"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "열기"
@@ -23025,6 +23055,12 @@ msgid "The folder isn't there."
 msgstr "폴더가 거기에 없습니다."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "사서함의 이 복사본이 있던 폴더가 제거 중에 이동되었거나 다른 폴더로 바뀌었습니다. 남아 있는 부분에는 암호화되지 않은 메일이 들어 있을 수 있습니다. 그 자리를 대신한 폴더가 아니라 해당 폴더가 지금 있는 위치에서 찾아 제거하세요:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
@@ -23581,6 +23617,12 @@ msgstr "이름은 다른 도메인입니다."
 #, fuzzy
 msgid "The name of someone you know."
 msgstr "당신이 아는 사람의 이름."
+
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "이 사서함 파일 또는 그 폴더의 이름이 이제 다른 위치로 연결되므로 그곳에는 아무것도 쓰지 않았습니다. 사서함은 모든 변경 내용과 함께 여기에 계속 열려 있습니다. 파일 › 다른 이름으로 사서함 저장에서 다른 이름으로 저장하거나, 파일을 제자리에 다시 넣으세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24753,6 +24795,12 @@ msgstr "시험 약속('MailCraft 연결 확인', 오늘부터 1년 후)을 삭�
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "시험 약속이 또 사라졌어요. 캘린더의 다른 내용은 읽거나 변경되지 않았습니다."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "사본의 텍스트와 첨부 파일은 사본의 이름을 딴 폴더에 있습니다. 사본 파일과 함께 옮기세요."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -27811,6 +27859,12 @@ msgstr "새로운 기능과 획득 방법:"
 #, fuzzy
 msgid "When"
 msgstr "언제"
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."
+msgstr "MailCraft를 마지막으로 닫을 때 사서함을 제자리에 저장할 수 없었습니다. {file}(으)로 보관되었습니다."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -31957,6 +32011,12 @@ msgstr "시리즈 전체 \"{name}\""
 msgid "the event is gone"
 msgstr "일정 항목이 사라졌어요"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "사서함 옆에 있는 이름이 .encryption으로 끝나는 파일을 읽을 수 없습니다. 아무것도 변경하지 않았습니다. 이 파일을 읽을 권한이 있는지 확인한 다음 다시 시도하세요"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -34215,6 +34275,18 @@ msgid "{folder} couldn't be read from the server"
 msgstr "{folder}을(를) 서버에서 읽을 수 없습니다."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder}은(는) MailCraft가 캘린더 및 연락처 문서 폴더를 두는 위치에 있는 링크 또는 파일이므로, 그곳에서는 아무것도 읽거나 보관하지 않습니다. 그 자리에 폴더를 다시 넣으세요."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "이 사서함 메일의 콘텐츠가 들어 있는 {folder}은(는) 링크입니다. MailCraft는 그곳에 계속 저장하지만 아무것도 제거하지 않습니다. 삭제한 항목은 그 폴더에 남습니다. 다시 정리되게 하려면 MailCraft를 닫고 폴더 자체를 링크가 있는 자리로 옮기세요."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"
@@ -34967,6 +35039,13 @@ msgid_plural "{n} changes made here haven't reached the server and will be lost.
 msgstr[0] "{n} 여기에서 변경한 내용은 서버에 도달하지 않았으므로 손실됩니다."
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "MailCraft가 서버에서 다시 읽을 때까지 캘린더 또는 연락처 변경 {n}개가 대기합니다"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -35711,7 +35790,7 @@ msgid_plural "{n} pages"
 msgstr[0] "{n}페이지"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} part of a message couldn't be read from the mailbox's content folder"
 msgid_plural "{n} parts of messages couldn't be read from the mailbox's content folder"

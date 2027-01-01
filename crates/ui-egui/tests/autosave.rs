@@ -326,6 +326,56 @@ fn a_save_that_fails_while_closing_keeps_the_window_open_until_closed_again() {
     assert!(app.close_requested());
 }
 
+/// With a link put in the place of the open mailbox's file, nothing is written where it leads, the owner is
+/// told what to do, and what isn't saved by the end is in a new file; Save Mailbox As keeps it from then on.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_whose_name_leads_elsewhere_loses_nothing_at_the_end() {
+    for save_as in [false, true] {
+        let tmp = Temp::new(&format!("elsewhere-{save_as}"));
+        let path = tmp.0.join("mailbox.mailcraft");
+        let theirs = tmp.0.join("theirs.txt");
+        std::fs::write(&theirs, "theirs").unwrap();
+        let ctx = egui::Context::default();
+        let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &ctx, |app| !app.session.dirty);
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&theirs, &path).unwrap();
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        assert!(!app.close_requested());
+        frames_until(&mut app, &ctx, |app| app.status_msg.as_ref().is_some_and(|(said, ..)| said.contains("Save it under another name")));
+        assert!(!app.quit_requested && app.session.dirty, "it stays open");
+        let new = tmp.0.join("new.mailcraft");
+        if save_as {
+            let said = app.execute("file.saveAs", json!({"path": new.to_string_lossy()})).unwrap();
+            assert!(said["copy"] == json!(false) && app.session.path.as_ref() == Some(&new) && !app.session.dirty);
+            let id = unread(&app);
+            app.execute("mail.markRead", json!({"id": id})).unwrap();
+        } else {
+            assert!(app.close_requested(), "asked again, it closes");
+        }
+        app.save_on_exit().unwrap();
+        let kept: Vec<PathBuf> = std::fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| *p != path && p.extension().is_some_and(|x| x == "mailcraft"))
+            .collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert!(!save_as || kept[0] == new);
+        assert!(
+            on_disk(&kept[0]) == {
+                let mut all = app.session.mailbox.clone();
+                store::load_all(&kept[0], &mut all).unwrap();
+                all
+            }
+        );
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
+    }
+}
+
 #[test]
 fn a_close_held_by_a_question_waits_for_the_saver_again_next_time() {
     // Review of R6.3: what closing waited for being written let every later close through, so a
@@ -603,4 +653,148 @@ fn an_open_asked_for_while_closing_waits_is_refused_and_an_open_alone_never_clos
     assert_eq!(app.session.path.as_deref(), Some(other.as_path()));
     assert!(!app.quit_requested);
     assert_eq!(app.saving_inspect()["last"]["ok"], json!(true));
+}
+
+/// At the end a mailbox whose folder was exchanged is kept whole, also in the middle of an import, never in the
+/// folder there now: beside its real file, or, where that is gone, in MailCraft's own folder. The next start
+/// says where it is, and opens it.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_whose_folder_was_exchanged_is_kept_at_the_end_and_said() {
+    // (Whether another has its name by then; or the folder is simply not there.)
+    for (gone, importing, exchanged) in [(false, false, true), (false, true, true), (true, false, true), (false, false, false), (true, false, false)]
+    {
+        let why = format!("gone: {gone}, importing: {importing}, another there: {exchanged}");
+        let tmp = Temp::new(&format!("exchanged-{gone}-{importing}-{exchanged}"));
+        let (dir, theirs, own) = (tmp.0.join("mail"), tmp.0.join("theirs"), tmp.0.join("own"));
+        for dir in [&dir, &theirs, &own] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        let path = dir.join("mailbox.mailcraft");
+        let reading = Arc::new(mailcraft_engine::import_tree::Progress::default());
+        let ctx = egui::Context::default();
+        let data = || Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+        let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+        app.services.data_folder = data();
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &ctx, |app| !app.session.dirty);
+        // (As opened: its content is on disk.)
+        app.session.replace_mailbox(store::open(&path).unwrap().mailbox, None);
+        if gone {
+            std::fs::remove_dir_all(&dir).unwrap();
+        } else {
+            std::fs::rename(&dir, tmp.0.join("moved")).unwrap();
+        }
+        if exchanged {
+            std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        }
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        if importing {
+            app.session.tree_reading = Arc::downgrade(&reading);
+        }
+        app.save_on_exit().unwrap_or_else(|e| panic!("{why}: {e}"));
+        assert_eq!(std::fs::read_dir(&theirs).unwrap().count(), 0, "{why}");
+        let at = if gone { own.clone() } else { tmp.0.join("moved") };
+        let kept = app.session.path.clone().unwrap();
+        assert_eq!(kept.parent().map(|p| p.canonicalize().unwrap()), Some(at.canonicalize().unwrap()), "{why}");
+        assert!(kept.file_name().unwrap().to_string_lossy().contains("unsaved"));
+        let mailbox = store::open(&kept).unwrap().mailbox;
+        assert!(mailbox.messages.get(&id).unwrap().read && mailbox.messages.len() == app.session.mailbox.messages.len(), "{why}");
+        // The next start.
+        let prefs = app.prefs_to_keep();
+        let mut next =
+            MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
+        next.apply_prefs(prefs);
+        let said = next.kept_unsaved_notice().unwrap();
+        assert!(said.contains(&*kept.file_name().unwrap().to_string_lossy()), "{said}");
+        assert_eq!(said.contains("couldn't be read"), gone, "{why}: {said}");
+        next.execute("file.open", json!({"path": kept.to_string_lossy()})).unwrap();
+        assert_eq!(next.session.path.as_deref(), Some(&*kept));
+        assert!(next.kept_unsaved_notice().is_none(), "not while it is open");
+        // (The first two frames wait for the fonts.)
+        for _ in 0..4 {
+            next.logic(&ctx);
+            ctx.run_ui(egui::RawInput::default(), |ui| next.ui(ui)).drop_without_applying_deltas();
+        }
+        // The start after that begins with the usual mailbox again: it is said until it is put away.
+        let prefs = next.prefs_to_keep();
+        let mut later =
+            MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services { data_folder: data(), ..Services::default() });
+        later.apply_prefs(prefs);
+        assert!(later.kept_unsaved_notice().is_some_and(|said| said.contains(&*kept.file_name().unwrap().to_string_lossy())), "{why}");
+        later.execute("ui.dismissKeptUnsavedNotice", json!({})).unwrap();
+        assert!(later.kept_unsaved_notice().is_none());
+    }
+}
+
+/// Kept in a folder whose name isn't text, it doesn't keep the settings from being written.
+#[cfg(target_os = "linux")]
+#[test]
+fn settings_are_written_wherever_the_mailbox_was_kept() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let tmp = Temp::new("exchanged-name");
+    let (dir, theirs) = (tmp.0.join("mail"), tmp.0.join("theirs"));
+    let own = tmp.0.join(std::ffi::OsStr::from_bytes(b"own\xff"));
+    for dir in [&dir, &theirs, &own] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let path = dir.join("mailbox.mailcraft");
+    let mut app = app(&path, Box::new(store::Saver::spawn(|| {}).unwrap()));
+    app.services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+    let id = unread(&app);
+    app.execute("mail.markRead", json!({"id": id})).unwrap();
+    frames_until(&mut app, &egui::Context::default(), |app| !app.session.dirty);
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+    app.execute("mail.markUnread", json!({"id": id})).unwrap();
+    app.save_on_exit().unwrap();
+    assert!(app.session.path.as_ref().unwrap().starts_with(&own));
+    let settings = serde_json::to_string(&app.prefs_to_keep()).unwrap();
+    assert!(settings.contains(" unsaved "));
+    assert!(app.kept_unsaved_notice().is_none(), "it is the one that is open");
+}
+
+/// Kept in a new file a second time before the first was put away, both are said; opened, one is not.
+#[cfg(unix)]
+#[test]
+fn every_file_the_mailbox_was_kept_in_is_said() {
+    let tmp = Temp::new("exchanged-twice");
+    let (theirs, own) = (tmp.0.join("theirs"), tmp.0.join("own"));
+    for dir in [&theirs, &own] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let (mut prefs, mut kept) = (None, Vec::new());
+    for n in 0..7 {
+        let dir = tmp.0.join(format!("mail{n}"));
+        std::fs::create_dir(&dir).unwrap();
+        let mut app = app(&dir.join("mailbox.mailcraft"), Box::new(store::Saver::spawn(|| {}).unwrap()));
+        if let Some(prefs) = prefs.take() {
+            app.apply_prefs(prefs);
+        }
+        app.services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder { path: own.clone(), open: Box::new(|_| Ok(())) });
+        let id = unread(&app);
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+        frames_until(&mut app, &egui::Context::default(), |app| !app.session.dirty);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&theirs, &dir).unwrap();
+        app.execute("mail.markUnread", json!({"id": id})).unwrap();
+        app.save_on_exit().unwrap();
+        kept.push(app.session.path.as_ref().unwrap().file_name().unwrap().to_string_lossy().into_owned());
+        prefs = Some(app.prefs_to_keep());
+    }
+    let mut next = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    next.apply_prefs(prefs.unwrap());
+    let said = next.kept_unsaved_notice().unwrap();
+    let named = |said: &str| kept.iter().map(|file| said.contains(file.as_str())).collect::<Vec<_>>();
+    assert_eq!(named(&said), [false, false, true, true, true, true, true], "the last five: {said}");
+    next.execute("file.open", json!({"path": own.join(&kept[6]).to_string_lossy()})).unwrap();
+    let said = next.kept_unsaved_notice().unwrap();
+    assert_eq!(named(&said), [false, false, true, true, true, true, false], "{said}");
+    // Put away, only what was said is: not the one that is open.
+    next.execute("ui.dismissKeptUnsavedNotice", json!({})).unwrap();
+    assert!(next.kept_unsaved_notice().is_none());
+    next.execute("file.new", json!({})).unwrap();
+    assert_eq!(named(&next.kept_unsaved_notice().unwrap()), [false, false, false, false, false, false, true]);
 }

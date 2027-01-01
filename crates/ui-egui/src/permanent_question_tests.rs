@@ -54,7 +54,7 @@ fn only_a_question_that_deletes_for_good_has_the_red_button() {
     let kept = mail(app, bin);
     assert!(ask(app, "mail.delete", json!({"id": kept})).unwrap().permanent, "Delete in Deleted Items");
     for in_browser in [false, true] {
-        assert!(crate::data_removal::question(in_browser).permanent, "Remove MailCraft's Data, in the browser {in_browser}");
+        assert!(crate::data_removal::question(in_browser, &[]).permanent, "Remove MailCraft's Data, in the browser {in_browser}");
     }
     // Not red: to Deleted Items, or not a deletion.
     let to_bin = ask(app, "folder.empty", json!({"id": clients})).unwrap();

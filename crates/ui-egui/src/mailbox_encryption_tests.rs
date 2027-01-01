@@ -345,6 +345,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         mailbox_keys::NOT_KEPT,
         convert::AWAY,
         convert::COPY_AWAY,
+        convert::NOTE_AWAY,
         convert::ELSEWHERE,
         convert::REMAINS,
         convert::UNSHOWN,
@@ -353,6 +354,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         convert::PLAIN_HERE,
         convert::REPLACED,
         convert::UNNAMEABLE,
+        convert::MOVED,
     ]
     .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
@@ -643,6 +645,24 @@ fn a_mailbox_replaced_meanwhile_is_not_said_to_be_encrypted() {
     match &w.state().mailbox_encryption.step {
         Some(Step::Said(lines)) => assert!(lines.len() == 1 && lines[0].contains("replaced by another one"), "{lines:?}"),
         _ => panic!("another page"),
+    }
+}
+
+/// Copies whose folder was exchanged are said with where they are now: the same names are in the folder that took its place.
+#[test]
+fn copies_whose_folder_was_moved_are_said_by_where_they_are() {
+    let (t, _file, _keys, mut w) = window("moved");
+    let now = t.0.join("links (old)").join("m (backup).mailcraft.blobs");
+    let done = Converted { moved: vec![now.clone()], ..Converted::default() };
+    super::converted(w.state_mut(), &done, true);
+    match &w.state().mailbox_encryption.step {
+        Some(Step::Said(lines)) => {
+            assert!(
+                lines.iter().any(|l| l.contains("not in the folder that took its place")) && lines.contains(&now.display().to_string()),
+                "{lines:?}"
+            );
+        }
+        _ => panic!("it isn't said"),
     }
 }
 

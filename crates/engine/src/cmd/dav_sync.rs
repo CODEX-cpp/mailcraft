@@ -731,6 +731,10 @@ fn without_document(
             c.kind == EventChangeKind::Update
                 && (s.mailbox.event(c.event).is_some_and(|e| !super::remote::dav_addable(&s.mailbox, e.calendar))
                     || file.is_none_or(|file| {
+                        // (Out of reach for now, it is no reason to give a change up.)
+                        if raw::unreadable_now(file, account) {
+                            return false;
+                        }
                         let etag = c.base.as_deref().map_or("", |b| b.origin.change_key.as_str());
                         !raw::has(file, account, &c.remote, etag)
                             || raw::read(file, account, &c.remote, etag).is_some_and(|raw| body_of(s, &raw, c).is_none())
@@ -753,6 +757,38 @@ fn without_document(
         took.reread.push(change.remote.clone());
     }
     !lost.is_empty()
+}
+
+/// The changes whose server document isn't beside the mailbox file `file`, where the mailbox is kept from now
+/// on: instead of being given up ([`without_document`]) each waits for its event to be read whole, which shows
+/// what the server has and brings the document. How many.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn wait_for_documents(s: &mut Session, file: &std::path::Path) -> usize {
+    let ours = |c: &EventChange| {
+        let server = s.mailbox.account(c.account).and_then(|a| a.dav.as_ref());
+        server.is_some_and(|server| server.collections.iter().any(|at| !at.contacts && within(&at.href, &c.remote)))
+    };
+    let lost = |c: &&EventChange| {
+        let etag = c.base.as_deref().map_or("", |b| b.origin.change_key.as_str());
+        c.kind == EventChangeKind::Update
+            && ours(c)
+            && strong_entity_tag(etag)
+            && !raw::unreadable_now(file, c.account)
+            && !raw::has(file, c.account, &c.remote, etag)
+    };
+    let lost: Vec<(Id, Id, String)> = s.mailbox.event_changes.iter().filter(lost).map(|c| (c.account, c.event, c.remote.clone())).collect();
+    for (account, event, remote) in &lost {
+        let of = |c: &&mut EventChange| c.account == *account && c.kind == EventChangeKind::Update && c.remote == *remote;
+        if let Some(base) = s.mailbox.event_changes.iter_mut().find(of).and_then(|c| c.base.as_deref_mut()) {
+            base.origin.change_key.clear();
+        }
+        if let Ok(e) = s.mailbox.event_mut(*event)
+            && e.origin.id == *remote
+        {
+            e.origin.change_key.clear();
+        }
+    }
+    lost.len()
 }
 
 /// The appointments waiting to be made in a calendar the server lets the account only read by now,
@@ -2672,11 +2708,20 @@ pub(crate) fn text_size(e: &Event) -> usize {
     .fold(0usize, |n, part| n.saturating_add(*part))
 }
 
+/// The refusal of a change whose document can't be looked at while `folder`, one of the documents', isn't a
+/// folder of its own: waiting doesn't help.
+pub(super) fn no_folder(folder: &std::path::Path) -> CmdError {
+    failed!(
+        "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place.",
+        folder = folder.display().to_string()
+    )
+}
+
 /// The kept documents, where there is a place to keep them.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod raw {
     pub(super) use crate::dav_raw::{Store, has_untagged, name_of, sweep};
-    pub(in crate::cmd) use crate::dav_raw::{has, read};
+    pub(in crate::cmd) use crate::dav_raw::{elsewhere, has, read, unreadable_now};
 }
 
 /// Without a folder to keep them in (the browser): none is kept.
@@ -2703,6 +2748,12 @@ pub(super) mod raw {
     pub(super) fn sweep(_: &Path, _: u64, _: &HashSet<String>) {}
     pub(in crate::cmd) fn read(_: &Path, _: mailcraft_model::Id, _: &str, _: &str) -> Option<String> {
         None
+    }
+    pub(in crate::cmd) fn elsewhere(_: &Path, _: mailcraft_model::Id) -> Option<std::path::PathBuf> {
+        None
+    }
+    pub(in crate::cmd) fn unreadable_now(_: &Path, _: mailcraft_model::Id) -> bool {
+        false
     }
     pub(in crate::cmd) fn has(_: &Path, _: mailcraft_model::Id, _: &str, _: &str) -> bool {
         false

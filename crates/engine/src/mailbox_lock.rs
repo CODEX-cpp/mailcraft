@@ -5,7 +5,7 @@
 //! headless `mailcraft-cli mcp --file` take this same lock, so two of them never hold one file
 //! (each would save over the other's work).
 
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
@@ -64,7 +64,18 @@ fn take(mailbox: &Path, share: bool) -> Result<Option<Lock>, Taken> {
     let lock_path = lock_path(mailbox);
     let mut all = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     all.retain(|held| held.file.strong_count() > 0);
-    let file = match OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path) {
+    if std::fs::symlink_metadata(&lock_path).is_ok_and(|m| m.file_type().is_symlink()) {
+        // (A MailCraft before this one locks what the link leads to.)
+        if crate::io::regular_file(&lock_path).is_ok_and(|theirs| matches!(theirs.try_lock(), Err(TryLockError::WouldBlock))) {
+            return Err(Taken);
+        }
+        // (Two starts at this very moment: the second may take away the file the first just made, and both go on.
+        // Whoever put the link there can take the lock file away at any time; each window then notices the
+        // other's saves by the file, and keeps them.)
+        log::warn!("{} is a link: a lock file of its own takes its place", lock_path.display());
+        let _ = std::fs::remove_file(&lock_path).or_else(|_| std::fs::remove_dir(&lock_path));
+    }
+    let file = match crate::store::open_own(&lock_path, |o| o.create(true).truncate(false).write(true)) {
         Ok(f) => f,
         Err(e) => {
             log::warn!("no lock file {} ({e}): not guarding against a second window", lock_path.display());
