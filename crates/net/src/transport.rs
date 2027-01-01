@@ -425,7 +425,7 @@ fn dial(
 ) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
-    let addresses = allowed(found, loopback_only, reach, nat64_answer).map_err(failed)?;
+    let addresses = allowed(found, loopback_only, reach, || nat64_answer(connect.min(left()))).map_err(failed)?;
     let tcp = connect_first(&addresses, connect, left).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
@@ -466,9 +466,11 @@ fn allowed(mut found: Vec<SocketAddr>, loopback_only: bool, reach: Reach, nat64:
     Ok(found.into_iter().filter(|a| !loopback_only || a.ip().is_loopback()).take(MAX_ADDRESSES).collect())
 }
 
-/// The system's addresses for [`crate::nat64::DISCOVERY_NAME`]; none when it has none.
-fn nat64_answer() -> Vec<SocketAddr> {
-    (crate::nat64::DISCOVERY_NAME, 0).to_socket_addrs().map(|found| found.take(MAX_ADDRESSES).collect()).unwrap_or_default()
+/// The system's addresses for [`crate::nat64::DISCOVERY_NAME`]; none when it has none, or doesn't say
+/// within `patience` (a few seconds of it at most).
+fn nat64_answer(patience: Duration) -> Vec<SocketAddr> {
+    let patience = patience.min(crate::pictures::NAT64_PATIENCE);
+    crate::pictures::system_lookup(crate::nat64::DISCOVERY_NAME, 0, patience, &crate::pictures::Cancel::new())
 }
 
 /// Connect using the bounded fallback loop shared with the deterministic regressions, within

@@ -21,7 +21,9 @@
 //! would not otherwise. A position that could be read more than one way is read every way. A
 //! network without NAT64 answers with the name's IPv4 addresses alone, and nothing is learnt. No
 //! answer at all tells nothing either way, and then the callers connect to no IPv6 address, only
-//! to the IPv4 ones the host has.
+//! to the IPv4 ones the host has. (What is left: the system gives the answers about IPv4 and IPv6
+//! addresses together and doesn't say when it lost one of them, so a network with NAT64 whose IPv6
+//! answer alone went missing reads as one without.)
 //!
 //! The name is asked again for each connection that needs it (the system's resolver keeps the
 //! answer for as long as it may), so a machine that moves to another network is not judged by the

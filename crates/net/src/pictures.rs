@@ -76,7 +76,7 @@ const MAX_ADDRESSES: usize = 4;
 const MAX_LOOKED_UP: usize = 16;
 /// Longest wait for the network's NAT64 prefixes ([`crate::nat64`]); without an answer by then,
 /// no IPv6 address is connected to.
-const NAT64_PATIENCE: Duration = Duration::from_secs(5);
+pub(crate) const NAT64_PATIENCE: Duration = Duration::from_secs(5);
 /// What every request says of its sender: nothing about this machine or its owner. In the
 /// browsers' form, because web firewalls (ModSecurity's rules among them) refuse a request whose
 /// sender doesn't read like one, most often with 406 (#46).
@@ -385,7 +385,7 @@ fn within<T: Send + 'static>(patience: Duration, cancel: &Cancel, work: impl FnO
 
 /// The system's answer to "where is `host`". The system takes its own time over a name whose
 /// servers don't answer, so it is asked on a thread that can be left behind.
-fn system_lookup(host: &str, port: u16, patience: Duration, cancel: &Cancel) -> Vec<SocketAddr> {
+pub(crate) fn system_lookup(host: &str, port: u16, patience: Duration, cancel: &Cancel) -> Vec<SocketAddr> {
     let host = host.to_string();
     let look = move || (host.as_str(), port).to_socket_addrs().map(|found| found.take(MAX_LOOKED_UP).collect::<Vec<_>>()).unwrap_or_default();
     within(patience, cancel, look).unwrap_or_default()
