@@ -345,7 +345,7 @@ fn a_file_somebody_else_wrote_meanwhile_is_kept() {
 fn what_the_owner_removes_for_good_is_asked_to_go_at_once() {
     let tmp = Temp::new("removed-asked");
     let path = tmp.file();
-    let (mut s, _, theirs, stays) = two_accounts(&path);
+    let (mut s, account, theirs, stays) = two_accounts(&path);
     let asked = || shared(&path).whole_from.swap(0, Ordering::Relaxed) != 0;
     s.run("mail.delete", &json!({"ids": [theirs]})).unwrap();
     assert!(!asked(), "it is in Deleted Items");
@@ -356,12 +356,15 @@ fn what_the_owner_removes_for_good_is_asked_to_go_at_once() {
     assert!(asked(), "a draft");
     // One that is sent goes as a draft, and is there as the message.
     let draft = |s: &mut Session| {
-        s.run("mail.new", &json!({"to": "ada@example.org", "subject": "Draft"})).unwrap();
+        s.run("mail.new", &json!({"to": "ada@example.org", "subject": "Draft", "account": account})).unwrap();
         s.run("compose.saveDraft", &json!({})).unwrap();
     };
     draft(&mut s);
     s.run("compose.send", &json!({})).unwrap();
     assert!(!asked(), "sent");
+    draft(&mut s);
+    s.run("compose.sendLater", &json!({"at": s.now() + 3600})).unwrap();
+    assert!(!asked(), "sent later");
     draft(&mut s);
     s.run("compose.discard", &json!({})).unwrap();
     assert!(asked(), "discarded");

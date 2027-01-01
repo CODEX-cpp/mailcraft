@@ -801,7 +801,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                     say_unchecked(&r);
                     left.extend(left_out(&r).map(|why| format!("{file}: {why}")));
                 }
-                s.run("file.save", &json!({"path": mailbox})).map_err(|e| e.to_string())?;
+                say_stays(&s.run("file.save", &json!({"path": mailbox})).map_err(|e| e.to_string())?);
                 Ok(left)
             };
             let left = import().inspect_err(|_| {
@@ -842,7 +842,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
             // written out: a closed pipe doesn't skip the save.)
             let printed = print_json(&report);
             if !dry {
-                s.run("file.save", &json!({"path": mailbox})).map_err(|e| undo(e.to_string()))?;
+                say_stays(&s.run("file.save", &json!({"path": mailbox})).map_err(|e| undo(e.to_string()))?);
                 eprintln!("wrote {mailbox}");
             }
             printed?;

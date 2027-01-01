@@ -7044,7 +7044,8 @@ impl Session {
                     if !id.starts_with("sync.")
                         && id != "account.trimDevice"
                         && changes.iter().any(|(_, was, is)| {
-                            is.is_none() && was.as_ref().is_some_and(|m| !m.draft || !matches!(id, "compose.send" | "compose.saveDraft"))
+                            is.is_none()
+                                && was.as_ref().is_some_and(|m| !m.draft || !matches!(id, "compose.send" | "compose.sendLater" | "compose.saveDraft"))
                         })
                         && let Some(kept) = self.path.as_deref().filter(|kept| path.as_deref() == Some(*kept))
                     {
