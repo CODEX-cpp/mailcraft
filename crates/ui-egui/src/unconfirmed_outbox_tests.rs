@@ -996,11 +996,34 @@ fn what_waited_before_an_update_or_in_an_earlier_copy_goes_with_one_answer() {
     }
 }
 
+/// Each answer is the end of its question: it does what it says, and isn't asked about once more.
+#[test]
+fn an_answer_is_not_asked_again() {
+    for (command, answer) in [("sync.sendHeldChanges", 0), ("sync.sendHeldChanges", 1), ("sync.useFileRules", 0)] {
+        let d = dir(&format!("answered-{command}-{answer}"));
+        let path = d.join("archive.mailcraft");
+        file_with(&json!({"email": "ada@example.org", "kind": "microsoft"}), &path, |s, account| {
+            with_rules(s, account);
+            s.mailbox.queued.push(mailcraft_model::Queued::DeleteMessage { account, id: "x".into(), kept: None });
+        });
+        let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
+        app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+        let _ = app.run(command, json!({}));
+        let Some(crate::dialogs::Dialog::Confirm { params, ask, .. }) = app.dialog.take() else { panic!("not asked") };
+        let with = if answer == 0 { &ask.with } else { &ask.more[answer - 1].1 };
+        let went = crate::dialogs::go_ahead(&mut app, command, crate::dialogs::answered(&params, with, None));
+        assert!(matches!(went, Some(Ok(_))) && app.dialog.is_none(), "{command} {answer}: {went:?} {:?}", app.status_msg);
+        let from_file = &app.session.mailbox.from_file;
+        assert!(if command == "sync.useFileRules" { !from_file.rules_off } else { app.session.mailbox.held_count() == 0 }, "{command} {answer}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
 /// The question's buttons answer to the owner's hand alone: pressed by what the control channel sends,
 /// they do nothing, and the question stays.
 #[test]
 fn a_click_from_the_control_channel_is_no_answer() {
-    use egui_kittest::Harness;
+    use egui_kittest::{Harness, kittest::Queryable};
     let (app, id) = own_with_mail("own-click", mailcraft_model::CameFrom::Update);
     let mut w = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 900.0)).build_ui_state(
         |ui, app: &mut MailApp| {
@@ -1013,21 +1036,18 @@ fn a_click_from_the_control_channel_is_no_answer() {
     w.run_steps(4);
     let _ = w.state_mut().run("sync.sendHeldChanges", json!({}));
     w.run_steps(3);
-    let at = w.state().hit.rect("questionAction", 0).unwrap().center();
     for by_hand in [false, true] {
-        if by_hand {
-            w.run_steps(40);
-        }
-        for pressed in [true, false] {
+        w.get_by_label("Send all of it").click();
+        for _ in 0..4 {
             if !by_hand {
                 w.state_mut().touch_control();
             }
-            w.event(egui::Event::PointerMoved(at));
-            w.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
             w.step();
         }
-        w.step();
-        assert_eq!((w.state().dialog.is_none(), next_run_sends(&w.state().session, id).len()), (by_hand, if by_hand { 2 } else { 0 }));
+        // (What the control channel did is over: the owner's own click counts.)
+        w.run_steps(8);
+        let said = &w.state().status_msg;
+        assert_eq!((w.state().dialog.is_none(), next_run_sends(&w.state().session, id).len()), (by_hand, if by_hand { 2 } else { 0 }), "{said:?}");
     }
 }
 
@@ -1071,9 +1091,9 @@ fn contact_rights_follow_the_answers_in_the_own_mailbox_too() {
         let id = s.mailbox.alloc_id();
         s.mailbox.contact_folders.push(ContactFolder { id, account, remote: book.into(), name: "Book".into(), writable: true, ..Default::default() });
     });
-    let opened = mailcraft_engine::store::open_first(&path, &Default::default(), false).unwrap();
     let there = mailcraft_engine::io::open_path(&path).unwrap();
     assert!(there.contact_folders.iter().any(|f| f.remote == book && f.writable), "fixture: the file says it may");
+    let opened = mailcraft_engine::store::open_first(&path, &Default::default(), false).unwrap();
     let mut s = Session::at(opened.mailbox, NOW, 0);
     s.path = Some(path);
     let mut app = MailApp::new(s, Services::default());

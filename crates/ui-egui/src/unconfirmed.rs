@@ -681,11 +681,11 @@ impl MailApp {
             (CameFrom::Elsewhere, true) => (tl!("Your Mailbox Was Changed Elsewhere"), tl!("All of it is mine")),
             (CameFrom::Elsewhere, false) => (tl!("Send Changes From This Mailbox File"), tl!("Send changes")),
         };
-        let params = if one { json!({"seen": seen, "all": true}) } else { json!({"seen": seen}) };
+        let params = if one { json!({"confirmed": true, "seen": seen, "all": true}) } else { json!({"confirmed": true, "seen": seen}) };
         let listing = Listing { summary, groups };
         let mut ask = Question::new(title, listing.plain(), yes, params);
         if held || mb.from_file.left_out > 0 {
-            ask.more = vec![(tl!("Discard changes").to_string(), json!({"seen": seen, "discard": true}))];
+            ask.more = vec![(tl!("Discard changes").to_string(), json!({"confirmed": true, "seen": seen, "discard": true}))];
         }
         ask.listing = Some(listing);
         ask
@@ -698,7 +698,8 @@ impl MailApp {
             tl!("These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours.").to_string();
         let listing = Listing { summary, groups: sorting_groups(&self.session.mailbox) };
         let seen = mailcraft_engine::cmd::from_file::rules_shown_as(&self.session);
-        let mut ask = Question::new(tl!("Turn On Rules From This Mailbox File"), listing.plain(), tl!("Turn on"), json!({"seen": seen}));
+        let mut ask =
+            Question::new(tl!("Turn On Rules From This Mailbox File"), listing.plain(), tl!("Turn on"), json!({"confirmed": true, "seen": seen}));
         ask.listing = Some(listing);
         ask
     }
