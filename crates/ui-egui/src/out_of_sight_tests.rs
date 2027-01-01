@@ -403,3 +403,38 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// While the time runs the mailbox file isn't opened to ask whether the index can come back, which
+/// every frame did; once it is over it is, and an index that couldn't stays, for as long again
+/// (#3600 review).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn in_sight_the_mailbox_file_is_asked_only_once_the_time_is_over() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-in-sight-asked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path.clone());
+    session.index_words = true;
+    session.wait_for_word_index();
+    // No index may be written beside what can't be read as a plain mailbox.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(!session.words_come_back());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 1_000.0);
+    unsearched(&mut app, &ctx, 2_000.0);
+    assert_eq!(app.out_of_sight.waits_from(), Some(1_000.0), "the time runs, with nothing asked");
+    unsearched(&mut app, &ctx, 2_000.0 + quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete, "it stays");
+    assert_eq!(app.out_of_sight.waits_from(), Some(2_000.0 + quiet), "and is asked about after as long again");
+    let _ = std::fs::remove_dir_all(&dir);
+}

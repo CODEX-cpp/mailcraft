@@ -1606,6 +1606,11 @@ impl Words {
         }
     }
 
+    /// Whether its file was read and compared with the mailbox, or nothing is at it any more.
+    pub(crate) fn compared(&self) -> bool {
+        self.shared.compared.load(Ordering::Relaxed) || !self.building()
+    }
+
     /// Whether an account of the mailbox it was last brought in step with is gone from `mb`.
     pub fn account_gone(&self, mb: &Mailbox) -> bool {
         self.accounts.iter().any(|a| mb.account(*a).is_none())

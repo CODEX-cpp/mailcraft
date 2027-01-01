@@ -197,7 +197,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   (R6.1, see `docs/gaps.md`). The window lets go of the word index after two minutes
   without a search, and it is read back from its file, on a thread of its own, once the search box is
   given the keyboard or something is searched for (#3547). Whether it may stay on disk as the mailbox
-  opens (it holds each message as it is, and none that is gone) is looked at on a thread too
+  opens (it holds no message that is gone, and lacks few that are there) is looked at on a thread too
   (`words::keeps_well`). An account of a kind this program doesn't know (one a newer
   MailCraft added: `AccountKind::Unknown`) doesn't stop the file from opening: only what says
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
