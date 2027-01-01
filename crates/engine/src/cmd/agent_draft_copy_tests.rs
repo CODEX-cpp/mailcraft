@@ -32,7 +32,9 @@ fn server_draft(kind: &str) -> (Session, Id, Id) {
     let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
     s.run("compose.close", &json!({})).unwrap();
     let folder = s.mailbox.message(id).unwrap().folder;
-    s.mailbox.folder_mut(folder).unwrap().remote = "Drafts".into();
+    // (Its listing said that the folder is the account's own.)
+    let f = s.mailbox.folder_mut(folder).unwrap();
+    (f.remote, f.theirs) = ("Drafts".into(), Some(false));
     let m = s.mailbox.message_mut(id).unwrap();
     if kind == "imap" {
         m.uid = 7;
@@ -404,7 +406,9 @@ fn a_jmap_draft_an_agent_moves_to_another_account_and_encrypts_stays_on_its_serv
     agent(&mut s, "mail.editDraft", json!({"id": original}));
     agent(&mut s, "compose.set", json!({"account": other}));
     agent(&mut s, "compose.encrypt", json!({"value": true}));
-    agent(&mut s, "compose.saveDraft", json!({}));
+    // (It holds what the first account has: the owner is asked before it is the other's.)
+    assert!(matches!(agent::check(&s, "compose.saveDraft", &json!({}), &[]), Verdict::Ask(Class::Send, _)));
+    agent_with(&mut s, &[Class::Send], "compose.saveDraft", json!({}));
     assert_left(&s, original);
 }
 

@@ -247,6 +247,12 @@ fn note_shared_lists(mailbox: &mut Mailbox, account: Id, download: &TasksDownloa
     lists.iter_mut().for_each(RemoteTaskList::tidy);
     let had = mailbox.shared_task_lists.remove(&account).unwrap_or_default();
     let mut shared: BTreeSet<String> = lists.iter().filter(|l| l.shared && !l.id.is_empty()).map(|l| l.id.clone()).collect();
+    // (More lists than are read at once: one left out that a to-do is in isn't known as the
+    // account's own.)
+    if download.lists.len() > MAX_TASK_LISTS {
+        let unheard = mailbox.tasks.values().filter(|t| t.origin.account == account && !t.list.is_empty());
+        shared.extend(unheard.map(|t| t.list.clone()).filter(|id| !lists.iter().any(|l| l.id == *id)));
+    }
     if !download.complete {
         let in_use: HashSet<&str> = mailbox.tasks.values().filter(|t| t.origin.account == account).map(|t| t.list.as_str()).collect();
         let (used, unused): (Vec<String>, Vec<String>) =

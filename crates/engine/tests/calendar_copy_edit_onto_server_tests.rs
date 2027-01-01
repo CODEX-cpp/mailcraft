@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use mailcraft_engine::Session;
 use mailcraft_engine::agent::{self, Class, Verdict};
 use mailcraft_engine::cmd::remote::{apply_calendars, event_upload};
+use mailcraft_engine::model::CalendarOwner;
 use mailcraft_engine::model::remote::{CalendarsDownload, RemoteCalendar};
 use mailcraft_engine::model::{Event, Freq, Id, Origin, Recurrence, Rights};
 use mailcraft_engine::time::{Date, DateTime};
@@ -67,7 +68,14 @@ fn fixture() -> Fixture {
         let account = s.run("account.add", &json!({"email": email, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
         let calendars = calendars
             .into_iter()
-            .map(|(id, name, main)| RemoteCalendar { id: id.into(), name: name.into(), main, rights: Rights::Edit, ..Default::default() })
+            .map(|(id, name, main)| RemoteCalendar {
+                id: id.into(),
+                name: name.into(),
+                main,
+                rights: Rights::Edit,
+                owner: Some(CalendarOwner { address: email.into(), name: String::new() }),
+                ..Default::default()
+            })
             .collect();
         apply_calendars(&mut s, &CalendarsDownload { account, email: email.into(), complete: true, calendars, refused: vec![] }).unwrap();
         accounts.push(account);
@@ -405,6 +413,7 @@ const ROUTES: &[(&str, Route)] = &[
     ("calendar.contactAttendees", Cannot(READS)),
     ("calendar.delete", Cannot(REMOVES)),
     ("calendar.deleteAnsweredRequests", Cannot(REMOVES)),
+    ("calendar.dismissReminder", Cannot(IN_PLACE)),
     ("calendar.email", Cannot(MAIL)),
     ("calendar.forward", Cannot(MAIL)),
     ("calendar.freeBusy", Cannot(READS)),
@@ -438,6 +447,7 @@ const ROUTES: &[(&str, Route)] = &[
     ("calendar.showCalendar", Cannot(VIEW)),
     ("calendar.showInvitation", Cannot(VIEW)),
     ("calendar.showOnly", Cannot(VIEW)),
+    ("calendar.snoozeReminder", Cannot(IN_PLACE)),
     ("calendar.subscribe", Cannot(CALENDARS)),
     ("calendar.subscriptionSettings", Cannot(CALENDARS)),
     ("calendar.teamsMeeting", Cannot(IN_PLACE)),

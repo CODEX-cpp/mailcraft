@@ -29216,8 +29216,8 @@ msgstr "wiadomość zaszyfrowaną dla odbiorców UDW wysyła Wyślij/Odbierz, kt
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "wiadomość, którą agent pisze dla udostępnionej skrzynki pocztowej, nie jest zapisywana w tle w jej Wersjach roboczych: jej członkowie by ją tam przeczytali. Zapisz ją lub odrzuć"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "wiadomość pisana przez agenta nie jest sama zapisywana tam, gdzie przeczytaliby ją inni, ani na serwerze innego konta. Zapisz ją lub odrzuć"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

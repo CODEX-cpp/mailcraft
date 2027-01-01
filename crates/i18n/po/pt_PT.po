@@ -29149,8 +29149,8 @@ msgstr "uma mensagem encriptada para destinatários em Bcc é enviada por Enviar
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "uma mensagem que um agente escreve para uma caixa partilhada não é guardada em segundo plano nos Rascunhos dela: os seus membros lê-la-iam aí. Guarde-a ou descarte-a"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "uma mensagem que um agente está a escrever não é guardada por si só onde outras pessoas a leriam nem no servidor de outra conta. Guarde-a ou elimine-a"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

@@ -1154,6 +1154,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         mode,
         signature_file_warning: signature_file_warning(s),
         source: Some(m.id),
+        carries: [m.account].into(),
         account: m.account,
         from,
         to: format_list(&to),
@@ -1307,6 +1308,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
         mode: ComposeMode::Forward,
         signature_file_warning: signature_file_warning(s),
         source: Some(focus),
+        carries: ids.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| m.account).collect(),
         also: ids.iter().copied().filter(|id| *id != focus).collect(),
         as_attachment: true,
         encrypt: encrypt.then_some(true),
@@ -1583,7 +1585,8 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     let earlier_draft = m.server_draft.as_ref().is_some_and(|sd| sd.earlier);
     // (Its server's copy may have another Cc line by now.)
     let always_cc = m.always_cc.iter().filter(|a| m.cc.iter().any(|x| x.same_mailbox(a))).cloned().collect();
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, always_cc, ..reopened(s, &m)? })?;
+    let carries = [m.account].into();
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, always_cc, carries, ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -1618,7 +1621,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     has_its_text(&m)?;
     let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
-    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
+    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, carries: [m.account].into(), ..c })?;
     s.view.module = crate::Module::Mail;
     Ok(json!({"composing": true, "from": m.id, "compose": compose}))
 }
@@ -3291,6 +3294,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
+    // (Held to what an agent may do with it, should an undo bring it back: [`crate::agent`].)
+    m.brought_in = crate::agent::carries_elsewhere(s, &c);
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,

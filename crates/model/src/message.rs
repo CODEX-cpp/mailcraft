@@ -813,6 +813,10 @@ pub struct Message {
     /// other message, and once it is sent.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub answers: Option<Answers>,
+    /// For a draft: it holds what another account than its own has, or this computer alone (the
+    /// engine's `Compose::carries`). Not written.
+    #[serde(skip)]
+    pub brought_in: bool,
     /// Where the body is while it isn't in memory ([`KeptBody`]); `None` once it is (or when it
     /// always was). Not written: see [`Attachment::kept`].
     #[serde(skip)]

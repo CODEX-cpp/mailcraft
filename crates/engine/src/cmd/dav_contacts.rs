@@ -450,6 +450,7 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
                 href: book.href.clone(),
                 name: if name.trim().is_empty() { "Contacts".to_string() } else { name.trim().to_string() },
                 contacts: true,
+                theirs: book.theirs,
                 read_only: book.read_only,
                 components: book.components.iter().take(16).cloned().collect(),
                 ..Default::default()
@@ -479,8 +480,8 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
         let fits = d.collections.len() < DavServer::MAX_COLLECTIONS;
         match d.collections.iter_mut().find(|c| c.contacts && c.href == book.href) {
             Some(c) => {
-                if (&c.name, c.read_only, &c.components) != (&book.name, book.read_only, &book.components) {
-                    (c.name, c.read_only, c.components) = (book.name.clone(), book.read_only, book.components.clone());
+                if (&c.name, c.read_only, c.theirs, &c.components) != (&book.name, book.read_only, book.theirs, &book.components) {
+                    (c.name, c.read_only, c.theirs, c.components) = (book.name.clone(), book.read_only, book.theirs, book.components.clone());
                     changed = true;
                 }
                 // (Its folder went, and its contacts with it: what was read of it is read again.)

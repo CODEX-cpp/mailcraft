@@ -2058,8 +2058,8 @@ fn take_listing(
         match d.collections.iter_mut().find(|c| c.href == item.href) {
             Some(c) => {
                 let components: Vec<String> = item.components.iter().take(16).cloned().collect();
-                if (&c.name, c.color, c.read_only, &c.components) != (&name, item.color, item.read_only, &components) {
-                    (c.name, c.color, c.read_only, c.components) = (name.clone(), item.color, item.read_only, components);
+                if (&c.name, c.color, c.read_only, c.theirs, &c.components) != (&name, item.color, item.read_only, item.theirs, &components) {
+                    (c.name, c.color, c.read_only, c.theirs, c.components) = (name.clone(), item.color, item.read_only, item.theirs, components);
                     changed = true;
                 }
             }
@@ -2069,6 +2069,7 @@ fn take_listing(
                     name: name.clone(),
                     color: item.color,
                     read_only: item.read_only,
+                    theirs: item.theirs,
                     components: item.components.iter().take(16).cloned().collect(),
                     ..Default::default()
                 });

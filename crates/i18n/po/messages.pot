@@ -24179,7 +24179,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/session.rs
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
 msgstr ""
 
 #. what a command says

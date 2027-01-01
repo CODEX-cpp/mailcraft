@@ -29283,8 +29283,8 @@ msgstr "sporočilo, šifrirano za prejemnike skrite kopije, pošlje Pošlji/prej
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "sporočilo, ki ga agent piše za nabiralnik v skupni rabi, se v ozadju ne shrani v njegove Osnutke: njegovi člani bi ga tam prebrali. Shranite ga ali zavrzite"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "sporočilo, ki ga piše posrednik, se ne shrani samo od sebe tja, kjer bi ga brali drugi, ali v strežnik drugega računa. Shranite ga ali zavrzite"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

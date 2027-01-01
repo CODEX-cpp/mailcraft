@@ -29216,8 +29216,8 @@ msgstr "zprávu zašifrovanou pro příjemce skryté kopie odesílá Odeslat/př
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "zpráva, kterou agent píše pro sdílenou poštovní schránku, se do jejích Konceptů na pozadí neukládá: její členové by ji tam četli. Uložte ji, nebo zahoďte"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "zpráva, kterou píše agent, se sama neukládá tam, kde by ji četli jiní lidé, ani na server jiného účtu. Uložte ji, nebo zahoďte"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

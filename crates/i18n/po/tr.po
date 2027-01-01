@@ -29154,8 +29154,8 @@ msgstr "Gizli alıcılar için Şifrelenen bir ileti, kimin kendi kopyasını al
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "bir aracının paylaşılan bir posta kutusu için yazdığı ileti, kutunun Taslaklar klasörüne arka planda kaydedilmez: üyeleri onu orada okurdu. Kaydedin veya atın"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "bir aracının yazdığı ileti, başkalarının okuyacağı bir yere veya başka bir hesabın sunucusuna kendiliğinden kaydedilmez. Kaydedin veya atın"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

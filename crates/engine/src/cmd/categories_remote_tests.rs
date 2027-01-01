@@ -1232,7 +1232,9 @@ fn an_undo_after_an_address_change_takes_away_what_the_step_made() {
 fn items_of(s: &mut Session, account: Id) -> Vec<(&'static str, Id)> {
     let origin = if account == 0 { Origin::default() } else { Origin { account, id: "x".into(), ..Default::default() } };
     let calendar = s.mailbox.alloc_id();
-    s.mailbox.calendars.push(Calendar { id: calendar, name: "Cal".into(), visible: true, origin: origin.clone(), ..Default::default() });
+    // (The account's own, as its server says.)
+    let owner = s.mailbox.account(account).map(|a| mailcraft_model::CalendarOwner { address: a.email.clone(), name: String::new() });
+    s.mailbox.calendars.push(Calendar { id: calendar, name: "Cal".into(), visible: true, origin: origin.clone(), owner, ..Default::default() });
     let event = s.mailbox.add_event(Event { calendar, title: "Meeting".into(), origin: origin.clone(), ..Default::default() }).unwrap();
     let contact = s.mailbox.add_contact(Contact { display_name: "Pat".into(), origin: origin.clone(), ..Default::default() });
     let task = s.mailbox.add_task(Task { title: "Do it".into(), origin, ..Default::default() });
@@ -3213,6 +3215,9 @@ fn a_meeting_kept_on_this_computer_makes_no_category_in_outlook_and_asks_nothing
     let (mut s, a) = rig(vec![tag("Red category", RED)], true);
     let event = server_event(&mut s, a, &[]);
     let calendar = s.mailbox.event(event).unwrap().calendar;
+    // (The account's own, as its server says.)
+    s.mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap().owner =
+        Some(mailcraft_model::CalendarOwner { address: "a@example.org".into(), name: "A".into() });
     for command in ["calendar.new", "calendar.newMeeting"] {
         let params = json!({"title": "M", "calendar": calendar, "attendees": "pat@example.org", "send": false, "categories": ["Travel"]});
         assert_eq!(check(&s, command, &params, &[]), Verdict::Run, "{command}");

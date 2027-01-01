@@ -29212,8 +29212,8 @@ msgstr "un mesaj criptat pentru destinatari Bcc este trimis prin Trimitere/primi
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "un mesaj pe care un agent îl scrie pentru o cutie poștală partajată nu se salvează în fundal în Ciornele ei: membrii ei l-ar citi acolo. Salvați-l sau renunțați la el"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "un mesaj pe care îl scrie un agent nu se salvează de la sine acolo unde l-ar citi alte persoane și nici pe serverul altui cont. Salvați-l sau renunțați la el"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

@@ -29152,8 +29152,8 @@ msgstr "ფარული ასლის მიმღებებისთვ�
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "წერილი, რომელსაც აგენტი საერთო საფოსტო ყუთისთვის წერს, ფონურად არ ინახება მის მონახაზებში: მას იქ ყუთის წევრები წაიკითხავდნენ. შეინახეთ ან უარყავით"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "აგენტის მიერ დაწერილი წერილი თავისით არ ინახება იქ, სადაც მას სხვები წაიკითხავენ, ან სხვა ანგარიშის სერვერზე. შეინახეთ ან გააუქმეთ იგი"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

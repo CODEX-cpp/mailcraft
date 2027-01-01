@@ -29093,8 +29093,8 @@ msgstr "un messaggio crittografato per destinatari in Ccn viene inviato con Invi
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "un messaggio che un agente scrive per una casella condivisa non viene salvato in background nelle sue Bozze: i suoi membri lo leggerebbero lì. Salvalo o scartalo"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "un messaggio scritto da un agente non viene salvato da solo dove altre persone lo leggerebbero, né sul server di un altro account. Salvalo o eliminalo"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

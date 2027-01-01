@@ -923,6 +923,11 @@ pub struct Compose {
     pub mode: ComposeMode,
     /// The message replied to or forwarded.
     pub source: Option<Id>,
+    /// The accounts that what it holds of the mailbox comes from (0: this computer): the message
+    /// it answers, forwards or opens again, the items attached to it. A draft of it saved in
+    /// another account is put on that one's server as mail moved there is ([`crate::agent`]).
+    #[serde(skip)]
+    pub carries: std::collections::BTreeSet<Id>,
     /// It forwards `source` whole, as an attachment (#315): a Microsoft account's draft of it is
     /// made as a message of its own, not as a forward of `source`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2525,7 +2530,7 @@ impl Session {
         }
         if self.kept_from_drafts(compose) {
             return Err(CmdError::Failed(
-                "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it".into(),
+                "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it".into(),
             ));
         }
         let was = std::mem::replace(&mut self.saving, Saving::Background);
@@ -2535,11 +2540,12 @@ impl Session {
     }
 
     /// Whether the message being written `compose` isn't saved behind the owner's back
-    /// ([`Session::save_in_background`]): an agent's for a shared mailbox, which would go up to its
-    /// Drafts, where its members read it. It goes there only when the owner
-    /// saves or sends it.
+    /// ([`Session::save_in_background`]): an agent's that would go up to a shared mailbox's
+    /// Drafts, where its members read it, or to another account's server with what it holds of this
+    /// one's. It goes there only when the owner saves or sends it.
     pub fn kept_from_drafts(&self, compose: u64) -> bool {
-        self.composing_by_id(compose).is_some_and(|c| !c.owner_changed && crate::agent::shared_drafts(self, c))
+        self.composing_by_id(compose)
+            .is_some_and(|c| !c.owner_changed && (crate::agent::shared_drafts(self, c) || crate::agent::carries_elsewhere(self, c)))
     }
 
     pub fn now(&self) -> Timestamp {

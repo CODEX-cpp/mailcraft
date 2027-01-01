@@ -42,7 +42,7 @@ mod shown_tests;
 
 mod others;
 use others::drafts_said;
-pub(crate) use others::{others_read, shared_drafts, undo_puts};
+pub(crate) use others::{carries_elsewhere, others_read, shared_drafts, undo_puts};
 pub(crate) mod kept;
 
 use crate::cmd::compose::{LEAVING, draft_gone};

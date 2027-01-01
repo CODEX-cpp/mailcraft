@@ -29,7 +29,9 @@ fn server_draft(a: &mut MailApp) -> Id {
     let id = a.execute("compose.saveDraft", json!({})).unwrap()["draft"].as_u64().unwrap();
     a.execute("compose.close", json!({})).unwrap();
     let folder = a.session.mailbox.message(id).unwrap().folder;
-    a.session.mailbox.folder_mut(folder).unwrap().remote = "Drafts".into();
+    // (Its listing said that the folder is the account's own.)
+    let f = a.session.mailbox.folder_mut(folder).unwrap();
+    (f.remote, f.theirs) = ("Drafts".into(), Some(false));
     a.session.mailbox.message_mut(id).unwrap().uid = 7;
     id
 }

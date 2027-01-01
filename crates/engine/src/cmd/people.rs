@@ -714,5 +714,7 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
         "compose.attach",
         &json!({"name": card_name(&c), "data": super::base64_encode(card.as_bytes()), "mime": "text/vcard", "compose": compose}),
     )?;
+    let from = s.mailbox.contact_folder(c.folder).map_or(0, |f| f.account);
+    s.note_carried(&compose, [from]);
     Ok(json!({"composing": true, "contact": id, "compose": compose}))
 }

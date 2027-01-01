@@ -79,12 +79,27 @@ pub(crate) fn shared_drafts(s: &Session, c: &Compose) -> bool {
     is_shared(&s.mailbox, c.account) && s.mailbox.keeps_drafts_on_server(c.account) && !crate::cmd::encrypting::keeps_draft_here(s, c)
 }
 
+/// Whether a draft of `c` would put what another account, or this computer, has on the server of the
+/// account it is written from: as mail moved there is (#451). (One kept Encrypted on this
+/// computer counts too: saved again in the clear it goes up, and where it came from is forgotten
+/// by then.)
+pub(crate) fn carries_elsewhere(s: &Session, c: &Compose) -> bool {
+    let Some(to) = s.mailbox.account(c.account).or(s.mailbox.default_account()) else { return false };
+    s.mailbox.keeps_drafts_on_server(to.id) && c.carries.iter().any(|from| *from != to.id)
+}
+
 /// Where a save of `c` puts its draft, when others read it there, as a question names it: a shared
 /// mailbox's Drafts ([`shared_drafts`]), or a Drafts folder others read ([`others_read`]) that
 /// hasn't got it yet.
 pub(super) fn drafts_said(s: &Session, c: &Compose) -> Option<String> {
     if shared_drafts(s, c) {
         return Some(shared_drafts_of(s, c.account));
+    }
+    if carries_elsewhere(s, c) {
+        let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).map_or(0, |a| a.id);
+        let from = |a: &Id| if *a == 0 { "this computer".to_string() } else { address_of(s, *a) };
+        let from: Vec<String> = c.carries.iter().filter(|a| **a != account).map(from).collect();
+        return Some(format!("the Drafts of {}, on that account's server, with what it holds from {}", address_of(s, account), from.join(", ")));
     }
     let drafts = s.mailbox.folder_of_kind(c.account, FolderKind::Drafts).filter(|f| others_read(&s.mailbox, *f))?;
     let there = c.draft.and_then(|d| s.mailbox.message(d)).is_some_and(|m| m.folder == drafts);
@@ -95,11 +110,21 @@ fn shared_drafts_of(s: &Session, account: Id) -> String {
     format!("the Drafts of {}, which its members read", mailbox_said(s, account))
 }
 
+/// Whether a calendar or an address book of an account's calendar and contacts server is the
+/// account's own: only when the server said so (`DAV:owner` is who signed in). A colleague's that
+/// is shared with the account is listed among its own there. `None` for what is no such
+/// collection.
+fn collection_own(mb: &Mailbox, account: Id, href: &str) -> Option<bool> {
+    let dav = mb.account(account)?.dav.as_ref()?;
+    dav.collections.iter().find(|c| c.href == href).map(|c| c.theirs == Some(false))
+}
+
 /// Whether a contacts folder is one other people read: a shared mailbox's
 /// or a person's that the account opens, or any of a shared mailbox's own; and one of a contacts
 /// server's that isn't known to be the account's own.
 fn contacts_others_read(mb: &Mailbox, folder: Id) -> bool {
-    mb.contact_folder(folder).is_some_and(|f| !f.owner.is_own() || is_shared(mb, f.account))
+    mb.contact_folder(folder)
+        .is_some_and(|f| !f.owner.is_own() || is_shared(mb, f.account) || collection_own(mb, f.account, &f.remote) == Some(false))
 }
 
 /// Whether a calendar is one other people read: somebody else's, shared with
@@ -108,7 +133,33 @@ fn contacts_others_read(mb: &Mailbox, folder: Id) -> bool {
 pub(super) fn calendar_others_read(mb: &Mailbox, calendar: Id) -> bool {
     let Some(c) = mb.calendar(calendar) else { return false };
     let Some(a) = mb.account(c.origin.account) else { return false };
+    known_as_others(mb, a, c) || !calendar_own(mb, a, c)
+}
+
+fn known_as_others(mb: &Mailbox, a: &Account, c: &mailcraft_model::Calendar) -> bool {
     a.is_shared() || crate::cmd::calendar_settings::is_shared_with(mb, a, c)
+}
+
+/// Whether the server of `a` said that its calendar `c`, which isn't known as somebody else's, is the
+/// account's own.
+fn calendar_own(mb: &Mailbox, a: &Account, c: &mailcraft_model::Calendar) -> bool {
+    use mailcraft_model::AccountKind;
+    // (The account's main calendar has no id of its own here.)
+    if c.origin.id.is_empty() {
+        return true;
+    }
+    if let Some(own) = collection_own(mb, a.id, &c.origin.id) {
+        return own;
+    }
+    match (&c.owner, a.kind) {
+        // (An owner with an address that isn't the account's is somebody else, above.)
+        (Some(owner), _) => !owner.address.trim().is_empty(),
+        // An Exchange server's list is of the folders of the account's own mailbox alone; a JMAP
+        // server's names another account's calendars by that account (`account/calendar`).
+        (None, AccountKind::Exchange) => true,
+        (None, AccountKind::Jmap) => !c.origin.id.contains('/'),
+        (None, _) => false,
+    }
 }
 
 // ---- the places, in words ----
@@ -139,12 +190,15 @@ pub(super) fn filed_said(s: &Session, verb: &str, folder: Id) -> Option<String> 
     Some(format!("{verb} it into another user's or a shared folder of {}, which other people may read: {to}", address_of(s, f.account)))
 }
 
+const NOT_KNOWN_AS_OWN: &str = "which other people may read: its server lists it as somebody else's, or hasn't said it is the account's own";
+
 /// A contacts folder others read, with whose it is.
 fn contacts_said(s: &Session, folder: Id) -> Option<String> {
     let mb = &s.mailbox;
     let f = mb.contact_folder(folder).filter(|f| contacts_others_read(mb, f.id))?;
-    let whose = f.owner.address().map_or_else(|| address_of(s, f.account), |a| plain(a));
-    Some(format!("the contacts folder {} of {whose}, which other people read", quoted(&f.name)))
+    let whose = f.owner.address().map_or_else(|| address_of(s, f.account), address);
+    let read = if collection_own(mb, f.account, &f.remote) == Some(false) { NOT_KNOWN_AS_OWN } else { "which other people read" };
+    Some(format!("the contacts folder {} of {whose}, {read}", quoted(&f.name)))
 }
 
 /// A calendar others read, with whose it is.
@@ -153,7 +207,8 @@ fn calendar_said(s: &Session, calendar: Id) -> Option<String> {
     let c = mb.calendar(calendar).filter(|c| calendar_others_read(mb, c.id))?;
     let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(address);
     let whose = owner.unwrap_or_else(|| address_of(s, c.origin.account));
-    Some(format!("the calendar {} of {whose}, which other people read", quoted(&c.name)))
+    let read = if mb.account(c.origin.account).is_some_and(|a| known_as_others(mb, a, c)) { "which other people read" } else { NOT_KNOWN_AS_OWN };
+    Some(format!("the calendar {} of {whose}, {read}", quoted(&c.name)))
 }
 
 // ---- what a call puts there ----
@@ -297,15 +352,29 @@ fn folder_clause(s: &Session, id: &str, params: &Value) -> Option<String> {
     }
 }
 
-/// [`clause`] of a category put on (or taken off) mail of a shared mailbox, whose name goes to its
-/// server with it: its members see it there.
+/// Whether the categories of the mail in `folder` go where other people see them: a shared
+/// mailbox's to its members, and, once an IMAP account's categories go to its server, those in a
+/// folder others read there ([`others_read`]) as keywords.
+fn labels_read(mb: &Mailbox, folder: Id) -> bool {
+    let Some(a) = mb.folder(folder).and_then(|f| mb.account(f.account)) else { return false };
+    a.is_shared() || (a.categories_on_server() == Some(true) && others_read(mb, folder))
+}
+
+/// Where those are seen, in words.
+fn labels_said(s: &Session, folder: Id) -> String {
+    let account = s.mailbox.folder(folder).map_or(0, |f| f.account);
+    if is_shared(&s.mailbox, account) { mailbox_said(s, account) } else { folder_said(s, folder) }
+}
+
+/// [`clause`] of a category put on (or taken off) mail whose categories other people see
+/// ([`labels_read`]): its name goes to the server with it.
 fn labelled(s: &Session, id: &str, params: &Value) -> Option<String> {
     let mb = &s.mailbox;
     // A category renamed or deleted changes the mail, contacts and events that have it.
     if matches!(id, "category.rename" | "category.remove") {
         let name = p::str(params, if id == "category.rename" { "from" } else { "name" })?;
         let has = |list: &[String]| list.iter().any(|c| mailcraft_model::sync::same_category(c, name));
-        let mail = mb.messages.values().filter(|m| is_shared(mb, m.account) && has(&m.categories)).map(|m| m.account);
+        let mail = mb.messages.values().filter(|m| has(&m.categories)).map(|m| m.folder);
         let contacts = mb.contacts.values().filter(|c| has(&c.categories)).map(|c| c.folder);
         let events = mb.events.values().filter(|e| has(&e.categories)).map(|e| e.calendar);
         // (By place first: there may be a great many items, and few places.)
@@ -313,19 +382,26 @@ fn labelled(s: &Session, id: &str, params: &Value) -> Option<String> {
         let sorted = |ids: HashSet<Id>| std::collections::BTreeSet::from_iter(ids).into_iter();
         let there = each_once(
             sorted(mail)
-                .map(|a| mailbox_said(s, a))
+                .filter(|f| labels_read(mb, *f))
+                .map(|f| labels_said(s, f))
                 .chain(sorted(contacts).filter_map(|f| contacts_said(s, f)))
                 .chain(sorted(events).filter_map(|c| calendar_said(s, c))),
         )?;
         return Some(format!("what has the category in {there} changes there too, where other people see it"));
     }
+    // Rules that give a category, run over a folder whose categories others see.
+    if id == "rules.run" {
+        let folder = p::id(params, "folder").unwrap_or(s.view.folder);
+        let gives = mb.rules.iter().any(|r| r.enabled && r.actions.iter().any(|a| matches!(a, Action::Categorize(_))));
+        return (gives && labels_read(mb, folder)).then(|| format!("a category a rule gives is seen in {}", labels_said(s, folder)));
+    }
     if !matches!(id, "mail.categorize" | "mail.clearCategories") {
         return None;
     }
     let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
-    let changes = |m: &&Message| is_shared(mb, m.account) && (id == "mail.categorize" || !m.categories.is_empty());
-    let whose = each_once(ids.iter().filter_map(|m| mb.message(*m)).filter(changes).map(|m| mailbox_said(s, m.account)))?;
-    Some(format!("the change goes to {whose}, whose members see the categories of its mail"))
+    let changes = |m: &&Message| labels_read(mb, m.folder) && (id == "mail.categorize" || !m.categories.is_empty());
+    let whose = each_once(ids.iter().filter_map(|m| mb.message(*m)).filter(changes).map(|m| labels_said(s, m.folder)))?;
+    Some(format!("the change goes to {whose}, where other people see the categories of the mail"))
 }
 
 /// [`clause`] of the commands on contacts and events, read as each reads its params, into a
@@ -462,7 +538,7 @@ pub(super) fn undo_said(s: &Session, redo: bool) -> Option<String> {
         ));
     }
     if drafts(now, &back) || names(now, &back) {
-        does.push("changes a draft, a folder's name or the categories of mail in a shared mailbox, whose members see it".to_string());
+        does.push("changes a draft, a folder's name or the categories of mail in a shared mailbox or another user's folder, where other people see it, or puts a draft on another account's server with what it holds of this one's".to_string());
     }
     if items(now, &back) {
         does.push("writes a contact or an event into a contacts folder or a calendar other people read".to_string());
@@ -550,29 +626,36 @@ fn items(before: &Mailbox, after: &Mailbox) -> bool {
 }
 
 /// Whether `after` has a draft of a shared mailbox's, going up to its server, with what is
-/// written in it new or changed since `before`: its members read it there.
+/// written in it new or changed since `before`: its members read it there; or one on its way to its
+/// account's server with what another account has ([`carries_elsewhere`]).
 fn drafts(before: &Mailbox, after: &Mailbox) -> bool {
     let shared: HashSet<Id> = after.accounts.iter().filter(|a| a.is_shared() && after.keeps_drafts_on_server(a.id)).map(|a| a.id).collect();
     let same = |b: &Message, m: &Message| {
         (&b.subject, &b.body, &b.to, &b.cc, &b.bcc, &b.attachments) == (&m.subject, &m.body, &m.to, &m.cc, &m.bcc, &m.attachments)
     };
-    !shared.is_empty()
-        && after.messages.iter().any(|(id, m)| {
-            m.draft && !m.local_only && shared.contains(&m.account) && !before.messages.get(id).is_some_and(|b| b.account == m.account && same(b, m))
-        })
+    let goes = |m: &Message| shared.contains(&m.account) || (m.brought_in && after.keeps_drafts_on_server(m.account));
+    after.accounts.iter().any(|a| after.keeps_drafts_on_server(a.id))
+        && after
+            .messages
+            .iter()
+            .any(|(id, m)| m.draft && !m.local_only && goes(m) && !before.messages.get(id).is_some_and(|b| b.account == m.account && same(b, m)))
 }
 
-/// Whether a shared mailbox that was there in `before` has a folder with a new name, or mail with
-/// other categories: names go to its server, where its members see them. (Which of its folders its
-/// mail is in, read or flagged, tells them nothing of the owner's.)
+/// Whether a shared mailbox that was there in `before` has a folder with a new name, or mail whose
+/// categories other people see ([`labels_read`]) has other ones: names go to its server, where its
+/// members see them. (Which of its folders its mail is in, read or flagged, tells them nothing of
+/// the owner's.)
 fn names(before: &Mailbox, after: &Mailbox) -> bool {
     let shared: HashSet<Id> = after.accounts.iter().filter(|a| a.is_shared() && before.account(a.id).is_some()).map(|a| a.id).collect();
-    if shared.is_empty() {
+    let labels: HashSet<Id> = after.folders.iter().filter(|f| !shared.contains(&f.account) && labels_read(after, f.id)).map(|f| f.id).collect();
+    if shared.is_empty() && labels.is_empty() {
         return false;
     }
     let renamed = |f: &mailcraft_model::Folder| shared.contains(&f.account) && before.folder(f.id).is_none_or(|b| b.name != f.name);
     after.folders.iter().any(renamed)
         || after.messages.changes(&before.messages).into_iter().any(|(_, was, is)| {
-            is.is_some_and(|m| shared.contains(&m.account) && was.map_or(!m.categories.is_empty(), |b| b.categories != m.categories))
+            is.is_some_and(|m| {
+                (shared.contains(&m.account) || labels.contains(&m.folder)) && was.map_or(!m.categories.is_empty(), |b| b.categories != m.categories)
+            })
         })
 }

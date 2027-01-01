@@ -29152,8 +29152,8 @@ msgstr "הודעה מוצפנת לנמעני עותק מוסתר נשלחת דר
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
-msgid "a message an agent is writing for a shared mailbox isn't saved to its Drafts in the background: its members would read it there. Save or discard it"
-msgstr "הודעה שסוכן כותב עבור תיבת דואר משותפת אינה נשמרת ברקע בטיוטות שלה: חבריה היו קוראים אותה שם. יש לשמור אותה או לבטל אותה"
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "הודעה שסוכן כותב אינה נשמרת מעצמה במקום שבו אנשים אחרים יקראו אותה, או בשרת של חשבון אחר. שמור אותה או מחק אותה"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
