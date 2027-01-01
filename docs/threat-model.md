@@ -297,7 +297,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   is not the correspondent's word). What an agent put there counts for nothing: a contact an agent
   made, renamed, or gave or took an address (`Contact::by_agent`) gives only what the owner had
   given it before (`Contact::owner_addresses`, set again by the engine after each agent's command,
-  never taken from a file), so the owner's name and address for somebody still count, and mail an
+  never taken from a file; of a contact marked by a version that didn't note it, its names and addresses
+  raise warnings and quiet none, `Contact::doubted_addresses`), so the owner's name and address for somebody still count, and mail an
   agent's command put into Sent Items or the Outbox, by whatever path (a move, a copy, an import, a
   mailbox file opened, a change of whom it went to), is marked (`Message::by_agent`,
   `sender_warnings::mark_agent_mail`) and its recipients are not known, so an agent can't quiet a
@@ -731,6 +732,18 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   added later can't be left out; tests go through every command that asks. A number of messages that
   are deleted or moved is said with their subjects, all of them while they can be read and else the
   first three: the yes reaches the messages named in the call, which stay as they were counted.
+  Messages that go onto another account's server or where others read them are named one by one,
+  whatever their number. What a call names by its number is said by its name
+  (`crates/engine/src/agent/named.rs`). Text of a message, a file or the agent can't end the quotation
+  it stands in, and a character that shows as nothing or turns the line round is written as its
+  code, so an address can't pass for another (`agent::plain`, `agent::address`); tests put such text
+  everywhere in a mailbox and in every param. A yes about messages is held to what they say and whom
+  they go to, as shown (`bind.rs`).
+  Where the owner's data ends up decides what is asked, not the command: on another account's
+  server (a draft that holds what another account has too, `Compose::carries`), or where others
+  read it (`crates/engine/src/agent/others.rs`), and a place its server hasn't said is the account's own
+  counts as somebody else's: a mail folder, a calendar, an address book. What was done is compared
+  with that after every command.
   A draft is sent by Send alone: none is moved or copied into an Outbox that sends what it holds.
   `ui.copyDiagnostics` is not available to agents.
   An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
