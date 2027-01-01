@@ -48,7 +48,8 @@ fn only_marks(was: &str, now: &str) -> bool {
 /// there had kept it. (An event's keep theirs, so an empty line gone from one is a change.)
 fn only_marks_in_card(was: &str, now: &str) -> bool {
     let (mut bare_was, mut bare_now) = (was, now);
-    if was.ends_with("\n\\r") {
+    // (Alone on the last line, or after white space at the end of it.)
+    if was.strip_suffix(MARK).is_some_and(|rest| rest.ends_with(char::is_whitespace)) {
         (bare_was, bare_now) = (bare_end(bare_was), bare_end(bare_now));
     }
     if was.starts_with("\\r\n") {
@@ -57,10 +58,10 @@ fn only_marks_in_card(was: &str, now: &str) -> bool {
     only_marks(was, now) || (bare_was != was && (bare_was == bare_now || only_marks(bare_was, bare_now)))
 }
 
-/// `text` without the white space and the lines that are a mark alone at its end.
+/// `text` without the white space at its end and the marks that stand after any.
 fn bare_end(text: &str) -> &str {
     let mut text = text.trim_end();
-    while let Some(rest) = text.strip_suffix(MARK).filter(|rest| rest.is_empty() || rest.ends_with('\n')) {
+    while let Some(rest) = text.strip_suffix(MARK).filter(|rest| rest.is_empty() || rest.ends_with(char::is_whitespace)) {
         text = rest.trim_end();
     }
     text

@@ -367,7 +367,16 @@ fn a_mark_is_told_by_where_it_stands() {
         assert!(super::only_marks(was, now) && super::only_marks_in_card(was, now), "{was:?} {now:?}");
     }
     // White space at the ends of a contact's texts goes, which a mark there had kept; not of an event's.
-    let ends = [("a\\r\n\\r", "a"), ("\\r\na", "a"), ("\\r\n  a", "a"), ("\\r\n \n\\r\n a\\r\nb ", "a\nb "), ("a  \n\\r", "a"), ("\\r\n\\r", "")];
+    let ends = [
+        ("a\\r\n\\r", "a"),
+        ("\\r\na", "a"),
+        ("\\r\n  a", "a"),
+        ("\\r\n \n\\r\n a\\r\nb ", "a\nb "),
+        ("a  \n\\r", "a"),
+        ("\\r\n\\r", ""),
+        ("a  \\r", "a"),
+        ("a\\r\nb  \\r", "a\nb"),
+    ];
     for (was, now) in ends {
         assert!(super::only_marks_in_card(was, now) && !super::only_marks(was, now), "{was:?} {now:?}");
     }
