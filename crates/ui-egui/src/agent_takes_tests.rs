@@ -8,7 +8,9 @@ use mailcraft_engine::agent::{self, Verdict};
 use mailcraft_model::{Id, OAuth, OAuthProvider};
 use serde_json::{Value, json};
 
+use crate::agent_gate::answer;
 use crate::agent_takes::named;
+use crate::control::ControlRequest;
 use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
@@ -82,4 +84,49 @@ fn a_question_with_no_account_to_take_leaves_no_gap() {
     let a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     let what = question(&a, "ui.switchToGraph", json!({}));
     assert!(what.contains("(none is there to switch)") && !what.contains("  "), "{what}");
+}
+
+/// Whose pictures are always fetched is the sender the question named, whoever's message is read by then.
+#[test]
+fn the_sender_whose_pictures_are_always_fetched_is_named() {
+    for params in [json!({}), json!({"value": true}), json!({"sender": null})] {
+        let (mut a, _) = app();
+        let ids: Vec<Id> = a.session.mailbox.messages.keys().copied().take(2).collect();
+        for (id, from) in ids.iter().zip(["shown@shop.example", "other@shop.example"]) {
+            a.session.mailbox.message_mut(*id).unwrap().from.email = from.into();
+        }
+        a.execute("mail.select", json!({"id": ids[0]})).unwrap();
+        let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": "ui.alwaysDownloadPictures", "params": params}));
+        crate::control::handle(&mut a, &egui::Context::default(), &req.from_agent(Vec::new()));
+        assert!(a.asking[0].what.contains("shown@shop.example"), "{}", a.asking[0].what);
+        a.execute("mail.select", json!({"id": ids[1]})).unwrap();
+        answer(&mut a, true);
+        assert!(!a.ui.picture_senders.iter().any(|s| s == "other@shop.example"), "{:?}", a.ui.picture_senders);
+        // One the call names is the one, and so is the sender of a message it names.
+        for (given, who) in [
+            (json!({"sender": "named@shop.example"}), "named@shop.example"),
+            (json!({"domain": "kite.example"}), "kite.example"),
+            (json!({"message": ids[0]}), "shown@shop.example"),
+        ] {
+            let what = question(&a, "ui.alwaysDownloadPictures", given);
+            assert!(what.contains(who) && !what.contains("other@shop.example"), "{what}");
+        }
+    }
+}
+
+/// A param a window's command documents is a word of the question, as an engine command's is.
+#[test]
+fn a_windows_own_params_are_written_as_they_are() {
+    let (a, _) = app();
+    let mut wrong = Vec::new();
+    for (id, _, _, doc) in crate::UI_COMMANDS.iter().filter(|c| agent::bind::object(c.0).is_some()) {
+        // (What it takes, before what it answers.)
+        let doc = doc.split(" \u{2014} ").next().unwrap_or_default();
+        for key in doc.split('"').skip(1).step_by(2).filter(|k| doc.contains(&format!("\"{k}\":")) || doc.contains(&format!("\"{k}\"?:"))) {
+            if agent::describe(&a.session, id, &json!({key: 1})).contains(&format!("\u{201c}{key}\u{201d}")) {
+                wrong.push(format!("{id} {key}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "add these to agent::said::WINDOW: {wrong:?}");
 }

@@ -423,10 +423,20 @@ fn events_moved_to_an_account_name_it_their_number_and_everybody_invited() {
         // Without a word on the invitations it refuses: before the question.
         assert!(matches!(check(&s, "calendar.moveToAccount", &json!({}), &[]), Verdict::Refuse(_)));
         names_all(&s, "calendar.moveToAccount", &json!({"send": true}), &who, long);
-        if !long {
-            let send = check(&s, "calendar.moveToAccount", &json!({"send": true}), &[Class::Accounts]);
-            assert!(matches!(send, Verdict::Ask(Class::Send, _)), "{send:?}");
+        if long {
+            // The refusal says how to go on, and that is a way.
+            let Verdict::Refuse(why) = check(&s, "calendar.moveToAccount", &json!({"send": true}), &[]) else { panic!("asked") };
+            assert!(why.contains("one event at a time with `calendar.edit`"), "{why}");
+            let mut s = s;
+            s.mailbox.event_mut(event).unwrap().attendees.truncate(3);
+            let one = json!({"id": event, "calendar": target, "send": true});
+            assert!(matches!(check(&s, "calendar.edit", &one, &[]), Verdict::Ask(Class::Send, _)));
+            s.run("calendar.edit", &one).unwrap();
+            assert_eq!(s.mailbox.event(event).unwrap().calendar, target);
+            continue;
         }
+        let send = check(&s, "calendar.moveToAccount", &json!({"send": true}), &[Class::Accounts]);
+        assert!(matches!(send, Verdict::Ask(Class::Send, _)), "{send:?}");
         let count = s.mailbox.events.values().filter(|e| e.origin.account != account).count();
         let what = describe(&s, "calendar.moveToAccount", &json!({"send": false}));
         assert!(what.contains("ada@work.example") && what.contains(&format!("move {count} events")), "{what}");

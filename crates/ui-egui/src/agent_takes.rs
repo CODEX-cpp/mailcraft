@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a window's command takes when an agent's call names nothing: the first account that signs
-//! in with Microsoft, the meeting selected, the message being read. It is put in the call before the
+//! in with Microsoft, the meeting selected, the message being read or its sender. It is put in the call before the
 //! owner is asked, so that the question names it and the yes is for it, whatever is first or
 //! selected by then.
 
 use mailcraft_engine::p;
-use mailcraft_model::Id;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -27,19 +26,36 @@ pub(crate) fn named(app: &MailApp, id: &str, mut params: Value) -> Value {
             }
         }
     }
+    let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+    // (Whoever is trusted by name or by a message isn't the sender of the one being read.)
+    if id == "ui.alwaysDownloadPictures" && ["sender", "domain", "message"].into_iter().any(given) {
+        return params;
+    }
+    // (The window it closes, saves or sends, by what is in it; "all" says itself.)
+    if matches!(id, "ui.eventWindow" | "ui.closeWindow")
+        && let Some(fields) = params.as_object_mut()
+    {
+        fields.remove("title");
+        if fields.get("all").and_then(Value::as_bool) != Some(true)
+            && let Some(title) = crate::windows::window_title(app, id, &Value::Object(fields.clone()))
+        {
+            fields.insert("title".into(), json!(title));
+        }
+    }
     if let Some((key, taken)) = takes(app, id)
         && let Some(fields) = params.as_object_mut()
         && fields.get(key).is_none_or(Value::is_null)
     {
-        fields.insert(key.into(), json!(taken));
+        fields.insert(key.into(), taken);
     }
     params
 }
 
 /// The param that names it, and what the command takes without it, as the command finds it.
-fn takes(app: &MailApp, id: &str) -> Option<(&'static str, Id)> {
+fn takes(app: &MailApp, id: &str) -> Option<(&'static str, Value)> {
     let s = &app.session;
-    Some(match id {
+    let (key, taken) = match id {
+        "ui.alwaysDownloadPictures" => return Some(("sender", json!(s.mailbox.message(s.reading()?)?.from.email))),
         "ui.graphSwitch" | "ui.switchToGraph" => ("account", s.mailbox.accounts.iter().find(|a| a.on_imap_with_microsoft())?.id),
         "ui.connectMicrosoft" | "ui.checkCalendar" => ("account", *s.microsoft_calendar_accounts().first()?),
         "ui.connectFavorites" => ("account", app.favorites_account(&Value::Null).ok()?),
@@ -48,5 +64,6 @@ fn takes(app: &MailApp, id: &str) -> Option<(&'static str, Id)> {
         "ui.joinMeeting" => ("event", s.sel.event?),
         "ui.downloadPictures" | "ui.retryPictures" => ("message", s.reading()?),
         _ => return None,
-    })
+    };
+    Some((key, json!(taken)))
 }

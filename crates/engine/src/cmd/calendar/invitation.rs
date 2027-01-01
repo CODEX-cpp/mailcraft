@@ -1290,6 +1290,11 @@ fn proposer(s: &Session, invitation: &Invitation) -> Address {
     }
 }
 
+/// The meeting on a calendar here that the invitation in the message `v` names is about.
+pub(super) fn on_calendar(s: &Session, v: &Value) -> Option<Id> {
+    about(s, &read(s, v).ok()?).event()
+}
+
 /// Whether declining the invitation in the message `v` names takes the meeting, or the day of it, out
 /// of a calendar here.
 pub(super) fn declines_away(s: &Session, v: &Value) -> bool {

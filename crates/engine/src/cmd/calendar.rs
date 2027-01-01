@@ -1387,6 +1387,13 @@ pub(crate) fn declines_away(s: &Session, v: &Value) -> bool {
     target(s, v).ok().and_then(|id| s.mailbox.event(id)).is_some_and(|e| kept_by(s, e).is_some() && answer_removes(s, e))
 }
 
+/// The meeting on a calendar here that `calendar.respond` answers, named by itself or by its
+/// invitation in the mail.
+pub(crate) fn answered<'a>(s: &'a Session, v: &Value) -> Option<&'a Event> {
+    let id = if v.get("message").is_some() { invitation::on_calendar(s, v) } else { target(s, v).ok() };
+    id.and_then(|id| s.mailbox.event(id))
+}
+
 /// Whether the server that keeps `e` takes an answer to it from here, by which a decline takes it
 /// out of the calendar: not its organizer's own, one in a group's calendar or one only read here, and
 /// not one on a calendar server, where a declined meeting stays ([`super::dav_answers`]).

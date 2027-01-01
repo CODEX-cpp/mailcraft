@@ -2559,8 +2559,13 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
             }
             let what = describe(s, id, params);
             if what.chars().count() > MAX_QUESTION {
+                // (It names no events to take fewer of.)
+                let how = match id {
+                    "calendar.moveToAccount" => "one `calendar` at a time, or one event at a time with `calendar.edit` and the account's `calendar`",
+                    _ => "fewer messages, events or people in each call",
+                };
                 return Verdict::Refuse(format!(
-                    "`{id}` is too large to show the owner in a question, and the owner is never asked about what they can't read in full: do it in smaller steps"
+                    "`{id}` is too large to show the owner in a question, and the owner is never asked about what they can't read in full: do it in smaller steps, {how}"
                 ));
             }
             Verdict::Ask(c, what)
@@ -2742,15 +2747,18 @@ fn url_host(address: &str) -> String {
     host.to_ascii_lowercase()
 }
 
-/// What a call gives or sends, in quotes and whole: one too long to read has the question refused
-/// ([`MAX_QUESTION`]), and is never cut in it.
 /// A server's name or an address on the web as a question writes it: as it is when it is made of
 /// what those are made of, else quoted, since a mailbox file may say anything there.
 pub(crate) fn web(s: &str) -> String {
-    let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:/[]?&=%+~#@".contains(c));
+    if s.trim().is_empty() {
+        return "(none)".to_string();
+    }
+    let plain = s.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:/[]?&=%+~#@".contains(c));
     if plain { s.to_string() } else { quoted(s) }
 }
 
+/// What a call gives or sends, in quotes and whole: one too long to read has the question refused
+/// ([`MAX_QUESTION`]), and is never cut in it.
 fn quoted(s: &str) -> String {
     in_quotes(plain(s))
 }
@@ -2762,7 +2770,7 @@ fn titled(s: &str) -> String {
 }
 
 fn in_quotes(c: String) -> String {
-    if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{}\u{201d}", c.replace(QUOTES, "'").replace(LIKE_QUOTES, "'")) }
+    if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{}\u{201d}", no_end(&c)) }
 }
 
 /// The files that go with a message, every one by its whole name.
@@ -2843,8 +2851,28 @@ fn every_message_text(s: &Session, ids: &[Id]) -> String {
 /// turns the text round written as its code ([`visible`]), and no quotation mark that could end the
 /// question's own. Every such text goes through here, through [`quoted`] or through [`address`].
 pub(crate) fn plain(s: &str) -> String {
-    visible(s).replace(QUOTES, "'").replace(LIKE_QUOTES, "'")
+    no_end(&visible(s))
 }
+
+/// `s` with nothing in it that is drawn like the end of a quotation: each such mark as `'`, and a
+/// space between two single ones, which side by side look like a double one.
+fn no_end(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        let c = if QUOTES.contains(&c) || LIKE_QUOTES.contains(&c) { '\'' } else { c };
+        if LIKE_SINGLE.contains(&c) && out.ends_with(LIKE_SINGLE) {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The single marks two of which are drawn like a double one.
+const LIKE_SINGLE: &[char] = &[
+    '\'', '\u{2018}', '\u{2019}', '\u{201b}', '\u{2032}', '\u{2035}', '\u{02b9}', '\u{02bc}', '\u{02bb}', '\u{02bd}', '\u{02ca}', '\u{00b4}',
+    '\u{055a}', '\u{05f3}', '\u{275b}', '\u{275c}', '\u{ff07}',
+];
 
 /// The marks a question puts round what it quotes.
 const QUOTES: [char; 2] = ['\u{201c}', '\u{201d}'];
@@ -2855,6 +2883,12 @@ const LIKE_QUOTES: &[char] = &[
     '\u{201f}',
     '\u{2033}',
     '\u{2036}',
+    '\u{2034}',
+    '\u{2037}',
+    '\u{2057}',
+    '\u{3003}',
+    '\u{1425}',
+    '\u{1145a}',
     '\u{02ba}',
     '\u{02dd}',
     '\u{02ee}',
@@ -3630,6 +3664,7 @@ fn takes_account(s: &Session, id: &str, params: &Value) -> Option<Id> {
         "account.graphSwitch" => s.mailbox.accounts.iter().find(|a| a.on_imap_with_microsoft()).map(|a| a.id),
         "account.addSharedMailbox" => crate::cmd::shared::owner(s, params).ok(),
         "calendar.openShared" => crate::cmd::calendar_opened::account_of(s, params).ok(),
+        "junk.list" => crate::cmd::junk::list_account(s, params).ok(),
         "signature.defaults" => crate::cmd::signature::account_of(s, params).ok(),
         "signature.set" if p::bool(params, "default") == Some(true) => crate::cmd::signature::account_of(s, params).ok(),
         _ => None,

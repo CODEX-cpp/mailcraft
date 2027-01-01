@@ -1241,3 +1241,188 @@ fn the_calendar_still_follows_the_computer_after_a_yes() {
         assert_eq!((starts(&a, title).is_some(), a.session.clock.zone), (yes, None));
     }
 }
+
+/// What each command that is asked about takes when its call doesn't name it: the word its question
+/// has for it ([`named_things`]). `-`: it takes nothing of the kind, or is refused, as the reason says.
+const TAKES: &[(&str, &str)] = &[
+    ("compose.sign", "Audit lunch"),
+    ("account.setAutomaticReplies", "qaccount@"),
+    ("mail.sendAgain", "-"),
+    ("mail.react", "-"),
+    ("ui.downloadPictures", "Qmessage"),
+    ("ui.alwaysDownloadPictures", "qsender@"),
+    ("ui.unsubscribe", "qsender@"),
+    ("ui.unsubscribeMany", "-"),
+    ("mail.unsubscribe", "qsender@"),
+    ("ui.retryPictures", "Qmessage"),
+    ("ui.joinMeeting", "Qevent"),
+    ("ui.reportProblem", "- what is reported is in the call"),
+    ("mail.deletePermanently", "-"),
+    ("mail.removeAttachment", "-"),
+    ("folder.delete", "Old"),
+    ("folder.empty", "Inbox"),
+    ("mail.removeImportedDuplicates", "every folder"),
+    ("people.delete", "Qcontact"),
+    ("people.moveToFolder", "Qcontact"),
+    ("tasks.delete", "Qtask"),
+    ("category.remove", "- the category is in the call, and is taken off every account's mail"),
+    ("compose.discard", "Audit lunch"),
+    ("ui.closeWindow", "Qmessage"),
+    ("account.add", "- makes an account"),
+    ("account.graphSwitch", "qaccount@"),
+    ("account.addSharedMailbox", "qaccount@"),
+    ("account.removeSharedMailbox", "- found by its address, whichever account it was opened under"),
+    ("account.setSenderAddresses", "qaccount@"),
+    ("account.thinOffline", "every account"),
+    ("ui.connectMicrosoft", "qaccount@"),
+    ("ui.connectFavorites", "qaccount@"),
+    ("ui.adminConsent", "qaccount@"),
+    ("ui.signInAgain", "qaccount@"),
+    ("ui.graphSwitch", "qaccount@"),
+    ("ui.switchToGraph", "qaccount@"),
+    ("ui.sync", "-"),
+    ("calendar.openShared", "qaccount@"),
+    ("calendar.removeShared", "- found by its address, whichever account it was opened under"),
+    ("calendar.subscribe", "- makes a calendar"),
+    ("calendar.moveToAccount", "from this computer"),
+    ("ui.checkCalendar", "qaccount@"),
+    ("calendar.forward", "Qevent"),
+    ("calendar.propose", "Qevent"),
+    ("calendar.delete", "Qevent"),
+    ("calendar.paste", "in calendar \u{201c}Calendar\u{201d}"),
+    ("people.meeting", "maya@lumen.example"),
+    ("mail.dismissWarnings", "Qmessage"),
+    ("sync.offline", "- the whole program"),
+    ("rules.add", "- refused without conditions; with them it says the account: the rules' tests"),
+    ("rules.list", "- lists every rule"),
+    ("rules.run", "Inbox"),
+    ("rules.fromMessage", "- refused without a folder; with one it says the sender: the rules' tests"),
+    ("rules.keepOnServer", "qaccount@"),
+    ("rules.edit", "qaccount@"),
+    ("junk.blockSender", "qsender@"),
+    ("junk.neverBlockSender", "qsender@"),
+    ("junk.neverBlockDomain", "@example.org"),
+    ("junk.add", "qaccount@"),
+    ("junk.remove", "qaccount@"),
+    ("junk.list", "qaccount@"),
+    ("signature.set", "- an account only with `default`, which the engine's test has"),
+    ("signature.defaults", "qaccount@"),
+    ("signature.picture.add", "Qsignature"),
+    ("signature.details", "Qsignature"),
+    ("signature.html", "Qsignature"),
+    ("signature.save", "Qsignature"),
+    ("edit.undo", "Signatures"),
+    ("edit.redo", "-"),
+    ("ui.eventWindow", "Review"),
+    ("mail.move", "-"),
+    ("mail.copy", "-"),
+    ("mail.delete", "-"),
+    ("file.import", "-"),
+    ("compose.close", "Audit lunch"),
+    ("ui.dialog", "- without an account it is Add Account's own"),
+    ("tasks.edit", "Qtask"),
+    ("tasks.recurrence", "Qtask"),
+    ("tasks.complete", "Qtask"),
+    ("tasks.categorize", "Qtask"),
+    ("tasks.new", "-"),
+    ("tasks.fromMessage", "Qmessage"),
+    ("category.rename", "- the category is in the call"),
+    ("category.set", "-"),
+    ("mail.categorize", "Qmessage"),
+    ("people.categorize", "Qcontact"),
+    ("mail.archive", "-"),
+    ("mail.junk", "-"),
+    ("mail.notJunk", "-"),
+    ("mail.snooze", "-"),
+    ("mail.unsnooze", "-"),
+    ("mail.replyAndDelete", "-"),
+    ("compose.saveDraft", "Audit lunch"),
+    ("folder.move", "-"),
+    ("folder.new", "qaccount@"),
+    ("folder.rename", "Inbox"),
+    ("mail.clearCategories", "Qmessage"),
+    ("people.new", "-"),
+    ("people.edit", "Qcontact"),
+    ("calendar.new", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.newMeeting", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.edit", "Qevent"),
+    ("calendar.move", "Qevent"),
+    ("calendar.respond", "Qevent"),
+    ("calendar.importance", "Qevent"),
+    ("calendar.responseOptions", "Qevent"),
+    ("calendar.teamsMeeting", "Qevent"),
+];
+
+/// The things a call may leave out.
+const THINGS: &[&str] =
+    &["account", "event", "message", "id", "ids", "items", "calendar", "folder", "name", "window", "compose", "sender", "domain", "keep"];
+
+/// Whether the command may take something its call doesn't name, by its documentation: it leaves out
+/// what it is about, says what it takes then, or documents nothing.
+fn takes_by_itself(doc: &str, selection: bool) -> bool {
+    selection || doc.is_empty() || doc == "{}" || doc.contains("default: the ") || THINGS.iter().any(|k| doc.contains(&format!("\"{k}\"?")))
+}
+
+/// Everything that can be selected, open or first, named so that a question shows which it is.
+fn named_things(a: &mut MailApp, i: &Ids) {
+    let mb = &mut a.session.mailbox;
+    mb.account_mut(i.account).unwrap().email = "qaccount@example.org".into();
+    for m in [i.message, i.binned] {
+        let m = mb.message_mut(m).unwrap();
+        (m.subject, m.from.email) = ("Qmessage".into(), "qsender@example.org".into());
+    }
+    let c = mb.contact_mut(i.contact).unwrap();
+    (c.first, c.last, c.display_name) = ("Qcontact".into(), String::new(), String::new());
+    mb.task_mut(i.task).unwrap().title = "Qtask".into();
+    mb.event_mut(i.event).unwrap().title = "Qevent".into();
+}
+
+/// Every command that is asked about, of the window and of the engine, run without what it is about:
+/// its question names what it takes then. One added later fails until it is in [`TAKES`].
+#[test]
+fn a_question_names_what_its_command_takes_by_itself() {
+    let listed: std::collections::BTreeMap<&str, &str> = TAKES.iter().copied().collect();
+    assert_eq!(listed.len(), TAKES.len());
+    let (mut wrong, mut seen) = (Vec::new(), BTreeSet::new());
+    let mut a = app();
+    for (id, text, setup) in rows(&a) {
+        let doc = a.session.registry.get(&id).map(|c| (c.params, c.selection));
+        let (doc, selection) = doc.or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| (c.3, false))).unwrap();
+        // (One that reads no `send` is asked about for the `send` of its row alone.)
+        let only_read = id.starts_with("calendar.") && text == r#"{"send": true}"# && !doc.contains("\"send\"");
+        if only_read || !takes_by_itself(doc, selection) || !seen.insert(id.clone()) {
+            continue;
+        }
+        a = app();
+        let i = ids(&a);
+        for (command, p) in [("mail.select", i.message), ("people.select", i.contact), ("tasks.select", i.task), ("calendar.select", i.event)] {
+            a.execute(command, json!({"id": p})).unwrap();
+        }
+        // (An account these take.)
+        named_things(&mut a, &i);
+        let microsoft = matches!(setup, Setup::None) && doc.contains("\"account\"?") && !id.starts_with("junk.");
+        set_up(&mut a, if microsoft { Setup::Synced } else { setup }, &i);
+        if matches!(id.as_str(), "account.graphSwitch" | "ui.graphSwitch" | "ui.switchToGraph") {
+            a.session.mailbox.account_mut(i.account).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        }
+        a.execute("signature.set", json!({"name": "Qsignature", "text": "Ada"})).unwrap();
+        a.execute("signature.open", json!({"name": "Qsignature"})).unwrap();
+        let mut call = params(&text.replace("$folder", "1"), &i);
+        for key in THINGS {
+            // (The address of what it makes isn't what it takes.)
+            if doc.contains(&format!("\"{key}\"?")) || (*key == "id" && selection) {
+                call.as_object_mut().unwrap().remove(*key);
+            }
+        }
+        let (now, _rx) = agent(&mut a, &id, call);
+        let what = a.asking.front().map(|q| q.what.clone());
+        match (listed.get(id.as_str()), what) {
+            (Some(name), Some(what)) if *name != "-" && what.contains(name) => {}
+            (Some(&"-"), None) => {}
+            (Some(reason), what) if reason.starts_with("- ") && !what.as_ref().is_some_and(|w| w.contains('Q')) => {}
+            (said, what) => wrong.push(format!("{id}: TAKES says {said:?}, asked {what:?}, answered {now:?}")),
+        }
+    }
+    let gone: Vec<&&str> = listed.keys().filter(|id| !seen.contains(**id)).collect();
+    assert!(wrong.is_empty() && gone.is_empty(), "{gone:?}\n{}", wrong.join("\n"));
+}

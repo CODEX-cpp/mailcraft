@@ -440,11 +440,8 @@ fn item_clause(s: &Session, id: &str, params: &Value) -> Option<String> {
         | "calendar.responseOptions"
         | "calendar.teamsMeeting" => into(&[event(), named("calendar")], &calendars),
         // An answer is written in the copy of the meeting there. (Declined, it goes from there.)
-        "calendar.respond"
-            if params.get("message").is_none()
-                && mailcraft_model::Response::parse(p::str(params, "response")?) != Some(mailcraft_model::Response::Declined) =>
-        {
-            let answers = named_event(s, params).filter(|e| !crate::cmd::dav_answers::is_theirs(s, e));
+        "calendar.respond" if mailcraft_model::Response::parse(p::str(params, "response")?) != Some(mailcraft_model::Response::Declined) => {
+            let answers = crate::cmd::calendar::answered(s, params).filter(|e| !crate::cmd::dav_answers::is_theirs(s, e));
             into(&[answers.map(|e| e.calendar)], &calendars)
         }
         "calendar.paste" => {

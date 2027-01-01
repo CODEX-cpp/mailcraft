@@ -1037,6 +1037,21 @@ pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
     meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
 }
 
+/// What the window an agent's `id` (`ui.eventWindow`, `ui.closeWindow`) with `p` is about has in it,
+/// for its question: an appointment's title as its form has it now, else the window's own.
+pub(crate) fn window_title(app: &MailApp, id: &str, p: &Value) -> Option<String> {
+    let open = &app.windows.open;
+    let window = if id == "ui.eventWindow" {
+        let wanted = p.get("window").and_then(Value::as_u64);
+        open.iter().rev().find(|w| wanted.is_none_or(|id| w.id == id) && w.what.form().is_some_and(|f| f.event().is_some()))
+    } else {
+        let closing = closing(open, p).ok()?;
+        open.iter().find(|w| closing.contains(&w.id))
+    }?;
+    let typed = window.what.form().and_then(Form::event).map(|f| f.subject().to_string()).filter(|t| !t.trim().is_empty());
+    Some(typed.unwrap_or_else(|| title(app, &window.what)))
+}
+
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what
 /// each is about, who an appointment's would write to, which message being written the reading
 /// pane and the keyboard have, and the dialog. A yes reaches no window that another took the

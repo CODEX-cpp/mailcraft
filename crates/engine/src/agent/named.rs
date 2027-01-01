@@ -8,7 +8,7 @@ use mailcraft_model::Id;
 use serde_json::Value;
 
 use super::bind::{self, Object};
-use super::{account_said, calendar_text, event_titled, every_message_text, quoted, quoted_name, titled, writing};
+use super::{account_said, address, calendar_text, event_titled, every_message_text, quoted, quoted_name, titled, writing};
 use crate::{Session, p};
 
 /// What the param `key` names, when it is one that names something by its number.
@@ -56,6 +56,16 @@ pub(super) fn said(s: &Session, id: &str, params: &Value) -> String {
     if matches!(id, "ui.adminConsent" | "ui.signInAgain") && p::id(params, "account").is_none() {
         out.push("the account being set up in Add Account".to_string());
     }
+    if id == "account.thinOffline" && p::id(params, "account").is_none() {
+        out.push("every account".to_string());
+    }
+    // (It is the sender who is trusted.)
+    if id == "ui.alwaysDownloadPictures"
+        && !["sender", "domain"].iter().any(|key| params.get(*key).is_some_and(|v| !v.is_null()))
+        && let Some(m) = p::id(params, "message").and_then(|m| s.mailbox.message(m))
+    {
+        out.push(format!("its sender {}", address(&m.from.email)));
+    }
     if out.is_empty() { String::new() } else { format!(", on {}", out.join(", ")) }
 }
 
@@ -85,13 +95,31 @@ fn takes_selected(s: &Session, id: &str) -> bool {
     TOO.contains(&id) || s.registry.get(id).is_some_and(|c| c.selection)
 }
 
+/// The signature that is open, for the commands that work on that one: always, or when the call
+/// names none.
+fn open_signature(s: &Session, id: &str, params: &Value) -> Option<String> {
+    let open = match id {
+        "signature.save" | "signature.close" => true,
+        "signature.set" | "signature.remove" | "signature.rename" | "signature.defaults" | "signature.open" => false,
+        _ => p::str(params, "name").is_none(),
+    };
+    s.signature_edit.as_ref().filter(|_| open).map(|e| format!("the signature {}, which is open", quoted(&e.signature.name)))
+}
+
 /// What the command acts on, as it reads its params: what `id` or `ids` name, or the selection
 /// when it takes that ([`takes_selected`]).
 fn object(s: &Session, id: &str, params: &Value) -> Option<String> {
     let mb = &s.mailbox;
     let one = p::id(params, "id");
     let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+    // (The dialog asks that account's server for its certificate again.)
+    if id == "ui.dialog" && p::str(params, "page") == Some("certificate") {
+        return mb.account(one?).map(|a| format!("the certificate of the account {}", account_said(a)));
+    }
     let selected = takes_selected(s, id);
+    if kind(id) == Some(Object::Signature) {
+        return open_signature(s, id, params);
+    }
     if !selected && !given("id") && !given("ids") && !super::NEW_EVENT.contains(&id) && kind(id) != Some(Object::Compose) {
         return None;
     }

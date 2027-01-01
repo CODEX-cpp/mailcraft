@@ -605,3 +605,19 @@ fn a_decline_the_command_refuses_is_not_asked_about() {
         assert_eq!(ran.is_ok(), name == "its organizer's", "{name}: {ran:?}");
     }
 }
+
+/// An invitation in the mail whose meeting is in a colleague's calendar is answered in that copy: asked
+/// about, as the answer to the meeting itself is.
+#[test]
+fn an_invitation_answered_in_a_colleagues_calendar_is_asked_about() {
+    let (mut s, a) = with_cys_calendar();
+    let theirs = bring(&mut s, a, "cy", "g-cy", "uid-1");
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    let params = json!({"message": request, "response": "accept", "send": false});
+    let asked = verdict(&s, "calendar.respond", &params);
+    assert!(matches!(asked, Verdict::Ask(Class::Send, _)), "{asked:?}");
+    s.agent = Some(Vec::new());
+    assert!(s.run("calendar.respond", &params).is_err());
+    s.agent = Some(vec![Class::Send]);
+    assert_eq!(run(&mut s, "calendar.respond", params)["event"].as_u64(), Some(theirs));
+}

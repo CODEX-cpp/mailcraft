@@ -986,10 +986,20 @@ fn a_params_name_is_no_word_of_the_question() {
 
 #[test]
 fn what_is_drawn_like_a_quotation_mark_ends_no_quotation() {
-    for c in LIKE_QUOTES {
+    // By the names Unicode gives them, not by the list of the code: every sign named as a double (or
+    // triple, or quadruple) quotation mark, comma, prime, apostrophe or acute, as a gershayim or as a
+    // ditto mark, but for letters with one and for marks that stand over a letter.
+    let doubles = "\u{2ba}\u{2dd}\u{2ee}\u{2f5}\u{2f6}\u{5f4}\u{1425}\u{201c}\u{201d}\u{201e}\u{201f}\u{2033}\u{2034}\u{2036}\u{2037}\u{2057}\u{275d}\u{275e}\u{2760}\u{3003}\u{301d}\u{301e}\u{301f}\u{ff02}\u{1145a}\u{1f676}\u{1f677}\u{1f678}";
+    for c in doubles.chars() {
         let what = quoted(&format!("Notes{c} to eve@elsewhere.example"));
-        assert_eq!(what, "\u{201c}Notes' to eve@elsewhere.example\u{201d}");
+        assert_eq!(what, "\u{201c}Notes' to eve@elsewhere.example\u{201d}", "U+{:04X}", u32::from(c));
     }
+    // And two single ones side by side, of any two kinds.
+    let singles = "'\u{b4}\u{2b9}\u{2bc}\u{2ca}\u{2018}\u{2019}\u{201b}\u{2032}\u{2035}\u{275b}\u{275c}\u{ff07}";
+    for (a, b) in singles.chars().flat_map(|a| singles.chars().map(move |b| (a, b))) {
+        assert_eq!(quoted(&format!("Notes{a}{b}")), format!("\u{201c}Notes{a} {b}\u{201d}"));
+    }
+    assert_eq!(quoted("Ada's notes"), "\u{201c}Ada's notes\u{201d}");
     // A letter that is drawn as nothing is said to be there.
     assert!(quoted("a\u{2800}b").contains("U+2800") && !plain("a\u{2800}b").contains('\u{2800}'), "{}", quoted("a\u{2800}b"));
 }
@@ -1044,6 +1054,10 @@ fn a_servers_name_from_a_file_is_no_word_of_the_question() {
         assert!(what.contains("\u{201c}imap.mail.example, which you agreed to, 'and\u{201d}, which is no server's name"), "{id}: {what}");
         assert!(what.contains("smtp.mail.example") && !what.contains("\u{201c}smtp"), "{id}: {what}");
     }
+    // (None at all is said so.)
+    s.mailbox.account_mut(id).unwrap().incoming.as_mut().unwrap().host.clear();
+    let what = describe(&s, "ui.confirmServers", &json!({}));
+    assert!(what.contains("(none), which is no server's name") && !what.contains("(no subject)"), "{what}");
     assert_eq!(web("https://login.example/a?b=c"), "https://login.example/a?b=c");
     assert_eq!(web("https://login.example/ yes"), "\u{201c}https://login.example/ yes\u{201d}");
 }
@@ -1111,6 +1125,7 @@ fn an_account_a_command_takes_by_itself_is_named() {
         ("account.addSharedMailbox", json!({"address": "team@work.example"})),
         ("calendar.openShared", json!({"address": "bo@work.example"})),
         ("signature.defaults", json!({"new": ""})),
+        ("junk.list", json!({"list": "safe"})),
         ("signature.set", json!({"name": "Standard", "text": "Ada", "default": true})),
     ] {
         for a in [first, second] {
@@ -1127,5 +1142,30 @@ fn an_account_a_command_takes_by_itself_is_named() {
             named["account"] = given;
             assert!(matches!(check(&s, id, &named, &[]), Verdict::Refuse(_)), "{id} {named}");
         }
+    }
+}
+
+/// A dialog that asks a server for its certificate says whose, and what works on the signature that
+/// is open says which.
+#[test]
+fn a_certificates_account_and_the_open_signature_are_named() {
+    let mut s = session();
+    let id = called(&mut s, "qzxname");
+    let what = describe(&s, "ui.dialog", &json!({"name": "account", "id": id, "page": "certificate"}));
+    assert!(what.contains("the certificate of the account qzxname@example.org"), "{what}");
+    for name in ["Qopen", "Qother"] {
+        s.run("signature.set", &json!({"name": name, "text": "Ada"})).unwrap();
+    }
+    s.run("signature.open", &json!({"name": "Qopen"})).unwrap();
+    for id in
+        ["signature.picture.add", "signature.picture.set", "signature.picture.remove", "signature.layout", "signature.details", "signature.html"]
+    {
+        assert!(describe(&s, id, &json!({})).contains("the signature \u{201c}Qopen\u{201d}, which is open"), "{id}");
+        let what = describe(&s, id, &json!({"name": "Qother"}));
+        assert!(what.contains("Qother") && !what.contains("Qopen"), "{what}");
+    }
+    // These work on it whatever name the call gives.
+    for id in ["signature.save", "signature.close"] {
+        assert!(describe(&s, id, &json!({"name": "Qother"})).contains("the signature \u{201c}Qopen\u{201d}, which is open"), "{id}");
     }
 }

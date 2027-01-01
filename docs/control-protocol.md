@@ -105,8 +105,8 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a question longer than 900 characters is not asked: the call is refused. Everything is named, so
   a large move, copy or deletion, or one that writes to many people, has to be split into calls of a
   few messages, events or people each;
-- a command that takes the first account, the selected meeting or the message being read when its
-  call names none has that put in the call before the question, which names it. An `account`,
+- a command that takes the first account, the selected meeting or the message being read (or
+  its sender) when its call names none has that put in the call before the question, which names it. An `account`,
   `event` or `message` that is there and is no id (text, `0`, a negative or a broken number) is
   refused, and so is `ui.sync` with a password and no `account`.
 
