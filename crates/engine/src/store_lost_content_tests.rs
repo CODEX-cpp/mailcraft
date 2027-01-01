@@ -1154,6 +1154,41 @@ fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
 }
 
+/// A copy MailCraft was closed in the middle of is as large as the mailbox, and in the clear: a later
+/// start takes it away. Nothing else beside the mailbox is touched.
+#[test]
+fn a_backup_never_finished_is_swept_once_it_is_old() {
+    let tmp = Temp::new("graph-backup-unfinished");
+    let path = tmp.file();
+    save(&path, &mailbox(4)).unwrap();
+    let name = path.file_name().unwrap().to_str().unwrap().to_string();
+    let (stem, ext) = name.rsplit_once('.').unwrap();
+    let backup = format!("{stem} (backup 2026-12-30).{ext}");
+    let second = format!("{stem} (backup 2026-12-30, 2).{ext}");
+    let ours = [format!("{backup}.4711-1a2b-0.tmp"), format!("{second}.4711-1a2b-3.tmp")];
+    let not_ours = [
+        backup.clone(),
+        format!("{backup}.tmp"),
+        format!("{backup}.notes.tmp"),
+        format!("{backup}.4711-1a2b-0.tmp.txt"),
+        format!("{stem} (backup of mine).{ext}.4711-1a2b-0.tmp"),
+        format!("other (backup 2026-12-30).{ext}.4711-1a2b-0.tmp"),
+    ];
+    for name in ours.iter().chain(&not_ours) {
+        fs::write(tmp.0.join(name), b"{}").unwrap();
+        age(&tmp.0.join(name), Duration::from_secs(3600));
+    }
+    // One that is being written now is left.
+    age(&tmp.0.join(&ours[1]), Duration::from_secs(30));
+    assert_eq!(sweep(&path, GRACE).unwrap().removed, 1);
+    assert!(!tmp.0.join(&ours[0]).exists() && tmp.0.join(&ours[1]).exists());
+    age(&tmp.0.join(&ours[1]), Duration::from_secs(3600));
+    assert_eq!(sweep(&path, GRACE).unwrap().removed, 1);
+    for name in &not_ours {
+        assert!(tmp.0.join(name).exists(), "{name}");
+    }
+}
+
 /// Found gone at opening, which says so: it comes down again with the rest of the account's mail.
 #[test]
 fn mail_that_waits_to_be_downloaded_again_does_not_stop_a_switch_to_graph() {

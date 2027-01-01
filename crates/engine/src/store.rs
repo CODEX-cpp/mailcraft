@@ -1447,7 +1447,7 @@ fn temp_beside(path: &Path) -> PathBuf {
 }
 
 /// Whether `name` is a temporary file [`temp_beside`] made for `stem`.
-fn is_temp_of(name: &str, stem: &str) -> bool {
+pub(crate) fn is_temp_of(name: &str, stem: &str) -> bool {
     name.strip_prefix(stem).and_then(|rest| rest.strip_prefix('.')).and_then(|rest| rest.strip_suffix(".tmp")).is_some_and(|middle| {
         let mut parts = middle.split('-');
         let ok = |p: Option<&str>, hex: bool| p.is_some_and(|p| if hex { is_hex(p) } else { !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()) });
@@ -5624,6 +5624,13 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
             if !meta.is_dir() && is_temp_of(name, stem) && old(&meta) {
                 remove(&entry.path(), &meta, &mut swept);
             }
+        }
+    }
+    // And of a copy of it that wasn't finished before a switch to Graph: a whole mailbox's size.
+    for stale in crate::cmd::graph_switch::unfinished_backups(&file) {
+        let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
+        if meta.is_file() && old(&meta) {
+            remove(&stale, &meta, &mut swept);
         }
     }
     Ok(swept)
