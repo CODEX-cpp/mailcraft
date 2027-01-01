@@ -41,6 +41,8 @@ mod control_challenge_flow;
 #[cfg(test)]
 mod control_relay_tests;
 mod control_server;
+#[cfg(test)]
+mod control_unanswered_tests;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
@@ -63,6 +65,7 @@ mod drag_out;
 mod ews_archive_exists_tests;
 #[cfg(test)]
 mod ews_archive_flow;
+mod ews_known_sign_in;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
@@ -129,6 +132,8 @@ mod quit_macos;
 mod rules_job_tests;
 mod secrets;
 mod self_update;
+#[cfg(test)]
+mod send_unanswered_flow;
 mod sender_images;
 #[cfg(test)]
 mod settings_unread_tests;
@@ -328,11 +333,11 @@ impl eframe::App for App {
         if !self.0.is_opening() {
             self.0.keep_date_format();
             save_prefs(&self.0);
-            // The last changes, if the timer hadn't got to them yet, and whatever the background
-            // saver is still writing.
-            if let Err(e) = self.0.save_on_exit() {
-                log::error!("saving the mailbox on exit failed: {e}");
-            }
+        }
+        // The last changes, if the timer hadn't got to them yet, and whatever the background saver is
+        // still writing. (While it was opening, only what the control channel asked is answered.)
+        if let Err(e) = self.0.save_on_exit() {
+            log::error!("saving the mailbox on exit failed: {e}");
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {
