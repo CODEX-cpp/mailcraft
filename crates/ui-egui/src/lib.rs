@@ -2884,6 +2884,10 @@ pub struct MailApp {
     pub(crate) secret_at: f64,
     /// An agent's input is in [`Self::synthetic`].
     pub(crate) agents_input: bool,
+    /// The opening of a dialog ([`windows::Windows::dialog_gen`]) that the owner's own hand brought up.
+    pub(crate) question_by_hand: Option<u64>,
+    /// How long a question of the window's own has been on the screen, and which opening it was.
+    pub(crate) question_seen: (u64, agent_gate::OnScreen),
     /// What the owner said no to an agent about, by kind.
     pub(crate) said_no: agent_gate::SaidNo,
     /// The last frame that had a page on it an agent is given no picture of ([`agent_pages`]).
@@ -3297,6 +3301,8 @@ impl MailApp {
             unlisted_drawn: None,
             secret_at: f64::NEG_INFINITY,
             agents_input: false,
+            question_by_hand: None,
+            question_seen: Default::default(),
             said_no: Default::default(),
             sent_title: String::new(),
             shown_zone: None,
@@ -3652,6 +3658,8 @@ impl MailApp {
 
     fn replace_dialog(&mut self, next: Option<dialogs::Dialog>) {
         self.windows.dialog_gen = self.windows.dialog_gen.wrapping_add(1);
+        self.question_by_hand =
+            ((self.by_hand || module_window::here() != 0) && !self.driven && !self.control_recent()).then_some(self.windows.dialog_gen);
         self.windows.dialog_for = None;
         self.let_go_of_pin_question();
         self.dialog = next;

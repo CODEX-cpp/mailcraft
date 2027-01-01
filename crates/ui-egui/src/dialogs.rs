@@ -3560,6 +3560,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::Confirm { command, params, ask } => {
             // The way of going ahead that was picked: what it adds to the parameters.
             let mut picked: Option<Value> = None;
+            // One that came up by itself answers only once it could be read.
+            let ready = crate::agent_gate::question_ready(app, ctx, layer);
+            let mut places = Vec::new();
             // (A batch's list is as wide as a question with more than one way ahead.)
             let width = if ask.more.is_empty() && ask.listing.is_none() { 420.0 } else { 480.0 };
             let open = window(ctx, &ask.title, width, |ui| {
@@ -3603,13 +3606,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     for (i, (label, with)) in answers.enumerate() {
                         let size = vec2(ui.available_width(), 28.0);
                         let answer = if i == 0 && ask.permanent {
-                            crate::widgets::danger_button(ui, label.as_str(), size)
+                            ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, label.as_str(), size)).inner
                         } else {
-                            ui.add(egui::Button::new(label.as_str()).min_size(size))
+                            ui.add_enabled(ready, egui::Button::new(label.as_str()).min_size(size))
                         };
+                        places.push(answer.rect);
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
-                            if std::mem::take(&mut ask.focus_action) {
+                            if ready && std::mem::take(&mut ask.focus_action) {
                                 answer.request_focus();
                             }
                         }
@@ -3636,17 +3640,20 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             close = true;
                         }
                         for (label, with) in ask.more.iter().rev() {
-                            if ui.add(egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0))).clicked() {
+                            let answer = ui.add_enabled(ready, egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0)));
+                            places.push(answer.rect);
+                            if answer.clicked() {
                                 picked = Some(with.clone());
                             }
                         }
                         let action = if ask.permanent {
-                            crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))
+                            ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))).inner
                         } else {
-                            ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
+                            ui.add_enabled(ready, egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
                         };
+                        places.push(action.rect);
                         app.hit.add("questionAction", 0, action.rect);
-                        if std::mem::take(&mut ask.focus_action) {
+                        if ready && std::mem::take(&mut ask.focus_action) {
                             action.request_focus();
                         }
                         // Cancel is drawn first, but Tab from Delete goes to it rather than to the
@@ -3663,6 +3670,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     });
                 }
             });
+            if !crate::agent_gate::question_stood(app, places) {
+                picked = None;
+            }
             close |= !open;
             // A copy question cancelled: its copy goes with it (the next one downloads afresh).
             if close && picked.is_none() && matches!(command.as_str(), "ui.replaceStoredMailbox" | "file.new" | "file.open") {

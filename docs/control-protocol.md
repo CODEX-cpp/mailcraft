@@ -94,13 +94,15 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
 - `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`; `app.quit` is refused;
-- while a question is up, and while a window has a field for a password, a passphrase, a PIN, a recovery
-  key or a private address (also in a dialog the agent opened) and for three seconds after, an agent
-  only reads, whatever it was allowed: the methods and commands in `READS`
-  (`crates/ui-egui/src/agent_gate.rs`), such as `ui.inspect`, `mail.list` and `calendar.get`. Any other
-  method or command, a second question too, is refused with an error that says to try again later, and
-  what the agent sent before and hasn't been played (`ui.key` and the like) is dropped. One of its
-  commands that waits for a message to download runs afterwards. The owner's own scripts go on;
+- while a question is up, an agent's or one of the window's own (dialog `confirm`, in any window), and while a
+  window has a field for a password, a passphrase, a PIN, a recovery key or a private address (also in a
+  dialog the agent opened) and for three seconds after, an agent only reads, whatever it was allowed: the
+  methods and commands in `READS` (`crates/ui-egui/src/agent_gate.rs`), such as `ui.inspect`, `mail.list` and
+  `calendar.get`. Any other method or command, a second question too, is refused with an error that says to
+  try again later, and what the agent sent before and hasn't been played (`ui.key` and the like) is dropped.
+  One of its commands that waits for a message to download runs afterwards. The owner's own scripts go on. A
+  question of the window's own that the owner's hand didn't bring up takes a click on a way of going ahead
+  only once it has been on the screen for half a second, as an agent's question does, a script's click too;
 - after a no, a command of the same class (`needs`) isn't asked about for half a minute, and for twice as
   long after each further no, an hour at most: it is refused at once. A yes starts
   afresh, and so does an hour without a no once that time is over. A question nobody answered counts

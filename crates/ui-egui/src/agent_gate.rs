@@ -7,8 +7,8 @@
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. While a question is up,
 //! no input from the control channel reaches the window, and an agent does nothing but the reads in
-//! [`READS`]; so it is while the window has a field for a secret ([`held`]). The owner's own scripts
-//! go on, and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
+//! [`READS`]; so it is while the window has a field for a secret or a question of its own ([`held`]).
+//! The owner's own scripts go on, and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
 //! record with the windows as they were): what changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
@@ -94,7 +94,7 @@ const STILL: f32 = 0.5;
 /// with its buttons in one place: they answer only after [`ENOUGH`] of it, and only a press that
 /// began after that.
 #[derive(Default)]
-struct OnScreen {
+pub(crate) struct OnScreen {
     /// The pass it came on the screen in; none: it isn't.
     since: Option<u64>,
     /// The time of the last frame that showed it, by the toolkit's clock (which nobody sets).
@@ -237,16 +237,23 @@ fn asked_for(req: &ControlRequest) -> &str {
 }
 
 /// Whether an agent is kept from everything but [`READS`], whatever it was allowed: while the owner
-/// is asked something, while the window has a field for a secret, and for a moment after
-/// ([`AFTER_SECRET_MS`]). So nothing of an agent's moves, covers or rewords the question, takes the
-/// keyboard from the field or the field from under the keyboard. (A clock put back doesn't hold it.)
+/// is asked something, by an agent's question or by one of the window's own ([`asks`]), while the
+/// window has a field for a secret, and for a moment after ([`AFTER_SECRET_MS`]). So nothing of an
+/// agent's moves, covers or rewords the question, takes the keyboard from the field or the field from
+/// under the keyboard. (A clock put back doesn't hold it.)
 pub(crate) fn held(app: &MailApp) -> bool {
-    !app.asking.is_empty() || secret_shown(app) || (0.0..AFTER_SECRET_MS).contains(&(crate::now_ms() - app.secret_at))
+    !app.asking.is_empty() || asks(app) || secret_shown(app) || (0.0..AFTER_SECRET_MS).contains(&(crate::now_ms() - app.secret_at))
 }
 
 fn held_why(app: &MailApp, id: &str) -> String {
-    let why = if app.asking.is_empty() { "the owner is typing a password or the like" } else { "the owner is being asked something" };
+    let asked = !app.asking.is_empty() || asks(app);
+    let why = if asked { "the owner is being asked something" } else { "the owner is typing a password or the like" };
     format!("{why}, and until that is over an agent only reads: `{id}` did nothing. Try again later")
+}
+
+/// Whether a question of the window's own is up, in any of its windows: whatever it asks about.
+fn asks(app: &MailApp) -> bool {
+    matches!(app.dialog, Some(crate::dialogs::Dialog::Confirm { .. }))
 }
 
 /// Called in each run of the logic: notes that the window has a field for a secret.
@@ -656,7 +663,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         allow.extend(also);
         match verdict {
             // (One that came up by itself while the owner was asked.)
-            _ if secret_shown(app) => err(held_why(app, &a.id)),
+            _ if secret_shown(app) || asks(app) => err(held_why(app, &a.id)),
             _ if other => err(format!("what `{}` would close without saving has changed since the owner was asked; nothing was done", a.id)),
             _ if more => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),
             _ if let Some(why) = overwrites(app, &a.id, &params) => err(why),
@@ -749,13 +756,40 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
+/// A question of the window's own ([`asks`]) is about to be drawn on `layer`: whether its ways of
+/// going ahead answer now. One that the owner's own hand brought up does at once; any other, which
+/// came while they were doing something else, once it has been on the screen for as long as an agent's
+/// question has to be ([`OnScreen`]).
+pub(crate) fn question_ready(app: &mut MailApp, ctx: &egui::Context, layer: egui::LayerId) -> bool {
+    let this = app.windows.dialog_gen;
+    if app.question_by_hand == Some(this) {
+        return true;
+    }
+    if app.question_seen.0 != this {
+        app.question_seen = (this, OnScreen::default());
+    }
+    let hidden = ctx.viewport_id() == egui::ViewportId::ROOT && crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden);
+    let seen = !hidden && ctx.input(|i| i.focused) && ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer));
+    app.question_seen.1.drawn(ctx, seen)
+}
+
+/// Whether that question's answers, drawn at `places` in this frame, may be taken: not when they moved.
+pub(crate) fn question_stood(app: &mut MailApp, places: Vec<egui::Rect>) -> bool {
+    if app.question_by_hand == Some(app.windows.dialog_gen) {
+        return true;
+    }
+    app.question_seen.1.work = (crate::now_ms() - app.logic_began) / 1000.0;
+    app.question_seen.1.stood(places)
+}
+
 /// The main window is out of sight, where its logic runs and not its frames: the question on it
 /// isn't being read.
 pub(crate) fn out_of_sight(app: &mut MailApp, ctx: &egui::Context) {
-    if crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden)
-        && let Some(a) = app.asking.front_mut()
-    {
-        a.on_screen = OnScreen::default();
+    if crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden) {
+        app.question_seen.1 = OnScreen::default();
+        if let Some(a) = app.asking.front_mut() {
+            a.on_screen = OnScreen::default();
+        }
     }
 }
 

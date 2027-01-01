@@ -682,7 +682,7 @@ fn a_key_that_cant_be_deleted_can_be_given_up() {
                 },
                 a,
             );
-        w.run_steps(4);
+        w.run_steps(45);
         // (A double click on Remove isn't a yes to the question that takes its place.)
         let place = w.get_by_label("Remove").rect();
         for x in [place.left() + 2.0, place.center().x, place.right() - 2.0] {
@@ -698,7 +698,7 @@ fn a_key_that_cant_be_deleted_can_be_given_up() {
             assert_eq!(w.state().ui.imported_keys.len(), 1, "given up by a double click");
             assert!(w.state().dialog.is_none(), "the second click was on Cancel");
             w.state_mut().execute("ui.removePrivateKey", json!({"fingerprint": FINGERPRINT})).unwrap();
-            w.run_steps(4);
+            w.run_steps(45);
         }
         w.get_by_label("Remove").click();
         w.run_steps(4);

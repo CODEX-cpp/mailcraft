@@ -3680,7 +3680,7 @@ mod tests {
         // Friday's, opened as the calendar opens it: asked first.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-16"}));
         assert_eq!(harness.state_mut().run("ui.openWindow", json!({"event": standup})).unwrap()["pending"], "confirm");
-        harness.run_steps(3);
+        harness.run_steps(45);
         assert!(says(&harness, "Open Recurring Item") && harness.state().windows.is_empty());
         click_label(&mut harness, "Just This One");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
@@ -3706,7 +3706,7 @@ mod tests {
         // The entire series, the same way: the series changes, and nothing more is asked.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-15"}));
         let _ = harness.state_mut().run("ui.openWindow", json!({"event": standup}));
-        harness.run_steps(3);
+        harness.run_steps(45);
         click_label(&mut harness, "The Entire Series");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
         assert!(typed(&harness, &crate::dates::numeric(series.start.date)) && bar_rect(&harness, w, "recurrence").is_some());
@@ -3719,7 +3719,7 @@ mod tests {
         // Delete, from the window of one occurrence, deletes that one.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-20"}));
         let _ = harness.state_mut().run("ui.openWindow", json!({"event": standup}));
-        harness.run_steps(3);
+        harness.run_steps(45);
         click_label(&mut harness, "Just This One");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
         bar(&mut harness, w, "delete");

@@ -367,3 +367,91 @@ fn a_yes_does_nothing_over_a_password_that_came_up_since() {
     answer(h.state_mut(), true);
     assert!(held(&rx.try_recv().unwrap()) && !h.state().session.prefs.offline);
 }
+
+fn question(command: &str, permanent: bool, more: bool) -> Dialog {
+    let more = if more { vec![("Another way".to_string(), json!({"other": true}))] } else { Vec::new() };
+    let mut ask = crate::dialogs::Question::new("Send what waits?", "What came with this file waits.".into(), "Go Ahead", json!({}));
+    (ask.permanent, ask.more) = (permanent, more);
+    Dialog::Confirm { command: command.into(), params: json!({}), ask: Box::new(ask) }
+}
+
+/// A question of the window's own holds an agent as its own question does, whatever it is about and in
+/// whichever window; and its ways of going ahead answer only once it has been on the screen for a
+/// while, when the owner's hand didn't bring it up.
+#[test]
+fn a_question_of_the_windows_own_holds_an_agent_and_waits_to_be_read() {
+    for (command, permanent, more, own) in [
+        ("ui.confirmServers", false, false, false),
+        ("view.calendar", true, false, false),
+        ("view.calendar", false, true, false),
+        ("view.calendar", false, false, true),
+    ] {
+        let what = format!("{command}, permanent: {permanent}, more: {more}, in a window of its own: {own}");
+        let mut h = window();
+        let owner = own.then(|| {
+            let w = h.state_mut().execute("view.newWindow", json!({"module": "calendar"})).unwrap()["window"].as_u64().unwrap();
+            h.run_steps(3);
+            DialogOwner::Module(w)
+        });
+        // An agent's click that is still to be played goes too.
+        let _ = all(h.state_mut(), "ui.click", json!({"x": 5, "y": 5}));
+        h.state_mut().set_dialog(Some(question(command, permanent, more)));
+        if let Some(owner) = owner {
+            h.state_mut().windows.claim_dialog(owner);
+        }
+        h.state_mut().raw_input_hook(&mut egui::RawInput::default());
+        assert!(h.state().synthetic.is_empty(), "{what}");
+        h.run_steps(4);
+        for (method, params) in tries().into_iter().chain([("ui.click", json!({"kind": "questionAction", "id": 0}))]) {
+            let said = all(h.state_mut(), method, params);
+            assert_eq!(held(&said), method != "folder.list", "{what}: {method}: {said}");
+        }
+        let click = |h: &mut Window| {
+            let pos = h.state().hit.rect("questionAction", 0).unwrap().center();
+            for pressed in [true, false] {
+                h.input_mut().events.push(egui::Event::PointerMoved(pos));
+                h.input_mut().events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                h.step();
+            }
+        };
+        click(&mut h);
+        assert!(testing::dialog(&h) == Some("confirm"), "{what}: nobody can have read it yet");
+        h.run_steps(45);
+        click(&mut h);
+        assert!(h.state().dialog.is_none(), "{what}: read, and answered");
+        // And no longer than it is there.
+        assert!(!agent_gate::held(h.state()), "{what}");
+    }
+}
+
+/// The question the owner's own click brought up is answered at once, as ever; one that came up while
+/// the control channel was at work isn't.
+#[test]
+fn a_question_the_owner_brought_up_answers_at_once() {
+    for by_hand in [true, false] {
+        let mut h = window();
+        h.state_mut().by_hand = true;
+        if !by_hand {
+            h.state_mut().touch_control();
+        }
+        h.state_mut().set_dialog(Some(question("view.calendar", false, false)));
+        h.run_steps(4);
+        let yes = h.state().hit.rect("questionAction", 0).unwrap().center();
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerMoved(yes));
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: yes,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.step();
+        }
+        assert_eq!(h.state().dialog.is_none(), by_hand);
+    }
+}

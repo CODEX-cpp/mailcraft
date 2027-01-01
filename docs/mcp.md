@@ -171,9 +171,11 @@ so. In a small window the question scrolls, and a yes waits until its end has be
 minute, and for twice as long after each further no, an hour at most: the agent is told so at once. To
 let an agent do that kind of thing without a question, start the bridge with `--allow`.
 
-**A password being typed.** While a window has a field for a password, a passphrase, a PIN, a recovery key
-or a private address, and for three seconds after, an agent only reads, as while a question is up,
-also when the agent opened that dialog: the owner closes it.
+**A password being typed, a question of the window's own.** While the window asks the owner something
+itself (what goes with a mailbox file, a delete for good), while a window has a field for a password, a
+passphrase, a PIN, a recovery key or a private address, and for three seconds after such a field, an
+agent only reads, as while its own question is up, also when the agent opened that dialog: the owner
+closes it.
 
 **What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
 or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are
