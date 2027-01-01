@@ -252,14 +252,16 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
 /// Most entries of [`MailApp::input_trail`].
 const TRAIL: usize = 60;
 
-/// Note this frame's input in the trail, by kind: no text, no positions.
+/// Note this frame's input in the trail, by kind: no text, no positions, no names of keys that type
+/// ([`trail_key_name`]).
 pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
     use egui::{Event, ImeEvent};
     for e in ctx.input(|i| i.raw.events.clone()) {
         let entry = match e {
             Event::Text(t) => format!("text {}", t.chars().count()),
             Event::Key { key, pressed, modifiers, .. } => {
-                format!("key {} {}{}", key.name(), if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
+                let name = trail_key_name(key).map(|n| format!("{n} ")).unwrap_or_default();
+                format!("key {name}{}{}", if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
             }
             Event::PointerButton { pressed, .. } => format!("button {}", if pressed { "down" } else { "up" }),
             Event::WindowFocused(f) => format!("windowFocused {f}"),
@@ -272,6 +274,40 @@ pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
         app.input_trail.push_back(format!("{} {entry}", ctx.cumulative_pass_nr()));
         while app.input_trail.len() > TRAIL {
             app.input_trail.pop_front();
+        }
+    }
+}
+
+/// The name the trail gives a key: only one that types nothing (moving, Enter, Escape, Tab,
+/// Backspace, the function keys). A key that types a character, letters, digits, punctuation and
+/// Space, is kept without its name, whatever has the keyboard: what the owner types is nobody's to
+/// read back, also not a script's of theirs. (An agent isn't given the trail at all:
+/// [`crate::agent_settings`].)
+pub(crate) fn trail_key_name(key: egui::Key) -> Option<&'static str> {
+    use egui::Key as K;
+    match key {
+        K::ArrowDown
+        | K::ArrowLeft
+        | K::ArrowRight
+        | K::ArrowUp
+        | K::Escape
+        | K::Tab
+        | K::Backspace
+        | K::Enter
+        | K::Insert
+        | K::Delete
+        | K::Home
+        | K::End
+        | K::PageUp
+        | K::PageDown
+        | K::Copy
+        | K::Cut
+        | K::Paste
+        | K::BrowserBack => Some(key.name()),
+        _ => {
+            let name = key.name();
+            let function = name.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            function.then_some(name)
         }
     }
 }
