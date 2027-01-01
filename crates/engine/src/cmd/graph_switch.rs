@@ -163,6 +163,18 @@ pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, M
     Ok((target, copy))
 }
 
+/// The owner asked `account` to switch while a run was under way: it is noted as switching, as when
+/// something waits for the IMAP server, and the host asks for the switch again once the run ended.
+pub fn note_switching(s: &mut Session, account: Id) {
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && a.on_imap_with_microsoft()
+        && a.graph_switch != GraphSwitch::Switching
+    {
+        a.graph_switch = GraphSwitch::Switching;
+        s.mailbox_changed();
+    }
+}
+
 /// The copy for `account` couldn't be written: a switch that had waited for its IMAP server doesn't go
 /// on waiting for it, as the server isn't why. Its owner is asked again.
 pub fn call_off(s: &mut Session, account: Id) {

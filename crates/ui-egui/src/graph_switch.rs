@@ -21,6 +21,10 @@
 //!   written changes nothing, and the account stays on IMAP. When the mailbox changed while it was
 //!   written, it is written again, [`MAX_COPIES`] times in all; then the account stays on IMAP too.
 //!   Elsewhere `account.graphSwitch` writes it itself.
+//! - **Never under a run.** What a run still brings is of the account as it was when it began, so
+//!   nothing switches while one is under way (#3335): Switch is noted and goes on when it has ended,
+//!   Switch without Them and the command itself are refused. And no Send/Receive starts while the
+//!   copy is written, which it would put out of date.
 
 use egui::vec2;
 use mailcraft_i18n::Text;
@@ -39,6 +43,16 @@ const MAX_COPIES: u8 = 3;
 /// Why nothing switched after that many.
 const KEPT_CHANGING: &str =
     tl_later!("your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time");
+
+/// Why no second switch starts.
+pub(crate) const BEING_SAVED: &str = tl_later!("A copy of the mailbox is being saved for a switch already: wait for it to finish.");
+
+/// Why an answer that can't wait by itself isn't carried out under a run.
+const UNDER_A_RUN: &str = tl_later!("Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again.");
+
+/// Why no Send/Receive starts while the copy is written.
+pub(crate) const COPY_FIRST: &str =
+    tl_later!("A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved.");
 
 /// The copy of the mailbox being written before `account` switches (`answer`), at `path`.
 pub(crate) struct Copying {
@@ -226,9 +240,27 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
     }
 }
 
+/// Why `account.graphSwitch`, run as it is (`params`), isn't carried out now: a run is under way, or
+/// the window is writing the copy for a switch of its own.
+pub(crate) fn refused(app: &MailApp, params: &Value) -> Option<String> {
+    let later = params.get("answer").and_then(Value::as_str).is_some_and(|a| a.trim().eq_ignore_ascii_case("later"));
+    match () {
+        () if later => None,
+        () if app.graph_switch_copy.is_some() => Some(tl!(BEING_SAVED).to_string()),
+        () if app.syncing() || app.graph_running() => Some(tl!(UNDER_A_RUN).to_string()),
+        () => None,
+    }
+}
+
 impl MailApp {
     fn graph_switch_busy(&self) -> bool {
-        self.syncing() || self.graph_running() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some()
+        self.syncing()
+            || self.graph_running()
+            || self.signing_in.is_some()
+            || self.approving()
+            || self.graph_switch_copy.is_some()
+            // (Its form is being changed, or about to be: the copy would be in the one it leaves.)
+            || !self.mailbox_encryption.inspect().is_null()
     }
 
     /// Each frame: the copy of the mailbox written before a switch is done (the switch is made, or,
@@ -236,6 +268,11 @@ impl MailApp {
     /// and the status bar says why).
     pub(crate) fn poll_graph_switch_copy(&mut self) {
         let Some(c) = &self.graph_switch_copy else { return };
+        // (None starts while it is written. One that did all the same ends first, and what it
+        // brought is then seen as a change.)
+        if self.syncing() || self.graph_running() {
+            return;
+        }
         let done = match c.rx.try_recv() {
             Ok(done) => done,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -370,11 +407,14 @@ impl MailApp {
     /// would be made now and the host can write files in the background, the copy of the mailbox
     /// is written there first ([`MailApp::poll_graph_switch_copy`] makes the switch after it).
     pub(crate) fn switch_to_graph(&mut self, account: Id, answer: &str) -> Result<Value, String> {
+        if answer != "later" && self.graph_switch_copy.is_some() {
+            return Err(tl!(BEING_SAVED).to_string());
+        }
+        if answer != "later" && self.graph_switch_busy() {
+            return self.switch_after_the_run(account, answer);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if answer != "later" {
-            if self.graph_switch_copy.is_some() {
-                return Err(tl!("A copy of the mailbox is being saved for a switch already: wait for it to finish.").to_string());
-            }
             let now = answer == "switchWithout" || mailcraft_engine::cmd::graph_switch::waiting(&self.session, account) == 0;
             let on_imap = self.session.mailbox.account(account).is_some_and(|a| a.on_imap_with_microsoft());
             if now
@@ -382,8 +422,12 @@ impl MailApp {
                 && let Some(write) = &self.services.write_copy
             {
                 let whose = address(self, account);
-                let (path, copy) = mailcraft_engine::cmd::graph_switch::prepare_backup(&self.session, account)
-                    .map_err(|e| fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &e.in_lang(crate::i18n::current()))]))?;
+                let (path, copy) = mailcraft_engine::cmd::graph_switch::prepare_backup(&self.session, account).map_err(|e| {
+                    fmt(
+                        tl!("{account} couldn't switch to Microsoft Graph: {why}"),
+                        &[("account", &whose), ("why", &e.in_lang(crate::i18n::current()))],
+                    )
+                })?;
                 // (Over the one the mailbox changed under, when that is beside it too.)
                 let outdated = self.graph_switch_outdated.get(&account).map(|(old, _)| old).filter(|old| old.parent() == path.parent());
                 let path = outdated.cloned().unwrap_or(path);
@@ -398,6 +442,28 @@ impl MailApp {
             }
         }
         self.switch_now(account, answer)
+    }
+
+    /// The owner's answer for `account` while a run or a sign-in is under way: Switch is noted, and
+    /// [`MailApp::tick_graph_switch`] goes on with it once that has ended; Switch without Them isn't
+    /// noted anywhere, so it is refused.
+    fn switch_after_the_run(&mut self, account: Id, answer: &str) -> Result<Value, String> {
+        if answer == "switchWithout" {
+            // (Offered again after the account's next run that doesn't reach the server.)
+            self.graph_switch_waiting_shown.remove(&account);
+            return Err(tl!(UNDER_A_RUN).to_string());
+        }
+        mailcraft_engine::cmd::graph_switch::note_switching(&mut self.session, account);
+        self.graph_switch_tried.remove(&account);
+        let waiting = mailcraft_engine::cmd::graph_switch::waiting(&self.session, account);
+        if waiting > 0 {
+            self.session.driver.round.put_back(account, false);
+        }
+        self.status(fmt(
+            tl!("{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."),
+            &[("account", &address(self, account))],
+        ));
+        Ok(json!({"account": account, "switched": false, "waiting": waiting}))
     }
 
     /// The engine's switch for `account`, as the owner answered.

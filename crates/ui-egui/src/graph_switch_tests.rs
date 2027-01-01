@@ -646,6 +646,185 @@ fn a_mailbox_waiting_for_its_servers_to_be_confirmed_starts_no_switch() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// An IMAP host whose runs answer when the test says so: each run's request and its sender.
+type Runs = Arc<Mutex<Vec<(SyncRequest, mpsc::Sender<SyncResult>)>>>;
+
+fn slow_imap(app: &mut MailApp) -> Runs {
+    let runs: Runs = Arc::default();
+    let kept = runs.clone();
+    app.services.sync = Some(Box::new(move |req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        kept.lock().unwrap().push((req, tx));
+        rx
+    }));
+    // (A host that can sign in again: runs start by themselves.)
+    app.services.sign_in = Some(Box::new(|_| mpsc::channel().1));
+    runs
+}
+
+/// A piece of the run `req` asked for that brings one new message into the Inbox.
+fn brings(req: &SyncRequest, subject: &str, partial: bool) -> SyncResult {
+    let message = Message { subject: subject.into(), message_id: "late@example.org".into(), uid: 12, ..Default::default() };
+    let delta = mailcraft_model::sync::FolderDelta {
+        remote: "INBOX".into(),
+        kind: FolderKind::Inbox,
+        uid_validity: 7,
+        uid_seen: 12,
+        new: vec![message],
+        ..Default::default()
+    };
+    let server = req.account.sign_in_server(false);
+    SyncResult { account: req.account.id, email: req.account.email.clone(), server, folders: vec![delta], partial, ..Default::default() }
+}
+
+fn on_imap(h: &Harness<'static, MailApp>, account: Id) -> bool {
+    h.state().session.mailbox.account(account).unwrap().on_imap_with_microsoft()
+}
+
+fn with_subject(mb: &mailcraft_model::Mailbox, subject: &str) -> usize {
+    mb.messages.values().filter(|m| m.subject == subject).count()
+}
+
+/// Switch pressed under a Send/Receive waits for its end, and what the run brings is in the copy.
+#[test]
+fn switch_waits_for_the_run_under_way() {
+    let (mut app, account, dir) = app("under-a-run");
+    app.session.driver.set_auto_sync(false);
+    let runs = slow_imap(&mut app);
+    let mut h = window(app);
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    assert_eq!(page(&h), Some("graphSwitch"));
+    click(&mut h, "Switch");
+    assert_eq!(page(&h), None);
+    assert!(on_imap(&h, account), "switched under the run");
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().graph_switch, GraphSwitch::Switching);
+    assert!(status(&h).contains("as soon as the Send/Receive or sign-in under way has ended"), "{}", status(&h));
+    // The command itself, by an agent or a script, is refused.
+    let refused = h.state_mut().execute("account.graphSwitch", json!({"account": account, "answer": "switch"})).unwrap_err();
+    assert!(refused.contains("is under way"), "{refused}");
+    let (req, tx) = runs.lock().unwrap().pop().unwrap();
+    tx.send(brings(&req, "Late news", true)).unwrap();
+    h.run_steps(4);
+    assert!(on_imap(&h, account), "switched between two pieces");
+    tx.send(SyncResult { account, ..Default::default() }).unwrap();
+    h.run_steps(8);
+    assert!(!on_imap(&h, account), "{}", status(&h));
+    let now = &h.state().session.mailbox;
+    assert_eq!(with_subject(now, "Late news"), 0, "it comes down through Graph");
+    let copy = mailcraft_engine::io::open_path(&dir.join("mailbox (backup 2026-10-14).mailcraft")).unwrap();
+    assert_eq!(with_subject(&copy, "Late news"), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same with something waiting for the server: a run of the account takes it there first.
+#[test]
+fn what_waits_goes_with_a_run_of_its_own_after_the_one_under_way() {
+    let (mut app, account, dir) = app("under-a-run-waits");
+    app.session.driver.set_auto_sync(false);
+    let runs = slow_imap(&mut app);
+    let mut h = window(app);
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    let session = &mut h.state_mut().session;
+    let outbox = session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_model::Address::new("", "kit@example.org")];
+    let id = session.mailbox.add_message(Message { account, folder: outbox, to, subject: "On its way".into(), ..Default::default() }).unwrap();
+    click(&mut h, "Switch");
+    let (_, tx) = runs.lock().unwrap().pop().unwrap();
+    tx.send(SyncResult { account, ..Default::default() }).unwrap();
+    h.run_steps(6);
+    assert!(on_imap(&h, account));
+    let (req, tx) = runs.lock().unwrap().pop().expect("a run that takes it along");
+    assert_eq!(req.outbox.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
+    tx.send(SyncResult { account, sent: vec![id], ..Default::default() }).unwrap();
+    h.run_steps(8);
+    assert!(!on_imap(&h, account), "{}", status(&h));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn switch_without_them_is_refused_under_a_run() {
+    let (mut app, account, dir) = app("without-under-a-run");
+    app.session.driver.set_auto_sync(false);
+    let runs = slow_imap(&mut app);
+    let mut h = window(app);
+    h.state_mut().set_dialog(None);
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    for (command, answer) in [("ui.switchToGraph", "switchWithout"), ("account.graphSwitch", "switchwithout")] {
+        let refused = h.state_mut().execute(command, json!({"account": account, "answer": answer})).unwrap_err();
+        assert!(refused.contains("wait for it to end, or stop it"), "{command}: {refused}");
+        assert!(on_imap(&h, account), "{command}");
+    }
+    // The run over, it goes ahead.
+    runs.lock().unwrap().clear();
+    h.run_steps(2);
+    h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switchWithout"})).unwrap();
+    assert!(!on_imap(&h, account));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The owner closes the page and goes on: no round that comes due puts the copy out of date, and
+/// none starts that the switch would be made under. Once the copy has come to an end, whichever, the
+/// account's Send/Receive goes on.
+#[test]
+fn no_send_receive_starts_while_the_copy_is_written_and_then_it_goes_on() {
+    for (n, end) in ["written", "failed", "stopped"].into_iter().enumerate() {
+        let (mut app, account, dir) = app(&format!("copy-quiet-{n}"));
+        let pending = copying_host(&mut app);
+        let runs = slow_imap(&mut app);
+        let mut h = window(app);
+        assert!(runs.lock().unwrap().is_empty(), "the page is up");
+        click(&mut h, "Switch");
+        h.state_mut().set_dialog(None);
+        h.run_steps(8);
+        assert!(runs.lock().unwrap().is_empty(), "a round started by itself");
+        for params in [json!({"account": account}), json!({}), json!({"account": account, "quiet": true})] {
+            let refused = h.state_mut().execute("ui.sync", params).unwrap_err();
+            assert!(refused.contains("is being saved before the switch"), "{refused}");
+        }
+        assert!(runs.lock().unwrap().is_empty());
+        match end {
+            "written" => drop(written(&pending)),
+            "failed" => drop(pending.lock().unwrap().take().unwrap().2.send(Err(Text::verbatim("No space left on device")))),
+            _ => drop(pending.lock().unwrap().take()),
+        }
+        h.run_steps(8);
+        assert!(pending.lock().unwrap().is_none(), "{end}: one copy was enough");
+        assert_eq!(on_imap(&h, account), end != "written", "{end}");
+        assert!(h.state().graph_switch_copy.is_none(), "{end}");
+        if end != "written" {
+            assert_eq!(runs.lock().unwrap().len(), 1, "{end}: the round that was due");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The last gate: with a run under way after all, the finished copy waits for its end, and what the
+/// run brought has it written again.
+#[test]
+fn a_finished_copy_waits_for_a_run_that_is_under_way() {
+    let (mut app, account, dir) = app("copy-last-gate");
+    app.session.driver.set_auto_sync(false);
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    let (tx, rx) = mpsc::channel();
+    let opening = h.state().session.openings();
+    h.state_mut().sync_rx = Some(crate::MailRun::Imap { account, opening, rx });
+    let _ = written(&pending);
+    h.run_steps(4);
+    assert!(on_imap(&h, account), "switched under the run");
+    let req = h.state().session.mailbox.account(account).cloned().unwrap();
+    let req = SyncRequest { account: req, ..Default::default() };
+    tx.send(brings(&req, "Late news", false)).unwrap();
+    h.run_steps(6);
+    assert!(on_imap(&h, account));
+    let (_, copy) = written(&pending);
+    assert_eq!(with_subject(&copy, "Late news"), 1);
+    h.run_steps(6);
+    assert!(!on_imap(&h, account));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Why the copy can't be made is said in the window's language, and a message's subject isn't logged.
 #[test]
 fn why_the_copy_failed_is_said_in_the_windows_language() {

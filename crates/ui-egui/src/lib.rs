@@ -4012,6 +4012,12 @@ impl MailApp {
         if self.mailbox_encryption.converting() && matches!(id, "file.open" | "file.new" | "file.save" | "file.saveAs" | "ui.removeAllData") {
             return Err(tl!("The mailbox's encryption is being changed").to_string());
         }
+        // No account switches to Graph under a run ([`graph_switch`]).
+        if id == "account.graphSwitch"
+            && let Some(why) = graph_switch::refused(self, &params)
+        {
+            return Err(why);
+        }
         // Another window's mailbox is neither opened nor written over, and what is under way here
         // stays as it is (#517).
         if let Some(e) = opening::claim_refused(self, id, &params).or_else(|| windows::dialog_refuses(self, id)) {
@@ -5931,6 +5937,11 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
+        // The copy saved before a switch to Graph is of the mailbox as it is, and what a run brings
+        // isn't in it ([`graph_switch`]).
+        if self.graph_switch_copy.is_some() {
+            return Err(tl!(graph_switch::COPY_FIRST).to_string());
+        }
         // A short Graph authorization may be in flight. Report the actual job,
         // rather than describing it as a calendar update. Unrelated mail runs
         // can still proceed; an all-account round waits for the sign-in.
@@ -6488,7 +6499,8 @@ impl MailApp {
         }
         // What was done to another Exchange account goes up beside a long read, not after it.
         self.ews_extra_runs();
-        let busy = self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let busy =
+            self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some();
         // (Working offline, nothing starts by itself either: mail waits in the Outbox.)
         if !self.services.can_sync() || busy || self.dialog.is_some() || self.offline() {
             return;
@@ -8109,7 +8121,8 @@ impl MailApp {
         self.draft_autosave_tick(ctx);
         self.collect_screenshots();
         self.issue_screenshots(ctx);
-        let waiting = self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let waiting =
+            self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some();
         if !self.synthetic.is_empty() || waiting || !self.session.driver.round.queue.is_empty() {
             crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
         } else if self.session.driver.auto_sync()
