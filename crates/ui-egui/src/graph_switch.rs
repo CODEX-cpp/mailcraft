@@ -113,7 +113,8 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
         return show_waiting(app, ctx, account);
     }
     let whose = address(app, account);
-    let mut answer: Option<&str> = None;
+    let (mut answer, mut places): (Option<&str>, _) = (None, Vec::new());
+    let ready = crate::agent_gate::question_ready(app, ctx, crate::keys::dialog_layer());
     let open = window(ctx, tl!("Switch to Microsoft Graph"), 520.0, |ui| {
         let lines = wording(&whose);
         for line in &lines {
@@ -132,9 +133,10 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
         ui.add_space(6.0);
         button_row(ui, |ui| {
             // Neither Enter nor Escape answers it: each answer takes a deliberate click.
-            let switch = primary_button(ui, tl!("Switch"), true);
+            let switch = primary_button(ui, tl!("Switch"), ready);
+            places.push(switch.rect);
             // (Named for screen readers: the button paints its own words.)
-            switch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Switch")));
+            switch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ready, tl!("Switch")));
             if switch.clicked() {
                 answer = Some("switch");
             }
@@ -143,6 +145,9 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
             }
         });
     });
+    if !crate::agent_gate::question_stood(app, places) {
+        answer = answer.filter(|a| *a != "switch");
+    }
     if let Some(answer) = answer {
         if let Err(e) = app.switch_to_graph(account, answer) {
             app.status(e);
@@ -185,7 +190,8 @@ fn show_copying(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
 fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
     let whose = address(app, account);
     let n = mailcraft_engine::cmd::graph_switch::left_behind(&app.session, account);
-    let mut answer: Option<&str> = None;
+    let (mut answer, mut places): (Option<&str>, _) = (None, Vec::new());
+    let ready = crate::agent_gate::question_ready(app, ctx, crate::keys::dialog_layer());
     let open = window(ctx, tl!("Switch to Microsoft Graph"), 520.0, |ui| {
         for line in waiting_wording(&whose, n) {
             ui.add(egui::Label::new(line.as_str()).wrap());
@@ -198,11 +204,16 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
             if wait.clicked() {
                 answer = Some("wait");
             }
-            if ui.add(egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0))).clicked() {
+            let without = ui.add_enabled(ready, egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0)));
+            places = vec![wait.rect, without.rect];
+            if without.clicked() {
                 answer = Some("switchWithout");
             }
         });
     });
+    if !crate::agent_gate::question_stood(app, places) {
+        answer = answer.filter(|a| *a != "switchWithout");
+    }
     match answer {
         Some("switchWithout") => {
             if let Err(e) = app.switch_to_graph(account, "switchWithout") {

@@ -125,6 +125,11 @@ impl MoveContacts {
         cancel
     }
 
+    /// Whether it asks about somebody who is in the folder already.
+    pub(crate) fn asking(&self) -> bool {
+        self.duplicate.is_some()
+    }
+
     /// Move into `folder`, unless somebody there has one of the same addresses: then ask first.
     /// True once moved.
     fn choose(&mut self, app: &mut MailApp, folder: Id) -> bool {

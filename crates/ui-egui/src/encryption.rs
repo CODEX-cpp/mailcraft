@@ -155,16 +155,9 @@ pub struct Stop {
     pub(crate) format: SignatureFormat,
     /// The message being written that Send was pressed for: the owner's answer is for it alone.
     pub(crate) compose: u64,
-    /// Its account, sender and recipients as the stop showed them: changed since (an agent, say),
-    /// the owner's Send unencrypted isn't for what it now goes to (review of #1116).
-    pub(crate) shown: Shown,
-}
-
-/// A message's account, sender, To, Cc and Bcc.
-pub(crate) type Shown = (u64, String, String, String, String);
-
-fn goes_to(c: &mailcraft_engine::Compose) -> Shown {
-    (c.account, c.from.clone(), c.to.clone(), c.cc.clone(), c.bcc.clone())
+    /// The message as it was when the stop came up: changed since, in whom it goes to or in what it
+    /// says, the owner's Send unencrypted isn't for it (review of #1116).
+    pub(crate) shown: Box<mailcraft_engine::Compose>,
 }
 
 /// The stop for the message being written, when pressing Send would be stopped by a recipient with
@@ -173,8 +166,8 @@ fn goes_to(c: &mailcraft_engine::Compose) -> Shown {
 pub(crate) fn before_send(app: &MailApp) -> Option<Stop> {
     let c = app.session.compose.as_ref()?;
     match encrypting::will_encrypt(&app.session, c) {
-        Will::Missing { format, addresses } => Some(Stop { addresses, conflicts: Vec::new(), format, compose: c.id, shown: goes_to(c) }),
-        Will::Conflict { format, conflicts } => Some(Stop { addresses: Vec::new(), conflicts, format, compose: c.id, shown: goes_to(c) }),
+        Will::Missing { format, addresses } => Some(Stop { addresses, conflicts: Vec::new(), format, compose: c.id, shown: Box::new(c.clone()) }),
+        Will::Conflict { format, conflicts } => Some(Stop { addresses: Vec::new(), conflicts, format, compose: c.id, shown: Box::new(c.clone()) }),
         _ => None,
     }
 }
@@ -223,8 +216,17 @@ impl Stop {
         if app.driven || app.session.compose_id() != Some(self.compose) {
             return;
         }
-        if app.session.compose.as_ref().is_none_or(|c| goes_to(c) != self.shown) {
-            app.status(tl!("The recipients changed while you were asked: it wasn't sent. Press Send again."));
+        if app.session.compose.as_ref().is_none_or(|c| !crate::dialogs::same_message(c, &self.shown)) {
+            let goes_to = |c: &mailcraft_engine::Compose| (c.account, [&c.from, &c.to, &c.cc, &c.bcc].map(String::clone));
+            let elsewhere = app.session.compose.as_ref().is_none_or(|c| goes_to(c) != goes_to(&self.shown));
+            app.status(if elsewhere {
+                tl!("The recipients changed while you were asked: it wasn't sent. Press Send again.")
+            } else {
+                tl!("Nothing was done: what you were asked about has changed since. Ask again.")
+            });
+            if let Some(stop) = before_send(app) {
+                crate::dialogs::ask_again(app, crate::dialogs::Dialog::EncryptStop(Box::new(stop)));
+            }
             return;
         }
         if app.execute("compose.encrypt", json!({"value": false, "compose": self.compose})).is_ok() {
@@ -251,6 +253,8 @@ impl Stop {
     pub(crate) fn show(&mut self, app: &mut MailApp, ui: &mut Ui, _enter: bool) -> bool {
         let t = Tokens::get(ui.ctx());
         let owners = !app.driven;
+        let ready = crate::agent_gate::question_ready(app, ui.ctx(), crate::keys::dialog_layer());
+        let mut places = Vec::new();
         if !self.addresses.is_empty() {
             ui.label(tl!("These recipients have no Public key, so the message can't be Encrypted for them:"));
             ui.add_space(4.0);
@@ -286,7 +290,7 @@ impl Stop {
                                 .color(t.text_dim)
                                 .size(11.5),
                             );
-                            if ui.add_enabled(owners, egui::Button::new(tl!("Use this key"))).clicked() && owners {
+                            if ui.add_enabled(owners && ready, egui::Button::new(tl!("Use this key"))).clicked() && owners {
                                 chosen = Some((conflict.address.clone(), candidate.fingerprint.clone()));
                             }
                         });
@@ -317,13 +321,14 @@ impl Stop {
             if ui.add(egui::Button::new(tl!("Cancel")).min_size(egui::vec2(72.0, 26.0))).clicked() {
                 done = true;
             }
-            if ui.add(egui::Button::new(tl!("Remove")).min_size(egui::vec2(72.0, 26.0))).clicked() {
-                remove = true;
-            }
-            if ui.add(egui::Button::new(tl!("Send unencrypted")).min_size(egui::vec2(72.0, 26.0))).clicked() {
-                unencrypted = true;
-            }
+            let takes = ui.add_enabled(ready, egui::Button::new(tl!("Remove")).min_size(egui::vec2(72.0, 26.0)));
+            let sends = ui.add_enabled(ready, egui::Button::new(tl!("Send unencrypted")).min_size(egui::vec2(72.0, 26.0)));
+            places = vec![takes.rect, sends.rect];
+            (remove, unencrypted) = (takes.clicked(), sends.clicked());
         });
+        if !crate::agent_gate::question_stood(app, places) {
+            (remove, unencrypted, chosen) = (false, false, None);
+        }
         if let Some((address, fingerprint)) = chosen {
             self.chose(app, &address, &fingerprint);
             done = true;

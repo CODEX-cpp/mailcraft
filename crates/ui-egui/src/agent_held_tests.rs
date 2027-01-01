@@ -16,7 +16,7 @@ use crate::dialogs::Dialog;
 use crate::people_view::testing::{self, Window};
 use crate::windows::DialogOwner;
 
-fn window() -> Window {
+pub(crate) fn window() -> Window {
     let mut h = testing::window("view.mail");
     let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     h.run_steps(3);
@@ -24,7 +24,7 @@ fn window() -> Window {
 }
 
 /// What an agent allowed `allow` in advance is answered, or the question's own receiver.
-fn agent(app: &mut MailApp, method: &str, params: Value, allow: Vec<Class>) -> Result<Value, Receiver<Value>> {
+pub(crate) fn agent(app: &mut MailApp, method: &str, params: Value, allow: Vec<Class>) -> Result<Value, Receiver<Value>> {
     let (req, rx) = ControlRequest::new(method, params);
     match handle(app, &egui::Context::default(), &req.from_agent(allow)) {
         Outcome::Done(v) => Ok(v),
@@ -33,11 +33,11 @@ fn agent(app: &mut MailApp, method: &str, params: Value, allow: Vec<Class>) -> R
     }
 }
 
-fn all(app: &mut MailApp, method: &str, params: Value) -> Value {
+pub(crate) fn all(app: &mut MailApp, method: &str, params: Value) -> Value {
     agent(app, method, params, Class::ALL.to_vec()).unwrap_or_else(|_| panic!("{method} isn't asked about"))
 }
 
-fn held(said: &Value) -> bool {
+pub(crate) fn held(said: &Value) -> bool {
     said["ok"] == false && said["error"].as_str().is_some_and(|e| e.contains("only reads") && e.contains("Try again later"))
 }
 
@@ -351,11 +351,11 @@ fn a_no_is_not_asked_again_at_once() {
     assert!(offline(app, Vec::new()).is_err());
     answer(app, false);
     assert_eq!(app.said_no[&Class::Settings].0, 1);
-    // Nobody there to answer is no no.
+    // Nobody there to answer is a no too.
     app.said_no.clear();
     assert!(offline(app, Vec::new()).is_err());
     agent_gate::expire(app, f64::MAX);
-    assert!(app.asking.is_empty() && app.said_no.is_empty());
+    assert!(app.asking.is_empty() && app.said_no[&Class::Settings].0 == 1);
 }
 
 /// The owner's yes to a command isn't carried out over a field for a secret that came up meanwhile.

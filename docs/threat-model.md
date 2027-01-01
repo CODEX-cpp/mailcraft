@@ -366,7 +366,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
   are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
   that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
-  known; and an agent allowed input (`--allow input`) can press any button, a question's included.
+  known; and an agent allowed input (`--allow input`) can press any button but a question's.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -736,17 +736,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   (the next point). A window of another program that covers part
   of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
   second a frame the buttons may stay off: Escape still says no.
-  A question of the window's own that the owner's hand didn't bring up waits in the same way
-  (`crates/ui-egui/src/agent_gate.rs`: `OnScreen`; tests in `agent_answers_tests.rs`).
+  In a question of the window's own, the button that deletes, discards, switches or sends waits in the
+  same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
+  `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).
+- **The window's questions are the window's to ask, and the answer is for what they asked about.** An agent
+  opens listed dialogs only by name, and brings up none of these questions that way; one that comes up by
+  its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
+  for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
+  changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
+  (`agent_gate.rs`: `OPENS`, `tick`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
 - **While the owner answers or types a secret, an agent only reads.** While a question is up, an agent's or
   one of the window's own, and while a window has a field for a password, a passphrase, a PIN, a recovery key
   or a private address and for three seconds after, one gate on every request of an agent's lets through the
   reads it lists and nothing else, whatever the agent was allowed: no input, focus, size, picture, command or
   question. A command or method that is new is refused until somebody lists it. Input sent before is dropped,
   and a command that waited for a download goes on waiting. What is typed after those three seconds goes where
-  the keyboard is, as ever (`agent_gate.rs`: `READS`, `held`; `Dialog::asks_for_a_secret` names every dialog,
-  so that a new one doesn't build until it is decided; tests in `agent_held_tests.rs`).
-- **An agent doesn't wear the owner down.** After a no, a question of the same class isn't put up again
+  the keyboard is, as ever (`agent_gate.rs`: `READS`, `held`; `Dialog::asks_for_a_secret` and
+  `Dialog::asks` name every dialog, so that a new one doesn't build until it is decided; tests in
+  `agent_held_tests.rs`, `agent_questions_tests.rs`). The bars above a message and the list, which can
+  stay for days, are no questions, and hold nobody.
+- **An agent doesn't wear the owner down.** After a no, or no answer, a question of the same class isn't put up again
   for half a minute, and for twice as long after each further no, an hour at most. An agent with no
   identity of its own can't be told from another: the time is for all of them (`agent_gate.rs`:
   `not_again`).

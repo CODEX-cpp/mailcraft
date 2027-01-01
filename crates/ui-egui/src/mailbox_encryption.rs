@@ -192,6 +192,11 @@ impl State {
         matches!(self.step, Some(Step::Converting { .. } | Step::Clearing))
     }
 
+    /// Whether a page of it is up: each asks the owner something, or says what is going on.
+    pub(crate) fn open(&self) -> bool {
+        self.step.is_some()
+    }
+
     /// Whether its page has a field for the recovery key, or a group of it.
     pub(crate) fn asks_for_a_secret(&self) -> bool {
         match &self.step {

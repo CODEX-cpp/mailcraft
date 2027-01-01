@@ -104,6 +104,7 @@ fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     h.run_steps(3);
     h.get_by_label("Delete Rule").click();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Delete").click();
     h.run_steps(3);
     assert_eq!(names(&h), ["Beta"]);
@@ -137,6 +138,7 @@ fn delete_rule_asks_first() {
     assert!(!asked(&h) && rules_open(&h));
     assert_eq!(names(&h), ["Alpha", "Beta"]);
     ask(&mut h);
+    h.run_steps(45);
     h.get_by_label("Delete").click();
     h.run_steps(3);
     assert!(!asked(&h) && rules_open(&h));
@@ -157,7 +159,7 @@ fn delete_rules_question_has_the_red_button() {
     h.get_by_label("More for the rule Alpha").click();
     h.run_steps(3);
     h.get_by_label("Delete Rule").click();
-    h.run_steps(3);
+    h.run_steps(45);
     let danger = crate::theme::Tokens::get(&h.ctx).danger;
     let mut drawn = Vec::new();
     h.output().shapes.iter().for_each(|c| fills(&c.shape, &mut drawn));
@@ -200,6 +202,7 @@ fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
     h.get_by_label("Delete Rule").click();
     h.run_steps(3);
     assert!(h.query_by_label("The rule \"Beta\" will be deleted.").is_some());
+    h.run_steps(45);
     h.get_by_label("Delete").click();
     h.run_steps(3);
     assert_eq!(names(&h), ["Alpha", "Gamma"]);

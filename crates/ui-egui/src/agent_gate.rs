@@ -93,7 +93,7 @@ const STILL: f32 = 0.5;
 /// How long a question has been on the screen without a break, over everything in its window and
 /// with its buttons in one place: they answer only after [`ENOUGH`] of it, and only a press that
 /// began after that.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct OnScreen {
     /// The pass it came on the screen in; none: it isn't.
     since: Option<u64>,
@@ -246,20 +246,81 @@ pub(crate) fn held(app: &MailApp) -> bool {
 }
 
 fn held_why(app: &MailApp, id: &str) -> String {
-    let asked = !app.asking.is_empty() || asks(app);
+    let asked = !app.asking.is_empty() || (asks(app) && !secret_shown(app));
     let why = if asked { "the owner is being asked something" } else { "the owner is typing a password or the like" };
     format!("{why}, and until that is over an agent only reads: `{id}` did nothing. Try again later")
 }
 
-/// Whether a question of the window's own is up, in any of its windows: whatever it asks about.
-fn asks(app: &MailApp) -> bool {
-    matches!(app.dialog, Some(crate::dialogs::Dialog::Confirm { .. }))
+/// Whether a question of the window's own is up, in any of its windows: whatever it asks about. A
+/// dialog that asks ([`crate::dialogs::Dialog::asks`]), the one over a form another dialog waits for,
+/// the one of a window that closes, a page of the mailbox's encryption, the first close to the tray.
+pub(crate) fn asks(app: &MailApp) -> bool {
+    app.dialog.as_ref().is_some_and(crate::dialogs::Dialog::asks)
+        || app.dialog_next.is_some()
+        || app.windows.asks()
+        || app.mailbox_encryption.open()
+        || app.tray_asks
 }
 
-/// Called in each run of the logic: notes that the window has a field for a secret.
-pub(crate) fn note_secret(app: &mut MailApp) {
+/// What an agent did in the window last, and the question of the window's own it brought up.
+#[derive(Default)]
+pub(crate) struct Brought {
+    /// The class it was allowed, and for how many more runs of the logic a question that comes up
+    /// is its doing (input is played, and drawn, after the logic of its frame).
+    did: Option<(Class, u8)>,
+    /// A question was up in the last run.
+    up: bool,
+    /// It was an agent's doing: what it was allowed, and until when it waits for the owner.
+    until: Option<(Class, f64)>,
+}
+
+/// Called in each run of the logic: notes that the window has a field for a secret, and ends the
+/// questions nobody answered, an agent's and the window's own that an agent brought up. (The ones the
+/// owner brought up, or that came by themselves, wait for as long as it takes.)
+pub(crate) fn tick(app: &mut MailApp, now: f64) {
     if secret_shown(app) {
-        app.secret_at = crate::now_ms();
+        app.secret_at = now;
+    }
+    expire(app, now);
+    let up = asks(app);
+    let did = app.brought.did;
+    if !up {
+        app.brought.until = None;
+    } else if !app.brought.up {
+        app.brought.until = did.map(|(class, _)| (class, now + WAIT_MS));
+    }
+    app.brought.did = did.and_then(|(class, runs)| runs.checked_sub(1).filter(|left| *left > 0).map(|left| (class, left)));
+    if let Some((class, until)) = app.brought.until
+        && now >= until
+    {
+        app.brought.until = None;
+        cancel(app);
+        keep_answer(app, class, true);
+    }
+    app.brought.up = asks(app);
+}
+
+/// The window's own question goes as its Cancel makes it go.
+fn cancel(app: &mut MailApp) {
+    use crate::dialogs::Dialog;
+    app.windows.stay();
+    if app.dialog_next.take().is_some() {
+        return;
+    }
+    match &mut app.dialog {
+        Some(Dialog::Form(form)) => form.stop_asking(),
+        Some(dialog) if dialog.asks() => {
+            let left = match dialog {
+                Dialog::DiscardDraft { then, params, .. } => Some((then.clone(), params.clone())),
+                _ => None,
+            };
+            app.stored_copy = None;
+            app.set_dialog(None);
+            if let Some((then, params)) = left {
+                crate::dialogs::leave_message(app, "cancel", &then, params);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -269,6 +330,9 @@ pub(crate) fn drop_input(app: &mut MailApp) {
         app.synthetic.clear();
     }
     app.agents_input &= !app.synthetic.is_empty();
+    if app.agents_input {
+        app.brought.did = Some((Class::Input, 2));
+    }
 }
 
 fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
@@ -284,6 +348,8 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
                     "clicking and typing in the window needs the owner: {}. Only the owner can let an agent do this, by starting the bridge with `mailcraft-cli mcp --allow input`",
                     Class::Input.what()
                 )))
+            } else if let Some(why) = not_again(app, Class::Input) {
+                Some(err(why))
             } else {
                 app.agents_input = true;
                 None
@@ -307,7 +373,97 @@ fn secret_shown(app: &MailApp) -> bool {
         || (app.ui.backstage && app.subscribed.again.as_ref().is_some_and(|(id, ..)| app.subscription_needs_address(*id)))
 }
 
+/// The dialogs an agent opens by name (`ui.dialog`): those that show something, or collect what a
+/// command then does. Never a question of the window's own, which is the window's to ask; nor one that
+/// is new, until somebody lists it here.
+pub(crate) const OPENS: &[&str] = &[
+    "about",
+    "account",
+    "accountSettings",
+    "addReminder",
+    "attachItem",
+    "automaticReplies",
+    "businessCard",
+    "categories",
+    "commands",
+    "contact",
+    "contributors",
+    "copyItems",
+    "dateTime",
+    "davPassword",
+    "davSettings",
+    "delay",
+    "digitalSignatures",
+    "editContact",
+    "editEvent",
+    "editTask",
+    "emailCalendar",
+    "event",
+    "find",
+    "folder",
+    "folderProperties",
+    "followUpDate",
+    "forwardMeeting",
+    "gnomeAccounts",
+    "goToDate",
+    "importPst",
+    "importTree",
+    "insertCalendar",
+    "junkOptions",
+    "link",
+    "meeting",
+    "mergeContacts",
+    "moveContacts",
+    "moveItems",
+    "openCalendar",
+    "password",
+    "print",
+    "proposals",
+    "proposeTime",
+    "replace",
+    "replyTo",
+    "reportProblem",
+    "rules",
+    "searchCalendar",
+    "searchFavorite",
+    "sendLater",
+    "sendTime",
+    "senders",
+    "sharedMailbox",
+    "snooze",
+    "spelling",
+    "subscribe",
+    "symbol",
+    "syncProblems",
+    "syncProgress",
+    "task",
+    "taskRecurrence",
+    "testers",
+    "tracking",
+    "viewSource",
+    "wordCount",
+];
+
+/// Why an agent's command doesn't bring up a question of the window's own: only the window asks in
+/// its own name.
+fn asks_as_the_window(app: &MailApp, id: &str, params: &Value) -> Option<String> {
+    let text = |key: &str| params.get(key).and_then(Value::as_str).unwrap_or("");
+    let asks = match id {
+        "ui.dialog" => !OPENS.contains(&text("name")) || (text("name") == "editEvent" && crate::dialogs::opening_question(app, params).is_some()),
+        // (A page the owner let an agent bring up, and that nobody answered.)
+        "ui.graphSwitch" => return not_again(app, Class::Accounts),
+        _ => false,
+    };
+    asks.then(|| format!("`{id}` would bring up a question of the window's own, or a dialog agents don't open: nothing was done"))
+}
+
 fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, allow: &[Class]) -> Outcome {
+    if let Some(why) = asks_as_the_window(app, id, &params) {
+        return err(why);
+    }
+    // What the owner is writing is saved first when that is due: not while a question is up, whose
+    // yes is for the messages as they are now.
+    app.save_due_drafts();
     // The question names the people the window would write to, as the form has them now.
     if id == "ui.eventWindow" && params.is_object() {
         let people = crate::windows::event_window_people(app, &params);
@@ -341,7 +497,7 @@ fn not_again(app: &MailApp, class: Class) -> Option<String> {
     // (More than that is a clock that was put back.)
     (left > 0.0 && left <= MOST_QUIET_MS).then(|| {
         format!(
-            "the owner said no to this kind of thing (`{}`: {}), and isn't asked about it again for {} seconds: nothing was done",
+            "the owner said no to this kind of thing (`{}`: {}), or didn't answer, and isn't asked about it again for {} seconds: nothing was done",
             class.as_str(),
             class.what(),
             (left / 1000.0).ceil()
@@ -531,6 +687,11 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.agent = Some(allow.to_vec());
     app.session.owner_changing = changing;
     app.session.only_shown = only;
+    let class = match agent::access(id) {
+        Some(agent::Access::Owner(class) | agent::Access::Asked(class)) => class,
+        _ => Class::Input,
+    };
+    app.brought.did = Some((class, 2));
     let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
     // (The owner said yes to this one already.)
@@ -714,6 +875,7 @@ pub fn forget(app: &mut MailApp) {
 pub fn expire(app: &mut MailApp, now: f64) {
     while app.asking.front().is_some_and(|a| now >= a.deadline) {
         if let Some(a) = app.asking.pop_front() {
+            keep_answer(app, a.class, true);
             let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
         }
     }
@@ -778,8 +940,38 @@ pub(crate) fn question_stood(app: &mut MailApp, places: Vec<egui::Rect>) -> bool
     if app.question_by_hand == Some(app.windows.dialog_gen) {
         return true;
     }
-    app.question_seen.1.work = (crate::now_ms() - app.logic_began) / 1000.0;
+    app.question_seen.1.work = work(app);
     app.question_seen.1.stood(places)
+}
+
+/// The same for a question drawn over a form or a window (`layer`), which is kept by its layer.
+pub(crate) fn inline_ready(ctx: &egui::Context, layer: egui::LayerId) -> bool {
+    let key = layer.id.with("on-screen");
+    let mut on = ctx.data(|d| d.get_temp::<OnScreen>(key)).unwrap_or_default();
+    let hidden = crate::out_of_sight::window_out_of_sight(ctx, false);
+    let seen = !hidden && ctx.input(|i| i.focused) && ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer));
+    let ready = on.drawn(ctx, seen);
+    ctx.data_mut(|d| d.insert_temp(key, on));
+    ready
+}
+
+/// Whether its answers, drawn at `places`, stand still. `work`: what the window took over this frame, in
+/// seconds. `answered`: it goes, and the next one on that layer waits afresh.
+pub(crate) fn inline_stood(ctx: &egui::Context, layer: egui::LayerId, places: Vec<egui::Rect>, work: f64, answered: bool) -> bool {
+    let key = layer.id.with("on-screen");
+    let mut on = ctx.data(|d| d.get_temp::<OnScreen>(key)).unwrap_or_default();
+    on.work = work;
+    let stood = on.stood(places);
+    if answered {
+        on = OnScreen::default();
+    }
+    ctx.data_mut(|d| d.insert_temp(key, on));
+    stood
+}
+
+/// What the window took over this frame so far, in seconds.
+pub(crate) fn work(app: &MailApp) -> f64 {
+    (crate::now_ms() - app.logic_began) / 1000.0
 }
 
 /// The main window is out of sight, where its logic runs and not its frames: the question on it
@@ -870,7 +1062,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
         });
     });
-    let work = (crate::now_ms() - app.logic_began) / 1000.0;
+    let work = work(app);
     let Some(a) = app.asking.front_mut() else { return };
     a.read |= read;
     // (Buttons that moved answer nothing, and wait again where they are now.)
@@ -953,6 +1145,7 @@ mod tests {
         expire(&mut a, crate::now_ms() + WAIT_MS + 1.0);
         assert!(rx.try_recv().unwrap()["error"].as_str().unwrap().contains("in time"));
         assert_eq!(sent(&a), 0);
+        a.said_no.clear();
         // Yes.
         let (_, rx) = ask(&mut a, "engine.execute", json!({"command": "compose.send"}), vec![]);
         answer(&mut a, true);

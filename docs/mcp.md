@@ -66,7 +66,7 @@ attachment opener refuses or asks about first: programs and scripts, web pages (
 or separated by commas, lets the agent do that class without asking. There is no way to allow
 everything at once. Headless, it is the only way to let an agent do the owner's things; bridged,
 it skips the question for that class. `input` (raw clicks and keys in the window, with which an
-agent could press anything, Send too) is never asked about: without `--allow input`, `click` and
+agent could press anything, Send too, but no answer to a question) is never asked about: without `--allow input`, `click` and
 `key` are refused.
 
 **What the owner is changing.** An agent never takes the window off what the owner is writing or
@@ -167,15 +167,18 @@ for half a second, over everything else in its window, with the buttons in one p
 that is in front; each question has its own wait, which starts again when one of these stops being
 so. In a small window the question scrolls, and a yes waits until its end has been shown.
 
-**After a no.** The owner isn't asked about the same kind of thing (the classes above) again for half a
+**After a no**, or no answer. The owner isn't asked about the same kind of thing (the classes above) again for half a
 minute, and for twice as long after each further no, an hour at most: the agent is told so at once. To
 let an agent do that kind of thing without a question, start the bridge with `--allow`.
 
 **A password being typed, a question of the window's own.** While the window asks the owner something
-itself (what goes with a mailbox file, a delete for good), while a window has a field for a password, a
-passphrase, a PIN, a recovery key or a private address, and for three seconds after such a field, an
-agent only reads, as while its own question is up, also when the agent opened that dialog: the owner
-closes it.
+itself (what goes with a mailbox file, a delete for good, a message or an appointment closed with
+changes that aren't saved, the switch to Microsoft Graph, a send that can't be encrypted for everybody),
+while a window has a field for a password, a passphrase, a PIN, a recovery key or a private address, and
+for three seconds after such a field, an agent only reads, as while its own question is up, whatever it
+was allowed. `ui.dialog` opens listed dialogs only for an agent, and no such question. One that an agent
+brought up another way goes by itself as a no after 50 seconds without an answer; the rest, and a field
+for a secret, stay until the owner closes them.
 
 **What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
 or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are

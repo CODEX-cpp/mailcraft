@@ -242,6 +242,13 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
+    /// Delete Rule's question, when it is open, goes unanswered.
+    pub(crate) fn stop_asking(&mut self) {
+        if let Form::Rules(f) = self {
+            f.stop_asking();
+        }
+    }
+
     /// Whether the form has a dialog of its own open over it (the recurrence editor, Delete
     /// Rule's question).
     pub(crate) fn modal(&self) -> bool {
@@ -6710,6 +6717,11 @@ pub(crate) mod rules {
             self.deleting.is_some()
         }
 
+        /// That question goes, as Cancel makes it go.
+        pub(crate) fn stop_asking(&mut self) {
+            self.deleting = None;
+        }
+
         /// What Delete Rule's question says of rule `id`: its name, and for one its server has,
         /// or may have (sent with no answer yet), that the server's goes too, and when. `None`
         /// when it is gone or can't be deleted (a server's answer meanwhile): nothing is asked.
@@ -6741,7 +6753,8 @@ pub(crate) mod rules {
             let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
             let layer = crate::keys::modal_layer(egui::Id::unique("rule-delete-question"));
             let escape = crate::keys::take_escape(ctx, layer);
-            let mut answer = None;
+            let (mut answer, mut places) = (None, Vec::new());
+            let ready = crate::agent_gate::inline_ready(ctx, layer);
             egui::Modal::new(layer.id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -6751,7 +6764,8 @@ pub(crate) mod rules {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
                     // (Red as the maintainer asked, though Undo brings the rule back.)
-                    let delete = crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0));
+                    let delete = ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0))).inner;
+                    places = vec![cancel.rect, delete.rect];
                     app.hit.add("questionCancel", 0, cancel.rect);
                     app.hit.add("questionAction", 0, delete.rect);
                     if cancel.clicked() {
@@ -6761,7 +6775,9 @@ pub(crate) mod rules {
                     }
                 });
             });
-            answer.or(escape.then_some(false))
+            let answer = answer.or(escape.then_some(false));
+            let stood = crate::agent_gate::inline_stood(ctx, layer, places, crate::agent_gate::work(app), answer.is_some());
+            answer.filter(|yes| stood || !yes)
         }
 
         fn fresh_action(&self) -> Act {

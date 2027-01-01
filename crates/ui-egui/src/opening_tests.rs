@@ -808,7 +808,7 @@ fn a_message_being_written_is_asked_about_when_the_read_mailbox_takes_over() {
         held.lock().unwrap()[0].2.send(Ok(())).unwrap();
         h.run_steps(2);
         let app = h.state_mut();
-        let Some(crate::dialogs::Dialog::DiscardDraft { then, params }) = app.dialog.take() else { panic!("{answer}: not asked") };
+        let Some(crate::dialogs::Dialog::DiscardDraft { then, params, .. }) = app.dialog.take() else { panic!("{answer}: not asked") };
         assert_eq!(then, "file.open");
         assert_ne!(app.session.path.as_deref(), Some(file.as_path()), "nothing opens before the answer");
         crate::dialogs::leave_message(app, answer, &then, params);

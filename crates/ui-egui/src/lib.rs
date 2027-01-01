@@ -69,6 +69,8 @@ mod agent_names_tests;
 mod agent_pages;
 #[cfg(test)]
 mod agent_pages_tests;
+#[cfg(test)]
+mod agent_questions_tests;
 mod agent_settings;
 #[cfg(test)]
 mod agent_settings_tests;
@@ -2880,7 +2882,7 @@ pub struct MailApp {
     pub frame_ms: f64,
     /// When the last run of the logic began ([`now_ms`]).
     pub(crate) logic_began: f64,
-    /// When the window last had a field for a secret ([`agent_gate::note_secret`]).
+    /// When the window last had a field for a secret ([`agent_gate::tick`]).
     pub(crate) secret_at: f64,
     /// An agent's input is in [`Self::synthetic`].
     pub(crate) agents_input: bool,
@@ -2888,6 +2890,10 @@ pub struct MailApp {
     pub(crate) question_by_hand: Option<u64>,
     /// How long a question of the window's own has been on the screen, and which opening it was.
     pub(crate) question_seen: (u64, agent_gate::OnScreen),
+    /// The question of the window's own that an agent brought up.
+    pub(crate) brought: agent_gate::Brought,
+    /// The first close to the tray is being explained ([`close_to_tray`]).
+    pub(crate) tray_asks: bool,
     /// What the owner said no to an agent about, by kind.
     pub(crate) said_no: agent_gate::SaidNo,
     /// The last frame that had a page on it an agent is given no picture of ([`agent_pages`]).
@@ -3303,6 +3309,8 @@ impl MailApp {
             agents_input: false,
             question_by_hand: None,
             question_seen: Default::default(),
+            brought: Default::default(),
+            tray_asks: false,
             said_no: Default::default(),
             sent_title: String::new(),
             shown_zone: None,
@@ -3718,7 +3726,7 @@ impl MailApp {
         let params = printing::with_labels(id, params);
         // A message being written isn't let go of without a word (#442).
         if dialogs::leaves_message(self, id, &params) {
-            return self.ask_in(Some(dialogs::leaving(id, params)), "discardDraft");
+            return self.ask_in(Some(dialogs::leaving(self, id, params)), "discardDraft");
         }
         // Input the control channel injected never turns Encrypt off for the owner (#30 part 7); a
         // command it runs directly is refused the same in `control`.
@@ -7870,7 +7878,7 @@ impl MailApp {
     /// drops, saving.
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_began = now_ms();
-        agent_gate::note_secret(self);
+        agent_gate::tick(self, now_ms());
         self.track_choice();
         swipe::observe_cancelled(ctx);
         attachment_preview::poll(self, ctx);
@@ -8246,33 +8254,39 @@ impl MailApp {
     /// It is saved as the owner's Save Draft is, which leaves what is written in it as it was: a
     /// message an agent is writing doesn't become the owner's by being saved (#577).
     pub(crate) fn draft_autosave_tick(&mut self, ctx: &egui::Context) {
+        // While the owner is asked whether to save a message (Unsaved Message, a window's own
+        // question, an agent's question), nothing is saved behind the answer: once it is given,
+        // a save that is due comes at once. (An agent's goes by itself, and comes after such a save:
+        // [`agent_gate`].)
+        let asked = matches!(self.dialog, Some(dialogs::Dialog::DiscardDraft { .. })) || self.windows.asks() || !self.asking.is_empty();
+        if !asked && let Some(left) = self.save_due_drafts() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(left));
+        }
+    }
+
+    /// Save those messages when five minutes have gone by; else how many seconds there are left.
+    pub(crate) fn save_due_drafts(&mut self) -> Option<u64> {
         const EVERY_SECS: i64 = 5 * 60;
         let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty).map(|c| c.id).collect();
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;
-            return;
+            return None;
         }
         let now = self.session.now();
-        let since = *self.draft_saved_at.get_or_insert(now);
-        let waited = now.saturating_sub(since);
-        // While the owner is asked whether to save a message (Unsaved Message, a window's own
-        // question, an agent's question), nothing is saved behind the answer: once it is given,
-        // a save that is due comes at once.
-        let asked = matches!(self.dialog, Some(dialogs::Dialog::DiscardDraft { .. })) || self.windows.asks() || !self.asking.is_empty();
-        if !(0..EVERY_SECS).contains(&waited) && !asked {
-            self.draft_saved_at = Some(now);
-            for compose in due {
-                // (No command: no agent or script can save one in the background, #286. One that
-                // was no draft before leaves Drafts again with Don't Save.)
-                if let Err(e) = self.session.save_in_background(compose) {
-                    log::info!("a message being written couldn't be saved to Drafts by itself: {e}");
-                }
-            }
-        } else if !asked {
-            let left = u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1);
-            ctx.request_repaint_after(std::time::Duration::from_secs(left));
+        let waited = now.saturating_sub(*self.draft_saved_at.get_or_insert(now));
+        if (0..EVERY_SECS).contains(&waited) {
+            return Some(u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1));
         }
+        self.draft_saved_at = Some(now);
+        for compose in due {
+            // (No command: no agent or script can save one in the background, #286. One that
+            // was no draft before leaves Drafts again with Don't Save.)
+            if let Err(e) = self.session.save_in_background(compose) {
+                log::info!("a message being written couldn't be saved to Drafts by itself: {e}");
+            }
+        }
+        None
     }
 
     fn autosave_tick(&mut self, ctx: &egui::Context) {
@@ -8745,7 +8759,7 @@ impl MailApp {
         // Every message being written goes to Drafts, unasked (#286); one that can't be is asked
         // about, as before.
         if !windows::compose_window::save_all_for_quit(self) && dialogs::unsaved_closed_by(self, "file.new", &json!({})) > 0 {
-            self.set_dialog(Some(dialogs::leaving("quit", json!({}))));
+            self.set_dialog(Some(dialogs::leaving(self, "quit", json!({}))));
             return false;
         }
         // An appointment window with unsaved changes asks about them first.
