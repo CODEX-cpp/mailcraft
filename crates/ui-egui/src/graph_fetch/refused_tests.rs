@@ -190,6 +190,19 @@ fn an_agents_read_leaves_a_password_just_typed_to_the_next_run() {
     assert_eq!(app.passwords.get(&account).map(|p| p.as_str()), Some("new-password"));
 }
 
+/// So with the same password typed again, which may be right by now: what is still heard of the time
+/// before says nothing of it, and a run tries it first.
+#[test]
+fn an_older_no_says_nothing_of_the_same_password_typed_again() {
+    let (mut app, account, ids, jobs) = window("imap");
+    assert!(read(&mut app, ids[0]));
+    app.adopt_password(account, "old-password".into());
+    unclear(&jobs, account);
+    app.poll_agent_reads();
+    assert!(!app.session.sign_in_waits(account, false), "the no was to the one before");
+    assert!(!read(&mut app, ids[1]), "a run tries it first");
+}
+
 /// Removing MailCraft's data leaves no secret with an agent's read under way.
 #[test]
 fn an_agents_read_under_way_can_let_go_of_its_secret() {

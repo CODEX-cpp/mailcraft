@@ -42,6 +42,27 @@ fn a_message_that_is_only_its_servers_preview_is_said_to_be() {
     assert_eq!(v["bodyWithheld"], json!(BODY_PREVIEW_GONE));
 }
 
+/// Check again keeps the text and the files that are here while it waits for the bytes the message
+/// came as: nothing of it is withheld, and an agent reads it as it is, offline too.
+#[test]
+fn a_message_that_waits_for_the_bytes_it_came_as_alone_is_here_in_full() {
+    let (mut s, id) = session();
+    let m = s.mailbox.message_mut(id).unwrap();
+    m.server = Some(mailcraft_model::sync::ServerMessage { id: "AAM0".into(), folder: "inbox".into(), ..Default::default() });
+    (m.unfetched, m.original_wanted, m.attachments_on_server) = (true, true, true);
+    let v = s.run("mail.get", &json!({"id": id})).unwrap();
+    assert!(v.get("bodyWithheld").is_none() && v.get("attachmentsOnServer").is_none(), "{v}");
+    let waits = |s: &Session| {
+        ["mail.get", "mail.saveAttachment", "mail.viewSource"]
+            .map(|command| agent_read_needs_whole(s, command, &json!({"id": id, "index": 0})).is_some())
+    };
+    assert_eq!(waits(&s), [false; 3]);
+    // Its server has had another version since: what is here is the one before.
+    s.mailbox.message_mut(id).unwrap().stale = true;
+    assert_eq!(s.run("mail.get", &json!({"id": id})).unwrap()["bodyWithheld"], json!(BODY_PREVIEW_ONLY));
+    assert_eq!(waits(&s), [true; 3]);
+}
+
 #[test]
 fn an_agents_read_waits_only_for_a_message_its_server_can_give() {
     let (mut s, id) = session();

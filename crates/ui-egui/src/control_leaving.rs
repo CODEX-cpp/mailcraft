@@ -28,7 +28,8 @@ impl MailApp {
     /// Whoever drives the window through the control channel is told what became of what it asked:
     /// a request the window hasn't taken in isn't carried out any more (a message it was to send
     /// is in Drafts, where closing puts what is being written), nor is what the owner was still
-    /// being asked about. The channel takes no other request.
+    /// being asked about, nor an agent's read whose message was still being downloaded. The channel
+    /// takes no other request.
     pub(crate) fn answer_before_leaving(&mut self) {
         let refused = |why: String, reason: Unanswered| json!({"ok": false, "error": why, "reason": reason.as_str()});
         if let Some(rx) = self.control_rx.take() {
@@ -39,6 +40,9 @@ impl MailApp {
         for asked in self.asking.drain(..) {
             let why = format!("MailCraft closed before the owner answered about `{}`: nothing was done", asked.id);
             asked.answer(refused(why, Unanswered::OwnerSilent));
+        }
+        for read in self.fetching.agents.drain(..) {
+            read.close();
         }
         for (_, _, _, reply, ..) in self.pending_shots.drain(..) {
             let _ = reply.send(refused("MailCraft closed before the screenshot was taken".into(), Unanswered::NotTakenIn));

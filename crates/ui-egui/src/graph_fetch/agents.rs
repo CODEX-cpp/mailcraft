@@ -17,9 +17,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
-use mailcraft_engine::agent::Class;
+use mailcraft_engine::agent::{Class, Unanswered};
 use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
+use mailcraft_engine::sync_driver::sign_in::SignedInAs;
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::GraphFetchResult;
 use mailcraft_model::{AccountKind, Id};
@@ -67,10 +68,10 @@ pub(crate) struct AgentRead {
     opening: u64,
     deadline: f64,
     cancel: Arc<AtomicBool>,
-    /// What its download signed in with, and the server and user name an IMAP account had then
-    /// (several may be under way for one account: each answer is about its own).
+    /// What its download signed in with, and the server, the user name and how many passwords had
+    /// been typed then (several may be under way for one account: each answer is about its own).
     with: Option<Secret>,
-    server: String,
+    signed_in_as: SignedInAs,
     /// Who it signed in as then ([`MailApp::signer`]).
     signer: Option<String>,
     answer: Receiver<GraphFetchResult>,
@@ -86,6 +87,16 @@ impl AgentRead {
     /// MailCraft's data is removed: what its download signed in with isn't kept for its answer.
     pub(crate) fn forget_secret(&mut self) {
         self.with = None;
+    }
+
+    /// MailCraft closes: called off, and said to be. Its command never ran.
+    pub(crate) fn close(self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        let _ = self.reply.send(json!({
+            "ok": false,
+            "error": format!("MailCraft closed before message {} was downloaded for `{}`: it was not carried out", self.message, self.command),
+            "reason": Unanswered::NotTakenIn.as_str()
+        }));
     }
 
     /// Another mailbox took the place of the one it was asked of: called off, and said to be. What
@@ -144,7 +155,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         return Some(without(app, id, params, allow, message, NOT_SIGNED_IN));
     };
     let cancel = Arc::new(AtomicBool::new(false));
-    let (with, server) = (way.secret(), sign_in_server(app, account));
+    let (with, signed_in_as) = (way.secret(), app.session.signs_in_as(account));
     let signer = app.signer(app.ews_credential_account(account));
     let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
         return Some(without(app, id, params, allow, message, NOT_ASKED));
@@ -159,31 +170,29 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         deadline: now_ms() + WAIT_MS,
         cancel,
         with,
-        server,
+        signed_in_as,
         signer,
         answer,
     });
     Some(Outcome::Pending)
 }
 
-/// The server and user name `account`'s mail password is for now.
-fn sign_in_server(app: &MailApp, account: Id) -> String {
-    app.session.mailbox.account(account).map(|a| a.sign_in_server(false)).unwrap_or_default()
-}
-
 impl MailApp {
     /// What an agent's download says of its sign-in, when that is about what the account has now: an
     /// IMAP account's server and user name, and, but for a plain refusal (which costs only the password
-    /// it was of), its password.
-    fn agent_sign_in_answered(&mut self, with: Option<Secret>, server: &str, signer: Option<String>, result: &GraphFetchResult) {
+    /// it was of), its password: none typed since, not even the same one again.
+    fn agent_sign_in_answered(&mut self, with: Option<Secret>, signed_in_as: SignedInAs, signer: Option<String>, result: &GraphFetchResult) {
         let account = result.account;
         if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
             let held = imap_secret(self, account, SignInFor::Owner);
-            let same = with.as_deref().is_some_and(|with| held.as_deref() == Some(with));
-            if sign_in_server(self, account) != server || !(same || result.auth_refused) {
+            let [(server, typed), _] = self.session.signs_in_as(account);
+            let same = with.as_deref().is_some_and(|with| held.as_deref() == Some(with)) && typed == signed_in_as[0].1;
+            if server != signed_in_as[0].0 || !(same || result.auth_refused) {
                 return;
             }
         }
+        // (Only agents' downloads sign in for this: no other's is noted there.)
+        self.session.signed_in_as(account, SignInFor::Opened, signed_in_as);
         if let Some(with) = with {
             self.fetching.with.insert(SignInFor::Opened, with);
             self.fetching.signers.insert(SignInFor::Opened, signer);
@@ -230,7 +239,7 @@ impl MailApp {
         }
         let why = match came {
             Ok(result) => {
-                self.agent_sign_in_answered(a.with.take(), &a.server, a.signer.take(), &result);
+                self.agent_sign_in_answered(a.with.take(), std::mem::take(&mut a.signed_in_as), a.signer.take(), &result);
                 let kind = self.session.mailbox.account(result.account).map(|account| account.kind);
                 let why = failure(&result, kind);
                 match take_in(self, result) {

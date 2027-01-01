@@ -486,3 +486,46 @@ fn details_answer_from_the_header_that_is_here_when_the_message_cannot_be_downlo
     let v = done(agent(&mut app, "mail.viewSource", json!({"id": ids[0]})).0);
     assert_eq!(v["ok"], false, "{v}");
 }
+
+/// MailCraft closes while an agent waits for a message: it is told that nothing was carried out, at
+/// once, and the download is called off.
+#[test]
+fn closing_answers_the_reads_that_wait_for_their_message() {
+    let (mut app, ids, jobs) = window(2);
+    let waiting: Vec<_> = [("mail.get", json!({"id": ids[0]})), ("mail.saveAttachment", json!({"id": ids[1], "index": 0}))]
+        .into_iter()
+        .map(|(command, params)| {
+            let (out, reply) = agent(&mut app, command, params);
+            assert!(pending(&out));
+            (command, reply)
+        })
+        .collect();
+    // (One came, and wasn't taken in yet: its command didn't run either.)
+    answer(&jobs, "AAOLD0", None);
+    app.save_on_exit().unwrap();
+    for (command, reply) in waiting {
+        let v = reply.try_recv().unwrap();
+        assert_eq!((&v["ok"], &v["reason"]), (&json!(false), &json!("notTakenIn")), "{v}");
+        let why = v["error"].as_str().unwrap();
+        assert!(why.contains("closed") && why.contains("was not carried out") && why.contains(command), "{v}");
+        assert!(reply.try_recv().is_err(), "once");
+    }
+    assert!(app.fetching.agents.is_empty());
+    assert!(jobs.lock().unwrap().iter().all(|(job, _)| job.cancel.load(Ordering::Relaxed)));
+}
+
+/// Check again keeps a message's text and files while its bytes are waited for: an agent reads them as
+/// they are, offline too.
+#[test]
+fn a_message_checked_again_is_read_without_its_download() {
+    let (mut app, ids, jobs) = window(1);
+    let m = app.session.mailbox.message_mut(ids[0]).unwrap();
+    m.original_wanted = true;
+    m.attachments.push(mailcraft_model::Attachment { name: "plan.bin".into(), data: b"PLAN".to_vec().into(), ..Default::default() });
+    app.session.prefs.offline = true;
+    let v = done(agent(&mut app, "mail.get", json!({"id": ids[0]})).0);
+    assert!(v["result"].get("bodyWithheld").is_none() && v["result"].get("notDownloaded").is_none(), "{v}");
+    let v = done(agent(&mut app, "mail.saveAttachment", json!({"id": ids[0], "index": 0})).0);
+    assert_eq!(v["ok"], true, "{v}");
+    assert!(jobs.lock().unwrap().is_empty());
+}

@@ -860,7 +860,7 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         // Only its headers and the server's preview are here (older than its account's mail to
         // keep offline, or not downloaded yet): `body` is that preview, and its attachments aren't
         // listed. Said first, so that an agent never takes the preview for the whole message.
-        if m.unfetched {
+        if m.preview_only() {
             o.insert("bodyWithheld".into(), json!(if m.incomplete { BODY_PREVIEW_GONE } else { BODY_PREVIEW_ONLY }));
             if m.attachments_on_server {
                 o.insert("attachmentsOnServer".into(), json!(true));

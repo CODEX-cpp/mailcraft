@@ -203,7 +203,8 @@ pub fn needs_whole(s: &Session, id: &str, params: &Value) -> Option<Id> {
 /// The commands an agent reads a message with (`mail.get`, and saving, opening or showing what is
 /// in it), and the message, when only its headers and preview are here and its server can give the
 /// rest: the window downloads it before such a command of an agent's runs, as it does when the
-/// owner opens it, whatever its age.
+/// owner opens it, whatever its age. (Not one that has all of it here and waits for the bytes it came
+/// as alone, Check again: it is read as it is.)
 pub fn agent_read_needs_whole(s: &Session, id: &str, params: &Value) -> Option<Id> {
     let message = match id {
         "mail.get" => crate::p::message_strict(params).ok()?.or(s.reading())?,
@@ -212,7 +213,7 @@ pub fn agent_read_needs_whole(s: &Session, id: &str, params: &Value) -> Option<I
         }
         _ => return None,
     };
-    to_fetch(s, id, message)
+    to_fetch(s, id, message).filter(|id| s.mailbox.message(*id).is_some_and(mailcraft_model::Message::preview_only))
 }
 
 /// `message`, when command `id` waits for it to be fetched whole first.
