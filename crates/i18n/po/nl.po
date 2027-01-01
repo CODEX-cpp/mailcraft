@@ -2320,6 +2320,24 @@ msgstr "Animaties"
 msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
 msgstr "Een ander MailCraft-tabblad beheert het postvak dat in deze browser is bewaard, of dat is nog niet bekend: het andere postvak wordt hier niet opgeslagen. Zodra dit tabblad het mag, schrijft alleen Bewaard postvak vervangen het voorgoed over het bewaarde heen."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "Er staat een andere app over dit bericht heen. Sluit die en probeer het opnieuw."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
+#, fuzzy
+msgid "Another app is showing over this question. Close it, then answer."
+msgstr "Er staat een andere app over deze vraag heen. Sluit die en antwoord dan."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarTab.kt
+#, fuzzy
+msgid "Another calendar file is waiting for your answer. Open this one again after that."
+msgstr "Een ander agendabestand wacht op uw antwoord. Open dit bestand daarna opnieuw."
+
 #. interface
 #: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -3769,7 +3787,7 @@ msgid "Can't sign"
 msgstr "Kan niet ondertekenen"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuleren"
@@ -7668,6 +7686,12 @@ msgstr "Rond af op de pagina van Microsoft in uw browser. MailCraft wacht."
 msgid "Finish or close the message you are writing, then try again."
 msgstr "Maak het bericht dat u schrijft af of sluit het, en probeer het dan opnieuw."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "Maak in Instellingen het verwijderen van de gegevens op deze telefoon af, of bewaar wat er nog is, voordat u een account toevoegt."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9274,13 +9298,13 @@ msgstr "Woorden met cijfers negeren"
 msgid "Illustrations"
 msgstr "Illustraties"
 
-#. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 msgid "Import"
 msgstr "Importeren"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import Calendar File"
 msgstr "Agendabestand importeren"
@@ -9361,8 +9385,8 @@ msgstr "Een OpenPGP-sleutel importeren"
 msgid "Import an OpenPGP key (.asc)…"
 msgstr "Een OpenPGP-sleutel (.asc) importeren…"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import the appointments and tasks in {name} into your calendar?"
 msgstr "De afspraken en taken in {name} in uw agenda importeren?"
@@ -9974,6 +9998,14 @@ msgstr "Het is niet voor het adres van dit account: ontvangers zien de onderteke
 #, fuzzy
 msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "Het wordt pas geopend als u het kiest. Selecteer het, of druk op Openen."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
+#, fuzzy
+msgid "It replaces {n} event that is in your calendar now."
+msgid_plural "It replaces {n} events that are in your calendar now."
+msgstr[0] "Het vervangt {n} afspraak die nu in uw agenda staat."
+msgstr[1] "Het vervangt {n} afspraken die nu in uw agenda staan."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10839,7 +10871,7 @@ msgid "List {n}"
 msgstr "Lijst {n}"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "Laden…"
@@ -27182,6 +27214,12 @@ msgstr "Wat het geopend oplevert, is groter dan MailCraft tegelijk open houdt."
 msgid "What kind of account is it?"
 msgstr "Wat voor account is het?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "Wat alleen op deze telefoon staat, kon niet worden geteld. Alles wat geen server heeft bereikt, gaat verloren."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -27948,6 +27986,12 @@ msgstr "Uw certificaten en sleutels"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "Uw wijzigingen worden naar de server gestuurd."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "Uw keuze om de rest te bewaren kon niet worden opgeslagen, dus MailCraft kan het verwijderen afmaken wanneer het opnieuw start. Maak ruimte vrij op deze telefoon en kies dan opnieuw Gegevens bewaren."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -34490,6 +34534,14 @@ msgid_plural "{n} categories couldn't be put back: the list of categories is ful
 msgstr[0] "{n} categorie kon niet worden teruggezet: de lijst met categorieën is vol."
 msgstr[1] "{n} categorieën konden niet worden teruggezet: de lijst met categorieën is vol."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} change has not reached the server and will be lost."
+msgid_plural "{n} changes have not reached the server and will be lost."
+msgstr[0] "{n} wijziging heeft de server niet bereikt en gaat verloren."
+msgstr[1] "{n} wijzigingen hebben de server niet bereikt en gaan verloren."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -34680,7 +34732,7 @@ msgstr[0] "{n} gedownloade afbeelding wordt op deze telefoon bewaard ({size})."
 msgstr[1] "{n} gedownloade afbeeldingen worden op deze telefoon bewaard ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -34832,6 +34884,14 @@ msgstr[0] "{n} item"
 msgstr[1] "{n} items"
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} item (e-mail, agenda, taken, contacten of notities) staat alleen op deze telefoon en gaat verloren."
+msgstr[1] "{n} items (e-mail, agenda, taken, contacten of notities) staan alleen op deze telefoon en gaan verloren."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
 #, fuzzy
 msgid "{n} item added to your calendar"
@@ -34966,6 +35026,14 @@ msgid "{n} message deleted"
 msgid_plural "{n} messages deleted"
 msgstr[0] "{n} bericht verwijderd"
 msgstr[1] "{n} berichten verwijderd"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} message in the Outbox has not been sent and will be lost."
+msgid_plural "{n} messages in the Outbox have not been sent and will be lost."
+msgstr[0] "{n} bericht in Postvak UIT is niet verzonden en gaat verloren."
+msgstr[1] "{n} berichten in Postvak UIT zijn niet verzonden en gaan verloren."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt
@@ -35506,8 +35574,8 @@ msgid_plural "{n} stay on this computer"
 msgstr[0] "{n} blijft op deze computer"
 msgstr[1] "{n} blijven op deze computer"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"

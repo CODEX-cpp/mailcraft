@@ -2374,6 +2374,24 @@ msgstr "Animacije"
 msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
 msgstr "Nabiralnik, shranjen v tem brskalniku, upravlja drug zavihek MailCraft, ali pa to še ni znano: drugi nabiralnik se tu ne shrani. Ko bo ta zavihek smel, ga bo čez shranjenega za vedno zapisal le ukaz Zamenjaj shranjeni nabiralnik."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "To sporočilo prekriva druga aplikacija. Zaprite jo in poskusite znova."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
+#, fuzzy
+msgid "Another app is showing over this question. Close it, then answer."
+msgstr "To vprašanje prekriva druga aplikacija. Zaprite jo in nato odgovorite."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarTab.kt
+#, fuzzy
+msgid "Another calendar file is waiting for your answer. Open this one again after that."
+msgstr "Druga datoteka koledarja čaka na vaš odgovor. To nato odprite znova."
+
 #. interface
 #: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -3875,7 +3893,7 @@ msgid "Can't sign"
 msgstr "Ni mogoče podpisati"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Prekliči"
@@ -7928,6 +7946,12 @@ msgstr "Dokončajte na Microsoftovi strani v brskalniku. MailCraft čaka."
 msgid "Finish or close the message you are writing, then try again."
 msgstr "Dokončajte ali zaprite sporočilo, ki ga pišete, in poskusite znova."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "Preden dodate račun, v nastavitvah dokončajte odstranjevanje podatkov iz tega telefona ali obdržite, kar je ostalo."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9603,14 +9627,14 @@ msgstr "Prezri besede, ki vsebujejo števke"
 msgid "Illustrations"
 msgstr "Ilustracije"
 
-#. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "Uvozi"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import Calendar File"
 msgstr "Uvozi datoteko koledarja"
@@ -9693,8 +9717,8 @@ msgstr "Uvozi ključ OpenPGP"
 msgid "Import an OpenPGP key (.asc)…"
 msgstr "Uvozi ključ OpenPGP (.asc)…"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import the appointments and tasks in {name} into your calendar?"
 msgstr "Želite uvoziti sestanke in opravila iz {name} v svoj koledar?"
@@ -10320,6 +10344,16 @@ msgstr "Ni za naslov tega računa: prejemniki bodo videli podpisnika kot nepreve
 #, fuzzy
 msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "Ne odpre se, dokler ga ne izberete. Izberite ga ali pritisnite Odpri."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
+#, fuzzy
+msgid "It replaces {n} event that is in your calendar now."
+msgid_plural "It replaces {n} events that are in your calendar now."
+msgstr[0] "Zamenja {n} dogodek, ki je zdaj v vašem koledarju."
+msgstr[1] "Zamenja {n} dogodka, ki sta zdaj v vašem koledarju."
+msgstr[2] "Zamenja {n} dogodke, ki so zdaj v vašem koledarju."
+msgstr[3] "Zamenja {n} dogodkov, ki so zdaj v vašem koledarju."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -11208,7 +11242,7 @@ msgid "List {n}"
 msgstr "Seznam {n}"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "Nalaganje…"
@@ -27943,6 +27977,12 @@ msgstr "To, kar se prikaže ob odprtju, je večje, kot MailCraft hrani odprto na
 msgid "What kind of account is it?"
 msgstr "Za kakšen račun gre?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "Tega, kar je samo v tem telefonu, ni bilo mogoče prešteti. Vse, kar ni doseglo strežnika, bo izgubljeno."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -28726,6 +28766,12 @@ msgstr "Vaša potrdila in ključi"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "Vaše spremembe se pošiljajo na strežnik."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "Vaše izbire, da obdržite preostalo, ni bilo mogoče shraniti, zato lahko MailCraft odstranjevanje dokonča ob naslednjem zagonu. Sprostite prostor v telefonu in nato znova izberite Obdrži podatke."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -35356,6 +35402,16 @@ msgstr[1] "{n} kategoriji se nista mogli vrniti: seznam kategorij je poln."
 msgstr[2] "{n} kategorije se niso mogle vrniti: seznam kategorij je poln."
 msgstr[3] "{n} kategorij se ni moglo vrniti: seznam kategorij je poln."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} change has not reached the server and will be lost."
+msgid_plural "{n} changes have not reached the server and will be lost."
+msgstr[0] "{n} sprememba ni dosegla strežnika in bo izgubljena."
+msgstr[1] "{n} spremembi nista dosegli strežnika in bosta izgubljeni."
+msgstr[2] "{n} spremembe niso dosegle strežnika in bodo izgubljene."
+msgstr[3] "{n} sprememb ni doseglo strežnika in bo izgubljenih."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -35592,7 +35648,7 @@ msgstr[2] "{n} prenesene slike so shranjene na tem telefonu ({size})."
 msgstr[3] "{n} prenesenih slik je shranjenih na tem telefonu ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -35782,6 +35838,16 @@ msgstr[2] "{n} elementi"
 msgstr[3] "{n} elementov"
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "{n} element (pošta, koledar, opravila, stiki ali beležke) je samo v tem telefonu in bo izgubljen."
+msgstr[1] "{n} elementa (pošta, koledar, opravila, stiki ali beležke) sta samo v tem telefonu in bosta izgubljena."
+msgstr[2] "{n} elementi (pošta, koledar, opravila, stiki ali beležke) so samo v tem telefonu in bodo izgubljeni."
+msgstr[3] "{n} elementov (pošta, koledar, opravila, stiki ali beležke) je samo v tem telefonu in bo izgubljenih."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
 #, fuzzy
 msgid "{n} item added to your calendar"
@@ -35950,6 +36016,16 @@ msgstr[0] "{n} izbrisano sporočilo"
 msgstr[1] "{n} izbrisani sporočili"
 msgstr[2] "{n} izbrisana sporočila"
 msgstr[3] "{n} izbrisanih sporočil"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} message in the Outbox has not been sent and will be lost."
+msgid_plural "{n} messages in the Outbox have not been sent and will be lost."
+msgstr[0] "{n} sporočilo v mapi Odpošlji ni bilo poslano in bo izgubljeno."
+msgstr[1] "{n} sporočili v mapi Odpošlji nista bili poslani in bosta izgubljeni."
+msgstr[2] "{n} sporočila v mapi Odpošlji niso bila poslana in bodo izgubljena."
+msgstr[3] "{n} sporočil v mapi Odpošlji ni bilo poslanih in bo izgubljenih."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt
@@ -36617,8 +36693,8 @@ msgstr[1] "{n} ostaneta na tem računalniku"
 msgstr[2] "{n} ostanejo na tem računalniku"
 msgstr[3] "{n} ostane na tem računalniku"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"
